@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Long calls grow far more slowly in the thinking model. `mcp_discover` now lists each tool as its name and one sentence. Full descriptions come only for the tools named in its new `tools` argument, and only the last 16 of them keep a direct declaration. A tool from discovery alone is called through `mcp_call`.
+- When the backend model refuses a turn for its per minute limit, the call now waits as long as the provider asks (at most 20 seconds) and continues once. Tools do not run again. If it is refused again, you hear that your request is still open.
+- The new live event `delegationFailed` reports this. A client with a closed validator for live events must add it.
+- A read that returns exactly what it returned earlier in the same provider session now adds only a short note.
 - MCP results above 16 KiB (was 64 KiB) now arrive as their first 4,000 characters with a `resultId`. Everything stays readable through `status`.
 
 - On a phone, Back now closes the drawer, Inbox, Tasks, Files, Usage, the full screen call, an open picture or a dialog first and stays in the conversation. Before, the conversation changed underneath. Pictures, dialogs and the full screen call do the same on a wide screen. A running call goes on, and menus close along.

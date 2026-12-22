@@ -66,6 +66,8 @@ export interface LiveAdapter {
   readonly immediateWork?: boolean;
   /** A delegated backend works for the voice model, without a journaled call to show for it. */
   readonly delegatedWork?: boolean;
+  /** The delegated backend keeps every tool result for the rest of the provider session. */
+  readonly keepsToolResults?: boolean;
   connect(input: LiveConnect, recording?: LiveRecording): void;
   /** Deferred sends check admit immediately before sending. */
   inject(

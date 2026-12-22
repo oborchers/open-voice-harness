@@ -1,3 +1,4 @@
+import { rateRetryEvent } from './gpt-rate-limit';
 import type { LiveEvent, LiveSocket, VoiceUsageObserver } from '@ovh/core/contracts';
 import { accountLateVoice } from './gpt-accounting';
 import type { GptRecording } from './gpt-recording';
@@ -87,6 +88,10 @@ export class GptEvents {
     if (clientId.startsWith(startupInstructionEvent)) {
       this.port.error('provider_rejected', providerDiagnostic(error));
       return;
+    }
+    if (clientId.startsWith(rateRetryEvent)) {
+      this.port.responses()?.rejected(clientId);
+      return this.commandRejected(providerDiagnostic(error), clientId);
     }
     const append = this.port.receipts().get(clientId);
     if (this.port.forkContextId() !== undefined && append?.id === this.port.forkContextId()) {

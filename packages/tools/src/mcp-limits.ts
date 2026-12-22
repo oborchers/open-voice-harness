@@ -67,11 +67,7 @@ export class McpResults {
     return this.entries.get(id)?.source ?? 'mcp:result';
   }
 
-  page(
-    id: string,
-    offset: number,
-    size = pageChars,
-  ): McpResultPage & { [key: string]: JsonValue } {
+  page(id: string, offset: number, size = pageChars): McpResultPage & { [key: string]: JsonValue } {
     const entry = this.entries.get(id);
     if (!entry) throw new Error('MCP result expired or is outside this session');
     const { end, text } = textPage(entry.text, offset, size);

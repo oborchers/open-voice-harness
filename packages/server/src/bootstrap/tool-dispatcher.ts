@@ -1,4 +1,6 @@
 import { externalEnvelope, profileText } from '@ovh/core';
+import { announceDelegationFailure } from './delegation-failure';
+import { RepeatedReads } from './repeated-reads';
 import { previewsAgentFolder, runtimeErrorClass, voiceToolName } from '@ovh/core/contracts';
 import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
@@ -39,6 +41,7 @@ export class ToolDispatcher {
   private order = new ToolOrder();
   private readonly pending = new Map<string, PendingCall>();
   private readonly batches = new Map<string, PendingCall[]>();
+  private readonly repeated: RepeatedReads;
   private readonly unsubscribers: (() => void)[];
   constructor(
     private readonly options: {
@@ -59,8 +62,14 @@ export class ToolDispatcher {
       resolveInput?: (name: string, input: JsonValue) => JsonValue;
       tools?(): LiveTool[];
       canonical?(): boolean;
+      reads?: (name: string, input: JsonValue) => boolean;
     },
   ) {
+    this.repeated = new RepeatedReads({
+      live: options.live,
+      reads: options.reads,
+      envelope: (id, text, source) => this.envelope(id, text, source),
+    });
     this.unsubscribers = [
       options.live.subscribe((event) => this.event(event)),
       options.store.subscribe((event) => {
@@ -91,39 +100,58 @@ export class ToolDispatcher {
       this.interrupt(true, ['expired', 'renewal', 'go_away'].includes(event.reason ?? ''));
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)
       this.request(event);
-    else if (event.type === 'toolCancelled') {
-      for (const entry of this.pending.values()) {
-        if (entry.event.providerGen !== event.providerGen || entry.event.callId !== event.callId)
-          continue;
-        if (this.handedOver(entry)) {
-          entry.cancelled = true;
-          continue;
-        }
-        entry.abort.abort();
-        this.release(entry);
+    else if (event.type === 'toolCancelled') this.cancel(event);
+    else if (event.type === 'delegationFailed') this.delegationFailed(event.providerGen);
+    else if (event.type === 'hostedToolResult') this.hostedResult(event);
+  }
+  private cancel(event: Extract<LiveEvent, { type: 'toolCancelled' }>): void {
+    for (const entry of this.pending.values()) {
+      if (entry.event.providerGen !== event.providerGen || entry.event.callId !== event.callId)
+        continue;
+      if (this.handedOver(entry)) {
+        entry.cancelled = true;
+        continue;
       }
-    } else if (event.type === 'hostedToolResult') {
-      const adapter = this.options.adapterId();
-      this.options.store.hostedOnce(
-        this.options.sessionId,
-        JSON.stringify([adapter, event.id]),
-        () => {
-          this.envelope(event.id, event.text, `${adapter}:${event.source}`);
-          this.options.store.transcript(this.options.sessionId, {
-            role: 'agent',
-            origin: 'agent',
-            hearing: 'received',
-            text: '',
-            toolEvent: {
-              kind: 'tool_result',
-              source: event.source,
-              tool: event.name,
-              state: 'completed',
-              detail: event.text,
-            },
-          });
-        },
-      );
+      entry.abort.abort();
+      this.release(entry);
+    }
+  }
+  private hostedResult(event: Extract<LiveEvent, { type: 'hostedToolResult' }>): void {
+    const adapter = this.options.adapterId();
+    this.options.store.hostedOnce(
+      this.options.sessionId,
+      JSON.stringify([adapter, event.id]),
+      () => {
+        this.envelope(event.id, event.text, `${adapter}:${event.source}`);
+        this.options.store.transcript(this.options.sessionId, {
+          role: 'agent',
+          origin: 'agent',
+          hearing: 'received',
+          text: '',
+          toolEvent: {
+            kind: 'tool_result',
+            source: event.source,
+            tool: event.name,
+            state: 'completed',
+            detail: event.text,
+          },
+        });
+      },
+    );
+  }
+  private delegationFailed(providerGen: number): void {
+    const { background } = this.options;
+    if (!background || this.generation !== providerGen) return;
+    try {
+      announceDelegationFailure({
+        store: this.options.store,
+        sessionId: this.options.sessionId,
+        live: this.options.live,
+        profile: background.profile(),
+        now: this.options.now(),
+      });
+    } catch (error) {
+      this.failure('provider', 'tool.result_delivery', error);
     }
   }
   private request(event: ToolRequest): void {
@@ -323,7 +351,8 @@ export class ToolDispatcher {
   /** A finished result goes to its model. A sent call that lost its model announces it once instead. */
   private deliver(entry: PendingCall, input: JsonValue, result: ExternalEnvelope): void {
     const { event } = entry;
-    if (this.current(event) && !entry.cancelled) this.submit(event, result);
+    if (this.current(event) && !entry.cancelled)
+      this.submit(event, this.repeated.shorten(event, input, result));
     else if (entry.sent) this.options.background?.result(voiceToolName(event.name, input), result);
   }
   /** A sent request is never cancelled by a provider event. It continues unattached. */

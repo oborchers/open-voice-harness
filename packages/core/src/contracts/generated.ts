@@ -636,6 +636,11 @@ export type LiveEvent =
       observation: "observed";
     }
   | {
+      type: "delegationFailed";
+      providerGen: number;
+      reason: "rate_limit";
+    }
+  | {
       type: "sessionLimit";
       providerGen: number;
       reason: "time_limit" | "cost_limit";

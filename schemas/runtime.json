@@ -4249,6 +4249,23 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "delegationFailed"
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "const": "rate_limit"
+            }
+          },
+          "required": ["type", "providerGen", "reason"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "sessionLimit"
             },
             "providerGen": {

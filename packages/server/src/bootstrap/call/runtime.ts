@@ -1,3 +1,4 @@
+import { readingTool } from '../unlock-layer';
 import type { Store, EffectGate } from '@ovh/core';
 import type { JsonValue, SessionId, Scheduler } from '@ovh/core/contracts';
 import type { runtimeLive } from '../replaceable-live';
@@ -66,6 +67,7 @@ export function voiceDispatcher(
     allowed: (name, input) => callPolicy(provider, services)(name, input),
     resolveInput: options.resolveToolInput,
     tools: () => services.tools.modelDefinitions(),
+    reads: (name, input) => readingTool(name) || services.mcp.reads(name, input),
     canonical: () => provider.resolved().canonicalTools === true,
   });
 }

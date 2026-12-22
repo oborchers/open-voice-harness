@@ -264,6 +264,31 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Context compression | [Native sliding window][gemini-resume] | Native sliding window | Google sets the trigger and target. Google documentation checked 2026-12-12. |
 | Usage | [Per-message token metadata][gemini-wire] | Delta tokens | The conversation estimate uses classified tokens and the recorded Gemini 4 Live tariff. OVH keeps unavailable prices and unclassified usage visible. |
 
+### Context of the Responses backend
+
+With Responses delegation, the provider keeps the backend history for the whole
+session. The [delegation guide][openai-tools] documents Live as a subset of
+Responses without truncation, compaction, state chaining or item removal. What
+enters the history therefore stays, and OVH bounds it on the way in:
+
+- `mcp_discover` lists a catalog as one name and sentence per tool. Full
+  descriptions come only for named tools. The last 16 named tools, up to 32 KiB,
+  keep a direct declaration.
+- An MCP result above 16 KiB enters as its first 4,000 characters with a
+  `resultId`. `status` returns the rest in pages.
+- A read identical to an earlier one of the same provider session enters as a
+  short note. This applies to built-in reading tools and MCP tools with
+  `readOnlyHint`.
+
+These limits slow the growth but set no ceiling. Only a new provider session
+empties the backend history.
+
+A turn refused for the per minute limit is continued once with `response.create`
+after the wait the provider names, at most 20 seconds. No recorded provider
+exchange confirms that `response.create` resumes a failed response. A refused
+command, a second failure or a lost connection ends in a `delegationFailed`
+event and a spoken note. Tools never run again for a retry.
+
 ### Long instruction sources
 
 OVH checks the composed startup prompt before opening a provider connection.

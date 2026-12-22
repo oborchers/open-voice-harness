@@ -11,7 +11,10 @@ afterEach(() => {
 });
 
 const words = (seed: number, chars: number) =>
-  Array.from({ length: Math.ceil(chars / 34) }, (_, row) => `record ${seed}-${row} state open team-${row % 7}; `)
+  Array.from(
+    { length: Math.ceil(chars / 34) },
+    (_, row) => `record ${seed}-${row} state open team-${row % 7}; `,
+  )
     .join('')
     .slice(0, chars);
 
@@ -60,7 +63,7 @@ function hostedCall() {
     steps.push(history + countAppendTokens(JSON.stringify(app.tools.definitions())));
     const value = outcome(envelope);
     expect(value.status).toBe('succeeded');
-    return value.result as unknown as Result;
+    return value.result as Result;
   };
   return { step, steps };
 }
@@ -69,11 +72,13 @@ test('a long hosted call with large catalogs and results stays well below the mi
   const { step, steps } = hostedCall();
   const list = await step('mcp_discover', { server: 'remote', cursor: null });
   // The backend reads whatever the discovery hands out in pages.
-  for (let page = list; typeof page.nextOffset === 'number'; )
-    page = (
-      await step('status', statusArgs(page.resultId!, { offset: page.nextOffset }))
-    ) as Result;
-  await step('mcp_discover', { server: 'remote', cursor: null, tools: ['remote__tool_1', 'remote__tool_2'] });
+  for (let page = list; typeof page.nextOffset === 'number';)
+    page = await step('status', statusArgs(page.resultId!, { offset: page.nextOffset }));
+  await step('mcp_discover', {
+    server: 'remote',
+    cursor: null,
+    tools: ['remote__tool_1', 'remote__tool_2'],
+  });
   for (let index = 0; index < 60; index++)
     await step('mcp_call', {
       name: `remote__tool_${1 + (index % 2)}`,
