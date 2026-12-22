@@ -9,8 +9,6 @@ export class Earcons {
   private enabled = false;
   private loopSource: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
   private configuration = 0;
-  /** A sound that waits for the audio clock gives way to any sound that was requested later. */
-  private requested = 0;
   constructor(
     private readonly context: AudioContext,
     private readonly asset: AudioAsset,
@@ -46,7 +44,6 @@ export class Earcons {
     }
   }
   loop(name: string): void {
-    this.requested++;
     this.stopLoop();
     const buffer = this.buffers.get(name);
     if (this.skip(name, buffer) || !buffer) return;
@@ -97,12 +94,11 @@ export class Earcons {
     };
     source.stop(now + 0.025);
   }
-  /** `settle` holds the sound back until the audio clock runs steadily. */
-  play(name: string, started?: () => void, settle = false): Promise<void> {
-    const request = ++this.requested;
-    if (settle && this.enabled && this.buffers.has(name))
+  /** With `wanted` the sound waits for a steady audio clock and plays only if it is still wanted. */
+  play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
+    if (wanted && this.enabled && this.buffers.has(name))
       return steadyAudio(this.context, this.scheduler).then(() =>
-        request === this.requested ? this.playLoaded(name, started) : undefined,
+        wanted() ? this.playLoaded(name, started) : undefined,
       );
     if (name !== 'ended') return this.playLoaded(name, started);
     const previousType = this.audioSession?.type;

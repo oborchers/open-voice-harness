@@ -50,7 +50,7 @@ export interface VoiceDevice {
   /** Silence capture without releasing the tracks needed by the hangup sound. */
   pauseCapture?(): number;
   stopCapture?(): number;
-  play(name: string, started?: () => void): Promise<void>;
+  play(name: string, started?: () => void, wanted?: () => boolean): Promise<void>;
   /** One quiet working tone. Returns how to cut it off, or nothing when it stays silent. */
   workingTone?(): (() => void) | undefined;
   close(): Promise<void>;

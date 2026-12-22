@@ -46,7 +46,8 @@ function fixture() {
   /** Wall time passes; the audio clock renders all of it except the stalled part. */
   const pass = async (ms: number, stall = 0) => {
     for (let passed = 0; passed < ms; passed += 100) {
-      if (passed < stall) stalled += 100;
+      // A negative stall lets the clock jump ahead by the same amount.
+      if (passed < Math.abs(stall)) stalled += 100 * Math.sign(stall);
       time.advance(100);
       await flush();
     }
@@ -73,7 +74,11 @@ async function loaded() {
 test('the connection sound starts only after the audio clock keeps pace again', async () => {
   const f = await loaded();
   let reported = 0;
-  const playing = f.earcons.play('ready', () => reported++, true);
+  const playing = f.earcons.play(
+    'ready',
+    () => reported++,
+    () => true,
+  );
   await f.pass(400, 400);
   await f.pass(100);
   expect(f.started).toEqual([]);
@@ -101,27 +106,28 @@ test('a steady audio clock costs two checks and a stalled one at most a second',
   expect(f.time.pending).toBe(0);
 });
 
-test('a sound requested during the wait replaces the connection sound', async () => {
-  for (const later of ['ended', 'lost']) {
-    const f = await loaded();
-    const waiting = f.earcons.play('ready', undefined, true);
-    void f.earcons.play(later);
-    await f.pass(300);
-    await waiting;
-    expect(f.started).toEqual([later]);
-  }
-});
-
-test('the dialing loop also replaces a waiting sound, and silent setups do not wait', async () => {
+test('a connection sound that is no longer wanted after the wait stays silent', async () => {
   const f = await loaded();
-  const waiting = f.earcons.play('ready', undefined, true);
-  f.earcons.loop('dialing');
+  let wanted = true;
+  const waiting = f.earcons.play('ready', undefined, () => wanted);
+  wanted = false;
   await f.pass(300);
   await waiting;
   expect(f.started).toEqual([]);
   await f.earcons.configure(false, {});
-  await f.earcons.play('ready', undefined, true);
+  await f.earcons.play('ready', undefined, () => true);
   expect(f.events.at(-1)).toMatchObject({ outcome: 'skipped', reason: 'disabled' });
+});
+
+test('a clock that jumps ahead does not count as steady', async () => {
+  const f = fixture();
+  let done = false;
+  void steadyAudio(f.context, f.time.scheduler).then(() => (done = true));
+  await f.pass(100, -100);
+  await f.pass(100);
+  expect(done).toBe(false);
+  await f.pass(100);
+  expect(done).toBe(true);
 });
 
 test('a call sound reports the audio time lost while it played', async () => {

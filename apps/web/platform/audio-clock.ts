@@ -30,7 +30,8 @@ export function steadyAudio(context: AudioContext, scheduler: TimedScheduler): P
     const step = () => {
       const lost = audioClock(context, scheduler);
       scheduler.after(stepMs, () => {
-        steady = lost() <= toleranceMs ? steady + 1 : 0;
+        // A clock that jumps ahead to catch up is not steady either.
+        steady = Math.abs(lost()) <= toleranceMs ? steady + 1 : 0;
         if (steady >= steadySteps || wallTime(scheduler) - started >= limitMs) resolve();
         else step();
       });
