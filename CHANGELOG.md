@@ -4,6 +4,7 @@
 
 - When several items each need your decision, the voice model now presents them one at a time. It says how many there are, asks about one, passes your decision on and then moves to the next. You can decide several at once, skip, go back or stop. Change or empty `profile.strings.decision_instructions` to adjust this.
 - A request passed to another session is acknowledged once instead of twice.
+- The voice model speaks more briefly: result first, details when you ask, no ticket numbers, IDs or file names unless you want them. Texts you want to hear are still read in full. Change or empty `profile.strings.speaking_style_instructions` to adjust this.
 - A result that belongs to another topic no longer interrupts you. The voice model mentions it in one short sentence, goes on with the current topic and reports the result afterwards. Change or empty `profile.strings.result_timing_instructions` to adjust this.
 - When the model writes malformed arguments for an MCP tool, it now learns that nothing was sent and what to correct, so that it can repeat the call. Before, the request could get lost.
 
