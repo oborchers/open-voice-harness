@@ -3,6 +3,7 @@ import { api, authorizeAudio } from '../ingress/api';
 import type { ApiOptions } from '../ingress/api';
 import { allowedOrigins, directLoopbackOrigin, localOperatorRequest } from '../ingress/security';
 import { listen } from '../platform/listener';
+import { scheduler } from '../platform/provider';
 import type { serverLock } from '../platform/server-lock';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import { browserOrigins, browserWatch } from './browser';
@@ -60,6 +61,7 @@ function runtimeHandler(current: () => ApiOptions, agentOrigins?: Set<string>) {
       return localHealth(request, next.config.values.server, peer, agentOrigins === undefined);
     if (next !== options) {
       options = next;
+      next.eventScheduler = scheduler;
       handler = api(agentOrigins ? { ...next, access: 'api', origins: agentOrigins } : next);
     }
     return handler(request, peer);

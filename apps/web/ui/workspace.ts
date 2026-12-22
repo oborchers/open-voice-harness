@@ -33,7 +33,8 @@ export function useWorkspace(ports: Ports) {
   const [generation, setGeneration] = useState(0);
   const [sentCount, setSentCount] = useState(0);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
-  const { session, notice, callRevision, signInRequired } = useSession(ports, generation, refresh);
+  const live = useSession(ports, generation, refresh);
+  const { session, notice, callRevision, signInRequired, connection } = live;
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
   const conversations = useConversationList(ports.api, !signInRequired);
@@ -79,6 +80,7 @@ export function useWorkspace(ports: Ports) {
     call,
     calling,
     signInRequired,
+    connection,
     callStatusRevision: `${callRevision}:${session.snapshots}:${spoken}`,
     ...location,
     ...windowView,

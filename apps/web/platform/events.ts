@@ -7,6 +7,8 @@ export interface EventConsumer {
   reload(): void;
   signIn?(): void;
   reconnected?(): void;
+  /** Reports each change between an open event stream and none. */
+  connection?(live: boolean): void;
 }
 
 /** Events that concern every conversation of the working folder. */
@@ -17,6 +19,12 @@ const folderWide = new Set([
   'config.changed',
   'inbox.changed',
 ]);
+
+/** Stops the connection. `retry` opens it again at once instead of waiting for the next attempt. */
+export type EventChannel = (() => void) & { retry?(): void };
+
+/** The server pings an idle stream every 15 s. Two missed pings mean the connection is gone. */
+const quietMs = 35_000;
 
 /** An independent status connection. It never feeds historical events into audio control. */
 export function connectEvents(
@@ -29,90 +37,172 @@ export function connectEvents(
       return () => clearTimeout(timer);
     },
   },
-): () => void {
-  const abort = new AbortController();
-  let retryMs = 1000;
-  let connected = false;
-  let expired = false;
-  let cursor: number | undefined;
-  let session: string | undefined;
-  let cancelRetry: (() => void) | undefined;
-  const request = (path: string, headers?: Record<string, string>) =>
-    environment.fetch(path, {
-      credentials: 'same-origin',
-      signal: abort.signal,
-      ...(headers ? { headers } : {}),
+): EventChannel {
+  const channel = new Channel(consumer, environment);
+  channel.open();
+  return Object.assign(() => channel.close(), { retry: () => channel.retry() });
+}
+
+interface Environment {
+  fetch: typeof globalThis.fetch;
+  after(milliseconds: number, work: () => void): () => void;
+}
+
+/** One stream at a time: each attempt replaces the one before it and keeps the applied cursor. */
+class Channel {
+  private attempt = new AbortController();
+  private closed = false;
+  private live: boolean | undefined;
+  private connected = false;
+  private expired = false;
+  private retryMs = 1000;
+  private cursor: number | undefined;
+  private session: string | undefined;
+  private cancelRetry: (() => void) | undefined;
+  private cancelQuiet: (() => void) | undefined;
+
+  constructor(
+    private readonly consumer: EventConsumer,
+    private readonly environment: Environment,
+  ) {}
+
+  open(): void {
+    this.drop();
+    this.report(false);
+    void this.run((this.attempt = new AbortController()));
+  }
+
+  retry(): void {
+    if (this.closed) return;
+    this.retryMs = 1000;
+    this.open();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.drop();
+  }
+
+  private drop(): void {
+    this.cancelRetry?.();
+    this.cancelRetry = undefined;
+    this.cancelQuiet?.();
+    this.attempt.abort();
+  }
+
+  private report(live: boolean): void {
+    if (live !== this.live) this.consumer.connection?.((this.live = live));
+  }
+
+  private heard(attempt: AbortController): void {
+    this.cancelQuiet?.();
+    this.cancelQuiet = this.environment.after(quietMs, () => {
+      this.report(false);
+      attempt.abort();
     });
-  async function connect() {
-    const fresh = cursor === undefined;
+  }
+
+  private async run(attempt: AbortController): Promise<void> {
     try {
-      if (fresh) {
-        const response = await request('/v1/session');
-        if (terminal(response)) return;
-        if (!response.ok) throw new Error('Snapshot unavailable');
-        const snapshot = (await response.json()) as Snapshot;
-        if (abort.signal.aborted) return;
-        consumer.snapshot(snapshot, expired);
-        expired = false;
-        cursor = snapshot.watermark;
-        session = snapshot.session.id;
-      }
-      const response = await request('/v1/events', { 'Last-Event-ID': String(cursor) });
-      if (abort.signal.aborted) return;
-      if (response.status === 410) {
-        // The position expired. Take a new snapshot; the backoff below stops a tight loop.
-        cursor = undefined;
-        expired = true;
-        throw new Error('Event position expired');
-      }
-      if (terminal(response)) return;
-      if (!response.ok || !response.body) throw new Error('Events unavailable');
-      // A fresh snapshot already decided what to read again; only a kept cursor may have gaps.
-      if (connected && !fresh) consumer.reconnected?.();
-      connected = true;
-      await consume(response.body, abort.signal, (event) => {
-        if (!Number.isSafeInteger(event.seq) || event.seq <= cursor!) return;
-        // A selection made elsewhere is announced under the newly selected session.
-        const elsewhere = event.sessionId !== session;
-        if (elsewhere && !folderWide.has(event.type)) return;
-        consumer.event(event);
-        cursor = event.seq;
-        retryMs = 1000;
-      });
+      this.heard(attempt);
+      await this.stream(attempt);
     } catch {
       // A broken connection preserves the last applied cursor for the next attempt.
     }
-    if (!abort.signal.aborted) {
-      cancelRetry = environment.after(retryMs, () => void connect());
-      retryMs = Math.min(retryMs * 2, 30000);
-    }
+    // A replaced or closed attempt leaves the next step to its successor.
+    if (this.closed || attempt !== this.attempt) return;
+    this.cancelQuiet?.();
+    this.report(false);
+    this.cancelRetry = this.environment.after(this.retryMs, () => {
+      this.cancelRetry = undefined;
+      this.open();
+    });
+    this.retryMs = Math.min(this.retryMs * 2, 30000);
   }
-  function terminal(response: Response): boolean {
+
+  private request(path: string, signal: AbortSignal, headers?: Record<string, string>) {
+    return this.environment.fetch(path, {
+      credentials: 'same-origin',
+      signal,
+      ...(headers ? { headers } : {}),
+    });
+  }
+
+  private async snapshot({ signal }: AbortController): Promise<void> {
+    const response = await this.request('/v1/session', signal);
+    if (signal.aborted || this.terminal(response)) return;
+    if (!response.ok) throw new Error('Snapshot unavailable');
+    const snapshot = (await response.json()) as Snapshot;
+    if (signal.aborted) return;
+    this.consumer.snapshot(snapshot, this.expired);
+    this.expired = false;
+    this.cursor = snapshot.watermark;
+    this.session = snapshot.session.id;
+  }
+
+  private async stream(attempt: AbortController): Promise<void> {
+    const { signal } = attempt;
+    const fresh = this.cursor === undefined;
+    if (fresh) await this.snapshot(attempt);
+    if (signal.aborted) return;
+    const response = await this.request('/v1/events', signal, {
+      'Last-Event-ID': String(this.cursor),
+    });
+    if (signal.aborted) return;
+    if (response.status === 410) {
+      // The position expired. Take a new snapshot; the backoff stops a tight loop.
+      this.cursor = undefined;
+      this.expired = true;
+      throw new Error('Event position expired');
+    }
+    if (this.terminal(response)) return;
+    if (!response.ok || !response.body) throw new Error('Events unavailable');
+    this.report(true);
+    // A fresh snapshot already decided what to read again; only a kept cursor may have gaps.
+    if (this.connected && !fresh) this.consumer.reconnected?.();
+    this.connected = true;
+    await consume(
+      response.body,
+      signal,
+      () => this.heard(attempt),
+      (event) => this.apply(event),
+    );
+  }
+
+  private apply(event: Event): void {
+    if (!Number.isSafeInteger(event.seq) || event.seq <= this.cursor!) return;
+    // A selection made elsewhere is announced under the newly selected session.
+    if (event.sessionId !== this.session && !folderWide.has(event.type)) return;
+    this.consumer.event(event);
+    this.cursor = event.seq;
+    this.retryMs = 1000;
+  }
+
+  private terminal(response: Response): boolean {
     if (![400, 401, 403, 410].includes(response.status)) return false;
-    if (response.status === 401 || response.status === 403) consumer.signIn?.();
-    else consumer.reload();
-    abort.abort();
+    if (response.status === 401 || response.status === 403) this.consumer.signIn?.();
+    else this.consumer.reload();
+    this.close();
     return true;
   }
-  void connect();
-  return () => {
-    abort.abort();
-    cancelRetry?.();
-  };
 }
 
 async function consume(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
+  heard: () => void,
   apply: (event: Event) => void,
 ) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  const stop = () => void reader.cancel().catch(() => {});
+  signal.addEventListener('abort', stop, { once: true });
   try {
     while (!signal.aborted) {
       const chunk = await reader.read();
-      if (chunk.done) return;
+      if (chunk.done || signal.aborted) return;
+      heard();
       buffer += decoder.decode(chunk.value, { stream: true });
       let boundary: number;
       while ((boundary = buffer.indexOf('\n\n')) >= 0) {
@@ -124,6 +214,7 @@ async function consume(
       }
     }
   } finally {
+    signal.removeEventListener('abort', stop);
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
