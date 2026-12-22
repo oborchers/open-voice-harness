@@ -11,7 +11,8 @@ import type {
 } from '@ovh/core/contracts';
 import type { Tools } from './registry';
 import { McpIdempotencyDiagnostics, type McpRoute as Route } from './mcp-projection';
-import { catalogBytes, McpResults } from './mcp-limits';
+import { catalogBytes } from './context-limits';
+import { McpResults } from './mcp-limits';
 import { McpClient } from './mcp-client';
 import { McpRecovery, recoverMcpRoute } from './mcp-recovery';
 import { McpValidation } from './mcp-validation';

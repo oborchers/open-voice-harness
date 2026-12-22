@@ -3,6 +3,7 @@ import type { JsonValue, McpServerConfig } from '@ovh/core/contracts';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpClient } from './mcp-client';
 import { providerSchema, type Tools } from './registry';
+import { toolSummaryChars } from './context-limits';
 
 export function selectedTool(config: McpServerConfig, name: string): boolean {
   return (
@@ -29,7 +30,9 @@ function summarize(description: string): string {
   const flat = description.replace(/\s+/g, ' ').trim();
   const sentence = /^.+?[.!?](?= |$)/.exec(flat)?.[0] ?? flat;
   const characters = Array.from(sentence);
-  return characters.length > 100 ? characters.slice(0, 99).join('') + '…' : sentence;
+  return characters.length > toolSummaryChars
+    ? characters.slice(0, toolSummaryChars - 1).join('') + '…'
+    : sentence;
 }
 
 export function mcpProjection(

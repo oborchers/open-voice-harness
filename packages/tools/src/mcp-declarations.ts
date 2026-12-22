@@ -1,5 +1,4 @@
-const tools = 16;
-const bytes = 32768;
+import { declaredToolBytes, declaredTools } from './context-limits';
 
 /** Declarations reach the model with every request. Only the last named tools keep one. */
 export class McpDeclarations {
@@ -12,11 +11,11 @@ export class McpDeclarations {
 
   /** Larger declarations are never declared and stay reachable through mcp_call. */
   tooLarge(size: number): boolean {
-    return size > bytes;
+    return size > declaredToolBytes;
   }
 
   free(size: number): boolean {
-    return this.sizes.size < tools && this.total + size <= bytes;
+    return this.sizes.size < declaredTools && this.total + size <= declaredToolBytes;
   }
 
   names(): string[] {
@@ -35,7 +34,7 @@ export class McpDeclarations {
     this.sizes.set(name, size);
     const evicted: string[] = [];
     for (const [oldest, oldSize] of this.sizes) {
-      if (this.sizes.size <= tools && this.total <= bytes) break;
+      if (this.sizes.size <= declaredTools && this.total <= declaredToolBytes) break;
       this.sizes.delete(oldest);
       this.total -= oldSize;
       evicted.push(oldest);

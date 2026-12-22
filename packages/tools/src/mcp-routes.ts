@@ -11,7 +11,7 @@ import {
   type McpRoute as Route,
 } from './mcp-projection';
 import { McpDeclarations } from './mcp-declarations';
-import { catalogBytes } from './mcp-limits';
+import { catalogBytes } from './context-limits';
 
 function mcpNameHash(value: string, digest: Digest): string {
   return digest.hash(value).slice(0, 20);
