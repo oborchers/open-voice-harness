@@ -105,7 +105,7 @@ export class GptEvents {
     ].includes(text(error['type']));
     const diagnostic = { ...providerDiagnostic(error), ...errorTarget(event) };
     // A refusal for the minute limit ends its response without any final event.
-    if (!clientId && rateLimited(diagnostic))
+    if (!this.port.receipts().get(clientId) && rateLimited(diagnostic))
       this.port.responses()?.refused(diagnostic.responseId, diagnostic.delegationId);
     if (this.port.forked() || (!this.port.ready() && requestRejected))
       this.port.error('provider_rejected', diagnostic);

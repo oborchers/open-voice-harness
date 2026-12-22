@@ -95,11 +95,13 @@ export class Responses {
   }
   /**
    * The provider refused a response with a bare error. Without a name in the error it is the
-   * newest active one. Its unannounced calls never ran.
+   * newest active one, and a name it does not know ends none. Its unannounced calls never ran.
    */
   refused(responseId?: string, delegationId?: string): void {
     const id =
-      responseId ?? (delegationId && this.delegations.get(delegationId)) ?? [...this.active].at(-1);
+      responseId === undefined && delegationId === undefined
+        ? [...this.active].at(-1)
+        : (responseId ?? this.delegations.get(delegationId!));
     if (id && this.active.has(id)) this.settle(id, false);
     // A continuation refused before it was created is not waited for either.
     else if (!this.active.size) {

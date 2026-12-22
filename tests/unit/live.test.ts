@@ -811,18 +811,42 @@ test('a rate limit refused as a bare error ends its response, so nothing stays w
   t.live.close();
 });
 
-test('a refusal ends the named response, and other errors end none', () => {
+test('other errors and refusals of our own commands end no response', () => {
   const t = delegations();
   t.response('d1', 'response.created', 'r1');
-  t.response('d2', 'response.created', 'r2');
+  t.live.inject(envelope(), 'silent');
+  const appended = t.connections[0]!.sent.at(-1) as { event_id: string };
   t.receive({ type: 'error', error: { type: 'invalid_request_error', message: 'Other' } });
+  t.receive({ ...refusal, error: { ...refusal.error, client_event_id: appended.event_id } });
+  expect(t.live.delegatedWork).toBe(true);
+  // An identifier that is not ours does not keep the refused response alive.
   t.receive({ ...refusal, error: { ...refusal.error, client_event_id: 'someone' } });
+  expect(t.live.delegatedWork).toBe(false);
+  t.live.close();
+});
+
+test('a refusal ends the response it names, and an unknown name ends none', () => {
+  const t = delegations();
+  const call = (delegationId: string, responseId: string) =>
+    t.receive({
+      type: 'response.event',
+      delegation_id: delegationId,
+      event: {
+        type: 'response.output_item.done',
+        response_id: responseId,
+        item: { type: 'function_call', call_id: responseId, name: 'test', arguments: '{}' },
+      },
+    });
+  t.response('d1', 'response.created', 'r1');
+  t.response('d2', 'response.created', 'r2');
+  call('d2', 'r2');
+  t.receive({ ...refusal, delegation_id: 'unknown' });
+  t.receive({ ...refusal, response_id: 'unknown' });
   t.receive({ ...refusal, response_id: 'r1' });
   expect(t.events.at(-1)).toMatchObject({ type: 'error', responseId: 'r1' });
   t.response('d2', 'response.completed', 'r2');
-  expect(t.live.delegatedWork).toBe(false);
+  expect(t.events.filter(({ type }) => type === 'toolRequested')).toHaveLength(1);
   t.response('d1', 'response.created', 'r3');
-  t.response('d2', 'response.created', 'r4');
   t.receive({
     type: 'error',
     delegation_id: 'd1',
@@ -832,7 +856,7 @@ test('a refusal ends the named response, and other errors end none', () => {
     delegationId: 'd1',
     providerStatus: 'rate_limit_exceeded',
   });
-  t.response('d2', 'response.completed', 'r4');
+  // Only the answered call of the second delegation still waits for its result.
   expect(t.live.delegatedWork).toBe(false);
   t.live.close();
 });
