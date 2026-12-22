@@ -1,6 +1,5 @@
 import { externalEnvelope, profileText } from '@ovh/core';
 import { DelegationFailures } from './delegation-failure';
-import { RepeatedReads } from './repeated-reads';
 import { previewsAgentFolder, runtimeErrorClass, voiceToolName } from '@ovh/core/contracts';
 import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
@@ -41,7 +40,6 @@ export class ToolDispatcher {
   private order = new ToolOrder();
   private readonly pending = new Map<string, PendingCall>();
   private readonly batches = new Map<string, PendingCall[]>();
-  private readonly repeated: RepeatedReads;
   private readonly failures: DelegationFailures;
   private readonly unsubscribers: (() => void)[];
   constructor(
@@ -63,15 +61,9 @@ export class ToolDispatcher {
       resolveInput?: (name: string, input: JsonValue) => JsonValue;
       tools?(): LiveTool[];
       canonical?(): boolean;
-      reads?: (name: string, input: JsonValue) => boolean;
     },
   ) {
     this.failures = new DelegationFailures(options);
-    this.repeated = new RepeatedReads({
-      live: options.live,
-      reads: options.reads,
-      envelope: (id, text, source) => this.envelope(id, text, source),
-    });
     this.unsubscribers = [
       options.live.subscribe((event) => this.event(event)),
       options.store.subscribe((event) => {
@@ -352,8 +344,7 @@ export class ToolDispatcher {
   /** A finished result goes to its model. A sent call that lost its model announces it once instead. */
   private deliver(entry: PendingCall, input: JsonValue, result: ExternalEnvelope): void {
     const { event } = entry;
-    if (this.current(event) && !entry.cancelled)
-      this.submit(event, this.repeated.shorten(event, input, result));
+    if (this.current(event) && !entry.cancelled) this.submit(event, result);
     else if (entry.sent) this.options.background?.result(voiceToolName(event.name, input), result);
   }
   /** A sent request is never cancelled by a provider event. It continues unattached. */

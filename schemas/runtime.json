@@ -1235,12 +1235,6 @@
                   "minimum": 256,
                   "maximum": 1048576
                 },
-                "mcp_inline_bytes": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 33554432,
-                  "description": "MCP results up to this size reach the model whole. Larger ones arrive as start and end with a resultId. Zero turns shortening off up to 65536 bytes. Defaults to 32768."
-                },
                 "search_backend": {
                   "type": "string"
                 },
@@ -1661,12 +1655,6 @@
                   "type": "integer",
                   "minimum": 256,
                   "maximum": 1048576
-                },
-                "mcp_inline_bytes": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 33554432,
-                  "description": "MCP results up to this size reach the model whole. Larger ones arrive as start and end with a resultId. Zero turns shortening off up to 65536 bytes. Defaults to 32768."
                 },
                 "search_backend": {
                   "type": "string"
@@ -12301,7 +12289,7 @@
     },
     "mcp_call": {
       "input": "McpCallInput",
-      "description": "Call a qualified MCP tool with JSON arguments. New authorized access can recover its HTTP catalog. Changed definitions or accounts require a new call. not_sent means no dispatch; unknown may have executed, never replay it. Do not promise later delivery without a saved task. A large result arrives as its beginning with a resultId; read more with status from nextOffset only when you need it."
+      "description": "Call a qualified MCP tool with JSON arguments. New authorized access can recover its HTTP catalog. Changed definitions or accounts require a new call. not_sent means no dispatch; unknown may have executed, never replay it. Do not promise later delivery without a saved task. Use status with the returned resultId for large results."
     },
     "mcp_context": {
       "input": "McpContextInput",

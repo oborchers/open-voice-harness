@@ -144,7 +144,7 @@ export class McpRoutes {
     nextCursor: string | null,
   ): JsonValue {
     const name = server.source.name;
-    const packed = this.port.results.packWhole(catalog, `mcp:${name}/tools/list`);
+    const packed = this.port.results.pack(catalog, `mcp:${name}/tools/list`);
     return {
       ...(packed as Record<string, JsonValue>),
       server: name,

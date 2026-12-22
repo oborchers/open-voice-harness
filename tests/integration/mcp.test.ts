@@ -373,8 +373,7 @@ test('stdio application errors keep the child available for the next healthy cal
 async function readMcpPages(app: ReturnType<typeof launch>, first: unknown) {
   type Page = { resultId: string; output: string; nextOffset: number | null };
   let page = first as Page;
-  // A shortened result starts with its beginning, up to nextOffset.
-  let json = page.nextOffset === null ? page.output : page.output.slice(0, page.nextOffset);
+  let json = page.output;
   while (page.nextOffset !== null) {
     page = outcome(
       await app.tools.invoke('status', statusArgs(page.resultId, { offset: page.nextOffset })),

@@ -98,9 +98,6 @@ export function replaceableLive(
     get capabilities() {
       return current.adapter.capabilities;
     },
-    get keepsToolResults() {
-      return current.adapter.keepsToolResults ?? false;
-    },
     get immediateWork() {
       return current.adapter.immediateWork ?? false;
     },

@@ -16,10 +16,9 @@ export interface McpRoute {
   tool: string;
   displayName?: string;
   description: string | undefined;
+  readOnly?: boolean;
   schema: Tool['inputSchema'];
   approvalKey: string;
-  /** The server declares that this tool changes nothing. */
-  readOnly: boolean;
   /** The full catalog entry, shown only when the tool is named. */
   entry: ReturnType<typeof mcpProjection>;
   validate?: ValidateFunction;

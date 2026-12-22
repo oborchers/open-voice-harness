@@ -4,6 +4,7 @@ import { GptDelegationUpdate } from './gpt-delegation-update';
 import { GptToolUpdate } from './gpt-tool-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
+import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
   ClientDispatcherPorts,
@@ -28,7 +29,7 @@ import { number, object, text } from './protocol';
 import { Responses } from './responses';
 import { GptInput } from './gpt-input';
 import { GptEvents } from './gpt-events';
-import { assertConnectable, startupAppends, startupContext } from './gpt-context';
+import { startupAppends, startupContext } from './gpt-context';
 import { gptLiveCapabilities, gptCallRejectedMessage } from './gpt-capabilities';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudioStream } from './gpt-audio-stream';
@@ -48,9 +49,6 @@ export class GptLive implements LiveAdapter {
   }
   get delegatedWork(): boolean {
     return Boolean(this.client?.working || this.responses?.working);
-  }
-  get keepsToolResults(): boolean {
-    return this.responses !== undefined;
   }
   private readonly listeners = new Set<(event: LiveEvent) => void>();
   private socket: LiveSocket | undefined;
@@ -161,6 +159,15 @@ export class GptLive implements LiveAdapter {
   protected emit(event: LiveEvent): void {
     this.listeners.forEach((listener) => listener(event));
   }
+  private validate(
+    input: LiveConnect,
+    { delegation, backendModel }: ReturnType<typeof gptConnectionOptions>,
+  ): void {
+    if (!input.model || (delegation !== 'client' && !backendModel))
+      throw new LiveConnectionRejected('Live model and backend model are required');
+    if (delegation === 'client' && (!this.clientPorts || !this.scheduler))
+      throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
+  }
   delegationModel = () => this.delegationUpdate.model();
 
   updateDelegation(
@@ -180,7 +187,7 @@ export class GptLive implements LiveAdapter {
   connect(input: LiveConnect, recording?: LiveRecording): void {
     input = this.delegationUpdate.connect(input);
     const connection = gptConnectionOptions(input.options);
-    assertConnectable(input, connection, Boolean(this.clientPorts && this.scheduler));
+    this.validate(input, connection);
     const { delegation, audioFormat } = connection;
     const overflow = startupAppends(input);
     const context = startupContext(input, this.capabilities.contextLimit!, overflow);

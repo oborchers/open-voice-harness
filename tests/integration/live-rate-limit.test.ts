@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
-import { join } from 'node:path';
 import { definition } from '@ovh/tools';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { virtualTime } from '../unit/time';
 import { client, provider } from './live-tool-helper';
-import { cleanup, put, workspace } from './mcp-helpers';
+import { cleanup, workspace } from './mcp-helpers';
 
 afterEach(() => {
   cleanup.reverse().forEach((fn) => fn());
@@ -28,7 +27,6 @@ api_key="env:OPENAI_API_KEY"
 
 async function call() {
   const opts = workspace(profile);
-  put(join(opts.cwd, 'notes.txt'), 'synthetic state line\n'.repeat(60));
   const peer = provider();
   const time = virtualTime();
   const runtime = start(opts, { liveSockets: peer.factory, liveScheduler: time.scheduler });
@@ -44,7 +42,7 @@ async function call() {
     peer.call(id, name, input);
     return (JSON.parse((await reply).item.output) as { external: { text: string } }).external.text;
   };
-  return { runtime, peer, time, spoken, run, path: join(opts.cwd, 'notes.txt') };
+  return { runtime, peer, time, spoken, run };
 }
 
 test('a refused retry names the open request to the voice model without running tools again', async () => {
@@ -125,14 +123,4 @@ test('a provider session that ends during the wait asks nothing and reports no e
   time.advance(30_000);
   expect(peer.requests.filter(({ type }) => type === 'response.create')).toHaveLength(sent);
   expect(errors()).toBe(before);
-});
-
-test('reading the same state again adds only a short note to the backend history', async () => {
-  const { run, path } = await call();
-  const input = { path, offset: 0, limit: 4096 };
-  const first = await run('first', 'read', input);
-  const second = await run('second', 'read', input);
-  expect(first).toContain('synthetic state line');
-  expect(second).toContain('"unchanged":true');
-  expect(second.length).toBeLessThan(first.length / 4);
 });

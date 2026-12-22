@@ -27,17 +27,6 @@ function messageTokens(message: Message): number {
   return countAppendTokens(JSON.stringify(message) + ',');
 }
 
-export function assertConnectable(
-  input: LiveConnect,
-  { delegation, backendModel }: { delegation?: string; backendModel?: string },
-  dispatcher: boolean,
-): void {
-  if (!input.model || (delegation !== 'client' && !backendModel))
-    throw new LiveConnectionRejected('Live model and backend model are required');
-  if (delegation === 'client' && !dispatcher)
-    throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
-}
-
 export function startupAppends(input: LiveConnect): string[] {
   return input.instructionOverflow ? splitForAppend(input.instructionOverflow, (part) => part) : [];
 }

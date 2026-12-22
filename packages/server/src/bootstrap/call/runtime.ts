@@ -1,4 +1,3 @@
-import { readingTool } from '../unlock-layer';
 import type { Store, EffectGate } from '@ovh/core';
 import type { JsonValue, SessionId, Scheduler } from '@ovh/core/contracts';
 import type { runtimeLive } from '../replaceable-live';
@@ -67,10 +66,6 @@ export function voiceDispatcher(
     allowed: (name, input) => callPolicy(provider, services)(name, input),
     resolveInput: options.resolveToolInput,
     tools: () => services.tools.modelDefinitions(),
-    // While a question or approval is open, every read arrives whole.
-    reads: (name, input) =>
-      !store.openRequests(sessionId).length &&
-      (readingTool(name) || services.mcp.reads(name, input)),
     canonical: () => provider.resolved().canonicalTools === true,
   });
 }

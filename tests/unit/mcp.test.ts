@@ -192,8 +192,7 @@ test('MCP pages preserve JSON escapes, error markers and surrogate pairs', async
   expect(first).toMatchObject({ isError: true, resultId: 'result' });
   expect(results.resolve(first)).toEqual(result);
   expect(results.source(first.resultId)).toBe('mcp:fixture/tool');
-  // The excerpt starts with the beginning of the result, up to nextOffset.
-  let output = first.output.slice(0, first.nextOffset!);
+  let output = first.output;
   let offset = first.nextOffset;
   while (offset !== null) {
     const page = results.page(first.resultId, offset);
@@ -211,7 +210,7 @@ test('MCP result pages respect session storage capacity and evict the oldest ref
   const results = new McpResults(() => String(++sequence));
   const result = 'x'.repeat(mcpRetainedBytes / 16 - 2);
   const first = results.pack(result, 'mcp:first/tool') as ReturnType<typeof results.page>;
-  for (let index = 0; index < 16; index++) results.pack(result, `mcp:second/tool_${index}`);
+  for (let index = 0; index < 16; index++) results.pack(result, 'mcp:second/tool');
   expect(() => results.page(first.resultId, 0)).toThrow('outside this session');
   expect(results.resolve(first)).toEqual(first);
   expect(results.source(first.resultId)).toBe('mcp:result');

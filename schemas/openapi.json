@@ -10587,12 +10587,6 @@
                     "minimum": 256,
                     "maximum": 1048576
                   },
-                  "mcp_inline_bytes": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 33554432,
-                    "description": "MCP results up to this size reach the model whole. Larger ones arrive as start and end with a resultId. Zero turns shortening off up to 65536 bytes. Defaults to 32768."
-                  },
                   "search_backend": {
                     "type": "string"
                   },
@@ -11054,12 +11048,6 @@
                     "type": "integer",
                     "minimum": 256,
                     "maximum": 1048576
-                  },
-                  "mcp_inline_bytes": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 33554432,
-                    "description": "MCP results up to this size reach the model whole. Larger ones arrive as start and end with a resultId. Zero turns shortening off up to 65536 bytes. Defaults to 32768."
                   },
                   "search_backend": {
                     "type": "string"
