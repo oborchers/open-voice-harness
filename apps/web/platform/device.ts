@@ -299,7 +299,9 @@ export class BrowserDevice implements VoiceDevice {
     else this.earcons.stopLoop();
   }
   play(name: string, started?: () => void): Promise<void> {
-    return this.earcons.play(name, started);
+    // Here the microphone switches on together with the connection sound.
+    const settle = this.tapForCapture && (name === 'ready' || name === 'restored');
+    return this.earcons.play(name, started, settle);
   }
   /** Plays through the context like the other call sounds. A second media element could pause speech on iPhone. */
   workingTone(): (() => void) | undefined {

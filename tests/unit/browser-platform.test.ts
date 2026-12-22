@@ -1016,6 +1016,23 @@ test('a track the system has not restored after unmuting is not a lost microphon
   expect(device.audioInterrupted()).toBe(true);
   await device.close();
 });
+test('on a phone the connection sound follows the microphone once the audio clock runs', async () => {
+  for (const tapForCapture of [true, false]) {
+    const f = fixture();
+    Object.defineProperty(f.context, 'currentTime', { get: () => performance.now() / 1000 });
+    const device = new BrowserDevice(f.events, f.environment, tapForCapture);
+    await device.prepare();
+    await device.configure(welcome);
+    await settle();
+    let started = false;
+    const playing = device.play('ready', () => (started = true));
+    expect(started).toBe(!tapForCapture);
+    await Bun.sleep(400);
+    expect(started).toBe(true);
+    await playing;
+    await device.close();
+  }
+});
 test('a WebRTC offer keeps its input muted through the answer until the provider is ready', async () => {
   const f = fixture();
   const rtc = rtcFixture(f.stream);

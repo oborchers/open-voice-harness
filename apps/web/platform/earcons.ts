@@ -1,4 +1,4 @@
-import type { Scheduler } from '@ovh/core/contracts';
+import { audioClock, steadyAudio, type TimedScheduler } from './audio-clock';
 import type { BrowserObservation } from './browser-diagnostics';
 import { browserScheduler } from './network';
 
@@ -9,10 +9,12 @@ export class Earcons {
   private enabled = false;
   private loopSource: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
   private configuration = 0;
+  /** A sound that waits for the audio clock gives way to any sound that was requested later. */
+  private requested = 0;
   constructor(
     private readonly context: AudioContext,
     private readonly asset: AudioAsset,
-    private readonly scheduler: Scheduler = browserScheduler,
+    private readonly scheduler: TimedScheduler = browserScheduler,
     private readonly diagnostic?: (event: BrowserObservation) => void,
     private readonly audioSession = (
       globalThis.navigator as (Navigator & { audioSession?: { type: string } }) | undefined
@@ -44,6 +46,7 @@ export class Earcons {
     }
   }
   loop(name: string): void {
+    this.requested++;
     this.stopLoop();
     const buffer = this.buffers.get(name);
     if (this.skip(name, buffer) || !buffer) return;
@@ -94,7 +97,13 @@ export class Earcons {
     };
     source.stop(now + 0.025);
   }
-  play(name: string, started?: () => void): Promise<void> {
+  /** `settle` holds the sound back until the audio clock runs steadily. */
+  play(name: string, started?: () => void, settle = false): Promise<void> {
+    const request = ++this.requested;
+    if (settle && this.enabled && this.buffers.has(name))
+      return steadyAudio(this.context, this.scheduler).then(() =>
+        request === this.requested ? this.playLoaded(name, started) : undefined,
+      );
     if (name !== 'ended') return this.playLoaded(name, started);
     const previousType = this.audioSession?.type;
     this.setAudioType('playback');
@@ -132,6 +141,7 @@ export class Earcons {
       source.buffer = buffer;
       source.connect(this.context.destination);
       let finished = false;
+      const lost = audioClock(this.context, this.scheduler);
       const finish = (timedOut: boolean) => {
         if (finished) return;
         finished = true;
@@ -145,7 +155,8 @@ export class Earcons {
           }
         }
         source.disconnect();
-        this.report(name, timedOut ? 'timed_out' : 'ended');
+        const lostMs = Math.max(0, Math.round(lost()));
+        this.report(name, timedOut ? 'timed_out' : 'ended', { lostMs });
         resolve();
       };
       const cancel = this.scheduler.after(Math.ceil(buffer.duration * 1000) + 500, () =>
@@ -165,13 +176,13 @@ export class Earcons {
         : this.context.state !== 'running'
           ? 'context_not_running'
           : undefined;
-    if (reason) this.report(name, 'skipped', reason);
+    if (reason) this.report(name, 'skipped', { reason });
     return reason !== undefined;
   }
   private report(
     name: string,
     outcome: NonNullable<BrowserObservation['outcome']>,
-    reason?: BrowserObservation['reason'],
+    detail?: Pick<BrowserObservation, 'reason' | 'lostMs'>,
   ): void {
     if (
       !['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].includes(
@@ -184,7 +195,7 @@ export class Earcons {
       name: name as NonNullable<BrowserObservation['name']>,
       outcome,
       audioState: this.context.state,
-      ...(reason ? { reason } : {}),
+      ...detail,
     });
   }
 }
