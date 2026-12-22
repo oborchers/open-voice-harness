@@ -15,6 +15,12 @@ export class VoiceReplyWatchdog {
   private pending = false;
   private speaking = false;
   private turn: number | undefined;
+  /** Work ran when this turn began, so its further tool calls answer an earlier request. */
+  private overlapsWork = false;
+  private get working(): boolean {
+    const { live, store, id } = this.options;
+    return live.immediateWork === true || store.toolCallQueries.hasLiveCalls(id);
+  }
   private get recovery() {
     return voiceTurnRecovery(this.options.store, this.options.id);
   }
@@ -30,6 +36,7 @@ export class VoiceReplyWatchdog {
   ) {}
   activity(speaking?: boolean): void {
     if (speaking === undefined) return;
+    if (speaking && !this.speaking) this.overlapsWork = this.working;
     this.speaking = speaking;
     this.recovery.activity(speaking);
     this.cancel?.();
@@ -40,6 +47,7 @@ export class VoiceReplyWatchdog {
     if (event.type === 'transcript' && event.role === 'user' && event.text.trim()) {
       const turn = this.recovery.user(event);
       if (turn === undefined) return;
+      if (turn !== this.turn) this.overlapsWork = this.working;
       this.turn = turn;
       this.pending = true;
       if (!this.speaking) this.arm('transcript_quiet');
@@ -47,7 +55,7 @@ export class VoiceReplyWatchdog {
       this.recovery.output(event.providerTiming?.endMs);
       this.output();
     } else if (event.type === 'toolRequested') {
-      this.output();
+      if (!this.overlapsWork) this.output();
     } else if (['ready', 'closed', 'rtc.disconnected', 'paused'].includes(event.type)) {
       this.reset();
     }
@@ -71,6 +79,7 @@ export class VoiceReplyWatchdog {
   reset(): void {
     this.output();
     this.speaking = false;
+    this.overlapsWork = false;
     this.turn = undefined;
     this.recovery.reset();
   }
@@ -84,7 +93,6 @@ export class VoiceReplyWatchdog {
       this.pending = false;
       const state = o.state();
       if (!state.ready || state.away || !state.active || this.speaking) return;
-      if (o.live.immediateWork || o.store.toolCallQueries.hasLiveCalls(o.id)) return;
       if (this.turn === undefined || !this.recovery.claim(this.turn)) return;
       const accepted = o.live.steer?.(profileText(o.instruction!)) === true;
       o.store.recordEvent(o.id, 'live.reply_recovery', {
@@ -92,7 +100,7 @@ export class VoiceReplyWatchdog {
         latencyMs: o.store.voice.now() - stoppedAt,
         accepted,
         providerAcceptance: 'unknown',
-        pendingWork: false,
+        pendingWork: this.working,
       });
     });
   }

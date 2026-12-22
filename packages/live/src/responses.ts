@@ -59,9 +59,7 @@ export class Responses {
     if (event['type'] === gptProviderEvents.responseCreated) {
       this.delegations.set(delegationId, text(response['id']));
       this.active.add(text(response['id']));
-      this.awaitingContinuation = false;
-      this.cancelContinuation?.();
-      this.cancelContinuation = undefined;
+      this.stopAwaiting();
     }
     const responseId =
       text(event['response_id']) ||
@@ -94,21 +92,27 @@ export class Responses {
       this.settle(responseId, event['type'] === gptProviderEvents.responseCompleted);
   }
   /**
-   * The provider refused a response with a bare error. Without a name in the error it is the
-   * newest active one, and a name it does not know ends none. Its unannounced calls never ran.
+   * A response failed with a bare error. Without a name in the error it is the newest active
+   * one, and a name it does not know ends none. Its unannounced calls never ran.
    */
-  refused(responseId?: string, delegationId?: string): void {
+  failed(responseId?: string, delegationId?: string): void {
     const id =
       responseId === undefined && delegationId === undefined
         ? [...this.active].at(-1)
         : (responseId ?? this.delegations.get(delegationId!));
     if (id && this.active.has(id)) this.settle(id, false);
-    // A continuation refused before it was created is not waited for either.
-    else if (!this.active.size) {
-      this.awaitingContinuation = false;
-      this.cancelContinuation?.();
-      this.cancelContinuation = undefined;
-    }
+    // A continuation that failed before it was created is not waited for either.
+    else if (!this.active.size) this.stopAwaiting();
+  }
+  /** The backend connection closed, so no active response gets a final event. */
+  disconnected(): void {
+    for (const id of [...this.active]) this.settle(id, false);
+    this.stopAwaiting();
+  }
+  private stopAwaiting(): void {
+    this.awaitingContinuation = false;
+    this.cancelContinuation?.();
+    this.cancelContinuation = undefined;
   }
   private settle(responseId: string, completed: boolean): void {
     this.active.delete(responseId);
@@ -185,9 +189,7 @@ export class Responses {
     if (call.delivered) delete call.output;
   }
   close(): void {
-    this.cancelContinuation?.();
-    this.cancelContinuation = undefined;
-    this.awaitingContinuation = false;
+    this.stopAwaiting();
     this.active.clear();
     this.hosted.clear();
     this.calls.clear();
