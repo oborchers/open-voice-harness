@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- When several items each need your decision, the voice model now presents them one at a time. It says how many there are, asks about one, passes your decision on and then moves to the next. You can decide several at once, skip, go back or stop. Change or empty `profile.strings.decision_instructions` to adjust this.
+- A request passed to another session is acknowledged once instead of twice.
+
 ## v0.13.0
 
 This release makes calls calmer and more dependable, above all on a phone. Call sounds no longer crackle, noise around you no longer cuts the answer, and you can hear when the model is still working. The browser stays in step across devices.
