@@ -243,17 +243,37 @@ test('running work without a new request or after an answer gets no reminder', (
   }
 });
 
-test('a tool request after the old work ended answers the new request', () => {
+test.each([
+  { atStart: true, atTranscript: false, reminders: 1 },
+  { atStart: false, atTranscript: true, reminders: 0 },
+])('the work state at speech start decides, not at the transcript: %j', (turn) => {
   const f = setup();
   try {
     const state = working(f);
+    state.work = turn.atStart;
     f.activity(true);
-    state.work = false;
+    state.work = turn.atTranscript;
     f.transcript();
     f.activity(false);
-    oldCall(f, 'for-this-request');
+    oldCall(f, 'during-turn');
     f.time.advance(30000);
-    expect(f.steering).toEqual([]);
+    expect(f.steering).toHaveLength(turn.reminders);
+  } finally {
+    f.done();
+  }
+});
+
+test.each([
+  { work: true, reminders: 1 },
+  { work: false, reminders: 0 },
+])('without local activity the first transcript decides: %j', ({ work, reminders }) => {
+  const f = setup();
+  try {
+    working(f).work = work;
+    f.transcript();
+    oldCall(f, 'during-turn');
+    f.time.advance(30000);
+    expect(f.steering).toHaveLength(reminders);
   } finally {
     f.done();
   }

@@ -17,6 +17,8 @@ export class VoiceReplyWatchdog {
   private turn: number | undefined;
   /** Work ran when this turn began, so its further tool calls answer an earlier request. */
   private overlapsWork = false;
+  /** Local activity marked the start of the turn, so its snapshot beats the later transcript. */
+  private heardStart = false;
   private get working(): boolean {
     const { live, store, id } = this.options;
     return live.immediateWork === true || store.toolCallQueries.hasLiveCalls(id);
@@ -36,7 +38,10 @@ export class VoiceReplyWatchdog {
   ) {}
   activity(speaking?: boolean): void {
     if (speaking === undefined) return;
-    if (speaking && !this.speaking) this.overlapsWork = this.working;
+    if (speaking && !this.speaking) {
+      this.overlapsWork = this.working;
+      this.heardStart = true;
+    }
     this.speaking = speaking;
     this.recovery.activity(speaking);
     this.cancel?.();
@@ -47,7 +52,8 @@ export class VoiceReplyWatchdog {
     if (event.type === 'transcript' && event.role === 'user' && event.text.trim()) {
       const turn = this.recovery.user(event);
       if (turn === undefined) return;
-      if (turn !== this.turn) this.overlapsWork = this.working;
+      if (turn !== this.turn && !this.heardStart) this.overlapsWork = this.working;
+      this.heardStart = false;
       this.turn = turn;
       this.pending = true;
       if (!this.speaking) this.arm('transcript_quiet');
@@ -79,7 +85,7 @@ export class VoiceReplyWatchdog {
   reset(): void {
     this.output();
     this.speaking = false;
-    this.overlapsWork = false;
+    this.overlapsWork = this.heardStart = false;
     this.turn = undefined;
     this.recovery.reset();
   }
