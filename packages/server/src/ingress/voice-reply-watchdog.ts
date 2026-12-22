@@ -50,21 +50,25 @@ export class VoiceReplyWatchdog {
   }
   event(event: LiveEvent): void {
     if (event.type === 'transcript' && event.role === 'user' && event.text.trim()) {
-      const turn = this.recovery.user(event);
-      if (turn === undefined) return;
-      if (turn !== this.turn && !this.heardStart) this.overlapsWork = this.working;
-      this.heardStart = false;
-      this.turn = turn;
-      this.pending = true;
-      if (!this.speaking) this.arm('transcript_quiet');
+      this.request(event);
     } else if (event.type === 'transcript' && event.role === 'assistant' && event.text.trim()) {
       this.recovery.output(event.providerTiming?.endMs);
       this.output();
     } else if (event.type === 'toolRequested') {
-      if (!this.overlapsWork) this.output();
+      // Without a pending turn there is no wait to satisfy, and its transcript may still arrive.
+      if (this.pending && !this.overlapsWork) this.output();
     } else if (['ready', 'closed', 'rtc.disconnected', 'paused'].includes(event.type)) {
       this.reset();
     }
+  }
+  private request(event: LiveEvent): void {
+    const turn = this.recovery.user(event);
+    if (turn === undefined) return;
+    if (turn !== this.turn && !this.heardStart) this.overlapsWork = this.working;
+    this.heardStart = false;
+    this.turn = turn;
+    this.pending = true;
+    if (!this.speaking) this.arm('transcript_quiet');
   }
   playback(control: AudioControl): void {
     if (control.type === 'media_output' && control.playing) this.output();

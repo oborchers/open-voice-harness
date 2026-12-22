@@ -177,6 +177,14 @@ test('a correction during delegated work gets one Live instruction and the work 
       'response.item.create',
       'response.create',
     ]);
+    // The reply and a late caption tail end this turn.
+    f.peer.receive({ type: 'session.output_transcript.delta', delta: 'Asking them now' });
+    f.peer.receive({
+      type: 'session.input_transcript.delta',
+      delta: ' please',
+      start_ms: 200,
+      end_ms: 300,
+    });
     time.advance(60000);
     expect(sent()).toHaveLength(3);
   } finally {

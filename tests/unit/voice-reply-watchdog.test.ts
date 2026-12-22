@@ -263,6 +263,19 @@ test.each([
   }
 });
 
+test('an earlier call announced before the delayed transcript leaves the request waiting', () => {
+  const f = setup();
+  try {
+    working(f);
+    oldCall(f, 'before-transcript');
+    f.transcript();
+    f.time.advance(8000);
+    expect(f.steering).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
+
 test.each([
   { work: true, reminders: 1 },
   { work: false, reminders: 0 },
