@@ -4,6 +4,7 @@
 
 - When several items each need your decision, the voice model now presents them one at a time. It says how many there are, asks about one, passes your decision on and then moves to the next. You can decide several at once, skip, go back or stop. Change or empty `profile.strings.decision_instructions` to adjust this.
 - A request passed to another session is acknowledged once instead of twice.
+- The model looks up an MCP tool once and then calls it directly. Before, it often repeated the lookup before every call, which cost time and filled the context of long calls.
 
 ## v0.13.0
 
