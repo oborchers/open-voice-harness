@@ -72,6 +72,7 @@ export function voiceRelay(
     expireVoiceMessages?: () => void;
     callState?: (active: boolean) => void;
     backgroundWork?: () => boolean;
+    watchServers?: RelayOptions['watchServers'];
     hearingCapture?: import('@ovh/core/contracts').HearingCapture | undefined;
     summarySecrets: SlotResolver;
     summaryTransport?: SummaryTransport | undefined;
@@ -132,10 +133,13 @@ function voiceHooks(
   tools: Pick<
     RelayOptions,
     'attention' | 'endSession' | 'expireVoiceMessages' | 'callState' | 'backgroundWork'
-  >,
+  > &
+    Pick<RelayOptions, 'watchServers'>,
 ) {
   const { attention, endSession, expireVoiceMessages, callState, backgroundWork } = tools;
+  const { watchServers } = tools;
   return {
+    ...(watchServers ? { watchServers } : {}),
     ...(attention ? { attention } : {}),
     ...(endSession ? { endSession } : {}),
     ...(expireVoiceMessages ? { expireVoiceMessages } : {}),

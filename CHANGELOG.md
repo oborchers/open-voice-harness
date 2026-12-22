@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A tool call to an MCP server that cannot be reached (refused connection, unknown host name, failed TLS) now fails with `server_unreachable` and says that nothing was sent. Before, it reported an unknown outcome, so a call could say for minutes that the request might have arrived. The model names the outage once and stops trying. If the server returns during the call, the model learns it silently and can send the request again when you ask.
+- A lost response of a tool marked `readOnlyHint` is now `failed` and repeatable instead of `unknown`.
+- MCP diagnostics have the new reason `server_unreachable`. A client with a closed validator for `mcp.observation` must add it.
 - Long calls grow far more slowly in the thinking model. `mcp_discover` now lists each tool as its name and one sentence. Full descriptions come only for the tools named in its new `tools` argument, and only the last 16 of them keep a direct declaration. A tool from discovery alone is called through `mcp_call`.
 - When the backend model refuses a turn for its per minute limit, the call now waits as long as the provider asks (at most 20 seconds) and continues once. Tools do not run again. If it is refused again, you hear that your request is still open.
 - The new live event `delegationFailed` reports this. A client with a closed validator for live events must add it.

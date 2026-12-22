@@ -45,6 +45,7 @@ export function mcpProjection(
   >;
   const annotations = descriptor['annotations'] as Record<string, JsonValue> | undefined;
   const title = descriptor['title'] || annotations?.['title'];
+  const readOnly = annotations?.['readOnlyHint'] === true;
   const displayName = typeof title === 'string' && title ? { displayName: title } : {};
   const value = descriptor['description'];
   const description = typeof value === 'string' ? value : '';
@@ -57,11 +58,11 @@ export function mcpProjection(
     parameters: withoutAnnotations(descriptor['inputSchema']!),
   };
   return {
+    readOnly,
     descriptor,
     displayName,
     externalDescription,
     summary: summarize(description),
-    readOnly: annotations?.['readOnlyHint'] === true,
     native,
     bytes: new TextEncoder().encode(JSON.stringify(native)).byteLength,
     supported: providerSchema(tool.inputSchema),

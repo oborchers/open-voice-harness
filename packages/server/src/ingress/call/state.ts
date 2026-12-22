@@ -23,7 +23,7 @@ import type { RtcRelay } from '../rtc-relay';
 import type { TurnPlayback } from '../turn-playback';
 import type { VoiceIdle } from '../voice-idle';
 import type { VoiceLimits, LiveSpend } from '../voice-limits';
-import type { VoiceRefresh } from '../voice-refresh';
+import type { ServerWatch, VoiceRefresh } from '../voice-refresh';
 import type { WorkSignal, WorkingSoundSetting } from '../work-signal';
 
 export interface RelayOptions {
@@ -49,6 +49,7 @@ export interface RelayOptions {
   callState?: (active: boolean) => void;
   callLifecycle?: { startCall(): void; finishCall?(): void };
   backgroundWork?: () => boolean;
+  watchServers?: ServerWatch | undefined;
 }
 
 /** One live state object for the coordinator and its synchronous call handlers. */

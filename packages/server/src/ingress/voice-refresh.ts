@@ -1,4 +1,4 @@
-import type { Store } from '@ovh/core';
+import { profileText, type Store } from '@ovh/core';
 import { contextBridgeRatio } from '@ovh/core/contracts';
 import type {
   LiveAdapter,
@@ -17,6 +17,9 @@ interface RejectedContext {
   ratio: number | undefined;
 }
 
+/** Reports each unreachable MCP server that answers again. Returns the unsubscribe. */
+export type ServerWatch = (returned: (server: string) => void) => () => void;
+
 /** Refresh changed execution state or context pressure, without inventing engine events. */
 export class VoiceRefresh {
   private readonly answers: VoiceAnswerFollowup;
@@ -30,6 +33,7 @@ export class VoiceRefresh {
   private watermark = -1;
   private state = '';
   private cancel: (() => void) | undefined;
+  private unwatch: (() => void) | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -37,6 +41,7 @@ export class VoiceRefresh {
       live: LiveAdapter;
       scheduler: Scheduler;
       profile: RuntimeConfig['profile'];
+      watchServers?: ServerWatch | undefined;
     },
     private readonly holdAttention: () => boolean,
   ) {
@@ -126,6 +131,7 @@ export class VoiceRefresh {
   start(): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;
     this.results.start();
+    this.unwatch ??= this.options.watchServers?.((server) => this.returned(server));
     if (this.watermark < 0) {
       this.state = JSON.stringify(voiceSnapshot(this.options.store, this.options.sessionId));
       this.watermark = this.options.store.snapshot(this.options.sessionId).watermark;
@@ -139,7 +145,19 @@ export class VoiceRefresh {
       },
     );
   }
+  /** Silent context only: no announcement and no model turn of its own. */
+  private returned(server: string): void {
+    const text = this.options.profile.strings['mcp_server_returned'];
+    if (!text) return;
+    try {
+      this.options.live.inject(profileText(text.replaceAll('{server}', server)), 'silent');
+    } catch {
+      // A provider that is reconnecting learns it from the next call to the server.
+    }
+  }
   close(): void {
+    this.unwatch?.();
+    this.unwatch = undefined;
     this.answers.close();
     this.results.close();
     this.cancel?.();
