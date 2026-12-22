@@ -304,7 +304,7 @@ export class GptLive implements LiveAdapter {
     this.toolUpdate.close();
     this.textInput.clear();
     this.client?.close();
-    this.responses?.ended();
+    this.responses?.stopRetries();
     this.emit({
       type: 'closed',
       providerGen: this.generation,

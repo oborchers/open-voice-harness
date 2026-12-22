@@ -190,7 +190,7 @@ test('closing or a provider continuation cancels the waiting retry', () => {
   resumed.close();
   const closed = continuing();
   closed.responses.event(limited(message), 'd');
-  closed.responses.ended();
+  closed.responses.stopRetries();
   closed.time.advance(60_000);
   expect(closed.count('response.create')).toBe(1);
   expect(closed.responses.pending).toBe(false);

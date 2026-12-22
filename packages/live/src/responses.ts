@@ -190,9 +190,8 @@ export class Responses {
     });
     if (call.delivered) delete call.output;
   }
-  /** The provider session ended: nothing waits or asks again. */
-  ended(): void {
-    this.stopWaiting();
+  /** The provider session ended, so nothing asks its backend again. */
+  stopRetries(): void {
     this.rateLimit.close();
   }
   private stopWaiting(): void {
@@ -201,7 +200,8 @@ export class Responses {
     this.cancelContinuation = undefined;
   }
   close(): void {
-    this.ended();
+    this.stopWaiting();
+    this.stopRetries();
     this.active.clear();
     this.hosted.clear();
     this.calls.clear();
