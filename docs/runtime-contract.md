@@ -2894,8 +2894,7 @@ muted, while `totalSamplesDuration` continues advancing. Those counters therefor
 cannot decide whether interrupted output is quiet or has restarted. Failure to
 create the analyser fails visibly. Peer closure disconnects the analyser branch.
 A stop advances the epoch and sends `clear` and an `uncertain` receipt without
-a source cursor. For live speech, the default waits for a transcript or sustained
-local speech. See [confirmed speech interruption](#confirmed-speech-interruption).
+a source cursor. For live speech, the default waits for a transcript. See [confirmed speech interruption](#confirmed-speech-interruption).
 Output stays muted throughout the interruption, including pauses in received
 audio. After local speech ends, the device waits for the configured release delay
 or a complete received quiet gap followed by sound. A gap during user speech
@@ -3514,14 +3513,14 @@ current-generation provider user transcript arrives. Local activity,
 blank transcript fragments and assistant fragments leave playback intact.
 The player accepts one confirmation per local onset. It expires on output end
 or 1200 ms after local speech end. The WebRTC profile can set that window with
-`player.rtcFalseStopMs`. After 2500 ms of continuous local detector activity,
-the player can stop even when the provider supplies no transcript. On iOS
-and iPadOS, a local onset in the first 10 seconds does not arm this fallback.
-A provider transcript can still confirm it. Set `player.stopConfirmation = "none"`
-to disable the confirmation wait and stop at local onset. Providers that offer
-native interruption keep that capability, including explicit Gemini activity.
+`player.rtcFalseStopMs`. Without a transcript, local detector activity of any
+duration only ducks, on WebRTC and WebSocket alike. No duration limit stops the
+response, because ambient noise would cut words from it. Set
+`player.stopConfirmation = "none"` to disable the confirmation wait and stop at
+local onset. Providers that offer native interruption keep that capability,
+including explicit Gemini activity.
 
-Speech clears identify their evidence as `transcript`, `sustained` or `local`.
+Speech clears identify their evidence as `transcript` or `local`.
 The relay uses a received user transcript to confirm provider steering. It
 consumes the transcript evidence once. See [ducking](ducking.md) for measured
 provider timing.

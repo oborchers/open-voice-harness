@@ -1,5 +1,4 @@
 import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
-import { mobileEchoWarmupMs } from '../audio/speech-confirmation';
 import type { BargeInDetector } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
 import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
@@ -151,13 +150,7 @@ export class BrowserDevice implements VoiceDevice {
       );
       this.rtc.configure(welcome);
     }
-    this.post({
-      type: 'configure',
-      welcome,
-      ...(this.tapForCapture
-        ? { warmupUntil: this.context.currentTime * 1000 + mobileEchoWarmupMs }
-        : {}),
-    });
+    this.post({ type: 'configure', welcome });
     const { clientGen, providerGen, playbackEpoch } = welcome;
     this.generations = { clientGen, providerGen, playbackEpoch };
     // A new player starts with sound on, and so does a new connection.

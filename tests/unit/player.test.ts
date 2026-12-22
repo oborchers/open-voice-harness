@@ -174,13 +174,12 @@ test('asynchronous speech notification arms on the worklet render clock even wit
   expect(out[0]![119]).toBe(0);
   expect(p.playing).toBe(false);
 });
-test('PCM waits 2500 ms for sustained local speech or stops immediately when confirmation is off', () => {
+test('PCM never stops on local speech alone and stops immediately when confirmation is off', () => {
   const p = player();
   p.receive(packet(4800), 0);
   p.render(channels(), 0);
   p.speech(true, 0);
-  expect(p.render(channels(), 59999)).toBeUndefined();
-  expect(p.render(channels(), 60000)).toMatchObject({ speechEvidence: 'sustained' });
+  expect(p.render(channels(), 240000)).toBeUndefined();
   const local = new Player(24000, { stopConfirmation: 'none' });
   local.configure(1, 1, 0);
   local.receive(packet(4800), 0);

@@ -168,7 +168,7 @@ export type AgentStatus =
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SpeechStopEvidence".
  */
-export type SpeechStopEvidence = "transcript" | "sustained" | "local";
+export type SpeechStopEvidence = "transcript" | "local";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "IceCandidateKind".
@@ -307,7 +307,7 @@ export type AudioControl =
       /**
        * Evidence that triggered this local speech clear.
        */
-      speechEvidence?: "transcript" | "sustained" | "local";
+      speechEvidence?: "transcript" | "local";
     }
   | {
       type: "receipt";
@@ -1722,7 +1722,7 @@ export interface PlayerConfig {
   rtcJitterBufferTargetMs?: number | null;
   ducking?: DuckingConfig;
   /**
-   * Wait for a provider user transcript or 2500 ms of continuous local detector activity by default. None stops immediately at local speech onset.
+   * Wait for a provider user transcript by default. Local detector activity without one only ducks. None stops immediately at local speech onset.
    */
   stopConfirmation?: "transcript" | "none";
   /**
