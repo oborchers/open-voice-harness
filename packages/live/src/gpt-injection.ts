@@ -8,6 +8,9 @@ import { quoted } from './protocol';
 // Source: docs/runtime-contract.md.
 export const gptAppendTokens = 500;
 export const startupInstructionEvent = 'startup_instruction_';
+/** Appends and session updates carry these identifiers. Errors that name one are about them. */
+export const ownCommandId = (id: string) =>
+  /^(inject|steer|delegation_update|tool_catalog)_/.test(id);
 let tokenizer: typeof Tokenizer | undefined;
 
 export function preloadTokenizer(): void {

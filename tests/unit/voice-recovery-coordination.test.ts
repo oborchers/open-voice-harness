@@ -118,14 +118,14 @@ test('reply recovery also prevents a later question reminder for the same unansw
   }
 });
 
-test('pending provider work suppresses both recovery policies', () => {
+test('pending provider work suppresses the question reminder, not the reply reminder', () => {
   const f = setup();
   try {
     Object.defineProperty(f.live, 'immediateWork', { value: true });
     f.say();
     f.time.advance(10000);
     expect(f.injected).toEqual([]);
-    expect(f.steering).toEqual([]);
+    expect(f.steering).toHaveLength(1);
   } finally {
     f.done();
   }

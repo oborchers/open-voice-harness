@@ -281,9 +281,13 @@ OVH can bound without losing content:
 This slows the growth but sets no ceiling. Results, model output and repeated
 reads still add up. Only a new provider session empties the backend history.
 
-A refusal for the per minute limit arrives as a bare error without a final
-event for its response. OVH ends that response, so the call does not stay
-working. It asks for nothing itself. The voice model can delegate again.
+A failed response, for example at the per minute limit or while the provider is
+overloaded, arrives as a bare error without a final event for its response. OVH
+ends the response the error names, otherwise the newest active one, so the call
+does not stay working. Errors that name one of OVH's own appends or session
+updates end none. The error `Responses websocket closed before all active streams
+completed` ends every active response. OVH asks for nothing itself. The voice
+model can delegate again.
 
 ### Long instruction sources
 
