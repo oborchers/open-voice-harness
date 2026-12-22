@@ -764,10 +764,10 @@ test('a transcript window asks for one position, with attachment status, and can
   await api.window('conv_1', { after: 99 });
   const status = '&includeAttachmentStatus=true';
   expect(sent.map((call) => call.path)).toEqual([
-    `/v1/conversations/conv_1?limit=50&latest=true${status}`,
-    `/v1/conversations/conv_1?limit=50&before=51${status}`,
-    `/v1/conversations/conv_1?limit=50&around=70${status}`,
-    `/v1/conversations/conv_1?limit=50&cursor=99${status}`,
+    `/v1/conversations/conv_1?limit=20&latest=true${status}`,
+    `/v1/conversations/conv_1?limit=20&before=51${status}`,
+    `/v1/conversations/conv_1?limit=20&around=70${status}`,
+    `/v1/conversations/conv_1?limit=100&cursor=99${status}`,
   ]);
   const { api: failing } = server(() => new Response('Offline', { status: 503 }));
   expect(

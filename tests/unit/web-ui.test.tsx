@@ -6753,6 +6753,26 @@ function longHistory(app: Fakes, count = 120) {
 }
 const reads = (app: Fakes) => app.log.filter((line) => line === 'view').length;
 const viewport = () => document.querySelector<HTMLElement>('.fade-top')!;
+/** A wheel toward older messages. At the very top nothing else follows it. */
+const wheelUp = (deltaY = -40) =>
+  push(() => viewport().dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true })));
+function touch(type: string, ...at: number[]) {
+  const event = new Event(type, { bubbles: true });
+  Object.defineProperty(event, 'touches', { value: at.map((clientY) => ({ clientY })) });
+  return push(() => viewport().dispatchEvent(event));
+}
+/** The DOM here has no layout, so a test says how tall the area and its content are. */
+function sized(scrollHeight: number, clientHeight: number) {
+  Object.defineProperties(viewport(), {
+    scrollHeight: { configurable: true, value: scrollHeight },
+    clientHeight: { configurable: true, value: clientHeight },
+  });
+}
+const scrollTo = (top: number) =>
+  push(() => {
+    viewport().scrollTop = top;
+    viewport().dispatchEvent(new Event('scroll'));
+  });
 
 test('a long conversation opens on its newest entries with one read and loads older ones on request', async () => {
   const app = fakes();
@@ -6784,21 +6804,117 @@ test('scrolling near the top loads older entries, one read at a time, and a fail
     new Promise((resolve, reject) => {
       release = () => void view(id, options).then(resolve, reject);
     });
-  const scroll = () => push(() => viewport().dispatchEvent(new Event('scroll')));
-  await scroll();
-  await scroll();
+  await wheelUp();
+  await wheelUp();
   expect(page()).toContain('Loading earlier messages…');
   await push(release);
   expect(page()).toContain('Entry 21.');
   app.ports.api.view = view;
   app.fail.add('view');
-  await scroll();
+  await wheelUp();
   expect(page()).toContain('Couldn’t load earlier messages.');
   expect(page()).toContain('Entry 21.');
   app.fail.delete('view');
   await click('Try again');
   expect(page()).toContain('Entry 1.');
   expect(page()).not.toContain('Couldn’t load earlier messages.');
+});
+
+test('only the reader moving up within a screen of the start loads older entries', async () => {
+  const app = fakes();
+  longHistory(app, 200);
+  await render(app);
+  await click('Release notes');
+  sized(4000, 300);
+  // A position that the page sets itself asks for nothing.
+  await scrollTo(1000);
+  await scrollTo(100);
+  expect(reads(app)).toBe(1);
+  await scrollTo(1000);
+  await push(() => viewport().dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  // Down, and up but far from the start.
+  await wheelUp(40);
+  await scrollTo(1200);
+  await scrollTo(900);
+  expect(reads(app)).toBe(1);
+  await scrollTo(200);
+  expect(reads(app)).toBe(2);
+  // The page that came in locks the next one until the reader acts again.
+  await scrollTo(100);
+  expect(reads(app)).toBe(2);
+  await push(() =>
+    viewport().dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })),
+  );
+  await scrollTo(50);
+  expect(reads(app)).toBe(3);
+});
+
+test('a finger dragging down at the top loads older entries once it lifts', async () => {
+  const app = fakes();
+  longHistory(app, 200);
+  await render(app);
+  await click('Release notes');
+  await touch('touchstart', 100);
+  await touch('touchmove', 90);
+  expect(reads(app)).toBe(1);
+  await touch('touchmove', 130);
+  expect(page()).toContain('Loading earlier messages…');
+  await touch('touchend');
+  expect(page()).toContain('Entry 131.');
+  await touch('touchstart', 100);
+  await touch('touchcancel');
+});
+
+test('older entries come by themselves while the messages do not fill the screen', async () => {
+  const app = fakes();
+  longHistory(app, 400);
+  await render(app);
+  await click('Release notes');
+  sized(200, 300);
+  await click('Earlier messages');
+  // The asked page and three more.
+  expect(reads(app)).toBe(5);
+});
+
+test('focus on the button for older messages moves to the first one when it leaves', async () => {
+  const app = fakes();
+  longHistory(app, 80);
+  await render(app);
+  await click('Release notes');
+  named('Earlier messages')!.focus();
+  await click('Earlier messages');
+  expect(named('Earlier messages')).toBeUndefined();
+  expect(document.activeElement?.textContent).toContain('Entry 1.');
+});
+
+test('a retry keeps the focus, and pages added above are not read out', async () => {
+  const app = fakes();
+  longHistory(app, 80);
+  await render(app);
+  await click('Release notes');
+  const log = () => document.querySelector('[role=log]')!;
+  app.fail.add('view');
+  named('Earlier messages')!.focus();
+  await click('Earlier messages');
+  expect(document.activeElement).toBe(named('Try again')!);
+  app.fail.delete('view');
+  const view = app.ports.api.view.bind(app.ports.api);
+  let release = () => {};
+  app.ports.api.view = (id, options) =>
+    new Promise((resolve, reject) => {
+      release = () => void view(id, options).then(resolve, reject);
+    });
+  const announced: (string | null)[] = [];
+  const watch = new MutationObserver(() => announced.push(log().getAttribute('aria-live')));
+  watch.observe(log(), { attributeFilter: ['aria-live'] });
+  await click('Try again');
+  // A reply that arrives during the read is still announced.
+  expect(log().getAttribute('aria-live')).toBeNull();
+  await push(release);
+  expect(log().getAttribute('aria-live')).toBeNull();
+  watch.disconnect();
+  expect(announced.length).toBeGreaterThan(0);
+  expect(document.activeElement?.textContent).toContain('Entry 1.');
 });
 
 test('a search hit loads the entries around it, with newer ones on request and the latest in one step', async () => {
@@ -6811,7 +6927,11 @@ test('a search hit loads the entries around it, with newer ones on request and t
   );
   expect(page()).toContain('Entry 70.');
   expect(page()).not.toContain('Entry 200.');
+  app.fail.add('view');
   await click('Newer messages');
+  expect(page()).toContain('Couldn’t load newer messages.');
+  app.fail.delete('view');
+  await click('Try again');
   expect(page()).toContain('Entry 120.');
   await click('Latest messages');
   expect(page()).toContain('Entry 200.');

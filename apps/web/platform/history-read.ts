@@ -4,14 +4,16 @@ import type { Conversation, ConversationView, TranscriptEntry } from '@ovh/core/
 export type HistoryRead =
   { latest: true } | { before: number } | { around: number } | { after: number };
 
-/** Entries a window holds when it opens. */
-const windowSize = 50;
+/** Messages a window holds. A spoken message is many entries. */
+const windowSize = 20;
+/** Entries of a page read forward. */
+const pageSize = 100;
 
 function historyPath(
   base: string,
   id: string,
   read: HistoryRead,
-  { limit = windowSize, attachmentStatus = true } = {},
+  { limit = 'after' in read ? pageSize : windowSize, attachmentStatus = true } = {},
 ): string {
   let position: string;
   if ('latest' in read) position = 'latest=true';
@@ -52,7 +54,7 @@ export function historyApi(
             base,
             id,
             { after },
-            { limit: 100, attachmentStatus: options?.includeAttachmentStatus === true },
+            { attachmentStatus: options?.includeAttachmentStatus === true },
           ),
         ),
       ),

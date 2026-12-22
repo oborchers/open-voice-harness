@@ -12,7 +12,8 @@ import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
 import { JumpToEnd } from './jump-to-end';
-import { EarlierMessages, NewerMessages, useKeepPlace } from './history-edges';
+import { EarlierMessages, NewerMessages } from './history-edges';
+import { useOlderMessages } from './older-messages';
 import type { Ports } from './hooks';
 import type { Workspace } from './workspace';
 
@@ -150,7 +151,7 @@ export function Thread({
   const log = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   useDestinationFocus(env, log, destination, items);
-  const onScroll = useKeepPlace(viewport, edges, items[0]?.id);
+  const older = useOlderMessages(env, viewport, edges, { conversation, first: items[0]?.id });
   const last = items.at(-1);
   const liveId = inCall && last?.role === 'user' ? last.id : undefined;
   const playingId = inCall && playing ? playingAnswer(items) : undefined;
@@ -170,7 +171,7 @@ export function Thread({
         <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col">
           <ThreadPrimitive.Viewport
             ref={viewport}
-            onScroll={onScroll}
+            {...older.handlers}
             className="fade-top min-h-0 flex-1 overflow-y-auto px-4 [overflow-anchor:none]"
             scrollToBottomOnInitialize={!openingResult}
             scrollToBottomOnThreadSwitch={!openingResult}
@@ -182,10 +183,12 @@ export function Thread({
               tabIndex={-1}
               role="log"
               aria-label="Transcript"
+              // Messages added above are history, so they are not read out.
+              {...(older.inserting ? { 'aria-live': 'off' as const } : {})}
               className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"
             >
               {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}
-              <EarlierMessages edges={edges} />
+              <EarlierMessages edges={edges} load={older.load} />
               <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
               <NewerMessages edges={edges} />
               {footer}
