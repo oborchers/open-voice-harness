@@ -1,3 +1,4 @@
+import { ArtifactView } from './artifact-view';
 import { Drawer } from './drawer';
 import { Header, type HeaderProps } from './header';
 import { useRef } from 'react';
@@ -208,7 +209,29 @@ export function useAreas({
   return { areas, buttons, inboxStatus, files, usageId, narrow: panels.narrow };
 }
 
-/** The area beside the conversation: one of Inbox, Files and Usage, or Tasks. */
+function ArtifactSide({
+  env,
+  control,
+  artifact,
+}: {
+  env: Ports['env'];
+  control: Workspace['artifact'];
+  artifact: NonNullable<Workspace['artifact']['open']>;
+}) {
+  return (
+    <div className="flex w-120 max-w-[45vw] shrink-0 border-l border-line">
+      <ArtifactView
+        key={artifact.id}
+        env={env}
+        artifact={artifact}
+        failed={control.failed === 'close'}
+        close={() => control.close(artifact.id)}
+      />
+    </div>
+  );
+}
+
+/** The area beside the conversation: a shown text, one of Inbox, Files and Usage, or Tasks. */
 export function SideAreas({
   ports,
   ws,
@@ -245,6 +268,8 @@ export function SideAreas({
       <UsageActivity {...{ ports, ws, panels }} id={usageId} trigger={opener(buttons.usage)} />
     );
   if (panels.area) return null;
+  if (panels.textInFront && ws.artifact.open)
+    return <ArtifactSide env={ports.env} control={ws.artifact} artifact={ws.artifact.open} />;
   return (
     <Activity {...{ ws, panels, answer }} every={ports.env.every} trigger={opener(tasksButton)} />
   );

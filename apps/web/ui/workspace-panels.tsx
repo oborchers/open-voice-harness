@@ -1,5 +1,5 @@
 import { Inbox, ListTodo } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref, RefObject } from 'react';
 import { narrowQuery } from '../platform/browser';
 import { Drawer } from './drawer';
@@ -19,16 +19,43 @@ import type { useInboxStatus } from './inbox-queries';
 /** The areas beside the conversation. One is open at a time; Tasks is the default. */
 export type Area = 'inbox' | 'files' | 'usage';
 
+/**
+ * A shown text takes the place beside the conversation. An area the user opens afterwards
+ * lies in front of it, and the text is back once that area closes.
+ */
+function useCovered(artifact: string | undefined) {
+  const [over, setOver] = useState<string>();
+  useEffect(() => {
+    if (!artifact) setOver(undefined);
+  }, [artifact]);
+  return {
+    covered: artifact !== undefined && over === artifact,
+    cover: () => setOver(artifact),
+    uncover: () => setOver(undefined),
+  };
+}
+
 /** Side bars stay as the user left them; on narrow screens they are drawers. */
-export function usePanels(ports: Ports) {
+export function usePanels(ports: Ports, artifact?: string) {
   const narrow = useMedia(ports, narrowQuery);
   const [nav, setNav] = usePreference(ports, 'ovh.conversations', true);
   const [tasks, setTasks] = usePreference(ports, 'ovh.tasks', false);
   const [area, setArea] = useState<Area>();
   const [drawer, setDrawer] = useState<'nav' | 'tasks'>();
+  const { covered, cover, uncover } = useCovered(artifact);
+  /** On a desktop a shown text stands in front of a Tasks panel that was open before it. */
+  const textInFront = !narrow && artifact !== undefined && !covered && !area;
   const toggleArea = (next: Area) => {
     setDrawer(undefined);
+    if (area === next) uncover();
+    else cover();
     setArea(area === next ? undefined : next);
+  };
+  const showTasks = () => {
+    setArea(undefined);
+    cover();
+    if (narrow) setDrawer('tasks');
+    else setTasks(true);
   };
   return {
     narrow,
@@ -36,29 +63,40 @@ export function usePanels(ports: Ports) {
     tasks,
     drawer,
     area,
+    textInFront,
+    /** Brings a text back in front of whatever was opened over it. */
+    showText: () => {
+      uncover();
+      setArea(undefined);
+      setDrawer(undefined);
+    },
     inbox: area === 'inbox',
-    tasksOpen: !area && (narrow ? drawer === 'tasks' : tasks),
+    tasksOpen: !area && !textInFront && (narrow ? drawer === 'tasks' : tasks),
     toggleInbox: () => toggleArea('inbox'),
     toggleFiles: () => toggleArea('files'),
     toggleUsage: () => toggleArea('usage'),
-    closeArea: () => setArea(undefined),
+    closeArea: () => {
+      uncover();
+      setArea(undefined);
+    },
     close: () => {
+      uncover();
       setArea(undefined);
       setDrawer(undefined);
     },
     showNav: () => (narrow ? setDrawer('nav') : setNav(true)),
     hideNav: () => setNav(false),
     toggleTasks: () => {
-      setArea(undefined);
-      if (narrow) setDrawer('tasks');
-      else setTasks(area !== undefined || !tasks);
+      if (narrow || area !== undefined || textInFront || !tasks) return showTasks();
+      uncover();
+      setTasks(false);
     },
-    showTasks: () => {
-      setArea(undefined);
-      if (narrow) setDrawer('tasks');
-      else setTasks(true);
+    showTasks,
+    hideTasks: () => {
+      uncover();
+      if (narrow) setDrawer(undefined);
+      else setTasks(false);
     },
-    hideTasks: () => (narrow ? setDrawer(undefined) : setTasks(false)),
   };
 }
 export type Panels = ReturnType<typeof usePanels>;

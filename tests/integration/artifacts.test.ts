@@ -1,0 +1,294 @@
+import { afterEach, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { FakeAgent } from '@ovh/agents';
+import type {
+  AgentEvent,
+  AgentId,
+  Artifact,
+  ConversationSelection,
+  ConversationView,
+  JsonValue,
+  ModelTurn,
+  SessionId,
+  Snapshot,
+  TaskId,
+  TypedMessage,
+} from '@ovh/core/contracts';
+import { startTestRuntime as start } from '../fixtures/runtime';
+import { client, geminiPeer, provider } from './live-tool-helper';
+import { cleanup, outcome, put, workspace } from './mcp-helpers';
+import { taskServer } from './mcp-task-peer';
+
+afterEach(() => {
+  for (const close of cleanup.splice(0).reverse()) close();
+});
+
+/** Longer than one result page, with marks a model retyping it would change. */
+const long = Array.from(
+  { length: 400 },
+  (_, line) => `${line}. The "park" gets shade – twelve trees, 35 °C 🌳`,
+).join('\n');
+
+const profile = (adapter: string) => `[profile.approvals]
+mode="auto"
+[profile.live]
+adapter="${adapter}"
+`;
+const gpt = `${profile('gpt-live')}[profile.live.adapters.gpt-live]
+model="test"
+voice="nuri"
+responsesModel="test"
+transport="websocket"
+[profile.dispatcher]
+adapter="openai"
+model="test"
+api_key="env:OPENAI_API_KEY"
+`;
+
+const noFields = { id: null, title: null, text: null, result_id: null };
+const open = (fields: Record<string, JsonValue>) => ({ action: 'open', ...noFields, ...fields });
+
+type Runtime = ReturnType<typeof start>;
+function app(runtime: Runtime) {
+  cleanup.push(() => runtime.close());
+  const request = (path: string, method = 'GET', body?: JsonValue) =>
+    fetch(new URL(path, runtime.url), {
+      method,
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  const read = async <T>(path: string, method = 'GET', body?: JsonValue) => {
+    const response = await request(path, method, body);
+    expect(response.status).toBe(200);
+    return (await response.json()) as T;
+  };
+  const session = () => runtime.messages.ports.sessionId;
+  const conversation = (id: SessionId) => runtime.store.session(id).conversationId;
+  return {
+    runtime,
+    request,
+    session,
+    artifact: (id: string) => read<Artifact>(`v1/artifacts/${id}`),
+    change: (id: string, action: 'open' | 'close') =>
+      read<Artifact>(`v1/artifacts/${id}`, 'POST', { action }),
+    view: (id: SessionId) => read<ConversationView>(`v1/conversations/${conversation(id)}`),
+    snapshot: () => read<Snapshot>('v1/session'),
+    other: () => read<ConversationSelection>('v1/conversations', 'POST'),
+    conversation,
+  };
+}
+
+/** Resolves once the store holds what the test waits for. */
+function until<T>(runtime: Runtime, read: () => T | undefined): Promise<T> {
+  const found = read();
+  if (found !== undefined) return Promise.resolve(found);
+  return new Promise((resolve) => {
+    const stop = runtime.store.subscribe(() => {
+      const value = read();
+      if (value === undefined) return;
+      stop();
+      resolve(value);
+    });
+  });
+}
+
+function gptCall(peer: ReturnType<typeof provider>) {
+  return async (id: string, name: string, input: JsonValue) => {
+    const output = peer.result(id);
+    peer.call(id, name, input);
+    const { external } = JSON.parse((await output).item.output) as { external: { text: string } };
+    return outcome(external);
+  };
+}
+
+function gptApp() {
+  const options = workspace(gpt);
+  const server = taskServer({ answer: long, omitStructured: true });
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.sessions]
+transport="http"
+idempotency_keys={ask_session="request_id"}
+url="${server.url}mcp"
+`,
+  );
+  const peer = provider();
+  const s = app(start(options, { liveSockets: peer.factory }));
+  return { ...s, peer, server, call: gptCall(peer) };
+}
+
+test('GPT-Live opens a long remote MCP result by its call ID, character for character', async () => {
+  const s = gptApp();
+  const { runtime, call } = s;
+  await runtime.mcp.discover('sessions');
+  await client(runtime.url, cleanup);
+  expect(JSON.stringify(s.peer.requests)).toContain('"name":"artifact"');
+
+  await call('ask', 'mcp_call', {
+    name: 'sessions__ask_session',
+    arguments: JSON.stringify({ name: 'research', text: 'Draft it' }),
+  });
+  const remoteState = (call: { data: unknown }) =>
+    (call.data as { remoteTask?: { state: string } }).remoteTask?.state;
+  const source = runtime.store.calls(s.session()).find(remoteState)!;
+  const early = await call('early', 'artifact', open({ title: 'Draft', result_id: source.id }));
+  expect(early).toMatchObject({ status: 'failed', result: { code: 'result_unavailable' } });
+  s.server.set('completed');
+  await until(runtime, () =>
+    runtime.store
+      .calls(s.session())
+      .find((call) => call.id === source.id && remoteState(call) === 'completed'),
+  );
+
+  const shown = await call('show', 'artifact', open({ title: 'Draft', result_id: source.id }));
+  const { artifactId } = shown.result as { artifactId: string };
+  expect(shown).toMatchObject({ status: 'succeeded', result: { revision: 1 } });
+  expect(shown.result).toEqual({ artifactId, revision: 1 });
+  expect((await s.artifact(artifactId)).data).toMatchObject({
+    title: 'Draft',
+    text: long,
+    changedBy: { kind: 'model' },
+  });
+  const row = runtime.store.conversations
+    .history(s.session())
+    .find(({ toolEvent }) => toolEvent?.artifactId === artifactId);
+  expect(row?.toolEvent).toMatchObject({ kind: 'tool_result', title: 'Draft', state: 'completed' });
+
+  // The user closes it. It stays closed on every read until something opens it.
+  expect((await s.change(artifactId, 'close')).state).toBe('closed');
+  expect((await s.snapshot()).artifact).toBeUndefined();
+  expect((await s.view(s.session())).artifact).toBeUndefined();
+  expect((await s.change(artifactId, 'open')).state).toBe('open');
+  expect((await s.snapshot()).artifact?.data.text).toBe(long);
+  expect((await s.view(s.session())).artifact?.id).toBe(artifactId as Artifact['id']);
+
+  // Opening by ID is also how the model reads it.
+  expect(await call('read', 'artifact', open({ id: artifactId }))).toMatchObject({
+    result: { title: 'Draft', text: long, state: 'open', revision: 1 },
+  });
+  expect(
+    await call('close', 'artifact', { action: 'close', ...noFields, id: artifactId }),
+  ).toMatchObject({ result: { state: 'closed' } });
+  expect((await s.request('v1/artifacts/art_00000000000000000000000000')).status).toBe(404);
+  expect((await s.request('v1/artifacts/nothing')).status).toBe(400);
+});
+
+test('nothing of a viewed conversation reaches a call in another one', async () => {
+  const s = gptApp();
+  const { runtime, call, peer } = s;
+  await client(runtime.url, cleanup);
+  const first = s.session();
+  const shown = await call('show', 'artifact', open({ title: 'Private', text: 'Only in A' }));
+  const { artifactId } = shown.result as { artifactId: string };
+
+  const second = (await s.other()).conversation.sessionId;
+  const before = peer.requests.length;
+  await client(runtime.url, cleanup);
+  expect(peer.requests.length).toBeGreaterThan(before);
+  await s.change(artifactId, 'close');
+  await s.change(artifactId, 'open');
+  expect(await call('foreign', 'artifact', open({ id: artifactId }))).toMatchObject({
+    status: 'failed',
+    result: { code: 'not_found' },
+  });
+  expect(JSON.stringify(peer.requests.slice(before))).not.toContain('Only in A');
+  expect(runtime.store.artifacts.current(second)).toBeUndefined();
+  expect(runtime.store.snapshot(second).artifact).toBeUndefined();
+  expect((await s.view(first)).artifact?.data.text).toBe('Only in A');
+});
+
+class FinishingAgent extends FakeAgent {
+  private listener: ((event: AgentEvent) => void) | undefined;
+  override subscribe(listener: (event: AgentEvent) => void): () => void {
+    this.listener = listener;
+    return () => (this.listener = undefined);
+  }
+  finish(agentId: AgentId, taskId: TaskId, output: string): void {
+    this.listener?.({ type: 'completed', agentId, taskId, backendGen: 1, output });
+  }
+}
+
+test('Gemini opens a long local agent result by its task ID, character for character', async () => {
+  let agent!: FinishingAgent;
+  let agentId!: AgentId;
+  const peer = geminiPeer();
+  const options = workspace(`${profile('gemini-live')}[profile.agents.worker]
+backend="finishing"
+`);
+  const s = app(
+    start(options, {
+      liveSockets: peer.factory,
+      agents: {
+        backends: new Map([
+          [
+            'finishing',
+            ({ id }) => {
+              agentId = id;
+              agent = new FinishingAgent(id);
+              return { backend: agent, connect: () => Promise.resolve() };
+            },
+          ],
+        ]),
+      },
+    }),
+  );
+  await client(s.runtime.url, cleanup);
+  expect(JSON.stringify(peer.frames[0])).toContain('"name":"artifact"');
+  const call = async (id: string, name: string, args: JsonValue) => {
+    const output = peer.result(id);
+    peer.call({ id, name, args });
+    return (await output).response.output;
+  };
+  const submitted = await call('submit', 'agent_submit', {
+    agent: 'worker',
+    prompt: 'Write the draft',
+    idempotency_key: 'draft',
+  });
+  const { taskId } = submitted.result as { taskId: TaskId };
+  agent.finish(agentId, taskId, long);
+  await until(s.runtime, () =>
+    s.runtime.store.record(taskId)?.state === 'completed' ? true : undefined,
+  );
+  const shown = await call('show', 'artifact', open({ title: 'Draft', result_id: taskId }));
+  const { artifactId } = shown.result as { artifactId: string };
+  expect((await s.artifact(artifactId)).data.text).toBe(long);
+});
+
+test('a typed turn opens a text and the next turn knows it', async () => {
+  const turns: ModelTurn[] = [];
+  const input = open({ title: 'Invitation', text: 'Come on Saturday.' });
+  const s = app(
+    start(workspace(profile('fake')), {
+      textModel: {
+        turn(turn) {
+          turns.push(turn);
+          return Promise.resolve(
+            turns.length === 1
+              ? {
+                  text: '',
+                  toolCalls: [{ id: 'show', name: 'artifact', input }],
+                  finish: 'tools' as const,
+                }
+              : { text: 'It is shown.', toolCalls: [], finish: 'stop' as const },
+          );
+        },
+      },
+    }),
+  );
+  const path = `v1/conversations/${s.conversation(s.session())}/messages`;
+  const send = async (text: string) => {
+    const response = await s.request(path, 'POST', { text });
+    expect(response.status).toBe(200);
+    const { id } = (await response.json()) as TypedMessage;
+    return until(s.runtime, () => {
+      const current = s.runtime.store.typed.get(id);
+      return current && !['queued', 'running'].includes(current.state) ? current : undefined;
+    });
+  };
+  expect(await send('Show me the invitation')).toMatchObject({ state: 'completed' });
+  expect(turns[0]!.tools.map(({ name }) => name)).toContain('artifact');
+  expect((await s.snapshot()).artifact?.data).toMatchObject({ text: 'Come on Saturday.' });
+  await send('What is on screen?');
+  expect(turns.at(-1)!.summary?.text).toContain('"text":"Come on Saturday."');
+});

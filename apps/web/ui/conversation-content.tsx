@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { touchQuery } from '../platform/browser';
 import { endNotice } from '../state/call';
 import type { Answer } from './approval-card';
+import { ArtifactLayer } from './artifact-layer';
 import { Button } from './button';
 import { Composer } from './composer';
 import { ConversationHead } from './conversation-head';
@@ -143,6 +144,7 @@ function ConversationContent({
   dock,
   input,
   attach,
+  textCovered,
 }: ContentProps & {
   input: ComponentProps<typeof Home>['input'];
   attach: ComponentProps<typeof DropZone>['add'];
@@ -179,21 +181,23 @@ function ConversationContent({
           {notice}
         </p>
       )}
-      <Thread
-        key={viewed}
-        ports={ports}
-        files={ws.files}
-        items={ws.items}
-        destination={ws.destination}
-        openingResult={ws.target !== undefined}
-        inCall={here}
-        playing={state.playing === true}
-        sentCount={ws.sentCount}
-        edges={ws.edges}
-        empty={emptyText(ws, here)}
-        footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} />}
-        head={<ConversationHead ws={ws} />}
-      />
+      <ArtifactLayer env={ports.env} ws={ws} panels={panels} hidden={textCovered}>
+        <Thread
+          key={viewed}
+          ports={ports}
+          files={ws.files}
+          items={ws.items}
+          destination={ws.destination}
+          openingResult={ws.target !== undefined}
+          inCall={here}
+          playing={state.playing === true}
+          sentCount={ws.sentCount}
+          edges={ws.edges}
+          empty={emptyText(ws, here)}
+          footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} />}
+          head={<ConversationHead ws={ws} />}
+        />
+      </ArtifactLayer>
       <DockStack>
         {writable && (
           <Composer
@@ -225,6 +229,8 @@ function CallWarning({
   );
 }
 export interface ContentProps {
+  /** The full screen call or settings lie over the conversation. */
+  textCovered: boolean;
   auth: HomeAuth;
   ws: Workspace;
   panels: Panels;

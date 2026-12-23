@@ -33,6 +33,7 @@ import type {
 import { AgentProcesses } from '../platform/agent-process';
 import { clock, identity } from '../platform/runtime';
 import { agentBackends } from './agent-backends';
+import { artifactPorts } from './artifacts';
 import { capturingImages } from './agent-result-images';
 import type { AgentBackendFactory, AgentBackendInstance } from './agent-backends';
 import type { AgentSources } from '../platform/agent-sources';
@@ -218,6 +219,7 @@ function installAgentTools(
         store.record(parseId('msg', id))?.sessionId === sessionId
           ? messages.answerHere(id, text)
           : inbox.answer({ id, text }, context),
+      artifacts: artifactPorts(store, sessionId),
       backchannel: services.delivery,
       updates: conversationUpdates(messages, inputs),
       inbox,

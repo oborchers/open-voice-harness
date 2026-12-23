@@ -195,7 +195,7 @@ function WorkspaceSettings({
 }
 
 function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {
-  const panels = usePanels(ports);
+  const panels = usePanels(ports, ws.artifact.open?.id);
   const tasksButton = useRef<HTMLButtonElement>(null);
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
@@ -233,6 +233,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
           <AnswerNotice {...answerFeedback} />
           <Content
             {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
+            textCovered={fullscreenOpen || inSettings}
             dock={inSettings ? null : dock}
             setupPanel={
               finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />

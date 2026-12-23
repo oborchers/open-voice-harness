@@ -33,6 +33,7 @@ const builtins = new Set([
   'message_defer',
   'message_resume',
   'answer',
+  'artifact',
 ]);
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)

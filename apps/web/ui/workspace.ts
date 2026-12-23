@@ -22,6 +22,7 @@ import { conversationPath } from '../platform/paths';
 import type { Ports } from './hooks';
 import { ApiError } from '../platform/api';
 import { useConversationTextChoice } from './conversation-text-choice';
+import { useArtifact } from './use-artifact';
 import { settingsQueries } from './settings-queries';
 import { useTypedStatus } from './use-typed-status';
 import type { Deliver } from './use-draft';
@@ -39,8 +40,9 @@ export function useWorkspace(ports: Ports) {
   const calling = inCall(state.phase);
   const conversations = useConversationList(ports.api, !signInRequired);
   const { rename } = useConversationWrites(ports.api);
-  const { history, view, ...location } = useViewedHistory(ports, session);
+  const { history, keepArtifact, view, ...location } = useViewedHistory(ports, session);
   const { viewed } = location;
+  const artifact = useArtifact(ports, session, viewed, history?.artifact, keepArtifact);
   // Until its own read answers, the heading shows what the list already read about it.
   const listed = conversations.items?.find(({ id }) => id === viewed);
   const opened = useConversation(ports.api, viewed, !signInRequired, listed);
@@ -79,6 +81,7 @@ export function useWorkspace(ports: Ports) {
     state,
     call,
     calling,
+    artifact,
     signInRequired,
     connection,
     callStatusRevision: `${callRevision}:${session.snapshots}:${spoken}`,

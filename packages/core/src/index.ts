@@ -116,7 +116,7 @@ export type { UsageOwner, UsageMeasure } from './usage';
 
 export { OperatorInbox } from './inbox';
 
-export { parseInboxReadChange } from './validation';
+export { parseInboxReadChange, parseArtifactAction } from './validation';
 
 export { markInboxRead } from './inbox';
 

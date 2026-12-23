@@ -1,4 +1,4 @@
-import { plainMcpServer, voiceToolName } from '../contracts';
+import { parseId, plainMcpServer, voiceToolName } from '../contracts';
 import type {
   Call,
   Record,
@@ -43,10 +43,34 @@ export function callTranscript(
   const outcome = callOutcome(state, data, live, previousState);
   if (!outcome) return;
   return {
-    ...toolTranscript({ kind: 'tool_result', ...identity, ...outcome }),
+    ...toolTranscript({
+      kind: 'tool_result',
+      ...identity,
+      ...outcome,
+      ...openedArtifact(data, outcome.state),
+    }),
     ...(data.attachments
       ? { attachments: data.attachments as unknown as TranscriptAttachment[] }
       : {}),
+  };
+}
+
+/** The artifact an `artifact` call opened, so the transcript can offer it again. */
+function openedArtifact(
+  data: ToolCallData,
+  state: TranscriptToolEvent['state'],
+): Pick<TranscriptToolEvent, 'artifactId' | 'title'> {
+  const input = jsonObject(data.input);
+  if (data.name !== 'artifact' || input['action'] !== 'open') return {};
+  // Only a completed call carries this tool's own result.
+  if (state !== 'completed' || !data.result) return {};
+  const result = jsonObject(jsonObject(JSON.parse(data.result.text))['result']);
+  const { artifactId } = result;
+  const title = result['title'] ?? input['title'];
+  if (typeof artifactId !== 'string') return {};
+  return {
+    artifactId: parseId('art', artifactId),
+    ...(typeof title === 'string' ? { title: title.trim() } : {}),
   };
 }
 

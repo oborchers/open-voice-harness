@@ -17,6 +17,24 @@ function openCalls(store: Store, id: SessionId): object[] {
     calls.set(call.id, call);
   return [...calls.values()];
 }
+/** A longer text stays out of the connect brief. The model reads it with artifact open. */
+const briefText = 16_000;
+
+/** The text on screen. Refreshes name it only, so its wording is not sent again and again. */
+export function shownArtifact(store: Store, id: SessionId, limit = -1) {
+  const artifact = store.artifacts.current(id);
+  if (!artifact) return {};
+  const { title, revision, changedBy, text } = artifact.data;
+  return {
+    artifact: {
+      id: artifact.id,
+      title,
+      revision,
+      changedBy,
+      ...(text.length <= limit ? { text } : {}),
+    },
+  };
+}
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
   const callId = store.voice.callId(id);
@@ -48,16 +66,21 @@ export function voiceSnapshot(store: Store, id: SessionId) {
       ...deferred.map(({ id }) => ({ id, state: 'deferred' as const })),
     ],
     calls: openCalls(store, id),
+    ...shownArtifact(store, id),
   };
 }
-export function voiceContext(store: Store, id: SessionId): ExternalEnvelope {
+/** `connecting` adds the shown text for a model that has not seen it. */
+export function voiceContext(store: Store, id: SessionId, connecting = false): ExternalEnvelope {
   const snapshot = store.snapshot(id);
   return externalEnvelope(store, id, {
     source: 'runtime',
     kind: 'state',
     id: `state_${snapshot.watermark}`,
     time: new Date(store.voice.now()).toISOString(),
-    text: JSON.stringify(voiceSnapshot(store, id)),
+    text: JSON.stringify({
+      ...voiceSnapshot(store, id),
+      ...(connecting ? shownArtifact(store, id, briefText) : {}),
+    }),
   });
 }
 export function resumeLine(store: Store, id: SessionId, template: string, gap: number) {

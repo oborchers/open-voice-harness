@@ -9,7 +9,8 @@ export function groupToolCalls(items: readonly ThreadItem[]): ThreadRow[] {
   const rows: ThreadRow[] = [];
   let active: { providerGen: number | undefined; calls: ThreadItem[] } | undefined;
   for (const item of items) {
-    if (!item.toolStart) {
+    // A call that opened a text shows as its own card.
+    if (!item.toolStart || item.toolEvent?.artifactId) {
       rows.push(item);
       active = undefined;
       continue;
@@ -53,6 +54,7 @@ type Forms = readonly [prompt: string, progress: string, past: string];
 const descriptions: ReadonlyMap<string, Forms> = new Map([
   ['mcp_list', ['List MCP servers', 'Listing MCP servers', 'Listed MCP servers']],
   ['skills_list', ['List skills', 'Listing skills', 'Listed skills']],
+  ['artifact', ['Update the shown text', 'Updating the shown text', 'Updated the shown text']],
   ['agent_list', ['List agents', 'Listing agents', 'Listed agents']],
   ['skill_load', ['Load', 'Loading', 'Loaded']],
   ['agent_submit', ['Assign a task to', 'Assigning a task to', 'Assigned a task to']],

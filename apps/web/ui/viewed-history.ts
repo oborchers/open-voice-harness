@@ -36,7 +36,7 @@ export function useViewedHistory(
   const reads = viewed === conversationId ? historyReloads : snapshots;
   const [retries, setRetries] = useState(0);
   const retryHistory = useCallback(() => setRetries((count) => count + 1), []);
-  const { history, loadOlder, loadNewer } = useHistory(
+  const { history, loadOlder, loadNewer, keepArtifact } = useHistory(
     ports,
     viewed,
     `${Math.max(reads - 1, 0)} ${savedFile?.sequence}`,
@@ -49,6 +49,7 @@ export function useViewedHistory(
     viewed,
     view: { show, showing },
     history,
+    keepArtifact,
     retryHistory,
     edges: { loadOlder, loadNewer, latest },
     target,

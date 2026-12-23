@@ -51,7 +51,7 @@ export function connectVoiceProvider(
         ...resolved.detection,
         providerGen,
         ...(profile.idle ? { idle: profile.idle } : {}),
-        stateBrief: voiceContext(store, sessionId),
+        stateBrief: voiceContext(store, sessionId, true),
         ...restoration(store, sessionId, profile),
       };
       const fork = input.instructionOverflow ? undefined : source;

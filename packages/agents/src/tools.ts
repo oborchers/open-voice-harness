@@ -10,12 +10,14 @@ import type {
   ConversationUpdatesInput,
   InboxReadInput,
   StatusInput,
+  ArtifactInput,
   ToolExecutionContext,
   ToolRegistration,
 } from '@ovh/core/contracts';
 import { object, text } from './rpc';
 import { agentDefinitions } from './generated/tools';
 import { answer } from './answer';
+import { artifactTool, type ArtifactToolPorts } from './artifact';
 import { status, type StatusPorts } from './status';
 
 import type { AgentToolService, FolderSelection } from './status';
@@ -44,9 +46,11 @@ export function agentToolCatalog(options: {
   backchannel?: boolean;
   updates?: boolean;
   workingFolder?: boolean;
+  artifacts?: boolean;
 }) {
   return agentDefinitions.filter(
     ({ name }) =>
+      (name !== 'artifact' || options.artifacts) &&
       (name !== 'approval_mode' || options.approvalMode) &&
       (name !== 'agent_working_folder' || options.workingFolder) &&
       (name !== 'conversation_updates' || options.updates) &&
@@ -66,6 +70,7 @@ interface AgentToolPorts {
   updates?: (input: ConversationUpdatesInput) => JsonValue;
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: NonNullable<StatusPorts['mcp']>;
+  artifacts?: ArtifactToolPorts;
   backchannel?: {
     defer(id: MessageDeferInput['msg_id']): { deferred: number };
     resume(): { scheduled: number };
@@ -79,6 +84,8 @@ function agentHandlers(ports: AgentToolPorts): {
   ) => Promise<JsonValue>;
 } {
   return {
+    artifact: (args, context) =>
+      Promise.resolve(artifactTool(ports.artifacts!, args as unknown as ArtifactInput, context)),
     approval_mode: (args) =>
       Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
     agent_list: () => Promise.resolve(ports.agents.list()),
@@ -120,6 +127,7 @@ export function registerAgentTools(ports: AgentToolPorts): void {
     backchannel: Boolean(ports.backchannel),
     updates: Boolean(ports.updates),
     workingFolder: Boolean(ports.workingFolder),
+    artifacts: Boolean(ports.artifacts),
   }))
     ports.registry.register(definition, (input, _signal, context) => {
       const args = object(input);

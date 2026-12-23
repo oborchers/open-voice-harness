@@ -253,6 +253,11 @@ export function ExternalAgentResult(data: unknown): data is import('../contracts
 export function ExternalAgentSubmitRequest(data: unknown): data is import('../contracts/generated').ExternalAgentSubmitRequest;
 export function TypedMessageId(data: unknown): data is import('../contracts/generated').TypedMessageId;
 export function AttachmentId(data: unknown): data is import('../contracts/generated').AttachmentId;
+export function ArtifactId(data: unknown): data is import('../contracts/generated').ArtifactId;
+export function Artifact(data: unknown): data is import('../contracts/generated').Artifact;
+export function ArtifactData(data: unknown): data is import('../contracts/generated').ArtifactData;
+export function ArtifactAction(data: unknown): data is import('../contracts/generated').ArtifactAction;
+export function ArtifactInput(data: unknown): data is import('../contracts/generated').ArtifactInput;
 export function AttachmentPolicy(data: unknown): data is import('../contracts/generated').AttachmentPolicy;
 export function AttachmentUpload(data: unknown): data is import('../contracts/generated').AttachmentUpload;
 export function ConversationAttachment(data: unknown): data is import('../contracts/generated').ConversationAttachment;

@@ -1,0 +1,225 @@
+import type { Artifact, CallId, TranscriptEntry } from '@ovh/core/contracts';
+import { unregisterDom, registerDom } from './web-dom';
+import { afterAll, afterEach, expect, test } from 'bun:test';
+import { conversationId, entry, fakes, record, session, snapshot } from './web-fakes';
+import type { Fakes } from './web-fakes';
+import { threadItems } from '../../apps/web/state/thread';
+import { groupToolCalls } from '../../apps/web/state/tool-groups';
+
+afterAll(unregisterDom);
+registerDom();
+const { act } = await import('react');
+const { mountApp } = await import('../../apps/web/ui/mount');
+const { narrowQuery } = await import('../../apps/web/platform/browser');
+
+let unmount = () => {};
+afterEach(async () => {
+  await act(async () => {
+    unmount();
+    await Promise.resolve();
+  });
+  document.body.innerHTML = '';
+  sessionStorage.clear();
+});
+
+async function push(work: () => void = () => {}) {
+  await act(async () => {
+    work();
+    await Promise.resolve();
+  });
+  for (let i = 0; i < 3; i++) await act(() => Bun.sleep(1));
+}
+
+const id = (n: number) => `art_${String(n).padStart(26, '0')}`;
+function artifact(n: number, fields: Partial<Artifact> = {}, owner = 1): Artifact {
+  return {
+    id: id(n) as Artifact['id'],
+    sessionId: session(owner) as Artifact['sessionId'],
+    state: 'open',
+    data: {
+      title: `Draft ${n}`,
+      text: `Wording of draft ${n}\nsecond line`,
+      revision: 1,
+      changedBy: { kind: 'model' },
+      updatedAt: '2026-12-12T13:00:00.000Z',
+    },
+    ...fields,
+  };
+}
+
+const callId = 'call_00000000000000000000000001' as CallId;
+/** The transcript rows of a call that opened a text. */
+const opened = (n: number): TranscriptEntry[] => [
+  {
+    ...entry(n, 3, 'agent', ''),
+    toolEvent: { kind: 'tool_call', tool: 'artifact', source: 'Runtime', state: 'running', callId },
+  },
+  {
+    ...entry(n, 4, 'agent', ''),
+    toolEvent: {
+      kind: 'tool_result',
+      tool: 'artifact',
+      source: 'Runtime',
+      state: 'completed',
+      callId,
+      title: 'Draft 1',
+      artifactId: id(1) as Artifact['id'],
+    },
+  },
+];
+
+async function render(value: Fakes, path = `/c/${conversationId(1)}`) {
+  document.body.innerHTML = '<div id="root"></div>';
+  // Timed resets, such as the copy confirmation, stay until the test has read them.
+  const later = value.env.later;
+  value.env.later = (work, ms) => (ms ? () => {} : later(work));
+  value.env.route.replace(path);
+  await push(() => {
+    const root = mountApp(document, value.ports);
+    unmount = () => root.unmount();
+  });
+}
+/** The stream reports the selected conversation and the text it holds open. */
+const report = (app: Fakes, shown?: Artifact) =>
+  push(() => app.events().snapshot({ ...snapshot(1), ...(shown ? { artifact: shown } : {}) }));
+const changed = (app: Fakes, value: Artifact) => push(() => app.events().event(record(value)));
+
+const named = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('button')].find(
+    (button) =>
+      !button.closest('[inert]') &&
+      (button.getAttribute('aria-label') ?? button.textContent.trim()) === name,
+  );
+const card = () =>
+  [...document.querySelectorAll('button')].find((button) =>
+    button.textContent.includes('Open text'),
+  )!;
+const panel = () => document.querySelector('section[aria-labelledby]');
+const log = () => document.querySelector('[role="log"]')!;
+const click = (name: string) => push(() => named(name)!.click());
+
+test('a shown text stands beside the conversation, stays closed and opens from its card', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = artifact(1);
+  app.histories[conversationId(1)] = opened(1);
+  await render(app);
+  await report(app, artifact(1));
+  expect(panel()?.textContent).toContain('Wording of draft 1');
+  expect(panel()?.querySelector('br')).not.toBeNull();
+  expect(log().closest('[inert]')).toBeNull();
+  await click('Copy text');
+  expect(app.env.values.get('clipboard')).toBe(artifact(1).data.text);
+  expect(panel()?.textContent).toContain('Copied');
+
+  await click('Close text');
+  expect(panel()).toBeNull();
+  expect(app.log).toContain('artifact close');
+  await changed(app, artifact(1, { state: 'closed' }));
+  expect(panel()).toBeNull();
+  await report(app);
+  expect(panel()).toBeNull();
+
+  await push(() => card().click());
+  expect(app.log).toContain('artifact open');
+  await changed(app, artifact(1));
+  expect(panel()?.textContent).toContain('Draft 1');
+  // The model opens another one, then closes it. An old closed text changes nothing.
+  await changed(app, artifact(2));
+  await changed(app, artifact(1, { state: 'closed' }));
+  expect(panel()?.textContent).toContain('Draft 2');
+  await changed(app, artifact(2, { state: 'closed' }));
+  expect(panel()).toBeNull();
+});
+
+test('a refused close or open says so and keeps what the server holds', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = artifact(1);
+  app.histories[conversationId(1)] = opened(1);
+  app.fail = new Set(['artifact close', 'artifact open']);
+  await render(app);
+  await report(app, artifact(1));
+  await click('Close text');
+  expect(panel()?.textContent).toContain('Couldn’t close the text.');
+  await changed(app, artifact(1, { state: 'closed' }));
+  await push(() => card().click());
+  expect(document.body.textContent).toContain('Couldn’t open the text.');
+});
+
+test('a copy the browser refuses is announced', async () => {
+  const app = fakes();
+  app.env.copy = () => Promise.reject(new Error('denied'));
+  await render(app);
+  await report(app, artifact(1));
+  await click('Copy text');
+  expect(panel()?.textContent).toContain('Couldn’t copy');
+});
+
+test('an area opened later lies in front of the text until it closes', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Tasks');
+  expect(panel()).toBeNull();
+  await report(app, artifact(1));
+  expect(panel()).not.toBeNull();
+  await click('Tasks');
+  expect(panel()).toBeNull();
+  await click('Close tasks');
+  expect(panel()).not.toBeNull();
+  await click('Inbox, 0 unread');
+  expect(panel()).toBeNull();
+  await click('Inbox, 0 unread');
+  expect(panel()).not.toBeNull();
+});
+
+test('on a phone the text covers only the history and Back closes it', async () => {
+  const app = fakes([narrowQuery]);
+  app.artifacts[id(1)] = artifact(1);
+  await render(app);
+  await report(app, artifact(1));
+  expect(panel()?.textContent).toContain('Wording of draft 1');
+  expect(log().closest('[inert]')).not.toBeNull();
+  const field = document.querySelector('textarea')!;
+  expect(field.closest('[inert]')).toBeNull();
+  await push(() => app.env.route.dismiss());
+  expect(app.log).toContain('artifact close');
+  expect(panel()).toBeNull();
+  expect(log().closest('[inert]')).toBeNull();
+});
+
+test('a viewed conversation shows its own text, never the one of the selected conversation', async () => {
+  const app = fakes();
+  const own = artifact(2, {}, 2);
+  app.artifacts[id(2)] = own;
+  const window = app.ports.api.window.bind(app.ports.api);
+  app.ports.api.window = async (target, read, signal) => ({
+    ...(await window(target, read, signal)),
+    ...(target === conversationId(2) ? { artifact: own } : {}),
+  });
+  await render(app);
+  await report(app, artifact(1));
+  expect(panel()?.textContent).toContain('Draft 1');
+  await push(() => app.env.route.go(`/c/${conversationId(2)}`));
+  expect(panel()?.textContent).toContain('Draft 2');
+  expect(panel()?.textContent).not.toContain('Draft 1');
+  await changed(app, artifact(3));
+  expect(panel()?.textContent).toContain('Draft 2');
+  await click('Close text');
+  expect(panel()).toBeNull();
+  await push(() => app.env.route.go(`/c/${conversationId(1)}`));
+  expect(panel()?.textContent).toContain('Draft 3');
+});
+
+test('a call that opened a text is a row of its own, not part of a group of calls', () => {
+  const call = (sequence: number, tool: string): TranscriptEntry => ({
+    ...entry(1, sequence, 'agent', ''),
+    toolEvent: { kind: 'tool_call', tool, source: 'Runtime', state: 'running' },
+  });
+  const rows = groupToolCalls(
+    threadItems([call(1, 'status'), ...opened(1), call(5, 'status')], {}, conversationId(1)),
+  );
+  expect(rows.map((row) => row.toolEvent?.artifactId ?? row.calls?.length)).toEqual([
+    1,
+    id(1),
+    1,
+  ] as never);
+});

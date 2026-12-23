@@ -46,6 +46,19 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - Going in and out is a change of view. It never opens a new connection, and "Back to conversation" never hangs up.
 - On a phone in landscape the status is on the left and the keys and the way back are on the right. Ending the call closes the page, and Escape goes back like the button. The page names another device or another conversation when the call is not here.
 
+### Artifact
+
+A text the model or the user put on screen to read during the conversation.
+
+- **One at a time.** A conversation shows at most one. The server holds whether it is open, so every device and a reload agree. Closing it applies everywhere.
+- **Head:** the title, Copy and Close. No other action until it exists.
+- **Body:** formatted text that keeps its line breaks and scrolls on its own.
+- **Phone:** it covers the history only. The call keys and the input field stay visible and usable, so it is no modal drawer. Its close control is an X, not Back, and the browser's Back closes it. The covered history is inert.
+- **Desktop:** it stands on the right, 30 rem wide and at most 45% of the window. An area opened afterwards, such as Tasks or Inbox, lies in front of it until that area closes.
+- **Full screen call:** stays free. The text is there on the way back.
+- **Card:** in the transcript the call that opened the text is a card with its title. A tap opens it again. Such a card is never folded into a group of tool calls.
+- **Focus:** a text the model opens takes no focus.
+
 ### Side areas
 
 Inbox, Tasks, Files, Usage and Settings are one component. Only the content differs.
@@ -54,6 +67,6 @@ Inbox, Tasks, Files, Usage and Settings are one component. Only the content diff
 - **List:** one row format: a title and exactly one meta line. Everything else is in the details.
 - **Details:** the detail view opens in the same area, not in a new one.
 - **Placement:** on a phone an area is a full page with Back. On a desktop it is a panel beside the conversation. The conversation itself carries no file list.
-- **Back:** what covers the view (drawer, side area as a page, full screen call, image view, dialog) is a layer. The browser's Back closes the top layer and changes nothing else. A layer closed by its own control leaves no history step. Menus take no step and close along. New layers call `useLayer`.
+- **Back:** what covers the view (drawer, side area as a page, full screen call, image view, dialog, artifact on a phone) is a layer. The browser's Back closes the top layer and changes nothing else. A layer closed by its own control leaves no history step. Menus take no step and close along. New layers call `useLayer`.
 - **Entry:** on a phone through "More" in the header, on a desktop through its own icons in the header. Settings is always at the bottom left of the sidebar. The theme (same as device, light, dark) lives in Settings under Device, not in the header.
 - **Numbers:** only unread inbox items get a number, on a phone shown on "More". Tasks show "n running" in the menu.

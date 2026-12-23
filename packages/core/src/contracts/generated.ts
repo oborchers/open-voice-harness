@@ -83,7 +83,12 @@ export type AgentRejectionCode =
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Record".
  */
-export type Record = Task | Message | Request | Call | Turn | Item | Attempt | Agent;
+export type Record = Task | Message | Request | Call | Turn | Item | Attempt | Agent | Artifact;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactId".
+ */
+export type ArtifactId = string & {readonly __brand: "ArtifactId"};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TypedMessageId".
@@ -1076,6 +1081,38 @@ export interface Agent {
   data: JsonValue;
 }
 /**
+ * A text shown beside one conversation. At most one artifact of a conversation is open.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Artifact".
+ */
+export interface Artifact {
+  id: ArtifactId;
+  sessionId: SessionId;
+  state: "open" | "closed";
+  data: ArtifactData;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactData".
+ */
+export interface ArtifactData {
+  title: string;
+  text: string;
+  /**
+   * Counts the versions of the text. Opening and closing keep it.
+   */
+  revision: number;
+  /**
+   * Who wrote the current text.
+   */
+  changedBy: {
+    kind: "model" | "user" | "client";
+    name?: string;
+  };
+  updatedAt: string;
+}
+/**
  * Local MCP evidence. HTTP failures include request methods, a session ID hash and a redacted response excerpt. No endpoints, headers, raw session identifiers or credentials. State is cached client state, not a connectivity probe. Dispatch evidence is not remote delivery proof.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1180,6 +1217,7 @@ export interface Snapshot {
   messages: Message[];
   activeVoiceTools?: ActiveVoiceTool[];
   typed?: TypedMessage[];
+  artifact?: Artifact1;
   watermark: number;
   /**
    * Sequence of the latest inbox change visible in the session's folder. A client that reconnects may compare it with its last confirmed value. The bundled browser does not: it reads the inbox again on every new stream.
@@ -1435,6 +1473,15 @@ export interface TypedMessageInput {
         AttachmentId,
         AttachmentId
       ];
+}
+/**
+ * A text shown beside one conversation. At most one artifact of a conversation is open.
+ */
+export interface Artifact1 {
+  id: ArtifactId;
+  sessionId: SessionId;
+  state: "open" | "closed";
+  data: ArtifactData;
 }
 /**
  * Server-only explicit opt-in. Restart to apply. Ambient OTEL variables never activate export.
@@ -4525,6 +4572,10 @@ export interface TranscriptToolEvent {
   executionRoute?: AgentExecutionRoute;
   displayName?: string;
   toolRoundId?: string;
+  /**
+   * The artifact this call opened.
+   */
+  artifactId?: string & {readonly __brand: "ArtifactId"};
   callId?: CallId;
   state:
     | "running"
@@ -4870,6 +4921,7 @@ export interface ConversationSearchPage {
 export interface ConversationView {
   conversation: Conversation;
   entries: TranscriptEntry[];
+  artifact?: Artifact2;
   /**
    * Present while newer entries exist. Pass it as cursor to read them.
    */
@@ -4878,6 +4930,15 @@ export interface ConversationView {
    * Present on a before, around or latest read while older entries exist. Pass it as before to read them.
    */
   previousCursor?: number;
+}
+/**
+ * A text shown beside one conversation. At most one artifact of a conversation is open.
+ */
+export interface Artifact2 {
+  id: ArtifactId;
+  sessionId: SessionId;
+  state: "open" | "closed";
+  data: ArtifactData;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5519,6 +5580,36 @@ export interface ExternalAgentSubmitRequest {
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */
   resume_task_id?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactAction".
+ */
+export interface ArtifactAction {
+  action: "open" | "close";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactInput".
+ */
+export interface ArtifactInput {
+  action: "open" | "close";
+  /**
+   * art_ ID of an existing artifact.
+   */
+  id: string | null;
+  /**
+   * Short heading of a new artifact.
+   */
+  title: string | null;
+  /**
+   * Markdown text of a new artifact.
+   */
+  text: string | null;
+  /**
+   * call_ or task_ ID whose finished result becomes the text.
+   */
+  result_id: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
