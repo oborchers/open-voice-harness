@@ -37,6 +37,25 @@ public HTTPS URL, enable [remote OAuth for REST and MCP](runtime-contract.md#rem
 Personal bearer tokens stay on the loopback API. See
 [the listener contract](runtime-contract.md#separate-local-api-listener).
 
+## Send and fetch files
+
+A file never goes into a tool argument. The agent declares it, sends the raw bytes to the
+returned address and keeps the `file_id`:
+
+```sh
+size=$(wc -c < photo.png | tr -d ' ')
+sha=$(shasum -a 256 photo.png | cut -d ' ' -f 1)
+# Call file_upload with conversation_id, name "photo.png", media_type "image/png",
+# size and sha256. Then send the bytes to the upload_url of the result:
+curl --fail-with-body --data-binary @photo.png "$upload_url"
+
+# Call file_download with conversation_id and file_id, then fetch the bytes:
+curl --fail-with-body -o photo.png "$download_url"
+```
+
+The addresses need no token and expire after 10 minutes. The
+[back channel](backchannel.md#files) lists limits, retries and the REST routes.
+
 ## Session answers in a voice call
 
 This section also holds for typed messages: their replies arrive in the same

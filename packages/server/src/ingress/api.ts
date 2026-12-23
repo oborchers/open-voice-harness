@@ -9,6 +9,7 @@ import { acceptAgentEvent, jobsRoute } from './agent-job-routes';
 import { messagesRoute } from './message-routes';
 import { inboxApi } from './inbox-api';
 import { artifactApi } from './artifact-api';
+import { fileApi, transferApi } from './file-api';
 import { localOperatorRequest } from './security';
 import { oauthRoute, operationFor, type Operation } from './access';
 import { principal, validIdentity, type RequestIdentity } from './credentials';
@@ -118,8 +119,11 @@ function viewApi(options: ApiOptions, folder: string) {
     ? inboxApi(new OperatorInbox(options.store, folder, options.messages.ports.clock))
     : undefined;
   const artifacts = artifactApi(options.store, folder, options.artifacts);
+  const files = fileApi(options.files);
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) =>
-    (await inbox?.(request, valid)) ?? artifacts(request, identity, valid);
+    (await inbox?.(request, valid)) ??
+    (await files(request, identity, valid)) ??
+    artifacts(request, identity, valid);
 }
 function apiState(options: ApiOptions) {
   let session = options.sessionId;
@@ -162,6 +166,7 @@ function apiHandler(
       const boundary = boundaryRejection(request, options);
       if (boundary) return boundary;
       const operation = operationFor(request)!;
+      if (operation === 'transfer') return await transferApi(request, options.files);
       if (!request.headers.has('authorization') && (operation === 'login' || operation === 'oauth'))
         return await publicRoute(request, operation, options);
       const identity = authenticatedOperation(request, options, operation);

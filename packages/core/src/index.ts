@@ -119,6 +119,7 @@ export { OperatorInbox } from './inbox';
 
 export { parseInboxReadChange, parseArtifactAction } from './validation';
 export { parseArtifactCreate, parseArtifactChange, parseArtifactLookup } from './validation';
+export { parseFileUpload, parseFileLookup } from './validation';
 
 export { artifactRead, markInboxRead } from './inbox';
 

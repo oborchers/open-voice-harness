@@ -4,6 +4,7 @@ import type { ApiOptions } from '../../ingress/api';
 import type { BrowserAuth } from '../../ingress/browser-auth';
 import type { AgentJobs } from '../../ingress/mcp-jobs';
 import type { ClientArtifacts } from '../../ingress/artifact-client';
+import type { ClientFiles } from '../../ingress/file-client';
 import { handleMcp } from '../../ingress/mcp';
 import type { RequestIdentity } from '../../ingress/credentials';
 import type { AttachmentFiles } from '../../platform/attachments';
@@ -29,6 +30,7 @@ import type { createOwnedRuntime } from './owned-runtime';
 export interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
   attachments: AttachmentFiles;
+  files: ClientFiles;
   earcons: ReturnType<typeof configuredEarcons>;
   settings: ReturnType<typeof liveSettings>;
 }
@@ -41,7 +43,7 @@ export function runtimeApi(
   access: BrowserResources,
 ) {
   const { store, origins } = base;
-  const { browserAuth, attachments } = access;
+  const { browserAuth, attachments, files } = access;
   const recordSession = (id: string) => owningSession(store, loaded.cwd, id) ?? runtimes.id();
   const browser = {
     origins,
@@ -55,6 +57,7 @@ export function runtimeApi(
   return {
     ...base,
     artifacts,
+    files,
     setupOnly: false,
     endCall: (owner?: string) => runtimes.current().audio.endByOperator(owner),
     displayedCall: runtimes.displayedCall,

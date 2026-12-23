@@ -6,6 +6,7 @@ import {
   writeFileSync,
   existsSync,
   lstatSync,
+  renameSync,
   rmSync,
   statSync,
 } from 'node:fs';
@@ -78,7 +79,19 @@ export class AttachmentFiles implements ConversationAttachments {
       throw new InputError('Invalid attachment base64');
     if (bytes.length > this.policy.maxBytes!)
       throw new InputError('Attachment exceeds profile byte limit');
-    const id = parseId('upl', identity.next('upl'));
+    return this.keep(session, parseId('upl', identity.next('upl')), input, bytes);
+  }
+  /**
+   * Stores checked bytes under an ID. A repeat keeps the first file. A failed write leaves
+   * nothing behind, so the same ID can be tried again.
+   */
+  keep(
+    session: SessionId,
+    id: AttachmentId,
+    input: { name: string; mediaType: string; sender?: string },
+    bytes: Uint8Array,
+  ): ConversationAttachment {
+    if (this.availability(session, id) === 'available') return this.metadata(session, id);
     const conversationId = parseId('conv', session.replace(/^ses_/, 'conv_'));
     const value: ConversationAttachment = {
       id,
@@ -88,14 +101,24 @@ export class AttachmentFiles implements ConversationAttachments {
       size: bytes.length,
       kind: input.mediaType.startsWith('image/') ? 'image' : 'file',
       reference: `/v1/conversations/${conversationId}/attachments/${id}`,
+      ...(input.sender ? { sender: input.sender } : {}),
     };
-    mkdirSync(this.folder(session), { recursive: true, mode: 0o700 });
-    writeFileSync(this.path(session, id), bytes, { mode: 0o600, flag: 'wx' });
-    writeFileSync(`${this.path(session, id)}.json`, JSON.stringify(value), {
-      mode: 0o600,
-      flag: 'wx',
-    });
+    this.write(session, value, bytes);
     return value;
+  }
+  /** The metadata appears last and whole, so a file that has it is complete. */
+  private write(session: SessionId, value: ConversationAttachment, bytes: Uint8Array): void {
+    const path = this.path(session, value.id);
+    mkdirSync(this.folder(session), { recursive: true, mode: 0o700 });
+    try {
+      writeFileSync(path, bytes, { mode: 0o600 });
+      writeFileSync(`${path}.json.tmp`, JSON.stringify(value), { mode: 0o600 });
+      renameSync(`${path}.json.tmp`, `${path}.json`);
+    } catch (error) {
+      rmSync(path, { force: true });
+      rmSync(`${path}.json.tmp`, { force: true });
+      throw error;
+    }
   }
   /**
    * Stores an image from a tool or agent result like an upload. Anything that cannot be
