@@ -139,6 +139,9 @@ open.
   built-in task loop with the model of your choice, or connect other ACP agents
   such as Gemini, OpenCode and Qwen from the [ACP examples](examples/acp/README.md).
   Images from Claude Code, Codex and MCP tools appear in the conversation.
+- **Texts on screen.** The model or another agent puts a text beside the
+  conversation. You have it changed by voice, take a change back and pass it on
+  word for word. A text that arrives while you are away waits in the inbox.
 - **Local tools you control.** MCP servers, HTTP tools declared in a profile,
   skills, hooks and rules, all run by the harness on your computer.
 - **Provider freedom.** A profile selects the voice model, the task models, the
@@ -147,6 +150,10 @@ open.
   whether a message was handed to the model, accepted by it or interrupted.
 - **One executable.** Build a standalone archive for macOS or Linux with the
   browser assets included.
+
+<p align="center">
+  <img src="assets/ovh-text-dark.png" width="100%" alt="A text beside a voice conversation: the docs agent sent “Release note 2.0”, the user asks for a shorter first sentence, and the changed sentence “Version 2.0 is here.” is marked in the text. The head of the text has the buttons Undo, Copy and Close.">
+</p>
 
 ## Install and start
 

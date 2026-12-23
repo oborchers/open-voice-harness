@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentChannelEvents, LiveSocketEvents, LiveSocketFactory } from '@ovh/core/contracts';
+import { createToken } from '@ovh/server';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
 import { clock } from '../../packages/server/src/platform/runtime';
 import { startTestRuntime } from '../fixtures/runtime';
@@ -121,7 +122,8 @@ async function at(page: Page, time: string): Promise<void> {
 const heard = (delta: string) => say({ type: 'session.input_transcript.delta', delta });
 const spoken = (delta: string) => say({ type: 'session.output_transcript.delta', delta });
 
-function delegate(prompt: string): void {
+/** The thinking model of the voice call uses one tool. */
+function use(name: string, input: object): void {
   const event = (value: object) =>
     say({ type: 'response.event', delegation_id: 'demo', event: value });
   event({ type: 'response.created', response: { id: 'demo' } });
@@ -130,9 +132,9 @@ function delegate(prompt: string): void {
     response_id: 'demo',
     item: {
       type: 'function_call',
-      name: 'agent_submit',
-      call_id: 'submit',
-      arguments: JSON.stringify({ agent: 'codex', prompt, idempotency_key: 'demo' }),
+      name,
+      call_id: name,
+      arguments: JSON.stringify(input),
     },
   });
   event({ type: 'response.completed', response: { id: 'demo' } });
@@ -153,7 +155,7 @@ async function converse(page: Page): Promise<void> {
   await page.getByText('Listening', { exact: true }).waitFor();
   await at(page, '10:31:52');
   heard('A test in this project fails. Can you ask Codex to run the test suite and fix it?');
-  delegate('Run the test suite');
+  use('agent_submit', { agent: 'codex', prompt: 'Run the test suite', idempotency_key: 'demo' });
   // Wide screens name the Tasks button; phones show a status line that opens the drawer.
   const narrow = page.viewportSize()!.width <= 600;
   await (
@@ -171,6 +173,65 @@ async function converse(page: Page): Promise<void> {
     const text = document.querySelector('[aria-label="Call duration"]')?.textContent;
     return text !== undefined && text !== null && text !== '0:00';
   });
+}
+
+const opening = 'We are happy to announce that version 2.0 is now finally available for everyone.';
+const releaseNote = `${opening}
+
+**What is new**
+
+- Search finds notes by meaning, not only by exact words.
+- Shared folders show who changed a note last.
+- The app starts twice as fast on older phones.
+
+**Before you update**
+
+Export your notes once. The update converts them in place.`;
+
+/** Another agent puts a text on screen during the call, and the caller has it changed by voice. */
+async function discussText(page: Page, url: string, home: string): Promise<void> {
+  await at(page, '10:31:40');
+  await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+  await page.getByText('Listening', { exact: true }).waitFor();
+  const selected = (await (await fetch(new URL('v1/conversations', url))).json()) as {
+    selectedId: string;
+  };
+  await at(page, '10:31:48');
+  const response = await fetch(new URL('v1/artifacts', url), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${createToken({ home, cwd }, 'docs-agent')}`,
+      'Idempotency-Key': 'demo',
+    },
+    body: JSON.stringify({
+      conversation_id: selected.selectedId,
+      title: 'Release note 2.0',
+      text: releaseNote,
+    }),
+  });
+  if (!response.ok) throw new Error(`No text: ${await response.text()}`);
+  const { id } = (await response.json()) as { id: string };
+  const text = page.getByRole('region', { name: 'Release note 2.0' });
+  await text.waitFor();
+  spoken('Your docs agent sent the release note. It is on your screen.');
+  await page.getByText('It is on your screen.').waitFor();
+  await at(page, '10:32:03');
+  heard('The first sentence is too long. Just say that version 2.0 is here.');
+  use('artifact', {
+    action: 'edit',
+    id,
+    title: null,
+    text: null,
+    edits: [{ old: opening, new: 'Version 2.0 is here.' }],
+    revision: 1,
+    result_id: null,
+    offset: null,
+  });
+  await text.getByText('Version 2.0 is here.').waitFor();
+  await at(page, '10:32:09');
+  spoken('Done. Shall I send it back to the docs agent?');
+  await page.getByText('Shall I send it back').waitFor();
 }
 
 const desktop: BrowserContextOptions = {
@@ -205,7 +266,11 @@ async function shoot(browser: Browser, page: Page, name: string, framed: boolean
 }
 
 /** Each device gets its own server and conversation, so all pictures show the same call. */
-async function capture(browser: Browser, name: 'app' | 'phone', device: BrowserContextOptions) {
+async function capture(
+  browser: Browser,
+  name: 'app' | 'text' | 'phone',
+  device: BrowserContextOptions,
+) {
   const home = join(root, name);
   mkdirSync(home);
   writeFileSync(join(home, 'config.toml'), config);
@@ -233,6 +298,10 @@ async function capture(browser: Browser, name: 'app' | 'phone', device: BrowserC
     });
     await page.addInitScript(fakeMicrophone);
     await page.goto(runtime.url);
+    if (name === 'text') {
+      await discussText(page, runtime.url.toString(), home);
+      return await shoot(browser, page, 'text', false);
+    }
     await converse(page);
     if (name === 'app') await shoot(browser, page, 'app', false);
     else {
@@ -251,6 +320,7 @@ async function capture(browser: Browser, name: 'app' | 'phone', device: BrowserC
 const browser = await chromium.launch();
 try {
   await capture(browser, 'app', desktop);
+  await capture(browser, 'text', { ...desktop, viewport: { width: 1200, height: 700 } });
   await capture(browser, 'phone', phone);
 } finally {
   await browser.close();
