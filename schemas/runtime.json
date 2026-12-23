@@ -11862,6 +11862,7 @@
     "/v1/file-transfers/{secret}": {
       "post": {
         "response": "UploadedFile",
+        "binaryRequest": true,
         "description": "Send the raw bytes to an upload_url. The address alone grants access.",
         "parameters": [
           { "in": "path", "name": "secret", "required": true, "schema": { "type": "string" } }

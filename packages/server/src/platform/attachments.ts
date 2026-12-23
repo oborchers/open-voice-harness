@@ -6,6 +6,7 @@ import {
   writeFileSync,
   existsSync,
   lstatSync,
+  renameSync,
   rmSync,
   statSync,
 } from 'node:fs';
@@ -102,17 +103,22 @@ export class AttachmentFiles implements ConversationAttachments {
       reference: `/v1/conversations/${conversationId}/attachments/${id}`,
       ...(input.sender ? { sender: input.sender } : {}),
     };
-    const path = this.path(session, id);
+    this.write(session, value, bytes);
+    return value;
+  }
+  /** The metadata appears last and whole, so a file that has it is complete. */
+  private write(session: SessionId, value: ConversationAttachment, bytes: Uint8Array): void {
+    const path = this.path(session, value.id);
     mkdirSync(this.folder(session), { recursive: true, mode: 0o700 });
     try {
       writeFileSync(path, bytes, { mode: 0o600 });
-      writeFileSync(`${path}.json`, JSON.stringify(value), { mode: 0o600 });
+      writeFileSync(`${path}.json.tmp`, JSON.stringify(value), { mode: 0o600 });
+      renameSync(`${path}.json.tmp`, `${path}.json`);
     } catch (error) {
       rmSync(path, { force: true });
-      rmSync(`${path}.json`, { force: true });
+      rmSync(`${path}.json.tmp`, { force: true });
       throw error;
     }
-    return value;
   }
   /**
    * Stores an image from a tool or agent result like an upload. Anything that cannot be
