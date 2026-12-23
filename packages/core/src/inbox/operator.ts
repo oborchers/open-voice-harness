@@ -21,6 +21,7 @@ import type { OperatorInboxStorePort } from './ports';
 import { readMessageData } from '../validation';
 import { inboxPageSize, type InboxRows } from './rows';
 import { inboxDetailText } from './project';
+import { fileAttachments } from '../message';
 
 type Lookup = Parameters<InboxRows['notices']>[0];
 type Item = ReturnType<InboxRows['notices' | 'questions' | 'outcomes' | 'artifacts']>[number];
@@ -120,13 +121,15 @@ export class OperatorInbox {
     if (!item) return;
     const value = inboxDetailText(this.store, item);
     const { text, end } = textPage(value, offset, 4000);
-    const options = id.startsWith('msg_')
-      ? readMessageData(this.store.record(item.id)?.data)?.options
+    const message = id.startsWith('msg_')
+      ? readMessageData(this.store.record(item.id)?.data)
       : undefined;
+    const { options, files } = message ?? {};
     return {
       item: this.describe(item, true),
       text,
       ...(options?.length && { optionLabels: options.map(({ label }) => label) }),
+      ...(files && { files: fileAttachments(item.sessionId, files) }),
       ...(end < value.length && { nextOffset: end }),
     };
   }

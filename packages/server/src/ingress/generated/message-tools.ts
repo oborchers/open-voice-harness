@@ -15,7 +15,7 @@ export const messageTools = [
   {
     name: 'notify',
     description:
-      'Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one.',
+      'Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one. files shows files of the destination conversation with it: store them there with file_upload first.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -43,6 +43,15 @@ export const messageTools = [
           type: 'boolean',
           description:
             'Require an attached voice client in the destination conversation when accepting this message.',
+        },
+        files: {
+          type: 'array',
+          items: { type: 'string', pattern: '^upl_[0-9A-HJKMNP-TV-Z]{26}$' },
+          minItems: 1,
+          maxItems: 10,
+          uniqueItems: true,
+          description:
+            'Files of the destination conversation to show with the notice. text describes them.',
         },
         task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
         conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },

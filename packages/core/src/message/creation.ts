@@ -12,6 +12,7 @@ import type {
 } from '../contracts';
 import type { MessageRuntimePorts } from './ports';
 import { messageScope } from './identity';
+import { fileAttachments } from './files';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 export class VoiceInactive extends Error {
@@ -97,6 +98,10 @@ export class MessageCreation {
       ...(details.requestId ? { requestId: details.requestId } : {}),
       ...(details.taskId ? { taskId: details.taskId } : {}),
       ...transcript,
+      ...(details.files && {
+        attachments: fileAttachments(sessionId, details.files),
+        sender: details.sender,
+      }),
       messageId: id,
     });
     if (ask && details.requestId) {

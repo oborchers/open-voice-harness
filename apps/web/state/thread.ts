@@ -22,6 +22,8 @@ export interface ThreadItem {
   /** Some of it came over the stream after the history was read. */
   fresh: boolean;
   attachments?: NonNullable<TranscriptEntry['attachments']>;
+  /** Set with the files of another sender's message. */
+  sender?: string;
   /** The text model stopped at its output limit. */
   outputLimited?: true;
   /** Why a typed message got no answer. */
@@ -50,6 +52,7 @@ function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
   const failed = message?.state === 'failed' || message?.state === 'interrupted';
   return {
     ...(entry.attachments?.length ? { attachments: entry.attachments } : {}),
+    ...(entry.sender ? { sender: entry.sender } : {}),
     ...(entry.role === 'assistant' && message?.finish === 'limit'
       ? { outputLimited: true as const }
       : {}),

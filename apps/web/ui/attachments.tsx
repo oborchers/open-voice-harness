@@ -37,8 +37,10 @@ export function Picture({
           src={reference}
           alt={name}
           className={cn(
-            'bg-soft',
-            wide ? 'h-80 w-full object-scale-down' : 'aspect-square w-60 max-w-full object-contain',
+            // A wide one keeps its box for the layout without showing it.
+            wide
+              ? 'h-80 w-full object-scale-down'
+              : 'aspect-square w-60 max-w-full bg-soft object-contain',
           )}
           onError={() => setBroken(true)}
         />

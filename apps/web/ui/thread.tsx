@@ -65,7 +65,7 @@ function converter({ conversation, liveId, playingId, inCall }: Now) {
           ...(item.role === 'assistant' && !item.toolEvent && text
             ? { answerText: item.text }
             : {}),
-          ...(item.attachments ? { attachments: item.attachments } : {}),
+          ...(item.attachments ? { attachments: item.attachments, sender: item.sender } : {}),
           outputLimited: item.outputLimited,
           ...(item.error ? { error: item.error } : {}),
         },

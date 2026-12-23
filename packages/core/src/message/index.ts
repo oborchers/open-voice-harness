@@ -17,3 +17,4 @@ export { ModelHistory } from './history';
 export { MessageRouting } from './routing';
 export type { MessageStorePort, MessageRuntimePorts } from './ports';
 export { MessageQueries } from './queries';
+export { fileAttachments, type StoredFile } from './files';

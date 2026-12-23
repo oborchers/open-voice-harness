@@ -99,7 +99,8 @@ function renderContribution(contribution: TranscriptEntry[]): string {
   const first = contribution[0]!;
   const last = contribution.at(-1)!;
   const time = first.time === last.time ? first.time : `${first.time} to ${last.time}`;
-  const heading = `## ${speakers[first.role]} · ${time}`;
+  const sender = first.sender ? ` (${line(first.sender)})` : '';
+  const heading = `## ${speakers[first.role]}${sender} · ${time}`;
   const ordered = contribution.every((entry) => entry.providerTiming)
     ? [...contribution].sort((a, b) => a.providerTiming!.startMs - b.providerTiming!.startMs)
     : contribution;

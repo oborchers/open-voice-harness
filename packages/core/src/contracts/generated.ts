@@ -3748,6 +3748,44 @@ export interface NotifyInput {
    * Require an attached voice client in the destination conversation when accepting this message.
    */
   only_if_active?: boolean;
+  /**
+   * Files of the destination conversation to show with the notice. text describes them.
+   *
+   * @minItems 1
+   * @maxItems 10
+   */
+  files?:
+    | [AttachmentId]
+    | [AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ];
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -4010,6 +4048,10 @@ export interface MessageData {
    * The last attempt before the caller asked to hear deferred items. Earlier attempts no longer count.
    */
   resumedAfter?: string & {readonly __brand: "AttemptId"};
+  /**
+   * The files of a notice, as their conversation held them on acceptance.
+   */
+  files?: UploadedFile[];
   sender: string;
   principal: string;
   /**
@@ -4040,6 +4082,16 @@ export interface MessageData {
   requestedPriority?: MessagePriority;
   options?: AgentOption[];
   updatedAt?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UploadedFile".
+ */
+export interface UploadedFile {
+  file_id: AttachmentId;
+  name: string;
+  media_type: string;
+  size: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4640,6 +4692,10 @@ export interface TranscriptInput {
   text: string;
   origin: "voice" | "typed" | "agent";
   hearing: "received" | "uncertain" | "heard" | "played" | "interrupted";
+  /**
+   * Who sent the files of this message.
+   */
+  sender?: string;
   attachments?: TranscriptAttachment[];
   taskId?: TaskId;
   messageId?: MessageId;
@@ -4665,6 +4721,10 @@ export interface TranscriptEntry {
   text: string;
   origin: "voice" | "typed" | "agent";
   hearing: "received" | "uncertain" | "heard" | "played" | "interrupted";
+  /**
+   * Who sent the files of this message.
+   */
+  sender?: string;
   attachments?: TranscriptAttachment[];
   taskId?: TaskId;
   messageId?: MessageId;
@@ -4887,6 +4947,10 @@ export interface InboxDetail {
   item: InboxItem;
   text: string;
   optionLabels?: string[];
+  /**
+   * The files of a notice.
+   */
+  files?: TranscriptAttachment[];
   nextOffset?: number;
 }
 /**
@@ -5170,6 +5234,44 @@ export interface McpNotifyInput {
    * Require an attached voice client in the destination conversation when accepting this message.
    */
   only_if_active?: boolean;
+  /**
+   * Files of the destination conversation to show with the notice. text describes them.
+   *
+   * @minItems 1
+   * @maxItems 10
+   */
+  files?:
+    | [AttachmentId]
+    | [AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ];
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -5888,16 +5990,6 @@ export interface FileUploadTicket {
   file_id: AttachmentId;
   upload_url?: string;
   expires_at?: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "UploadedFile".
- */
-export interface UploadedFile {
-  file_id: AttachmentId;
-  name: string;
-  media_type: string;
-  size: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

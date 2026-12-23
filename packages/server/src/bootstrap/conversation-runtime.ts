@@ -102,6 +102,7 @@ function assembleVoice(
     beforePermission: services.beforePermission,
     keepImage,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
+    storedFile: (session, id) => files.uploaded(session, id),
     ...(messageRouting ? { messageRouting } : {}),
   });
   cleanup.unshift(() => agentControl.close());

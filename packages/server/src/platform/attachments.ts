@@ -23,6 +23,7 @@ import type {
   SessionId,
   TranscriptAttachment,
   ConversationAttachments,
+  UploadedFile,
 } from '@ovh/core/contracts';
 import { decodeImage, imageType, invalidImage, oversizedImage } from './result-images';
 import { identity } from './runtime';
@@ -191,6 +192,12 @@ export class AttachmentFiles implements ConversationAttachments {
       kind: this.kind(session, id) ?? 'file',
       reference: `/v1/conversations/${conversation}/attachments/${id}`,
     }));
+  }
+  /** A complete file as a message names it. Nothing for an unknown or unfinished one. */
+  uploaded(session: SessionId, id: AttachmentId): UploadedFile | undefined {
+    if (this.availability(session, id) !== 'available') return;
+    const { name, mediaType, size } = this.metadata(session, id);
+    return { file_id: id, name, media_type: mediaType, size };
   }
   availability(session: SessionId, id: AttachmentId): AttachmentAvailability {
     const path = this.path(session, id);
