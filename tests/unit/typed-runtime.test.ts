@@ -96,7 +96,10 @@ test.each([
   try {
     const { id } = runtime.typed.submit({ text: 'Pass this on.' }, 'fixture', 'empty-turn');
     while (['queued', 'running'].includes(store.typed.get(id)!.state)) await Bun.sleep(1);
-    expect(store.typed.get(id)).toMatchObject({ state });
+    expect(store.typed.get(id)).toMatchObject({
+      state,
+      ...(state === 'completed' && { response: 'Done.' }),
+    });
     expect(turns).toHaveLength(tool ? 2 : 1);
   } finally {
     runtime.close();

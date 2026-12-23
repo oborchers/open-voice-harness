@@ -2,6 +2,7 @@ import { externalEnvelope, profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   ConversationAttachments,
+  ExternalEnvelope,
   LiveAdapter,
   ModelExchange,
   ModelStep,
@@ -19,14 +20,12 @@ interface TypedReplyOptions {
   spokenReply?(): string;
 }
 
-/** Whether every tool of the last step reported success, so that no words are needed. */
-export function carriedOut(last: ModelExchange | undefined): boolean {
-  return (
-    !!last?.results.length &&
-    last.results.every(
-      ({ text }) => (JSON.parse(text) as { status?: string }).status === 'succeeded',
-    )
-  );
+/** Whether every tool of the turn reported success, so that the model needs no closing words. */
+export function carriedOut(exchanges: ModelExchange[]): boolean {
+  const results = exchanges.flatMap((exchange) => exchange.results);
+  const succeeded = ({ text }: ExternalEnvelope) =>
+    (JSON.parse(text) as { status?: string }).status === 'succeeded';
+  return results.length > 0 && results.every(succeeded);
 }
 
 /** A completed answer is stored once and joins Live as the assistant's own context. */
@@ -76,10 +75,9 @@ export function typedReply(
     source: 'assistant:typed',
     kind: 'typed',
     time: options.now(),
-    text: answer.trim() ? answer : 'Done with a tool, nothing to add.',
+    text: answer,
   });
-  // Without an answer the call only learns that the request is settled.
-  const reply = answer.trim() ? options.spokenReply?.() : undefined;
+  const reply = options.spokenReply?.();
   try {
     if (live.appendAssistant(input, response, reply ? profileText(reply) : undefined)) return;
   } catch {
