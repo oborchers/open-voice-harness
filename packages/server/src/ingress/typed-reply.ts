@@ -44,7 +44,7 @@ export function typedReply(
     store.typed.put(session, completed);
     store.recordEvent(session, 'conversation.message', completed);
   });
-  if (!options.audio().callState.ready || !live.appendAssistant) return;
+  if (!answer.trim() || !options.audio().callState.ready || !live.appendAssistant) return;
   const input = callerAlreadyInContext
     ? undefined
     : externalEnvelope(store, session, {

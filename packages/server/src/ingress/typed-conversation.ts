@@ -355,7 +355,9 @@ export class TypedConversation {
       answer = appendAnswer(answer, response.text);
       if (response.finish === 'limit') return { text: answer, finish: response.finish };
       if (!response.toolCalls.length) {
-        if (!response.text.trim()) throw new InputError('Text model returned no answer');
+        // After a tool step the model may have nothing to add, such as for a message passed on.
+        if (!response.text.trim() && !exchanges.length)
+          throw new InputError('Text model returned no answer');
         return { text: answer, finish: response.finish };
       }
       const requested = response.toolCalls.map(({ name, input }, index) => ({
