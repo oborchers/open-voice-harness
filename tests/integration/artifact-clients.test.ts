@@ -390,6 +390,21 @@ test('a new GPT-Live call names the closed text without its wording', async () =
   expectNamed(peer.requests, id);
 });
 
+test('a renewed GPT-Live connection names the closed text again without its wording', async () => {
+  const peer = provider();
+  const s = app(workspace(gpt), { liveSockets: peer.factory });
+  const id = await twoTexts(s);
+  await client(s.runtime.url, cleanup);
+  // A provider connection is renewed only while the caller has spoken lately.
+  peer.receive({ type: 'session.input_transcript.delta', delta: 'Recent speech' });
+  const before = peer.requests.length;
+  peer.disconnect();
+  const renewed = () => peer.requests.slice(before);
+  await until(() => renewed().some(({ type }) => type === 'session.start') || undefined);
+  await Bun.sleep(100);
+  expectNamed(renewed(), id);
+});
+
 test('a new Gemini call names the closed text without its wording', async () => {
   const peer = geminiPeer();
   const s = app(workspace(profile('gemini-live')), { liveSockets: peer.factory });
