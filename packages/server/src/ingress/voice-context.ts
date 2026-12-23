@@ -31,9 +31,24 @@ export function artifactBrief({ id, data }: Artifact, withText: boolean) {
   };
 }
 /** The text on screen. Refreshes name it only, so its wording is not sent again and again. */
-export function shownArtifact(store: Store, id: SessionId, withText = false) {
+function shownArtifact(store: Store, id: SessionId, withText = false) {
   const artifact = store.artifacts.current(id);
   return artifact ? { artifact: artifactBrief(artifact, withText) } : {};
+}
+const namedClosedTexts = 10;
+/**
+ * The shown text with its wording, and the closed ones by name so that the model can open
+ * the one the caller means. A total says that there are more than those named.
+ */
+export function artifactContext(store: Store, id: SessionId) {
+  const closed = store.artifacts.closed(id);
+  return {
+    ...shownArtifact(store, id, true),
+    ...(closed.length && {
+      closedArtifacts: closed.slice(0, namedClosedTexts).map((a) => artifactBrief(a, false)),
+    }),
+    ...(closed.length > namedClosedTexts && { closedArtifactsTotal: closed.length }),
+  };
 }
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
@@ -69,7 +84,7 @@ export function voiceSnapshot(store: Store, id: SessionId) {
     ...shownArtifact(store, id),
   };
 }
-/** `connecting` adds the shown text for a model that has not seen it. */
+/** `connecting` adds the texts for a model that has not seen them. */
 export function voiceContext(store: Store, id: SessionId, connecting = false): ExternalEnvelope {
   const snapshot = store.snapshot(id);
   return externalEnvelope(store, id, {
@@ -79,7 +94,7 @@ export function voiceContext(store: Store, id: SessionId, connecting = false): E
     time: new Date(store.voice.now()).toISOString(),
     text: JSON.stringify({
       ...voiceSnapshot(store, id),
-      ...(connecting ? shownArtifact(store, id, true) : {}),
+      ...(connecting ? artifactContext(store, id) : {}),
     }),
   });
 }
