@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The "Files" area is now "Texts and files". It lists every text of the conversation above the files, with the last written first, and marks the one on screen and the unread ones. A tap opens a text. With several texts, the opened one has arrows to the previous and next with its position, such as "2 of 5". New `GET /v1/conversations/{id}/artifacts` lists the texts without their wording.
 - A request to another session that stays open for a long time is checked less often: every second at first, then at growing intervals up to 30 seconds. Checks that bring nothing new no longer write a change to the event log.
 - A text that another agent creates or changes now waits as unread in the inbox, under "Texts", with its title, sender and conversation, and counts at the inbox icon. A tap opens it in its conversation. It is read once you had it on screen or the voice or text model got its wording, and unread again after the next change by another sender. Ask what is new and the model names the unread texts. A client with a closed validator must accept the inbox entry kind `artifact`, the count `counts.artifact`, `received` on artifacts and `unreadTexts` in the `conversation_updates` overview.
 - An MCP server whose session expired is no longer listed as unavailable. It reads as `idle`, so the model tries it again, and the next call opens a new session at once. Before, the model often gave up without trying. A server that really cannot be reached is still `unavailable`.

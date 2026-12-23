@@ -43,14 +43,14 @@ export function ArtifactLayer({
         <div className="flex min-h-0 flex-1 flex-col" inert={!!shown}>
           {children}
         </div>
-        {control.failed === 'open' && (
+        {control.failed === 'open' && !control.open && (
           <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
             Couldn’t open the text. Try again.
           </p>
         )}
         {shown && (
           <div className="absolute inset-0 flex flex-col">
-            <ArtifactView key={shown.id} env={ports.env} artifact={shown} control={control} />
+            <ArtifactView env={ports.env} artifact={shown} control={control} texts={ws.texts} />
           </div>
         )}
       </div>

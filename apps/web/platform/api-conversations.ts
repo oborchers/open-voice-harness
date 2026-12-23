@@ -2,6 +2,7 @@ import { historyApi } from './history-read';
 import { readInbox } from './inbox-api';
 import type {
   CallStatus,
+  ConversationArtifacts,
   ConversationSearchPage,
   ConversationView,
   ConversationUsage,
@@ -42,6 +43,7 @@ export function conversationReads(
   | 'saveConversationTextModel'
   | 'saveConversationTextEffort'
   | 'conversationUsage'
+  | 'conversationArtifacts'
   | 'artifact'
   | 'downloadAttachment'
 > &
@@ -81,6 +83,8 @@ export function conversationReads(
       if (!response.ok) throw await failure(response);
       return response.blob();
     },
+    conversationArtifacts: (id, signal) =>
+      read<ConversationArtifacts>(`${base}/${encodeURIComponent(id)}/artifacts`, signal),
     conversationUsage: (id, signal) =>
       read<ConversationUsage>(`${base}/${encodeURIComponent(id)}/usage`, signal),
   };

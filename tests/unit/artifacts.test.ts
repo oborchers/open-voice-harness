@@ -203,3 +203,18 @@ test('a new voice connection gets the shown text, later refreshes only name it',
   expect(brief).toContain('"textOmitted":true');
   expect(brief).not.toContain('long long');
 });
+
+test('texts are listed last written first, and the new one is reported before the old one', () => {
+  const { store, session, tool } = setup();
+  const first = tool(open({ title: 'First', text: 'one' })).artifactId!;
+  const seen: string[] = [];
+  const stop = store.subscribe(({ type, data }) => {
+    const record = data as { id?: string; state?: string };
+    if (type === 'record.changed' && record.id?.startsWith('art_'))
+      seen.push(`${record.id === first ? 'first' : 'second'} ${record.state}`);
+  });
+  const second = tool(open({ title: 'Second', text: 'two' })).artifactId!;
+  stop();
+  expect(seen).toEqual(['second open', 'first closed']);
+  expect(store.artifacts.all(session).map(({ id }) => String(id))).toEqual([second, first]);
+});

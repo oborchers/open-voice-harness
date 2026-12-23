@@ -48,6 +48,7 @@ import type {
   ConversationSelection,
   ConversationView,
   ConversationUsage,
+  ConversationArtifacts,
   SetupInput,
   SetupResult,
   SecretSlotList,
@@ -134,6 +135,7 @@ export interface Api {
   /** One bounded read of a transcript, oldest entry first. It reads and selects nothing else. */
   window(id: string, read: HistoryRead, signal?: AbortSignal): Promise<ConversationView>;
   conversationUsage(id: string, signal?: AbortSignal): Promise<ConversationUsage>;
+  conversationArtifacts(id: string, signal?: AbortSignal): Promise<ConversationArtifacts>;
   conversationTextModel(id: string): Promise<ConversationTextModelSettings>;
   saveConversationTextModel(
     id: string,

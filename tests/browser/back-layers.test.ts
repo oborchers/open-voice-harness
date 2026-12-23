@@ -150,7 +150,7 @@ const layers: Layer[] = [
     content: dialog('Conversations'),
     close: (page) => page.keyboard.press('Escape'),
   },
-  ...['Inbox', 'Tasks', 'Files'].map((name) => ({
+  ...['Inbox', 'Tasks', 'Texts and files'].map((name) => ({
     name,
     open: (page: Page) => more(page, name),
     content: dialog(name),

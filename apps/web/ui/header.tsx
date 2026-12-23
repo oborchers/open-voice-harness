@@ -62,7 +62,7 @@ export interface HeaderProps {
 const names = {
   inbox: { name: 'Inbox', icon: Inbox },
   tasks: { name: 'Tasks', icon: ListTree },
-  files: { name: 'Files', icon: FileText },
+  files: { name: 'Texts and files', icon: FileText },
   usage: { name: 'Usage', icon: Timer },
 } as const satisfies Record<string, { name: string; icon: LucideIcon }>;
 type AreaName = keyof typeof names;

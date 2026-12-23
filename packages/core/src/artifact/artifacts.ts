@@ -81,10 +81,16 @@ export class Artifacts {
   current(session: SessionId): Artifact | undefined {
     return this.store.matchRecords<Artifact>(session, "kind='art' AND state='open'")[0];
   }
+  /** Every text of the conversation, the last written one first. */
+  all(session: SessionId): Artifact[] {
+    const all = this.store.matchRecords<Artifact>(session, "kind='art'");
+    return all.sort(
+      (a, b) => b.data.updatedAt.localeCompare(a.data.updatedAt) || b.id.localeCompare(a.id),
+    );
+  }
   /** Texts that are not shown, the last written one first. */
   closed(session: SessionId): Artifact[] {
-    const all = this.store.matchRecords<Artifact>(session, "kind='art' AND state='closed'");
-    return all.sort((a, b) => b.data.updatedAt.localeCompare(a.data.updatedAt));
+    return this.all(session).filter(({ state }) => state === 'closed');
   }
   /** A new text that must not cover the open one is kept closed. Its card opens it. */
   create(
@@ -164,8 +170,10 @@ export class Artifacts {
     return this.store.transaction(() => {
       const open = this.current(artifact.sessionId);
       if (open?.id === artifact.id) return open;
+      // The new one is reported first, so a client that follows never has none between them.
+      const shown = this.put(artifact);
       if (open) this.close(open);
-      return this.put(artifact);
+      return shown;
     });
   }
   private put(artifact: Artifact): Artifact {

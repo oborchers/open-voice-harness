@@ -256,6 +256,9 @@ export function TypedMessageId(data: unknown): data is import('../contracts/gene
 export function AttachmentId(data: unknown): data is import('../contracts/generated').AttachmentId;
 export function ArtifactId(data: unknown): data is import('../contracts/generated').ArtifactId;
 export function Artifact(data: unknown): data is import('../contracts/generated').Artifact;
+export function ArtifactAuthor(data: unknown): data is import('../contracts/generated').ArtifactAuthor;
+export function ArtifactSummary(data: unknown): data is import('../contracts/generated').ArtifactSummary;
+export function ConversationArtifacts(data: unknown): data is import('../contracts/generated').ConversationArtifacts;
 export function ArtifactData(data: unknown): data is import('../contracts/generated').ArtifactData;
 export function ArtifactRange(data: unknown): data is import('../contracts/generated').ArtifactRange;
 export function ArtifactEdit(data: unknown): data is import('../contracts/generated').ArtifactEdit;

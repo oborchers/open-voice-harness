@@ -85,7 +85,7 @@ function app(options: Options, ports: Parameters<typeof start>[1], sender = 'con
   const view = (id: string) => read<ConversationView>(`v1/conversations/${id}`);
   const snapshot = () => read<Snapshot>('v1/session');
   const other = () => read<ConversationSelection>('v1/conversations', 'POST');
-  return { runtime, token, send, agent, tool, conversationId, view, snapshot, other };
+  return { runtime, token, send, agent, tool, read, conversationId, view, snapshot, other };
 }
 
 /** Every append the provider received, spoken or silent. */
@@ -631,4 +631,23 @@ test('without a credential there is no access, and unknown and foreign IDs look 
     ).rpc,
   ).toBeDefined();
   expect(s.runtime.store.artifacts.current(elsewhere.id)?.data.text).toBe('Not yours');
+});
+
+test('the browser lists the texts of a conversation without their wording; a token cannot', async () => {
+  const s = app(workspace(gpt), { liveSockets: provider().factory });
+  const conversation = s.conversationId();
+  const second = await twoTexts(s);
+  const first = (await s.snapshot()).artifact!.id;
+  const path = `v1/conversations/${conversation}/artifacts`;
+  const listed = await s.read<{ artifacts: Reply[] }>(path);
+  expect(listed.artifacts.map(({ id }) => id)).toEqual([second, first]);
+  expect(listed.artifacts[0]).toMatchObject({
+    changedBy: { kind: 'client', name: 'content-agent' },
+    revision: 1,
+    unread: true,
+  });
+  expect(JSON.stringify(listed)).not.toContain('Friday');
+  expect((await s.agent(path, 'GET')).status).toBe(403);
+  const unknown = `v1/conversations/conv_${'0'.repeat(26)}/artifacts`;
+  expect((await s.send(unknown, 'GET')).status).toBe(404);
 });

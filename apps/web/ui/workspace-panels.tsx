@@ -198,11 +198,20 @@ export function FilesActivity({
 }) {
   const destination = useRef<HTMLElement | null>(null);
   return (
-    <AreaFrame panels={panels} title="Files" trigger={trigger} destination={destination}>
+    <AreaFrame panels={panels} title="Texts and files" trigger={trigger} destination={destination}>
       {(close) => (
         <FilesArea
           ports={ports}
           conversation={ws.files.conversation}
+          texts={ws.texts}
+          shownText={ws.artifact.open?.id}
+          openText={(id, byKey) => {
+            // The keyboard returns to the area's opener. A pointer would only get its tooltip
+            // over the text there.
+            if (byKey) close();
+            panels.showText();
+            ws.artifact.show(id);
+          }}
           files={files}
           checked={ws.files.checked}
           stale={ws.files.stale}

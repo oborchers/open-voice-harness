@@ -9532,6 +9532,45 @@
       },
       "required": ["id", "sessionId", "state", "data"]
     },
+    "ArtifactAuthor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["model", "user", "client"] },
+        "name": { "type": "string" }
+      },
+      "required": ["kind"]
+    },
+    "ArtifactSummary": {
+      "description": "One text of a conversation without its wording.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/ArtifactId" },
+        "title": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "changedBy": { "$ref": "#/$defs/ArtifactAuthor" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "state": { "enum": ["open", "closed"] },
+        "unread": {
+          "type": "boolean",
+          "description": "A version of another sender that nobody has read."
+        }
+      },
+      "required": ["id", "title", "revision", "changedBy", "updatedAt", "state", "unread"]
+    },
+    "ConversationArtifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ArtifactSummary" },
+          "description": "The last written text first."
+        }
+      },
+      "required": ["artifacts"]
+    },
     "ArtifactData": {
       "type": "object",
       "additionalProperties": false,
@@ -9544,13 +9583,7 @@
           "description": "Counts the versions of the text. Opening and closing keep it."
         },
         "changedBy": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "kind": { "enum": ["model", "user", "client"] },
-            "name": { "type": "string" }
-          },
-          "required": ["kind"],
+          "$ref": "#/$defs/ArtifactAuthor",
           "description": "Who wrote the current text."
         },
         "updatedAt": { "type": "string", "format": "date-time" },
@@ -12174,6 +12207,19 @@
     "/v1/conversations/{id}/usage": {
       "get": {
         "response": "ConversationUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/artifacts": {
+      "get": {
+        "response": "ConversationArtifacts",
         "parameters": [
           {
             "in": "path",
