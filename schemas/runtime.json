@@ -9577,6 +9577,12 @@
           "description": "Short heading of the text."
         },
         "text": { "type": "string", "description": "Markdown text to show." },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Your name, shown with the text. Without it, the name of your credential."
+        },
         "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 200 }
       },
       "required": ["conversation_id", "title", "text"]
@@ -9594,6 +9600,12 @@
           "description": "Passages to replace, all or none. No two may overlap."
         },
         "text": { "type": "string", "description": "The whole new text." },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Your name, shown with the text. Without it, the name of your credential."
+        },
         "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 200 }
       },
       "required": ["revision"]
@@ -9642,6 +9654,12 @@
           "description": "Passages to replace, all or none. Give exactly one of edits and text."
         },
         "text": { "type": "string", "description": "The whole new text." },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Your name, shown with the text. Without it, the name of your credential."
+        },
         "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 200 }
       },
       "required": ["artifact_id", "revision"]
