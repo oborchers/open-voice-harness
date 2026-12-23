@@ -112,6 +112,21 @@ test('a catalog read rejected by an expired session fails as repeatable, not as 
   expect(peer.counts.initialize).toBe(2);
 });
 
+test('a catalog read cut off by an expired event stream fails as repeatable', async () => {
+  const { peer, app } = fixture();
+  await app.mcp.discover('remote');
+  const released = Promise.withResolvers<void>();
+  const started = peer.holdList(released.promise);
+  const pending = app.tools.invoke('mcp_discover', { server: 'remote', cursor: null });
+  await started;
+  await peer.expire(() => app.mcp.list());
+  expect(outcome(await pending)).toMatchObject({
+    status: 'failed',
+    result: { status: 'failed', reason: 'connection_lost', retryable: true },
+  });
+  released.resolve();
+});
+
 test('a second session rejection stops after one retry with proof of no action', async () => {
   const { peer, app } = fixture();
   await app.mcp.discover('remote');

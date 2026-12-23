@@ -65,9 +65,11 @@ same invocation after recovery. Another rejection stops with `not_sent`. A GET
 in-flight action was not delivered and never permits its replay. An expired
 session is not an outage. The client reads as `idle`, and the next operation
 opens a new session without a pause. A catalog or context read that the expired
-session rejected returns `failed` with `session_expired` and may be repeated.
+session rejected or cut off returns `failed` and may be repeated.
 A new session that cannot be opened reads as `unavailable` or `needs auth`.
-That quiet client stays so until another operation attempts connection.
+That quiet client stays so until another operation attempts connection. The
+report lists such a failed attempt like a first connection, so it turns FAIL
+only when an action is blocked.
 Older logs without observations cannot reconstruct the missing cause or dispatch.
 
 These events never record request bodies, successful results, endpoints, headers,

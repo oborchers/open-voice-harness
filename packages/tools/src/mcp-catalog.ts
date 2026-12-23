@@ -5,6 +5,7 @@ import {
   abortable,
   contextRequest,
   failureReason,
+  lostResponse,
   rejectedSessionRequest,
   watchMcpCatalog,
 } from './mcp-client-support';
@@ -84,12 +85,15 @@ export class McpCatalog {
       return this.readError(error);
     }
   }
-  private readError(error: unknown): { status: string; reason?: string; retryable?: boolean } {
+  private readError(error: unknown): { status: string; reason?: string } {
     const unreachable = this.port.unreachable();
     if (unreachable) return unreachable as { status: string; reason: string };
-    // The rejected request never ran, and the server has not failed.
-    if (rejectedSessionRequest(error))
-      return { status: 'failed', reason: 'session_expired', retryable: true };
+    // A dropped session is not an outage, and a catalog or context read may be repeated.
+    const rejected = rejectedSessionRequest(error);
+    if (rejected || this.port.status === 'idle') {
+      const reason = rejected ? 'session_expired' : failureReason(error);
+      return lostResponse(reason, true) as { status: string; reason: string };
+    }
     if (this.port.status !== 'ready') return { status: this.port.status };
     if (error instanceof McpError && !transportErrors.has(error.code))
       return this.port.redact({ status: 'failed', reason: error.message }) as {
