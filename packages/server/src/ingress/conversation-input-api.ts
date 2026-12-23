@@ -13,6 +13,7 @@ import type {
   TypedMessageId,
 } from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
+import { readBytes } from './request-json';
 
 export interface ConversationInputControl {
   textModel?(
@@ -24,35 +25,16 @@ export interface ConversationInputControl {
   cancel(id: SessionId, message: TypedMessageId): TypedMessage;
   submit(id: SessionId, input: TypedMessageInput, principal: string, key: string): TypedMessage;
 }
-/** Bound encoded bytes before JSON decoding. A declared length alone is insufficient. */
+/** Bound encoded bytes before JSON decoding. */
 async function boundedJson(request: Request, limit: number): Promise<unknown> {
-  const reader = request.body?.getReader();
-  if (!reader) throw new InputError('Missing JSON body');
-  const chunks: Uint8Array[] = [];
-  let length = 0;
+  if (!request.body) throw new InputError('Missing JSON body');
+  const bytes = await readBytes(request, limit);
+  if (!bytes) throw new InputError('Request exceeds profile byte limit');
   try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      length += chunk.value.length;
-      if (length > limit) {
-        await reader.cancel();
-        throw new InputError('Request exceeds profile byte limit');
-      }
-      chunks.push(chunk.value);
-    }
-    const bytes = new Uint8Array(length);
-    let position = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, position);
-      position += chunk.length;
-    }
     return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch (error) {
     if (error instanceof SyntaxError) throw new InputError('Invalid JSON body');
     throw error;
-  } finally {
-    reader.releaseLock();
   }
 }
 export function conversationInputApi(
@@ -156,7 +138,7 @@ function readItem(
   return attachmentResponse(file.attachment, file.bytes);
 }
 
-function attachmentResponse(
+export function attachmentResponse(
   attachment: { mediaType: string; name: string },
   bytes: Uint8Array,
 ): Response {

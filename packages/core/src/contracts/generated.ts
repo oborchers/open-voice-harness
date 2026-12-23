@@ -1110,13 +1110,7 @@ export interface ArtifactData {
    * Counts the versions of the text. Opening and closing keep it.
    */
   revision: number;
-  /**
-   * Who wrote the current text.
-   */
-  changedBy: {
-    kind: "model" | "user" | "client";
-    name?: string;
-  };
+  changedBy: ArtifactAuthor;
   updatedAt: string;
   /**
    * The text before the last change. Undo restores it, one step only.
@@ -1134,6 +1128,13 @@ export interface ArtifactData {
     sender: string;
     time: string;
   };
+}
+/**
+ * Who wrote the current text.
+ */
+export interface ArtifactAuthor {
+  kind: "model" | "user" | "client";
+  name?: string;
 }
 /**
  * A part of a text, counted in UTF-16 code units. The end is not included.
@@ -2890,6 +2891,10 @@ export interface ConversationAttachment {
   size: number;
   kind: "image" | "file";
   reference: string;
+  /**
+   * Who uploaded the file, when a session did.
+   */
+  sender?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5635,6 +5640,42 @@ export interface ExternalAgentSubmitRequest {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactAuthor".
+ */
+export interface ArtifactAuthor1 {
+  kind: "model" | "user" | "client";
+  name?: string;
+}
+/**
+ * One text of a conversation without its wording.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactSummary".
+ */
+export interface ArtifactSummary {
+  id: ArtifactId;
+  title: string;
+  revision: number;
+  changedBy: ArtifactAuthor1;
+  updatedAt: string;
+  state: "open" | "closed";
+  /**
+   * A version of another sender that nobody has read.
+   */
+  unread: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationArtifacts".
+ */
+export interface ConversationArtifacts {
+  /**
+   * The last written text first.
+   */
+  artifacts: ArtifactSummary[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ArtifactEdit".
  */
 export interface ArtifactEdit {
@@ -5808,6 +5849,80 @@ export interface AttachmentUpload {
   name: string;
   mediaType: string;
   data: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "FileUpload".
+ */
+export interface FileUpload {
+  conversation_id: ConversationId;
+  /**
+   * File name to show.
+   */
+  name: string;
+  /**
+   * MIME type, such as image/png.
+   */
+  media_type: string;
+  /**
+   * Exact number of bytes.
+   */
+  size: number;
+  /**
+   * SHA-256 of the bytes in lowercase hexadecimal.
+   */
+  sha256: string;
+  /**
+   * Your name, stored with the file. Without it, the name of your credential.
+   */
+  sender?: string;
+  idempotency_key?: string;
+}
+/**
+ * Where to send the bytes. upload_url and expires_at are absent once the file is stored.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "FileUploadTicket".
+ */
+export interface FileUploadTicket {
+  file_id: AttachmentId;
+  upload_url?: string;
+  expires_at?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UploadedFile".
+ */
+export interface UploadedFile {
+  file_id: AttachmentId;
+  name: string;
+  media_type: string;
+  size: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "FileLookup".
+ */
+export interface FileLookup {
+  conversation_id: ConversationId;
+  file_id: AttachmentId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "FileDownloadTicket".
+ */
+export interface FileDownloadTicket {
+  file_id: AttachmentId;
+  conversation_id: ConversationId;
+  name: string;
+  media_type: string;
+  size: number;
+  /**
+   * Who uploaded the file, when a session did.
+   */
+  sender?: string;
+  download_url: string;
+  expires_at: string;
 }
 /**
  * Replace the response suffix at the UTF-16 position. Normal stream fragments append at the end.

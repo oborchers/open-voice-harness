@@ -51,11 +51,14 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 A text the model or the user put on screen to read during the conversation.
 
 - **One at a time.** A conversation shows at most one. The server holds whether it is open, so every device and a reload agree. Closing it applies everywhere.
-- **Head:** the title, Undo, Copy and Close. Undo takes back one change and is inactive without one.
+- **Look:** a text is a document, not a part of the conversation. It has the background of a side area, and its head is set off and carries the document icon of its card. On a phone it is a sheet with a border and round corners.
+- **Head:** the title, Undo, Copy and Close. A long title takes up to two lines before it is cut. Undo takes back one change and is inactive without one.
 - **Sender:** a text that another agent wrote says so under its title and on its card, with the time. The model's and the user's own texts carry no name.
 - **Change:** the text is replaced at once. The changed block glows in the accent colour for a moment and the first one comes into view. With reduced motion it does not fade. A screen reader hears "Text updated", never the text. A text that appears or is read again marks nothing.
 - **Body:** formatted text that keeps its line breaks and scrolls on its own.
-- **Phone:** it covers the history only. The call keys and the input field stay visible and usable, so it is no modal drawer. Its close control is an X, not Back, and the browser's Back closes it. The covered history is inert.
+- **Pager:** with more than one text in the conversation, a row under the text steps to the previous and next one, with the position ("2 of 5"), in the order of the list. The order stays while the text is on screen, so a text that changes meanwhile keeps its place. At an end the button stays in its place and is inactive. Stepping opens a text like any other way.
+- **List:** every text of the conversation is in "Texts and files", the last written first. Its meta line says whether it is shown or unread, names another sender and gives the time. A tap opens it; on a phone the page closes.
+- **Phone:** it covers the history only. The call keys stay visible and usable, so it is no modal drawer. During a call they are smaller and carry no words, and the input field makes room unless it holds an unsent message or a question. Its close control is an X, not Back, and the browser's Back closes it. The covered history is inert.
 - **Desktop:** it stands on the right, 30 rem wide and at most 45% of the window. An area opened afterwards, such as Tasks or Inbox, lies in front of it until that area closes.
 - **Full screen call:** stays free. The text is there on the way back.
 - **Card:** in the transcript the call that opened the text is a card with its title. A tap opens it again. Such a card is never folded into a group of tool calls.
@@ -64,7 +67,7 @@ A text the model or the user put on screen to read during the conversation.
 
 ### Side areas
 
-Inbox, Tasks, Files, Usage and Settings are one component. Only the content differs.
+Inbox, Tasks, Texts and files, Usage and Settings are one component. Only the content differs.
 
 - **Head:** Back (on a phone) or Close, the title, and at most one main action such as "Mark all as read".
 - **List:** one row format: a title and exactly one meta line. Everything else is in the details.

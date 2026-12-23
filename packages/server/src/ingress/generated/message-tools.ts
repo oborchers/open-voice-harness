@@ -109,6 +109,53 @@ export const messageTools = [
     },
   },
   {
+    name: 'file_upload',
+    description:
+      'Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Without upload_url the file is already stored. Uploading shows nothing to the user.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        name: { type: 'string', minLength: 1, maxLength: 255, description: 'File name to show.' },
+        media_type: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 128,
+          description: 'MIME type, such as image/png.',
+        },
+        size: { type: 'integer', minimum: 1, description: 'Exact number of bytes.' },
+        sha256: {
+          type: 'string',
+          pattern: '^[0-9a-f]{64}$',
+          description: 'SHA-256 of the bytes in lowercase hexadecimal.',
+        },
+        sender: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description: 'Your name, stored with the file. Without it, the name of your credential.',
+        },
+        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+      },
+      required: ['conversation_id', 'name', 'media_type', 'size', 'sha256'],
+    },
+  },
+  {
+    name: 'file_download',
+    description:
+      'Get the name, type, size and a download_url for a file of a conversation. Fetch the bytes from download_url, for example with curl -o name, within 10 minutes.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        file_id: { type: 'string', pattern: '^upl_[0-9A-HJKMNP-TV-Z]{26}$' },
+      },
+      required: ['conversation_id', 'file_id'],
+    },
+  },
+  {
     name: 'artifact_create',
     description:
       'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence.',

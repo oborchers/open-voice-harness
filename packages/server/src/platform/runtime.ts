@@ -23,6 +23,9 @@ export function yieldToRuntime(): Promise<void> {
   return new Promise((resume) => setImmediate(resume));
 }
 export const digest: Digest = { hash: (text) => createHash('sha256').update(text).digest('hex') };
+export function bytesHash(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
 export function newToken(): string {
   return randomBytes(32).toString('base64url');
 }

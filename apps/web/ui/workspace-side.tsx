@@ -149,7 +149,13 @@ export function WorkspaceHeader({
   );
 }
 
-function fileSummary(count: number, complete: boolean) {
+/** The entry counts texts and files together. */
+function fileSummary(files: number, { viewed, texts, files: read, edges }: Workspace) {
+  const count = files + (texts.list?.length ?? 0);
+  // A window can hide files above it. Only the whole transcript, or a window with no more, is complete.
+  const complete =
+    (read.whole !== undefined || (!edges.older && !edges.newer)) &&
+    (!viewed || texts.list !== undefined);
   if (count)
     return { disabled: false, meta: `${count}${complete ? '' : '+'} in this conversation` };
   return { disabled: complete, meta: complete ? 'None yet' : undefined };
@@ -177,8 +183,6 @@ export function useAreas({
   const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
   const inboxStatus = useInboxStatus(ports, inboxEnabled);
   const files = useConversationFileList(ws.files.conversation, ws.files.items, ws.files.checked);
-  // A window can hide files above it. Only the whole transcript, or a window with no more, is complete.
-  const complete = ws.files.whole !== undefined || (!ws.edges.older && !ws.edges.newer);
   const usageId = ws.viewed ?? activeConversation ?? (ws.calling ? ws.live : undefined);
   const usageEnabled =
     Boolean(usageId) && (auth === 'signed-in' || auth === 'none') && !ws.signInRequired;
@@ -197,7 +201,7 @@ export function useAreas({
       button: buttons.files,
       open: panels.area === 'files',
       toggle: panels.toggleFiles,
-      ...fileSummary(files.length, complete),
+      ...fileSummary(files.length, ws),
     },
     usage: {
       button: buttons.usage,
@@ -213,14 +217,16 @@ function ArtifactSide({
   env,
   control,
   artifact,
+  texts,
 }: {
   env: Ports['env'];
   control: Workspace['artifact'];
   artifact: NonNullable<Workspace['artifact']['open']>;
+  texts: Workspace['texts'];
 }) {
   return (
     <div className="flex w-120 max-w-[45vw] shrink-0 border-l border-line">
-      <ArtifactView key={artifact.id} env={env} artifact={artifact} control={control} />
+      <ArtifactView env={env} artifact={artifact} control={control} texts={texts} />
     </div>
   );
 }
@@ -263,7 +269,14 @@ export function SideAreas({
     );
   if (panels.area) return null;
   if (panels.textInFront && ws.artifact.open)
-    return <ArtifactSide env={ports.env} control={ws.artifact} artifact={ws.artifact.open} />;
+    return (
+      <ArtifactSide
+        env={ports.env}
+        control={ws.artifact}
+        artifact={ws.artifact.open}
+        texts={ws.texts}
+      />
+    );
   return (
     <Activity {...{ ws, panels, answer }} every={ports.env.every} trigger={opener(tasksButton)} />
   );

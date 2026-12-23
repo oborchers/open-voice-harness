@@ -9532,6 +9532,45 @@
       },
       "required": ["id", "sessionId", "state", "data"]
     },
+    "ArtifactAuthor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["model", "user", "client"] },
+        "name": { "type": "string" }
+      },
+      "required": ["kind"]
+    },
+    "ArtifactSummary": {
+      "description": "One text of a conversation without its wording.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/ArtifactId" },
+        "title": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "changedBy": { "$ref": "#/$defs/ArtifactAuthor" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "state": { "enum": ["open", "closed"] },
+        "unread": {
+          "type": "boolean",
+          "description": "A version of another sender that nobody has read."
+        }
+      },
+      "required": ["id", "title", "revision", "changedBy", "updatedAt", "state", "unread"]
+    },
+    "ConversationArtifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ArtifactSummary" },
+          "description": "The last written text first."
+        }
+      },
+      "required": ["artifacts"]
+    },
     "ArtifactData": {
       "type": "object",
       "additionalProperties": false,
@@ -9544,13 +9583,7 @@
           "description": "Counts the versions of the text. Opening and closing keep it."
         },
         "changedBy": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "kind": { "enum": ["model", "user", "client"] },
-            "name": { "type": "string" }
-          },
-          "required": ["kind"],
+          "$ref": "#/$defs/ArtifactAuthor",
           "description": "Who wrote the current text."
         },
         "updatedAt": { "type": "string", "format": "date-time" },
@@ -9823,9 +9856,100 @@
         },
         "reference": {
           "type": "string"
+        },
+        "sender": {
+          "type": "string",
+          "description": "Who uploaded the file, when a session did."
         }
       },
       "required": ["id", "conversationId", "name", "mediaType", "size", "kind", "reference"]
+    },
+    "FileUpload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": { "$ref": "#/$defs/ConversationId" },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "File name to show."
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "MIME type, such as image/png."
+        },
+        "size": { "type": "integer", "minimum": 1, "description": "Exact number of bytes." },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the bytes in lowercase hexadecimal."
+        },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Your name, stored with the file. Without it, the name of your credential."
+        },
+        "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": ["conversation_id", "name", "media_type", "size", "sha256"]
+    },
+    "FileUploadTicket": {
+      "description": "Where to send the bytes. upload_url and expires_at are absent once the file is stored.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file_id": { "$ref": "#/$defs/AttachmentId" },
+        "upload_url": { "type": "string" },
+        "expires_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["file_id"]
+    },
+    "UploadedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file_id": { "$ref": "#/$defs/AttachmentId" },
+        "name": { "type": "string" },
+        "media_type": { "type": "string" },
+        "size": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["file_id", "name", "media_type", "size"]
+    },
+    "FileLookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": { "$ref": "#/$defs/ConversationId" },
+        "file_id": { "$ref": "#/$defs/AttachmentId" }
+      },
+      "required": ["conversation_id", "file_id"]
+    },
+    "FileDownloadTicket": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file_id": { "$ref": "#/$defs/AttachmentId" },
+        "conversation_id": { "$ref": "#/$defs/ConversationId" },
+        "name": { "type": "string" },
+        "media_type": { "type": "string" },
+        "size": { "type": "integer", "minimum": 1 },
+        "sender": { "type": "string", "description": "Who uploaded the file, when a session did." },
+        "download_url": { "type": "string" },
+        "expires_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "file_id",
+        "conversation_id",
+        "name",
+        "media_type",
+        "size",
+        "download_url",
+        "expires_at"
+      ]
     },
     "AttachmentContent": {
       "type": "object",
@@ -11739,6 +11863,55 @@
         ]
       }
     },
+    "/v1/files": {
+      "post": {
+        "request": "FileUpload",
+        "response": "FileUploadTicket",
+        "description": "Get a one-time address for the bytes of a new file of a conversation. It is valid for 10 minutes.",
+        "errors": { "404": "Error", "409": "Error" }
+      }
+    },
+    "/v1/files/{file}": {
+      "get": {
+        "response": "FileDownloadTicket",
+        "description": "Get an address for the bytes of a file of a conversation. It is valid for 10 minutes.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": { "$ref": "#/$defs/AttachmentId" }
+          },
+          {
+            "in": "query",
+            "name": "conversation_id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          }
+        ],
+        "errors": { "404": "Error" }
+      }
+    },
+    "/v1/file-transfers/{secret}": {
+      "post": {
+        "response": "UploadedFile",
+        "binaryRequest": true,
+        "description": "Send the raw bytes to an upload_url. The address alone grants access.",
+        "parameters": [
+          { "in": "path", "name": "secret", "required": true, "schema": { "type": "string" } }
+        ],
+        "errors": { "404": "Error", "413": "Error" }
+      },
+      "get": {
+        "response": "",
+        "description": "Fetch the raw bytes from a download_url. The address alone grants access.",
+        "parameters": [
+          { "in": "path", "name": "secret", "required": true, "schema": { "type": "string" } }
+        ],
+        "binary": true,
+        "errors": { "404": "Error" }
+      }
+    },
     "/v1/artifacts": {
       "post": {
         "request": "ArtifactCreate",
@@ -12174,6 +12347,19 @@
     "/v1/conversations/{id}/usage": {
       "get": {
         "response": "ConversationUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/artifacts": {
+      "get": {
+        "response": "ConversationArtifacts",
         "parameters": [
           {
             "in": "path",
@@ -12634,6 +12820,14 @@
     "messages/cancel": {
       "input": "MessageLookup",
       "description": "Cooperatively withdraw a message without Tasks support."
+    },
+    "file_upload": {
+      "input": "FileUpload",
+      "description": "Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Without upload_url the file is already stored. Uploading shows nothing to the user."
+    },
+    "file_download": {
+      "input": "FileLookup",
+      "description": "Get the name, type, size and a download_url for a file of a conversation. Fetch the bytes from download_url, for example with curl -o name, within 10 minutes."
     },
     "artifact_create": {
       "input": "ArtifactCreate",

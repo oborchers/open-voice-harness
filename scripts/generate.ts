@@ -21,6 +21,8 @@ interface Route extends Deprecation {
   redirect?: boolean;
   stream?: boolean;
   binary?: boolean;
+  /** The request body is the raw bytes of a file. */
+  binaryRequest?: boolean;
   idempotent?: boolean;
   parameters?: JSONSchema4[];
   conflict?: string;
@@ -217,6 +219,16 @@ const paths = Object.fromEntries(
                     'application/json': {
                       schema: { $ref: `#/components/schemas/${route.request}` },
                     },
+                  },
+                },
+              }
+            : {}),
+          ...(route.binaryRequest
+            ? {
+                requestBody: {
+                  required: true,
+                  content: {
+                    'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
                   },
                 },
               }

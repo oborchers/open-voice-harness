@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { Event } from '@ovh/core/contracts';
 import { darkQuery } from '../platform/browser';
 import { callResume } from '../platform/call-resume';
 import type { Api } from '../platform/api';
@@ -12,6 +13,7 @@ import { refresh } from '../platform/server-state';
 import { useConnection } from './use-connection';
 
 import { inCall, type CallState } from '../state/call';
+import { fields } from '../state/json';
 import { emptySession, sessionReducer } from '../state/session';
 
 /** Everything with a browser effect, injected so the interface runs on fakes. */
@@ -62,6 +64,13 @@ function readAgain(client: QueryClient) {
   refresh(client, 'inbox');
   refresh(client, 'conversations');
   refresh(client, 'settings');
+  refresh(client, 'texts');
+}
+
+/** A text appeared or changed. Another conversation's text shows only as an inbox change. */
+function textsChanged({ type, data }: Event) {
+  if (type === 'inbox.changed') return true;
+  return type === 'record.changed' && String(fields(data)['id']).startsWith('art_');
 }
 
 /** `generation` restarts the stream after the selected conversation changed. */
@@ -96,6 +105,7 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       reconnected: () => active && readAgain(client),
       event: (event) => {
         if (!active) return;
+        if (textsChanged(event)) refresh(client, 'texts');
         if (event.type === 'inbox.changed') return refresh(client, 'inbox');
         const callChanged = callStatusEvents.has(event.type) || event.type.startsWith('idle.');
         if (callChanged) setCallRevision(event.seq);

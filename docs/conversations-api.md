@@ -78,6 +78,12 @@ before the journal, so tool hooks, history and approvals show what is sent. An u
 artifact, one of another conversation, an outdated revision or anything else in double
 braces that starts with `art_` fails the call with nothing sent. A repeat of a known call keeps its stored arguments.
 
+`GET /v1/conversations/{id}/artifacts` lists every text of a conversation without its
+wording, the last written one first: `id`, `title`, `revision`, `changedBy`,
+`updatedAt`, `state` and `unread`. `unread` means that the
+[inbox](backchannel.md#texts-on-screen) still holds a version of another sender. It
+needs the browser's sign-in; a sender's credential lists nothing.
+
 `GET /v1/artifacts/{id}` reads a text, open or closed. `POST /v1/artifacts/{id}`
 accepts `{ "action": "open" }`, `{ "action": "close" }` or
 `{ "action": "undo", "revision": 2 }` and returns it. Opening one closes the other
@@ -546,7 +552,8 @@ for denied access or `unavailable` for other storage failures. This check
 uses filesystem metadata and read permissions without opening the attachment.
 References outside the requested conversation have neither field.
 
-The browser's **Files** view uses these pages and groups exact references
+The browser's **Texts and files** view lists the [shown texts](#shown-texts) first.
+For files it uses these pages and groups exact references
 while retaining links to each contribution. Equal filenames do not group
 uploads. Only recorded attachment references appear in the view. Text paths
 and links in ordinary replies do not add files. The view fetches file content

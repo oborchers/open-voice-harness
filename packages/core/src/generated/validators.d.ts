@@ -256,6 +256,9 @@ export function TypedMessageId(data: unknown): data is import('../contracts/gene
 export function AttachmentId(data: unknown): data is import('../contracts/generated').AttachmentId;
 export function ArtifactId(data: unknown): data is import('../contracts/generated').ArtifactId;
 export function Artifact(data: unknown): data is import('../contracts/generated').Artifact;
+export function ArtifactAuthor(data: unknown): data is import('../contracts/generated').ArtifactAuthor;
+export function ArtifactSummary(data: unknown): data is import('../contracts/generated').ArtifactSummary;
+export function ConversationArtifacts(data: unknown): data is import('../contracts/generated').ConversationArtifacts;
 export function ArtifactData(data: unknown): data is import('../contracts/generated').ArtifactData;
 export function ArtifactRange(data: unknown): data is import('../contracts/generated').ArtifactRange;
 export function ArtifactEdit(data: unknown): data is import('../contracts/generated').ArtifactEdit;
@@ -270,6 +273,11 @@ export function ArtifactInput(data: unknown): data is import('../contracts/gener
 export function AttachmentPolicy(data: unknown): data is import('../contracts/generated').AttachmentPolicy;
 export function AttachmentUpload(data: unknown): data is import('../contracts/generated').AttachmentUpload;
 export function ConversationAttachment(data: unknown): data is import('../contracts/generated').ConversationAttachment;
+export function FileUpload(data: unknown): data is import('../contracts/generated').FileUpload;
+export function FileUploadTicket(data: unknown): data is import('../contracts/generated').FileUploadTicket;
+export function UploadedFile(data: unknown): data is import('../contracts/generated').UploadedFile;
+export function FileLookup(data: unknown): data is import('../contracts/generated').FileLookup;
+export function FileDownloadTicket(data: unknown): data is import('../contracts/generated').FileDownloadTicket;
 export function AttachmentContent(data: unknown): data is import('../contracts/generated').AttachmentContent;
 export function TypedMessageInput(data: unknown): data is import('../contracts/generated').TypedMessageInput;
 export function TypedMessageDelta(data: unknown): data is import('../contracts/generated').TypedMessageDelta;

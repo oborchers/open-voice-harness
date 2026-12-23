@@ -9,6 +9,7 @@ export type Operation =
   | 'service-info'
   | 'backend-event'
   | 'agent'
+  | 'transfer'
   | 'submit'
   | 'mcp'
   | 'assets'
@@ -90,6 +91,7 @@ const operations = new Map<string, Operation>([
   ['POST /v1/agents/result', 'agent'],
   ['POST /v1/agents/cancel', 'agent'],
   ['POST /v1/agents/submit', 'submit'],
+  ['POST /v1/files', 'agent'],
   ['POST /mcp', 'mcp'],
   ['GET /mcp', 'mcp'],
   ['GET /v1/settings/secrets', 'secrets'],
@@ -145,12 +147,15 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^POST \/v1\/artifacts\/[^/]+$/, 'operator'],
   // A sender with its own credential creates and changes a text, as it sends a notice.
   [/^(POST \/v1\/artifacts|PATCH \/v1\/artifacts\/[^/]+)$/, 'agent'],
+  [/^GET \/v1\/files\/[^/]+$/, 'agent'],
+  // The secret in the path is the permission, so every listener takes these without sign-in.
+  [/^(GET|POST) \/v1\/file-transfers\/[^/]+$/, 'transfer'],
   [/^GET \/v1\/inbox\/[^/]+$/, 'operator'],
   [/^PUT \/v1\/inbox\/[^/]+\/(hide|read-state)$/, 'operator'],
   [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
-  [/^GET \/v1\/conversations\/[^/]+\/usage$/, 'operator'],
+  [/^GET \/v1\/conversations\/[^/]+\/(usage|artifacts)$/, 'operator'],
   [/^(GET|PUT) \/v1\/conversations\/[^/]+\/text-model$/, 'operator'],
   [/^(PATCH|DELETE) \/v1\/conversations\/folders\/[^/]+$/, 'operator'],
   [/^PUT \/v1\/conversations\/[^/]+\/folder$/, 'operator'],
@@ -195,6 +200,7 @@ const browserOperations = new Set<Operation>([
   'call-control',
   'call-end',
   'artifact-read',
+  'transfer',
 ]);
 const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp', 'artifact-read']);
 const localOperations = new Set<Operation>([
@@ -202,6 +208,7 @@ const localOperations = new Set<Operation>([
   'local-operator',
   'backend-event',
   'call-end',
+  'transfer',
   ...remoteOperations,
 ]);
 
@@ -249,6 +256,8 @@ const agentTools = new Set([
   'artifact_create',
   'artifact_read',
   'artifact_edit',
+  'file_upload',
+  'file_download',
 ]);
 
 export function allowedMcpTool(

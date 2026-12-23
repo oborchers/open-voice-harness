@@ -59,9 +59,15 @@ adapter = "none"
   return { runtime, gpt, show, use, send };
 }
 
-async function visit(browser: Browser, url: string, { width, height }: Layout) {
+async function visit(
+  browser: Browser,
+  url: string,
+  { width, height }: Layout,
+  colorScheme: 'light' | 'dark' = 'light',
+) {
   const phone = width < 600;
   const page = await browser.newPage({
+    colorScheme,
     viewport: { width, height },
     reducedMotion: 'reduce',
     ...(phone ? { isMobile: true, hasTouch: true } : {}),
@@ -100,7 +106,9 @@ async function readsBesideTheCall(page: Page, phone: boolean) {
   expect(await panel.getByText(last).isVisible()).toBe(true);
   for (const name of ['Mute microphone', 'End call'])
     expect(await reachable(page.getByRole('button', { name }))).toBe(true);
-  expect(await reachable(page.locator('textarea'))).toBe(true);
+  // On a phone the empty field makes room for the text.
+  if (phone) expect(await page.locator('textarea').count()).toBe(0);
+  else expect(await reachable(page.locator('textarea'))).toBe(true);
   const log = page.getByRole('log', { name: 'Transcript', includeHidden: true });
   expect(await log.evaluate((node) => !!node.closest('[inert]'))).toBe(phone);
 }
@@ -141,6 +149,17 @@ for (const layout of layouts) {
       await panel.waitFor();
       await readsBesideTheCall(page, phone);
       await closes(page, phone);
+
+      // An unsent message keeps its field while a text is read.
+      const field = page.locator('textarea');
+      await field.fill('Ask about the oak');
+      await page.getByRole('button', { name: /Park trees.*Open text/ }).click();
+      await panel.waitFor();
+      expect(await reachable(field)).toBe(true);
+      await field.fill('');
+      if (phone) await gone(field);
+      await panel.getByRole('button', { name: 'Close text' }).click();
+      await gone(panel);
 
       // Closed stays closed after a reload. The card opens it, and every device agrees.
       const card = page.getByRole('button', { name: /Park trees.*Open text/ });
@@ -268,4 +287,147 @@ for (const layout of layouts) {
       rmSync(home, { recursive: true, force: true });
     }
   }, 60_000);
+}
+
+const shoppingTitle = 'Shopping list for planting';
+
+/** Opens "Texts and files" the way the layout offers it. */
+async function openArea(page: Page, phone: boolean, count: number) {
+  const name = 'Texts and files';
+  if (phone) {
+    await page.getByRole('button', { name: /^More/ }).click();
+    const item = page.getByRole('menuitem', { name: new RegExp(`^${name}`) });
+    await item.getByText(`${count} in this conversation`).waitFor();
+    await item.click();
+  } else {
+    await page.getByRole('button', { name: `${name}, ${count} in this conversation` }).click();
+  }
+  const area = page.getByRole(phone ? 'dialog' : 'complementary', { name });
+  await area.waitFor();
+  return area;
+}
+
+async function entryIsInactive(page: Page, phone: boolean) {
+  if (phone) {
+    await page.getByRole('button', { name: /^More/ }).click();
+    const item = page.getByRole('menuitem', { name: /^Texts and files.*None yet/ });
+    expect(await item.getAttribute('aria-disabled')).toBe('true');
+    await page.keyboard.press('Escape');
+    return;
+  }
+  const button = page.getByRole('button', { name: 'Texts and files, None yet' });
+  expect(await button.isDisabled()).toBe(true);
+}
+
+for (const layout of layouts) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`every text and file is listed and texts page on ${layout.device}, ${scheme}`, async () => {
+      const home = mkdtempSync(join(tmpdir(), 'ovh-artifact-'));
+      const { runtime, gpt, show, send } = fixture(home);
+      const browser = await chromium.launch();
+      const phone = layout.device === 'phone';
+      const shot = async (page: Page, name: string) => {
+        if (screenshots)
+          await page.screenshot({
+            path: join(screenshots, `${name}-${layout.width}x${layout.height}-${scheme}.png`),
+          });
+      };
+      try {
+        const page = await visit(browser, runtime.url, layout, scheme);
+        await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+        await page.getByRole('button', { name: 'Mute microphone' }).waitFor();
+        while (!gpt.requests.some(({ type }) => type === 'session.start')) await Bun.sleep(20);
+        await entryIsInactive(page, phone);
+
+        const session = runtime.messages.ports.sessionId;
+        const create = async (title: string, wording: string) => {
+          const body = {
+            conversation_id: runtime.store.session(session).conversationId,
+            title,
+            text: wording,
+          };
+          expect((await send('v1/artifacts', 'POST', body)).status).toBe(200);
+        };
+        runtime.store.transcript(session, {
+          role: 'user',
+          text: 'Here is the plan.',
+          origin: 'typed',
+          hearing: 'received',
+          attachments: [
+            { kind: 'file', name: 'plan.pdf', reference: 'https://example.test/plan.pdf' },
+          ],
+        });
+        await show('show');
+        await create('Invitation', 'Come on Saturday.');
+        await create(shoppingTitle, 'Two spades and a watering can.');
+        await panelOf(page).waitFor();
+        await panelOf(page).getByRole('button', { name: 'Close text' }).click();
+        await gone(panelOf(page));
+
+        const area = await openArea(page, phone, 4);
+        const rows = area.getByRole('list', { name: 'Conversation texts' }).getByRole('button');
+        await rows.nth(2).waitFor();
+        const titles = [shoppingTitle, 'Invitation', 'Park trees'];
+        const listed = await rows.allTextContents();
+        expect(listed.map((row) => titles.find((title) => row.startsWith(title)))).toEqual(titles);
+        expect(await rows.nth(1).textContent()).toContain('Unread · From content-agent');
+        await area.getByRole('list', { name: 'Conversation files' }).waitFor();
+        await shot(page, 'list');
+
+        await rows.nth(1).click();
+        const invitation = page.getByRole('region', { name: 'Invitation' });
+        await invitation.getByText('Come on Saturday.').waitFor();
+        await area.waitFor({ state: 'detached' });
+        const pager = page.getByRole('navigation', { name: 'Texts' });
+        await pager.getByText('2 of 3').waitFor();
+        for (const name of ['Mute microphone', 'End call'])
+          expect(await reachable(page.getByRole('button', { name }))).toBe(true);
+        for (const name of ['Previous text', 'Next text']) {
+          const box = await pager.getByRole('button', { name }).boundingBox();
+          expect([box!.width, box!.height]).toEqual([44, 44]);
+        }
+        await shot(page, 'text');
+
+        await pager.getByRole('button', { name: 'Next text' }).click();
+        await pager.getByText('3 of 3').waitFor();
+        await panelOf(page).getByText('Row 1:').waitFor();
+        await pager.getByRole('button', { name: 'Previous text' }).click();
+        await pager.getByText('2 of 3').waitFor();
+        await pager.getByRole('button', { name: 'Previous text' }).click();
+        await pager.getByText('1 of 3').waitFor();
+        const shopping = page.getByRole('region', { name: shoppingTitle });
+        await shopping.getByText('Two spades').waitFor();
+        // A long title takes a second line instead of being cut.
+        const heading = shopping.getByRole('heading', { name: shoppingTitle });
+        // Half a line of tolerance: fonts differ between systems in what hangs below a line.
+        const hidden = await heading.evaluate((node) => node.scrollHeight - node.clientHeight);
+        expect(hidden).toBeLessThan(10);
+        if (phone) expect((await heading.boundingBox())!.height).toBeGreaterThan(30);
+        await shot(page, 'long-title');
+
+        // Stepping is an opening: the server holds it, and what was on screen is read.
+        expect(runtime.store.artifacts.current(session)?.data.title).toBe(shoppingTitle);
+        const unread = () => runtime.store.inbox.unreadTexts(session, 10, 0).length;
+        while (unread()) await Bun.sleep(20);
+
+        if (phone) {
+          const address = page.url();
+          await page.goBack();
+          await gone(shopping);
+          expect(page.url()).toBe(address);
+        }
+
+        // A text that arrives while the list is open appears in it. On a desktop the list lies
+        // over the shown text; without one the new text would take its place.
+        const again = await openArea(page, phone, 4);
+        await create('Thank you note', 'Thanks for digging.');
+        await again.getByRole('button', { name: /Thank you note/ }).waitFor();
+        await shot(page, 'list-updated');
+      } finally {
+        await browser.close();
+        runtime.close();
+        rmSync(home, { recursive: true, force: true });
+      }
+    }, 90_000);
+  }
 }
