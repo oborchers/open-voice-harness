@@ -106,7 +106,9 @@ async function readsBesideTheCall(page: Page, phone: boolean) {
   expect(await panel.getByText(last).isVisible()).toBe(true);
   for (const name of ['Mute microphone', 'End call'])
     expect(await reachable(page.getByRole('button', { name }))).toBe(true);
-  expect(await reachable(page.locator('textarea'))).toBe(true);
+  // On a phone the empty field makes room for the text.
+  if (phone) expect(await page.locator('textarea').count()).toBe(0);
+  else expect(await reachable(page.locator('textarea'))).toBe(true);
   const log = page.getByRole('log', { name: 'Transcript', includeHidden: true });
   expect(await log.evaluate((node) => !!node.closest('[inert]'))).toBe(phone);
 }
@@ -147,6 +149,17 @@ for (const layout of layouts) {
       await panel.waitFor();
       await readsBesideTheCall(page, phone);
       await closes(page, phone);
+
+      // An unsent message keeps its field while a text is read.
+      const field = page.locator('textarea');
+      await field.fill('Ask about the oak');
+      await page.getByRole('button', { name: /Park trees.*Open text/ }).click();
+      await panel.waitFor();
+      expect(await reachable(field)).toBe(true);
+      await field.fill('');
+      if (phone) await gone(field);
+      await panel.getByRole('button', { name: 'Close text' }).click();
+      await gone(panel);
 
       // Closed stays closed after a reload. The card opens it, and every device agrees.
       const card = page.getByRole('button', { name: /Park trees.*Open text/ });

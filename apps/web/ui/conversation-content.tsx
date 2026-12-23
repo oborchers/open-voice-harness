@@ -134,6 +134,20 @@ export function Content(props: ContentProps) {
   return <ConversationContent {...props} input={input} attach={attach} />;
 }
 
+/** A text read on a phone during a call gets the room of the field, unless the field is in use. */
+function phoneReading(
+  ws: Workspace,
+  calling: boolean,
+  { draft, asked }: ComponentProps<typeof Home>['input'],
+) {
+  const reading = calling && ws.artifact.open !== undefined;
+  const { text, files, lost, uncertain } = draft;
+  const unsent = text !== '' || files.length > 0 || lost.length > 0 || uncertain;
+  // The field also carries the only way to stop a typed answer.
+  const inUse = unsent || asked !== undefined || ws.currentTyped !== undefined;
+  return { reading, field: !reading || inUse };
+}
+
 function ConversationContent({
   ws,
   panels,
@@ -171,6 +185,7 @@ function ConversationContent({
         />
       </>
     );
+  const { reading, field } = phoneReading(ws, panels.narrow && here, input);
   const expired = state.status === 'resume_expired' ? endNotice(state) : undefined;
   const notice = stopError ?? (ws.notice === expired ? undefined : ws.notice);
   return (
@@ -198,8 +213,8 @@ function ConversationContent({
           head={<ConversationHead ws={ws} />}
         />
       </ArtifactLayer>
-      <DockStack>
-        {writable && (
+      <DockStack reading={reading}>
+        {writable && field && (
           <Composer
             {...input}
             inCall={here}

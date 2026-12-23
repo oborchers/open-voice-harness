@@ -49,8 +49,14 @@ export function ArtifactLayer({
           </p>
         )}
         {shown && (
-          <div className="absolute inset-0 flex flex-col">
-            <ArtifactView env={ports.env} artifact={shown} control={control} texts={ws.texts} />
+          <div className="absolute inset-0 flex flex-col bg-bg px-2 pb-2">
+            <ArtifactView
+              env={ports.env}
+              artifact={shown}
+              control={control}
+              texts={ws.texts}
+              sheet
+            />
           </div>
         )}
       </div>

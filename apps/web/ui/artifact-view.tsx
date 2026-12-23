@@ -1,4 +1,4 @@
-import { Check, Copy, Undo2, X } from 'lucide-react';
+import { Check, Copy, FileText, Undo2, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
@@ -65,10 +65,13 @@ export function ArtifactView({
   artifact,
   control,
   texts,
+  sheet = false,
 }: {
   env: BrowserEnv;
   artifact: Artifact;
   texts: ConversationTexts;
+  /** On a phone the text lies over the history as a sheet with an edge of its own. */
+  sheet?: boolean;
   control: {
     failed: 'open' | 'close' | 'undo' | undefined;
     show: (id: string) => void;
@@ -83,12 +86,13 @@ export function ArtifactView({
   return (
     <section
       aria-labelledby={heading}
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg"
+      className={`flex min-h-0 min-w-0 flex-1 flex-col bg-side ${sheet ? 'overflow-hidden rounded-2xl border border-line' : ''}`}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       }}
     >
-      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
+      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft pr-2 pl-4">
+        <FileText className="mr-2 size-5 shrink-0 text-accent" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 id={heading} className="truncate text-base font-semibold">
             {title}
