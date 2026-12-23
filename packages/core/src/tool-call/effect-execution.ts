@@ -24,6 +24,7 @@ interface ExecutionContext {
   signal?: AbortSignal;
   allowedTools?: readonly string[];
   approvalDenial?: string | undefined;
+  rejection?: string | undefined;
   onStart?: () => void;
   handOver?: () => boolean;
   taskId?: TaskId;
@@ -186,6 +187,7 @@ export class EffectExecution {
     try {
       if (!entry) throw new InputError('Tool is unavailable');
       if (!entry.validate(input)) throw new InputError('Invalid tool arguments');
+      if (context.rejection) throw new InputError(context.rejection);
       source = effectSource(entry, input);
       const target = entry.target?.(input) ?? { name, input };
       const decision = context.approvalDenial

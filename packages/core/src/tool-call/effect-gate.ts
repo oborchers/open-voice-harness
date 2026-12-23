@@ -154,6 +154,7 @@ export class EffectGate {
     const approval = this.options.approval;
     let approvalDenial: string | undefined;
     if (
+      !options.rejection &&
       approval?.required(input.name) &&
       this.execution.accepts(input.name, input.input, context)
     ) {

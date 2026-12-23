@@ -71,6 +71,13 @@ change, `previous` holds the version before it and `lastEdits` the changed parts
 of the text in UTF-16 code units. A transcript tool event that opened a text names it in
 `artifactId`.
 
+To pass a text on, the model writes `{{art_<ID>@<revision>}}` into a text argument of
+`mcp_call`, a directly declared MCP tool, `agent_submit` or a task follow-up
+(`answer` with a `task_` ID). OVH inserts the exact text of that revision in one pass,
+before the journal, so tool hooks, history and approvals show what is sent. An unknown
+artifact, one of another conversation or an outdated revision fails the call with
+nothing sent. A repeat of a known call keeps its stored arguments.
+
 `GET /v1/artifacts/{id}` reads a text, open or closed. `POST /v1/artifacts/{id}`
 accepts `{ "action": "open" }`, `{ "action": "close" }` or
 `{ "action": "undo", "revision": 2 }` and returns it. Opening one closes the other

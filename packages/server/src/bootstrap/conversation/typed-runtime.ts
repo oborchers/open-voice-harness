@@ -9,7 +9,7 @@ import { TypedConversation } from '../../ingress/typed-conversation';
 import { conversationTextChoice } from '../conversation-text-choice';
 import { noTextModel, requireTextModel } from '../typed-model';
 import { workspaceSecrets } from '../secrets';
-import { agentToolInput } from '../agent-tool-input';
+import { toolInputs } from '../artifact-tool-input';
 import { instructionReader } from '../live-instructions';
 import { conversationTextRoute } from '../conversation-text-route';
 import { clock, identity } from '../../platform/runtime';
@@ -52,7 +52,9 @@ export function attachTyped(owned: ReturnType<typeof ownedVoice>, options: Typed
         (name === 'answer' && input !== undefined ? followUpOnly(input) : true) &&
         allowed(name, input);
     },
-    resolveToolInput: agentToolInput(store, sessionId, () => agentControl.agents.preferredAgent()),
+    resolveToolInput: toolInputs(store, sessionId, services.mcp, () =>
+      agentControl.agents.preferredAgent(),
+    ),
     captureContext: services.ruleState.captureContext,
     instructions: () =>
       [

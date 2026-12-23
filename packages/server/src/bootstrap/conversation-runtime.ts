@@ -8,7 +8,7 @@ import { runtimeLive } from './replaceable-live';
 import { liveVoice } from './live-selection-changes';
 import { toolServices } from './tools';
 import { agentRuntime } from './agents';
-import { agentToolInput } from './agent-tool-input';
+import { toolInputs } from './artifact-tool-input';
 import { builtinPorts } from './builtin';
 import { activeCallModels } from './voice';
 import { workspaceSecrets } from './secrets';
@@ -110,7 +110,7 @@ function assembleVoice(
     gate,
     messages: agentControl.messages,
     timers: ports.liveScheduler,
-    resolveToolInput: agentToolInput(store, sessionId, provider.preferredAgent),
+    resolveToolInput: toolInputs(store, sessionId, services.mcp, provider.preferredAgent),
   });
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(

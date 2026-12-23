@@ -12432,7 +12432,7 @@
     },
     "mcp_call": {
       "input": "McpCallInput",
-      "description": "Call a qualified MCP tool with JSON arguments. New authorized access can recover its HTTP catalog. Changed definitions or accounts require a new call. not_sent means no dispatch; unknown may have executed, never replay it. Do not promise later delivery without a saved task. Use status with the returned resultId for large results."
+      "description": "Call a qualified MCP tool with JSON arguments. New authorized access can recover its HTTP catalog. Changed definitions or accounts require a new call. not_sent means no dispatch; unknown may have executed, never replay it. Do not promise later delivery without a saved task. Use status with the returned resultId for large results. To pass on the final text of an artifact, put {{artifactId@revision}} where it belongs in a text value and never retype it."
     },
     "mcp_context": {
       "input": "McpContextInput",

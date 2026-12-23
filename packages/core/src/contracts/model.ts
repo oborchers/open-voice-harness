@@ -31,7 +31,22 @@ export interface TaskEffectGate {
   ): Promise<import('./generated').ExternalEnvelope | undefined>;
   cancel(taskId: import('./generated').TaskId): void;
 }
+/** A requested call under the identity its provider repeats it with. */
+export interface RequestedCall {
+  name: string;
+  input: import('./generated').JsonValue;
+  scope: string;
+  providerCallId: string;
+}
+export interface ResolvedCall extends RequestedCall {
+  /** Why the request cannot be sent as written. */
+  rejection?: string;
+}
+export type ToolInputResolver = (calls: readonly RequestedCall[]) => ResolvedCall[];
+
 export interface EffectRunOptions {
+  /** The call fails with this reason before hooks, approval and dispatch. */
+  rejection?: string | undefined;
   voice?: boolean;
   /** MCP and model callers use canonical JSON Schema rather than live-provider restrictions. */
   canonical?: boolean;

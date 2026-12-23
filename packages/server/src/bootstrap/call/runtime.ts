@@ -1,9 +1,8 @@
 import type { Store, EffectGate } from '@ovh/core';
-import type { JsonValue, SessionId, Scheduler } from '@ovh/core/contracts';
+import type { JsonValue, SessionId, Scheduler, ToolInputResolver } from '@ovh/core/contracts';
 import type { runtimeLive } from '../replaceable-live';
 import type { toolServices } from '../tools';
 import type { agentRuntime } from '../agents';
-import type { agentToolInput } from '../agent-tool-input';
 import { ToolDispatcher } from '../tool-dispatcher';
 import { clientToolAllowed } from '../client-policy';
 import { voiceRelay } from '../voice';
@@ -42,7 +41,7 @@ export function voiceDispatcher(
     gate: EffectGate;
     messages: ReturnType<typeof agentRuntime>['messages'];
     timers: Scheduler | undefined;
-    resolveToolInput: ReturnType<typeof agentToolInput>;
+    resolveToolInput: ToolInputResolver;
   },
 ) {
   return new ToolDispatcher({

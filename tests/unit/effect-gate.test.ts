@@ -68,6 +68,38 @@ test('core effect gate preserves prepare, pre_tool, running, handler and finish'
   h.store.close();
 });
 
+test('approval sees the sent input, and a rejected call asks nothing and sends nothing', async () => {
+  const h = setup();
+  const asked: JsonValue[] = [];
+  const gate = new EffectGate({
+    store: h.store,
+    sessionId: h.sessionId,
+    identity: h.ids,
+    executor: h.registry,
+    boundary: h.boundary,
+    approval: {
+      required: () => true,
+      ask: (_id, data) => {
+        asked.push(data.input);
+        return Promise.resolve(undefined);
+      },
+    },
+  });
+  await gate.run({ ...h.request, input: {} });
+  expect(asked).toEqual([{}]);
+  h.sequence.length = 0;
+  const rejected = await gate.run({ ...h.request, providerCallId: 'rejected' }, () => true, {
+    rejection: 'Nothing was sent.',
+  });
+  expect(JSON.parse(rejected!.text)).toMatchObject({
+    status: 'failed',
+    result: { error: 'Nothing was sent.' },
+  });
+  expect(asked).toHaveLength(1);
+  expect(h.sequence).toEqual(['requested', 'tool.requested', 'tool.failed', 'failed']);
+  h.store.close();
+});
+
 test('tool history names catalog aliases without assigning a server to local tools', async () => {
   const h = setup();
   const encoded = 'server__tool___53ea4e3e338d436bd3e89b14b98dc0819afc5d83';
