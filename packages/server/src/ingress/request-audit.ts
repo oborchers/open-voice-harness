@@ -2,6 +2,7 @@ import { redactDiagnostic, diagnosticPreview } from '@ovh/core/contracts';
 import type { Store, Tokens } from '@ovh/core';
 import type { SessionId } from '@ovh/core/contracts';
 import type { RemoteOAuth } from './credentials';
+import { transferPath } from './file-client';
 
 interface AuditOptions {
   store: Store;
@@ -25,13 +26,18 @@ export async function auditRejection(request: Request, response: Response, optio
     'request.rejected',
     {
       status: response.status,
-      path: diagnosticPreview(redactDiagnostic(path, secrets)),
+      path: diagnosticPreview(redactDiagnostic(withoutAddress(path), secrets)),
       method: request.method,
       ...credential,
     },
     'reason',
     redactDiagnostic(reason, secrets),
   );
+}
+
+/** A file address is a permission, so the record names its route alone. */
+function withoutAddress(path: string): string {
+  return path.startsWith(transferPath) ? `${transferPath}[redacted]` : path;
 }
 
 async function rejectionReason(response: Response): Promise<string> {

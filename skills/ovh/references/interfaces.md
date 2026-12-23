@@ -199,6 +199,14 @@ To show a text instead of speaking it, and to revise a shown one:
 `artifact_edit` takes `edits` or the whole `text`. A refusal sets `isError`,
 changes nothing and returns the current text and revision.
 
+To put a file into a conversation, or to fetch one, never pass its content as an argument.
+`file_upload` takes `conversation_id`, `name`, `media_type`, `size` in bytes, the `sha256` of the
+file in lowercase hexadecimal and optionally `idempotency_key`. Send the raw bytes to the
+returned `upload_url` with `curl --data-binary @photo.png`. Without `upload_url` the file is
+already stored. `file_download` takes `conversation_id` and `file_id` and returns a
+`download_url`. Both addresses expire after 10 minutes and need no token, so do not repeat
+them in messages. Uploading shows nothing to the user.
+
 Plain results of `notify` and `ask` return `result.structuredContent` with `message`, `details` and
 `attempts`. Save `message.id` and poll `messages/get` with `message_id`.
 `messages/cancel` withdraws a pending message with that same argument.

@@ -2,11 +2,10 @@ import { backendSender, jobCredential, principal, type RequestIdentity } from '.
 import { Conflict } from '@ovh/core';
 import type { AgentResult, TaskId, HttpMcpBridge } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
-import { McpDispatch } from './mcp-dispatch';
+import { McpDispatch, type SharedTools } from './mcp-dispatch';
 import { classicHandshake, parseMcpRequest, rpcError, type McpRequest } from './mcp-framing';
 import { McpError, object } from './mcp-task';
-import { JobAccessError, type AgentJobs, type McpAccess } from './mcp-jobs';
-import type { ClientArtifacts } from './artifact-client';
+import { JobAccessError, type McpAccess } from './mcp-jobs';
 import { taskSubscription } from './mcp-subscriptions';
 
 interface McpTransport {
@@ -21,6 +20,7 @@ interface RequestContext {
   display: string;
   access: McpAccess;
   backend?: string;
+  host: string;
 }
 
 const expiredResponse = () =>
@@ -35,10 +35,9 @@ export class MessageMcp {
     private readonly transport: (streaming: boolean) => McpTransport,
     agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
     http?: HttpMcpBridge,
-    /** What the runtime shares between conversations. */
-    private readonly shared: { jobs?: AgentJobs; artifacts?: ClientArtifacts } = {},
+    private readonly shared: SharedTools = {},
   ) {
-    this.dispatch = new McpDispatch(messages, agentStatus, http, shared.jobs, shared.artifacts);
+    this.dispatch = new McpDispatch(messages, agentStatus, http, shared);
   }
 
   async handle(
@@ -70,6 +69,7 @@ export class MessageMcp {
       sender,
       display,
       access,
+      host: request.headers.get('host') ?? '',
       ...(backend ? { backend } : {}),
     });
   }

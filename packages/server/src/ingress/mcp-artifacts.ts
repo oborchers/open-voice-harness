@@ -3,7 +3,7 @@ import type { Artifact } from '@ovh/core/contracts';
 import { artifactMissing, type ArtifactSender, type ClientArtifacts } from './artifact-client';
 import { McpError, complete, object } from './mcp-task';
 
-function reply(value: object, isError = false): Record<string, unknown> {
+export function reply(value: object, isError = false): Record<string, unknown> {
   return complete({
     content: [{ type: 'text', text: JSON.stringify(value) }],
     structuredContent: value,
@@ -26,7 +26,7 @@ function view({ id, state, data }: Artifact) {
   };
 }
 
-function withKey(args: Record<string, unknown>, key: string) {
+export function withKey(args: Record<string, unknown>, key: string) {
   if (!key) return args;
   if (args['idempotency_key'] !== undefined && args['idempotency_key'] !== key)
     throw new McpError(-32602, 'Idempotency keys differ');

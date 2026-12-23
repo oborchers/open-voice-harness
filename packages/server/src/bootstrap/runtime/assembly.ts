@@ -12,6 +12,7 @@ import { conversationRuntimes } from '../conversation-runtimes';
 import { messageRouting } from '../message-routing';
 import { agentJobs } from '../agent-jobs';
 import { clientArtifacts } from '../client-artifacts';
+import { clientFiles } from '../client-files';
 import { configuredTitles } from '../title-model';
 import { attachmentFiles, createOwnedRuntime } from './owned-runtime';
 
@@ -52,7 +53,9 @@ export function activateRuntime(
   ports: RuntimePorts,
   state: ReturnType<typeof runtimeState>,
   base: ApiOptions,
-  context: Omit<BrowserResources, 'attachments'> & { registry: ReturnType<typeof liveRegistry> },
+  context: Omit<BrowserResources, 'attachments' | 'files'> & {
+    registry: ReturnType<typeof liveRegistry>;
+  },
 ) {
   const admission = agentAdmission(state.store, loaded.config.values.profile);
   const cleanup: Array<() => void> = [() => admission.close()];
@@ -69,7 +72,7 @@ function assembleRuntime(
   ports: RuntimePorts,
   state: ReturnType<typeof runtimeState>,
   base: ApiOptions,
-  context: Omit<BrowserResources, 'attachments'> & {
+  context: Omit<BrowserResources, 'attachments' | 'files'> & {
     registry: ReturnType<typeof liveRegistry>;
     admission: ReturnType<typeof agentAdmission>;
     cleanup: Array<() => void>;
@@ -79,6 +82,7 @@ function assembleRuntime(
   const { browserAuth, earcons, settings, registry, admission, cleanup } = context;
   const voicePorts = bindVoicePorts(ports, registry, admission, loaded);
   const attachments = attachmentFiles(loaded);
+  const files = clientFiles(store, loaded, attachments);
   const artifacts: ReturnType<typeof clientArtifacts> = clientArtifacts({
     store,
     folder: loaded.cwd,
@@ -100,6 +104,7 @@ function assembleRuntime(
           status: (taskId, principal) => routing.status(taskId, principal),
         },
         artifacts,
+        files,
         jobs: {
           external: (taskId) => jobs.external(taskId),
           submit: (...args) => jobs.submit(...args),
@@ -128,7 +133,7 @@ function assembleRuntime(
   const owners = store.remoteMcp.owners(loaded.cwd);
   ToolCalls.interruptOrphans(store, loaded.cwd, [session.id, ...owners]);
   for (const id of owners) runtimes.load(id);
-  const access = { browserAuth, attachments, earcons, settings };
+  const access = { browserAuth, attachments, files, earcons, settings };
   const stopTitles = configuredTitles(loaded, ports, store);
   cleanup.unshift(stopTitles);
   const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs, artifacts }, access);

@@ -16,6 +16,8 @@ import type { Messages } from '@ovh/core';
 import { callMessageTool, messageTools } from './mcp-tools';
 import { artifactToolName, callArtifactTool } from './mcp-artifacts';
 import type { ClientArtifacts } from './artifact-client';
+import { callFileTool, fileToolName } from './mcp-files';
+import type { ClientFiles } from './file-client';
 import { McpError, complete, requireTasks, taskState, tasksExtension } from './mcp-task';
 
 interface ToolContext {
@@ -26,6 +28,15 @@ interface ToolContext {
   signal: AbortSignal;
   correlation?: string;
   access: McpAccess;
+  /** The checked Host header of the request. */
+  host?: string;
+}
+
+/** What the runtime shares between conversations. */
+export interface SharedTools {
+  jobs?: AgentJobs;
+  artifacts?: ClientArtifacts;
+  files?: ClientFiles;
 }
 
 export class McpDispatch {
@@ -33,9 +44,11 @@ export class McpDispatch {
     private readonly messages: Messages,
     private readonly agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
     private readonly http?: HttpMcpBridge,
-    private readonly jobs?: AgentJobs,
-    private readonly artifacts?: ClientArtifacts,
+    private readonly shared: SharedTools = {},
   ) {}
+  private get jobs() {
+    return this.shared.jobs;
+  }
   async call(
     method: string,
     params: Record<string, unknown>,
@@ -125,20 +138,32 @@ export class McpDispatch {
         sender: context.display ?? context.sender,
       });
     if (artifactToolName(name)) return this.callArtifact(params, context);
+    if (fileToolName(name)) return this.callFile(params, context);
     const http = this.http;
     if (context.access.loopback && http?.definitions().some((tool) => tool.name === name))
       return this.callHttp(http, params, context);
     return callMessageTool(this.messages, params, context);
   }
   private callArtifact(params: Record<string, unknown>, context: ToolContext) {
-    if (!this.artifacts) throw new McpError(-32602, 'Unknown tool');
-    return callArtifactTool(this.artifacts, params, {
-      sender: {
-        principal: context.sender,
-        name: context.access.displayName ?? context.display ?? context.sender,
-      },
+    if (!this.shared.artifacts) throw new McpError(-32602, 'Unknown tool');
+    return callArtifactTool(this.shared.artifacts, params, {
+      sender: this.author(context),
       key: context.key,
     });
+  }
+  private callFile(params: Record<string, unknown>, context: ToolContext) {
+    if (!this.shared.files) throw new McpError(-32602, 'Unknown tool');
+    return callFileTool(this.shared.files, params, {
+      sender: this.author(context),
+      key: context.key,
+      host: context.host ?? '',
+    });
+  }
+  private author(context: ToolContext) {
+    return {
+      principal: context.sender,
+      name: context.access.displayName ?? context.display ?? context.sender,
+    };
   }
   private backendStatus(params: Record<string, unknown>, context: ToolContext): boolean {
     if (context.access.remote) return false;
