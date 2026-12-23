@@ -44,8 +44,12 @@ function Author({ changedBy, revision, updatedAt }: Artifact['data']) {
   if (changedBy.kind !== 'client') return null;
   const time = new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return (
-    <p className="truncate text-xs text-muted">
-      {revision === 1 ? 'From' : 'Changed by'} {changedBy.name} · {time}
+    <p className="mt-1 flex text-xs text-muted">
+      {/* A long name is shortened, the time stays whole. */}
+      <span className="truncate">
+        {revision === 1 ? 'From' : 'Changed by'} {changedBy.name}
+      </span>
+      <span className="shrink-0 whitespace-pre"> · {time}</span>
     </p>
   );
 }
@@ -91,7 +95,7 @@ export function ArtifactView({
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       }}
     >
-      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft pr-2 pl-4">
+      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-2 pl-4">
         <FileText className="mr-2 size-5 shrink-0 text-accent" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2
