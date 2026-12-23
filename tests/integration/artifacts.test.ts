@@ -45,7 +45,15 @@ model="test"
 api_key="env:OPENAI_API_KEY"
 `;
 
-const noFields = { id: null, title: null, text: null, result_id: null, offset: null };
+const noFields = {
+  id: null,
+  title: null,
+  text: null,
+  edits: null,
+  revision: null,
+  result_id: null,
+  offset: null,
+};
 const open = (fields: Record<string, JsonValue>) => ({ action: 'open', ...noFields, ...fields });
 
 type Runtime = ReturnType<typeof start>;
@@ -71,6 +79,8 @@ function app(runtime: Runtime) {
     artifact: (id: string) => read<Artifact>(`v1/artifacts/${id}`),
     change: (id: string, action: 'open' | 'close') =>
       read<Artifact>(`v1/artifacts/${id}`, 'POST', { action }),
+    undo: (id: string, revision: number) =>
+      request(`v1/artifacts/${id}`, 'POST', { action: 'undo', revision }),
     view: (id: SessionId) => read<ConversationView>(`v1/conversations/${conversation(id)}`),
     snapshot: () => read<Snapshot>('v1/session'),
     other: () => read<ConversationSelection>('v1/conversations', 'POST'),
@@ -255,6 +265,112 @@ backend="finishing"
   expect((await s.artifact(artifactId)).data.text).toBe(long);
 });
 
+const edits = [
+  { old: 'twelve trees, 35 °C 🌳\n1.', new: 'zehn Bäume, 35 °C 🌳\n1.' },
+  { old: '399. The', new: '399. Our' },
+];
+const revised = long
+  .replace(edits[0]!.old, () => edits[0]!.new)
+  .replace(edits[1]!.old, () => edits[1]!.new);
+
+test('GPT-Live edits in place with nested edits, and the call hears of an undo silently', async () => {
+  const s = gptApp();
+  const { runtime, call, peer } = s;
+  await client(runtime.url, cleanup);
+  const shown = await call('show', 'artifact', open({ title: 'Draft', text: long }));
+  const { artifactId } = shown.result as { artifactId: string };
+  const edit = { action: 'edit', ...noFields, id: artifactId, revision: 1, edits };
+  const changed = await call('edit', 'artifact', edit);
+  expect(changed).toMatchObject({ status: 'succeeded' });
+  expect(changed.result).toEqual({ artifactId, revision: 2 });
+  expect((await s.artifact(artifactId)).data).toMatchObject({
+    text: revised,
+    previous: long,
+    changedBy: { kind: 'model' },
+  });
+  expect(await call('again', 'artifact', edit)).toMatchObject({
+    status: 'failed',
+    result: { code: 'stale_revision', revision: 2 },
+  });
+  expect((await s.snapshot()).artifact?.data.revision).toBe(2);
+
+  const before = peer.requests.length;
+  const undone = await s.undo(artifactId, 2);
+  expect(undone.status).toBe(200);
+  expect(await undone.json()).toMatchObject({
+    data: { text: long, revision: 3, changedBy: { kind: 'user' } },
+  });
+  // A long text is named with its new revision. The model reads it with open.
+  const told = () =>
+    peer.requests
+      .slice(before)
+      .filter(({ type }) => type === 'session.thinking.append')
+      .map(({ content }) => {
+        const { external } = JSON.parse(content as string) as { external: { text: string } };
+        return JSON.parse(external.text) as { artifact?: object };
+      });
+  await until(runtime, () => (told().length ? true : undefined));
+  expect(told()[0]!.artifact).toEqual({
+    id: artifactId,
+    title: 'Draft',
+    revision: 3,
+    changedBy: { kind: 'user' },
+    textOmitted: true,
+  });
+  expect(peer.requests.slice(before).map(({ type }) => type)).not.toContain('response.create');
+
+  expect((await s.undo(artifactId, 2)).status).toBe(409);
+  expect((await s.undo(artifactId, 3)).status).toBe(409);
+  const bare = await s.request(`v1/artifacts/${artifactId}`, 'POST', { action: 'undo' });
+  expect(bare.status).toBe(400);
+});
+
+test('Gemini sends nested edits and takes its own change back', async () => {
+  const peer = geminiPeer();
+  const s = app(start(workspace(profile('gemini-live')), { liveSockets: peer.factory }));
+  await client(s.runtime.url, cleanup);
+  const declarations = JSON.stringify(peer.frames[0]);
+  expect(declarations).toContain('"edits"');
+  expect(declarations).toContain('"required":["old","new"]');
+  const call = async (id: string, args: JsonValue) => {
+    const output = peer.result(id);
+    peer.call({ id, name: 'artifact', args });
+    return (await output).response.output;
+  };
+  const shown = await call('show', open({ title: 'Draft', text: long }));
+  const { artifactId } = shown.result as { artifactId: string };
+  await call('edit', { action: 'edit', ...noFields, id: artifactId, revision: 1, edits });
+  expect((await s.artifact(artifactId)).data.text).toBe(revised);
+  await call('undo', { action: 'undo', ...noFields, id: artifactId, revision: 2 });
+  expect((await s.artifact(artifactId)).data.text).toBe(long);
+});
+
+test('Gemini gets the restored wording after an answer that an undo interrupted', async () => {
+  const peer = geminiPeer();
+  const s = app(start(workspace(profile('gemini-live')), { liveSockets: peer.factory }));
+  await client(s.runtime.url, cleanup);
+  const call = async (id: string, args: JsonValue) => {
+    const output = peer.result(id);
+    peer.call({ id, name: 'artifact', args });
+    return (await output).response.output;
+  };
+  const shown = await call('show', open({ title: 'Draft', text: 'The old wording.' }));
+  const { artifactId } = shown.result as { artifactId: string };
+  const edit = { action: 'edit', ...noFields, id: artifactId, revision: 1 };
+  await call('edit', { ...edit, edits: [{ old: 'old', new: 'new' }] });
+
+  const inlineData = { mimeType: 'audio/pcm;rate=24000', data: 'AAAAAA==' };
+  peer.emit({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
+  const before = peer.frames.length;
+  expect((await s.undo(artifactId, 2)).status).toBe(200);
+  // The end of the answer also refreshes the state, which names the text only.
+  peer.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+  const sent = () => JSON.stringify(peer.frames.slice(before).map((frame) => frame.clientContent));
+  await until(s.runtime, () => (sent().includes('revision') ? true : undefined));
+  await Bun.sleep(50);
+  expect(sent()).toContain('The old wording.');
+});
+
 test('a typed turn opens a text and the next turn knows it', async () => {
   const turns: ModelTurn[] = [];
   const input = open({ title: 'Invitation', text: 'Come on Saturday.' });
@@ -291,4 +407,15 @@ test('a typed turn opens a text and the next turn knows it', async () => {
   expect((await s.snapshot()).artifact?.data).toMatchObject({ text: 'Come on Saturday.' });
   await send('What is on screen?');
   expect(turns.at(-1)!.summary?.text).toContain('"text":"Come on Saturday."');
+  const id = (await s.snapshot()).artifact!.id;
+  const current = s.runtime.store.artifacts.current(s.session())!;
+  s.runtime.store.artifacts.change(
+    current,
+    { revision: 1, edits: [{ old: 'Saturday', new: 'Sunday' }] },
+    { kind: 'model' },
+  );
+  expect((await s.undo(id, 2)).status).toBe(200);
+  await send('And now?');
+  expect(turns.at(-1)!.summary?.text).toContain('"revision":3');
+  expect(turns.at(-1)!.summary?.text).toContain('"changedBy":{"kind":"user"}');
 });

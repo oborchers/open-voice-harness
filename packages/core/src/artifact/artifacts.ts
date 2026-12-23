@@ -6,6 +6,7 @@ import type {
   Record as StateRecord,
   SessionId,
 } from '../contracts';
+import { changedRange, replacePassages, type EditProblem, type TextEdit } from './edits';
 
 interface ArtifactStorePort {
   record(id: string): StateRecord | undefined;
@@ -15,6 +16,15 @@ interface ArtifactStorePort {
 }
 
 type Author = ArtifactData['changedBy'];
+
+/** A change to the revision that its author has seen. */
+type ArtifactChange = { revision: number } & ({ edits: TextEdit[] } | { text: string });
+
+interface ArtifactResult {
+  /** The artifact as it is now. A problem leaves it untouched. */
+  artifact: Artifact;
+  problem?: EditProblem | { code: 'stale_revision' | 'nothing_to_undo' };
+}
 
 /** A heading for the panel and its card. Longer titles are cut, not rejected. */
 function heading(title: string): string {
@@ -55,6 +65,53 @@ export class Artifacts {
   close(artifact: Artifact): Artifact {
     if (artifact.state === 'closed') return artifact;
     return this.put({ ...artifact, state: 'closed' });
+  }
+  /** Changes the text and keeps the version before it. A closed artifact stays closed. */
+  change(found: Artifact, change: ArtifactChange, changedBy: Author): ArtifactResult {
+    return this.revise(found, change.revision, changedBy, ({ text }) => {
+      if ('text' in change)
+        return { text: change.text, lastEdits: [changedRange(text, change.text)], previous: text };
+      const replaced = replacePassages(text, change.edits);
+      if ('problem' in replaced) return replaced.problem;
+      return { text: replaced.text, lastEdits: replaced.ranges, previous: text };
+    });
+  }
+  /** Restores the version before the last change. It reaches back one step only. */
+  undo(found: Artifact, revision: number, changedBy: Author): ArtifactResult {
+    return this.revise(found, revision, changedBy, ({ text, previous }) =>
+      previous === undefined
+        ? { code: 'nothing_to_undo' }
+        : { text: previous, lastEdits: [changedRange(text, previous)] },
+    );
+  }
+  private revise(
+    found: Artifact,
+    revision: number,
+    changedBy: Author,
+    next: (
+      data: ArtifactData,
+    ) =>
+      | Pick<ArtifactData, 'text' | 'lastEdits' | 'previous'>
+      | NonNullable<ArtifactResult['problem']>,
+  ): ArtifactResult {
+    return this.store.transaction(() => {
+      const artifact = this.get(found.sessionId, found.id)!;
+      const data = { ...artifact.data };
+      // A change keeps the version before it again. Undo leaves none.
+      delete data.previous;
+      if (data.revision !== revision) return { artifact, problem: { code: 'stale_revision' } };
+      const made = next(artifact.data);
+      if ('code' in made) return { artifact, problem: made };
+      // Nothing to change keeps the step that undo can still take back.
+      if (made.text === data.text) return { artifact };
+      const updatedAt = this.clock.now();
+      return {
+        artifact: this.put({
+          ...artifact,
+          data: { ...data, ...made, revision: revision + 1, changedBy, updatedAt },
+        }),
+      };
+    });
   }
   private show(artifact: Artifact): Artifact {
     return this.store.transaction(() => {

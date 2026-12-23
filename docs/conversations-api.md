@@ -66,12 +66,17 @@ conversation. A retry of the delete itself still succeeds.
 
 A conversation can show one text beside it, an artifact. `ConversationView` and
 `Snapshot` carry the open one as `artifact`, and `record.changed` reports every
-opening and closing. A transcript tool event that opened a text names it in
+opening, closing and change. `revision` counts the versions of the text. After a
+change, `previous` holds the version before it and `lastEdits` the changed parts
+of the text in UTF-16 code units. A transcript tool event that opened a text names it in
 `artifactId`.
 
 `GET /v1/artifacts/{id}` reads a text, open or closed. `POST /v1/artifacts/{id}`
-accepts `{ "action": "open" }` or `{ "action": "close" }` and returns it. Opening
-one closes the other open text of its conversation. Both need the browser's
+accepts `{ "action": "open" }`, `{ "action": "close" }` or
+`{ "action": "undo", "revision": 2 }` and returns it. Opening one closes the other
+open text of its conversation. Undo restores the version before the last change,
+one step only, and leaves a closed text closed. It returns 409 if the revision is
+no longer the current one or there is no change to take back. Both need the browser's
 sign-in; agent tokens have no access.
 
 ## Choose a text model for one conversation

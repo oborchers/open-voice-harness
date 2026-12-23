@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
+import type { JsonValue } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
 
+const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 const layouts = [
   { device: 'phone', width: 390, height: 844 },
   { device: 'desktop', width: 1440, height: 900 },
@@ -38,13 +40,14 @@ adapter = "none"
   );
   const gpt = provider();
   const runtime = startTestRuntime({ home, cwd: home, port: 0 }, { liveSockets: gpt.factory });
-  const show = async (id: string) => {
+  const none = { id: null, title: null, text: null, edits: null, revision: null };
+  const use = async (id: string, fields: Record<string, JsonValue>) => {
     const output = gpt.result(id);
-    const none = { id: null, result_id: null, offset: null };
-    gpt.call(id, 'artifact', { action: 'open', ...none, title: 'Park trees', text });
+    gpt.call(id, 'artifact', { ...none, result_id: null, offset: null, ...fields });
     await output;
   };
-  return { runtime, gpt, show };
+  const show = (id: string) => use(id, { action: 'open', title: 'Park trees', text });
+  return { runtime, gpt, show, use };
 }
 
 async function visit(browser: Browser, url: string, { width, height }: Layout) {
@@ -142,6 +145,61 @@ for (const layout of layouts) {
       const second = await visit(browser, page.url(), layouts[phone ? 1 : 0]);
       await panelOf(second).getByRole('button', { name: 'Close text' }).click();
       await gone(panel);
+    } finally {
+      await browser.close();
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 60_000);
+}
+
+/** Whether the marked block lies inside the scrolling text. */
+const inView = (panel: Locator) =>
+  panel.locator('[data-changed]').evaluate((node) => {
+    const area = node.closest('div[tabindex="0"]')!.getBoundingClientRect();
+    const block = node.getBoundingClientRect();
+    return block.top >= area.top && block.bottom <= area.bottom;
+  });
+
+for (const layout of layouts) {
+  test(`a change is marked in view and Undo restores the text on ${layout.device}`, async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ovh-artifact-'));
+    const { runtime, gpt, show, use } = fixture(home);
+    const browser = await chromium.launch();
+    const shot = async (page: Page, name: string) => {
+      if (screenshots)
+        await page.screenshot({ path: join(screenshots, `${name}-${layout.width}.png`) });
+    };
+    try {
+      const page = await visit(browser, runtime.url, layout);
+      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Mute microphone' }).waitFor();
+      while (!gpt.requests.some(({ type }) => type === 'session.start')) await Bun.sleep(20);
+      await show('show');
+      const panel = panelOf(page);
+      await panel.waitFor();
+      const undo = panel.getByRole('button', { name: 'Undo last change' });
+      expect(await undo.isDisabled()).toBe(true);
+      expect(await reachable(undo)).toBe(true);
+
+      const id = runtime.store.artifacts.current(runtime.messages.ports.sessionId)!.id;
+      const edits = [{ old: 'Row 25: two people', new: 'Row 25: three people' }];
+      await use('edit', { action: 'edit', id, revision: 1, edits });
+      await panel.locator('[data-changed]').waitFor();
+      expect(await panel.locator('[data-changed]').textContent()).toContain('three people');
+      expect(await inView(panel)).toBe(true);
+      await shot(page, 'changed');
+
+      await undo.click();
+      await panel.getByText('Row 25: two people').waitFor();
+      expect(await panel.locator('[data-changed]').textContent()).toContain('two people');
+      expect(await undo.isDisabled()).toBe(true);
+      await shot(page, 'undone');
+
+      // A reload reads the same revision again and marks nothing.
+      await page.reload();
+      await panel.waitFor();
+      expect(await panel.locator('[data-changed]').count()).toBe(0);
     } finally {
       await browser.close();
       runtime.close();

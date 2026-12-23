@@ -1,9 +1,10 @@
-import { Check, Copy, X } from 'lucide-react';
+import { Check, Copy, Undo2, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
 import { IconButton } from './button';
 import { Markdown } from './markdown';
+import { useFreshChange } from './use-fresh-change';
 
 function CopyText({ env, text }: { env: BrowserEnv; text: string }) {
   const [state, setState] = useState<'copied' | 'failed'>();
@@ -43,16 +44,20 @@ function CopyText({ env, text }: { env: BrowserEnv; text: string }) {
 export function ArtifactView({
   env,
   artifact,
-  close,
-  failed,
+  control,
 }: {
   env: BrowserEnv;
   artifact: Artifact;
-  close: () => void;
-  failed: boolean;
+  control: {
+    failed: 'open' | 'close' | 'undo' | undefined;
+    close: (id: string) => void;
+    undo: (artifact: Artifact) => void;
+  };
 }) {
   const heading = useId();
-  const { title, text } = artifact.data;
+  const { title, text, previous } = artifact.data;
+  const { marks, area } = useFreshChange(env, artifact.data);
+  const close = () => control.close(artifact.id);
   return (
     <section
       aria-labelledby={heading}
@@ -65,19 +70,35 @@ export function ArtifactView({
         <h2 id={heading} className="min-w-0 flex-1 truncate text-base font-semibold">
           {title}
         </h2>
+        <span role="status" className="sr-only">
+          {marks ? 'Text updated' : ''}
+        </span>
+        <IconButton
+          label="Undo last change"
+          disabled={previous === undefined}
+          onClick={() => control.undo(artifact)}
+        >
+          <Undo2 className="size-4" aria-hidden="true" />
+        </IconButton>
         <CopyText env={env} text={text} />
         <IconButton label="Close text" onClick={close}>
           <X className="size-4" aria-hidden="true" />
         </IconButton>
       </div>
-      {failed && (
+      {(control.failed === 'close' || control.failed === 'undo') && (
         <p role="alert" className="px-4 py-1 text-sm text-warn">
-          Couldn’t close the text. Try again.
+          {control.failed === 'close'
+            ? 'Couldn’t close the text. Try again.'
+            : 'Couldn’t undo the change. Try again.'}
         </p>
       )}
       {/* A long text scrolls by keyboard as well. */}
-      <div tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-        <Markdown text={text} className="mx-auto max-w-3xl break-words" />
+      <div
+        ref={area}
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+      >
+        <Markdown text={text} changed={marks} className="mx-auto max-w-3xl break-words" />
       </div>
     </section>
   );

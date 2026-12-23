@@ -496,6 +496,29 @@
   border-left: 2px solid var(--line);
   padding-left: 0.75rem;
 }
+/* The block that a change touched in a shown text. The tint is a variable, because the CSS
+   build gives a mixed colour inside a shadow a solid fallback. */
+.markdown [data-changed] {
+  --changed: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 0.25rem;
+  background-color: var(--changed);
+  box-shadow: 0 0 0 0.25rem var(--changed);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .markdown [data-changed] {
+    animation: changed-fade 4s ease-in forwards;
+  }
+}
+@keyframes changed-fade {
+  60% {
+    background-color: var(--changed);
+    box-shadow: 0 0 0 0.25rem var(--changed);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0.25rem transparent;
+  }
+}
 .markdown .task-list-item {
   list-style: none;
 }

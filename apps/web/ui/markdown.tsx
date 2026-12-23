@@ -3,7 +3,9 @@ import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import type { ArtifactRange } from '@ovh/core/contracts';
 import { cn } from './cn';
+import { markChanges } from './markdown-marks';
 
 /** One tilde stays literal, because "~5 minutes" means about five minutes. */
 const gfmOptions = { singleTilde: false };
@@ -57,10 +59,22 @@ function lineBreaks() {
 const storedPlugins = [...markdownPlugins, lineBreaks];
 
 /** Stored external text, formatted like an answer in the transcript, with its line breaks. */
-export function Markdown({ text, className }: { text: string; className?: string }) {
+export function Markdown({
+  text,
+  className,
+  changed,
+}: {
+  text: string;
+  className?: string;
+  /** Parts of the source text whose blocks are marked. */
+  changed?: ArtifactRange[] | undefined;
+}) {
   return (
     <div className={cn('markdown', className)}>
-      <ReactMarkdown remarkPlugins={storedPlugins} components={markdownComponents}>
+      <ReactMarkdown
+        remarkPlugins={changed ? [...storedPlugins, [markChanges, changed]] : storedPlugins}
+        components={markdownComponents}
+      >
         {text}
       </ReactMarkdown>
     </div>

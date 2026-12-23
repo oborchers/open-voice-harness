@@ -49,7 +49,7 @@ export function conversationReads(
   ReturnType<typeof historyApi> {
   const read = reader(fetch);
   return {
-    artifact: (id, action) => json(`/v1/artifacts/${id}`, 'POST', { action }),
+    artifact: (id, input) => json(`/v1/artifacts/${id}`, 'POST', input),
     ...conversationFolderApi(json, read),
     conversation: (id, signal) =>
       read<ConversationView>(`${base}/${encodeURIComponent(id)}?limit=1&latest=true`, signal).then(
