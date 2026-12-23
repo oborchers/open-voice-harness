@@ -17,11 +17,11 @@ function openCalls(store: Store, id: SessionId): object[] {
     calls.set(call.id, call);
   return [...calls.values()];
 }
-/** A longer text stays out of the connect brief. The model reads it with artifact open. */
+/** A longer text is only named. The model reads it in pages with artifact open. */
 const briefText = 16_000;
 
 /** The text on screen. Refreshes name it only, so its wording is not sent again and again. */
-export function shownArtifact(store: Store, id: SessionId, limit = -1) {
+export function shownArtifact(store: Store, id: SessionId, withText = false) {
   const artifact = store.artifacts.current(id);
   if (!artifact) return {};
   const { title, revision, changedBy, text } = artifact.data;
@@ -31,7 +31,7 @@ export function shownArtifact(store: Store, id: SessionId, limit = -1) {
       title,
       revision,
       changedBy,
-      ...(text.length <= limit ? { text } : {}),
+      ...(!withText ? {} : text.length <= briefText ? { text } : { textOmitted: true }),
     },
   };
 }
@@ -79,7 +79,7 @@ export function voiceContext(store: Store, id: SessionId, connecting = false): E
     time: new Date(store.voice.now()).toISOString(),
     text: JSON.stringify({
       ...voiceSnapshot(store, id),
-      ...(connecting ? shownArtifact(store, id, briefText) : {}),
+      ...(connecting ? shownArtifact(store, id, true) : {}),
     }),
   });
 }

@@ -64,7 +64,7 @@ export class TypedContext {
     const { summary } = store.conversation.read(session);
     const memory = summary === undefined ? '' : `,"summary":${JSON.stringify(summary)}`;
     const current = JSON.stringify(message.input);
-    const { artifact } = shownArtifact(store, session, Number.MAX_SAFE_INTEGER);
+    const { artifact } = shownArtifact(store, session, true);
     const shown = artifact ? `,"artifact":${JSON.stringify(artifact)}` : '';
     return {
       summary: this.envelope(

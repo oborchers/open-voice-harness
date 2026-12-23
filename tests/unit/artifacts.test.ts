@@ -192,5 +192,6 @@ test('a new voice connection gets the shown text, later refreshes only name it',
   tool(open({ title: 'Long', text: 'long '.repeat(4000) }));
   const brief = voiceContext(store, session, true).text;
   expect(brief).toContain('"title":"Long"');
+  expect(brief).toContain('"textOmitted":true');
   expect(brief).not.toContain('long long');
 });

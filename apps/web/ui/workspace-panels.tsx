@@ -23,10 +23,13 @@ export type Area = 'inbox' | 'files' | 'usage';
  * A shown text takes the place beside the conversation. An area the user opens afterwards
  * lies in front of it, and the text is back once that area closes.
  */
-function useCovered(artifact: string | undefined) {
+function useCovered(artifact: string | undefined, makeRoom: () => void) {
   const [over, setOver] = useState<string>();
+  const clear = useRef(makeRoom);
+  clear.current = makeRoom;
   useEffect(() => {
-    if (!artifact) setOver(undefined);
+    if (artifact) clear.current();
+    else setOver(undefined);
   }, [artifact]);
   return {
     covered: artifact !== undefined && over === artifact,
@@ -42,7 +45,8 @@ export function usePanels(ports: Ports, artifact?: string) {
   const [tasks, setTasks] = usePreference(ports, 'ovh.tasks', false);
   const [area, setArea] = useState<Area>();
   const [drawer, setDrawer] = useState<'nav' | 'tasks'>();
-  const { covered, cover, uncover } = useCovered(artifact);
+  // A text that appears takes the place of an area that was open before it. A phone page stays.
+  const { covered, cover, uncover } = useCovered(artifact, () => !narrow && setArea(undefined));
   /** On a desktop a shown text stands in front of a Tasks panel that was open before it. */
   const textInFront = !narrow && artifact !== undefined && !covered && !area;
   const toggleArea = (next: Area) => {

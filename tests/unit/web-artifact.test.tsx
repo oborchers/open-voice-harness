@@ -171,6 +171,15 @@ test('an area opened later lies in front of the text until it closes', async () 
   expect(panel()).not.toBeNull();
 });
 
+test('a text that appears takes the place of an area opened before it', async () => {
+  const app = fakes();
+  await render(app);
+  await report(app);
+  await click('Inbox, 0 unread');
+  await changed(app, artifact(1));
+  expect(panel()?.textContent).toContain('Draft 1');
+});
+
 test('on a phone the text covers only the history and Back closes it', async () => {
   const app = fakes([narrowQuery]);
   app.artifacts[id(1)] = artifact(1);
