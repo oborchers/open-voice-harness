@@ -136,7 +136,7 @@ model="gemini-4-live"
     await foreign.promise;
     expect(JSON.stringify(peer.frames)).toContain('other-agent');
     expect(runtime.config.values.profile.strings['backchannel_instructions']).toContain(
-      'Summarize a notice with sender and files.',
+      'Name the sender and summarize a notice.',
     );
   } finally {
     cleanup.forEach((close) => close());
