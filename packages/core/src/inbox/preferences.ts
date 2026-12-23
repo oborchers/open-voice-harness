@@ -1,5 +1,5 @@
 import { readMessageData } from '../validation';
-import type { DatabasePort, InboxReadFilter, InboxReadState, Record } from '../contracts';
+import type { Artifact, DatabasePort, InboxReadFilter, InboxReadState, Record } from '../contracts';
 
 /** The one rule for list pages and counts: a preference counts only for the current content revision. */
 export function readPredicate(mode: InboxReadFilter, id: string, revision: string): string {
@@ -76,6 +76,7 @@ export class InboxPreferences {
 export function inboxSourceChanged(record: Record): boolean {
   return (
     record.id.startsWith('req_') ||
+    (record.id.startsWith('art_') && (record as Artifact).data.received !== undefined) ||
     (record.id.startsWith('msg_') && readMessageData(record.data)?.principal !== 'runtime')
   );
 }

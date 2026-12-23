@@ -54,7 +54,7 @@ export class VoiceRefresh {
   event(event: LiveEvent): void {
     this.answers.event(event);
     this.results.event();
-    this.artifacts.event();
+    this.artifacts.event(event);
     if (event.type === 'usage') this.pressure(event.contextUsageRatio);
     if (
       event.type === 'outputEnded' &&

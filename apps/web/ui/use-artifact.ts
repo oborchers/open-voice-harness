@@ -44,6 +44,14 @@ export function useArtifact(
   return {
     open: reported?.id === closing ? undefined : reported,
     failed,
+    /** Opens a text of any conversation, before the view goes there. */
+    reveal: (id: string) => {
+      setFailed(undefined);
+      return api.artifact(id, { action: 'open' }).then(
+        () => undefined,
+        () => setFailed('open'),
+      );
+    },
     show: (id: string) => {
       setClosing(undefined);
       change(id, 'open');

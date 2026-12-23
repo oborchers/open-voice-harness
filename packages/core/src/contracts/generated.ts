@@ -725,7 +725,7 @@ export type ProviderCredentialStatus =
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxKind".
  */
-export type InboxKind = "notice" | "question" | "result";
+export type InboxKind = "notice" | "question" | "result" | "artifact";
 /**
  * Personal owner preference, independent of delivery, validity, model access and replies. Unknown means the item predates read tracking.
  *
@@ -737,7 +737,7 @@ export type InboxReadState = "unknown" | "unread" | "read";
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxItem".
  */
-export type InboxItem = InboxNotice | InboxQuestion | InboxResult;
+export type InboxItem = InboxArtifact | InboxNotice | InboxQuestion | InboxResult;
 /**
  * Which side of the personal read preference a view shows. Unknown earlier items count as read, as in the unread count.
  *
@@ -1126,6 +1126,14 @@ export interface ArtifactData {
    * Where the last change stands in the text.
    */
   lastEdits?: ArtifactRange[];
+  /**
+   * The last version that another sender wrote. The inbox shows it as unread until the user or the model has it. Changes by the user or the model keep it.
+   */
+  received?: {
+    revision: number;
+    sender: string;
+    time: string;
+  };
 }
 /**
  * A part of a text, counted in UTF-16 code units. The end is not included.
@@ -4842,6 +4850,24 @@ export interface InboxResult {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxArtifact".
+ */
+export interface InboxArtifact {
+  readState?: InboxReadState;
+  /**
+   * The last version of the text that another sender wrote.
+   */
+  readRevision?: number;
+  kind: "artifact";
+  id: ArtifactId;
+  origin: InboxOrigin;
+  source: string;
+  time: string;
+  preview: string;
+  subject: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxPage".
  */
 export interface InboxPage {
@@ -4896,6 +4922,7 @@ export interface InboxStatus {
     notice: InboxCount;
     question: InboxCount;
     result: InboxCount;
+    artifact: InboxCount;
   };
 }
 /**

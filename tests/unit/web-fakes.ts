@@ -23,6 +23,7 @@ import type { Phase } from '../../apps/web/state/call';
 import type {
   Conversation,
   ConversationView,
+  InboxItem,
   InboxStatus,
   TranscriptEntry,
 } from '@ovh/core/contracts';
@@ -65,7 +66,7 @@ export const inboxStatus = (unread: number): InboxStatus => {
   const none = { unread: 0, read: 0 };
   return {
     unreadCount: unread,
-    counts: { notice: { unread, read: 0 }, question: none, result: none },
+    counts: { notice: { unread, read: 0 }, question: none, result: none, artifact: none },
   };
 };
 
@@ -465,7 +466,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     inbox: {
       status: () => Promise.resolve(inboxStatus(0)),
       readAll: () => Promise.resolve(inboxStatus(0)),
-      setRead: (item, readState) => Promise.resolve({ ...item, readState }),
+      setRead: (item, readState) => Promise.resolve({ ...item, readState } as InboxItem),
       list: () => Promise.resolve({ items: [] }),
       detail: () => Promise.resolve(null),
       hide: () => Promise.reject(new Error('No inbox fixture configured')),

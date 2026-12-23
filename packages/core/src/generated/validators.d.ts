@@ -207,6 +207,7 @@ export function InboxOrigin(data: unknown): data is import('../contracts/generat
 export function InboxNotice(data: unknown): data is import('../contracts/generated').InboxNotice;
 export function InboxQuestion(data: unknown): data is import('../contracts/generated').InboxQuestion;
 export function InboxResult(data: unknown): data is import('../contracts/generated').InboxResult;
+export function InboxArtifact(data: unknown): data is import('../contracts/generated').InboxArtifact;
 export function InboxItem(data: unknown): data is import('../contracts/generated').InboxItem;
 export function InboxPage(data: unknown): data is import('../contracts/generated').InboxPage;
 export function InboxDetail(data: unknown): data is import('../contracts/generated').InboxDetail;

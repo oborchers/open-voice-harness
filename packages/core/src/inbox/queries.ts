@@ -118,6 +118,48 @@ export function questionsQuery(input: InboxLookup, keys = false) {
   };
 }
 
+const received = (field: string) => details(`received.${field}`);
+
+/** Texts that another sender wrote, one entry each, at the last version that sender wrote. */
+export function artifactsQuery(input: InboxLookup, keys = false) {
+  return {
+    sql: `SELECT ${
+      keys
+        ? `r.id,${received('revision')} AS revision,${received('time')} AS time`
+        : `${origin},${received('revision')} AS revision,${received('time')} AS time,
+      substr(${received('sender')},1,160) AS source,${details('title')} AS subject,
+      ${quote(details('text'))} AS text`
+    }
+      FROM sessions s JOIN conversations c ON c.session_id=s.id
+      JOIN records r ON r.session_id=s.id
+      WHERE ${scope} AND ${matchId} AND r.kind='art' AND ${received('revision')} IS NOT NULL
+        AND ${olderMessage(input)}${readClause(input, received('revision'))}
+      ORDER BY time DESC,r.id DESC ${page}`,
+    values: [
+      input.folder,
+      input.session,
+      input.id,
+      input.now,
+      keys ? 0 : input.offset,
+      keys ? -1 : inboxPageSize + 1,
+      ...messageBefore(input),
+    ] satisfies (string | number | null)[],
+  };
+}
+
+/** The unread texts of one conversation, newest first. */
+export function unreadTextsQuery(session: SessionId, limit: number, offset: number) {
+  return {
+    sql: `SELECT r.id AS artifactId,${details('title')} AS title,
+        substr(${received('sender')},1,160) AS sender
+      FROM records r
+      WHERE r.session_id=?1 AND r.kind='art' AND ${received('revision')} IS NOT NULL
+        AND ${readPredicate('unread', 'r.id', received('revision'))}
+      ORDER BY ${received('time')} DESC,r.id DESC LIMIT ?2 OFFSET ?3`,
+    values: [session, limit, offset] satisfies (string | number)[],
+  };
+}
+
 export function noticesQuery(
   input: InboxLookup & { reader: 'model' | 'operator' },
   topic?: string,

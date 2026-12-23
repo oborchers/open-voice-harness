@@ -1,6 +1,6 @@
 import { markInboxRead, storedExternalEnvelope } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import { artifactContext } from './voice-context';
+import { artifactContext, briefRead } from './voice-context';
 import type {
   ConversationAttachments,
   ExternalEnvelope,
@@ -66,12 +66,13 @@ export class TypedContext {
     const current = JSON.stringify(message.input);
     // Its members join the object below, so a conversation without texts adds nothing.
     const texts = JSON.stringify(artifactContext(store, session)).slice(1, -1);
+    const shown = briefRead(store.artifacts.current(session));
     return {
       summary: this.envelope(
         message.id,
         `{"history":[${text}]${memory}${texts && `,${texts}`},"current":${current}}`,
       ),
-      quotes,
+      quotes: [...quotes, ...shown],
     };
   }
   private envelope(id: string, text: string): ExternalEnvelope {

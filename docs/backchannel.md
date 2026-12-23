@@ -250,6 +250,23 @@ grants nothing. Without a live call
 nothing is announced, no call starts and no model request is made; the next connection
 knows the open text from its state. Calls in other conversations hear nothing.
 
+**Unread texts.** A text that another sender creates or changes appears in the
+[inbox](#optional-browser-inbox) as one unread entry per text, with its title, sender,
+conversation and time. It stands for the last version that another sender wrote, so
+changes by the user and by the conversation's own model keep it read. That version
+is read once the user had it open in a visible window, or once the model had its
+wording: a silent injection that the provider acknowledged (GPT-Live) or that the
+adapter sent (Gemini), the state brief of a connection that became ready, an
+`artifact` read that reached the end of the text, or a typed turn whose model step
+completed. A title and ID alone, a text too long for the brief and a partly read
+text stay unread. A refused injection stays unread. A later "Mark as unread" survives
+the repetition of the same version in a brief or a typed turn.
+The `conversation_updates` overview lists the unread texts of the conversation as
+`unreadTexts`, with `artifactId`, `title` and `sender`; listing reads nothing.
+A text announced in a call has this one entry and no notice of its own. Reading a
+text approves nothing and answers no question. Deleting the conversation removes the
+entry.
+
 For an external sender that only needs to leave a silent notice, use the
 [incoming webhook](runtime-contract.md#incoming-webhook-notices). It reaches
 the selected conversation.
@@ -526,8 +543,8 @@ spoken or typed response is saved as part of the current conversation.
 
 ### Optional browser inbox
 
-Open **Inbox** in the workspace to inspect notices, open questions and saved
-outcomes in the current working folder. Each category loads in pages. Expand
+Open **Inbox** in the workspace to inspect notices, open questions, saved
+outcomes and [texts of other senders](#texts-on-screen) in the current working folder. Each category loads in pages. Expand
 a row for its details and the link to the original conversation. An outcome
 link opens its recorded transcript entry. The view separates notice validity
 from its delivery stage: queued, handed off or accepted. Each row shows the sender with its
@@ -582,7 +599,11 @@ Questions and outcomes have their existing answer and history paths. Opening,
 reading or tidying the inbox leaves the selected conversation and call as they
 were and starts no work or model request.
 
-The operator routes are `GET /v1/inbox?kind=notice|question|result`
+A text entry has no details of its own. A tap goes to its conversation and opens the
+text, on a phone over the history where the browser's Back closes it. **Mark as
+unread** and **Mark as read** sit on the entry itself.
+
+The operator routes are `GET /v1/inbox?kind=notice|question|result|artifact`
 with an optional `readState=unread|read`, `GET /v1/inbox/{id}` and `PUT /v1/inbox/{id}/hide`. The list returns five
 items at a time and an opaque `nextCursor` when more remain. Pass it as
 `cursor` for the same category and filter. The server applies `readState` before it
@@ -591,14 +612,16 @@ entries marked read and earlier entries of unknown status, the same rule that
 excludes them from the unread count. Without the parameter the list holds both. Details return text in bounded portions.
 Pass `nextOffset` as `offset` to read more. A missing source returns 404.
 Hiding an already hidden notice succeeds. A current notice returns 409.
-`GET /v1/inbox/status` returns `{ "unreadCount": n, "counts": { notice, question, result } }`.
+`GET /v1/inbox/status` returns `{ "unreadCount": n, "counts": { notice, question, result, artifact } }`.
 `unreadCount` counts new unread visible entries across all categories and pages.
 Each category in `counts` holds `{ "unread": n, "read": n }` and is split by the
 rule of the `readState` filter, so a count equals the length of its fully
 loaded list. `PUT /v1/inbox/{id}/read-state` accepts
 `{ "readState": "read" | "unread", "readRevision": n }` and returns the item.
-Use revision zero for a message and the exact displayed outcome sequence for a
-result. A stale revision returns 409 and never marks the newer outcome.
+Use revision zero for a message, the exact displayed outcome sequence for a
+result and the version that another sender last wrote for a text
+(`data.received.revision` of the artifact). A stale revision returns 409 and never
+marks the newer outcome or version.
 `POST /v1/inbox/read-all` atomically marks current visible revisions and returns
 the status with `unreadCount` 0. Writes apply in server order. A lost write response is
 an unknown preference outcome, refresh before deciding whether to retry.

@@ -927,7 +927,12 @@ function statusOf(items: InboxNotice[]): InboxStatus {
   const unread = items.filter(({ readState }) => readState === 'unread').length;
   return {
     unreadCount: unread,
-    counts: { notice: { unread, read: items.length - unread }, question: none, result: none },
+    counts: {
+      notice: { unread, read: items.length - unread },
+      question: none,
+      result: none,
+      artifact: none,
+    },
   };
 }
 const rows = () => document.querySelectorAll('ul[aria-label="Inbox items"] > li');

@@ -173,7 +173,9 @@ export function InboxActivity({
           close={close}
           openOrigin={(item) => {
             close();
-            ws.openInboxOrigin(item);
+            if (item.kind !== 'artifact') return ws.openInboxOrigin(item);
+            panels.showText();
+            void ws.artifact.reveal(item.id).then(() => ws.openInboxOrigin(item));
           }}
         />
       )}

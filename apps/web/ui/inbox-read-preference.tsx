@@ -55,3 +55,37 @@ export function InboxReadPreference({
     </div>
   );
 }
+
+/** An entry that opens no detail carries its read control in the list. */
+export function TextReadToggle({ item, access }: { item: InboxItem; access: InboxAccess }) {
+  const write = useSetRead(access);
+  return (
+    <div className="pb-2">
+      <Button
+        variant="ghost"
+        aria-disabled={write.isPending}
+        onClick={(event) => {
+          if (write.isPending) return;
+          const list = event.currentTarget.closest('ul');
+          write.mutate({
+            item,
+            readState: item.readState === 'read' ? 'unread' : 'read',
+            // The entry leaves this view, so the focus stays with the list.
+            saved: () => list?.focus(),
+          });
+        }}
+      >
+        {write.isPending
+          ? 'Saving read status…'
+          : item.readState === 'read'
+            ? 'Mark as unread'
+            : 'Mark as read'}
+      </Button>
+      {write.isError && (
+        <p role="alert" className="text-sm text-bad">
+          Could not save read status. Try again.
+        </p>
+      )}
+    </div>
+  );
+}
