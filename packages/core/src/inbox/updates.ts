@@ -157,6 +157,7 @@ function notices(
         invalidatedAt: details.noticeInvalidation?.at ?? null,
         validity,
         deliveryState: message.state,
+        ...(details.files && { files: details.files.map((file) => ({ ...file })) }),
       },
     };
   };

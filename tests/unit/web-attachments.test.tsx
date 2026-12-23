@@ -1,7 +1,8 @@
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import { conversationId, entry, fakes, spoken } from './web-fakes';
-import type { TranscriptAttachment } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
+import type { TranscriptAttachment, TranscriptEntry } from '@ovh/core/contracts';
 
 afterAll(unregisterDom);
 registerDom();
@@ -32,7 +33,15 @@ async function push(work: () => void) {
 const reference = `/v1/conversations/${conversationId(1)}/attachments/upl_${'1'.repeat(26)}`;
 
 /** A conversation whose tool result returned these entries. */
-async function returned(attachments: TranscriptAttachment[]) {
+function returned(attachments: TranscriptAttachment[]) {
+  return received({
+    ...entry(1, 3, 'agent', ''),
+    toolEvent: { kind: 'tool_result', tool: 'capture', state: 'completed' },
+    attachments,
+  });
+}
+
+async function received(value: TranscriptEntry) {
   const app = fakes();
   document.body.innerHTML = '<div id="root"></div>';
   await act(async () => {
@@ -46,15 +55,7 @@ async function returned(attachments: TranscriptAttachment[]) {
       .find((button) => button.textContent.trim() === 'Start conversation')!
       .click(),
   );
-  await push(() =>
-    app.events().event(
-      spoken({
-        ...entry(1, 3, 'agent', ''),
-        toolEvent: { kind: 'tool_result', tool: 'capture', state: 'completed' },
-        attachments,
-      }),
-    ),
-  );
+  await push(() => app.events().event(spoken(value)));
 }
 const shown = () => document.querySelector('[aria-label="Attached"]');
 
@@ -86,4 +87,22 @@ test('a result shows why an image is missing and leaves other files to the file 
   expect(shown()!.textContent).not.toContain('report.wav');
   expect(shown()!.querySelector('img')).toBeNull();
   expect(shown()!.querySelector('a')!.getAttribute('href')).toBeNull();
+});
+
+test('a message with files names its sender and shows a picture and a download', async () => {
+  const pdf = reference.replace(/1+$/, '2'.repeat(26));
+  await received({
+    ...entry(1, 3, 'agent', 'The chart and its report.'),
+    messageId: parseId('msg', 'msg_00000000000000000000000001'),
+    sender: 'report-agent',
+    attachments: [
+      { kind: 'image', reference, name: 'chart.png' },
+      { kind: 'file', reference: pdf, name: 'report.pdf' },
+    ],
+  });
+  expect(document.body.textContent).toContain('Message from report-agent');
+  expect(document.body.textContent).toContain('The chart and its report.');
+  expect(shown()!.querySelector('button[aria-label="Open chart.png"]')).not.toBeNull();
+  const download = shown()!.querySelector('a[download="report.pdf"]');
+  expect(download?.getAttribute('href')).toBe(pdf);
 });

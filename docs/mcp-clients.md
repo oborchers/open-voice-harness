@@ -56,6 +56,22 @@ curl --fail-with-body -o photo.png "$download_url"
 The addresses need no token and expire after 10 minutes. The
 [back channel](backchannel.md#files) lists limits, retries and the REST routes.
 
+### A notice with a picture
+
+Upload as above, then call `notify` with the returned `file_id`:
+
+```json
+{
+  "conversation_id": "conv_…",
+  "text": "The chart is ready.",
+  "priority": "pause",
+  "files": ["upl_…"]
+}
+```
+
+The conversation shows the text and the picture, and a running call announces both once.
+The [back channel](backchannel.md#files-with-a-notice) has the rules.
+
 ### A post with an image
 
 Upload the picture as above, then put the text on screen with the returned `file_id`:

@@ -5943,6 +5943,14 @@
           "type": "boolean",
           "description": "Require an attached voice client in the destination conversation when accepting this message."
         },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AttachmentId" },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "description": "Files of the destination conversation to show with the notice. text describes them."
+        },
         "task_id": {
           "$ref": "#/$defs/TaskId"
         },
@@ -6040,6 +6048,11 @@
         "resumedAfter": {
           "$ref": "#/$defs/AttemptId",
           "description": "The last attempt before the caller asked to hear deferred items. Earlier attempts no longer count."
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/UploadedFile" },
+          "description": "The files of a notice, as their conversation held them on acceptance."
         },
         "sender": {
           "type": "string",
@@ -8059,6 +8072,10 @@
         "hearing": {
           "enum": ["received", "uncertain", "heard", "played", "interrupted"]
         },
+        "sender": {
+          "type": "string",
+          "description": "Who sent the files of this message."
+        },
         "attachments": {
           "type": "array",
           "items": {
@@ -8125,6 +8142,10 @@
         },
         "hearing": {
           "enum": ["received", "uncertain", "heard", "played", "interrupted"]
+        },
+        "sender": {
+          "type": "string",
+          "description": "Who sent the files of this message."
         },
         "attachments": {
           "type": "array",
@@ -8467,6 +8488,11 @@
           "maxLength": 4000
         },
         "optionLabels": { "type": "array", "items": { "type": "string" } },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TranscriptAttachment" },
+          "description": "The files of a notice."
+        },
         "nextOffset": {
           "type": "integer",
           "minimum": 0,
@@ -8851,6 +8877,14 @@
         "only_if_active": {
           "type": "boolean",
           "description": "Require an attached voice client in the destination conversation when accepting this message."
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AttachmentId" },
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "description": "Files of the destination conversation to show with the notice. text describes them."
         },
         "task_id": {
           "$ref": "#/$defs/TaskId"
@@ -12807,7 +12841,7 @@
     },
     "notify": {
       "input": "McpNotifyInput",
-      "description": "Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one."
+      "description": "Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one. files shows files of the destination conversation with it: store them there with file_upload first."
     },
     "ask": {
       "input": "McpAskInput",
