@@ -25,9 +25,7 @@ test('session failure text stops, asks and forbids a silent replacement', () => 
 });
 
 test('the success rule no longer applies after a failed ask', () => {
-  expect(strings['session_reply_instructions']).toContain(
-    'After asking another session successfully',
-  );
+  expect(strings['session_reply_instructions']).toContain('once a successful result confirms it');
 });
 
 test('tool descriptions separate local agents from sessions', () => {
@@ -52,7 +50,7 @@ test('several decisions are asked, passed on and followed one at a time', () => 
   expect(text).toContain('only then present the next item');
   expect(text).toContain('one answer that decides several items');
   expect(text).toContain('An approval still covers only the action it was asked for.');
-  expect(strings['session_reply_instructions']).toContain('never both');
+  expect(strings['session_reply_instructions']).toContain('one short sentence in total');
 });
 
 test('speech is brief, names things plainly and still reads a text in full on request', () => {
