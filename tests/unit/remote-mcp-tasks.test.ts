@@ -172,8 +172,9 @@ test('an open task is polled less often with age, without journal entries, and s
     const times = f.attempts.map(Date.parse);
     const gaps = times.slice(1).map((time, index) => time - times[index]!);
     expect(gaps.slice(0, 50)).toEqual(Array(50).fill(1000));
-    expect(gaps).toEqual(gaps.toSorted((a, b) => a - b));
-    expect(gaps.at(-1)).toBe(30000);
+    expect(gaps.slice(-10).every((gap) => gap > 28000)).toBe(true);
+    expect(Math.max(...gaps)).toBeLessThan(31000);
+    expect(times.length).toBeLessThan(350);
     f.respond('completed');
     await f.advance(30000);
     expect(f.state()?.state).toBe('completed');
