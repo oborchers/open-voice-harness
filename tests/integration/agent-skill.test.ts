@@ -19,9 +19,11 @@ const commands = [...new Set([...examples, ...inline])];
 const documentedTools = [
   ...new Set(
     texts.flatMap((text) =>
-      [...text.matchAll(/`((?:messages\/|agent_|http_)[a-z_]+|notify|ask)`/g)].map(
-        (match) => match[1]!,
-      ),
+      [
+        ...text.matchAll(
+          /`((?:messages\/|agent_|http_)[a-z_]+|artifact_(?:create|read|edit)|notify|ask)`/g,
+        ),
+      ].map((match) => match[1]!),
     ),
   ),
 ];
@@ -144,6 +146,9 @@ test('skill MCP tools match discovery, send an offline notice, ask and read a JS
   const clientEnvironment = { OVH_SENDER_TOKEN: issued.stdout.toString().trim() };
   const headers = { Authorization: `Bearer ${clientEnvironment.OVH_SENDER_TOKEN}` };
   const app = launch(opts);
+  const substitutions: Record<string, string> = {
+    '<conversation-id>': conversationId(app.store.events(0)[0]!.sessionId),
+  };
   expect((await rpc(app.url, 'server/discover', {}, false, headers)).result).toMatchObject({
     supportedVersions: ['2026-07-28'],
   });
@@ -159,15 +164,24 @@ test('skill MCP tools match discovery, send an offline notice, ask and read a JS
   expect(catalog.map((tool) => tool.name)).not.toContain('http_result');
   expect(catalog.map((tool) => tool.name)).not.toContain('read_reference');
   const payloads = texts.flatMap((text) =>
-    [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(
-      (match) => JSON.parse(match[1]!) as Record<string, unknown>,
-    ),
+    [...text.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1]!),
   );
-  expect(payloads).toHaveLength(2);
-  for (const payload of payloads) {
-    expect(catalog.some((tool) => tool.name === payload['name'])).toBe(true);
+  expect(payloads).toHaveLength(4);
+  for (const example of payloads) {
+    const filled = Object.entries(substitutions).reduce(
+      (text, [placeholder, value]) => text.replaceAll(placeholder, value),
+      example,
+    );
+    const payload = JSON.parse(filled) as { name: string };
+    expect(catalog.some((tool) => tool.name === payload.name)).toBe(true);
     const response = await rpc(app.url, 'tools/call', payload, false, headers);
     expect(response.error).toBeUndefined();
+    if (payload.name.startsWith('artifact_')) {
+      expect(response.result['isError']).toBe(false);
+      const made = response.result['structuredContent'] as { artifact_id: string };
+      substitutions['<artifact-id>'] = made.artifact_id;
+      continue;
+    }
     const view = response.result['structuredContent'] as { message: { id: string; state: string } };
     expect(view.message.state).toBe('queued');
     const polled = await rpc(

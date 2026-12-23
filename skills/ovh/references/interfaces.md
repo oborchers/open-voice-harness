@@ -174,7 +174,7 @@ To show a text instead of speaking it, and to revise a shown one:
 {
   "name": "artifact_create",
   "arguments": {
-    "conversation_id": "conv_…",
+    "conversation_id": "<conversation-id>",
     "title": "Draft",
     "text": "Markdown text to show",
     "idempotency_key": "draft-1"
@@ -186,7 +186,7 @@ To show a text instead of speaking it, and to revise a shown one:
 {
   "name": "artifact_edit",
   "arguments": {
-    "artifact_id": "art_…",
+    "artifact_id": "<artifact-id>",
     "revision": 1,
     "edits": [{ "old": "text", "new": "wording" }],
     "idempotency_key": "draft-2"
@@ -194,7 +194,8 @@ To show a text instead of speaking it, and to revise a shown one:
 }
 ```
 
-`artifact_read` takes `artifact_id` and returns `text` and `revision`.
+`<conversation-id>` comes from the request and `<artifact-id>` from the result of
+`artifact_create` or from the request. `artifact_read` takes `artifact_id` and returns `text` and `revision`.
 `artifact_edit` takes `edits` or the whole `text`. A refusal sets `isError`,
 changes nothing and returns the current text and revision.
 
