@@ -1,7 +1,14 @@
 import type { JsonValue, McpContextInput } from '@ovh/core/contracts';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpError, type Tool } from '@modelcontextprotocol/sdk/types.js';
-import { abortable, contextRequest, failureReason, watchMcpCatalog } from './mcp-client-support';
+import {
+  abortable,
+  contextRequest,
+  failureReason,
+  lostResponse,
+  rejectedSessionRequest,
+  watchMcpCatalog,
+} from './mcp-client-support';
 import { transportErrors, type McpReadPort } from './mcp-client-port';
 import { mcpFailureEvidence } from './mcp-observation';
 
@@ -81,6 +88,12 @@ export class McpCatalog {
   private readError(error: unknown): { status: string; reason?: string } {
     const unreachable = this.port.unreachable();
     if (unreachable) return unreachable as { status: string; reason: string };
+    // A dropped session is not an outage, and a catalog or context read may be repeated.
+    const rejected = rejectedSessionRequest(error);
+    if (rejected || this.port.status === 'idle') {
+      const reason = rejected ? 'session_expired' : failureReason(error);
+      return lostResponse(reason, true) as { status: string; reason: string };
+    }
     if (this.port.status !== 'ready') return { status: this.port.status };
     if (error instanceof McpError && !transportErrors.has(error.code))
       return this.port.redact({ status: 'failed', reason: error.message }) as {
