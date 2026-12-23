@@ -251,6 +251,25 @@ test('on a phone the text covers only the history and Back closes it', async () 
   expect(log().closest('[inert]')).toBeNull();
 });
 
+test('during a call on a phone the empty field makes room for the text', async () => {
+  const app = fakes([narrowQuery]);
+  app.artifacts[id(1)] = artifact(1);
+  await render(app, '/');
+  await click('Start conversation');
+  await report(app);
+  const field = () => document.querySelector('textarea');
+  const keys = () => document.querySelector('.dock-stack')!.className;
+  expect(field()).not.toBeNull();
+  expect(keys()).toBe('dock-stack');
+  await report(app, artifact(1));
+  expect(panel()?.textContent).toContain('Wording of draft 1');
+  expect(field()).toBeNull();
+  expect(keys()).toContain('is-reading');
+  expect(named('End call')).toBeDefined();
+  await report(app);
+  expect(field()).not.toBeNull();
+});
+
 test('a viewed conversation shows its own text, never the one of the selected conversation', async () => {
   const app = fakes();
   const own = artifact(2, {}, 2);
