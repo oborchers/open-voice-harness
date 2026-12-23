@@ -1,9 +1,10 @@
-import type { ComponentProps } from 'react';
+import { useMemo, type ComponentProps } from 'react';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import type { ArtifactRange } from '@ovh/core/contracts';
+import { localAttachmentId, type ArtifactRange } from '@ovh/core/contracts';
+import { Picture } from './attachments';
 import { cn } from './cn';
 import { markChanges } from './markdown-marks';
 
@@ -37,6 +38,15 @@ function ScrollTable({ node: _node, ...props }: ComponentProps<'table'> & ExtraP
 }
 export const markdownComponents = { a: SafeLink, img: NoImage, table: ScrollTable };
 
+/** Shows an image of this conversation by its file ID. Any other address stays its description. */
+function ownImage(conversation: string) {
+  return function OwnImage({ src, alt }: ComponentProps<'img'>) {
+    const reference = `/v1/conversations/${conversation}/attachments/${String(src)}`;
+    if (!localAttachmentId(reference, conversation)) return <NoImage alt={alt} />;
+    return <Picture key={reference} reference={reference} name={alt || 'Image'} wide />;
+  };
+}
+
 interface MdastNode {
   type: string;
   value?: string;
@@ -63,17 +73,25 @@ export function Markdown({
   text,
   className,
   changed,
+  conversation,
 }: {
   text: string;
   className?: string;
   /** Parts of the source text whose blocks are marked. */
   changed?: ArtifactRange[] | undefined;
+  /** The conversation whose files the text may show. Without it, no image loads. */
+  conversation?: string;
 }) {
+  const components = useMemo(
+    () =>
+      conversation ? { ...markdownComponents, img: ownImage(conversation) } : markdownComponents,
+    [conversation],
+  );
   return (
     <div className={cn('markdown', className)}>
       <ReactMarkdown
         remarkPlugins={changed ? [...storedPlugins, [markChanges, changed]] : storedPlugins}
-        components={markdownComponents}
+        components={components}
       >
         {text}
       </ReactMarkdown>

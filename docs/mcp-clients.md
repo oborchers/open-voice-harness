@@ -56,6 +56,21 @@ curl --fail-with-body -o photo.png "$download_url"
 The addresses need no token and expire after 10 minutes. The
 [back channel](backchannel.md#files) lists limits, retries and the REST routes.
 
+### A post with an image
+
+Upload the picture as above, then put the text on screen with the returned `file_id`:
+
+```json
+{
+  "conversation_id": "conv_…",
+  "title": "Park post",
+  "text": "The park gets shade.\n\n![Visitors per month](upl_…)\n\nWrite to us by Friday."
+}
+```
+
+This is the input of `artifact_create`. The text shows the image in place. Copy takes
+the text as written.
+
 ## Session answers in a voice call
 
 This section also holds for typed messages: their replies arrive in the same
@@ -121,9 +136,16 @@ conversation. The key is sent only with `diagnostic_context = true`.
 `tools/call` also carries one more key. It is a list of references, never file
 content:
 
-| Key                                                  | Value                                                                                                                                                                                                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent during the current voice call, or since the last model answer outside a voice call, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`. The name is cut to its first 200 characters. |
+| Key                                                  | Value                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent during the current voice call, or since the last model answer outside a voice call, oldest first, then the files of the conversation that the arguments name by ID. At most 10. Each entry is `{id, name, mediaType, size, path}`. The name is cut to its first 200 characters. |
+
+Arguments can name a file, for example in the image lines of a shown text that the model
+passes on with `{{art_…@n}}`. A receiver that runs elsewhere fetches such a file with
+`file_download`, using the `conversationId` of the request and the `id` of the entry.
+The named files come last, so they stay when the list is full. The text itself always
+holds every ID, whether or not the receiver reads this key. `agent_submit` and task
+follow-ups carry the text only.
 
 Screenshots sent during a call stay eligible for later requests in that call,
 including after a spoken reply. OVH sets the list itself. `id` is the `upl_` ID of the

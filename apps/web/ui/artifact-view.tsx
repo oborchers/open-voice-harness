@@ -116,7 +116,12 @@ export function ArtifactView({
         tabIndex={0}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
       >
-        <Markdown text={text} changed={marks} className="mx-auto max-w-3xl break-words" />
+        <Markdown
+          text={text}
+          changed={marks}
+          conversation={artifact.sessionId.replace(/^ses_/, 'conv_')}
+          className="mx-auto max-w-3xl break-words"
+        />
       </div>
     </section>
   );

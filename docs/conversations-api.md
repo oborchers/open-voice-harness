@@ -104,6 +104,13 @@ open in its conversation and that conversation is selected or in a call. Otherwi
 stored closed. Either way the transcript gets an `artifact_create` event with
 `artifactId`, `title` and the sender as `source`.
 
+A text shows an image of its own conversation with `![description](upl_…)`, using a
+file ID from `file_upload` or an attachment. Creating or changing a text with an image
+line that names an unknown file, a file of another conversation or a file that is not an
+image fails with 400 over REST and as an error over MCP and for the model, and changes
+nothing. Code spans and code blocks are not checked. Every other address is shown as its
+description and never loaded. Replacing an image or closing a text deletes no file.
+
 `data.received` names the last version that another sender wrote, with `revision`,
 `sender` and `time`. Changes by the user and the model keep it. That version is the
 text's [unread inbox entry](backchannel.md#texts-on-screen).

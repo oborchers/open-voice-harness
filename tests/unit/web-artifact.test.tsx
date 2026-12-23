@@ -389,3 +389,22 @@ test('a call that opened a text is a row of its own, not part of a group of call
     1,
   ] as never);
 });
+
+test('a text shows an image of its conversation and no other address', async () => {
+  const app = fakes();
+  await render(app);
+  const file = `upl_${'1'.repeat(26)}`;
+  const text = `![A chart](${file})\n\n![Elsewhere](https://example.com/pixel.png)`;
+  await report(app, artifact(1, { data: { ...artifact(1).data, text } }));
+  const images = () =>
+    [...panel()!.querySelectorAll('img')].map((image) => image.getAttribute('src'));
+  expect(images()).toEqual([`/v1/conversations/${conversationId(1)}/attachments/${file}`]);
+  expect(panel()!.textContent).toContain('Elsewhere');
+  await click('Open A chart');
+  expect(document.querySelector('[role="dialog"] img')!.getAttribute('alt')).toBe('A chart');
+  await click('Close');
+
+  // A file that cannot be loaded leaves a note, not a broken picture.
+  await push(() => panel()!.querySelector('img')!.dispatchEvent(new window.Event('error')));
+  expect(panel()!.textContent).toContain('This image cannot be displayed.');
+});

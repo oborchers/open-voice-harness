@@ -19,6 +19,7 @@ import type {
   AttachmentUpload,
   ConversationAttachment,
   ForwardedAttachment,
+  JsonValue,
   SessionId,
   TranscriptAttachment,
   ConversationAttachments,
@@ -173,6 +174,23 @@ export class AttachmentFiles implements ConversationAttachments {
       if (status) return { status };
       throw error;
     }
+  }
+  /** What an ID names in this conversation. Nothing for an unknown or unfinished one. */
+  kind(session: SessionId, id: string): 'image' | 'file' | undefined {
+    try {
+      return this.metadata(session, parseId('upl', id)).kind;
+    } catch {
+      return undefined;
+    }
+  }
+  /** The transcript references of the files that call arguments name by their ID. */
+  named(session: SessionId, input: JsonValue): TranscriptAttachment[] {
+    const conversation = session.replace(/^ses_/, 'conv_');
+    const ids = JSON.stringify(input).match(/upl_[0-9A-HJKMNP-TV-Z]{26}/g) ?? [];
+    return [...new Set(ids)].map((id) => ({
+      kind: this.kind(session, id) ?? 'file',
+      reference: `/v1/conversations/${conversation}/attachments/${id}`,
+    }));
   }
   availability(session: SessionId, id: AttachmentId): AttachmentAvailability {
     const path = this.path(session, id);

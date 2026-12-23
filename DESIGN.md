@@ -56,6 +56,7 @@ A text the model or the user put on screen to read during the conversation.
 - **Sender:** a text that another agent wrote says so under its title and on its card, with the time. The model's and the user's own texts carry no name.
 - **Change:** the text is replaced at once. The changed block glows in the accent colour for a moment and the first one comes into view. With reduced motion it does not fade. A screen reader hears "Text updated", never the text. A text that appears or is read again marks nothing.
 - **Body:** formatted text that keeps its line breaks and scrolls on its own.
+- **Images:** an image of the same conversation fills the width of the text in a box of fixed height, so nothing moves while it loads. A tap enlarges it, as in the conversation. Every other address stays its description and loads nothing. A file that is gone leaves a quiet note.
 - **Phone:** it covers the history only. The call keys stay visible and usable, so it is no modal drawer. During a call they are smaller and carry no words, and the input field makes room unless it holds an unsent message or a question. Its close control is an X, not Back, and the browser's Back closes it. The covered history is inert.
 - **Desktop:** it stands on the right, 30 rem wide and at most 45% of the window. An area opened afterwards, such as Tasks or Inbox, lies in front of it until that area closes.
 - **Full screen call:** stays free. The text is there on the way back.

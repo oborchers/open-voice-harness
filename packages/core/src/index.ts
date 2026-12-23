@@ -1,5 +1,6 @@
 export { Store, Conflict, CursorExpired } from './store';
 export type { EventScope } from './store';
+export type { FileKind } from './artifact';
 export {
   effectiveConfig,
   idleDefaults,

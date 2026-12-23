@@ -109,6 +109,8 @@ function toolBoundary(
     },
   };
 }
+type ForwardedList = (input: JsonValue) => ForwardedAttachment[];
+
 function newGate(
   options: Omit<ConstructorParameters<typeof EffectGate>[0], 'identity'>,
   mcp: McpTools,
@@ -191,7 +193,7 @@ export function toolServices(
       boundary.before(boundary.next(), name, input, { source: `agent-job:${name}` }),
     httpBridge: http.bridge,
     approval,
-    createGate: (attachments?: () => ForwardedAttachment[], images?: ResultImageKeeper) =>
+    createGate: (attachments?: ForwardedList, images?: ResultImageKeeper) =>
       newGate({ store, sessionId, executor: tools, boundary, approval, attachments, images }, mcp),
     bind(effectGate: EffectGate) {
       gate = effectGate;

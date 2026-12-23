@@ -34,18 +34,19 @@ export function prepareVoice(
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
   let voice: ReturnType<typeof assembleVoice> | undefined;
   const keepImage = (data: string) => context.files.keepImage(sessionId, data);
-  const gate = services.createGate(
-    () =>
-      context.files.forward(
-        sessionId,
-        store.modelHistory.recentAttachments(
-          sessionId,
-          forwardedAttachmentLimit,
-          voice?.audio.callActive ? store.voice.transcriptStart(sessionId)?.sequence : undefined,
-        ),
-      ),
-    keepImage,
-  );
+  const gate = services.createGate((input) => {
+    const recent = store.modelHistory.recentAttachments(
+      sessionId,
+      forwardedAttachmentLimit,
+      voice?.audio.callActive ? store.voice.transcriptStart(sessionId)?.sequence : undefined,
+    );
+    // Files that the arguments name go last, so the limit of the receiver keeps them.
+    const named = context.files.named(sessionId, input);
+    const others = recent.filter(
+      ({ reference }) => !named.some((entry) => entry.reference === reference),
+    );
+    return context.files.forward(sessionId, [...others, ...named]);
+  }, keepImage);
   const tools = services.bind(gate);
   const cleanup = [() => tools.close()];
   try {

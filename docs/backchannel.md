@@ -268,6 +268,8 @@ the ID it reads and changes that one text of the working folder, including what 
 or the model wrote into it. It lists and searches nothing, opens and closes nothing and
 grants no transcript access. An unknown ID and an ID of another folder give the same
 error. The text reaches the screen exactly as sent, without passing through a model.
+`![description](upl_…)` shows an image that [`file_upload`](#files) stored in that
+conversation; see [shown texts](conversations-api.md#shown-texts).
 
 `artifact_edit` names the revision it has read and gives either `edits` (each `old` must
 occur exactly once) or the whole `text`. A stale revision or a passage that does not match

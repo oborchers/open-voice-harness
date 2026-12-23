@@ -8177,7 +8177,7 @@
           "pattern": "^conv_[0-9A-HJKMNP-TV-Z]{26}$"
         },
         "io.github.oborchers.open-voice-harness/attachments": {
-          "description": "References to attachments shared during the current voice call, or since the model's last answer outside a voice call. At most 10, oldest first. Only tools/call carries them. Never file content.",
+          "description": "References to attachments shared during the current voice call, or since the model's last answer outside a voice call, then to files of the conversation that the call arguments name by their ID. At most 10, the newest and the named ones are kept. Only tools/call carries them. Never file content.",
           "type": "array",
           "minItems": 1,
           "maxItems": 10,
@@ -12785,7 +12785,7 @@
     },
     "artifact_create": {
       "input": "ArtifactCreate",
-      "description": "Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence."
+      "description": "Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation."
     },
     "artifact_read": {
       "input": "McpArtifactLookup",
