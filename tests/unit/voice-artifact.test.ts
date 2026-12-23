@@ -103,6 +103,25 @@ test('changes while no connection listens end with the current revision on the n
   expect(s.injected).toHaveLength(1);
 });
 
+test('a change to a closed text reaches the call and leaves the text closed', async () => {
+  const s = setup();
+  const artifact = s.create();
+  s.changes.start();
+  s.store.artifacts.close(artifact);
+  s.answer('reject');
+  s.store.artifacts.change(artifact, { revision: 1, text: 'Taken back' }, { kind: 'user' });
+  await tick();
+  s.answer('accept');
+  s.changes.event();
+  expect(s.injected.at(-1)!.text).toContain('"text":"Taken back"');
+  expect(s.injected.at(-1)!.text).toContain('"state":"closed"');
+  expect(s.store.artifacts.current(s.session)).toBeUndefined();
+  const sent = s.injected.length;
+  s.changes.event();
+  s.changes.start();
+  expect(s.injected).toHaveLength(sent);
+});
+
 test('a change in another conversation never reaches this call', async () => {
   const s = setup();
   s.changes.start();

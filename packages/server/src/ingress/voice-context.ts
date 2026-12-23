@@ -7,7 +7,7 @@ import {
   profileText,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
+import type { Artifact, ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 import { parseMessageData } from '@ovh/core';
 
 /** Sent calls that are not finished, including a Task that the peer still works on. */
@@ -20,20 +20,20 @@ function openCalls(store: Store, id: SessionId): object[] {
 /** A longer text is only named. The model reads it in pages with artifact open. */
 const briefText = 16_000;
 
+export function artifactBrief({ id, data }: Artifact, withText: boolean) {
+  const { title, revision, changedBy, text } = data;
+  return {
+    id,
+    title,
+    revision,
+    changedBy,
+    ...(!withText ? {} : text.length <= briefText ? { text } : { textOmitted: true }),
+  };
+}
 /** The text on screen. Refreshes name it only, so its wording is not sent again and again. */
 export function shownArtifact(store: Store, id: SessionId, withText = false) {
   const artifact = store.artifacts.current(id);
-  if (!artifact) return {};
-  const { title, revision, changedBy, text } = artifact.data;
-  return {
-    artifact: {
-      id: artifact.id,
-      title,
-      revision,
-      changedBy,
-      ...(!withText ? {} : text.length <= briefText ? { text } : { textOmitted: true }),
-    },
-  };
+  return artifact ? { artifact: artifactBrief(artifact, withText) } : {};
 }
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
