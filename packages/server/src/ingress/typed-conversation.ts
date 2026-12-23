@@ -21,7 +21,7 @@ import type {
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
 import { TypedContext } from './typed-context';
-import { typedReply } from './typed-reply';
+import { carriedOut, typedReply } from './typed-reply';
 import { allowedInBatch, appendAnswer, cancellable } from './typed-conversation-run';
 
 function voiceReady(event: LiveEvent): boolean {
@@ -355,8 +355,10 @@ export class TypedConversation {
       answer = appendAnswer(answer, response.text);
       if (response.finish === 'limit') return { text: answer, finish: response.finish };
       if (!response.toolCalls.length) {
-        if (!response.text.trim()) throw new InputError('Text model returned no answer');
-        return { text: answer, finish: response.finish };
+        if (!response.text.trim() && !carriedOut(exchanges))
+          throw new InputError('Text model returned no answer');
+        // A stored answer also tells later turns that the request is settled.
+        return { text: answer || 'Done.', finish: response.finish };
       }
       const requested = response.toolCalls.map(({ name, input }, index) => ({
         name,

@@ -54,3 +54,56 @@ test('typed turns preserve profile instructions when optional agent strings are 
     store.close();
   }
 });
+
+test.each([
+  ['after a tool that succeeded completes without an error', 'conversation_updates', 'completed'],
+  ['after a tool that failed stays a failure', 'unknown_tool', 'failed'],
+  ['without any tool step stays a failure', undefined, 'failed'],
+] as const)('an empty closing answer %s', async (_name, tool, state) => {
+  const loaded = configuration(
+    { cwd: process.cwd(), home: '/typed-empty-fixture' },
+    { config_version: 1, profile: { prompt: 'Fixture', live: { adapter: 'fake' } } },
+  );
+  const { store } = harness();
+  const sessionId = store.create(loaded.cwd).id;
+  const registry = liveRegistry();
+  const turns: ModelTurn[] = [];
+  const runtime = prepareVoice(
+    loaded,
+    {
+      liveRegistry: registry,
+      rules: workspaceRules(loaded),
+      skills: workspaceSkills(loaded),
+      textModel: {
+        turn(input) {
+          turns.push(input);
+          const calls =
+            tool && turns.length === 1
+              ? [{ id: 'first', name: tool, input: { view: 'overview', offset: 0, id: null } }]
+              : [];
+          return Promise.resolve({
+            text: '',
+            toolCalls: calls,
+            finish: calls.length ? 'tools' : 'stop',
+          });
+        },
+      },
+    },
+    store,
+    sessionId,
+    { files: new AttachmentFiles(loaded.home, loaded.config.values.profile.attachments ?? {}) },
+  );
+  try {
+    const { id } = runtime.typed.submit({ text: 'Pass this on.' }, 'fixture', 'empty-turn');
+    while (['queued', 'running'].includes(store.typed.get(id)!.state)) await Bun.sleep(1);
+    expect(store.typed.get(id)).toMatchObject({
+      state,
+      ...(state === 'completed' && { response: 'Done.' }),
+    });
+    expect(turns).toHaveLength(tool ? 2 : 1);
+  } finally {
+    runtime.close();
+    registry.close();
+    store.close();
+  }
+});

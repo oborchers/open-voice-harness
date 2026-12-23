@@ -2,7 +2,9 @@ import { externalEnvelope, profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   ConversationAttachments,
+  ExternalEnvelope,
   LiveAdapter,
+  ModelExchange,
   ModelStep,
   SessionId,
   TypedMessage,
@@ -16,6 +18,14 @@ interface TypedReplyOptions {
   now(): string;
   audio(): { callState: { ready: boolean } };
   spokenReply?(): string;
+}
+
+/** Whether every tool of the turn reported success, so that the model needs no closing words. */
+export function carriedOut(exchanges: ModelExchange[]): boolean {
+  const results = exchanges.flatMap((exchange) => exchange.results);
+  const succeeded = ({ text }: ExternalEnvelope) =>
+    (JSON.parse(text) as { status?: string }).status === 'succeeded';
+  return results.length > 0 && results.every(succeeded);
 }
 
 /** A completed answer is stored once and joins Live as the assistant's own context. */
