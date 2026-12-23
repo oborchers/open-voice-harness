@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A request to another session that stays open for a long time is checked less often: every second at first, then at growing intervals up to 30 seconds. Checks that bring nothing new no longer write a change to the event log.
 - An MCP server whose session expired is no longer listed as unavailable. It reads as `idle`, so the model tries it again, and the next call opens a new session at once. Before, the model often gave up without trying. A server that really cannot be reached is still `unavailable`.
 - The model can now open a text that is not on screen when you ask for it by name, such as one that another agent added while no call ran. Typed messages and a new voice connection name the other texts of the conversation with title, ID, revision and last editor, without their wording. Only the ten last changed are named, with the total when there are more.
 - A short network failure while an MCP sign-in is renewed no longer looks like a lost sign-in. The next call renews it with the kept token. Before, the server stayed at "Authentication required" until you signed in again.

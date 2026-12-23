@@ -161,6 +161,28 @@ test('unavailable MCP tasks back off to a minute, then poll only 96 times per da
   }
 });
 
+test('an open task is polled less often with age, without journal entries, and still completes', async () => {
+  const f = setup();
+  const changes = () => f.store.events(0).length;
+  try {
+    f.respond('working');
+    const before = changes();
+    for (let second = 0; second < 3600; second++) await f.advance(1000);
+    expect(changes()).toBe(before);
+    const times = f.attempts.map(Date.parse);
+    const gaps = times.slice(1).map((time, index) => time - times[index]!);
+    expect(gaps.slice(0, 50)).toEqual(Array(50).fill(1000));
+    expect(gaps).toEqual(gaps.toSorted((a, b) => a - b));
+    expect(gaps.at(-1)).toBe(30000);
+    f.respond('completed');
+    await f.advance(30000);
+    expect(f.state()?.state).toBe('completed');
+    expect(f.store.messages(f.sessionId)).toHaveLength(1);
+  } finally {
+    f.close();
+  }
+});
+
 test('reading a finished remote tool result marks its revision without playback', async () => {
   const f = setup();
   try {
