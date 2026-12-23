@@ -310,6 +310,53 @@ url="${peer.url}"`,
   );
 });
 
+test('a refresh that fails for now is tried again, a rejected one needs a new sign-in', async () => {
+  const options = workspace();
+  let answer: 'ok' | 'down' | 'rejected' = 'ok';
+  const peer = httpPeer({
+    oauth: true,
+    refreshResponse: () =>
+      answer === 'down'
+        ? new Response('Bad gateway', { status: 502 })
+        : answer === 'rejected'
+          ? Response.json({ error: 'invalid_grant' }, { status: 400 })
+          : undefined,
+  });
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.chief]
+transport="http"
+oauth=true
+url="${peer.url}"`,
+  );
+  const app = launch(options);
+  const login = (await app.mcp.login('chief')) as { authorizationUrl: string };
+  expect((await fetch(login.authorizationUrl)).status).toBe(200);
+  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'ready' });
+  const status = () => (app.mcp.list() as { status: string }[])[0]!.status;
+  const call = async () => {
+    const input = { name: 'chief__echo', arguments: '{"text":"hi"}' };
+    return (await app.tools.invoke('mcp_call', input)).text;
+  };
+  expect(await call()).toContain('hi');
+
+  peer.expire();
+  answer = 'down';
+  await call();
+  expect(status()).not.toBe('needs auth');
+  // The next call refreshes with the kept token.
+  answer = 'ok';
+  expect(await call()).toContain('hi');
+  expect(status()).toBe('ready');
+  expect(peer.counts.authorize).toBe(1);
+
+  peer.expire();
+  answer = 'rejected';
+  await call();
+  expect(status()).toBe('needs auth');
+});
+
 test('parallel service calls share a refresh even when the provider takes over three seconds', async () => {
   const { home, cwd, peer, login: startLogin } = cliOAuth({ onRefresh: () => Bun.sleep(3500) });
   const login = startLogin();
