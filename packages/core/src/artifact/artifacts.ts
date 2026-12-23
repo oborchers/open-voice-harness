@@ -75,6 +75,11 @@ export class Artifacts {
   current(session: SessionId): Artifact | undefined {
     return this.store.matchRecords<Artifact>(session, "kind='art' AND state='open'")[0];
   }
+  /** Texts that are not shown, the last written one first. */
+  closed(session: SessionId): Artifact[] {
+    const all = this.store.matchRecords<Artifact>(session, "kind='art' AND state='closed'");
+    return all.sort((a, b) => b.data.updatedAt.localeCompare(a.data.updatedAt));
+  }
   /** A new text that must not cover the open one is kept closed. Its card opens it. */
   create(
     session: SessionId,
