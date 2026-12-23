@@ -7,6 +7,7 @@ import type { configuration } from '../configuration';
 import { prepareVoice, type VoiceRuntimePorts } from '../conversation-runtime';
 import type { messageRouting } from '../message-routing';
 import type { ClientArtifacts } from '../../ingress/artifact-client';
+import type { ClientFiles } from '../../ingress/file-client';
 
 export function createOwnedRuntime(
   loaded: ReturnType<typeof configuration>,
@@ -18,9 +19,10 @@ export function createOwnedRuntime(
     routing: ReturnType<typeof messageRouting>;
     jobs: AgentJobs;
     artifacts: ClientArtifacts;
+    files: ClientFiles;
   },
 ) {
-  const { attachments, routing, jobs, artifacts } = context;
+  const { attachments, routing, jobs, artifacts, files } = context;
   const voice = prepareVoice(loaded, ports, store, id, {
     files: attachments,
     messageRouting: routing,
@@ -31,7 +33,7 @@ export function createOwnedRuntime(
       mcpTransport,
       routing.status,
       voice.services.httpBridge(voice.gate),
-      { jobs, artifacts },
+      { jobs, artifacts, files },
     );
     return {
       ...voice,

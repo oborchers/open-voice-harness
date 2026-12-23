@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type {
   ClientAccessSettings,
+  FileDownloadTicket,
+  FileUploadTicket,
   ModelStep,
   TypedMessage,
   WebhookNoticeReceipt,
@@ -314,6 +316,92 @@ test('voice presence is available to agent tokens only on their authorized liste
   expect(rejected.status).toBe(409);
   expect(await rejected.json()).toMatchObject({ code: 'voice_inactive' });
   expect(app.runtime.messages.list()).toEqual([]);
+});
+
+test('an OAuth client sends and fetches an image and a PDF over the public address', async () => {
+  const f = fixture();
+  const local = createToken(f.options, 'local-agent');
+  const app = launch(f);
+  const registered = await client(app);
+  const issued = await tokens(await app.request('/token', form(await authorize(app, registered))));
+  const conversation = app.runtime.store.session(
+    app.runtime.messages.ports.sessionId,
+  ).conversationId;
+  const remote = mcpAuth(issued.access_token);
+  const classic = async (name: string, args: object) => {
+    const response = await app.request('/mcp', {
+      ...json({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        ...authorization(issued.access_token),
+      },
+    });
+    return ((await response.json()) as { result: { structuredContent: unknown } }).result
+      .structuredContent;
+  };
+  const july = async (name: string, args: object) =>
+    (await rpc(app.base, 'tools/call', { name, arguments: args }, false, remote)).result[
+      'structuredContent'
+    ];
+  const restUpload = async (input: object) =>
+    (await rest(app, '/v1/files', issued.access_token, input)).json() as Promise<unknown>;
+  const restDownload = async (file: string) =>
+    (
+      await app.request(`/v1/files/${file}?conversation_id=${conversation}`, {
+        headers: authorization(issued.access_token),
+      })
+    ).json() as Promise<unknown>;
+  /** The public address as the proxy forwards it to the browser listener. */
+  const through = (url: string, init?: RequestInit) => {
+    expect(url.startsWith(`${origin}/v1/file-transfers/`)).toBe(true);
+    return app.request(new URL(url).pathname, init);
+  };
+  const image = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), randomBytes(1500)]);
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(700)]);
+  for (const [upload, download] of [
+    [
+      (input: object) => july('file_upload', input),
+      (file: string) => july('file_download', { conversation_id: conversation, file_id: file }),
+    ],
+    [
+      (input: object) => classic('file_upload', input),
+      (file: string) => classic('file_download', { conversation_id: conversation, file_id: file }),
+    ],
+    [restUpload, restDownload],
+  ] as const)
+    for (const [bytes, type] of [
+      [image, 'image/png'],
+      [pdf, 'application/pdf'],
+    ] as const) {
+      const made = (await upload({
+        conversation_id: conversation,
+        name: 'file',
+        media_type: type,
+        size: bytes.length,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      })) as FileUploadTicket;
+      const sent = await through(made.upload_url!, { method: 'POST', body: bytes });
+      expect(sent.status).toBe(200);
+      const found = (await download(made.file_id)) as FileDownloadTicket;
+      expect(found.sender).toBe('<fixture client>');
+      const got = await through(found.download_url);
+      expect(Buffer.from(await got.arrayBuffer()).equals(bytes)).toBe(true);
+    }
+  // The local API listener keeps local callers on loopback, with their own token.
+  const nearby = await fetch(new URL(`/v1/files`, app.runtime.apiUrl), {
+    ...json({
+      conversation_id: conversation,
+      name: 'file',
+      media_type: 'application/pdf',
+      size: pdf.length,
+      sha256: createHash('sha256').update(pdf).digest('hex'),
+    }),
+    headers: { 'Content-Type': 'application/json', ...authorization(local) },
+  });
+  const { upload_url: loopback } = (await nearby.json()) as FileUploadTicket;
+  expect(loopback!.startsWith(`${app.runtime.apiUrl}v1/file-transfers/`)).toBe(true);
+  expect((await fetch(loopback!, { method: 'POST', body: pdf })).status).toBe(200);
 });
 
 test('disabled OAuth hides discovery, authorization and both public APIs', async () => {

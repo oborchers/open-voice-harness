@@ -1196,6 +1196,11 @@ loopback origin with that port. A public or foreign Host or Origin returns 403.
 Browser operations on the agent port return 404. Local scope requires
 `auth.mode = "token"` or `"oidc"`.
 
+Both listeners accept `GET` and `POST /v1/file-transfers/{secret}`, the addresses that
+[file transfer](backchannel.md#files) hands out. The secret in the path is their only
+permission: they need no token and no browser session, while Host and Origin are checked as
+for every route.
+
 Browser exceptions are explicit method/path pairs:
 
 - `GET /v1/audio`, `GET /v1/session`, `GET /v1/events`.
