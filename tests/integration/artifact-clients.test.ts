@@ -5,7 +5,9 @@ import type {
   ConversationSelection,
   ConversationView,
   JsonValue,
+  ModelTurn,
   Snapshot,
+  TypedMessage,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
@@ -359,6 +361,76 @@ test('Gemini receives an agent text as an external quote and announces it once',
   expect(quoted[0]!.text).toContain('"external"');
   expect(quoted[0]!.text.startsWith(injection)).toBe(false);
   expect(quoted[0]!.text).toContain('content-agent');
+});
+
+/** An open text, then one that another agent adds while no call runs. */
+async function twoTexts(s: ReturnType<typeof app>) {
+  const create = (title: string, text: string) =>
+    s.tool('artifact_create', { conversation_id: s.conversationId(), title, text });
+  expect(await create('Short note', 'Wording on screen.')).toMatchObject({ state: 'open' });
+  const made = await create('Long list', 'Wording behind the card.');
+  expect(made).toMatchObject({ state: 'closed' });
+  return made['artifact_id'] as Artifact['id'];
+}
+
+function expectNamed(payload: unknown, id: string) {
+  const sent = JSON.stringify(payload);
+  expect(sent).toContain('closedArtifacts');
+  expect(sent).toContain(id);
+  expect(sent).toContain('Long list');
+  expect(sent).toContain('Wording on screen.');
+  expect(sent).not.toContain('Wording behind the card.');
+}
+
+test('a new GPT-Live call names the closed text without its wording', async () => {
+  const peer = provider();
+  const s = app(workspace(gpt), { liveSockets: peer.factory });
+  const id = await twoTexts(s);
+  await client(s.runtime.url, cleanup);
+  expectNamed(peer.requests, id);
+});
+
+test('a new Gemini call names the closed text without its wording', async () => {
+  const peer = geminiPeer();
+  const s = app(workspace(profile('gemini-live')), { liveSockets: peer.factory });
+  const id = await twoTexts(s);
+  await client(s.runtime.url, cleanup);
+  expectNamed(peer.frames, id);
+});
+
+test('a typed turn learns the closed text of another agent and opens it by its ID', async () => {
+  const turns: ModelTurn[] = [];
+  const s = app(workspace(profile('fake')), {
+    textModel: {
+      turn(turn) {
+        turns.push(turn);
+        if (turns.length > 1)
+          return Promise.resolve({ text: 'It is shown.', toolCalls: [], finish: 'stop' as const });
+        const { closedArtifacts } = JSON.parse(turn.summary!.text) as {
+          closedArtifacts: { id: string; title: string }[];
+        };
+        const { id } = closedArtifacts.find(({ title }) => title === 'Long list')!;
+        const input = { ...noFields, action: 'open', id };
+        return Promise.resolve({
+          text: '',
+          toolCalls: [{ id: 'show', name: 'artifact', input }],
+          finish: 'tools' as const,
+        });
+      },
+    },
+  });
+  const id = await twoTexts(s);
+  const path = `v1/conversations/${s.conversationId()}/messages`;
+  const headers = { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() };
+  const body = JSON.stringify({ text: 'Open the long list' });
+  const response = await fetch(new URL(path, s.runtime.url), { method: 'POST', headers, body });
+  expect(response.status).toBe(200);
+  const message = (await response.json()) as TypedMessage;
+  await until(() =>
+    s.runtime.store.typed.get(message.id)?.state === 'completed' ? true : undefined,
+  );
+  expectNamed(turns[0]!.summary, id);
+  expect((await s.snapshot()).artifact?.id).toBe(id);
 });
 
 test('without a credential there is no access, and unknown and foreign IDs look alike', async () => {
