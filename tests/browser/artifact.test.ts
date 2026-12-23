@@ -144,6 +144,17 @@ for (const layout of layouts) {
       await readsBesideTheCall(page, phone);
       await closes(page, phone);
 
+      // An unsent message keeps its field while a text is read.
+      const field = page.locator('textarea');
+      await field.fill('Ask about the oak');
+      await page.getByRole('button', { name: /Park trees.*Open text/ }).click();
+      await panel.waitFor();
+      expect(await reachable(field)).toBe(true);
+      await field.fill('');
+      if (phone) await gone(field);
+      await panel.getByRole('button', { name: 'Close text' }).click();
+      await gone(panel);
+
       // Closed stays closed after a reload. The card opens it, and every device agrees.
       const card = page.getByRole('button', { name: /Park trees.*Open text/ });
       await page.reload();

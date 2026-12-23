@@ -239,6 +239,10 @@
   display: contents;
 }
 /* Small keys without words while a text is read on a phone. They keep their order. */
+/* Without the field below them the keys keep clear of the home indicator. */
+.is-reading .call-dock:first-child {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
 .is-reading .call-dock-cap {
   display: none;
 }
