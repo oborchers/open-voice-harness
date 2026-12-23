@@ -10,6 +10,8 @@ import type {
   JsonValue,
   LiveTool,
   ToolSchedule,
+  ToolInputResolver,
+  ResolvedCall,
   Scheduler,
   RuntimeConfig,
   RuntimeFailure,
@@ -56,7 +58,7 @@ export class ToolDispatcher {
         warmCatalog(): void;
       };
       allowed?: (name: string, input: JsonValue) => boolean;
-      resolveInput?: (name: string, input: JsonValue) => JsonValue;
+      resolveInput?: ToolInputResolver;
       tools?(): LiveTool[];
       canonical?(): boolean;
     },
@@ -159,29 +161,29 @@ export class ToolDispatcher {
     const toolRoundId = round
       ? JSON.stringify([first.providerGen, first.callScope, round])
       : undefined;
-    const calls = group.map(({ event }) => {
-      const input = parseArguments(event.arguments);
-      return { name: event.name, input: this.options.resolveInput?.(event.name, input) ?? input };
-    });
+    const requested = group.map(({ event }) => ({
+      ...correlation(event),
+      name: event.name,
+      input: parseArguments(event.arguments),
+    }));
+    const calls: ResolvedCall[] = this.options.resolveInput?.(requested) ?? requested;
     const preview = previewsAgentFolder(calls);
     try {
-      await this.order.batch(
-        calls,
-        this.options.tools?.() ?? [],
-        async ({ input }, index, schedule) => {
-          const entry = group[index]!;
-          const { event, abort } = entry;
-          if (abort.signal.aborted) return;
-          try {
-            const denied = preview && event.name === 'agent_submit';
-            const result = await this.dispatch(entry, input, schedule, toolRoundId, denied);
-            if (result && !entry.approvalReceipt && !entry.deferred && !abort.signal.aborted)
-              this.deliver(entry, input, result);
-          } finally {
-            this.release(entry);
-          }
-        },
-      );
+      await this.order.batch(calls, this.options.tools?.() ?? [], async (_, index, schedule) => {
+        const call = calls[index]!;
+        const { input } = call;
+        const entry = group[index]!;
+        const { event, abort } = entry;
+        if (abort.signal.aborted) return;
+        try {
+          const denied = preview && event.name === 'agent_submit';
+          const result = await this.dispatch(entry, call, schedule, toolRoundId, denied);
+          if (result && !entry.approvalReceipt && !entry.deferred && !abort.signal.aborted)
+            this.deliver(entry, input, result);
+        } finally {
+          this.release(entry);
+        }
+      });
     } catch (error) {
       if (
         group.some(
@@ -210,7 +212,7 @@ export class ToolDispatcher {
   }
   private dispatch(
     entry: PendingCall,
-    input: JsonValue,
+    { input, rejection }: ResolvedCall,
     schedule: ToolSchedule,
     toolRoundId: string | undefined,
     denied: boolean,
@@ -230,6 +232,7 @@ export class ToolDispatcher {
       () => !this.closed && !signal.aborted,
       {
         signal,
+        rejection,
         schedule: (run) => schedule(run, entry.slot.promise),
         onApprovalOpened: (receipt) => {
           entry.approvalReceipt = true;

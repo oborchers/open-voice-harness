@@ -15,6 +15,8 @@ import type {
   TypedMessageInput,
   TypedMessageId,
   JsonValue,
+  ToolInputResolver,
+  ResolvedCall,
 } from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
@@ -59,7 +61,7 @@ export interface TypedConversationOptions {
   audio(): VoiceRelay;
   spokenReply?(): string;
   policy?(): (name: string, input?: JsonValue) => boolean;
-  resolveToolInput?(name: string, input: JsonValue): JsonValue;
+  resolveToolInput?: ToolInputResolver;
 }
 /** A conversation owns one ordered queue, independent of its selected UI or audio connection. */
 export class TypedConversation {
@@ -356,16 +358,23 @@ export class TypedConversation {
         if (!response.text.trim()) throw new InputError('Text model returned no answer');
         return { text: answer, finish: response.finish };
       }
-      const calls = response.toolCalls.map((call) => ({
+      const requested = response.toolCalls.map(({ name, input }, index) => ({
+        name,
+        input,
+        scope: 'typed',
+        providerCallId: `typed:${message.id}:${step}:${index}`,
+      }));
+      const resolved: ResolvedCall[] = this.options.resolveToolInput?.(requested) ?? requested;
+      const calls = response.toolCalls.map((call, index) => ({
         ...call,
-        input: this.options.resolveToolInput?.(call.name, call.input) ?? call.input,
+        input: resolved[index]!.input,
       }));
       const batchTools = allowedInBatch(tools, calls, allowed);
       const results = await this.options.runToolBatch(calls, tools, async (call, index) => {
         const result = await this.options.gate.run(
           {
             scope: 'typed',
-            providerCallId: `typed:${message.id}:${step}:${index}`,
+            providerCallId: requested[index]!.providerCallId,
             providerGen: 0,
             typedMessageId: message.id,
             name: call.name,
@@ -375,6 +384,7 @@ export class TypedConversation {
           {
             canonical: true,
             signal,
+            rejection: resolved[index]?.rejection,
             allowedTools: batchTools(call),
           },
         );
