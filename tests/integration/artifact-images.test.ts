@@ -141,7 +141,7 @@ test('a text shows only images of its own conversation, whoever writes it', asyn
       await app.tool('artifact_edit', {
         artifact_id: id,
         revision: 1,
-        text: `[a]: ${file}`,
+        text: `> ![a][b]\n>\n> [b]: ${file}`,
       }),
     ];
     for (const result of refused) {
