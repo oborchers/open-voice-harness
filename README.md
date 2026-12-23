@@ -99,8 +99,8 @@ changing how you work.
    sideband for control, delegation and tools, so provider keys stay on the
    server. With the WebSocket transport, the harness relays the audio instead.
    The model answers while it keeps listening. If you talk over it, the tab
-   stops the playback as soon as your first words are recognized. Noise without
-   words does not cut the answer.
+   stops the playback as soon as your first words are recognized. Gemini Live
+   can also decide by itself that you interrupted.
 4. When the model needs a tool, it asks the harness. The harness runs the tool
    on your computer and returns the result, labelled as external content.
 5. When an agent finishes, reports or asks a question, the harness stores the
@@ -132,7 +132,8 @@ open.
 ## What you get
 
 - **Full duplex voice.** Talk over the model. The browser tab stops playback
-  once your words are recognized, and noise around you does not cut the answer.
+  once your words are recognized, so with GPT-Live noise alone does not cut the
+  answer by default.
   A quiet tone tells you that work goes on while nobody speaks.
 - **Agents by voice.** Delegate to Claude Code, Codex and Pi through ACP, run the
   built-in task loop with the model of your choice, or connect other ACP agents
@@ -582,7 +583,7 @@ In the browser, click Start and ask: "Ask claude to read probe.txt and summarize
 it in one sentence. Do not change files." Use `codex` instead if you selected it.
 Ask for task status or the full result if needed. For permission requests, confirm
 the concrete action, target, folder and scope: once, this task or this voice
-session. Session grants disappear when the conversation ends or OVH restarts.
+session. Session grants disappear when the call ends or OVH restarts.
 
 For the **built-in task loop through OpenRouter**, copy the complete
 [OpenRouter profile](examples/openrouter/profile.toml) instead:
