@@ -14,6 +14,8 @@ import { agentStatusTool } from './generated/agent-status';
 import type { AgentResult, TaskId, HttpMcpBridge, JsonValue } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
 import { callMessageTool, messageTools } from './mcp-tools';
+import { artifactToolName, callArtifactTool } from './mcp-artifacts';
+import type { ClientArtifacts } from './artifact-client';
 import { McpError, complete, requireTasks, taskState, tasksExtension } from './mcp-task';
 
 interface ToolContext {
@@ -32,6 +34,7 @@ export class McpDispatch {
     private readonly agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
     private readonly http?: HttpMcpBridge,
     private readonly jobs?: AgentJobs,
+    private readonly artifacts?: ClientArtifacts,
   ) {}
   async call(
     method: string,
@@ -121,10 +124,21 @@ export class McpDispatch {
         ...context,
         sender: context.display ?? context.sender,
       });
+    if (artifactToolName(name)) return this.callArtifact(params, context);
     const http = this.http;
     if (context.access.loopback && http?.definitions().some((tool) => tool.name === name))
       return this.callHttp(http, params, context);
     return callMessageTool(this.messages, params, context);
+  }
+  private callArtifact(params: Record<string, unknown>, context: ToolContext) {
+    if (!this.artifacts) throw new McpError(-32602, 'Unknown tool');
+    return callArtifactTool(this.artifacts, params, {
+      sender: {
+        principal: context.sender,
+        name: context.access.displayName ?? context.display ?? context.sender,
+      },
+      key: context.key,
+    });
   }
   private backendStatus(params: Record<string, unknown>, context: ToolContext): boolean {
     if (context.access.remote) return false;

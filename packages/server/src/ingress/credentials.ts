@@ -76,6 +76,13 @@ export function principal(identity: RequestIdentity): string {
       : identity.owner;
 }
 
+/** The name a sender's content carries: the client's own name, never an OAuth client ID if known. */
+export function senderName(identity: RequestIdentity): string {
+  return identity.kind === 'oauth-client'
+    ? (identity.displayName ?? identity.sender)
+    : identity.sender;
+}
+
 export function validIdentity(identity: RequestIdentity): boolean {
   return identity.kind === 'local' || identity.valid();
 }

@@ -8,12 +8,15 @@ export function ArtifactCard({
   anchor,
   artifact,
   title,
+  sender,
   time,
 }: {
   /** The transcript row, so a search result can focus it. */
   anchor: string;
   artifact: string;
   title: string | undefined;
+  /** Who put it here, when that was not the model. */
+  sender: string | undefined;
   time: string;
 }) {
   const open = useContext(ArtifactOpener);
@@ -27,7 +30,9 @@ export function ArtifactCard({
       <FileText className="size-5 shrink-0 text-accent" aria-hidden="true" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base">{title || 'Text'}</span>
-        <span className="block text-xs text-muted">{time} · Open text</span>
+        <span className="block truncate text-xs text-muted">
+          {[sender, time, 'Open text'].filter(Boolean).join(' · ')}
+        </span>
       </span>
     </button>
   );

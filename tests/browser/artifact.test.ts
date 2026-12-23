@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import type { JsonValue } from '@ovh/core/contracts';
+import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
 
@@ -47,7 +48,15 @@ adapter = "none"
     await output;
   };
   const show = (id: string) => use(id, { action: 'open', title: 'Park trees', text });
-  return { runtime, gpt, show, use };
+  const token = createToken({ home, cwd: home }, 'content-agent');
+  /** What another agent does with its own credential. */
+  const send = (path: string, method: string, body: JsonValue) =>
+    fetch(new URL(path, runtime.url), {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+  return { runtime, gpt, show, use, send };
 }
 
 async function visit(browser: Browser, url: string, { width, height }: Layout) {
@@ -145,6 +154,59 @@ for (const layout of layouts) {
       const second = await visit(browser, page.url(), layouts[phone ? 1 : 0]);
       await panelOf(second).getByRole('button', { name: 'Close text' }).click();
       await gone(panel);
+    } finally {
+      await browser.close();
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 60_000);
+}
+
+for (const layout of layouts) {
+  test(`an agent's new text leaves the open one in place on ${layout.device}`, async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ovh-artifact-'));
+    const { runtime, gpt, show, send } = fixture(home);
+    const browser = await chromium.launch();
+    const shot = async (page: Page, name: string) => {
+      if (screenshots)
+        await page.screenshot({ path: join(screenshots, `${name}-${layout.width}.png`) });
+    };
+    try {
+      const page = await visit(browser, runtime.url, layout);
+      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Mute microphone' }).waitFor();
+      while (!gpt.requests.some(({ type }) => type === 'session.start')) await Bun.sleep(20);
+      await show('show');
+      const panel = panelOf(page);
+      await panel.waitFor();
+
+      const session = runtime.messages.ports.sessionId;
+      const made = await send('v1/artifacts', 'POST', {
+        conversation_id: runtime.store.session(session).conversationId,
+        title: 'Invitation',
+        text: 'Come on Saturday.',
+      });
+      expect(made.status).toBe(200);
+      const { id } = (await made.json()) as { id: string };
+      const card = page.getByRole('button', { name: /Invitation.*content-agent.*Open text/ });
+      await card.waitFor({ state: 'attached' });
+      expect(await panel.getByText('Row 1:').isVisible()).toBe(true);
+      expect(await page.getByRole('region', { name: 'Invitation' }).count()).toBe(0);
+      await shot(page, 'second-arrived');
+
+      await panel.getByRole('button', { name: 'Close text' }).click();
+      await gone(panel);
+      await shot(page, 'card');
+      await card.click();
+      const added = page.getByRole('region', { name: 'Invitation' });
+      await added.getByText('From content-agent').waitFor();
+      await shot(page, 'from-agent');
+
+      const patch = { revision: 1, edits: [{ old: 'Saturday', new: 'Sunday' }] };
+      expect((await send(`v1/artifacts/${id}`, 'PATCH', patch)).status).toBe(200);
+      await added.getByText('Changed by content-agent').waitFor();
+      expect(await added.locator('[data-changed]').textContent()).toContain('Sunday');
+      await shot(page, 'changed-by-agent');
     } finally {
       await browser.close();
       runtime.close();

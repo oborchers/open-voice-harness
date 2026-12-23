@@ -179,6 +179,26 @@ test('Escape closes the text and the copy confirmation goes away again', async (
   expect(panel()).toBeNull();
 });
 
+test('a text from another agent names it on the card and under the title', async () => {
+  const app = fakes();
+  const from = { kind: 'client' as const, name: 'content-agent' };
+  const text = (revision: number) => {
+    const made = artifact(1);
+    return { ...made, data: { ...made.data, revision, changedBy: from } };
+  };
+  const event = { kind: 'tool_result' as const, state: 'completed' as const };
+  const created = { ...event, tool: 'artifact_create', source: from.name, title: 'Draft 1' };
+  app.histories[conversationId(1)] = [
+    { ...entry(1, 3, 'agent', ''), toolEvent: { ...created, artifactId: id(1) as Artifact['id'] } },
+  ];
+  await render(app);
+  expect(card().textContent).toContain('content-agent · ');
+  await report(app, text(1));
+  expect(panel()?.textContent).toContain('From content-agent · ');
+  await changed(app, text(2));
+  expect(panel()?.textContent).toContain('Changed by content-agent · ');
+});
+
 test('a card without a title still offers its text', async () => {
   const app = fakes();
   app.histories[conversationId(1)] = opened(1).map((row) => {

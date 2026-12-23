@@ -193,6 +193,7 @@ function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
         anchor={id}
         artifact={toolEvent!.artifactId}
         title={toolEvent!.title}
+        sender={toolEvent!.tool === 'artifact_create' ? toolEvent!.source : undefined}
         time={clock(time)}
       />
     );

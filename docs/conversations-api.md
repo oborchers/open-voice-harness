@@ -76,8 +76,25 @@ accepts `{ "action": "open" }`, `{ "action": "close" }` or
 `{ "action": "undo", "revision": 2 }` and returns it. Opening one closes the other
 open text of its conversation. Undo restores the version before the last change,
 one step only, and leaves a closed text closed. It returns 409 if the revision is
-no longer the current one or there is no change to take back. Both need the browser's
-sign-in; agent tokens have no access.
+no longer the current one or there is no change to take back. `POST` on one artifact
+needs the browser's sign-in.
+
+An authenticated sender with its own credential creates and changes texts, with the
+[same permission as for a notice](backchannel.md#texts-on-screen). `GET /v1/artifacts/{id}`
+serves it too. `POST /v1/artifacts` accepts
+`{ "conversation_id": "conv_…", "title": "…", "text": "…" }` and returns the artifact.
+`PATCH /v1/artifacts/{id}` accepts the revision that was read with either
+`"edits": [{ "old": "…", "new": "…" }]` or `"text": "…"`. All edits apply or none. A
+stale revision or a passage that is missing, repeated or overlapping returns 409 with
+`code`, `error` and the current `artifact`, and changes nothing. Both writes take an
+`idempotency_key` in the body or an `Idempotency-Key` header: a repeat neither creates
+nor changes anything again, also when the revision has moved on since. An unknown ID and
+an ID of another working folder answer 404 alike.
+
+`changedBy.name` is the authenticated sender. A new text opens only when no other text is
+open in its conversation and that conversation is selected or in a call. Otherwise it is
+stored closed. Either way the transcript gets an `artifact_create` event with
+`artifactId`, `title` and the sender as `source`.
 
 ## Choose a text model for one conversation
 
