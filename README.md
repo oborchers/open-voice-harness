@@ -99,7 +99,8 @@ changing how you work.
    sideband for control, delegation and tools, so provider keys stay on the
    server. With the WebSocket transport, the harness relays the audio instead.
    The model answers while it keeps listening. If you talk over it, the tab
-   stops the playback at once.
+   stops the playback as soon as your first words are recognized. Gemini Live
+   can also decide by itself that you interrupted.
 4. When the model needs a tool, it asks the harness. The harness runs the tool
    on your computer and returns the result, labelled as external content.
 5. When an agent finishes, reports or asks a question, the harness stores the
@@ -131,10 +132,13 @@ open.
 ## What you get
 
 - **Full duplex voice.** Talk over the model. The browser tab stops playback
-  locally, without a round trip.
+  once your words are recognized, so with GPT-Live noise alone does not cut the
+  answer by default.
+  A quiet tone tells you that work goes on while nobody speaks.
 - **Agents by voice.** Delegate to Claude Code, Codex and Pi through ACP, run the
   built-in task loop with the model of your choice, or connect other ACP agents
   such as Gemini, OpenCode and Qwen from the [ACP examples](examples/acp/README.md).
+  Images from Claude Code, Codex and MCP tools appear in the conversation.
 - **Local tools you control.** MCP servers, HTTP tools declared in a profile,
   skills, hooks and rules, all run by the harness on your computer.
 - **Provider freedom.** A profile selects the voice model, the task models, the
@@ -155,6 +159,14 @@ ovh
 ```
 
 Add `$HOME/.local/bin` to your shell's `PATH` if the installer prompts you.
+
+With Homebrew, install the same release from the tap instead:
+
+```sh
+brew install oborchers/tap/ovh
+ovh
+```
+
 Open the printed local address and follow [your first voice test](#your-first-voice-test).
 
 ## Quickstart from source
@@ -484,7 +496,7 @@ claude
 
 Use the MCP connection configured above. Ask Claude Code:
 
-Call OVH's agent_submit with agent "claude", prompt "Read probe.txt and summarize it. Do not change files.", and idempotency_key "read-probe-once". Keep the task ID. Use status to check it and to read its result.
+Call OVH's agent_submit with agent "claude", prompt "Read probe.txt and summarize it. Do not change files.", and idempotency_key "read-probe-once". Keep the task ID. Use agent_status to check it, then agent_result to read its result.
 
 OVH returns the task ID immediately and queues the work until agent capacity is
 free. It briefly announces the authenticated sender by voice. To also wait until
@@ -571,7 +583,7 @@ In the browser, click Start and ask: "Ask claude to read probe.txt and summarize
 it in one sentence. Do not change files." Use `codex` instead if you selected it.
 Ask for task status or the full result if needed. For permission requests, confirm
 the concrete action, target, folder and scope: once, this task or this voice
-session. Session grants disappear when the conversation ends or OVH restarts.
+session. Session grants disappear when the call ends or OVH restarts.
 
 For the **built-in task loop through OpenRouter**, copy the complete
 [OpenRouter profile](examples/openrouter/profile.toml) instead:
