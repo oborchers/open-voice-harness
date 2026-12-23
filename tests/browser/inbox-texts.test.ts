@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { ConversationSelection, InboxStatus, JsonValue } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 
@@ -69,6 +70,29 @@ async function openInbox(page: Page, phone: boolean) {
   await page.getByRole('tab', { name: /^Texts/ }).click();
 }
 
+/** Categories with three-digit counts stay inside the panel, and so do their counts. */
+async function fitsLargeCounts(browser: Browser, url: string, layout: Layout, phone: boolean) {
+  const page = await visit(browser, 'about:blank', layout);
+  const count = { unread: 123, read: 1234 };
+  const counts = { notice: count, question: count, result: count, artifact: count };
+  await page.route('**/v1/inbox/status', (route) =>
+    route.fulfill({ json: { unreadCount: 492, counts } }),
+  );
+  await page.goto(url);
+  await openInbox(page, phone);
+  for (const view of [/^New/, /^Read/]) {
+    await page.getByRole('tab', { name: view }).click();
+    const list = page.getByRole('tablist', { name: 'Inbox categories' });
+    await list.getByRole('tab', { name: /^Texts\s*1/ }).waitFor();
+    const overflow = await list.evaluate((element) =>
+      [element, ...element.children].map((part) => part.scrollWidth - part.clientWidth),
+    );
+    expect(overflow).toEqual([0, 0, 0, 0, 0]);
+  }
+  if (screenshots) await page.screenshot({ path: join(screenshots, `counts-${layout.width}.png`) });
+  await page.close();
+}
+
 async function eventually(check: () => Promise<boolean>) {
   for (let attempt = 0; attempt < 200; attempt++) {
     if (await check()) return;
@@ -91,6 +115,13 @@ for (const layout of layouts) {
     };
     try {
       const away = await create();
+      for (let line = 1; line <= 40; line++)
+        runtime.store.transcript(parseId('ses', `ses_${away.slice(5)}`), {
+          role: 'user',
+          text: `Line ${line}`,
+          origin: 'typed',
+          hearing: 'received',
+        });
       const here = await create();
       const page = await visit(browser, new URL(`c/${here}`, runtime.url).href, layout);
       const badge = page.getByRole('button', {
@@ -113,6 +144,16 @@ for (const layout of layouts) {
       const panel = page.getByRole('region', { name: 'Invitation' });
       await panel.getByText('Saturday').waitFor();
       expect(page.url()).toContain(away);
+      await page.getByText('Line 40', { exact: true }).waitFor({ state: 'attached' });
+      const fromEnd = () =>
+        page.getByRole('log', { includeHidden: true }).evaluate((log) => {
+          let area: Element = log;
+          while (area.scrollHeight - area.clientHeight < 100) area = area.parentElement!;
+          return area.scrollHeight - area.scrollTop - area.clientHeight;
+        });
+      await eventually(async () => (await fromEnd()) < 40);
+      await Bun.sleep(300);
+      expect(await fromEnd()).toBeLessThan(40);
       await shot(page, 'opened');
       await eventually(async () => (await unread()) === 0);
       await badge.waitFor({ state: 'detached' });
@@ -128,6 +169,7 @@ for (const layout of layouts) {
       await badge.waitFor();
       expect(await unread()).toBe(1);
       await second.close();
+      await fitsLargeCounts(browser, runtime.url, layout, phone);
 
       // A conversation that is not selected is not reported live: the old version stays in
       // view, so the change waits until the entry is opened again.
