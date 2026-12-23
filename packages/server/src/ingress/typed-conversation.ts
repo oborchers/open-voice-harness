@@ -21,7 +21,7 @@ import type {
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
 import { TypedContext } from './typed-context';
-import { typedReply } from './typed-reply';
+import { carriedOut, typedReply } from './typed-reply';
 import { allowedInBatch, appendAnswer, cancellable } from './typed-conversation-run';
 
 function voiceReady(event: LiveEvent): boolean {
@@ -355,8 +355,8 @@ export class TypedConversation {
       answer = appendAnswer(answer, response.text);
       if (response.finish === 'limit') return { text: answer, finish: response.finish };
       if (!response.toolCalls.length) {
-        // After a tool step the model may have nothing to add, such as for a message passed on.
-        if (!response.text.trim() && !exchanges.length)
+        // The model may have nothing to add, such as for a message that a tool passed on.
+        if (!response.text.trim() && !carriedOut(exchanges.at(-1)))
           throw new InputError('Text model returned no answer');
         return { text: answer, finish: response.finish };
       }

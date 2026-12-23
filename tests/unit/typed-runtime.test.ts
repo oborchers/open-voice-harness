@@ -56,9 +56,10 @@ test('typed turns preserve profile instructions when optional agent strings are 
 });
 
 test.each([
-  ['after a tool step completes without an error', true, 'completed'],
-  ['without any tool step stays a failure', false, 'failed'],
-] as const)('an empty closing answer %s', async (_name, usesTool, state) => {
+  ['after a tool that succeeded completes without an error', 'conversation_updates', 'completed'],
+  ['after a tool that failed stays a failure', 'unknown_tool', 'failed'],
+  ['without any tool step stays a failure', undefined, 'failed'],
+] as const)('an empty closing answer %s', async (_name, tool, state) => {
   const loaded = configuration(
     { cwd: process.cwd(), home: '/typed-empty-fixture' },
     { config_version: 1, profile: { prompt: 'Fixture', live: { adapter: 'fake' } } },
@@ -77,7 +78,9 @@ test.each([
         turn(input) {
           turns.push(input);
           const calls =
-            usesTool && turns.length === 1 ? [{ id: 'list', name: 'mcp_list', input: {} }] : [];
+            tool && turns.length === 1
+              ? [{ id: 'first', name: tool, input: { view: 'overview', offset: 0, id: null } }]
+              : [];
           return Promise.resolve({
             text: '',
             toolCalls: calls,
@@ -94,7 +97,7 @@ test.each([
     const { id } = runtime.typed.submit({ text: 'Pass this on.' }, 'fixture', 'empty-turn');
     while (['queued', 'running'].includes(store.typed.get(id)!.state)) await Bun.sleep(1);
     expect(store.typed.get(id)).toMatchObject({ state });
-    expect(turns).toHaveLength(usesTool ? 2 : 1);
+    expect(turns).toHaveLength(tool ? 2 : 1);
   } finally {
     runtime.close();
     registry.close();
