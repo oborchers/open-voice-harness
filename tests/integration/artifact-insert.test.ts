@@ -104,8 +104,9 @@ class Recipient extends FakeAgent {
 type Ports = NonNullable<Parameters<typeof start>[1]>;
 
 function setup(adapter: string, live: string, ports: Ports = {}, immediate = true) {
+  // Ask mode: these calls open no approval question of their own, or a test would not finish.
   const options = workspace(`[profile.approvals]
-mode="auto"
+mode="ask"
 [profile.live]
 adapter="${adapter}"
 ${live}[profile.agents.worker]
@@ -274,7 +275,7 @@ test('spoken: every way out receives the shown text character for character', as
   expect(listed('answer')['text']).toBe(`Also: ${exact}`);
 
   // Text that only looks like a reference passes as written.
-  const similar = 'Hi {{name}}, see {{art_1@2}}';
+  const similar = 'Hi {{name}}, see {art_1} and {{artist}}';
   await call('plain', direct, { text: similar });
   expect(app.saved.at(-1)).toBe(similar);
 });
@@ -297,6 +298,7 @@ test('spoken: an outdated, unknown or foreign reference sends nothing', async ()
   const bad = [
     [`{{${id}@1}}`, `is at revision 2, not 1. Repeat the call once with ${current}.`],
     ['{{art_00000000000000000000000000@1}}', `The one shown is ${current}.`],
+    [`{{${id}@latest}}`, `Repeat the call once with ${current}.`],
     [`{{${foreign.id}@1}}`, 'This conversation has no artifact'],
   ] as const;
   let turn = 0;

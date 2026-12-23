@@ -2,8 +2,10 @@ import type { Store } from '@ovh/core';
 import type { JsonValue, RequestedCall, ResolvedCall, SessionId } from '@ovh/core/contracts';
 import { agentToolInput } from './agent-tool-input';
 
+/** Braces around anything that starts with `art_` are meant as a reference, well formed or not. */
+const mention = /\{\{\s*art_[^{}]*\}\}/g;
 /** `{{art_<ULID>@<revision>}}` inside a text value stands for the exact text of that revision. */
-const reference = /\{\{(art_[0-9A-HJKMNP-TV-Z]{26})@(\d+)\}\}/g;
+const reference = /^\{\{(art_[0-9A-HJKMNP-TV-Z]{26})@(\d+)\}\}$/;
 
 interface Sources {
   store: Store;
@@ -41,10 +43,13 @@ function resolved(
   let problem: string | undefined;
   let found = false;
   const insert = (text: string) =>
-    text.replace(reference, (whole, id: string, revision: string) => {
+    text.replace(mention, (whole) => {
       found = true;
-      const artifact = sources.store.artifacts.get(sources.session, id);
-      problem ??= unresolved(sources, id, Number(revision), earlier);
+      const [, id, revision] = reference.exec(whole) ?? [];
+      problem ??= id
+        ? unresolved(sources, id, Number(revision), earlier)
+        : malformed(sources, whole);
+      const artifact = id ? sources.store.artifacts.get(sources.session, id) : undefined;
       return problem || !artifact ? whole : artifact.data.text;
     });
   const input =
@@ -62,6 +67,19 @@ function handsTextOver(sources: Sources, { name, input }: RequestedCall): boolea
   if (name !== 'answer') return sources.mcp.source(name) !== 'mcp:catalog';
   const id = object(input)?.['id'];
   return typeof id === 'string' && id.startsWith('task_');
+}
+
+function malformed({ store, session }: Sources, written: string): string {
+  const id = /art_[0-9A-HJKMNP-TV-Z]{26}/.exec(written)?.[0];
+  const known = id ? store.artifacts.get(session, id) : undefined;
+  const named = known ?? store.artifacts.current(session);
+  const current = named && `{{${named.id}@${named.data.revision}}}`;
+  const hint = !current
+    ? ''
+    : known
+      ? ` Repeat the call once with ${current}.`
+      : ` The one shown is ${current}.`;
+  return `Nothing was sent. ${written} is not a valid reference.${hint}`;
 }
 
 function unresolved(

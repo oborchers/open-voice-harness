@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { EffectGate, externalEnvelope } from '@ovh/core';
+import type { PendingInputs } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { JsonValue, ToolBoundary } from '@ovh/core/contracts';
+import type { JsonValue, PendingInput, RequestAnswer, ToolBoundary } from '@ovh/core/contracts';
 import { Tools, definition } from '@ovh/tools';
+import { builtinApproval } from '../../packages/server/src/bootstrap/builtin-approval';
 import { toolInputs } from '../../packages/server/src/bootstrap/artifact-tool-input';
 import { harness } from './helpers';
 
@@ -57,6 +59,31 @@ test('other calls and unreadable arguments stay as written', () => {
   h.store.close();
 });
 
+test('a reference that is not well formed rejects the call and names the right one', () => {
+  const h = setup();
+  const repeat = `Repeat the call once with ${h.ref}.`;
+  const shown = `The one shown is ${h.ref}.`;
+  for (const [written, hint] of [
+    [`{{${h.id}}}`, repeat],
+    [`{{${h.id}@}}`, repeat],
+    [`{{${h.id}@latest}}`, repeat],
+    [`{{ ${h.id}@1 }}`, repeat],
+    [`{{${h.id.slice(0, -1)}@1}}`, shown],
+    ['{{art_1@2}}', shown],
+  ] as const) {
+    const input = { text: `Before ${written} after` };
+    expect(h.one('notes__save', input)).toEqual({
+      ...h.call('notes__save', input),
+      rejection: `Nothing was sent. ${written} is not a valid reference. ${hint}`,
+    });
+    // One bad reference holds the whole call back, next to a good one as well.
+    expect(h.one('notes__save', { text: `${h.ref} ${written}` }).rejection).toContain(written);
+  }
+  const plain = { text: '{{name}}, {{ artist }}, {art_1} and art_1@2' };
+  expect(h.one('notes__save', plain)).toEqual(h.call('notes__save', plain));
+  h.store.close();
+});
+
 test('an approval question shows the text that is sent after it', async () => {
   const h = setup();
   const boundary: ToolBoundary = {
@@ -75,25 +102,49 @@ test('an approval question shows the text that is sent after it', async () => {
       return Promise.resolve('saved');
     },
   );
-  const asked: JsonValue[] = [];
+  // None of the four ways out asks in Open Voice Harness. Force the real prompt to read it.
+  const approval = builtinApproval({
+    store: h.store,
+    sessionId: h.session,
+    loaded: {
+      cwd: '/test',
+      config: {
+        values: {
+          profile: {
+            strings: {
+              builtin_approval_question: 'Allow {tool} in {folder} once?',
+              builtin_approval_allow: 'Allow once',
+              builtin_approval_deny: 'Deny',
+            },
+          },
+        },
+      },
+    } as unknown as Parameters<typeof builtinApproval>[0]['loaded'],
+  });
+  const prompts: PendingInput[] = [];
+  approval.bind({
+    add: (prompt: PendingInput, answer: (value: RequestAnswer) => Promise<void>) => {
+      prompts.push(prompt);
+      void answer({ requestId: prompt.requestId, outcome: 'answered', optionId: 'allow' });
+    },
+    expireRequest: () => {},
+  } as unknown as PendingInputs);
   const gate = new EffectGate({
     store: h.store,
     sessionId: h.session,
     identity: h.ids,
     executor: registry,
     boundary,
-    approval: {
-      required: () => true,
-      ask: (_id, data) => {
-        asked.push(data.input);
-        return Promise.resolve(undefined);
-      },
-    },
+    approval: { ...approval, required: () => true },
   });
   const { input } = h.one('notes__save', { text: h.ref });
-  await gate.run({ ...h.call('notes__save', input), providerGen: 1 });
-  expect(asked).toEqual([{ text: 'The wording.' }]);
-  expect(sent).toEqual(asked);
+  await gate.run({ ...h.call('notes__save', input), providerGen: 1 }, () => true, {
+    signal: new AbortController().signal,
+  });
+  expect(prompts.map(({ details }) => details)).toMatchObject([
+    { rawInput: { text: 'The wording.' } },
+  ]);
+  expect(sent).toEqual([{ text: 'The wording.' }]);
   h.store.close();
 });
 
