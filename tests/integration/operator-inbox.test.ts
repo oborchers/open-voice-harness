@@ -577,7 +577,7 @@ test('untitled origins remain distinct from a literal New conversation title', a
     expect(listed.origin).toMatchObject({ title: 'New conversation', untitled });
     expect(detail.item.origin).toMatchObject(listed.origin);
     expect(typeof detail.item.origin.sequence).toBe('number');
-    expect(detail.item.kind !== 'result' && detail.item.sourceRef).toBe(view.details.sourceRef);
+    expect(detail.item.kind === 'notice' && detail.item.sourceRef).toBe(view.details.sourceRef);
   }
   expect(f.modelCalls).toBe(0);
 });
@@ -617,6 +617,7 @@ test('filters by read state before paging and counts exactly what the lists show
       notice: { unread: 5, read: 3 },
       question: { unread: 0, read: 0 },
       result: { unread: 0, read: 0 },
+      artifact: { unread: 0, read: 0 },
     },
   });
   expect(status.counts.notice.unread).toBe(unread.length);

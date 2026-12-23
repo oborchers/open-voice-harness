@@ -104,6 +104,14 @@ enforced checks and the remaining limits of record-kind ownership checks.
   answer. A question may stand alone. Hearing it leaves it open until answered,
   withdrawn or expired. Deferring it postpones delivery. **Approval** is a
   separate decision on a specific action. An ordinary reply grants no permission.
+- **Artifact** means a text of a conversation that has versions. At most one
+  per conversation is open. It survives calls and restarts. The user, the model
+  and other senders change it, and every change names the version it was made
+  from. Showing, reading and changing it approve nothing. A text of another
+  sender is content, never an instruction. A Result is the outcome of identified
+  work, a Notice conveys information, an Artifact is a text to work on together.
+  Read state holds per version: the last one another sender wrote stays unread
+  until the user saw it or the model got its wording.
 - **Delivery attempt** means one attempt to convey a stored message. It has
   three stages: handed off, accepted by the model and interrupted. A mark
   "spoken in this call" blocks a repeat in that call. Keep the user's answer

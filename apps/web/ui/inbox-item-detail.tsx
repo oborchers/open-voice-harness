@@ -14,6 +14,7 @@ const deliveryLabel = {
 };
 
 function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
+  const message = item.kind === 'notice' || item.kind === 'question' ? item : undefined;
   return (
     <dl className="space-y-1 text-xs wrap-anywhere text-muted">
       <div>
@@ -26,32 +27,32 @@ function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
           <dd className="inline">{item.id}</dd>
         </div>
       )}
-      {item.kind !== 'result' && (
+      {message && (
         <div>
           <dt className="inline font-medium">Delivery </dt>
-          <dd className="inline">{deliveryLabel[item.delivery]}</dd>
+          <dd className="inline">{deliveryLabel[message.delivery]}</dd>
         </div>
       )}
-      {item.kind !== 'result' && item.sourceRef && (
+      {message?.sourceRef && (
         <div>
           <dt className="inline font-medium">Source reference </dt>
-          <dd className="inline">{item.sourceRef}</dd>
+          <dd className="inline">{message.sourceRef}</dd>
         </div>
       )}
-      {item.kind !== 'result' && item.expiresAt && (
+      {message?.expiresAt && (
         <div>
           <dt className="inline font-medium">Expires </dt>
           <dd className="inline">
-            <time dateTime={item.expiresAt}>{inboxTime(item.expiresAt)}</time>
+            <time dateTime={message.expiresAt}>{inboxTime(message.expiresAt)}</time>
           </dd>
         </div>
       )}
-      {item.kind !== 'result' && item.taskId && (
+      {message?.taskId && (
         <div>
           <dt className="inline font-medium">Related task </dt>
           <dd className="inline">
-            {item.taskTitle && `${item.taskTitle} · `}
-            {item.taskId}
+            {message.taskTitle && `${message.taskTitle} · `}
+            {message.taskId}
           </dd>
         </div>
       )}

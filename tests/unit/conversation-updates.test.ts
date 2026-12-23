@@ -47,6 +47,36 @@ test('unclassified outcomes and unknown execution remain readable in history', (
   }
 });
 
+test('the overview names unread texts of other senders in pages, without reading them', () => {
+  const f = messagesFixture();
+  try {
+    const read = conversationUpdates(f.messages, f.inputs);
+    const made = Array.from({ length: 6 }, (_, n) =>
+      f.store.artifacts.create(f.sessionId, {
+        id: parseId('art', f.ids.next('art')),
+        title: `Text ${n}`,
+        text: 'Wording',
+        changedBy: { kind: 'client', name: 'content-agent' },
+        closed: true,
+      }),
+    );
+    const first = read(overview) as { unreadTexts: { items: object[]; nextOffset: number } };
+    expect(first.unreadTexts.items).toHaveLength(5);
+    expect(first.unreadTexts.items).toContainEqual({
+      artifactId: made[5]!.id,
+      title: 'Text 5',
+      sender: 'content-agent',
+    });
+    expect(JSON.stringify(first)).not.toContain('Wording');
+    expect(read({ ...overview, offset: first.unreadTexts.nextOffset })).toMatchObject({
+      unreadTexts: { items: [{ artifactId: made[0]!.id }], nextOffset: null },
+    });
+    expect(JSON.stringify(read(overview))).toBe(JSON.stringify(first));
+  } finally {
+    f.close();
+  }
+});
+
 test('open questions use their stored ID, source and answer route across pages', async () => {
   const f = messagesFixture();
   try {

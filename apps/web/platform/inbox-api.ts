@@ -17,7 +17,10 @@ export interface InboxAccess {
   detail(id: string, offset: number, signal: AbortSignal): Promise<InboxDetail | null>;
   hide(id: string): Promise<void>;
   status(signal: AbortSignal): Promise<InboxStatus>;
-  setRead(item: InboxItem, readState: 'read' | 'unread'): Promise<InboxItem>;
+  setRead(
+    item: Pick<InboxItem, 'id' | 'readRevision'>,
+    readState: 'read' | 'unread',
+  ): Promise<InboxItem>;
   readAll(): Promise<InboxStatus>;
 }
 

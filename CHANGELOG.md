@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A text that another agent creates or changes now waits as unread in the inbox, under "Texts", with its title, sender and conversation, and counts at the inbox icon. A tap opens it in its conversation. It is read once you had it on screen or the voice or text model got its wording, and unread again after the next change by another sender. Ask what is new and the model names the unread texts. A client with a closed validator must accept the inbox entry kind `artifact`, the count `counts.artifact`, `received` on artifacts and `unreadTexts` in the `conversation_updates` overview.
 - An MCP server whose session expired is no longer listed as unavailable. It reads as `idle`, so the model tries it again, and the next call opens a new session at once. Before, the model often gave up without trying. A server that really cannot be reached is still `unavailable`.
 - The model can now open a text that is not on screen when you ask for it by name, such as one that another agent added while no call ran. Typed messages and a new voice connection name the other texts of the conversation with title, ID, revision and last editor, without their wording. Only the ten last changed are named, with the total when there are more.
 - A short network failure while an MCP sign-in is renewed no longer looks like a lost sign-in. The next call renews it with the kept token. Before, the server stayed at "Authentication required" until you signed in again.

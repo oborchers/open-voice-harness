@@ -71,3 +71,12 @@ DR-1781 2027-01-31 POST /v1/messages/notify removed the required property `attem
 # add working, or tolerate new sound keys. Remove after the comparison baseline includes this addition.
 DR-1565 2027-01-31 GET /v1/settings/earcons added the new `working` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
 DR-1565 2027-01-31 PUT /v1/settings/earcons added the new `working` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
+
+# DR-1915 (Neue und geänderte Texte anderer Sessions als ungelesen in der Inbox zeigen)
+# Added for the ticket: the inbox gets a fourth entry kind, artifact, for texts of another sender.
+# Existing kinds and fields keep their shape. Callers with closed response validators must accept
+# the entry kind artifact and the count counts.artifact. Remove these entries after the comparison
+# baseline includes this addition.
+DR-1915 2027-01-31 GET /v1/inbox added `#/components/schemas/InboxArtifact` to the `items/items` response property `anyOf` list for the response status `200`
+DR-1915 2027-01-31 GET /v1/inbox/{id} added `#/components/schemas/InboxArtifact` to the `item` response property `anyOf` list for the response status `200`
+DR-1915 2027-01-31 PUT /v1/inbox/{id}/read-state added `#/components/schemas/InboxArtifact` to the response body `anyOf` list for the response status `200`

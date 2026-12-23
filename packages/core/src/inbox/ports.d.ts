@@ -34,6 +34,7 @@ export interface OperatorInboxStorePort extends InboxDetailPort {
     | 'notices'
     | 'questions'
     | 'outcomes'
+    | 'artifacts'
     | 'hideNotice'
     | 'counts'
     | 'markAllRead'
@@ -56,6 +57,7 @@ export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPo
 }
 
 export interface ConversationUpdatesStorePort extends ModelInboxReadPort {
+  inbox: ModelInboxReadPort['inbox'] & Pick<InboxRows, 'unreadTexts'>;
   putRecord(record: StateRecord): void;
   record(id: string): StateRecord | undefined;
   messages(id: SessionId): Message[];

@@ -1,5 +1,5 @@
 import { acceptRetrievedMessages } from '../message';
-import type { SessionId } from '../contracts';
+import type { Artifact, SessionId } from '../contracts';
 import type { ModelInboxReadPort } from './ports';
 
 /** Record just the revisions provided to the model, keeping newer revisions intact. */
@@ -16,6 +16,14 @@ export function markInboxRead(
       changed = preferences.markRead(id, revision, keepChoice) || changed;
     if (changed) store.recordEvent(session, 'inbox.changed', {});
   });
+}
+
+/**
+ * What a model has once it got the wording of this version: the last one another sender wrote.
+ * A text that no other sender wrote has nothing to mark.
+ */
+export function artifactRead({ id, data }: Artifact) {
+  return data.received ? [{ id, revision: data.received.revision }] : [];
 }
 
 /** Commit source acceptance and the matching read revisions before observers receive events. */

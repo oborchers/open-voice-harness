@@ -8,6 +8,7 @@ import type {
   InboxItem,
   InboxKind,
   InboxReadChange,
+  InboxResult,
   InboxStatus,
   InboxNotice,
   InboxPage,
@@ -22,8 +23,8 @@ import { inboxPageSize, type InboxRows } from './rows';
 import { inboxDetailText } from './project';
 
 type Lookup = Parameters<InboxRows['notices']>[0];
-type Item = ReturnType<InboxRows['notices' | 'questions' | 'outcomes']>[number];
-type Message = Exclude<Item, { period: string }>;
+type Item = ReturnType<InboxRows['notices' | 'questions' | 'outcomes' | 'artifacts']>[number];
+type Message = Exclude<Item, { period: string } | { revision: number }>;
 
 function readCursor(kind: InboxKind, token: string | null): Lookup['before'] {
   if (token === null) return;
@@ -31,9 +32,11 @@ function readCursor(kind: InboxKind, token: string | null): Lookup['before'] {
     const sequence = Number(token);
     if (/^[1-9]\d{0,15}$/.test(token) && Number.isSafeInteger(sequence)) return sequence;
   } else {
-    const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\|(msg_[A-Z0-9]{26})$/.exec(token);
+    const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\|((?:msg|art)_[A-Z0-9]{26})$/.exec(
+      token,
+    );
     if (match && Number.isFinite(Date.parse(match[1]!)))
-      return { time: match[1]!, id: parseId('msg', match[2]!) };
+      return { time: match[1]!, id: itemId(match[2]!) as MessageId };
   }
   throw new InputError('Invalid inbox cursor');
 }
@@ -45,6 +48,7 @@ function cursorOf(item: Item) {
 function itemId(id: string) {
   if (id.startsWith('task_')) return parseId('task', id);
   if (id.startsWith('call_')) return parseId('call', id);
+  if (id.startsWith('art_')) return parseId('art', id);
   return parseId('msg', id);
 }
 
@@ -53,6 +57,16 @@ function delivery(item: Message, attempt: Attempt | undefined): Pick<InboxNotice
   if (item.state === 'accepted' || attempt?.state === 'accepted' || attempt?.data.accepted)
     return { delivery: 'accepted' };
   return { delivery: attempt?.state === 'pending' ? 'handed_off' : 'queued' };
+}
+
+type Described = Omit<InboxResult, 'id' | 'kind' | 'state' | 'subject'>;
+
+/** An outcome or a text of another sender: both carry a title of their own. */
+function titled(item: Extract<Item, { subject: string }>, description: Described): InboxItem {
+  const { subject } = item;
+  if ('revision' in item) return { ...description, id: item.id, subject, kind: 'artifact' };
+  const origin = { ...description.origin, sequence: item.sequence };
+  return { ...description, id: item.id, origin, kind: 'result', state: item.state, subject };
 }
 
 /** The owner's optional view. Writes only owner preferences keyed by the original source and revision. */
@@ -91,7 +105,9 @@ export class OperatorInbox {
         ? this.rows.notices(lookup)
         : kind === 'question'
           ? this.rows.questions(lookup)
-          : this.rows.outcomes(lookup);
+          : kind === 'artifact'
+            ? this.rows.artifacts(lookup)
+            : this.rows.outcomes(lookup);
     const visible = rows.slice(0, inboxPageSize);
     return {
       items: visible.map((item) => this.describe(item)),
@@ -100,15 +116,13 @@ export class OperatorInbox {
   }
 
   detail(id: string, offset: number): InboxDetail | undefined {
-    const lookup = this.lookup(itemId(id));
-    const item = id.startsWith('msg_')
-      ? (this.rows.notices(lookup)[0] ?? this.rows.questions(lookup)[0])
-      : this.rows.outcomes(lookup)[0];
+    const item = this.find(id);
     if (!item) return;
     const value = inboxDetailText(this.store, item);
     const { text, end } = textPage(value, offset, 4000);
-    const options =
-      'kind' in item ? readMessageData(this.store.record(item.id)?.data)?.options : undefined;
+    const options = id.startsWith('msg_')
+      ? readMessageData(this.store.record(item.id)?.data)?.options
+      : undefined;
     return {
       item: this.describe(item, true),
       text,
@@ -129,11 +143,12 @@ export class OperatorInbox {
     });
   }
 
-  private find(id: string) {
+  private find(id: string): Item | undefined {
     const lookup = this.lookup(itemId(id));
-    return id.startsWith('msg_')
-      ? (this.rows.notices(lookup)[0] ?? this.rows.questions(lookup)[0])
-      : this.rows.outcomes(lookup)[0];
+    if (id.startsWith('msg_'))
+      return this.rows.notices(lookup)[0] ?? this.rows.questions(lookup)[0];
+    if (id.startsWith('art_')) return this.rows.artifacts(lookup)[0];
+    return this.rows.outcomes(lookup)[0];
   }
 
   setRead(id: string, change: InboxReadChange): InboxItem | undefined {
@@ -157,7 +172,7 @@ export class OperatorInbox {
   private statusNow(): InboxStatus {
     const counts = this.rows.counts(this.lookup(null));
     return {
-      unreadCount: counts.notice.unread + counts.question.unread + counts.result.unread,
+      unreadCount: Object.values(counts).reduce((total, { unread }) => total + unread, 0),
       counts,
     };
   }
@@ -172,7 +187,8 @@ export class OperatorInbox {
   }
 
   private revision(item: Item) {
-    return 'sequence' in item ? item.sequence : 0;
+    if ('sequence' in item) return item.sequence;
+    return 'revision' in item ? item.revision : 0;
   }
 
   private describe(item: Item, detail = false): InboxItem {
@@ -187,15 +203,7 @@ export class OperatorInbox {
       readRevision,
       readState: this.rows.preferences.state(item.id, readRevision),
     };
-    if ('period' in item)
-      return {
-        ...description,
-        id: item.id,
-        origin: { ...origin, sequence: item.sequence },
-        kind: 'result',
-        state: item.state,
-        subject: item.subject,
-      };
+    if ('subject' in item) return titled(item, { ...description, origin });
     const sequence = detail ? this.rows.messageSequence(sessionId, item.id) : undefined;
     const task =
       detail && item.taskId ? (this.store.record(item.taskId) as Task | undefined) : undefined;
@@ -210,7 +218,7 @@ export class OperatorInbox {
       ...(task?.sessionId === sessionId && { taskTitle: textPage(task.data.title, 0, 160).text }),
     };
     return 'kind' in item
-      ? { ...message, kind: 'question' }
+      ? { ...message, kind: item.kind }
       : {
           ...message,
           kind: 'notice',
