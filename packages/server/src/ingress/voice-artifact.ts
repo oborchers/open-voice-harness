@@ -53,7 +53,9 @@ export class VoiceArtifactChanges {
     const { revision } = shown.data;
     if (store.voice.holdsArtifact(shown.id, revision, providerGen)) return;
     const context = externalEnvelope(store, sessionId, {
-      source: 'runtime',
+      // Its own source: a later state refresh, which only names the text, must not replace it
+      // in a provider queue.
+      source: 'artifact',
       kind: 'state',
       id: `${shown.id}_${revision}`,
       time: new Date(store.voice.now()).toISOString(),

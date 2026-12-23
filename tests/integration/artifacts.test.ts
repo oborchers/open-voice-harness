@@ -345,6 +345,32 @@ test('Gemini sends nested edits and takes its own change back', async () => {
   expect((await s.artifact(artifactId)).data.text).toBe(long);
 });
 
+test('Gemini gets the restored wording after an answer that an undo interrupted', async () => {
+  const peer = geminiPeer();
+  const s = app(start(workspace(profile('gemini-live')), { liveSockets: peer.factory }));
+  await client(s.runtime.url, cleanup);
+  const call = async (id: string, args: JsonValue) => {
+    const output = peer.result(id);
+    peer.call({ id, name: 'artifact', args });
+    return (await output).response.output;
+  };
+  const shown = await call('show', open({ title: 'Draft', text: 'The old wording.' }));
+  const { artifactId } = shown.result as { artifactId: string };
+  const edit = { action: 'edit', ...noFields, id: artifactId, revision: 1 };
+  await call('edit', { ...edit, edits: [{ old: 'old', new: 'new' }] });
+
+  const inlineData = { mimeType: 'audio/pcm;rate=24000', data: 'AAAAAA==' };
+  peer.emit({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
+  const before = peer.frames.length;
+  expect((await s.undo(artifactId, 2)).status).toBe(200);
+  // The end of the answer also refreshes the state, which names the text only.
+  peer.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+  const sent = () => JSON.stringify(peer.frames.slice(before).map((frame) => frame.clientContent));
+  await until(s.runtime, () => (sent().includes('revision') ? true : undefined));
+  await Bun.sleep(50);
+  expect(sent()).toContain('The old wording.');
+});
+
 test('a typed turn opens a text and the next turn knows it', async () => {
   const turns: ModelTurn[] = [];
   const input = open({ title: 'Invitation', text: 'Come on Saturday.' });
