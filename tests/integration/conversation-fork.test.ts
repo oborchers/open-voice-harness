@@ -347,7 +347,7 @@ test('WebRTC respects storage disabled by the provider even if the request enabl
 });
 
 test('the fork appends the prefix that the provider never received at the previous startup', async () => {
-  const window = 8200;
+  const window = 8600;
   const probe = fixture('websocket', window);
   let startup: NonNullable<typeof probe.startupSize>;
   try {
