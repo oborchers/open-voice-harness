@@ -168,7 +168,38 @@ add the per-request `_meta` above and wrap them in `method: "tools/call"`.
 }
 ```
 
-Plain results return `result.structuredContent` with `message`, `details` and
+To show a text instead of speaking it, and to revise a shown one:
+
+```json
+{
+  "name": "artifact_create",
+  "arguments": {
+    "conversation_id": "<conversation-id>",
+    "title": "Draft",
+    "text": "Markdown text to show",
+    "idempotency_key": "draft-1"
+  }
+}
+```
+
+```json
+{
+  "name": "artifact_edit",
+  "arguments": {
+    "artifact_id": "<artifact-id>",
+    "revision": 1,
+    "edits": [{ "old": "text", "new": "wording" }],
+    "idempotency_key": "draft-2"
+  }
+}
+```
+
+`<conversation-id>` comes from the request and `<artifact-id>` from the result of
+`artifact_create` or from the request. `artifact_read` takes `artifact_id` and returns `text` and `revision`.
+`artifact_edit` takes `edits` or the whole `text`. A refusal sets `isError`,
+changes nothing and returns the current text and revision.
+
+Plain results of `notify` and `ask` return `result.structuredContent` with `message`, `details` and
 `attempts`. Save `message.id` and poll `messages/get` with `message_id`.
 `messages/cancel` withdraws a pending message with that same argument.
 `ask` may wait up to 25 seconds. Disconnecting leaves the question open.

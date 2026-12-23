@@ -66,7 +66,7 @@ test('failed MCP assembly closes the prepared voice and preserves the original e
         bindVoicePorts({ live: () => live }, registry, admission, loaded),
         store,
         session.id,
-        { attachments: attachmentFiles(loaded), routing, jobs },
+        { attachments: attachmentFiles(loaded), routing, jobs, artifacts: {} as never },
       ),
     ).toThrow(failure);
     expect(close).toHaveBeenCalledTimes(1);

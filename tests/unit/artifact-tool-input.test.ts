@@ -61,7 +61,7 @@ test('other calls and unreadable arguments stay as written', () => {
 
 test('a reference that is not well formed rejects the call and names the right one', () => {
   const h = setup();
-  const repeat = `Repeat the call once with ${h.ref}.`;
+  const repeat = `Repeat the call once with ${h.ref}. To pass only the ID, write it without braces.`;
   const shown = `The one shown is ${h.ref}.`;
   for (const [written, hint] of [
     [`{{${h.id}}}`, repeat],

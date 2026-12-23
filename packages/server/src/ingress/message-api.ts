@@ -55,7 +55,8 @@ function expiredResponse(): Response {
   return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
 }
 
-function withKey(value: unknown, key: string): unknown {
+/** The header names the key of a body that has none. */
+export function withKey(value: unknown, key: string): unknown {
   if (!key || !value || typeof value !== 'object' || Array.isArray(value)) return value;
   if ('idempotency_key' in value && value.idempotency_key !== key)
     throw new InputError('Idempotency keys differ');

@@ -77,7 +77,7 @@ function malformed({ store, session }: Sources, written: string): string {
   const hint = !current
     ? ''
     : known
-      ? ` Repeat the call once with ${current}.`
+      ? ` Repeat the call once with ${current}. To pass only the ID, write it without braces.`
       : ` The one shown is ${current}.`;
   return `Nothing was sent. ${written} is not a valid reference.${hint}`;
 }

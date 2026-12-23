@@ -11,6 +11,7 @@ import { agentAdmission } from '../agent-admission';
 import { conversationRuntimes } from '../conversation-runtimes';
 import { messageRouting } from '../message-routing';
 import { agentJobs } from '../agent-jobs';
+import { clientArtifacts } from '../client-artifacts';
 import { configuredTitles } from '../title-model';
 import { attachmentFiles, createOwnedRuntime } from './owned-runtime';
 
@@ -78,6 +79,12 @@ function assembleRuntime(
   const { browserAuth, earcons, settings, registry, admission, cleanup } = context;
   const voicePorts = bindVoicePorts(ports, registry, admission, loaded);
   const attachments = attachmentFiles(loaded);
+  const artifacts: ReturnType<typeof clientArtifacts> = clientArtifacts({
+    store,
+    folder: loaded.cwd,
+    current: () => runtimes.id(),
+    use: (id, operation) => runtimes.use(id, operation),
+  });
   const runtimes = conversationRuntimes({
     store,
     folder: loaded.cwd,
@@ -92,6 +99,7 @@ function assembleRuntime(
           route: (...args) => routing.route(...args),
           status: (taskId, principal) => routing.status(taskId, principal),
         },
+        artifacts,
         jobs: {
           external: (taskId) => jobs.external(taskId),
           submit: (...args) => jobs.submit(...args),
@@ -123,7 +131,7 @@ function assembleRuntime(
   const access = { browserAuth, attachments, earcons, settings };
   const stopTitles = configuredTitles(loaded, ports, store);
   cleanup.unshift(stopTitles);
-  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs }, access);
+  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs, artifacts }, access);
   return {
     apiOptions,
     runtimes,

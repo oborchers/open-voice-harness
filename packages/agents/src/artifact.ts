@@ -6,7 +6,7 @@ type Edits = NonNullable<ArtifactInput['edits']>;
 /** The artifact as it is now, and why it was left alone. */
 interface Changed {
   artifact: Artifact;
-  problem?: { code: string; edit?: number; count?: number };
+  problem?: { code: string; count?: number; error: string };
 }
 
 /** The artifacts of one conversation. */
@@ -69,24 +69,14 @@ function show(ports: ArtifactToolPorts, artifact: Artifact, offset: number): Jso
   return page(ports.open(artifact), offset);
 }
 
-const problems: Record<string, string> = {
-  empty_old: 'old is empty',
-  text_not_found: 'old is not in the text',
-  ambiguous_text: 'old occurs more than once; include more of the surrounding text',
-  overlapping_edits: 'old overlaps another edit; combine them into one',
-  stale_revision: 'The text has changed since that revision',
-  nothing_to_undo: 'There is no change to take back',
-};
-
 /** A change reports only the new revision. A refusal carries the current text to try again. */
 function report({ artifact, problem }: Changed): JsonValue {
   if (!problem) return { artifactId: artifact.id, revision: artifact.data.revision };
-  const { code, edit, count } = problem;
-  const where = edit === undefined ? '' : `Edit ${edit}: `;
+  const { code, count, error } = problem;
   return {
     status: 'failed',
     code,
-    error: `${where}${problems[code]}. Nothing was changed.`,
+    error,
     ...(count === undefined ? {} : { count }),
     ...page(artifact, 0),
   };

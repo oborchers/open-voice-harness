@@ -108,4 +108,68 @@ export const messageTools = [
       required: ['message_id'],
     },
   },
+  {
+    name: 'artifact_create',
+    description:
+      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        title: {
+          type: 'string',
+          minLength: 1,
+          pattern: '\\S',
+          description: 'Short heading of the text.',
+        },
+        text: { type: 'string', description: 'Markdown text to show.' },
+        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+      },
+      required: ['conversation_id', 'title', 'text'],
+    },
+  },
+  {
+    name: 'artifact_read',
+    description: 'Read a shown text and its revision by the artifact ID from the request.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' } },
+      required: ['artifact_id'],
+    },
+  },
+  {
+    name: 'artifact_edit',
+    description:
+      'Change a shown text in place: edits replace passages, text replaces all of it. A stale revision or a passage that does not match changes nothing and returns the current text. Changes are not announced.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' },
+        revision: { type: 'integer', minimum: 1, description: 'The revision you read.' },
+        edits: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              old: {
+                type: 'string',
+                description: 'Exact passage of the current text. It must occur exactly once.',
+              },
+              new: { type: 'string', description: 'What takes its place.' },
+            },
+            required: ['old', 'new'],
+          },
+          description: 'Passages to replace, all or none. Give exactly one of edits and text.',
+        },
+        text: { type: 'string', description: 'The whole new text.' },
+        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+      },
+      required: ['artifact_id', 'revision'],
+    },
+  },
 ];

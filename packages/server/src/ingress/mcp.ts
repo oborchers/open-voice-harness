@@ -6,6 +6,7 @@ import { McpDispatch } from './mcp-dispatch';
 import { classicHandshake, parseMcpRequest, rpcError, type McpRequest } from './mcp-framing';
 import { McpError, object } from './mcp-task';
 import { JobAccessError, type AgentJobs, type McpAccess } from './mcp-jobs';
+import type { ClientArtifacts } from './artifact-client';
 import { taskSubscription } from './mcp-subscriptions';
 
 interface McpTransport {
@@ -34,9 +35,10 @@ export class MessageMcp {
     private readonly transport: (streaming: boolean) => McpTransport,
     agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
     http?: HttpMcpBridge,
-    private readonly jobs?: AgentJobs,
+    /** What the runtime shares between conversations. */
+    private readonly shared: { jobs?: AgentJobs; artifacts?: ClientArtifacts } = {},
   ) {
-    this.dispatch = new McpDispatch(messages, agentStatus, http, jobs);
+    this.dispatch = new McpDispatch(messages, agentStatus, http, shared.jobs, shared.artifacts);
   }
 
   async handle(
@@ -107,7 +109,7 @@ export class MessageMcp {
     };
     const subscribe = async () => {
       unsubscribe = await taskSubscription(this.messages, call, context.sender, send, {
-        ...(this.jobs ? { jobs: this.jobs } : {}),
+        ...(this.shared.jobs ? { jobs: this.shared.jobs } : {}),
         access: context.access,
       });
       if (!valid()) unsubscribe();

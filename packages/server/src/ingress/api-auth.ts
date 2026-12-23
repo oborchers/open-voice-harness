@@ -14,6 +14,7 @@ import type { BrowserAuth } from './browser-auth';
 import type { ConversationInputControl } from './conversation-input-api';
 import type { ConversationControl } from './conversation-api';
 import type { AgentJobs } from './mcp-jobs';
+import type { ClientArtifacts } from './artifact-client';
 import type { RemoteOAuth } from './credentials';
 import type { ListenerAccess } from './access';
 import type { SetupControl } from './setup';
@@ -53,6 +54,7 @@ export interface ApiOptions extends BrowserPreferences {
   openapi: object;
   messages?: Messages;
   jobs?: AgentJobs;
+  artifacts?: ClientArtifacts;
   mcp?: (request: Request, identity: RequestIdentity) => Promise<Response>;
   remoteOAuth?: RemoteOAuth;
   agentEvents?: (event: AgentEvent, sender: string) => void;

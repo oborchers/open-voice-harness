@@ -217,6 +217,13 @@ export const parseConversationFolderMove = (value: unknown) =>
 export const parseArtifactAction = (value: unknown) =>
   assertValid(validators.ArtifactAction, value, 'artifact action');
 
+export const parseArtifactCreate = (value: unknown) =>
+  assertValid(validators.ArtifactCreate, value, 'artifact');
+export const parseArtifactChange = (value: unknown) =>
+  assertValid(validators.ArtifactChange, value, 'artifact change');
+export const parseArtifactLookup = (value: unknown) =>
+  assertValid(validators.McpArtifactLookup, value, 'artifact lookup');
+
 export const parseInboxReadChange = (value: unknown) =>
   assertValid(validators.InboxReadChange, value, 'inbox read preference');
 

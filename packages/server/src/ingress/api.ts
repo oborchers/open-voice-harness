@@ -93,7 +93,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
   const handle = apiHandler(options, async (request, identity) =>
     request.method === 'POST' && new URL(request.url).pathname === '/v1/browser-diagnostics'
       ? browserDiagnostics(request, options.store, state.folder, identity)
-      : ((await views(request, () => validIdentity(identity))) ?? route(request, identity)),
+      : ((await views(request, identity, () => validIdentity(identity))) ??
+        route(request, identity)),
   );
   return async (request, peer) => {
     const response = await handle(request, peer);
@@ -116,9 +117,9 @@ function viewApi(options: ApiOptions, folder: string) {
   const inbox = options.messages
     ? inboxApi(new OperatorInbox(options.store, folder, options.messages.ports.clock))
     : undefined;
-  const artifacts = artifactApi(options.store, folder);
-  return async (request: Request, valid: () => boolean) =>
-    (await inbox?.(request, valid)) ?? artifacts(request, valid);
+  const artifacts = artifactApi(options.store, folder, options.artifacts);
+  return async (request: Request, identity: RequestIdentity, valid: () => boolean) =>
+    (await inbox?.(request, valid)) ?? artifacts(request, identity, valid);
 }
 function apiState(options: ApiOptions) {
   let session = options.sessionId;
