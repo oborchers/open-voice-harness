@@ -10,6 +10,7 @@ import type {
   MessageView,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { statusArgs } from '../fixtures/tool-args';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { cleanup, workspace } from './mcp-helpers';
 
@@ -157,6 +158,50 @@ test('a notice shows its files in the conversation and the inbox, once per key',
     });
     expectMetadataOnly(JSON.parse(read.text), ids);
   }
+});
+
+test('files reach a conversation the user has left, over MCP and REST', async () => {
+  const s = app();
+  const target = s.conversation();
+  const ids = await s.uploadBoth();
+  expect((await s.user('v1/conversations', {})).status).toBe(200);
+  const input = { ...notice(ids), conversation_id: target, idempotency_key: 'away' };
+  const made = (await s.tool('notify', input)) as unknown as MessageView;
+  const repeat = (await (await s.send('v1/messages/notify', input)).json()) as MessageView;
+  expect(repeat.message.id).toBe(made.message.id);
+  const rest = await s.send('v1/messages/notify', { ...input, idempotency_key: 'rest' });
+  expect(rest.status).toBe(200);
+  const { entries } = await s.view(target);
+  expect(entries.map(({ attachments }) => attachments?.length)).toEqual([2, 2]);
+
+  // The selected conversation finds them without copying anything into itself.
+  for (const id of [null, made.message.id]) {
+    const read = await s.runtime.tools.invoke('status', statusArgs(id, { view: 'notices' }));
+    expectMetadataOnly(JSON.parse(read.text), ids);
+  }
+});
+
+test('a later call and its renewed connection restore the metadata of the files', async () => {
+  const peer = provider();
+  const s = app(workspace(gpt), { liveSockets: peer.factory });
+  const ids = await s.uploadBoth();
+  const made = (await s.tool('notify', notice(ids))) as unknown as MessageView;
+  await s.runtime.tools.invoke('conversation_updates', {
+    view: 'notices',
+    offset: null,
+    id: made.message.id,
+  });
+  await client(s.runtime.url, cleanup);
+  expectMetadataOnly(peer.requests, ids);
+
+  // A provider connection is renewed only while the caller has spoken lately.
+  peer.receive({ type: 'session.input_transcript.delta', delta: 'Recent speech' });
+  const before = peer.requests.length;
+  peer.disconnect();
+  const renewed = () => peer.requests.slice(before);
+  await until(() => renewed().some(({ type }) => type === 'session.start'));
+  await Bun.sleep(100);
+  expectMetadataOnly(renewed(), ids);
 });
 
 test('an unknown file or a file of another conversation refuses the notice over MCP and REST', async () => {
