@@ -257,10 +257,21 @@ test('spoken: every way out receives the shown text character for character', as
   expect(hooked(direct)[0]!.arguments['text']).toBe(exact);
   expect(hooked('agent_submit')[0]!.arguments['prompt']).toBe(exact);
   expect(hooked('answer')[0]!.arguments['text']).toBe(`Also: ${exact}`);
-  const history = runtime.store.conversations
-    .history(session)
-    .map(({ toolEvent }) => toolEvent?.detail ?? '');
-  expect(history.some((detail) => detail.includes(JSON.stringify(exact).slice(1, -1)))).toBeTrue();
+  // Each call's own history entry holds what left, not only the text that was opened.
+  const history = runtime.store.conversations.history(session);
+  const listed = (name: string) => {
+    const { id: call } = runtime.store
+      .calls(session)
+      .find(({ data }) => (data as { name: string }).name === name)!;
+    const row = history.find(
+      ({ toolEvent }) => toolEvent?.kind === 'tool_call' && toolEvent.callId === call,
+    );
+    return JSON.parse(row!.toolEvent!.detail!) as Record<string, string>;
+  };
+  expect(JSON.parse(listed('mcp_call')['arguments']!)).toEqual({ name: 'research', text: framed });
+  expect(listed(direct)).toEqual({ text: exact });
+  expect(listed('agent_submit')['prompt']).toBe(exact);
+  expect(listed('answer')['text']).toBe(`Also: ${exact}`);
 
   // Text that only looks like a reference passes as written.
   const similar = 'Hi {{name}}, see {{art_1@2}}';

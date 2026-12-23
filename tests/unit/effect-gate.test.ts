@@ -68,7 +68,7 @@ test('core effect gate preserves prepare, pre_tool, running, handler and finish'
   h.store.close();
 });
 
-test('approval sees the sent input, and a rejected call asks nothing and sends nothing', async () => {
+test('a rejected call asks nothing and sends nothing', async () => {
   const h = setup();
   const asked: JsonValue[] = [];
   const gate = new EffectGate({

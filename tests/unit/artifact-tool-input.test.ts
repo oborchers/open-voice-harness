@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
+import { EffectGate, externalEnvelope } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { JsonValue } from '@ovh/core/contracts';
+import type { JsonValue, ToolBoundary } from '@ovh/core/contracts';
+import { Tools, definition } from '@ovh/tools';
 import { toolInputs } from '../../packages/server/src/bootstrap/artifact-tool-input';
 import { harness } from './helpers';
 
 function setup() {
-  const { store } = harness();
+  const { store, ids } = harness();
   const session = store.create('/test').id;
   const { id } = store.artifacts.create(session, {
     id: parseId('art', 'art_01K00000000000000000000000'),
@@ -24,7 +26,7 @@ function setup() {
     providerCallId,
   });
   const one = (name: string, input: JsonValue) => resolve([call(name, input)])[0]!;
-  return { store, session, id, ref: `{{${id}@1}}`, resolve, call, one };
+  return { store, ids, session, id, ref: `{{${id}@1}}`, resolve, call, one };
 }
 
 test('every text value of a call that hands text over is filled in one pass', () => {
@@ -52,6 +54,46 @@ test('other calls and unreadable arguments stay as written', () => {
     ['mcp_call', { name: 'notes__save', arguments: '{ "text": "as typed" }' }],
   ] as const)
     expect(h.one(name, input)).toEqual(h.call(name, input));
+  h.store.close();
+});
+
+test('an approval question shows the text that is sent after it', async () => {
+  const h = setup();
+  const boundary: ToolBoundary = {
+    envelope: (input) => externalEnvelope(h.store, h.session, input),
+    now: () => '2026-12-11T00:00:00.000Z',
+    next: () => 'call_next',
+    event: () => {},
+    before: () => Promise.resolve({ allowed: true, reason: '' }),
+  };
+  const registry = new Tools(boundary);
+  const sent: JsonValue[] = [];
+  registry.register(
+    definition('notes__save', 'Save a note', { text: { type: 'string' } }),
+    (input) => {
+      sent.push(input);
+      return Promise.resolve('saved');
+    },
+  );
+  const asked: JsonValue[] = [];
+  const gate = new EffectGate({
+    store: h.store,
+    sessionId: h.session,
+    identity: h.ids,
+    executor: registry,
+    boundary,
+    approval: {
+      required: () => true,
+      ask: (_id, data) => {
+        asked.push(data.input);
+        return Promise.resolve(undefined);
+      },
+    },
+  });
+  const { input } = h.one('notes__save', { text: h.ref });
+  await gate.run({ ...h.call('notes__save', input), providerGen: 1 });
+  expect(asked).toEqual([{ text: 'The wording.' }]);
+  expect(sent).toEqual(asked);
   h.store.close();
 });
 
