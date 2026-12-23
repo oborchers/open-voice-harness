@@ -49,6 +49,7 @@ ports owned by the consuming domain. Composition connects those ports.
 | 1    | usage, access, settings, diagnostics | Costs and usage, authenticated senders, configuration and runtime failures                  |
 | 2    | conversation                         | Conversation, Viewed, Selected, transcript and typed interaction                            |
 | 3    | call                                 | Call, Connection and voice recovery                                                         |
+| 3    | artifact                             | Texts shown beside the conversation and which one is open                                   |
 | 4    | request                              | Open requests, answers and Approval                                                         |
 | 5    | agent-task, tool-call                | Agent task and Result; Tool call and remote protocol tasks                                  |
 | 6    | message                              | Notice, Question, Delivery attempt, relevance and routing queries                           |

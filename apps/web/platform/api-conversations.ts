@@ -42,12 +42,14 @@ export function conversationReads(
   | 'saveConversationTextModel'
   | 'saveConversationTextEffort'
   | 'conversationUsage'
+  | 'artifact'
   | 'downloadAttachment'
 > &
   ReturnType<typeof conversationFolderApi> &
   ReturnType<typeof historyApi> {
   const read = reader(fetch);
   return {
+    artifact: (id, action) => json(`/v1/artifacts/${id}`, 'POST', { action }),
     ...conversationFolderApi(json, read),
     conversation: (id, signal) =>
       read<ConversationView>(`${base}/${encodeURIComponent(id)}?limit=1&latest=true`, signal).then(

@@ -62,6 +62,18 @@ successful response describes that operation, not a fresh snapshot of later
 selection. Deletion invalidates older cached responses containing the deleted
 conversation. A retry of the delete itself still succeeds.
 
+## Shown texts
+
+A conversation can show one text beside it, an artifact. `ConversationView` and
+`Snapshot` carry the open one as `artifact`, and `record.changed` reports every
+opening and closing. A transcript tool event that opened a text names it in
+`artifactId`.
+
+`GET /v1/artifacts/{id}` reads a text, open or closed. `POST /v1/artifacts/{id}`
+accepts `{ "action": "open" }` or `{ "action": "close" }` and returns it. Opening
+one closes the other open text of its conversation. Both need the browser's
+sign-in; agent tokens have no access.
+
 ## Choose a text model for one conversation
 
 `GET /v1/conversations/{id}/text-model` returns the effective `model`, the

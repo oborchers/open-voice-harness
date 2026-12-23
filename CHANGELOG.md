@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The model can now show you a text on screen and close it again: on a phone over the history, with the call keys still in reach, and on a desktop beside the conversation. It opens a finished result of a task exactly as stored, without retyping it. A card in the conversation opens the text again. Change or empty `profile.strings.artifact_instructions` to adjust when it does this. A client with a closed validator must accept `art_` records, `artifact` in the snapshot and the conversation view, and `artifactId` on transcript tool events. An adapter with its own `tools.enabled` list needs `artifact` in it.
 - When several items each need your decision, the voice model now presents them one at a time. It says how many there are, asks about one, passes your decision on and then moves to the next. You can decide several at once, skip, go back or stop. Change or empty `profile.strings.decision_instructions` to adjust this.
 - A request passed to another session is acknowledged once instead of twice.
 - The model looks up an MCP tool once and then calls it directly. Before, it often repeated the lookup before every call, which cost time and filled the context of long calls.

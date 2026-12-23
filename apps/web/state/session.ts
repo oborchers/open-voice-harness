@@ -1,6 +1,7 @@
 import { activeVoiceTool } from '@ovh/core/contracts';
 import type {
   ActiveVoiceTool,
+  Artifact,
   Call,
   Event,
   Request,
@@ -22,6 +23,8 @@ export interface SessionState {
   sessionId?: string;
   conversationId?: string;
   folder?: string;
+  /** The open text of the selected conversation. */
+  artifact?: Artifact | undefined;
   tasks: Record<string, Task>;
   requests: Record<string, Request>;
   activeVoiceTools: Record<string, ActiveVoiceTool>;
@@ -86,6 +89,7 @@ function applySnapshot(state: SessionState, snapshot: Snapshot, recovered = fals
     sessionId: id,
     conversationId,
     folder,
+    artifact: snapshot.artifact,
     tasks: byId(snapshot.tasks),
     requests: byId(snapshot.requests),
     activeVoiceTools: byId(snapshot.activeVoiceTools ?? []),
@@ -96,10 +100,16 @@ function applySnapshot(state: SessionState, snapshot: Snapshot, recovered = fals
     },
   };
 }
+/** Opening one text closes the other, so only the open one is kept. */
+function applyArtifact(state: SessionState, artifact: Artifact): SessionState {
+  if (artifact.state === 'open') return { ...state, artifact };
+  return state.artifact?.id === artifact.id ? { ...state, artifact: undefined } : state;
+}
 function applyRecord(state: SessionState, data: unknown): SessionState {
   const record = fields(data);
   const id = record['id'];
   if (typeof id !== 'string') return state;
+  if (id.startsWith('art_')) return applyArtifact(state, data as Artifact);
   if (id.startsWith('task_')) return { ...state, tasks: { ...state.tasks, [id]: data as Task } };
   if (id.startsWith('call_')) {
     const active = activeVoiceTool(data as Call);

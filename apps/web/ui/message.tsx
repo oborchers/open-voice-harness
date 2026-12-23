@@ -7,6 +7,7 @@ import type { BrowserEnv } from '../platform/browser';
 import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
 import { groupStatus, toolDescription, toolStates } from '../state/tool-groups';
+import { ArtifactCard } from './artifact-card';
 import { Attachments } from './attachments';
 import { Button } from './button';
 import { cn } from './cn';
@@ -185,7 +186,16 @@ function ToolDetails({
 }
 
 function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
-  const { id, calls, toolEvent } = useMeta();
+  const { id, calls, toolEvent, time } = useMeta();
+  if (toolEvent!.artifactId)
+    return (
+      <ArtifactCard
+        anchor={id}
+        artifact={toolEvent!.artifactId}
+        title={toolEvent!.title}
+        time={clock(time)}
+      />
+    );
   return (
     <div className="rounded-lg bg-soft">
       <ToolDetails

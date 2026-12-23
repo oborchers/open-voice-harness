@@ -99,6 +99,8 @@ function readPage(
     integer(url, 'limit', 50, 100),
     transcriptRequest(url),
   );
+  const artifact = store.artifacts.current(page.conversation.sessionId);
+  if (artifact) page.artifact = artifact;
   const check = url.searchParams.get('includeAttachmentStatus') === 'true';
   pageFiles(page, store, check ? attachments : undefined);
   return Response.json(page, check ? { headers: { 'Cache-Control': 'no-store' } } : undefined);

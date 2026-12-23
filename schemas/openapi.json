@@ -3795,6 +3795,228 @@
         }
       }
     },
+    "/v1/artifacts/{id}": {
+      "get": {
+        "operationId": "get__v1_artifacts_{id}",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Artifact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__v1_artifacts_{id}",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Artifact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/inbox/{id}": {
       "get": {
         "operationId": "get__v1_inbox_{id}",
@@ -10090,6 +10312,9 @@
           },
           {
             "$ref": "#/components/schemas/Agent"
+          },
+          {
+            "$ref": "#/components/schemas/Artifact"
           }
         ]
       },
@@ -10352,6 +10577,10 @@
             "items": {
               "$ref": "#/components/schemas/TypedMessage"
             }
+          },
+          "artifact": {
+            "$ref": "#/components/schemas/Artifact",
+            "description": "The open artifact of the conversation."
           },
           "watermark": {
             "type": "integer",
@@ -19026,6 +19255,10 @@
           "toolRoundId": {
             "type": "string"
           },
+          "artifactId": {
+            "$ref": "#/components/schemas/ArtifactId",
+            "description": "The artifact this call opened."
+          },
           "callId": {
             "$ref": "#/components/schemas/CallId"
           },
@@ -19849,6 +20082,10 @@
             "items": {
               "$ref": "#/components/schemas/TranscriptEntry"
             }
+          },
+          "artifact": {
+            "$ref": "#/components/schemas/Artifact",
+            "description": "The open artifact of the conversation."
           },
           "nextCursor": {
             "type": "integer",
@@ -21085,6 +21322,161 @@
         "type": "string",
         "pattern": "^upl_[0-9A-HJKMNP-TV-Z]{26}$",
         "tsType": "string & { readonly __brand: 'AttachmentId' }"
+      },
+      "ArtifactId": {
+        "type": "string",
+        "pattern": "^art_[0-9A-HJKMNP-TV-Z]{26}$",
+        "tsType": "string & { readonly __brand: 'ArtifactId' }"
+      },
+      "Artifact": {
+        "description": "A text shown beside one conversation. At most one artifact of a conversation is open.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ArtifactId"
+          },
+          "sessionId": {
+            "$ref": "#/components/schemas/SessionId"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ArtifactData"
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "state",
+          "data"
+        ]
+      },
+      "ArtifactData": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "text": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Counts the versions of the text. Opening and closing keep it."
+          },
+          "changedBy": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "model",
+                  "user",
+                  "client"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "description": "Who wrote the current text."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "title",
+          "text",
+          "revision",
+          "changedBy",
+          "updatedAt"
+        ]
+      },
+      "ArtifactAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "open",
+              "close"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "ArtifactInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "open",
+              "close"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "art_ ID of an existing artifact."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short heading of a new artifact."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Markdown text of a new artifact."
+          },
+          "result_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "call_ or task_ ID whose finished result becomes the text."
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Where to continue reading a long text: the nextOffset of the last page."
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "title",
+          "text",
+          "result_id",
+          "offset"
+        ]
       },
       "AttachmentPolicy": {
         "type": "object",

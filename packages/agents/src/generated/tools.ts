@@ -2,6 +2,32 @@
 import type { LiveTool } from '@ovh/core/contracts';
 export const agentDefinitions: LiveTool[] = [
   {
+    name: 'artifact',
+    description:
+      'Show the caller a text that stays on screen beside the conversation, or close it. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. One artifact is open per conversation. Set unused fields to null.',
+    effect: 'write',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: { type: 'string', enum: ['open', 'close'] },
+        id: { type: ['string', 'null'], description: 'art_ ID of an existing artifact.' },
+        title: { type: ['string', 'null'], description: 'Short heading of a new artifact.' },
+        text: { type: ['string', 'null'], description: 'Markdown text of a new artifact.' },
+        result_id: {
+          type: ['string', 'null'],
+          description: 'call_ or task_ ID whose finished result becomes the text.',
+        },
+        offset: {
+          type: ['integer', 'null'],
+          minimum: 0,
+          description: 'Where to continue reading a long text: the nextOffset of the last page.',
+        },
+      },
+      required: ['action', 'id', 'title', 'text', 'result_id', 'offset'],
+    },
+  },
+  {
     name: 'agent_list',
     description:
       'List configured local agents with kind local_agent, capabilities and executionRoute. These are not sessions: an agent may share a name with a session such as project-codex, and listing one says nothing about that session. preferred marks the default for new work when the user gives no agent name. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price.',

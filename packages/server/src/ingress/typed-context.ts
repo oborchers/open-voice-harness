@@ -1,5 +1,6 @@
 import { markInboxRead, storedExternalEnvelope } from '@ovh/core';
 import type { Store } from '@ovh/core';
+import { shownArtifact } from './voice-context';
 import type {
   ConversationAttachments,
   ExternalEnvelope,
@@ -63,8 +64,13 @@ export class TypedContext {
     const { summary } = store.conversation.read(session);
     const memory = summary === undefined ? '' : `,"summary":${JSON.stringify(summary)}`;
     const current = JSON.stringify(message.input);
+    const { artifact } = shownArtifact(store, session, true);
+    const shown = artifact ? `,"artifact":${JSON.stringify(artifact)}` : '';
     return {
-      summary: this.envelope(message.id, `{"history":[${text}]${memory},"current":${current}}`),
+      summary: this.envelope(
+        message.id,
+        `{"history":[${text}]${memory}${shown},"current":${current}}`,
+      ),
       quotes,
     };
   }

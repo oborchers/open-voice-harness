@@ -140,6 +140,7 @@ export function isReturnPath(path: string): boolean {
 export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 
 const patterns: readonly [RegExp, Operation][] = [
+  [/^(GET|POST) \/v1\/artifacts\/[^/]+$/, 'operator'],
   [/^GET \/v1\/inbox\/[^/]+$/, 'operator'],
   [/^PUT \/v1\/inbox\/[^/]+\/(hide|read-state)$/, 'operator'],
   [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],

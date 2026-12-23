@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react';
+import type { Artifact } from '@ovh/core/contracts';
+import type { SessionState } from '../state/session';
+import type { Ports } from './hooks';
+
+/**
+ * Only the selected conversation is reported live. Another one in view shows what its history
+ * read returned, so nothing of either appears in the other.
+ */
+function viewedArtifact(
+  { conversationId, artifact }: SessionState,
+  viewed: string | undefined,
+  read: Artifact | undefined,
+): Artifact | undefined {
+  return viewed && viewed === conversationId ? artifact : read;
+}
+
+/**
+ * The open text of the conversation in view. The server holds whether it is open, so every
+ * device agrees. A close is shown at once and taken back only if the server refuses it.
+ */
+export function useArtifact(
+  { api }: Pick<Ports, 'api'>,
+  session: SessionState,
+  viewed: string | undefined,
+  read: Artifact | undefined,
+  /** Keeps an answer for a conversation that the event stream does not report on. */
+  keep: (artifact: Artifact) => void,
+) {
+  const held = viewedArtifact(session, viewed, read);
+  const [closing, setClosing] = useState<string>();
+  const [failed, setFailed] = useState<'open' | 'close'>();
+  const reported = held?.state === 'open' ? held : undefined;
+  useEffect(() => {
+    if (closing && closing !== reported?.id) setClosing(undefined);
+  }, [closing, reported]);
+  const change = (id: string, action: 'open' | 'close') => {
+    setFailed(undefined);
+    api.artifact(id, action).then(keep, () => {
+      setClosing(undefined);
+      setFailed(action);
+    });
+  };
+  return {
+    open: reported?.id === closing ? undefined : reported,
+    failed,
+    show: (id: string) => {
+      setClosing(undefined);
+      change(id, 'open');
+    },
+    close: (id: string) => {
+      setClosing(id);
+      change(id, 'close');
+    },
+  };
+}

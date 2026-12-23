@@ -42,7 +42,7 @@ export function builtinPorts(
       .modelDefinitions(true)
       .filter(
         (tool) =>
-          !['agent_working_folder', instructionReader].includes(tool.name) &&
+          !['agent_working_folder', 'artifact', instructionReader].includes(tool.name) &&
           (!readOnly() || tool.effect === 'read'),
       );
   // A provider can receive and bill for an inference even when its response is lost.

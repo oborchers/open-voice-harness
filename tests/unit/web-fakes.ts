@@ -1,6 +1,7 @@
 import type {
   AudioContext,
   CapabilitySettings,
+  Artifact,
   AttachmentId,
   AttachmentPolicy,
   TypedMessageInput,
@@ -345,6 +346,8 @@ export interface Fakes {
   states: Record<string, TypedMessage>;
   /** Stored transcripts by conversation ID. */
   histories: Record<string, TranscriptEntry[]>;
+  /** Shown texts by their ID. */
+  artifacts: Record<string, Artifact>;
   events: () => EventConsumer;
   /** The device reporting whether provider audio is audible. */
   playing: (playing: boolean) => void;
@@ -404,6 +407,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     keys: [],
     states: {},
     histories,
+    artifacts: {},
     policy: { maxBytes: 100, maxPerMessage: 2, mediaTypes: ['image/png', 'text/plain'] },
     fail: new Set(),
     busy: [],
@@ -704,6 +708,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     message: (id, message) => run(`message ${id.at(-1)} ${message}`, () => value.states[message]!),
     downloadAttachment: (id, uploadId) =>
       run(`download ${id} ${uploadId}`, () => new Blob(['fixture'])),
+    artifact: (id, action) =>
+      run(`artifact ${action}`, () => ({
+        ...value.artifacts[id]!,
+        state: action === 'open' ? ('open' as const) : ('closed' as const),
+      })),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),
     send: (id, input, key) =>

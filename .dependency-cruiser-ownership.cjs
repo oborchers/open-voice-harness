@@ -74,6 +74,7 @@ const coreOwnership = [
     folders: ['call'],
     files: [],
   },
+  { name: 'artifact', rank: 3, folders: ['artifact'], files: [] },
   {
     name: 'request',
     tables: ['approval_modes', 'session_questions'],

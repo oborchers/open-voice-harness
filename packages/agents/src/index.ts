@@ -73,6 +73,7 @@ export { ExternalAgent } from './external';
 export { registerAgentTools, agentToolCatalog } from './tools';
 export { agentDefinitions } from './generated/tools';
 export type { AgentToolService } from './tools';
+export type { ArtifactToolPorts } from './artifact';
 
 export { discoveringMcp } from './discovery';
 export type { DiscoverableMcp } from './discovery';

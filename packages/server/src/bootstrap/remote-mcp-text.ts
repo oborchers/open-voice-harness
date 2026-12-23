@@ -13,7 +13,7 @@ export function fields(value: JsonValue | undefined): Record<string, JsonValue> 
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-function completedText(result: Record<string, JsonValue>): string | undefined {
+export function completedText(result: Record<string, JsonValue>): string | undefined {
   const content = result['content'];
   const blocks = Array.isArray(content)
     ? content.flatMap((block) => {

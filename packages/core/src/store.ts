@@ -1,4 +1,5 @@
 import { inboxSourceChanged } from './inbox';
+import { Artifacts } from './artifact';
 import { ConversationTextModels, ConversationTextEfforts } from './conversation';
 import { TypedInputs, ConversationMemory } from './conversation';
 import type { EventScope } from './event-scope';
@@ -66,6 +67,7 @@ export class Store {
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
+  readonly artifacts: Artifacts;
   private readonly messageQueries: MessageQueries;
   private readonly connections: CallConnections;
   private readonly taskQueries: TaskQueries;
@@ -97,6 +99,15 @@ export class Store {
     this.taskQueries = new TaskQueries(db, this.kernel);
     this.remoteMcp = new RemoteMcpJournal(this, db);
     this.outcomes = new ConversationOutcomes(db);
+    this.artifacts = new Artifacts(
+      {
+        record: (id) => this.record(id),
+        matchRecords: (session, predicate) => this.kernel.matchRecords(session, predicate),
+        putRecord: (record) => this.putRecord(record),
+        transaction: (work) => this.transaction(work),
+      },
+      clock,
+    );
     this.diagnostics = new Diagnostics(this.kernel, clock, options);
   }
 
@@ -302,8 +313,10 @@ export class Store {
   }
   snapshot(id: SessionId, includeTyped = false): Snapshot {
     const now = this.voice.now();
+    const artifact = () => this.artifacts.current(id);
     return this.db.transaction(() => ({
       session: this.session(id),
+      ...(artifact() ? { artifact: artifact()! } : {}),
       tasks: this.taskQueries.openTasks(id),
       requests: this.openRequests(id),
       messages: this.messages(id, 'queued').filter((message) => noticeIsCurrent(message, now)),

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import type { Conversation, ConversationView, TranscriptEntry } from '@ovh/core/contracts';
+import type {
+  Artifact,
+  Conversation,
+  ConversationView,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { HistoryRead } from '../platform/history-read';
 import { runOf, withLatest, withNewer, withOlder, type HistoryRun } from '../state/history-window';
@@ -11,6 +16,8 @@ export type HistoryTarget = { sequence?: number; from: 'search' | 'inbox' | 'fil
 export interface History extends HistoryRun {
   id: string;
   conversation?: Conversation;
+  /** The open text as of the last read of the newest entries. */
+  artifact?: Artifact | undefined;
   failed: boolean;
   missing?: boolean;
   /** The session ended, so nothing can be said about this conversation yet. */
@@ -38,6 +45,13 @@ function failure(id: string, target: HistoryTarget | undefined, error: unknown) 
     unauthorized: status === 401,
   });
 }
+
+/** What a read of a window says about the conversation itself. */
+const facts = ({ conversation, artifact }: ConversationView) => ({
+  conversation,
+  artifact,
+  failed: false,
+});
 
 type Done = (view: ConversationView) => void;
 
@@ -104,6 +118,18 @@ function useMore(
   );
 }
 
+/** Stores the answer to opening or closing a text in the conversation in view. */
+function useKeepArtifact(
+  id: string | undefined,
+  setHistory: Dispatch<SetStateAction<History | undefined>>,
+) {
+  return useCallback(
+    (artifact: Artifact) =>
+      setHistory((now) => (now && now.id === id ? { ...now, artifact } : now)),
+    [id, setHistory],
+  );
+}
+
 /**
  * The window of one conversation's transcript that is in view. It opens on the newest entries,
  * or around a target, and grows by one read at a time. A new revision reads the newest entries
@@ -136,8 +162,7 @@ export function useHistory(
     if (!id) return;
     read(
       opening(target),
-      (view) =>
-        setHistory({ id, target, ...runOf(view), conversation: view.conversation, failed: false }),
+      (view) => setHistory({ id, target, ...runOf(view), ...facts(view) }),
       (error) => setHistory(failure(id, target, error)),
     );
     return stop;
@@ -164,8 +189,7 @@ export function useHistory(
             ? {
                 ...current,
                 ...withLatest(current, view),
-                conversation: view.conversation,
-                failed: false,
+                ...facts(view),
                 loading: undefined,
               }
             : now;
@@ -180,10 +204,12 @@ export function useHistory(
     );
   }, [id, revision, read]);
   const more = useMore(id, latest, reader, setHistory);
+  const keepArtifact = useKeepArtifact(id, setHistory);
   return {
     history: history && history.id === id && history.target === target ? history : undefined,
     loadOlder: useCallback((hold?: Hold) => more('older', hold), [more]),
     loadNewer: useCallback(() => more('newer'), [more]),
+    keepArtifact,
   };
 }
 

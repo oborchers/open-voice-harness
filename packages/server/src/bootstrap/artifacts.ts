@@ -1,0 +1,39 @@
+import type { ArtifactToolPorts } from '@ovh/agents';
+import type { Store } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type { Call, SessionId, Task } from '@ovh/core/contracts';
+import { identity } from '../platform/runtime';
+import { completedText, fields } from './remote-mcp-text';
+
+/** The stored text of a finished result, complete however long it is. */
+function resultText(store: Store, session: SessionId, id: string): string | undefined {
+  const record = store.record(id);
+  if (record?.sessionId !== session) return;
+  if (id.startsWith('task_')) {
+    const { state, data } = record as Task;
+    const output = data['output'];
+    return state === 'completed' && typeof output === 'string' && output.trim()
+      ? output
+      : undefined;
+  }
+  if (!id.startsWith('call_')) return;
+  const task = (record as Call).data;
+  const remote = fields(fields(task)['remoteTask']);
+  return remote['state'] === 'completed' ? completedText(fields(remote['result'])) : undefined;
+}
+
+/** What the model's artifact tool may reach: this conversation and its own results. */
+export function artifactPorts(store: Store, session: SessionId): ArtifactToolPorts {
+  return {
+    get: (id) => store.artifacts.get(session, id),
+    create: (input) =>
+      store.artifacts.create(session, {
+        ...input,
+        id: parseId('art', identity.next('art')),
+        changedBy: { kind: 'model' },
+      }),
+    open: (artifact) => store.artifacts.open(artifact),
+    close: (artifact) => store.artifacts.close(artifact),
+    resultText: (id) => resultText(store, session, id),
+  };
+}

@@ -835,7 +835,8 @@
         },
         {
           "$ref": "#/$defs/Agent"
-        }
+        },
+        { "$ref": "#/$defs/Artifact" }
       ]
     },
     "McpObservation": {
@@ -1018,6 +1019,10 @@
           "items": {
             "$ref": "#/$defs/TypedMessage"
           }
+        },
+        "artifact": {
+          "$ref": "#/$defs/Artifact",
+          "description": "The open artifact of the conversation."
         },
         "watermark": {
           "type": "integer",
@@ -8008,6 +8013,10 @@
         "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
         "displayName": { "type": "string" },
         "toolRoundId": { "type": "string" },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact this call opened."
+        },
         "callId": { "$ref": "#/$defs/CallId" },
         "state": {
           "enum": [
@@ -8582,6 +8591,10 @@
           "items": {
             "$ref": "#/$defs/TranscriptEntry"
           }
+        },
+        "artifact": {
+          "$ref": "#/$defs/Artifact",
+          "description": "The open artifact of the conversation."
         },
         "nextCursor": {
           "type": "integer",
@@ -9478,6 +9491,74 @@
       "type": "string",
       "pattern": "^upl_[0-9A-HJKMNP-TV-Z]{26}$",
       "tsType": "string & { readonly __brand: 'AttachmentId' }"
+    },
+    "ArtifactId": {
+      "type": "string",
+      "pattern": "^art_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: 'ArtifactId' }"
+    },
+    "Artifact": {
+      "description": "A text shown beside one conversation. At most one artifact of a conversation is open.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/ArtifactId" },
+        "sessionId": { "$ref": "#/$defs/SessionId" },
+        "state": { "enum": ["open", "closed"] },
+        "data": { "$ref": "#/$defs/ArtifactData" }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "ArtifactData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "text": { "type": "string" },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Counts the versions of the text. Opening and closing keep it."
+        },
+        "changedBy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["model", "user", "client"] },
+            "name": { "type": "string" }
+          },
+          "required": ["kind"],
+          "description": "Who wrote the current text."
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "text", "revision", "changedBy", "updatedAt"]
+    },
+    "ArtifactAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "action": { "enum": ["open", "close"] } },
+      "required": ["action"]
+    },
+    "ArtifactInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": { "type": "string", "enum": ["open", "close"] },
+        "id": { "type": ["string", "null"], "description": "art_ ID of an existing artifact." },
+        "title": { "type": ["string", "null"], "description": "Short heading of a new artifact." },
+        "text": { "type": ["string", "null"], "description": "Markdown text of a new artifact." },
+        "result_id": {
+          "type": ["string", "null"],
+          "description": "call_ or task_ ID whose finished result becomes the text."
+        },
+        "offset": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Where to continue reading a long text: the nextOffset of the last page."
+        }
+      },
+      "required": ["action", "id", "title", "text", "result_id", "offset"]
     },
     "AttachmentPolicy": {
       "type": "object",
@@ -11466,6 +11547,34 @@
         ]
       }
     },
+    "/v1/artifacts/{id}": {
+      "get": {
+        "response": "Artifact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ArtifactId" }
+          }
+        ],
+        "errors": { "404": "Error" }
+      },
+      "post": {
+        "request": "ArtifactAction",
+        "response": "Artifact",
+        "description": "Open or close an artifact. Opening one closes the other open artifact of its conversation.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ArtifactId" }
+          }
+        ],
+        "errors": { "404": "Error" }
+      }
+    },
     "/v1/inbox/{id}": {
       "get": {
         "response": "InboxDetail",
@@ -12211,6 +12320,11 @@
     }
   },
   "x-agent-tools": {
+    "artifact": {
+      "input": "ArtifactInput",
+      "effect": "write",
+      "description": "Show the caller a text that stays on screen beside the conversation, or close it. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. One artifact is open per conversation. Set unused fields to null."
+    },
     "agent_list": {
       "effect": "read",
       "input": "AgentListInput",

@@ -8,6 +8,7 @@ import { conversationApi } from './conversation-api';
 import { acceptAgentEvent, jobsRoute } from './agent-job-routes';
 import { messagesRoute } from './message-routes';
 import { inboxApi } from './inbox-api';
+import { artifactApi } from './artifact-api';
 import { localOperatorRequest } from './security';
 import { oauthRoute, operationFor, type Operation } from './access';
 import { principal, validIdentity, type RequestIdentity } from './credentials';
@@ -48,9 +49,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       principal: identity.sender,
       valid: () => validIdentity(identity),
     });
-  const inbox = options.messages
-    ? inboxApi(new OperatorInbox(options.store, state.folder, options.messages.ports.clock))
-    : undefined;
+  const views = viewApi(options, state.folder);
   async function route(request: Request, identity: RequestIdentity): Promise<Response> {
     const conversation = await conversations(request, identity);
     if (conversation) return conversation;
@@ -94,7 +93,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
   const handle = apiHandler(options, async (request, identity) =>
     request.method === 'POST' && new URL(request.url).pathname === '/v1/browser-diagnostics'
       ? browserDiagnostics(request, options.store, state.folder, identity)
-      : ((await inbox?.(request, () => validIdentity(identity))) ?? route(request, identity)),
+      : ((await views(request, () => validIdentity(identity))) ?? route(request, identity)),
   );
   return async (request, peer) => {
     const response = await handle(request, peer);
@@ -111,6 +110,15 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       response.headers.set('Cache-Control', 'no-store');
     return response;
   };
+}
+/** Reads and changes the interface makes outside a conversation's own address. */
+function viewApi(options: ApiOptions, folder: string) {
+  const inbox = options.messages
+    ? inboxApi(new OperatorInbox(options.store, folder, options.messages.ports.clock))
+    : undefined;
+  const artifacts = artifactApi(options.store, folder);
+  return async (request: Request, valid: () => boolean) =>
+    (await inbox?.(request, valid)) ?? artifacts(request, valid);
 }
 function apiState(options: ApiOptions) {
   let session = options.sessionId;
