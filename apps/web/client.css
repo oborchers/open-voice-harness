@@ -238,6 +238,14 @@
 .call-dock-main {
   display: contents;
 }
+/* Small keys without words while a text is read on a phone. They keep their order. */
+.is-reading .call-dock-cap {
+  display: none;
+}
+.is-reading .call-dock-disc {
+  width: 2.75rem;
+  height: 2.75rem;
+}
 .call-dock-key {
   display: inline-flex;
   width: 4.5rem;

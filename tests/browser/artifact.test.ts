@@ -100,7 +100,9 @@ async function readsBesideTheCall(page: Page, phone: boolean) {
   expect(await panel.getByText(last).isVisible()).toBe(true);
   for (const name of ['Mute microphone', 'End call'])
     expect(await reachable(page.getByRole('button', { name }))).toBe(true);
-  expect(await reachable(page.locator('textarea'))).toBe(true);
+  // On a phone the empty field makes room for the text.
+  if (phone) expect(await page.locator('textarea').count()).toBe(0);
+  else expect(await reachable(page.locator('textarea'))).toBe(true);
   const log = page.getByRole('log', { name: 'Transcript', includeHidden: true });
   expect(await log.evaluate((node) => !!node.closest('[inert]'))).toBe(phone);
 }
