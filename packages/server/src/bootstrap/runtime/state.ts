@@ -5,9 +5,11 @@ import { scheduler } from '../../platform/provider';
 import type { configuration } from '../configuration';
 import { eventRetention } from '../retention';
 import { openState } from '../tokens';
+import { attachmentFiles } from './owned-runtime';
 
 export function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean) {
-  const { db, store } = openState(loaded.statePath);
+  const files = attachmentFiles(loaded);
+  const { db, store } = openState(loaded.statePath, (session, id) => files.kind(session, id));
   const tokens = new Tokens(db, digest, identity);
   const auth = loaded.config.values.auth;
   const token = auth?.token_env ? environment(auth.token_env) : undefined;

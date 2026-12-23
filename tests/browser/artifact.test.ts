@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import type { JsonValue } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
@@ -430,4 +432,142 @@ for (const layout of layouts) {
       }
     }, 90_000);
   }
+}
+/** A bar chart as a PNG, so that the test needs no image file. */
+function chart(bars: number[], color: [number, number, number]) {
+  const [width, height] = [960, 600];
+  const rows = Buffer.alloc((width * 3 + 1) * height, 0);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const slot = width / bars.length;
+      const bar = bars[Math.floor(x / slot)]!;
+      const inside = x % slot > slot / 5 && x % slot < (slot * 4) / 5;
+      const filled = inside && height - y < bar * height && y < height - 24;
+      rows.set(filled ? color : [242, 240, 232], y * (width * 3 + 1) + 1 + x * 3);
+    }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const framed = Buffer.alloc(body.length + 8);
+    framed.writeUInt32BE(data.length, 0);
+    body.copy(framed, 4);
+    framed.writeUInt32BE(Bun.hash.crc32(body), body.length + 4);
+    return framed;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8);
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+type Fixture = ReturnType<typeof fixture>;
+/** What an agent does: declare the file, send its bytes, keep the ID. */
+async function upload({ send }: Fixture, conversation: string, bytes: Buffer) {
+  const made = await send('v1/files', 'POST', {
+    conversation_id: conversation,
+    name: 'chart.png',
+    media_type: 'image/png',
+    size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  expect(made.status).toBe(200);
+  const { file_id, upload_url } = (await made.json()) as { file_id: string; upload_url: string };
+  const sent = await fetch(upload_url, { method: 'POST', body: bytes as BodyInit });
+  expect(sent.status).toBe(200);
+  return file_id;
+}
+
+const shown = (image: Locator) =>
+  image.evaluate(async (node: HTMLImageElement) => {
+    await node.decode();
+    const { width, height } = node.getBoundingClientRect();
+    return { width, height, source: node.getAttribute('src')! };
+  });
+
+async function enlarges(page: Page, panel: Locator) {
+  await panel.getByRole('button', { name: 'Open Visitors per month' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Visitors per month' });
+  await dialog.getByRole('img', { name: 'Visitors per month' }).waitFor();
+  return dialog;
+}
+
+for (const layout of layouts) {
+  test(`a text shows its own images and loads nothing else on ${layout.device}`, async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ovh-artifact-'));
+    const app = fixture(home);
+    const { runtime, gpt, send } = app;
+    const browser = await chromium.launch();
+    const shot = async (page: Page, name: string) => {
+      if (!screenshots) return;
+      for (const theme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        await page.screenshot({ path: join(screenshots, `${name}-${layout.width}-${theme}.png`) });
+      }
+    };
+    try {
+      const page = await visit(browser, runtime.url, layout);
+      const requests: string[] = [];
+      page.on('request', (request) => requests.push(request.url()));
+      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Mute microphone' }).waitFor();
+      while (!gpt.requests.some(({ type }) => type === 'session.start')) await Bun.sleep(20);
+      const session = runtime.messages.ports.sessionId;
+      const conversation = runtime.store.session(session).conversationId;
+      const first = await upload(app, conversation, chart([0.3, 0.45, 0.6, 0.8], [38, 122, 87]));
+      const made = await send('v1/artifacts', 'POST', {
+        conversation_id: conversation,
+        title: 'Park post',
+        text: [
+          '**The park gets shade.**',
+          `![Visitors per month](${first})`,
+          '![A far picture](https://images.example.invalid/pixel.png)',
+          'Write to us by Friday.',
+        ].join('\n\n'),
+      });
+      expect(made.status).toBe(200);
+      const { id } = (await made.json()) as { id: string };
+      const panel = page.getByRole('region', { name: 'Park post' });
+      const image = panel.getByRole('img', { name: 'Visitors per month' });
+      const before = await shown(image);
+      expect(before.source).toBe(`/v1/conversations/${conversation}/attachments/${first}`);
+      expect(before.height).toBeLessThanOrEqual(320);
+      expect(before.width).toBeLessThanOrEqual(layout.width);
+      // The foreign address stays its description and no request leaves for it.
+      expect(await panel.getByText('A far picture').isVisible()).toBe(true);
+      expect(await panel.getByRole('img').count()).toBe(1);
+      await shot(page, 'post');
+
+      // Escape closes the large image and leaves the text open.
+      await enlarges(page, panel);
+      await shot(page, 'enlarged');
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      expect(await panel.isVisible()).toBe(true);
+
+      const second = await upload(app, conversation, chart([0.8, 0.5, 0.35, 0.2], [176, 92, 46]));
+      const patch = { revision: 1, edits: [{ old: first, new: second }] };
+      expect((await send(`v1/artifacts/${id}`, 'PATCH', patch)).status).toBe(200);
+      await panel.locator(`[data-changed] img[src$="${second}"]`).waitFor();
+      await shown(image);
+      await shot(page, 'swapped');
+
+      // A file that is gone gives a quiet note instead of a broken picture.
+      rmSync(join(home, 'state/attachments', session, second));
+      await page.reload();
+      await panel.getByText('This image cannot be displayed.').waitFor();
+      await shot(page, 'missing');
+      const origin = new URL(runtime.url).host;
+      expect(requests.filter((url) => new URL(url).host !== origin)).toEqual([]);
+      expect(requests.some((url) => url.endsWith(first))).toBe(true);
+    } finally {
+      await browser.close();
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 60_000);
 }

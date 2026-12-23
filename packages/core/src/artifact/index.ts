@@ -1,1 +1,1 @@
-export { Artifacts } from './artifacts';
+export { Artifacts, type FileKind } from './artifacts';

@@ -6,7 +6,9 @@ import type {
   Record as StateRecord,
   SessionId,
 } from '../contracts';
+import { InputError } from '../contracts';
 import { changedRange, replacePassages, type EditProblem, type TextEdit } from './edits';
+import { imageFiles } from './images';
 
 interface ArtifactStorePort {
   record(id: string): StateRecord | undefined;
@@ -16,6 +18,9 @@ interface ArtifactStorePort {
 }
 
 type Author = ArtifactData['changedBy'];
+
+/** What a file ID of a conversation names, or nothing for an unknown one. */
+export type FileKind = (session: SessionId, id: string) => 'image' | 'file' | undefined;
 
 /** A change to the revision that its author has seen. */
 type ArtifactChange = { revision: number } & ({ edits: TextEdit[] } | { text: string });
@@ -66,6 +71,7 @@ export class Artifacts {
   constructor(
     private readonly store: ArtifactStorePort,
     private readonly clock: Clock,
+    private readonly fileKind: FileKind,
   ) {}
   /** Only the conversation that owns an artifact can reach it. */
   get(session: SessionId, id: string): Artifact | undefined {
@@ -99,6 +105,7 @@ export class Artifacts {
   ): Artifact {
     const { id, title, text, changedBy, closed } = input;
     const data = { title: heading(title), text, revision: 1, changedBy };
+    this.checkImages(session, text);
     const updatedAt = this.clock.now();
     const artifact: Artifact = {
       id,
@@ -150,6 +157,7 @@ export class Artifacts {
       if ('code' in made) return { artifact, problem: refusal(made) };
       // Nothing to change keeps the step that undo can still take back.
       if (made.text === data.text) return { artifact };
+      this.checkImages(artifact.sessionId, made.text);
       const updatedAt = this.clock.now();
       return {
         artifact: this.put({
@@ -165,6 +173,15 @@ export class Artifacts {
         }),
       };
     });
+  }
+  /** A text shows only images of its own conversation. Every writer passes here. */
+  private checkImages(session: SessionId, text: string): void {
+    for (const id of imageFiles(text)) {
+      const kind = this.fileKind(session, id);
+      if (kind === 'image') continue;
+      const reason = kind ? `${id} is not an image` : `This conversation has no file ${id}`;
+      throw new InputError(`${reason}. Nothing was changed.`);
+    }
   }
   private show(artifact: Artifact): Artifact {
     return this.store.transaction(() => {

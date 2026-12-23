@@ -41,8 +41,8 @@ export class EffectGate {
       approval?: EffectApproval;
       toolSource?(name: string): string | undefined;
       toolDisplayName?(name: string): string | undefined;
-      /** The user's recent attachments as references, read only when a call needs them. */
-      attachments?: (() => ForwardedAttachment[]) | undefined;
+      /** References to the user's recent attachments and to the files the arguments name. */
+      attachments?: ((input: JsonValue) => ForwardedAttachment[]) | undefined;
       /** Stores the images of a journalled call for its conversation entry. */
       images?: ResultImageKeeper | undefined;
     },
@@ -59,7 +59,7 @@ export class EffectGate {
     signal?: AbortSignal,
   ) {
     const result = await this.execution.invoke(name, input, callId, {
-      ...this.owner(),
+      ...this.owner(input),
       background,
       approvalDenial: this.directApprovalDenial(name),
       ...(signal ? { signal } : {}),
@@ -69,7 +69,7 @@ export class EffectGate {
   /** Server-side model tools use their canonical argument schemas. */
   async invokeModel(name: string, input: JsonValue, signal?: AbortSignal) {
     const result = await this.execution.invoke(name, input, undefined, {
-      ...this.owner(),
+      ...this.owner(input),
       background: true,
       model: true,
       approvalDenial: this.directApprovalDenial(name),
@@ -125,8 +125,10 @@ export class EffectGate {
   private conversation(): string {
     return conversationId(this.options.sessionId);
   }
-  private owner() {
-    const attachments = this.options.attachments?.bind(this.options);
+  /** The attachment list is read only when a call needs it. */
+  private owner(input: JsonValue) {
+    const list = this.options.attachments?.bind(this.options);
+    const attachments = list && (() => list(input));
     return {
       owner: { conversationId: this.conversation(), ...(attachments ? { attachments } : {}) },
     };
@@ -138,7 +140,7 @@ export class EffectGate {
     const input = this.journal.data(call);
     const context = {
       ...options,
-      ...this.owner(),
+      ...this.owner(input.input),
       ...(this.options.images ? { images: this.options.images } : {}),
       model: options.canonical === true || input.taskId !== undefined,
       background: options.signal !== undefined || backgroundCall(input),

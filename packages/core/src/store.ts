@@ -1,5 +1,5 @@
 import { inboxSourceChanged } from './inbox';
-import { Artifacts } from './artifact';
+import { Artifacts, type FileKind } from './artifact';
 import { ConversationTextModels, ConversationTextEfforts } from './conversation';
 import { TypedInputs, ConversationMemory } from './conversation';
 import type { EventScope } from './event-scope';
@@ -49,6 +49,8 @@ interface StoreOptions {
   digest: Digest;
   scrub?: { text(value: string): string; data(value: unknown): unknown };
   logFailure?: (failure: RuntimeFailure) => void;
+  /** The stored files an artifact may show. Without it a text can show none. */
+  fileKind?: FileKind | undefined;
 }
 
 export class Store {
@@ -107,6 +109,7 @@ export class Store {
         transaction: (work) => this.transaction(work),
       },
       clock,
+      options.fileKind ?? (() => undefined),
     );
     this.diagnostics = new Diagnostics(this.kernel, clock, options);
   }

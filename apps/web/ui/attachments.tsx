@@ -9,8 +9,19 @@ import { useLayer } from './layers';
 
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
 
-/** A thumbnail that opens the whole picture over the conversation. */
-function Picture({ reference, name = 'Image' }: Attachment) {
+/**
+ * A thumbnail that opens the whole picture over the conversation. A wide one fills the width of a
+ * text in a box of fixed height, so nothing moves when it loads.
+ */
+export function Picture({
+  reference,
+  name = 'Image',
+  wide = false,
+}: {
+  reference: string;
+  name?: string | undefined;
+  wide?: boolean;
+}) {
   // A damaged or missing file would otherwise leave a broken picture.
   const [broken, setBroken] = useState(false);
   const [open, setOpen] = useState(false);
@@ -19,13 +30,16 @@ function Picture({ reference, name = 'Image' }: Attachment) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
-        className="block cursor-pointer overflow-hidden rounded-2xl"
+        className={cn('block cursor-pointer overflow-hidden rounded-2xl', wide && 'w-full')}
         aria-label={`Open ${name}`}
       >
         <img
           src={reference}
           alt={name}
-          className="aspect-square w-60 max-w-full bg-soft object-contain"
+          className={cn(
+            'bg-soft',
+            wide ? 'h-80 w-full object-scale-down' : 'aspect-square w-60 max-w-full object-contain',
+          )}
           onError={() => setBroken(true)}
         />
       </Dialog.Trigger>
@@ -58,10 +72,11 @@ function Picture({ reference, name = 'Image' }: Attachment) {
 /** A returned image that was not stored, with the reason. */
 function Unshown({ problem }: { problem: string }) {
   return (
-    <p className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2 text-sm text-muted">
+    // A span, because it also stands inside a paragraph of a text.
+    <span className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2 text-sm text-muted">
       <ImageOff aria-hidden="true" className="size-4 shrink-0" />
       {problem}
-    </p>
+    </span>
   );
 }
 
