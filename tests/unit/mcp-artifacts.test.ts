@@ -1,0 +1,55 @@
+import { expect, test } from 'bun:test';
+import type { Artifact, ArtifactCreate } from '@ovh/core/contracts';
+import type { ClientArtifacts } from '../../packages/server/src/ingress/artifact-client';
+import {
+  artifactToolName,
+  callArtifactTool,
+} from '../../packages/server/src/ingress/mcp-artifacts';
+
+const artifactId = 'art_00000000000000000000000001' as Artifact['id'];
+const sender = { principal: 'token:1', name: 'content-agent' };
+const create = {
+  conversation_id: 'conv_00000000000000000000000001',
+  title: 'Draft',
+  text: 'Wording',
+};
+
+function setup() {
+  const created: ArtifactCreate[] = [];
+  const artifacts: ClientArtifacts = {
+    create: (_, input) => {
+      created.push(input);
+      return { id: artifactId, revision: 1 };
+    },
+    read: () => ({ id: artifactId, state: 'open' }) as Artifact,
+    change: () => undefined,
+  };
+  const call = (name: string, args: unknown, key = '') =>
+    callArtifactTool(artifacts, { name, arguments: args }, { sender, key });
+  return { created, call };
+}
+
+test('the Idempotency-Key header names the key of a call that has none', () => {
+  const { created, call } = setup();
+  call('artifact_create', create, 'header');
+  call('artifact_create', { ...create, idempotency_key: 'body' });
+  call('artifact_create', { ...create, idempotency_key: 'same' }, 'same');
+  call('artifact_create', create);
+  expect(created.map((input) => input.idempotency_key)).toEqual([
+    'header',
+    'body',
+    'same',
+    undefined,
+  ]);
+  expect(() => call('artifact_create', { ...create, idempotency_key: 'body' }, 'header')).toThrow(
+    'Idempotency keys differ',
+  );
+});
+
+test('only the three artifact tools exist, and arguments are checked', () => {
+  const { call } = setup();
+  expect([artifactToolName('artifact_create'), artifactToolName(undefined)]).toEqual([true, false]);
+  expect(() => call('artifact_delete', {})).toThrow('Unknown tool');
+  expect(() => call('artifact_create', { title: 'x' })).toThrow();
+  expect(() => call('artifact_read', undefined)).toThrow();
+});
