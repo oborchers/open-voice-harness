@@ -3981,7 +3981,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArtifactRefusal"
+                  "$ref": "#/components/schemas/ArtifactConflict"
                 }
               }
             }
@@ -21771,6 +21771,17 @@
           "error",
           "code",
           "artifact"
+        ]
+      },
+      "ArtifactConflict": {
+        "description": "A refused change, or a reused idempotency key.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactRefusal"
+          }
         ]
       },
       "McpArtifactLookup": {

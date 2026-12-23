@@ -789,6 +789,13 @@ export type CodingAgentTokenChange =
       id: string;
     };
 /**
+ * A refused change, or a reused idempotency key.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactConflict".
+ */
+export type ArtifactConflict = Error | ArtifactRefusal;
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SummaryCredentialSource".
  */

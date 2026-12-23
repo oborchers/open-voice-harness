@@ -67,6 +67,11 @@ export class Artifacts {
     if (!record?.id.startsWith('art_') || record.sessionId !== session) return;
     return record as Artifact;
   }
+  /** Texts written since then, shown or closed. */
+  writtenSince(session: SessionId, time: string): Artifact[] {
+    const all = this.store.matchRecords<Artifact>(session, "kind='art'");
+    return all.filter(({ data }) => data.updatedAt >= time);
+  }
   current(session: SessionId): Artifact | undefined {
     return this.store.matchRecords<Artifact>(session, "kind='art' AND state='open'")[0];
   }

@@ -15,16 +15,26 @@ export class VoiceArtifactChanges {
   private rejected = false;
   /** Changed texts that may still be news to the model, shown or closed. */
   private readonly changed = new Set<string>();
+  private readonly created: string;
   constructor(
     private readonly options: {
       store: Store;
       sessionId: SessionId;
       live: LiveAdapter;
     },
-  ) {}
+  ) {
+    this.created = new Date(options.store.voice.now()).toISOString();
+  }
   start(): void {
     this.unsubscribe ??= this.options.store.subscribe((event) => this.observe(event));
+    this.recall();
     this.offer();
+  }
+  /** A text written while the provider connection was renewed, even one that stayed closed. */
+  private recall(): void {
+    const { store, sessionId } = this.options;
+    const since = store.voice.transcriptStart(sessionId)?.time ?? this.created;
+    for (const { id } of store.artifacts.writtenSince(sessionId, since)) this.changed.add(id);
   }
   event(): void {
     if (this.unsubscribe && this.rejected) this.offer();

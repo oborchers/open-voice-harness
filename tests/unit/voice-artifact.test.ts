@@ -122,6 +122,25 @@ test('a change to a closed text reaches the call and leaves the text closed', as
   expect(s.injected).toHaveLength(sent);
 });
 
+test('a closed text written while the provider connection is renewed reaches the next one', () => {
+  const s = setup();
+  s.changes.start();
+  s.changes.close();
+  const artifact = s.store.artifacts.create(s.session, {
+    id: parseId('art', 'art_00000000000000000000000009'),
+    title: 'From an agent',
+    text: 'Written meanwhile',
+    changedBy: { kind: 'client', name: 'content-agent' },
+    closed: true,
+  });
+  s.changes.start();
+  expect(s.injected).toHaveLength(1);
+  expect(s.injected[0]!.text).toContain('"text":"Written meanwhile"');
+  s.store.voice.artifactInContext(artifact.id, 1, 0);
+  s.changes.start();
+  expect(s.injected).toHaveLength(1);
+});
+
 test('a change in another conversation never reaches this call', async () => {
   const s = setup();
   s.changes.start();

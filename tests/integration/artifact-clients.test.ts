@@ -239,6 +239,13 @@ test('the model and an agent that write at once overwrite nothing', async () => 
     edits: [{ old: 'three', new: '3' }],
   });
   expect(unmatched).toMatchObject({ isError: true, code: 'text_not_found', edit: 1, text: '1 2' });
+  const keyed = { revision: 3, text: '3', idempotency_key: 'once' };
+  expect((await s.agent(`v1/artifacts/${id}`, 'PATCH', keyed)).status).toBe(200);
+  const other = await s.agent(`v1/artifacts/${id}`, 'PATCH', { ...keyed, text: '4' });
+  expect([other.status, await other.json()]).toEqual([
+    409,
+    { error: 'Idempotency key reused for a different request' },
+  ]);
   const both = { revision: 3, text: 'x', edits: [{ old: '1', new: '2' }] };
   expect((await s.agent(`v1/artifacts/${id}`, 'PATCH', both)).status).toBe(400);
   expect((await s.agent(`v1/artifacts/${id}`, 'PATCH', { revision: 3 })).status).toBe(400);

@@ -9619,6 +9619,10 @@
       },
       "required": ["error", "code", "artifact"]
     },
+    "ArtifactConflict": {
+      "description": "A refused change, or a reused idempotency key.",
+      "oneOf": [{ "$ref": "#/$defs/Error" }, { "$ref": "#/$defs/ArtifactRefusal" }]
+    },
     "McpArtifactLookup": {
       "type": "object",
       "additionalProperties": false,
@@ -11704,7 +11708,7 @@
             "schema": { "$ref": "#/$defs/ArtifactId" }
           }
         ],
-        "errors": { "404": "Error", "409": "ArtifactRefusal" }
+        "errors": { "404": "Error", "409": "ArtifactConflict" }
       },
       "get": {
         "response": "Artifact",
