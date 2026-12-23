@@ -197,6 +197,45 @@ test('an MCP client puts a text into a running GPT-Live call, silently in full a
   });
 });
 
+test('agents that share a credential are shown and announced by the name they report', async () => {
+  const peer = provider();
+  const s = app(workspace(gpt), { liveSockets: peer.factory });
+  await client(s.runtime.url, cleanup);
+  const sent = gptAppends(peer);
+  const create = (sender: string, text: string) =>
+    s.tool('artifact_create', {
+      conversation_id: s.conversationId(),
+      title: `Draft by ${sender}`,
+      text,
+      sender,
+      idempotency_key: 'draft',
+    });
+
+  // The same key of two names is two requests, a repeat of one name is not.
+  const first = await create('writer', 'One');
+  const second = await create('editor', 'Two');
+  expect(await create('writer', 'One')).toMatchObject({ artifact_id: first['artifact_id'] });
+  expect(second['artifact_id']).not.toBe(first['artifact_id']);
+  // The second announcement waits until the first was spoken.
+  await until(() => sent.spoken().length || undefined);
+  expect(sent.spoken()[0]).toContain('Draft by writer');
+  expect(sent.spoken()[0]).toContain('"source":"writer"');
+  const cards = (await s.view(s.conversationId())).entries.filter(
+    ({ toolEvent }) => toolEvent?.artifactId,
+  );
+  expect(cards.map(({ toolEvent }) => toolEvent!.source)).toEqual(['writer', 'editor']);
+
+  const id = first['artifact_id'] as string;
+  const edit = { artifact_id: id, revision: 1, text: 'Three', sender: 'editor' };
+  expect(await s.tool('artifact_edit', edit)).toMatchObject({ revision: 2, isError: false });
+  const patch = { revision: 2, text: 'Four', sender: 'writer' };
+  const patched = (await (await s.agent(`v1/artifacts/${id}`, 'PATCH', patch)).json()) as Artifact;
+  expect(patched.data).toMatchObject({
+    text: 'Four',
+    changedBy: { kind: 'client', name: 'writer' },
+  });
+});
+
 test('the model and an agent that write at once overwrite nothing', async () => {
   const peer = provider();
   const s = app(workspace(gpt), { liveSockets: peer.factory });

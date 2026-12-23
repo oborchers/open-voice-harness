@@ -87,6 +87,7 @@ serves it too. `POST /v1/artifacts` accepts
 `"edits": [{ "old": "…", "new": "…" }]` or `"text": "…"`. All edits apply or none. A
 stale revision or a passage that is missing, repeated or overlapping returns 409 with
 `code`, `error` and the current `artifact`, and changes nothing. Both writes take an
+optional `sender`, the name to show instead of the credential's, and an
 `idempotency_key` in the body or an `Idempotency-Key` header: a repeat neither creates
 nor changes anything again, also when the revision has moved on since. An unknown ID and
 an ID of another working folder answer 404 alike.

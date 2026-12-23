@@ -63,11 +63,18 @@ export function clientArtifacts(options: Options): ClientArtifacts {
     if (!record || store.session(record.sessionId).folder !== folder) return;
     return record as Artifact;
   };
-  const scope = (action: string, { principal }: ArtifactSender) =>
-    `artifact-${action}:${folder}:${principal}`;
+  // Agents can share one credential. Each name keeps its own retries.
+  const scope = (action: string, { principal, name }: ArtifactSender) =>
+    `artifact-${action}:${folder}:${JSON.stringify([principal, name])}`;
+  /** The reported name is shown and grants nothing. The credential decides access. */
+  const reported = (sender: ArtifactSender, name?: string) => ({
+    ...sender,
+    name: name ?? sender.name,
+  });
   const author = ({ name }: ArtifactSender) => ({ kind: 'client' as const, name });
 
-  function create(sender: ArtifactSender, input: ArtifactCreate) {
+  function create(credential: ArtifactSender, input: ArtifactCreate) {
+    const sender = reported(credential, input.sender);
     const { idempotency_key: key, ...content } = input;
     const id = parseId('art', identity.next('art'));
     let announce: (() => void) | undefined;
@@ -90,10 +97,11 @@ export function clientArtifacts(options: Options): ClientArtifacts {
   }
 
   function change(
-    sender: ArtifactSender,
+    credential: ArtifactSender,
     id: string,
     input: Parameters<ClientArtifacts['change']>[2],
   ) {
+    const sender = reported(credential, input.sender);
     const found = read(id);
     if (!found) return;
     const { idempotency_key: key, revision, edits, text } = input;
