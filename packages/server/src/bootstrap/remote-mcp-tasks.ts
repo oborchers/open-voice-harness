@@ -21,12 +21,9 @@ import type {
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
 import { detailText, fields, noticeText } from './remote-mcp-text';
+import { pollDelay, retryDelay, sameTask } from './remote-mcp-pace';
 import { deadline, notSentView, pending, resultPage, source, taskView } from './remote-mcp-views';
 
-const defaultPoll = 1000;
-const minPoll = 250;
-const retryPoll = 5000;
-const maxRetryPoll = 60000;
 const longPollInterval = 15 * 60 * 1000;
 const pollTimeout = 60000;
 const maxTimerDelay = 2 ** 31 - 1;
@@ -50,6 +47,8 @@ interface RemoteTaskOptions {
 export class RemoteMcpTasks implements McpTaskPort {
   private readonly abort = new AbortController();
   private readonly timers = new Map<string, () => void>();
+  /** When this process began to follow a task. */
+  private readonly since = new Map<string, number>();
   private messages!: Messages;
   private keepImage!: ResultImageKeeper;
   constructor(private readonly options: RemoteTaskOptions) {}
@@ -103,7 +102,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         state: 'working',
         taskId: receipt.taskId,
         createdAt: receipt.createdAt,
-        ...this.nextPoll(receipt, receipt.createdAt),
+        ...this.nextPoll(callId, receipt, receipt.createdAt),
       };
       const known = this.journal.known(call.sessionId, task);
       if (known && known !== callId) {
@@ -180,13 +179,15 @@ export class RemoteMcpTasks implements McpTaskPort {
     const task = call?.data.remoteTask;
     if (task && pending(task)) return { call, task };
   }
-  private nextPoll(receipt: McpTaskReceipt, createdAt: string) {
+  private nextPoll(callId: string, receipt: McpTaskReceipt, createdAt: string) {
+    const now = Date.parse(this.options.clock.now());
+    const age = now - (this.since.get(callId) ?? now);
     // Keep the advertised retention time in the journal. Status comes from the server.
     const expiry = receipt.ttlMs === null ? null : Date.parse(receipt.createdAt) + receipt.ttlMs;
     return {
       nextPollAt: this.nextTime(
         { createdAt, taskId: receipt.taskId },
-        Math.max(minPoll, receipt.pollIntervalMs ?? defaultPoll),
+        pollDelay(receipt.pollIntervalMs, age),
       ),
       expiresAt: expiry === null ? null : new Date(expiry).toISOString(),
     };
@@ -203,28 +204,28 @@ export class RemoteMcpTasks implements McpTaskPort {
     if (!open) return;
     const { call, task } = open;
     const count = task.retries ?? 0;
-    const delay = Math.min(maxRetryPoll, retryPoll * 2 ** count);
     const data = { ...task };
     delete data.waitingForAuth;
     this.journal.save(call, {
       ...data,
       retries: count + 1,
-      nextPollAt: this.nextTime(task, delay),
+      nextPollAt: this.nextTime(task, retryDelay(count)),
       ...(waitingForAuth ? { waitingForAuth: true } : {}),
     });
     this.schedule(callId);
   }
-  private schedule(callId: string): void {
+  private schedule(callId: string, at?: string): void {
     if (this.abort.signal.aborted || this.timers.has(callId)) return;
     const task = this.open(callId)?.task;
     if (!task) return;
-    const remaining = task.nextPollAt
-      ? Date.parse(task.nextPollAt) - Date.parse(this.options.clock.now())
-      : 0;
+    const now = Date.parse(this.options.clock.now());
+    if (!this.since.has(callId)) this.since.set(callId, now);
+    const due = at ?? task.nextPollAt;
+    const remaining = due ? Date.parse(due) - now : 0;
     const delay = Math.min(maxTimerDelay, Math.max(0, remaining));
     const cancel = this.options.scheduler.after(delay, () => {
       this.timers.delete(callId);
-      if (remaining > delay) this.schedule(callId);
+      if (remaining > delay) this.schedule(callId, at);
       else void this.poll(callId).catch((error: unknown) => this.pollFailed(callId, error));
     });
     this.timers.set(callId, cancel);
@@ -330,12 +331,12 @@ export class RemoteMcpTasks implements McpTaskPort {
       const data = { ...task };
       delete data.retries;
       delete data.waitingForAuth;
+      const next = this.nextPoll(callId, reply, task.createdAt);
+      // Only the time of the next poll differs. After a restart the saved one is due at once.
+      if (sameTask(open.task, { ...next, state: reply.status, account: task.account }))
+        return this.schedule(callId, next.nextPollAt);
       this.options.store.transaction(() => {
-        this.journal.save(open.call, {
-          ...data,
-          ...this.nextPoll(reply, task.createdAt),
-          state: reply.status,
-        });
+        this.journal.save(open.call, { ...data, ...next, state: reply.status });
         if (reply.status === 'input_required' && task.state !== reply.status)
           this.notice(callId, task, reply.status);
       });
@@ -361,6 +362,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     });
     this.timers.get(callId)?.();
     this.timers.delete(callId);
+    this.since.delete(callId);
   }
   private notice(
     callId: string,

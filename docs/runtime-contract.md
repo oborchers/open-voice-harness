@@ -2549,7 +2549,9 @@ The tool journal records the task ID, server, account and original conversation.
 Hanging up leaves an acknowledged task open. On startup, a due poll checks
 `tasks/get` on the original endpoint, including for an unselected conversation.
 Background polling honors `pollIntervalMs` with a 250 ms minimum during the
-first 24 hours. Transport failures and missing credentials use a retry delay
+first 24 hours. The longer the server has followed an open task, the longer the
+pause: a sixtieth of that time, up to 30 seconds. A reply that changes nothing leaves the journal as it
+is, and a restart polls such a task at once. Transport failures and missing credentials use a retry delay
 that starts at five seconds and doubles up to one minute. After 24 hours,
 successful polls and retries use a minimum delay of 15 minutes, for up to
 96 poll attempts per task in a day. Each confirmed task status check has
