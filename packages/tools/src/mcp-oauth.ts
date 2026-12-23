@@ -209,8 +209,16 @@ export class McpOAuth implements OAuthClientProvider {
     }
     if (latest.access_token !== sent.access_token || latest.refresh_token !== sent.refresh_token)
       return latest.access_token;
-    if (!latest.refresh_token || (await auth(this, options)) !== 'AUTHORIZED')
-      throw new UnauthorizedError();
+    if (!latest.refresh_token) throw new UnauthorizedError();
+    try {
+      if ((await auth(this, options)) !== 'AUTHORIZED') throw new UnauthorizedError();
+    } catch (error) {
+      // The SDK asks for a new sign-in after any failed refresh, but drops the tokens only when
+      // the provider rejected them. Kept tokens mean that the refresh can be tried again.
+      if (error instanceof UnauthorizedError && this.tokens()?.refresh_token)
+        throw new Error('OAuth refresh failed for now', { cause: error });
+      throw error;
+    }
     return this.tokens()!.access_token;
   }
 

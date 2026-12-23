@@ -52,6 +52,8 @@ export function httpPeer(
     oauth?: boolean;
     browserCallback?: string;
     onRefresh?: () => Promise<void>;
+    /** Answers a refresh instead of the provider. */
+    refreshResponse?: () => Response | undefined;
     onUnauthorized?: () => void;
     onToken?: () => Promise<void>;
     fallbackResourceMetadata?: boolean;
@@ -153,6 +155,8 @@ export function httpPeer(
         if (body.get('grant_type') === 'refresh_token') {
           counts.refresh++;
           await options.onRefresh?.();
+          const answer = options.refreshResponse?.();
+          if (answer) return answer;
           if (body.get('refresh_token') !== refresh) {
             counts.refreshReplay++;
             return Response.json({ error: 'invalid_grant' }, { status: 400 });
