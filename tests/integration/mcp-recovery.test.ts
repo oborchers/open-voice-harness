@@ -146,6 +146,10 @@ test.each(['offline', 'auth'])(
       status: failure === 'offline' ? 'unavailable' : 'needs auth',
       result: { delivery: 'not_sent' },
     });
+    const listed = app.mcp.list() as { name: string; status: string }[];
+    expect(listed.find(({ name }) => name === 'remote')?.status).toBe(
+      failure === 'offline' ? 'unavailable' : 'needs auth',
+    );
     const requests = { ...f.peer.counts };
     await app.tools.invoke('mcp_list', {});
     expect(f.peer.counts).toEqual(requests);

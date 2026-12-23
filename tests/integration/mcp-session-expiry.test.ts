@@ -61,6 +61,57 @@ test('expiry of the idle stream keeps a direct tool available for transparent re
   expect(peer.counts).toMatchObject({ initialize: 2, list: 2, call: 1 });
 });
 
+test('a session that expires after another client renewed the tokens is not an outage', async () => {
+  const peer = recoveryPeer();
+  const options = workspace();
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.remote]
+transport="http"
+url="${peer.url}"
+oauth=true`,
+  );
+  const grant = (token: string) =>
+    put(
+      join(options.home, 'state/oauth/remote.json'),
+      JSON.stringify({
+        resource: peer.url,
+        tokens: { access_token: token, token_type: 'Bearer' },
+      }),
+    );
+  grant('fixture-access-first');
+  const app = launch(options);
+  await app.mcp.discover('remote', undefined, undefined, ['echo']);
+  grant('fixture-access-renewed');
+  await peer.expire(() => app.mcp.list());
+  expect(outcome(await app.tools.invoke('mcp_list', {})).result).toMatchObject([
+    { name: 'remote', status: 'idle' },
+  ]);
+  expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('succeeded');
+  expect(peer.counts).toMatchObject({ initialize: 2, call: 1 });
+  const observations = app.store
+    .events(0)
+    .filter(({ type }) => type === 'mcp.observation')
+    .map(({ data }) => data as unknown as McpObservation);
+  expect(observations.map(({ reason }) => reason)).toContain('grant_changed');
+  expect(observations.filter(({ state }) => state === 'unavailable')).toEqual([]);
+});
+
+test('a catalog read rejected by an expired session fails as repeatable, not as an outage', async () => {
+  const { peer, app } = fixture();
+  await app.mcp.discover('remote');
+  peer.rejectList();
+  expect(await app.mcp.discover('remote')).toEqual({
+    status: 'failed',
+    reason: 'session_expired',
+    retryable: true,
+  });
+  expect(app.mcp.list()).toMatchObject([{ name: 'remote', status: 'idle' }]);
+  expect(await app.mcp.discover('remote')).toMatchObject({ status: 'ready' });
+  expect(peer.counts.initialize).toBe(2);
+});
+
 test('a second session rejection stops after one retry with proof of no action', async () => {
   const { peer, app } = fixture();
   await app.mcp.discover('remote');

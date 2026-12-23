@@ -14,7 +14,7 @@ Closure alone has neither.
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `connect / connecting`                                     | A new connection negotiation started.                                                                                                                                                                                                                             |
 | `connect / connected`                                      | Negotiation completed, including a new negotiation after loss.                                                                                                                                                                                                    |
-| `transport / session_expired`                              | HTTP 404 on an established session. A discovery 404 alone is not session expiry.                                                                                                                                                                                  |
+| `transport / session_expired`                              | HTTP 404 on an established session, which leaves the client idle. A discovery 404 alone is not session expiry.                                                                                                                                                    |
 | `transport / connection_closed`                            | The SDK reported connection closure.                                                                                                                                                                                                                              |
 | `server_unreachable`                                       | A refused connection, failed name lookup or failed TLS handshake. The request was not sent.                                                                                                                                                                       |
 | `auth_required`, `timeout`, `unknown`                      | Authentication failure, observed timeout, or an unclassified failure.                                                                                                                                                                                             |
@@ -62,8 +62,12 @@ recovers the catalog internally and checks the approved definition and account
 before dispatch. A direct session-rejection HTTP 404 permits one retry in the
 same invocation after recovery. Another rejection stops with `not_sent`. A GET
 404, a dropped accepted response, HTTP 400 or HTTP 503 never proves that an
-in-flight action was not delivered and never permits its replay. A quiet,
-unavailable client stays unavailable until another operation attempts connection.
+in-flight action was not delivered and never permits its replay. An expired
+session is not an outage. The client reads as `idle`, and the next operation
+opens a new session without a pause. A catalog or context read that the expired
+session rejected returns `failed` with `session_expired` and may be repeated.
+A new session that cannot be opened reads as `unavailable` or `needs auth`.
+That quiet client stays so until another operation attempts connection.
 Older logs without observations cannot reconstruct the missing cause or dispatch.
 
 These events never record request bodies, successful results, endpoints, headers,

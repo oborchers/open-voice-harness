@@ -124,7 +124,7 @@ test('idle session loss and real recovery appear in the offline report without s
   remote.expire();
   await remote.resumed;
   await lost.promise;
-  expect(app.mcp.list()).toMatchObject([{ status: 'unavailable' }]);
+  expect(app.mcp.list()).toMatchObject([{ status: 'idle' }]);
   expect(
     outcome(await app.tools.invoke('mcp_call', { name: 'remote__absent', arguments: '{}' })).status,
   ).toBe('unavailable');
@@ -174,14 +174,14 @@ test('idle session loss and real recovery appear in the offline report without s
       server: 'remote',
       transport: 'http',
       previousState: 'ready',
-      state: 'unavailable',
+      state: 'idle',
       phase: 'transport',
       reason: 'session_expired',
       code: 404,
     },
   });
   expect(typeof observations[6]?.time).toBe('string');
-  expect(result.findings.some(({ check }) => check === 'mcp_connection_failure')).toBe(true);
+  expect(result.findings.some(({ check }) => check === 'mcp_connection_failure')).toBe(false);
   expect(formatReport(result)).toContain('"delivery":"not_sent"');
   const encoded = JSON.stringify(observations);
   for (const secret of ['fixture-session-secret', 'fixture-content-secret', remote.url])

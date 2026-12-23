@@ -10,6 +10,7 @@ export function recoveryPeer(options: { session?: boolean } = {}) {
   let rejectionBody = 'Session not found';
   let closeStream: (() => void) | undefined;
   let broken = false;
+  let listRejections = 0;
   let unauthorized = false;
   let dropReply = false;
   let failedReply: 'disconnect' | 'timeout' | undefined;
@@ -63,6 +64,10 @@ export function recoveryPeer(options: { session?: boolean } = {}) {
           serverInfo: { name: 'recovery-fixture', version: '1' },
         });
       }
+      if (call.method === 'tools/list' && listRejections > 0) {
+        listRejections--;
+        return new Response(rejectionBody, { status: 404 });
+      }
       if (call.method === 'tools/list') {
         counts.list++;
         listStarted?.();
@@ -109,6 +114,9 @@ export function recoveryPeer(options: { session?: boolean } = {}) {
       rejections = count;
       rejectionStatus = status;
     },
+    rejectList: () => {
+      listRejections = 1;
+    },
     break: () => {
       broken = true;
     },
@@ -140,7 +148,7 @@ export function recoveryPeer(options: { session?: boolean } = {}) {
         deadline.throwIfAborted();
         await Bun.sleep(5);
       }
-      expect(current()).toMatchObject({ name: 'remote', status: 'unavailable' });
+      expect(current()).toMatchObject({ name: 'remote', status: 'idle' });
     },
   };
 }
