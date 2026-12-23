@@ -21459,6 +21459,14 @@
               "null"
             ],
             "description": "call_ or task_ ID whose finished result becomes the text."
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Where to continue reading a long text: the nextOffset of the last page."
           }
         },
         "required": [
@@ -21466,7 +21474,8 @@
           "id",
           "title",
           "text",
-          "result_id"
+          "result_id",
+          "offset"
         ]
       },
       "AttachmentPolicy": {

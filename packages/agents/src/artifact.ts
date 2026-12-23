@@ -1,4 +1,4 @@
-import { parseId } from '@ovh/core/contracts';
+import { parseId, textPage } from '@ovh/core/contracts';
 import type { Artifact, ArtifactInput, JsonValue, ToolExecutionContext } from '@ovh/core/contracts';
 
 /** The artifacts of one conversation. */
@@ -37,10 +37,20 @@ function create(ports: ArtifactToolPorts, input: ArtifactInput): JsonValue {
   return { artifactId: id, revision: data.revision };
 }
 
-/** Opening an existing artifact is also how the model reads it. */
-function show(ports: ArtifactToolPorts, artifact: Artifact): JsonValue {
+const pageLength = 16_000;
+
+/** Opening an existing artifact is also how the model reads it, page by page. */
+function show(ports: ArtifactToolPorts, artifact: Artifact, offset: number): JsonValue {
   const { id, data, state } = ports.open(artifact);
-  return { artifactId: id, title: data.title, text: data.text, state, revision: data.revision };
+  const { text, end } = textPage(data.text, offset, pageLength);
+  return {
+    artifactId: id,
+    title: data.title,
+    text,
+    state,
+    revision: data.revision,
+    nextOffset: end < data.text.length ? end : null,
+  };
 }
 
 export function artifactTool(
@@ -53,7 +63,9 @@ export function artifactTool(
   const { action, id } = input;
   if (id !== null) parseId('art', id);
   if (action === 'open')
-    return id === null ? create(ports, input) : existing(ports, id, (found) => show(ports, found));
+    return id === null
+      ? create(ports, input)
+      : existing(ports, id, (found) => show(ports, found, input.offset ?? 0));
   if (id === null) return failed('invalid_arguments', 'Name the artifact to close by its id');
   return existing(ports, id, (found) => ({
     artifactId: id,

@@ -45,7 +45,7 @@ model="test"
 api_key="env:OPENAI_API_KEY"
 `;
 
-const noFields = { id: null, title: null, text: null, result_id: null };
+const noFields = { id: null, title: null, text: null, result_id: null, offset: null };
 const open = (fields: Record<string, JsonValue>) => ({ action: 'open', ...noFields, ...fields });
 
 type Runtime = ReturnType<typeof start>;
@@ -165,7 +165,7 @@ test('GPT-Live opens a long remote MCP result by its call ID, character for char
 
   // Opening by ID is also how the model reads it.
   expect(await call('read', 'artifact', open({ id: artifactId }))).toMatchObject({
-    result: { title: 'Draft', text: long, state: 'open', revision: 1 },
+    result: { title: 'Draft', text: long.slice(0, 16_000), nextOffset: 16_000, revision: 1 },
   });
   expect(
     await call('close', 'artifact', { action: 'close', ...noFields, id: artifactId }),

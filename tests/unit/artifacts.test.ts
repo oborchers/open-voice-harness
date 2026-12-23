@@ -6,7 +6,7 @@ import { parseId } from '@ovh/core/contracts';
 import type { ArtifactInput, JsonValue, SessionId } from '@ovh/core/contracts';
 import { harness } from './helpers';
 
-const none = { id: null, title: null, text: null, result_id: null };
+const none = { id: null, title: null, text: null, result_id: null, offset: null };
 const open = (fields: Partial<ArtifactInput> = {}): ArtifactInput => ({
   action: 'open',
   ...none,
@@ -86,6 +86,7 @@ test('a conversation shows one text at a time and keeps the others closed', () =
     text: 'one',
     state: 'open',
     revision: 1,
+    nextOffset: null,
   } as never);
   expect(store.artifacts.get(session, second)?.state).toBe('closed');
 
@@ -109,6 +110,24 @@ test('another conversation cannot reach a text, and deleting one removes its tex
   expect(store.conversations.unused(session)).toBe(false);
   store.conversations.remove(session);
   expect(store.record(id)).toBeUndefined();
+});
+
+test('a long text is read in pages that add up to the whole of it', () => {
+  const { tool } = setup();
+  const long = 'A tree 🌳 and a path. '.repeat(2000);
+  const id = tool(open({ title: 'Long', text: long })).artifactId!;
+  let read = '';
+  let offset: number | null = 0;
+  let pages = 0;
+  while (offset !== null) {
+    const page = tool(open({ id, offset })) as { text?: string; nextOffset?: number | null };
+    expect(page.text!.length).toBeLessThanOrEqual(16_000);
+    read += page.text;
+    offset = page.nextOffset!;
+    pages++;
+  }
+  expect(read).toBe(long);
+  expect(pages).toBe(3);
 });
 
 test('a wrong call changes nothing and says why', () => {

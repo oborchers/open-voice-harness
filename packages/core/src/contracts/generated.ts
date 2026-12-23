@@ -5610,6 +5610,10 @@ export interface ArtifactInput {
    * call_ or task_ ID whose finished result becomes the text.
    */
   result_id: string | null;
+  /**
+   * Where to continue reading a long text: the nextOffset of the last page.
+   */
+  offset: number | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -4,7 +4,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'artifact',
     description:
-      'Show the caller a text that stays on screen beside the conversation, or close it. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text. close takes id. One artifact is open per conversation. Set unused fields to null.',
+      'Show the caller a text that stays on screen beside the conversation, or close it. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. One artifact is open per conversation. Set unused fields to null.',
     effect: 'write',
     parameters: {
       type: 'object',
@@ -18,8 +18,13 @@ export const agentDefinitions: LiveTool[] = [
           type: ['string', 'null'],
           description: 'call_ or task_ ID whose finished result becomes the text.',
         },
+        offset: {
+          type: ['integer', 'null'],
+          minimum: 0,
+          description: 'Where to continue reading a long text: the nextOffset of the last page.',
+        },
       },
-      required: ['action', 'id', 'title', 'text', 'result_id'],
+      required: ['action', 'id', 'title', 'text', 'result_id', 'offset'],
     },
   },
   {
