@@ -46,6 +46,11 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - Going in and out is a change of view. It never opens a new connection, and "Back to conversation" never hangs up.
 - On a phone in landscape the status is on the left and the keys and the way back are on the right. Ending the call closes the page, and Escape goes back like the button. The page names another device or another conversation when the call is not here.
 
+### Files from another agent
+
+- **Message:** a notice with files is one contribution in the conversation: "Message from" the sender with the time, the text, then each picture as a thumbnail or the file as a download. A tap enlarges a picture. The inbox details show the same files.
+- **Sender:** the name is the one the sender reports, so it is always introduced by "Message from" and cannot read as the assistant's own answer.
+
 ### Artifact
 
 A text the model or the user put on screen to read during the conversation.
@@ -56,7 +61,7 @@ A text the model or the user put on screen to read during the conversation.
 - **Sender:** a text that another agent wrote says so under its title and on its card, with the time. The model's and the user's own texts carry no name.
 - **Change:** the text is replaced at once. The changed block glows in the accent colour for a moment and the first one comes into view. With reduced motion it does not fade. A screen reader hears "Text updated", never the text. A text that appears or is read again marks nothing.
 - **Body:** formatted text that keeps its line breaks and scrolls on its own.
-- **Images:** an image of the same conversation fills the width of the text in a box of fixed height, so nothing moves while it loads. A tap enlarges it, as in the conversation. Every other address stays its description and loads nothing. A file that is gone leaves a quiet note.
+- **Images:** an image of the same conversation fills the width of the text in a box of fixed height, so nothing moves while it loads. The box itself is not drawn. A tap enlarges it, as in the conversation. Every other address stays its description and loads nothing. A file that is gone leaves a quiet note.
 - **Pager:** with more than one text in the conversation, a row under the text steps to the previous and next one, with the position ("2 of 5"), in the order of the list. The order stays while the text is on screen, so a text that changes meanwhile keeps its place. At an end the button stays in its place and is inactive. Stepping opens a text like any other way.
 - **List:** every text of the conversation is in "Texts and files", the last written first. Its meta line says whether it is shown or unread, names another sender and gives the time. A tap opens it; on a phone the page closes.
 - **Phone:** it covers the history only. The call keys stay visible and usable, so it is no modal drawer. During a call they are smaller and carry no words, and the input field makes room unless it holds an unsent message or a question. Its close control is an X, not Back, and the browser's Back closes it. The covered history is inert.

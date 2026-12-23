@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { Attachments } from './attachments';
 import { Button } from './button';
 import { useInboxDetail } from './inbox-queries';
 import { InboxReadPreference } from './inbox-read-preference';
@@ -80,7 +81,7 @@ export function InboxItemDetail({ item, access, hidden, openOrigin, marked }: De
   return (
     <div className="space-y-2 pb-3">
       <DetailStatus {...{ loading, failed, changed, gone: detail === null }} />
-      {detail && <DetailBody text={detail.text} labels={detail.optionLabels} item={item} />}
+      {detail && <DetailBody detail={detail} item={item} />}
       {detail && (
         <InboxReadPreference
           displayed={detail.item}
@@ -134,19 +135,15 @@ function DetailStatus({
   );
 }
 
-function DetailBody({
-  text,
-  labels,
-  item,
-}: {
-  text: string;
-  labels: InboxDetail['optionLabels'];
-  item: InboxItem;
-}) {
+function DetailBody({ detail, item }: { detail: InboxDetail; item: InboxItem }) {
+  const { text, optionLabels: labels, files } = detail;
   return (
     <>
       {(text !== item.preview || !isPlainText(text)) && (
         <Markdown text={text} className="text-sm wrap-anywhere" />
+      )}
+      {files && (
+        <Attachments items={files} conversation={item.origin.conversationId} side="start" />
       )}
       {labels && (
         <ul

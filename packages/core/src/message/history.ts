@@ -115,6 +115,7 @@ export class ModelHistory {
       createdAt,
       expiresAt,
       noticeInvalidation,
+      files,
     } = source ?? {};
     return {
       messageId,
@@ -127,6 +128,7 @@ export class ModelHistory {
       noticeInvalidation,
       validity,
       quote,
+      files,
       ...(source?.originId?.startsWith('txt_') && {
         callerInput: this.callerInput(messageId, source.originId),
       }),

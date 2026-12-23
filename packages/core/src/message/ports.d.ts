@@ -21,6 +21,7 @@ import type {
 } from '../contracts';
 import type { ModelHistory } from './history';
 import type { VoiceState } from '../call';
+import type { StoredFile } from './files';
 import type { PendingInputs } from '../request';
 
 export interface MessageRecordPort {
@@ -71,7 +72,8 @@ export interface MessageRuntimePorts<Owner> {
   scheduler: Scheduler;
   inputs: PendingInputs;
   attention: AttentionSignal;
-  betweenCallMessagesSpoken?: () => boolean;
+  betweenCallMessagesSpoken?: (() => boolean) | undefined;
+  storedFile?: StoredFile | undefined;
   readVoiceStatus?: (id: SessionId) => VoiceStatus | undefined;
   voiceTarget?: (input: VoiceStatusInput, principal: string, backend?: string) => SessionId;
   owner?: (id: SessionId) => Owner;

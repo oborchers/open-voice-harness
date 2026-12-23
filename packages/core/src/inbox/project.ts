@@ -73,7 +73,9 @@ export class ProjectInbox {
       const items = store.inbox.notices({ ...lookup, reader: 'model' }, topic?.trim() || undefined);
       if (id) return this.detail(items[0], start);
       this.markPage(items);
-      return { asOf, ...page(items, start) };
+      const listed = page(items, start);
+      const described = listed.items.map((item) => ({ ...item, ...this.files(item.id) }));
+      return { asOf, ...listed, items: described };
     }
     return this.recap(lookup, start, context, cursor, older_before ?? undefined);
   }
@@ -166,9 +168,15 @@ export class ProjectInbox {
     return {
       available: true,
       ...describe(item),
+      ...this.files(item.id),
       text,
       nextOffset: end < value.length ? end : null,
     };
+  }
+
+  private files(id: string) {
+    const files = readMessageData(this.messages.ports.store.record(id)?.data)?.files;
+    return files && { files: files.map((file) => ({ ...file })) };
   }
 
   private select(id: string) {

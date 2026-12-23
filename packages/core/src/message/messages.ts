@@ -27,6 +27,7 @@ import {
 } from '../validation';
 import { jsonObject } from '../json';
 import { noticeValidity } from './validity';
+import { noticeFiles } from './files';
 import { MessageCreation } from './creation';
 import { currentAttempts, liveCallNotice } from './relevance';
 import { messageScope } from './identity';
@@ -133,6 +134,8 @@ export class Messages {
         if (input.shared_topic !== undefined && (!standalone || !sharedTopic))
           throw new InputError('Shared notices require a topic and no task ID');
         this.creation.requireActive(input);
+        const files =
+          input.files && noticeFiles(this.ports.storedFile, this.ports.sessionId, input.files);
         const createdAt = this.ports.clock.now();
         if (input.key) this.replaceNotice(input.key, principal, taskId, createdAt);
         return this.creation.create({
@@ -144,6 +147,7 @@ export class Messages {
           requestedPriority: input.priority,
           text: input.text,
           createdAt,
+          ...(files ? { files } : {}),
           ...(input.expires_in === undefined
             ? {}
             : {

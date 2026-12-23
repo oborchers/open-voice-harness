@@ -126,3 +126,29 @@ test('adjacent voice fragments keep spoken word order and both stored timestamps
     '## User · 2026-12-12T13:00:00.000Z to 2026-12-12T13:00:01.000Z\n\n~~~\nHallo Welt\n~~~',
   );
 });
+
+test('Markdown exports a message with files with its sender, text and file references', () => {
+  const picture = `/v1/conversations/${conversationId(1)}/attachments/upl_${'1'.repeat(26)}`;
+  const report = picture.replace(/1+$/, '2'.repeat(26));
+  const saved = conversationMarkdown(
+    {
+      id: conversationId(1),
+      title: 'Files',
+      createdAt: '2026-12-23T10:00:00.000Z',
+    } as Conversation,
+    [
+      {
+        ...entry(1, 1, 'agent', 'The chart and its report.'),
+        sender: 'report-agent',
+        attachments: [
+          { kind: 'image', reference: picture, name: 'chart.png' },
+          { kind: 'file', reference: report, name: 'report.pdf' },
+        ],
+      },
+    ],
+  );
+  expect(saved).toContain('## Agent (report-agent) · ');
+  expect(saved).toContain('The chart and its report.');
+  expect(saved).toContain(`Attachment: chart.png (image) \` ${picture} \``);
+  expect(saved).toContain(`Attachment: report.pdf (file) \` ${report} \``);
+});

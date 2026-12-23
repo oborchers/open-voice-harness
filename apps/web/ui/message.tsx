@@ -30,6 +30,8 @@ export interface MessageMeta {
   /** The original answer, including whitespace omitted by the display. */
   answerText?: string;
   attachments?: Attachment[];
+  /** Another sender's message with files. */
+  sender?: string;
   error?: string;
   outputLimited?: true;
   toolEvent?: ThreadItem['toolEvent'];
@@ -319,7 +321,10 @@ function AnswerHeader({ meta }: { meta: MessageMeta }) {
   return (
     <>
       <div className="flex min-h-6 flex-wrap items-center gap-x-1 text-xs text-muted">
-        {meta.source ?? 'OVH'} {clock(meta.time)}
+        <span className="[overflow-wrap:anywhere]">
+          {meta.sender ? `Message from ${meta.sender}` : (meta.source ?? 'OVH')}
+        </span>{' '}
+        {clock(meta.time)}
         {meta.speaking && (
           <span className="flex items-center gap-1 pl-1">
             <span
@@ -403,6 +408,9 @@ export function AssistantMessage() {
       <div className="w-full min-w-0 text-base break-words">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
+      {meta.sender && (
+        <Attachments items={meta.attachments!} conversation={meta.conversation} side="start" />
+      )}
       {meta.outputLimited && (
         <p role="status" className="mt-2 text-xs text-muted">
           Incomplete answer: the model reached its output limit.

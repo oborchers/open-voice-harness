@@ -67,6 +67,7 @@ export function agentRuntime(ports: {
   beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
   keepImage: ResultImageKeeper;
   messageRouting?: MessageRouting;
+  storedFile?: Messages['ports']['storedFile'];
   betweenCallMessagesSpoken?: () => boolean;
 }) {
   const { store, sessionId } = ports;
@@ -76,9 +77,8 @@ export function agentRuntime(ports: {
   const unsubscribeMode = store.approvals.subscribe(() => inputs.modeChanged());
   const messages = new Messages({
     ...ports.messageRouting,
-    ...(ports.betweenCallMessagesSpoken
-      ? { betweenCallMessagesSpoken: ports.betweenCallMessagesSpoken }
-      : {}),
+    storedFile: ports.storedFile,
+    betweenCallMessagesSpoken: ports.betweenCallMessagesSpoken,
     store,
     sessionId,
     clock,
