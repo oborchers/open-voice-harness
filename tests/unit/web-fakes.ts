@@ -708,11 +708,17 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     message: (id, message) => run(`message ${id.at(-1)} ${message}`, () => value.states[message]!),
     downloadAttachment: (id, uploadId) =>
       run(`download ${id} ${uploadId}`, () => new Blob(['fixture'])),
-    artifact: (id, action) =>
-      run(`artifact ${action}`, () => ({
-        ...value.artifacts[id]!,
-        state: action === 'open' ? ('open' as const) : ('closed' as const),
-      })),
+    artifact: (id, input) =>
+      run(`artifact ${input.action}`, () => {
+        const held = value.artifacts[id]!;
+        if (input.action !== 'undo')
+          return {
+            ...held,
+            state: input.action === 'open' ? ('open' as const) : ('closed' as const),
+          };
+        const { previous, ...data } = held.data;
+        return { ...held, data: { ...data, text: previous!, revision: input.revision + 1 } };
+      }),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),
     send: (id, input, key) =>

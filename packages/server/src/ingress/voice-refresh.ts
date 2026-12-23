@@ -9,6 +9,7 @@ import type {
 } from '@ovh/core/contracts';
 import { VoiceAnswerFollowup } from './voice-answer-followup';
 import { VoiceTaskResults } from './voice-task-results';
+import { VoiceArtifactChanges } from './voice-artifact';
 import { summaryBrief } from './summary-context';
 import { resumeLine, voiceContext, voiceSnapshot } from './voice-context';
 
@@ -24,6 +25,7 @@ export type ServerWatch = (returned: (server: string) => void) => () => void;
 export class VoiceRefresh {
   private readonly answers: VoiceAnswerFollowup;
   private readonly results: VoiceTaskResults;
+  private readonly artifacts: VoiceArtifactChanges;
   private generation = -1;
   private pending = false;
   private ratio: number | undefined;
@@ -47,10 +49,12 @@ export class VoiceRefresh {
   ) {
     this.answers = new VoiceAnswerFollowup(options, holdAttention);
     this.results = new VoiceTaskResults(options);
+    this.artifacts = new VoiceArtifactChanges(options);
   }
   event(event: LiveEvent): void {
     this.answers.event(event);
     this.results.event();
+    this.artifacts.event();
     if (event.type === 'usage') this.pressure(event.contextUsageRatio);
     if (
       event.type === 'outputEnded' &&
@@ -131,6 +135,7 @@ export class VoiceRefresh {
   start(): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;
     this.results.start();
+    this.artifacts.start();
     this.unwatch ??= this.options.watchServers?.((server) => this.returned(server));
     if (this.watermark < 0) {
       this.state = JSON.stringify(voiceSnapshot(this.options.store, this.options.sessionId));
@@ -160,6 +165,7 @@ export class VoiceRefresh {
     this.unwatch = undefined;
     this.answers.close();
     this.results.close();
+    this.artifacts.close();
     this.cancel?.();
     this.cancel = undefined;
     this.watermark = -1;

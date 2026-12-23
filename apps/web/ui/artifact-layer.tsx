@@ -46,13 +46,7 @@ export function ArtifactLayer({
         )}
         {shown && (
           <div className="absolute inset-0 flex flex-col">
-            <ArtifactView
-              key={shown.id}
-              env={env}
-              artifact={shown}
-              failed={control.failed === 'close'}
-              close={close}
-            />
+            <ArtifactView key={shown.id} env={env} artifact={shown} control={control} />
           </div>
         )}
       </div>

@@ -1,1 +1,1 @@
-export { Artifacts } from './artifacts';
+export { Artifacts, type ArtifactChange, type ArtifactResult } from './artifacts';

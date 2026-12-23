@@ -42,6 +42,7 @@ import type {
   TypedMessage,
   TypedMessageInput,
   Artifact,
+  ArtifactAction,
   ConversationPage,
   ConversationSearchPage,
   ConversationSelection,
@@ -157,7 +158,7 @@ export interface Api {
   downloadAttachment(conversation: string, id: AttachmentId): Promise<Blob>;
   cancelMessage(conversation: string, id: string): Promise<TypedMessage>;
   /** Opens or closes a shown text on every device. */
-  artifact(id: string, action: 'open' | 'close'): Promise<Artifact>;
+  artifact(id: string, input: ArtifactAction): Promise<Artifact>;
   /** Accepted at once; progress arrives on the event stream. */
   send(conversation: string, input: TypedMessageInput, key: string): Promise<void>;
   /** Whether agents currently act without asking. */

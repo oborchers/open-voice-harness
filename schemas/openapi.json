@@ -21396,6 +21396,17 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "previous": {
+            "type": "string",
+            "description": "The text before the last change. Undo restores it, one step only."
+          },
+          "lastEdits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactRange"
+            },
+            "description": "Where the last change stands in the text."
           }
         },
         "required": [
@@ -21406,19 +21417,62 @@
           "updatedAt"
         ]
       },
-      "ArtifactAction": {
+      "ArtifactRange": {
         "type": "object",
         "additionalProperties": false,
+        "description": "A part of a text, counted in UTF-16 code units. The end is not included.",
         "properties": {
-          "action": {
-            "enum": [
-              "open",
-              "close"
-            ]
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
-          "action"
+          "start",
+          "end"
+        ]
+      },
+      "ArtifactAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "close"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "undo"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The revision whose last change to take back."
+              }
+            },
+            "required": [
+              "action",
+              "revision"
+            ]
+          }
         ]
       },
       "ArtifactInput": {
@@ -21429,7 +21483,9 @@
             "type": "string",
             "enum": [
               "open",
-              "close"
+              "close",
+              "edit",
+              "undo"
             ]
           },
           "id": {
@@ -21451,7 +21507,40 @@
               "string",
               "null"
             ],
-            "description": "Markdown text of a new artifact."
+            "description": "Markdown text of a new artifact, or for edit the whole new text."
+          },
+          "edits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Passages to replace. Each old must occur exactly once and no two may overlap.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "old": {
+                  "type": "string",
+                  "description": "Exact passage of the current text."
+                },
+                "new": {
+                  "type": "string",
+                  "description": "What takes its place."
+                }
+              },
+              "required": [
+                "old",
+                "new"
+              ]
+            }
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Revision that edit or undo changes."
           },
           "result_id": {
             "type": [
@@ -21474,6 +21563,8 @@
           "id",
           "title",
           "text",
+          "edits",
+          "revision",
           "result_id",
           "offset"
         ]

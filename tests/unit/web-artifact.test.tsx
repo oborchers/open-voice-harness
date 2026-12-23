@@ -254,6 +254,88 @@ test('a viewed conversation shows its own text, never the one of the selected co
   expect(panel()?.textContent).toContain('Draft 3');
 });
 
+const list = 'Intro stays.\n\n- First tree\n- Second tree\n  - Small hedge\n\nEnd stays.';
+/** The second revision of a text in which `passage` is new. */
+function edited(passage: string, text = list): Artifact {
+  const start = text.indexOf(passage);
+  const base = artifact(1);
+  return {
+    ...base,
+    data: {
+      ...base.data,
+      text,
+      revision: 2,
+      previous: 'Before',
+      lastEdits: [{ start, end: start + passage.length }],
+    },
+  };
+}
+const marked = () =>
+  [...document.querySelectorAll('[data-changed]')].map((node) =>
+    node.textContent.replaceAll('\n', ' ').trim(),
+  );
+
+test('a change marks its smallest block for a moment, and reading it again marks nothing', async () => {
+  const app = fakes();
+  await render(app);
+  const timed: (() => void)[] = [];
+  const later = app.env.later;
+  app.env.later = (work, ms) => {
+    if (!ms) return later(work);
+    timed.push(work);
+    return () => {};
+  };
+  const text = { ...artifact(1), data: { ...artifact(1).data, text: list } };
+  await report(app, text);
+  expect(marked()).toEqual([]);
+  expect(named('Undo last change')?.hasAttribute('disabled')).toBe(true);
+  await changed(app, edited('Small hedge'));
+  expect(marked()).toEqual(['Small hedge']);
+  expect(panel()?.textContent).toContain('Text updated');
+  await push(() => timed.splice(0).forEach((work) => work()));
+  expect(marked()).toEqual([]);
+  expect(panel()?.textContent).not.toContain('Text updated');
+  await changed(app, edited('Small hedge'));
+  await report(app, edited('Small hedge'));
+  expect(marked()).toEqual([]);
+});
+
+test('every kind of block can carry the mark, and a text that appears has none', async () => {
+  const app = fakes();
+  await render(app);
+  await report(app, edited('First'));
+  expect(marked()).toEqual([]);
+  const blocks: [string, string, string][] = [
+    ['## Head\n\nBody', 'Head', 'Head'],
+    ['| a |\n| - |\n| cell |', 'cell', 'cell'],
+    ['> quoted line', 'quoted', 'quoted line'],
+    ['```\ncode line\n```', 'code', 'code line'],
+  ];
+  let revision = 2;
+  for (const [text, passage, block] of blocks) {
+    const next = edited(passage, text);
+    await changed(app, { ...next, data: { ...next.data, revision: ++revision } });
+    expect(marked()).toEqual([block]);
+  }
+  const bare = edited('First');
+  delete bare.data.lastEdits;
+  await changed(app, { ...bare, data: { ...bare.data, revision: revision + 1 } });
+  expect(marked()).toEqual([]);
+});
+
+test('Undo takes back the shown revision and says when it could not', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = edited('First');
+  await render(app);
+  await report(app, edited('First'));
+  await click('Undo last change');
+  expect(app.log).toContain('artifact undo');
+  expect(panel()?.textContent).not.toContain('Couldn’t undo');
+  app.fail = new Set(['artifact undo']);
+  await click('Undo last change');
+  expect(panel()?.textContent).toContain('Couldn’t undo the change.');
+});
+
 test('a call that opened a text is a row of its own, not part of a group of calls', () => {
   const call = (sequence: number, tool: string): TranscriptEntry => ({
     ...entry(1, sequence, 'agent', ''),

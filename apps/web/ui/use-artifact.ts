@@ -29,14 +29,14 @@ export function useArtifact(
 ) {
   const held = viewedArtifact(session, viewed, read);
   const [closing, setClosing] = useState<string>();
-  const [failed, setFailed] = useState<'open' | 'close'>();
+  const [failed, setFailed] = useState<'open' | 'close' | 'undo'>();
   const reported = held?.state === 'open' ? held : undefined;
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
   }, [closing, reported]);
   const change = (id: string, action: 'open' | 'close') => {
     setFailed(undefined);
-    api.artifact(id, action).then(keep, () => {
+    api.artifact(id, { action }).then(keep, () => {
       setClosing(undefined);
       setFailed(action);
     });
@@ -51,6 +51,13 @@ export function useArtifact(
     close: (id: string) => {
       setClosing(id);
       change(id, 'close');
+    },
+    /** Takes back the change to the shown revision, never one that arrived after it. */
+    undo: ({ id, data }: Artifact) => {
+      setFailed(undefined);
+      api.artifact(id, { action: 'undo', revision: data.revision }).then(keep, () => {
+        setFailed('undo');
+      });
     },
   };
 }

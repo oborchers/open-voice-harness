@@ -4,16 +4,38 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'artifact',
     description:
-      'Show the caller a text that stays on screen beside the conversation, or close it. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. One artifact is open per conversation. Set unused fields to null.',
+      'Show the caller a text that stays on screen beside the conversation, change it or close it. edit takes id, revision and edits, or the whole new text, and applies all replacements or none. undo takes id and revision and restores the version before the last change. Neither opens a closed text. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. One artifact is open per conversation. Set unused fields to null.',
     effect: 'write',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        action: { type: 'string', enum: ['open', 'close'] },
+        action: { type: 'string', enum: ['open', 'close', 'edit', 'undo'] },
         id: { type: ['string', 'null'], description: 'art_ ID of an existing artifact.' },
         title: { type: ['string', 'null'], description: 'Short heading of a new artifact.' },
-        text: { type: ['string', 'null'], description: 'Markdown text of a new artifact.' },
+        text: {
+          type: ['string', 'null'],
+          description: 'Markdown text of a new artifact, or for edit the whole new text.',
+        },
+        edits: {
+          type: ['array', 'null'],
+          description:
+            'Passages to replace. Each old must occur exactly once and no two may overlap.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              old: { type: 'string', description: 'Exact passage of the current text.' },
+              new: { type: 'string', description: 'What takes its place.' },
+            },
+            required: ['old', 'new'],
+          },
+        },
+        revision: {
+          type: ['integer', 'null'],
+          minimum: 1,
+          description: 'Revision that edit or undo changes.',
+        },
         result_id: {
           type: ['string', 'null'],
           description: 'call_ or task_ ID whose finished result becomes the text.',
@@ -24,7 +46,7 @@ export const agentDefinitions: LiveTool[] = [
           description: 'Where to continue reading a long text: the nextOffset of the last page.',
         },
       },
-      required: ['action', 'id', 'title', 'text', 'result_id', 'offset'],
+      required: ['action', 'id', 'title', 'text', 'edits', 'revision', 'result_id', 'offset'],
     },
   },
   {

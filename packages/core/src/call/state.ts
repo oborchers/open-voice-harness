@@ -71,6 +71,14 @@ export class VoiceState {
   resultWasSpoken(callId: string): boolean {
     return this.resultsInContext.get(callId) === -1;
   }
+  private readonly artifactsInContext = new Map<string, string>();
+  /** Provider connection `providerGen` now holds this revision of a shown text. */
+  artifactInContext(id: string, revision: number, providerGen: number): void {
+    this.artifactsInContext.set(id, `${providerGen}:${revision}`);
+  }
+  holdsArtifact(id: string, revision: number, providerGen: number): boolean {
+    return this.artifactsInContext.get(id) === `${providerGen}:${revision}`;
+  }
   /** The silent context path lets the announcement ask it to place a result first. */
   useResultOffer(offer: (() => void) | undefined): void {
     this.resultOffer = offer;

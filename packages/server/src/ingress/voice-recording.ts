@@ -51,7 +51,7 @@ export function connectVoiceProvider(
         ...resolved.detection,
         providerGen,
         ...(profile.idle ? { idle: profile.idle } : {}),
-        stateBrief: voiceContext(store, sessionId, true),
+        stateBrief: connectionState(store, sessionId, providerGen),
         ...restoration(store, sessionId, profile),
       };
       const fork = input.instructionOverflow ? undefined : source;
@@ -74,6 +74,13 @@ export function connectVoiceProvider(
     callbacks.waiting();
     void source.then(start);
   } else start(source);
+}
+
+/** The brief carries the shown text, so it is not injected again for this connection. */
+function connectionState(store: Store, id: SessionId, providerGen: number): ExternalEnvelope {
+  const shown = store.artifacts.current(id);
+  if (shown) store.voice.artifactInContext(shown.id, shown.data.revision, providerGen);
+  return voiceContext(store, id, true);
 }
 
 function openVoiceUsage(

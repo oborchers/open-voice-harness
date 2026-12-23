@@ -790,6 +790,21 @@ export type CodingAgentTokenChange =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactAction".
+ */
+export type ArtifactAction =
+  | {
+      action: "open" | "close";
+    }
+  | {
+      action: "undo";
+      /**
+       * The revision whose last change to take back.
+       */
+      revision: number;
+    };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SummaryCredentialSource".
  */
 export type SummaryCredentialSource = "summary" | "dispatcher" | "voice";
@@ -1111,6 +1126,24 @@ export interface ArtifactData {
     name?: string;
   };
   updatedAt: string;
+  /**
+   * The text before the last change. Undo restores it, one step only.
+   */
+  previous?: string;
+  /**
+   * Where the last change stands in the text.
+   */
+  lastEdits?: ArtifactRange[];
+}
+/**
+ * A part of a text, counted in UTF-16 code units. The end is not included.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactRange".
+ */
+export interface ArtifactRange {
+  start: number;
+  end: number;
 }
 /**
  * Local MCP evidence. HTTP failures include request methods, a session ID hash and a redacted response excerpt. No endpoints, headers, raw session identifiers or credentials. State is cached client state, not a connectivity probe. Dispatch evidence is not remote delivery proof.
@@ -5583,17 +5616,10 @@ export interface ExternalAgentSubmitRequest {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ArtifactAction".
- */
-export interface ArtifactAction {
-  action: "open" | "close";
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ArtifactInput".
  */
 export interface ArtifactInput {
-  action: "open" | "close";
+  action: "open" | "close" | "edit" | "undo";
   /**
    * art_ ID of an existing artifact.
    */
@@ -5603,9 +5629,28 @@ export interface ArtifactInput {
    */
   title: string | null;
   /**
-   * Markdown text of a new artifact.
+   * Markdown text of a new artifact, or for edit the whole new text.
    */
   text: string | null;
+  /**
+   * Passages to replace. Each old must occur exactly once and no two may overlap.
+   */
+  edits:
+    | {
+        /**
+         * Exact passage of the current text.
+         */
+        old: string;
+        /**
+         * What takes its place.
+         */
+        new: string;
+      }[]
+    | null;
+  /**
+   * Revision that edit or undo changes.
+   */
+  revision: number | null;
   /**
    * call_ or task_ ID whose finished result becomes the text.
    */

@@ -220,13 +220,7 @@ function ArtifactSide({
 }) {
   return (
     <div className="flex w-120 max-w-[45vw] shrink-0 border-l border-line">
-      <ArtifactView
-        key={artifact.id}
-        env={env}
-        artifact={artifact}
-        failed={control.failed === 'close'}
-        close={() => control.close(artifact.id)}
-      />
+      <ArtifactView key={artifact.id} env={env} artifact={artifact} control={control} />
     </div>
   );
 }

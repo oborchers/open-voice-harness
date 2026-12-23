@@ -256,6 +256,7 @@ export function AttachmentId(data: unknown): data is import('../contracts/genera
 export function ArtifactId(data: unknown): data is import('../contracts/generated').ArtifactId;
 export function Artifact(data: unknown): data is import('../contracts/generated').Artifact;
 export function ArtifactData(data: unknown): data is import('../contracts/generated').ArtifactData;
+export function ArtifactRange(data: unknown): data is import('../contracts/generated').ArtifactRange;
 export function ArtifactAction(data: unknown): data is import('../contracts/generated').ArtifactAction;
 export function ArtifactInput(data: unknown): data is import('../contracts/generated').ArtifactInput;
 export function AttachmentPolicy(data: unknown): data is import('../contracts/generated').AttachmentPolicy;
