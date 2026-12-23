@@ -154,6 +154,42 @@ test('a copy the browser refuses is announced', async () => {
   expect(panel()?.textContent).toContain('Couldn’t copy');
 });
 
+test('Escape closes the text and the copy confirmation goes away again', async () => {
+  const app = fakes();
+  await render(app);
+  const timed: (() => void)[] = [];
+  const later = app.env.later;
+  app.env.later = (work, ms) => {
+    if (!ms) return later(work);
+    timed.push(work);
+    return () => {};
+  };
+  await report(app, artifact(1));
+  await click('Copy text');
+  expect(panel()?.textContent).toContain('Copied');
+  await push(() => timed.forEach((work) => work()));
+  expect(panel()?.textContent).not.toContain('Copied');
+  await push(() =>
+    panel()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })),
+  );
+  expect(panel()).not.toBeNull();
+  await push(() =>
+    panel()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  expect(panel()).toBeNull();
+});
+
+test('a card without a title still offers its text', async () => {
+  const app = fakes();
+  app.histories[conversationId(1)] = opened(1).map((row) => {
+    const event = { ...row.toolEvent! };
+    delete event.title;
+    return { ...row, toolEvent: event };
+  });
+  await render(app);
+  expect(card().querySelector('span span')?.textContent).toBe('Text');
+});
+
 test('an area opened later lies in front of the text until it closes', async () => {
   const app = fakes();
   await render(app);

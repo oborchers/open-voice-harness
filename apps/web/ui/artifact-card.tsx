@@ -22,7 +22,7 @@ export function ArtifactCard({
       type="button"
       id={`tool-${anchor}`}
       className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl border border-line px-3 py-2 text-left hover:bg-soft"
-      onClick={() => open?.(artifact)}
+      onClick={() => open!(artifact)}
     >
       <FileText className="size-5 shrink-0 text-accent" aria-hidden="true" />
       <span className="min-w-0 flex-1">
