@@ -1110,13 +1110,7 @@ export interface ArtifactData {
    * Counts the versions of the text. Opening and closing keep it.
    */
   revision: number;
-  /**
-   * Who wrote the current text.
-   */
-  changedBy: {
-    kind: "model" | "user" | "client";
-    name?: string;
-  };
+  changedBy: ArtifactAuthor;
   updatedAt: string;
   /**
    * The text before the last change. Undo restores it, one step only.
@@ -1134,6 +1128,13 @@ export interface ArtifactData {
     sender: string;
     time: string;
   };
+}
+/**
+ * Who wrote the current text.
+ */
+export interface ArtifactAuthor {
+  kind: "model" | "user" | "client";
+  name?: string;
 }
 /**
  * A part of a text, counted in UTF-16 code units. The end is not included.
@@ -5636,6 +5637,42 @@ export interface ExternalAgentSubmitRequest {
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */
   resume_task_id?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactAuthor".
+ */
+export interface ArtifactAuthor1 {
+  kind: "model" | "user" | "client";
+  name?: string;
+}
+/**
+ * One text of a conversation without its wording.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactSummary".
+ */
+export interface ArtifactSummary {
+  id: ArtifactId;
+  title: string;
+  revision: number;
+  changedBy: ArtifactAuthor1;
+  updatedAt: string;
+  state: "open" | "closed";
+  /**
+   * A version of another sender that nobody has read.
+   */
+  unread: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationArtifacts".
+ */
+export interface ConversationArtifacts {
+  /**
+   * The last written text first.
+   */
+  artifacts: ArtifactSummary[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

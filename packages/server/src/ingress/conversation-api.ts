@@ -3,6 +3,7 @@ import { Conflict, conversationId } from '@ovh/core';
 import type { Store, TranscriptRequest } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
+  ConversationArtifacts,
   ConversationAttachments,
   ConversationId,
   ConversationSelection,
@@ -106,6 +107,21 @@ function readPage(
   return Response.json(page, check ? { headers: { 'Cache-Control': 'no-store' } } : undefined);
 }
 
+/** The texts of one conversation without their wording. */
+function readTexts(store: Store, { sessionId }: { sessionId: SessionId }): Response {
+  const texts = store.artifacts.all(sessionId);
+  const unread = new Set(
+    store.inbox.unreadTexts(sessionId, texts.length, 0).map(({ artifactId }) => artifactId),
+  );
+  const body: ConversationArtifacts = {
+    artifacts: texts.map(({ id, state, data: { title, revision, changedBy, updatedAt } }) => ({
+      ...{ id, title, revision, changedBy, updatedAt, state },
+      unread: unread.has(id),
+    })),
+  };
+  return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 function searchCursor(value: string | null) {
   if (value === null) return;
   const [ordinal, sequence] = value.split(':').map(Number);
@@ -159,9 +175,10 @@ export function conversationApi(options: ConversationApiOptions) {
       return moveConversation(options, request, parseId('conv', move[1]!), sender);
     if (url.pathname === '/v1/conversations/search' && request.method === 'GET')
       return searchConversations(options, url, request.signal, sender.valid);
-    const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage|organization))?)?$/.exec(
-      url.pathname,
-    );
+    const match =
+      /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage|organization|artifacts))?)?$/.exec(
+        url.pathname,
+      );
     if (!match) return Response.json({ error: 'Route not found' }, { status: 404 });
     const id = match[1] ? parseId('conv', match[1]) : undefined;
     const action = id ? (match[2] ?? 'item') : 'collection';
@@ -262,6 +279,7 @@ function readConversation(
       ...(attachments ? { attachments: attachments.policy } : {}),
     });
   if (action === 'item') return readPage(options, url, id!);
+  if (action === 'artifacts') return readTexts(store, store.conversations.get(folder, id!));
   if (action !== 'usage') return Response.json({ error: 'Route not found' }, { status: 404 });
   const { sessionId, createdAt } = store.conversations.get(folder, id!);
   return Response.json(

@@ -1918,10 +1918,10 @@ test('conversation files group exact references, keep their sources, and recover
   };
   await render(app);
   await click('Import test');
-  expect((get('Files, None yet') as HTMLButtonElement).disabled).toBe(true);
+  expect((get('Texts and files, None yet') as HTMLButtonElement).disabled).toBe(true);
   await click('Release notes');
   // The window holds only the newest entries, so the count may be short until the list opens.
-  await click('Files, 3+ in this conversation');
+  await click('Texts and files, 3+ in this conversation');
   const list = document.querySelector('[aria-label="Conversation files"]')!;
   expect(list.querySelectorAll('li')).toHaveLength(3);
   expect(list.textContent).toContain('Reference only');
@@ -2006,7 +2006,7 @@ test('file status refreshes on return and an interrupted download can retry the 
   await click('Release notes');
   // The list is its own area now; the conversation carries no file list.
   expect(document.querySelector('[aria-label="Conversation files"]')).toBeNull();
-  await click('Files, 2 in this conversation');
+  await click('Texts and files, 2 in this conversation');
   expect(page()).toContain('Status not checked');
   const before = reads;
   await push(pageChanged);
@@ -2028,7 +2028,7 @@ test('file status refreshes on return and an interrupted download can retry the 
   expect(downloads).toBe(2);
   expect(page()).toContain('Access denied');
   expect(get(download).getAttribute('aria-disabled')).toBe('true');
-  await click('Close files');
+  await click('Close texts and files');
   const closed = reads;
   await push(pageChanged);
   expect(reads).toBe(closed);

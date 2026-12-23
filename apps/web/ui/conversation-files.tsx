@@ -12,6 +12,8 @@ import type { ThreadItem } from '../state/thread';
 import { Button } from './button';
 import type { Ports } from './hooks';
 import { SideArea } from './side-area';
+import { TextRows } from './text-rows';
+import type { ConversationTexts } from './use-conversation-texts';
 
 const statuses: Record<AttachmentAvailability, string> = {
   available: 'Available',
@@ -141,6 +143,23 @@ function FileRow({
   );
 }
 
+function FileRows({
+  files,
+  ...row
+}: Omit<Parameters<typeof FileRow>[0], 'file'> & { files: ConversationFile[] }) {
+  if (!files.length) return null;
+  return (
+    <>
+      <h3 className="pt-3 text-xs font-semibold text-muted first:pt-1">Files</h3>
+      <ul aria-label="Conversation files">
+        {files.map((file) => (
+          <FileRow key={file.reference} file={file} {...row} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** The files of the conversation in view, from its transcript. */
 export function useConversationFileList(
   conversation: string | undefined,
@@ -153,7 +172,10 @@ export function useConversationFileList(
   );
 }
 
-/** Files is a side area like Inbox and Tasks. It lists every file once, with where it came up. */
+/**
+ * Texts and files is a side area like Inbox and Tasks. It lists the texts of the conversation,
+ * then every file once, with where it came up.
+ */
 export function FilesArea({
   ports: { api, env },
   conversation,
@@ -165,8 +187,14 @@ export function FilesArea({
   close,
   visit,
   open,
+  texts,
+  shownText,
+  openText,
 }: {
   ports: Ports;
+  texts: ConversationTexts;
+  shownText: string | undefined;
+  openText: (id: string, byKey: boolean) => void;
   conversation: string | undefined;
   files: ConversationFile[];
   checked: Check;
@@ -179,8 +207,12 @@ export function FilesArea({
   /** Opens a message that is not on screen, by its place in the transcript. */
   open: (sequence: number) => void;
 }) {
-  const latest = useRef(refresh);
-  latest.current = refresh;
+  const refreshAll = () => {
+    refresh();
+    if (conversation) texts.refresh();
+  };
+  const latest = useRef(refreshAll);
+  latest.current = refreshAll;
   // The status is read on opening and whenever the page returns to view.
   useEffect(() => {
     latest.current();
@@ -193,35 +225,24 @@ export function FilesArea({
   };
   return (
     <SideArea
-      title="Files"
+      title="Texts and files"
       narrow={narrow}
       close={close}
       action={
-        <Button variant="ghost" onClick={refresh}>
+        <Button variant="ghost" onClick={refreshAll}>
           Refresh
         </Button>
       }
     >
+      {conversation && <TextRows texts={texts} shown={shownText} open={openText} />}
       {stale && (
         <p role="status" className="pb-2 text-xs text-muted">
           Could not refresh file status. Showing the last known status.
         </p>
       )}
-      {files.length ? (
-        <ul aria-label="Conversation files">
-          {files.map((file) => (
-            <FileRow
-              key={file.reference}
-              file={file}
-              checked={checked}
-              download={download}
-              visit={visit}
-              open={open}
-            />
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted">No files in this conversation.</p>
+      <FileRows {...{ files, checked, download, visit, open }} />
+      {!files.length && (!conversation || texts.list?.length === 0) && (
+        <p className="text-sm text-muted">No texts or files in this conversation.</p>
       )}
     </SideArea>
   );

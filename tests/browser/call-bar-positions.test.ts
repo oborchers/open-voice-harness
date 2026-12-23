@@ -127,7 +127,7 @@ for (const size of [
         await header(page).getByRole('button', { name: /^More/ }).click();
         if (screenshots)
           await page.screenshot({ path: join(screenshots, 'more-menu-390x844.png') });
-        await page.getByRole('menuitem', { name: /^Files/ }).waitFor();
+        await page.getByRole('menuitem', { name: /^Texts and files/ }).waitFor();
         await page.keyboard.press('Escape');
         // The keyboard shrinks the visible area; nothing overlaps and the keys stay in line.
         await page.setViewportSize({ width: 390, height: 420 });

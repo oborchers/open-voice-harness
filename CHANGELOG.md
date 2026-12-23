@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The "Files" area is now "Texts and files". It lists every text of the conversation above the files, with the last written first, and marks the one on screen and the unread ones. A tap opens a text. With several texts, the opened one has arrows to the previous and next with its position, such as "2 of 5". A long title of an opened text takes up to two lines. New `GET /v1/conversations/{id}/artifacts` lists the texts without their wording.
 - Other agents can now put files into a conversation and fetch them, without the content passing through a model and without sharing a disk with the server. New MCP tools `file_upload` and `file_download`, and `POST /v1/files` and `GET /v1/files/{file_id}`, work with the same credential as a notice and return a one-time address for the raw bytes. An address is valid for 10 minutes and needs no token. Uploading shows nothing to the user. A client with a closed validator must accept `sender` on attachments.
 - A text on screen now looks like a document of its own: its head is set off and carries the document icon, and on a phone it lies over the conversation as a sheet with a border. During a call the call keys are smaller then, and the empty message field makes room for the text.
 - A request to another session that stays open for a long time is checked less often: every second at first, then at growing intervals up to 30 seconds. Checks that bring nothing new no longer write a change to the event log.

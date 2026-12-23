@@ -389,3 +389,173 @@ test('a call that opened a text is a row of its own, not part of a group of call
     1,
   ] as never);
 });
+
+const at = (minute: number) => `2026-12-12T13:0${minute}:00.000Z`;
+/** Three texts of one conversation, the third written last. The first is another sender's. */
+function threeTexts(app: Fakes, owner = 1) {
+  const from = { kind: 'client' as const, name: 'content-agent' };
+  for (const n of [1, 2, 3]) {
+    const made = artifact(n, { state: n === 2 ? 'open' : 'closed' }, owner);
+    const received = { revision: 1, sender: from.name, time: at(n) };
+    const data = { ...made.data, updatedAt: at(n) };
+    app.artifacts[id(n)] = {
+      ...made,
+      data: n === 1 ? { ...data, changedBy: from, received } : data,
+    };
+  }
+}
+const shown = (app: Fakes, n: number): Artifact => ({ ...app.artifacts[id(n)]!, state: 'open' });
+const rows = () =>
+  [...document.querySelectorAll('[aria-label="Conversation texts"] button')].map(
+    (row) => row.textContent,
+  );
+const position = () => document.querySelector('nav[aria-label="Texts"] p')?.textContent;
+
+test('the area lists the texts above the files, counts both and opens the tapped one', async () => {
+  const app = fakes();
+  threeTexts(app);
+  app.histories[conversationId(1)] = [
+    {
+      ...entry(1, 3, 'user', 'Here it is'),
+      origin: 'typed',
+      attachments: [{ kind: 'file', name: 'Plan.pdf', reference: 'https://example.test/plan.pdf' }],
+    },
+  ];
+  await render(app);
+  await report(app, app.artifacts[id(2)]);
+  await click('Texts and files, 4 in this conversation');
+  expect(rows()).toHaveLength(3);
+  expect(rows()[0]).toContain('Draft 3');
+  expect(rows()[1]).toContain('Shown · ');
+  expect(rows()[2]).toContain('Unread · From content-agent · ');
+  expect(document.querySelectorAll('[aria-label="Conversation files"] li')).toHaveLength(1);
+
+  await push(() =>
+    document.querySelectorAll<HTMLElement>('[aria-label="Conversation texts"] button')[0]!.click(),
+  );
+  expect(app.log).toContain('artifact open');
+  expect(document.querySelector('[aria-label="Conversation texts"]')).toBeNull();
+  await changed(app, shown(app, 3));
+  await changed(app, artifact(2, { state: 'closed' }));
+  expect(panel()?.textContent).toContain('Draft 3');
+});
+
+test('the pager steps through the texts in list order and keeps the focus', async () => {
+  const app = fakes();
+  threeTexts(app);
+  await render(app);
+  await report(app, shown(app, 3));
+  expect(position()).toBe('1 of 3');
+  expect(named('Previous text')!.getAttribute('aria-disabled')).toBe('true');
+  await click('Previous text');
+  expect(app.log).not.toContain('artifact open');
+
+  const next = named('Next text')!;
+  next.focus();
+  await push(() => next.click());
+  await changed(app, app.artifacts[id(2)]!);
+  expect(position()).toBe('2 of 3');
+  expect(panel()?.textContent).toContain('Wording of draft 2');
+  expect(document.activeElement).toBe(next);
+  await click('Next text');
+  await changed(app, shown(app, 1));
+  expect(position()).toBe('3 of 3');
+  expect(named('Next text')!.getAttribute('aria-disabled')).toBe('true');
+  await click('Previous text');
+  expect(app.log.filter((line) => line === 'artifact open')).toHaveLength(3);
+});
+
+test('a single text has no pager, and a new one appears without a reload', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = artifact(1);
+  await render(app);
+  await report(app, artifact(1));
+  expect(position()).toBeUndefined();
+  expect(named('Texts and files, 1 in this conversation')).toBeDefined();
+  app.artifacts[id(2)] = artifact(2, { state: 'closed' });
+  await changed(app, app.artifacts[id(2)]!);
+  expect(position()).toContain('of 2');
+  expect(named('Texts and files, 2 in this conversation')).toBeDefined();
+  // A text of another sender in a conversation without events shows as an inbox change.
+  app.artifacts[id(3)] = artifact(3, { state: 'closed' });
+  await push(() => app.events().event({ ...record(artifact(3)), type: 'inbox.changed', data: {} }));
+  expect(named('Texts and files, 3 in this conversation')).toBeDefined();
+});
+
+test('a viewed conversation lists and pages its own texts', async () => {
+  const app = fakes();
+  threeTexts(app, 2);
+  const window = app.ports.api.window.bind(app.ports.api);
+  app.ports.api.window = async (target, read, signal) => ({
+    ...(await window(target, read, signal)),
+    ...(target === conversationId(2) ? { artifact: app.artifacts[id(2)]! } : {}),
+  });
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(named('Texts and files, 3 in this conversation')).toBeDefined();
+  await click('Next text');
+  expect(panel()?.textContent).toContain('Draft 1');
+  expect(position()).toBe('3 of 3');
+});
+
+test('without texts and files the entry stays inactive, and a failed read can be repeated', async () => {
+  const app = fakes();
+  await render(app);
+  await report(app);
+  expect((named('Texts and files, None yet') as HTMLButtonElement).disabled).toBe(true);
+
+  const failing = fakes();
+  failing.artifacts[id(1)] = artifact(1, { state: 'closed' });
+  failing.fail = new Set(['texts']);
+  unmount();
+  await render(failing);
+  await report(failing);
+  await click('Texts and files');
+  expect(document.body.textContent).toContain('Couldn’t load the texts.');
+  expect(document.body.textContent).not.toContain('No texts or files');
+  failing.fail.delete('texts');
+  await click('Try again');
+  expect(rows()).toHaveLength(1);
+});
+
+test('a text that changes while paging keeps its place', async () => {
+  const app = fakes();
+  threeTexts(app);
+  await render(app);
+  await report(app, shown(app, 2));
+  expect(position()).toBe('2 of 3');
+  const held = app.artifacts[id(2)]!;
+  app.artifacts[id(2)] = { ...held, data: { ...held.data, revision: 2, updatedAt: at(9) } };
+  await changed(app, shown(app, 2));
+  expect(position()).toBe('2 of 3');
+  app.log.length = 0;
+  await click('Next text');
+  await changed(app, shown(app, 1));
+  expect(position()).toBe('3 of 3');
+});
+
+test('coming back to a conversation reads its list again, and only the shown text is read', async () => {
+  const app = fakes();
+  threeTexts(app, 2);
+  const window = app.ports.api.window.bind(app.ports.api);
+  app.ports.api.window = async (target, read, signal) => ({
+    ...(await window(target, read, signal)),
+    ...(target === conversationId(2) ? { artifact: app.artifacts[id(2)]! } : {}),
+  });
+  const read: string[] = [];
+  const setRead = app.ports.api.inbox.setRead.bind(app.ports.api.inbox);
+  app.ports.api.inbox.setRead = (item, state) => {
+    read.push(item.id);
+    return setRead(item, state);
+  };
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(read).toEqual([]);
+  await click('Next text');
+  expect(read).toEqual([id(1)]);
+
+  await push(() => app.env.route.go(`/c/${conversationId(1)}`));
+  delete app.artifacts[id(3)];
+  await push(() => app.env.route.go(`/c/${conversationId(2)}`));
+  expect(named('Texts and files, 2 in this conversation')).toBeDefined();
+});
