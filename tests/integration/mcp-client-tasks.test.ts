@@ -759,11 +759,11 @@ test('a saved address change under the same name never sends the old handle to t
   ws.send(JSON.stringify({ type: 'finish' }));
   await closed;
   const task = () => app.runtime.store.remoteMcp.read(id, callId)?.data.remoteTask;
-  const firstPoll = task()?.nextPollAt;
+  const polls = () => app.server.requests.filter(({ method }) => method === 'tasks/get').length;
   time.advance(250);
-  await waitFor(app.runtime, () => task()?.nextPollAt !== firstPoll);
+  while (polls() < 1) await Bun.sleep(5);
   expect(task()?.state).toBe('working');
-  expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
+  expect(polls()).toBe(1);
   expect(replacement.requests).toEqual([]);
   app.close();
 
@@ -938,12 +938,7 @@ test(`diagnostic context reaches call, status and cancel requests`, async () => 
   const sessionId = app.runtime.messages.ports.sessionId;
   expect(metas.filter(({ method }) => method === 'tools/call')).toHaveLength(2);
   time.advance(250);
-  await waitFor(app.runtime, () =>
-    callIds.every((id) => {
-      const task = app.runtime.store.remoteMcp.read(sessionId, id)?.data.remoteTask;
-      return !!task?.nextPollAt && task.nextPollAt > time.clock.now();
-    }),
-  );
+  while (metas.filter(({ method }) => method === 'tasks/get').length < 2) await Bun.sleep(5);
   const cancellation = await app.runtime.tools.invoke('mcp_task_cancel', {
     call_id: callIds[0]!,
   });
