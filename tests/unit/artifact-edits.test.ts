@@ -143,7 +143,9 @@ test('a refused change leaves the text and hands back what it is now', () => {
     { action: 'undo', id },
   ] as Parameters<typeof call>[0][])
     expect(call(wrong).code).toBe('invalid_arguments');
-  expect(call({ action: 'undo', id: id.replace(/.$/, '9'), revision: 1 }).code).toBe('not_found');
+  expect(call({ action: 'undo', id: 'art_00000000000000000000000000', revision: 1 }).code).toBe(
+    'not_found',
+  );
   expect(store.watermark()).toBe(before);
 });
 
