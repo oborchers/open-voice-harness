@@ -22,8 +22,9 @@ function useConversationTexts(
     queryKey: ['texts', conversation],
     queryFn: ({ signal }) => api.conversationArtifacts(conversation!, signal),
     enabled: enabled && !!conversation,
-    // Another conversation reports no events, so coming back to it reads again.
-    refetchOnMount: 'always',
+    // Another conversation reports no events, so coming back to it reads again. The hook stays
+    // mounted across that change, and only a stale entry is read again then.
+    staleTime: 0,
     select: ({ artifacts }) => artifacts,
   });
   return { list: query.data, failed: query.isError, refresh: () => void query.refetch() };

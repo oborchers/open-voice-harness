@@ -2028,7 +2028,7 @@ test('file status refreshes on return and an interrupted download can retry the 
   expect(downloads).toBe(2);
   expect(page()).toContain('Access denied');
   expect(get(download).getAttribute('aria-disabled')).toBe('true');
-  await click('Close files');
+  await click('Close texts and files');
   const closed = reads;
   await push(pageChanged);
   expect(reads).toBe(closed);

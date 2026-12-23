@@ -498,3 +498,45 @@ test('without texts and files the entry stays inactive, and a failed read can be
   await click('Try again');
   expect(rows()).toHaveLength(1);
 });
+
+test('a text that changes while paging keeps its place', async () => {
+  const app = fakes();
+  threeTexts(app);
+  await render(app);
+  await report(app, shown(app, 2));
+  expect(position()).toBe('2 of 3');
+  const held = app.artifacts[id(2)]!;
+  app.artifacts[id(2)] = { ...held, data: { ...held.data, revision: 2, updatedAt: at(9) } };
+  await changed(app, shown(app, 2));
+  expect(position()).toBe('2 of 3');
+  app.log.length = 0;
+  await click('Next text');
+  await changed(app, shown(app, 1));
+  expect(position()).toBe('3 of 3');
+});
+
+test('coming back to a conversation reads its list again, and only the shown text is read', async () => {
+  const app = fakes();
+  threeTexts(app, 2);
+  const window = app.ports.api.window.bind(app.ports.api);
+  app.ports.api.window = async (target, read, signal) => ({
+    ...(await window(target, read, signal)),
+    ...(target === conversationId(2) ? { artifact: app.artifacts[id(2)]! } : {}),
+  });
+  const read: string[] = [];
+  const setRead = app.ports.api.inbox.setRead.bind(app.ports.api.inbox);
+  app.ports.api.inbox.setRead = (item, state) => {
+    read.push(item.id);
+    return setRead(item, state);
+  };
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(read).toEqual([]);
+  await click('Next text');
+  expect(read).toEqual([id(1)]);
+
+  await push(() => app.env.route.go(`/c/${conversationId(1)}`));
+  delete app.artifacts[id(3)];
+  await push(() => app.env.route.go(`/c/${conversationId(2)}`));
+  expect(named('Texts and files, 2 in this conversation')).toBeDefined();
+});
