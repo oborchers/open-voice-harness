@@ -174,7 +174,8 @@ export class McpClient {
         this.expired.add(client);
         this.catalog.clear();
         const previousState = this.status;
-        this.status = 'unavailable';
+        // Not an outage: the next request opens a new session without waiting.
+        this.status = 'idle';
         this.observation('transport', mcpFailureEvidence(error, true), previousState);
         // Keep the catalog callable and let pending POSTs settle before reconnecting.
         if (!(error instanceof McpSessionRejected)) this.disconnect();
