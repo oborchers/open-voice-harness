@@ -240,7 +240,7 @@ test('a running GPT-Live call announces the files once from their metadata', asy
   expect(spoken()).toHaveLength(1);
   expectMetadataOnly(spoken(), ids);
   expectMetadataOnly(peer.requests, ids);
-  expect(JSON.stringify(peer.requests)).toContain('say that an image or a file is included');
+  expect(JSON.stringify(peer.requests)).toContain('Summarize a notice with sender and files.');
 });
 
 test('a running Gemini call announces the files once from their metadata', async () => {
