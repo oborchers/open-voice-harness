@@ -108,7 +108,7 @@ Send JSON to these routes on the running harness:
 
 | Route                      | Request                                                                                   | Result                                                   |
 | -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `expires_in`             | `MessageView`                                            |
+| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `expires_in`, `files`    | `MessageView`                                            |
 | `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
 | `POST /v1/messages/cancel` | `message_id`                                                                              | The current `MessageView` after withdrawal               |
@@ -257,6 +257,33 @@ otherwise with the loopback address the request used. Forwarding headers never c
 `file_download` also reaches files the user attached and images that tools returned in that
 conversation. An unknown file, another conversation and another working folder give no
 file.
+
+#### Files with a notice
+
+`notify` takes `files`: 1 to 10 file IDs of the destination conversation. `text` stays
+required and describes them. Upload first, then send:
+
+```json
+{
+  "conversation_id": "conv_…",
+  "text": "Two charts from the nightly run. The second shows the slow query.",
+  "priority": "pause",
+  "sender": "report-agent",
+  "idempotency_key": "nightly-charts",
+  "files": ["upl_…", "upl_…"]
+}
+```
+
+The conversation shows one message with the sender, the text and each picture or download.
+The inbox details show them too, and the conversation lists them with its files. The notice
+is delivered, announced, replaced by `key` and expired like any other. The voice and text
+models get name, type, size and ID of each file with the text, never the content, and no
+native attachment unless the user asks. A spoken notice says that an image or a file is
+included.
+
+One unknown ID or one file of another conversation refuses the whole notice, and nothing is
+stored. The IDs belong to the idempotency comparison, so a changed list under an existing
+key is refused. `ask` and the webhook take no files.
 
 #### Texts on screen
 

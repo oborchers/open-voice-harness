@@ -1293,3 +1293,25 @@ test('two apps agree after read, unread, hide, mark all and reconnect', async ()
   });
   await agree(1, ['Borken']);
 });
+
+test('the details of a notice show its files', async () => {
+  const app = fakes();
+  const reference = `/v1/conversations/${conversationId(1)}/attachments/upl_${'1'.repeat(26)}`;
+  app.ports.api.inbox = {
+    ...app.ports.api.inbox,
+    list: () => Promise.resolve({ items: [current] }),
+    detail: () =>
+      Promise.resolve({
+        item: current,
+        text: 'Borken, with a map',
+        files: [{ kind: 'image', reference, name: 'map.png', mediaType: 'image/png' }],
+      }),
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Borken');
+  expect(document.body.textContent).toContain('Borken, with a map');
+  expect(document.querySelector(`button[aria-label="Open map.png"] img`)?.getAttribute('src')).toBe(
+    reference,
+  );
+});

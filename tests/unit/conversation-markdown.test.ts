@@ -126,3 +126,15 @@ test('adjacent voice fragments keep spoken word order and both stored timestamps
     '## User · 2026-12-12T13:00:00.000Z to 2026-12-12T13:00:01.000Z\n\n~~~\nHallo Welt\n~~~',
   );
 });
+
+test('Markdown names the sender of a message with files', () => {
+  const saved = conversationMarkdown(
+    {
+      id: conversationId(1),
+      title: 'Files',
+      createdAt: '2026-12-23T10:00:00.000Z',
+    } as Conversation,
+    [{ ...entry(1, 1, 'agent', 'The chart.'), sender: 'report-agent' }],
+  );
+  expect(saved).toContain('## Agent (report-agent) · ');
+});
