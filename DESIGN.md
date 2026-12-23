@@ -52,7 +52,7 @@ A text the model or the user put on screen to read during the conversation.
 
 - **One at a time.** A conversation shows at most one. The server holds whether it is open, so every device and a reload agree. Closing it applies everywhere.
 - **Look:** a text is a document, not a part of the conversation. It has the background of a side area, and its head is set off and carries the document icon of its card. On a phone it is a sheet with a border and round corners.
-- **Head:** the title, Undo, Copy and Close. Undo takes back one change and is inactive without one.
+- **Head:** the title, Undo, Copy and Close. A long title takes up to two lines before it is cut. Undo takes back one change and is inactive without one.
 - **Sender:** a text that another agent wrote says so under its title and on its card, with the time. The model's and the user's own texts carry no name.
 - **Change:** the text is replaced at once. The changed block glows in the accent colour for a moment and the first one comes into view. With reduced motion it does not fade. A screen reader hears "Text updated", never the text. A text that appears or is read again marks nothing.
 - **Body:** formatted text that keeps its line breaks and scrolls on its own.

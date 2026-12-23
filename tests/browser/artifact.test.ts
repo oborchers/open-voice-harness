@@ -289,6 +289,8 @@ for (const layout of layouts) {
   }, 60_000);
 }
 
+const shoppingTitle = 'Shopping list for the planting weekend';
+
 /** Opens "Texts and files" the way the layout offers it. */
 async function openArea(page: Page, phone: boolean, count: number) {
   const name = 'Texts and files';
@@ -357,7 +359,7 @@ for (const layout of layouts) {
         });
         await show('show');
         await create('Invitation', 'Come on Saturday.');
-        await create('Shopping list', 'Two spades and a watering can.');
+        await create(shoppingTitle, 'Two spades and a watering can.');
         await panelOf(page).waitFor();
         await panelOf(page).getByRole('button', { name: 'Close text' }).click();
         await gone(panelOf(page));
@@ -365,7 +367,7 @@ for (const layout of layouts) {
         const area = await openArea(page, phone, 4);
         const rows = area.getByRole('list', { name: 'Conversation texts' }).getByRole('button');
         await rows.nth(2).waitFor();
-        const titles = ['Shopping list', 'Invitation', 'Park trees'];
+        const titles = [shoppingTitle, 'Invitation', 'Park trees'];
         const listed = await rows.allTextContents();
         expect(listed.map((row) => titles.find((title) => row.startsWith(title)))).toEqual(titles);
         expect(await rows.nth(1).textContent()).toContain('Unread · From content-agent');
@@ -393,11 +395,17 @@ for (const layout of layouts) {
         await pager.getByText('2 of 3').waitFor();
         await pager.getByRole('button', { name: 'Previous text' }).click();
         await pager.getByText('1 of 3').waitFor();
-        const shopping = page.getByRole('region', { name: 'Shopping list' });
+        const shopping = page.getByRole('region', { name: shoppingTitle });
         await shopping.getByText('Two spades').waitFor();
+        // A long title takes a second line instead of being cut.
+        const heading = shopping.getByRole('heading', { name: shoppingTitle });
+        const cut = await heading.evaluate((node) => node.scrollHeight > node.clientHeight);
+        expect(cut).toBe(false);
+        if (phone) expect((await heading.boundingBox())!.height).toBeGreaterThan(30);
+        await shot(page, 'long-title');
 
         // Stepping is an opening: the server holds it, and what was on screen is read.
-        expect(runtime.store.artifacts.current(session)?.data.title).toBe('Shopping list');
+        expect(runtime.store.artifacts.current(session)?.data.title).toBe(shoppingTitle);
         const unread = () => runtime.store.inbox.unreadTexts(session, 10, 0).length;
         while (unread()) await Bun.sleep(20);
 

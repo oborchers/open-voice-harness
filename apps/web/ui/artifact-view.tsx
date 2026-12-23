@@ -94,7 +94,10 @@ export function ArtifactView({
       <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft pr-2 pl-4">
         <FileText className="mr-2 size-5 shrink-0 text-accent" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <h2 id={heading} className="truncate text-base font-semibold">
+          <h2
+            id={heading}
+            className="line-clamp-2 text-base leading-tight font-semibold wrap-anywhere"
+          >
             {title}
           </h2>
           <Author {...artifact.data} />
