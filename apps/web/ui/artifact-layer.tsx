@@ -3,6 +3,7 @@ import { ArtifactOpener } from './artifact-card';
 import { ArtifactView } from './artifact-view';
 import type { Ports } from './hooks';
 import { useLayer } from './layers';
+import { useTextRead } from './use-text-read';
 import type { Workspace } from './workspace';
 import type { Panels } from './workspace-panels';
 
@@ -11,13 +12,13 @@ import type { Panels } from './workspace-panels';
  * the call keys and the input field below stay in reach. On a desktop the text is a side area.
  */
 export function ArtifactLayer({
-  env,
+  ports,
   ws,
   panels,
   hidden,
   children,
 }: {
-  env: Ports['env'];
+  ports: Ports;
   ws: Workspace;
   panels: Panels;
   hidden: boolean;
@@ -26,8 +27,11 @@ export function ArtifactLayer({
   const { artifact: control } = ws;
   const shown = panels.narrow ? control.open : undefined;
   const close = () => shown && control.close(shown.id);
+  const uncovered = !hidden && !panels.drawer && !panels.area;
   // Whatever lies over the conversation takes Back first.
-  useLayer(close, !!shown && !hidden && !panels.drawer && !panels.area);
+  useLayer(close, !!shown && uncovered);
+  // On a desktop the side area beside the conversation shows the same text.
+  useTextRead(ports, control.open, panels.narrow ? uncovered : panels.textInFront && !hidden);
   return (
     <ArtifactOpener
       value={(id) => {
@@ -46,7 +50,7 @@ export function ArtifactLayer({
         )}
         {shown && (
           <div className="absolute inset-0 flex flex-col">
-            <ArtifactView key={shown.id} env={env} artifact={shown} control={control} />
+            <ArtifactView key={shown.id} env={ports.env} artifact={shown} control={control} />
           </div>
         )}
       </div>

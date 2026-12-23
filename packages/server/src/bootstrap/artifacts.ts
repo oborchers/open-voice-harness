@@ -1,5 +1,5 @@
 import type { ArtifactToolPorts } from '@ovh/agents';
-import type { Store } from '@ovh/core';
+import { artifactRead, markInboxRead, type Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { Call, SessionId, Task } from '@ovh/core/contracts';
 import { identity } from '../platform/runtime';
@@ -24,7 +24,16 @@ function resultText(store: Store, session: SessionId, id: string): string | unde
 
 /** What the model's artifact tool may reach: this conversation and its own results. */
 export function artifactPorts(store: Store, session: SessionId): ArtifactToolPorts {
+  /** How far the model has read each version of a long text from its start. */
+  const covered = new Map<string, number>();
   return {
+    read: (artifact, from, to) => {
+      const version = `${artifact.id}@${artifact.data.revision}`;
+      const before = covered.get(version) ?? 0;
+      const end = from <= before ? Math.max(before, to) : before;
+      covered.set(version, end);
+      if (end >= artifact.data.text.length) markInboxRead(store, session, artifactRead(artifact));
+    },
     get: (id) => store.artifacts.get(session, id),
     create: (input) =>
       store.artifacts.create(session, {

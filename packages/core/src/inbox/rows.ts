@@ -1,6 +1,7 @@
 import { InboxPreferences } from './preferences';
 import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from '../contracts';
 import type {
+  ArtifactId,
   Attempt,
   CallId,
   DatabasePort,
@@ -12,7 +13,14 @@ import type {
   TaskId,
   TranscriptEntry,
 } from '../contracts';
-import { outcomesQuery, questionsQuery, noticesQuery, outcomes } from './queries';
+import {
+  artifactsQuery,
+  noticesQuery,
+  outcomes,
+  outcomesQuery,
+  questionsQuery,
+  unreadTextsQuery,
+} from './queries';
 import type { InboxLookup as Lookup } from './queries';
 export { inboxPageSize } from './queries';
 import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from '../sqlite-schema';
@@ -40,6 +48,11 @@ type MessageRow = Origin & {
   expiresAt: string | null;
 };
 type QuestionRow = MessageRow & { kind: 'question' };
+type ArtifactRow = Origin & {
+  id: ArtifactId;
+  revision: number;
+  subject: string;
+};
 type NoticeRow = MessageRow & {
   topic: string | null;
   validity: NoticeValidity;
@@ -145,6 +158,20 @@ export class InboxRows {
     return this.db.query(sql).all(...values) as QuestionRow[];
   }
 
+  artifacts(input: Lookup): ArtifactRow[] {
+    const { sql, values } = artifactsQuery(input);
+    return this.db.query(sql).all(...values) as ArtifactRow[];
+  }
+
+  unreadTexts(session: SessionId, limit: number, offset: number) {
+    const { sql, values } = unreadTextsQuery(session, limit, offset);
+    return this.db.query(sql).all(...values) as {
+      artifactId: ArtifactId;
+      title: string;
+      sender: string;
+    }[];
+  }
+
   notices(input: Lookup & { reader: 'model' | 'operator' }, topic?: string): NoticeRow[] {
     const { sql, values } = noticesQuery(input, topic);
     return this.db.query(sql).all(...values) as NoticeRow[];
@@ -156,6 +183,7 @@ export class InboxRows {
       noticesQuery({ ...input, reader: 'operator' }, undefined, true),
       questionsQuery(input, true),
       outcomesQuery(input, true),
+      artifactsQuery(input, true),
     ]) {
       total += this.preferences.markAllRead(query);
     }
@@ -172,6 +200,7 @@ export class InboxRows {
       notice: count(noticesQuery({ ...input, reader: 'operator' }, undefined, true)),
       question: count(questionsQuery(input, true)),
       result: count(outcomesQuery(input, true)),
+      artifact: count(artifactsQuery(input, true)),
     };
   }
 

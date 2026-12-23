@@ -1,13 +1,16 @@
-import { externalEnvelope } from '@ovh/core';
+import { externalEnvelope, markInboxRead } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { Event, LiveAdapter, SessionId } from '@ovh/core/contracts';
-import { artifactBrief } from './voice-context';
+import type { Event, LiveAdapter, LiveEvent, SessionId } from '@ovh/core/contracts';
+import { artifactBrief, briefRead } from './voice-context';
 
 /**
  * A text that someone else changed, such as by undo, goes into the context of this
  * conversation's call at once and silently. A new connection gets it with its state brief.
  * A rejected injection is tried again at the next provider event, always with the current
  * revision.
+ *
+ * A text counts as read once the provider has its wording: a silent injection that it
+ * acknowledged or sent, or the state brief of a connection that became ready.
  */
 export class VoiceArtifactChanges {
   private unsubscribe: (() => void) | undefined;
@@ -15,6 +18,8 @@ export class VoiceArtifactChanges {
   private rejected = false;
   /** Changed texts that may still be news to the model, shown or closed. */
   private readonly changed = new Set<string>();
+  /** Injected texts, by context ID, that the provider has not confirmed yet. */
+  private readonly unconfirmed = new Map<string, ReturnType<typeof briefRead>>();
   private readonly created: string;
   constructor(
     private readonly options: {
@@ -36,13 +41,33 @@ export class VoiceArtifactChanges {
     const since = store.voice.transcriptStart(sessionId)?.time ?? this.created;
     for (const { id } of store.artifacts.writtenSince(sessionId, since)) this.changed.add(id);
   }
-  event(): void {
+  event(event: LiveEvent): void {
+    if (event.type === 'ready') this.briefAccepted();
+    if (event.type === 'injectAck') this.confirmed(event.id);
+    if (event.type === 'injectSent') for (const id of event.ids) this.confirmed(id);
     if (this.unsubscribe && this.rejected) this.offer();
+  }
+  private confirmed(context: string): void {
+    const { store, sessionId } = this.options;
+    markInboxRead(store, sessionId, this.unconfirmed.get(context) ?? []);
+    this.unconfirmed.delete(context);
+  }
+  /** The connection's brief carried the shown text, unless an injection replaced it since. */
+  private briefAccepted(): void {
+    const { store, sessionId } = this.options;
+    const shown = store.artifacts.current(sessionId);
+    if (!shown) return;
+    const { revision } = shown.data;
+    const { providerGen } = store.session(sessionId);
+    if (this.unconfirmed.has(`${shown.id}_${revision}`)) return;
+    if (store.voice.holdsArtifact(shown.id, revision, providerGen))
+      markInboxRead(store, sessionId, briefRead(shown));
   }
   close(): void {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     this.rejected = false;
+    this.unconfirmed.clear();
   }
   private observe(event: Event): void {
     if (event.sessionId !== this.options.sessionId || event.type !== 'record.changed') return;
@@ -84,12 +109,17 @@ export class VoiceArtifactChanges {
       time: new Date(store.voice.now()).toISOString(),
       text: JSON.stringify({ artifact: { ...artifactBrief(artifact, true), ...closed } }),
     });
+    // Registered first: a provider can confirm while it takes the context.
+    this.unconfirmed.set(context.id, briefRead(artifact));
     try {
-      if (live.inject(context, 'silent') === false) return false;
+      if (live.inject(context, 'silent') !== false) {
+        store.voice.artifactInContext(id, revision, providerGen);
+        return true;
+      }
     } catch {
-      return false;
+      // Tried again like a refusal.
     }
-    store.voice.artifactInContext(id, revision, providerGen);
-    return true;
+    this.unconfirmed.delete(context.id);
+    return false;
   }
 }

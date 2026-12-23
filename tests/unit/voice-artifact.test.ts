@@ -5,6 +5,8 @@ import { VoiceArtifactChanges } from '../../packages/server/src/ingress/voice-ar
 import { harness } from './helpers';
 
 const tick = () => Promise.resolve();
+/** Any provider event retries what was refused. */
+const next = { type: 'paused', providerGen: 0, observation: 'unknown' } as const;
 
 function setup() {
   const { store, ids } = harness();
@@ -59,7 +61,7 @@ test('a change by the user reaches the call at once and silently, once', async (
   expect(s.injected[0]!.mode).toBe('silent');
   expect(s.injected[0]!.text).toContain('"text":"Three"');
   expect(s.injected[0]!.text).toContain('"revision":3');
-  s.changes.event();
+  s.changes.event(next);
   s.changes.start();
   expect(s.injected).toHaveLength(1);
   s.undo();
@@ -71,13 +73,13 @@ test('a rejected change is offered again with the current revision', async () =>
   const s = setup();
   s.create();
   s.changes.start();
-  s.changes.event();
+  s.changes.event(next);
   for (const refusal of ['reject', 'throw'] as const) {
     s.answer(refusal);
     s.user(refusal);
     await tick();
     s.answer('accept');
-    s.changes.event();
+    s.changes.event(next);
     expect(s.injected.at(-1)!.text).toContain(`"text":"${refusal}"`);
   }
 });
@@ -90,7 +92,7 @@ test('changes while no connection listens end with the current revision on the n
   s.user('Two');
   s.user('Three');
   await tick();
-  s.changes.event();
+  s.changes.event(next);
   expect(s.injected).toHaveLength(0);
   s.changes.start();
   expect(s.injected).toHaveLength(1);
@@ -112,12 +114,12 @@ test('a change to a closed text reaches the call and leaves the text closed', as
   s.store.artifacts.change(artifact, { revision: 1, text: 'Taken back' }, { kind: 'user' });
   await tick();
   s.answer('accept');
-  s.changes.event();
+  s.changes.event(next);
   expect(s.injected.at(-1)!.text).toContain('"text":"Taken back"');
   expect(s.injected.at(-1)!.text).toContain('"state":"closed"');
   expect(s.store.artifacts.current(s.session)).toBeUndefined();
   const sent = s.injected.length;
-  s.changes.event();
+  s.changes.event(next);
   s.changes.start();
   expect(s.injected).toHaveLength(sent);
 });

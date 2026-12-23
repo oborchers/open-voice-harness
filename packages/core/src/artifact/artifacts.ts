@@ -55,6 +55,12 @@ function heading(title: string): string {
   return Array.from(title.trim()).slice(0, 160).join('');
 }
 
+/** A version that another sender wrote stays marked, whatever the user and the model change later. */
+function received({ kind, name }: Author, revision: number, time: string) {
+  if (kind !== 'client') return {};
+  return { received: { revision, sender: name ?? 'Unknown source', time } };
+}
+
 /** Texts shown beside a conversation. A conversation shows at most one of them. */
 export class Artifacts {
   constructor(
@@ -87,11 +93,12 @@ export class Artifacts {
   ): Artifact {
     const { id, title, text, changedBy, closed } = input;
     const data = { title: heading(title), text, revision: 1, changedBy };
+    const updatedAt = this.clock.now();
     const artifact: Artifact = {
       id,
       sessionId: session,
       state: closed ? 'closed' : 'open',
-      data: { ...data, updatedAt: this.clock.now() },
+      data: { ...data, updatedAt, ...received(changedBy, 1, updatedAt) },
     };
     return closed ? this.put(artifact) : this.show(artifact);
   }
@@ -141,7 +148,14 @@ export class Artifacts {
       return {
         artifact: this.put({
           ...artifact,
-          data: { ...data, ...made, revision: revision + 1, changedBy, updatedAt },
+          data: {
+            ...data,
+            ...made,
+            revision: revision + 1,
+            changedBy,
+            updatedAt,
+            ...received(changedBy, revision + 1, updatedAt),
+          },
         }),
       };
     });

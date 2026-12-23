@@ -17,16 +17,18 @@ const kinds = [
   { kind: 'notice', title: 'Notices' },
   { kind: 'question', title: 'Questions' },
   { kind: 'result', title: 'Results' },
+  { kind: 'artifact', title: 'Texts' },
 ] as const;
 const empty = {
   notice: { unread: 'No new notices.', read: 'No read notices.' },
   question: { unread: 'No new questions.', read: 'No read questions.' },
   result: { unread: 'No new results.', read: 'No read results.' },
+  artifact: { unread: 'No new texts.', read: 'No read texts.' },
 } as const;
 
 type Counts = InboxStatus['counts'];
 const viewTotal = (counts: Counts, view: InboxReadFilter) =>
-  counts.notice[view] + counts.question[view] + counts.result[view];
+  kinds.reduce((total, { kind }) => total + counts[kind][view], 0);
 
 /** The count the server holds for exactly the entries the same filtered list returns. */
 function Count({ value }: { value: number | undefined }) {

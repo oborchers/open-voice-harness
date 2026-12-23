@@ -8,7 +8,8 @@ export function isInboxPath(value: string) {
 }
 function kindOf(url: URL) {
   const kind = url.searchParams.get('kind');
-  if (kind === 'notice' || kind === 'question' || kind === 'result') return kind;
+  if (kind === 'notice' || kind === 'question' || kind === 'result' || kind === 'artifact')
+    return kind;
   throw new InputError('Invalid inbox kind');
 }
 function readStateOf(url: URL) {

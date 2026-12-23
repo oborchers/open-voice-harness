@@ -59,6 +59,7 @@ A text the model or the user put on screen to read during the conversation.
 - **Desktop:** it stands on the right, 30 rem wide and at most 45% of the window. An area opened afterwards, such as Tasks or Inbox, lies in front of it until that area closes.
 - **Full screen call:** stays free. The text is there on the way back.
 - **Card:** in the transcript the call that opened the text is a card with its title. A tap opens it again. Such a card is never folded into a group of tool calls.
+- **Unread:** a text that another agent wrote or changed is in the inbox under "Texts" until the user had it on screen or the model had its wording.
 - **Focus:** a text the model opens takes no focus.
 
 ### Side areas
@@ -67,7 +68,7 @@ Inbox, Tasks, Files, Usage and Settings are one component. Only the content diff
 
 - **Head:** Back (on a phone) or Close, the title, and at most one main action such as "Mark all as read".
 - **List:** one row format: a title and exactly one meta line. Everything else is in the details.
-- **Details:** the detail view opens in the same area, not in a new one.
+- **Details:** the detail view opens in the same area, not in a new one. A text in the inbox has none: a tap opens it in its conversation, and its read control sits on the entry.
 - **Placement:** on a phone an area is a full page with Back. On a desktop it is a panel beside the conversation. The conversation itself carries no file list.
 - **Back:** what covers the view (drawer, side area as a page, full screen call, image view, dialog, artifact on a phone) is a layer. The browser's Back closes the top layer and changes nothing else. A layer closed by its own control leaves no history step. Menus take no step and close along. New layers call `useLayer`.
 - **Entry:** on a phone through "More" in the header, on a desktop through its own icons in the header. Settings is always at the bottom left of the sidebar. The theme (same as device, light, dark) lives in Settings under Device, not in the header.

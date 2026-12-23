@@ -31,7 +31,10 @@ function describe(item: Item) {
     : { ...message, taskId: item.taskId, topic: item.topic, validity: item.validity };
 }
 
-export function inboxDetailText(store: InboxDetailPort, item: Item) {
+export function inboxDetailText(
+  store: InboxDetailPort,
+  item: Pick<Item, 'id' | 'sessionId' | 'text'> | ReturnType<InboxRows['artifacts']>[number],
+) {
   const remote = item.id.startsWith('call_') && store.remoteMcp.read(item.sessionId, item.id);
   const result = remote ? remote.data.remoteTask?.result : undefined;
   return result === undefined ? item.text : JSON.stringify(result);

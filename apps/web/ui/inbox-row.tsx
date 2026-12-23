@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useId } from 'react';
 import { InboxItemDetail } from './inbox-item-detail';
+import { TextReadToggle } from './inbox-read-preference';
 import { sideOf } from './inbox-queries';
 import { inboxTime, type OriginPrecision } from './inbox-time';
 import { InboxOriginLabel } from './inbox-origin';
@@ -22,13 +23,14 @@ const resultLabel = {
 };
 
 function itemState(item: InboxItem) {
+  if (item.kind === 'artifact') return 'Text';
   if (item.kind === 'notice') return validityLabel[item.validity];
   if (item.kind === 'question') return 'Open question';
   return resultLabel[item.state];
 }
 
 function DeliverySummary({ item }: { item: InboxItem }) {
-  if (item.kind === 'result') return null;
+  if (item.kind === 'result' || item.kind === 'artifact') return null;
   if (item.delivery === 'accepted') return <span> · Model accepted it</span>;
   return null;
 }
@@ -58,18 +60,21 @@ export function InboxRow({
   ...detail
 }: RowProps) {
   const id = useId();
+  // A text has no detail here: a tap goes to its conversation and opens it.
+  const text = item.kind === 'artifact';
   return (
     <li className="border-b border-line">
       <button
         type="button"
-        aria-expanded={expanded}
-        aria-controls={id}
-        onClick={(event) => toggle(event.currentTarget)}
+        {...(!text && { 'aria-expanded': expanded, 'aria-controls': id })}
+        onClick={(event) => (text ? detail.openOrigin(item) : toggle(event.currentTarget))}
         className="group relative block w-full min-w-0 cursor-pointer rounded-lg py-3 pr-6 text-left hover:bg-soft focus-visible:bg-soft"
       >
         <ReadStatus item={item} view={view} />
         <span className="block text-sm font-medium wrap-anywhere">
-          {item.preview ? (
+          {item.kind === 'artifact' ? (
+            item.subject
+          ) : item.preview ? (
             <MarkdownPreview text={item.preview} />
           ) : item.kind === 'result' ? (
             item.subject
@@ -99,6 +104,7 @@ export function InboxRow({
           aria-hidden="true"
         />
       </button>
+      {text && <TextReadToggle item={item} access={detail.access} />}
       <div id={id} hidden={!expanded}>
         {expanded && <InboxItemDetail item={item} {...detail} />}
       </div>

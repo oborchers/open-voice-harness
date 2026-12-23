@@ -181,7 +181,7 @@ function ConversationContent({
           {notice}
         </p>
       )}
-      <ArtifactLayer env={ports.env} ws={ws} panels={panels} hidden={textCovered}>
+      <ArtifactLayer ports={ports} ws={ws} panels={panels} hidden={textCovered}>
         <Thread
           key={viewed}
           ports={ports}

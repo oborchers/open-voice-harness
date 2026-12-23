@@ -20,6 +20,8 @@ export interface ArtifactToolPorts {
     change: { revision: number } & ({ edits: Edits } | { text: string }),
   ): Changed;
   undo(artifact: Artifact, revision: number): Changed;
+  /** The model got this part of the text, in UTF-16 code units. */
+  read(artifact: Artifact, from: number, to: number): void;
   /** The complete text of a finished result, or undefined while there is none. */
   resultText(id: string): string | undefined;
 }
@@ -52,8 +54,10 @@ function create(ports: ArtifactToolPorts, input: ArtifactInput): JsonValue {
 
 const pageLength = 16_000;
 
-function page({ id, data, state }: Artifact, offset: number) {
+function page(ports: ArtifactToolPorts, artifact: Artifact, offset: number) {
+  const { id, data, state } = artifact;
   const { text, end } = textPage(data.text, offset, pageLength);
+  ports.read(artifact, offset, end);
   return {
     artifactId: id,
     title: data.title,
@@ -66,11 +70,11 @@ function page({ id, data, state }: Artifact, offset: number) {
 
 /** Opening an existing artifact is also how the model reads it, page by page. */
 function show(ports: ArtifactToolPorts, artifact: Artifact, offset: number): JsonValue {
-  return page(ports.open(artifact), offset);
+  return page(ports, ports.open(artifact), offset);
 }
 
 /** A change reports only the new revision. A refusal carries the current text to try again. */
-function report({ artifact, problem }: Changed): JsonValue {
+function report(ports: ArtifactToolPorts, { artifact, problem }: Changed): JsonValue {
   if (!problem) return { artifactId: artifact.id, revision: artifact.data.revision };
   const { code, count, error } = problem;
   return {
@@ -78,7 +82,7 @@ function report({ artifact, problem }: Changed): JsonValue {
     code,
     error,
     ...(count === undefined ? {} : { count }),
-    ...page(artifact, 0),
+    ...page(ports, artifact, 0),
   };
 }
 
@@ -89,6 +93,7 @@ function edit(ports: ArtifactToolPorts, artifact: Artifact, input: ArtifactInput
   if ((edits === null) === (text === null) || edits?.length === 0)
     return failed('invalid_arguments', 'Give exactly one of edits and text');
   return report(
+    ports,
     ports.change(artifact, edits === null ? { revision, text: text! } : { revision, edits }),
   );
 }
@@ -103,7 +108,7 @@ const actions: Record<
   undo: (ports, artifact, { revision }) =>
     revision === null
       ? failed('invalid_arguments', 'Give the revision that you are changing')
-      : report(ports.undo(artifact, revision)),
+      : report(ports, ports.undo(artifact, revision)),
   close: (ports, artifact) => ({ artifactId: artifact.id, state: ports.close(artifact).state }),
 };
 

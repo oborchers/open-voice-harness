@@ -4,6 +4,9 @@ import type {
   Artifact,
   ConversationSelection,
   ConversationView,
+  InboxKind,
+  InboxPage,
+  InboxStatus,
   JsonValue,
   ModelTurn,
   Snapshot,
@@ -446,6 +449,139 @@ test('a typed turn learns the closed text of another agent and opens it by its I
   );
   expectNamed(turns[0]!.summary, id);
   expect((await s.snapshot()).artifact?.id).toBe(id);
+});
+
+/** The inbox as another device of the user sees it. */
+function inboxOf(s: ReturnType<typeof app>) {
+  const get = async <T>(path: string) => (await (await s.send(path, 'GET')).json()) as T;
+  const unread = async () => (await get<InboxStatus>('v1/inbox/status')).counts.artifact.unread;
+  const entries = async (kind: InboxKind) => (await get<InboxPage>(`v1/inbox?kind=${kind}`)).items;
+  const setRead = (id: string, readRevision: number, readState = 'read') =>
+    s.send(`v1/inbox/${id}/read-state`, 'PUT', { readState, readRevision });
+  return { unread, entries, setRead, status: () => get<InboxStatus>('v1/inbox/status') };
+}
+
+test('a text for a conversation out of view waits unread until the user has it', async () => {
+  const s = app(workspace(profile('fake')), {});
+  const away = (await s.other()).conversation.id;
+  const inbox = inboxOf(s);
+  const create = { conversation_id: away, title: 'Invitation', text: draft };
+  const id = (await s.tool('artifact_create', create))['artifact_id'] as string;
+  expect(await inbox.entries('artifact')).toMatchObject([
+    {
+      id,
+      subject: 'Invitation',
+      source: 'content-agent',
+      readState: 'unread',
+      readRevision: 1,
+      origin: { conversationId: away },
+    },
+  ]);
+  expect((await inbox.status()).unreadCount).toBe(1);
+  expect((await inbox.setRead(id, 1)).status).toBe(200);
+  expect(await inbox.unread()).toBe(0);
+
+  await s.tool('artifact_edit', { artifact_id: id, revision: 1, text: 'Changed' });
+  expect(await inbox.unread()).toBe(1);
+  expect((await inbox.setRead(id, 1)).status).toBe(409);
+  expect((await s.send('v1/inbox/read-all', 'POST')).status).toBe(200);
+  expect(await inbox.unread()).toBe(0);
+  expect((await inbox.setRead(id, 2, 'unread')).status).toBe(200);
+  expect(await inbox.unread()).toBe(1);
+
+  const removed = await fetch(new URL(`v1/conversations/${away}`, s.runtime.url), {
+    method: 'DELETE',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+  });
+  expect(removed.status).toBe(200);
+  expect(await inbox.entries('artifact')).toEqual([]);
+});
+
+test('GPT-Live reads an injected text once it acknowledges it, and not a refused one', async () => {
+  const peer = provider();
+  const s = app(workspace(gpt), { liveSockets: peer.factory });
+  await client(s.runtime.url, cleanup);
+  const inbox = inboxOf(s);
+  const injected = (wording: string) =>
+    until(() =>
+      peer.requests.find(
+        (request) =>
+          request['type'] === 'session.thinking.append' &&
+          (request['content'] as string).includes(wording),
+      ),
+    );
+  const create = { conversation_id: s.conversationId(), title: 'Invitation', text: draft };
+  const id = (await s.tool('artifact_create', create))['artifact_id'] as string;
+  const first = await injected('Friday');
+  // Announced in the call, and still one entry only: the announcement has none of its own.
+  await until(() => gptAppends(peer).spoken().length || undefined);
+  expect(await inbox.entries('notice')).toEqual([]);
+  expect((await inbox.status()).unreadCount).toBe(1);
+  peer.receive({ type: 'session.thinking.appended', client_event_id: first['event_id'] });
+  await until(async () => ((await inbox.unread()) === 0 ? true : undefined));
+
+  await s.tool('artifact_edit', { artifact_id: id, revision: 1, text: 'Refused wording' });
+  const refused = await injected('Refused wording');
+  peer.receive({
+    type: 'error',
+    error: { type: 'invalid_request_error', client_event_id: refused['event_id'] },
+  });
+  await Bun.sleep(50);
+  expect(await inbox.unread()).toBe(1);
+});
+
+test('a new GPT-Live call reads the shown text and leaves a named one unread', async () => {
+  const peer = provider();
+  const s = app(workspace(gpt), { liveSockets: peer.factory });
+  const id = await twoTexts(s);
+  const inbox = inboxOf(s);
+  expect(await inbox.unread()).toBe(2);
+  await client(s.runtime.url, cleanup);
+  await until(async () => ((await inbox.unread()) === 1 ? true : undefined));
+  expect(await inbox.entries('artifact')).toMatchObject([
+    { id, readState: 'unread' },
+    { subject: 'Short note', readState: 'read' },
+  ]);
+});
+
+test('Gemini reads the shown text of a new call and one that it is sent during the call', async () => {
+  const peer = geminiPeer();
+  const s = app(workspace(profile('gemini-live')), { liveSockets: peer.factory });
+  await twoTexts(s);
+  const inbox = inboxOf(s);
+  await client(s.runtime.url, cleanup);
+  await until(async () => ((await inbox.unread()) === 1 ? true : undefined));
+  const create = { conversation_id: s.conversationId(), title: 'Third', text: 'During the call' };
+  await s.tool('artifact_create', create);
+  await until(() => (JSON.stringify(peer.frames).includes('During the call') ? true : undefined));
+  await until(async () => ((await inbox.unread()) === 1 ? true : undefined));
+});
+
+test('a typed turn reads the texts it was given only when its model step ends', async () => {
+  let fail = true;
+  const s = app(workspace(profile('fake')), {
+    textModel: {
+      turn: () =>
+        fail
+          ? Promise.reject(new Error('unavailable'))
+          : Promise.resolve({ text: 'Seen.', toolCalls: [], finish: 'stop' as const }),
+    },
+  });
+  await twoTexts(s);
+  const inbox = inboxOf(s);
+  const ask = async (state: TypedMessage['state']) => {
+    const path = `v1/conversations/${s.conversationId()}/messages`;
+    const headers = { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() };
+    const body = JSON.stringify({ text: 'What is on screen?' });
+    const response = await fetch(new URL(path, s.runtime.url), { method: 'POST', headers, body });
+    const { id } = (await response.json()) as TypedMessage;
+    await until(() => (s.runtime.store.typed.get(id)?.state === state ? true : undefined));
+  };
+  await ask('failed');
+  expect(await inbox.unread()).toBe(2);
+  fail = false;
+  await ask('completed');
+  expect(await inbox.unread()).toBe(1);
 });
 
 test('without a credential there is no access, and unknown and foreign IDs look alike', async () => {

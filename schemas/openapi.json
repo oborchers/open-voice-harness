@@ -19778,7 +19778,8 @@
         "enum": [
           "notice",
           "question",
-          "result"
+          "result",
+          "artifact"
         ]
       },
       "InboxOrigin": {
@@ -20022,8 +20023,61 @@
           "subject"
         ]
       },
+      "InboxArtifact": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "readState": {
+            "$ref": "#/components/schemas/InboxReadState"
+          },
+          "readRevision": {
+            "description": "The last version of the text that another sender wrote.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "const": "artifact"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ArtifactId"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/InboxOrigin"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "preview": {
+            "type": "string",
+            "maxLength": 161
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "origin",
+          "source",
+          "time",
+          "preview",
+          "subject"
+        ]
+      },
       "InboxItem": {
         "anyOf": [
+          {
+            "$ref": "#/components/schemas/InboxArtifact"
+          },
           {
             "$ref": "#/components/schemas/InboxNotice"
           },
@@ -20163,12 +20217,16 @@
               },
               "result": {
                 "$ref": "#/components/schemas/InboxCount"
+              },
+              "artifact": {
+                "$ref": "#/components/schemas/InboxCount"
               }
             },
             "required": [
               "notice",
               "question",
-              "result"
+              "result",
+              "artifact"
             ]
           }
         },
@@ -21629,6 +21687,29 @@
               "$ref": "#/components/schemas/ArtifactRange"
             },
             "description": "Where the last change stands in the text."
+          },
+          "received": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "sender": {
+                "type": "string"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "revision",
+              "sender",
+              "time"
+            ],
+            "description": "The last version that another sender wrote. The inbox shows it as unread until the user or the model has it. Changes by the user or the model keep it."
           }
         },
         "required": [

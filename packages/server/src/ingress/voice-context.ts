@@ -1,4 +1,5 @@
 import {
+  artifactRead,
   currentCallMessage,
   deliverySuppressed,
   externalEnvelope,
@@ -29,6 +30,11 @@ export function artifactBrief({ id, data }: Artifact, withText: boolean) {
     changedBy,
     ...(!withText ? {} : text.length <= briefText ? { text } : { textOmitted: true }),
   };
+}
+/** What a state that carries this text stands for as a read. A later "unread" choice stays. */
+export function briefRead(artifact: Artifact | undefined) {
+  if (!artifact || artifact.data.text.length > briefText) return [];
+  return artifactRead(artifact).map((read) => ({ ...read, keepChoice: true }));
 }
 /** The text on screen. Refreshes name it only, so its wording is not sent again and again. */
 function shownArtifact(store: Store, id: SessionId, withText = false) {

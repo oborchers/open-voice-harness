@@ -104,6 +104,10 @@ open in its conversation and that conversation is selected or in a call. Otherwi
 stored closed. Either way the transcript gets an `artifact_create` event with
 `artifactId`, `title` and the sender as `source`.
 
+`data.received` names the last version that another sender wrote, with `revision`,
+`sender` and `time`. Changes by the user and the model keep it. That version is the
+text's [unread inbox entry](backchannel.md#texts-on-screen).
+
 ## Choose a text model for one conversation
 
 `GET /v1/conversations/{id}/text-model` returns the effective `model`, the

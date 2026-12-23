@@ -120,7 +120,7 @@ export { OperatorInbox } from './inbox';
 export { parseInboxReadChange, parseArtifactAction } from './validation';
 export { parseArtifactCreate, parseArtifactChange, parseArtifactLookup } from './validation';
 
-export { markInboxRead } from './inbox';
+export { artifactRead, markInboxRead } from './inbox';
 
 export { parseBrowserDiagnosticBatch } from './validation';
 export { BrowserDiagnosticRateLimit } from './diagnostics';

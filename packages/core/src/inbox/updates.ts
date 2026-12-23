@@ -28,7 +28,13 @@ export function conversationUpdates(
       if (id) throw new InputError('Select questions or notices to read an item');
       const end = store.voice.lastCallEnd(sessionId);
       const results = store.outcomes.counts(sessionId, end?.sequence ?? null);
-      return { since: end?.time ?? null, results, openQuestions: pending.length };
+      const texts = store.inbox.unreadTexts(sessionId, pageSize + 1, start);
+      return {
+        since: end?.time ?? null,
+        results,
+        openQuestions: pending.length,
+        ...(texts.length && { unreadTexts: page(texts, start) }),
+      };
     }
     if (id) return questionDetail(messages, pending, id, start);
     const result = page(
