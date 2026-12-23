@@ -5634,6 +5634,10 @@ export interface ArtifactCreate {
    * Markdown text to show.
    */
   text: string;
+  /**
+   * Your name, shown with the text. Without it, the name of your credential.
+   */
+  sender?: string;
   idempotency_key?: string;
 }
 /**
@@ -5654,6 +5658,10 @@ export interface ArtifactChange {
    * The whole new text.
    */
   text?: string;
+  /**
+   * Your name, shown with the text. Without it, the name of your credential.
+   */
+  sender?: string;
   idempotency_key?: string;
 }
 /**
@@ -5702,6 +5710,10 @@ export interface McpArtifactChange {
    * The whole new text.
    */
   text?: string;
+  /**
+   * Your name, shown with the text. Without it, the name of your credential.
+   */
+  sender?: string;
   idempotency_key?: string;
 }
 /**

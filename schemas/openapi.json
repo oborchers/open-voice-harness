@@ -21693,6 +21693,12 @@
             "type": "string",
             "description": "Markdown text to show."
           },
+          "sender": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Your name, shown with the text. Without it, the name of your credential."
+          },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
@@ -21725,6 +21731,12 @@
           "text": {
             "type": "string",
             "description": "The whole new text."
+          },
+          "sender": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Your name, shown with the text. Without it, the name of your credential."
           },
           "idempotency_key": {
             "type": "string",
@@ -21819,6 +21831,12 @@
           "text": {
             "type": "string",
             "description": "The whole new text."
+          },
+          "sender": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Your name, shown with the text. Without it, the name of your credential."
           },
           "idempotency_key": {
             "type": "string",

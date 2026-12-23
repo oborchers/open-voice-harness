@@ -244,7 +244,9 @@ checked. The REST routes are in the [conversation API](conversations-api.md#show
 
 During a call of that conversation the model receives the new or changed text silently,
 with its ID, revision and sender, as external content. A new text is also announced once
-at the next pause, without its content. A change is never announced. Without a live call
+at the next pause, without its content. A change is never announced. As with a notice,
+`sender` names you when several agents share a credential. It is shown with the text and
+grants nothing. Without a live call
 nothing is announced, no call starts and no model request is made; the next connection
 knows the open text from its state. Calls in other conversations hear nothing.
 
