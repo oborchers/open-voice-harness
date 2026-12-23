@@ -304,11 +304,15 @@ test('switching away during finalization never starts a fork for the abandoned c
 });
 
 test('WebSocket uses the checkpoint usage before attempting to append history to the child', async () => {
-  const f = fixture('websocket', 8000);
+  // The window holds the instructions and tool declarations of a start, but nothing is left in it
+  // once the checkpoint usage is counted.
+  const window = 8500;
+  const used = window - 1;
+  const f = fixture('websocket', window);
   try {
-    await firstCall(f, 'websocket', 7999);
+    await firstCall(f, 'websocket', used);
     finalized(f);
-    expect(await f.store.conversations.recording(f.id)).toMatchObject({ contextTokens: 7999 });
+    expect(await f.store.conversations.recording(f.id)).toMatchObject({ contextTokens: used });
     const offset = f.peer.sent.length;
     const call = f.call(await f.select());
     await startupAfter(f, offset, 'websocket');
