@@ -18,9 +18,9 @@ interface ArtifactStorePort {
 type Author = ArtifactData['changedBy'];
 
 /** A change to the revision that its author has seen. */
-export type ArtifactChange = { revision: number } & ({ edits: TextEdit[] } | { text: string });
+type ArtifactChange = { revision: number } & ({ edits: TextEdit[] } | { text: string });
 
-export interface ArtifactResult {
+interface ArtifactResult {
   /** The artifact as it is now. A problem leaves it untouched. */
   artifact: Artifact;
   problem?: EditProblem | { code: 'stale_revision' | 'nothing_to_undo' };

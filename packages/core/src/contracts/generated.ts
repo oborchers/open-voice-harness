@@ -790,21 +790,6 @@ export type CodingAgentTokenChange =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ArtifactAction".
- */
-export type ArtifactAction =
-  | {
-      action: "open" | "close";
-    }
-  | {
-      action: "undo";
-      /**
-       * The revision whose last change to take back.
-       */
-      revision: number;
-    };
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SummaryCredentialSource".
  */
 export type SummaryCredentialSource = "summary" | "dispatcher" | "voice";
@@ -5613,6 +5598,17 @@ export interface ExternalAgentSubmitRequest {
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */
   resume_task_id?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactAction".
+ */
+export interface ArtifactAction {
+  action: "open" | "close" | "undo";
+  /**
+   * Required for undo: the revision whose last change to take back.
+   */
+  revision?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

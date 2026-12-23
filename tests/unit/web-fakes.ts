@@ -717,7 +717,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
             state: input.action === 'open' ? ('open' as const) : ('closed' as const),
           };
         const { previous, ...data } = held.data;
-        return { ...held, data: { ...data, text: previous!, revision: input.revision + 1 } };
+        return { ...held, data: { ...data, text: previous!, revision: input.revision! + 1 } };
       }),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),

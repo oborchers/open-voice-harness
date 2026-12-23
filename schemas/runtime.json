@@ -9554,27 +9554,17 @@
       "required": ["start", "end"]
     },
     "ArtifactAction": {
-      "oneOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": { "action": { "type": "string", "enum": ["open", "close"] } },
-          "required": ["action"]
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "action": { "type": "string", "const": "undo" },
-            "revision": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "The revision whose last change to take back."
-            }
-          },
-          "required": ["action", "revision"]
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": { "enum": ["open", "close", "undo"] },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Required for undo: the revision whose last change to take back."
         }
-      ]
+      },
+      "required": ["action"]
     },
     "ArtifactInput": {
       "type": "object",

@@ -1,5 +1,5 @@
 import { parseArtifactAction, type Store } from '@ovh/core';
-import { parseId } from '@ovh/core/contracts';
+import { InputError, parseId } from '@ovh/core/contracts';
 import type { Artifact, ArtifactAction } from '@ovh/core/contracts';
 import { revoked } from './api-errors';
 import { readJson } from './request-json';
@@ -10,8 +10,10 @@ const refused = {
 } as const;
 
 function apply(store: Store, found: Artifact, input: ArtifactAction): Response | Artifact {
-  if (input.action !== 'undo') return store.artifacts[input.action](found);
-  const { artifact, problem } = store.artifacts.undo(found, input.revision, { kind: 'user' });
+  const { action, revision } = input;
+  if (action !== 'undo') return store.artifacts[action](found);
+  if (revision === undefined) throw new InputError('Undo needs the revision it takes back');
+  const { artifact, problem } = store.artifacts.undo(found, revision, { kind: 'user' });
   if (!problem) return artifact;
   const reason = refused[problem.code as keyof typeof refused];
   return Response.json({ error: reason }, { status: 409 });
