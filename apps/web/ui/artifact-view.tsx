@@ -95,8 +95,8 @@ export function ArtifactView({
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       }}
     >
-      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-2 pl-4">
-        <FileText className="mr-2 size-5 shrink-0 text-accent" aria-hidden="true" />
+      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-1 pl-4">
+        <FileText className="mr-1 size-5 shrink-0 text-accent" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2
             id={heading}
