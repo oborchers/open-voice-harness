@@ -7066,6 +7066,113 @@
         }
       }
     },
+    "/v1/conversations/{id}/artifacts": {
+      "get": {
+        "operationId": "get__v1_conversations_{id}_artifacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConversationId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationArtifacts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/conversations/{id}/resume": {
       "post": {
         "operationId": "post__v1_conversations_{id}_resume",
@@ -22092,6 +22199,84 @@
           "data"
         ]
       },
+      "ArtifactAuthor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "model",
+              "user",
+              "client"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "ArtifactSummary": {
+        "description": "One text of a conversation without its wording.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ArtifactId"
+          },
+          "title": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ArtifactAuthor"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "A version of another sender that nobody has read."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "changedBy",
+          "updatedAt",
+          "state",
+          "unread"
+        ]
+      },
+      "ConversationArtifacts": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactSummary"
+            },
+            "description": "The last written text first."
+          }
+        },
+        "required": [
+          "artifacts"
+        ]
+      },
       "ArtifactData": {
         "type": "object",
         "additionalProperties": false,
@@ -22110,23 +22295,7 @@
             "description": "Counts the versions of the text. Opening and closing keep it."
           },
           "changedBy": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "enum": [
-                  "model",
-                  "user",
-                  "client"
-                ]
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
+            "$ref": "#/components/schemas/ArtifactAuthor",
             "description": "Who wrote the current text."
           },
           "updatedAt": {
