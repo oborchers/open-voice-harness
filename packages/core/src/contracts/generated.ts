@@ -5601,6 +5601,104 @@ export interface ExternalAgentSubmitRequest {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactEdit".
+ */
+export interface ArtifactEdit {
+  /**
+   * Exact passage of the current text. It must occur exactly once.
+   */
+  old: string;
+  /**
+   * What takes its place.
+   */
+  new: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactCreate".
+ */
+export interface ArtifactCreate {
+  conversation_id: ConversationId;
+  /**
+   * Short heading of the text.
+   */
+  title: string;
+  /**
+   * Markdown text to show.
+   */
+  text: string;
+  idempotency_key?: string;
+}
+/**
+ * A change to the revision that the sender has read. Give exactly one of edits and text.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactChange".
+ */
+export interface ArtifactChange {
+  revision: number;
+  /**
+   * Passages to replace, all or none. No two may overlap.
+   *
+   * @minItems 1
+   */
+  edits?: [ArtifactEdit, ...ArtifactEdit[]];
+  /**
+   * The whole new text.
+   */
+  text?: string;
+  idempotency_key?: string;
+}
+/**
+ * Why a change was not made, with the artifact as it is now.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactRefusal".
+ */
+export interface ArtifactRefusal {
+  error: string;
+  code: "stale_revision" | "empty_old" | "text_not_found" | "ambiguous_text" | "overlapping_edits";
+  /**
+   * Which edit, counted from 1.
+   */
+  edit?: number;
+  /**
+   * How often its old occurs.
+   */
+  count?: number;
+  artifact: Artifact;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpArtifactLookup".
+ */
+export interface McpArtifactLookup {
+  artifact_id: ArtifactId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpArtifactChange".
+ */
+export interface McpArtifactChange {
+  artifact_id: ArtifactId;
+  /**
+   * The revision you read.
+   */
+  revision: number;
+  /**
+   * Passages to replace, all or none. Give exactly one of edits and text.
+   *
+   * @minItems 1
+   */
+  edits?: [ArtifactEdit, ...ArtifactEdit[]];
+  /**
+   * The whole new text.
+   */
+  text?: string;
+  idempotency_key?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ArtifactAction".
  */
 export interface ArtifactAction {

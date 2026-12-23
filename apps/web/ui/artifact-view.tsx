@@ -37,6 +37,17 @@ function CopyText({ env, text }: { env: BrowserEnv; text: string }) {
   );
 }
 
+/** Named only for a text that another sender wrote. */
+function Author({ changedBy, revision, updatedAt }: Artifact['data']) {
+  if (changedBy.kind !== 'client') return null;
+  const time = new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return (
+    <p className="truncate text-xs text-muted">
+      {revision === 1 ? 'From' : 'Changed by'} {changedBy.name} · {time}
+    </p>
+  );
+}
+
 /**
  * One text to read while the call goes on. It takes no focus when it appears, because the
  * model opens it while the user may be typing.
@@ -67,9 +78,12 @@ export function ArtifactView({
       }}
     >
       <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
-        <h2 id={heading} className="min-w-0 flex-1 truncate text-base font-semibold">
-          {title}
-        </h2>
+        <div className="min-w-0 flex-1">
+          <h2 id={heading} className="truncate text-base font-semibold">
+            {title}
+          </h2>
+          <Author {...artifact.data} />
+        </div>
         <span role="status" className="sr-only">
           {marks ? 'Text updated' : ''}
         </span>

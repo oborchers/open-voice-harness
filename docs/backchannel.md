@@ -225,6 +225,29 @@ conversation. A sender that owns open work in several conversations must send
 permission does not grant transcript access, job submission or control of a
 call.
 
+#### Texts on screen
+
+The same permission, a valid credential and an ID, lets a sender put a text on screen
+instead of having it spoken: `artifact_create` with `conversation_id`, `title` and
+`text`. `artifact_read` and `artifact_edit` take the `artifact_id` that the model passes
+along when it asks another session to revise a text. **Here a token reads content:** with
+the ID it reads and changes that one text of the working folder, including what the user
+or the model wrote into it. It lists and searches nothing, opens and closes nothing and
+grants no transcript access. An unknown ID and an ID of another folder give the same
+error. The text reaches the screen exactly as sent, without passing through a model.
+
+`artifact_edit` names the revision it has read and gives either `edits` (each `old` must
+occur exactly once) or the whole `text`. A stale revision or a passage that does not match
+changes nothing and returns the current text, so the second writer in a race can try
+again and overwrites nothing. `idempotency_key` recognises a repeat before the revision is
+checked. The REST routes are in the [conversation API](conversations-api.md#shown-texts).
+
+During a call of that conversation the model receives the new or changed text silently,
+with its ID, revision and sender, as external content. A new text is also announced once
+at the next pause, without its content. A change is never announced. Without a live call
+nothing is announced, no call starts and no model request is made; the next connection
+knows the open text from its state. Calls in other conversations hear nothing.
+
 For an external sender that only needs to leave a silent notice, use the
 [incoming webhook](runtime-contract.md#incoming-webhook-notices). It reaches
 the selected conversation.

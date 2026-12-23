@@ -1,13 +1,25 @@
-import { parseArtifactAction, type Store } from '@ovh/core';
+import {
+  parseArtifactAction,
+  parseArtifactChange,
+  parseArtifactCreate,
+  type Store,
+} from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type { Artifact, ArtifactAction } from '@ovh/core/contracts';
-import { revoked } from './api-errors';
+import { revoked, ServiceUnavailable } from './api-errors';
+import { artifactMissing, type ArtifactSender, type ClientArtifacts } from './artifact-client';
+import { principal, senderName, type RequestIdentity } from './credentials';
+import { withKey } from './message-api';
 import { readJson } from './request-json';
 
 const refused = {
   stale_revision: 'The text has changed',
   nothing_to_undo: 'There is no change to take back',
 } as const;
+
+const unknown = () => Response.json({ error: artifactMissing }, { status: 404 });
+const current = (artifact: Artifact) =>
+  Response.json(artifact, { headers: { 'Cache-Control': 'no-store' } });
 
 function apply(store: Store, found: Artifact, input: ArtifactAction): Response | Artifact {
   const { action, revision } = input;
@@ -19,23 +31,59 @@ function apply(store: Store, found: Artifact, input: ArtifactAction): Response |
   return Response.json({ error: reason }, { status: 409 });
 }
 
+interface Write {
+  clients: ClientArtifacts;
+  sender: ArtifactSender;
+  body: unknown;
+}
+
+function add({ clients, sender, body }: Write): Response {
+  const { id } = clients.create(sender, parseArtifactCreate(body));
+  return current(clients.read(id)!);
+}
+
+function change({ clients, sender, body }: Write, id: string): Response {
+  const result = clients.change(sender, id, parseArtifactChange(body));
+  if (!result) return unknown();
+  if ('refusal' in result) return Response.json(result.refusal, { status: 409 });
+  return current(result.artifact);
+}
+
 /** The user reads an artifact, opens it from its card, closes it or takes a change back. */
-export function artifactApi(store: Store, folder: string) {
-  const owned = (id: string): Artifact | undefined => {
-    const record = store.record(parseId('art', id));
-    if (!record || store.session(record.sessionId).folder !== folder) return;
-    return record as Artifact;
-  };
-  return async (request: Request, valid: () => boolean): Promise<Response | undefined> => {
-    const match = /^\/v1\/artifacts\/([^/]+)$/.exec(new URL(request.url).pathname);
-    if (!match || (request.method !== 'GET' && request.method !== 'POST')) return;
-    const input =
-      request.method === 'POST' ? parseArtifactAction(await readJson(request)) : undefined;
+function ownArtifact(store: Store, folder: string, id: string, input?: ArtifactAction): Response {
+  const record = store.record(parseId('art', id));
+  if (!record || store.session(record.sessionId).folder !== folder) return unknown();
+  const artifact = input ? apply(store, record as Artifact, input) : (record as Artifact);
+  return artifact instanceof Response ? artifact : current(artifact);
+}
+
+function route(request: Request) {
+  const match = /^\/v1\/artifacts(?:\/([^/]+))?$/.exec(new URL(request.url).pathname);
+  if (!match) return;
+  const id = match[1];
+  const allowed = id ? ['GET', 'POST', 'PATCH'] : ['POST'];
+  return allowed.includes(request.method) ? { id } : undefined;
+}
+
+/**
+ * The user's routes on one artifact, and the two by which another sender creates and changes
+ * one with its own credential.
+ */
+export function artifactApi(store: Store, folder: string, clients?: ClientArtifacts) {
+  return async (request: Request, identity: RequestIdentity, valid: () => boolean) => {
+    const found = route(request);
+    if (!found) return;
+    const { id } = found;
+    const body = request.method === 'GET' ? undefined : await readJson(request);
     if (!valid()) return revoked();
-    const found = owned(match[1]!);
-    if (!found) return Response.json({ error: 'Artifact not found' }, { status: 404 });
-    const artifact = input ? apply(store, found, input) : found;
-    if (artifact instanceof Response) return artifact;
-    return Response.json(artifact, { headers: { 'Cache-Control': 'no-store' } });
+    if (id && request.method !== 'PATCH')
+      return ownArtifact(store, folder, id, body ? parseArtifactAction(body) : undefined);
+    if (!clients) throw new ServiceUnavailable('Artifacts unavailable');
+    const write = {
+      clients,
+      sender: { principal: principal(identity), name: senderName(identity) },
+      body: withKey(body, request.headers.get('idempotency-key') ?? ''),
+    };
+    return id ? change(write, id) : add(write);
   };
 }

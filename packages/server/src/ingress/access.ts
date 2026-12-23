@@ -3,6 +3,7 @@ import { parseId } from '@ovh/core/contracts';
 export type ListenerAccess = 'shared' | 'browser' | 'api';
 export type Operation =
   | 'operator'
+  | 'artifact-read'
   | 'events'
   | 'local-operator'
   | 'service-info'
@@ -140,7 +141,10 @@ export function isReturnPath(path: string): boolean {
 export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 
 const patterns: readonly [RegExp, Operation][] = [
-  [/^(GET|POST) \/v1\/artifacts\/[^/]+$/, 'operator'],
+  [/^GET \/v1\/artifacts\/[^/]+$/, 'artifact-read'],
+  [/^POST \/v1\/artifacts\/[^/]+$/, 'operator'],
+  // A sender with its own credential creates and changes a text, as it sends a notice.
+  [/^(POST \/v1\/artifacts|PATCH \/v1\/artifacts\/[^/]+)$/, 'agent'],
   [/^GET \/v1\/inbox\/[^/]+$/, 'operator'],
   [/^PUT \/v1\/inbox\/[^/]+\/(hide|read-state)$/, 'operator'],
   [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
@@ -190,8 +194,9 @@ const browserOperations = new Set<Operation>([
   'account',
   'call-control',
   'call-end',
+  'artifact-read',
 ]);
-const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp']);
+const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp', 'artifact-read']);
 const localOperations = new Set<Operation>([
   'service-info',
   'local-operator',
@@ -241,6 +246,9 @@ const agentTools = new Set([
   'agent_status',
   'agent_result',
   'agent_cancel',
+  'artifact_create',
+  'artifact_read',
+  'artifact_edit',
 ]);
 
 export function allowedMcpTool(

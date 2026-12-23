@@ -20,10 +20,34 @@ type Author = ArtifactData['changedBy'];
 /** A change to the revision that its author has seen. */
 type ArtifactChange = { revision: number } & ({ edits: TextEdit[] } | { text: string });
 
+type Problem = EditProblem | { code: 'stale_revision' | 'nothing_to_undo' };
+
+/** Why nothing was changed, in words for a model or an agent that tries again. */
+interface Refusal {
+  code: Problem['code'];
+  edit?: number;
+  count?: number;
+  error: string;
+}
+
 interface ArtifactResult {
   /** The artifact as it is now. A problem leaves it untouched. */
   artifact: Artifact;
-  problem?: EditProblem | { code: 'stale_revision' | 'nothing_to_undo' };
+  problem?: Refusal;
+}
+
+const problems: Record<Problem['code'], string> = {
+  empty_old: 'old is empty',
+  text_not_found: 'old is not in the text',
+  ambiguous_text: 'old occurs more than once; include more of the surrounding text',
+  overlapping_edits: 'old overlaps another edit; combine them into one',
+  stale_revision: 'The text has changed since that revision',
+  nothing_to_undo: 'There is no change to take back',
+};
+
+function refusal(problem: Problem): Refusal {
+  const where = 'edit' in problem ? `Edit ${problem.edit}: ` : '';
+  return { ...problem, error: `${where}${problems[problem.code]}. Nothing was changed.` };
 }
 
 /** A heading for the panel and its card. Longer titles are cut, not rejected. */
@@ -46,18 +70,20 @@ export class Artifacts {
   current(session: SessionId): Artifact | undefined {
     return this.store.matchRecords<Artifact>(session, "kind='art' AND state='open'")[0];
   }
+  /** A new text that must not cover the open one is kept closed. Its card opens it. */
   create(
     session: SessionId,
-    input: { id: ArtifactId; title: string; text: string; changedBy: Author },
+    input: { id: ArtifactId; title: string; text: string; changedBy: Author; closed?: boolean },
   ): Artifact {
-    const { id, title, text, changedBy } = input;
+    const { id, title, text, changedBy, closed } = input;
     const data = { title: heading(title), text, revision: 1, changedBy };
-    return this.show({
+    const artifact: Artifact = {
       id,
       sessionId: session,
-      state: 'open',
+      state: closed ? 'closed' : 'open',
       data: { ...data, updatedAt: this.clock.now() },
-    });
+    };
+    return closed ? this.put(artifact) : this.show(artifact);
   }
   open(artifact: Artifact): Artifact {
     return this.show({ ...artifact, state: 'open' });
@@ -88,20 +114,17 @@ export class Artifacts {
     found: Artifact,
     revision: number,
     changedBy: Author,
-    next: (
-      data: ArtifactData,
-    ) =>
-      | Pick<ArtifactData, 'text' | 'lastEdits' | 'previous'>
-      | NonNullable<ArtifactResult['problem']>,
+    next: (data: ArtifactData) => Pick<ArtifactData, 'text' | 'lastEdits' | 'previous'> | Problem,
   ): ArtifactResult {
     return this.store.transaction(() => {
       const artifact = this.get(found.sessionId, found.id)!;
       const data = { ...artifact.data };
       // A change keeps the version before it again. Undo leaves none.
       delete data.previous;
-      if (data.revision !== revision) return { artifact, problem: { code: 'stale_revision' } };
+      if (data.revision !== revision)
+        return { artifact, problem: refusal({ code: 'stale_revision' }) };
       const made = next(artifact.data);
-      if ('code' in made) return { artifact, problem: made };
+      if ('code' in made) return { artifact, problem: refusal(made) };
       // Nothing to change keeps the step that undo can still take back.
       if (made.text === data.text) return { artifact };
       const updatedAt = this.clock.now();

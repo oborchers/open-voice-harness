@@ -3,6 +3,7 @@ import { InputError } from '@ovh/core/contracts';
 import type { ApiOptions } from '../../ingress/api';
 import type { BrowserAuth } from '../../ingress/browser-auth';
 import type { AgentJobs } from '../../ingress/mcp-jobs';
+import type { ClientArtifacts } from '../../ingress/artifact-client';
 import { handleMcp } from '../../ingress/mcp';
 import type { RequestIdentity } from '../../ingress/credentials';
 import type { AttachmentFiles } from '../../platform/attachments';
@@ -36,7 +37,7 @@ export function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
-  { base, jobs }: { base: ApiOptions; jobs: AgentJobs },
+  { base, jobs, artifacts }: { base: ApiOptions; jobs: AgentJobs; artifacts: ClientArtifacts },
   access: BrowserResources,
 ) {
   const { store, origins } = base;
@@ -53,6 +54,7 @@ export function runtimeApi(
   };
   return {
     ...base,
+    artifacts,
     setupOnly: false,
     endCall: (owner?: string) => runtimes.current().audio.endByOperator(owner),
     displayedCall: runtimes.displayedCall,

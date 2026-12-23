@@ -9553,6 +9553,95 @@
       },
       "required": ["start", "end"]
     },
+    "ArtifactEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "old": {
+          "type": "string",
+          "description": "Exact passage of the current text. It must occur exactly once."
+        },
+        "new": { "type": "string", "description": "What takes its place." }
+      },
+      "required": ["old", "new"]
+    },
+    "ArtifactCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": { "$ref": "#/$defs/ConversationId" },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Short heading of the text."
+        },
+        "text": { "type": "string", "description": "Markdown text to show." },
+        "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": ["conversation_id", "title", "text"]
+    },
+    "ArtifactChange": {
+      "description": "A change to the revision that the sender has read. Give exactly one of edits and text.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": { "type": "integer", "minimum": 1 },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ArtifactEdit" },
+          "description": "Passages to replace, all or none. No two may overlap."
+        },
+        "text": { "type": "string", "description": "The whole new text." },
+        "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": ["revision"]
+    },
+    "ArtifactRefusal": {
+      "description": "Why a change was not made, with the artifact as it is now.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "type": "string" },
+        "code": {
+          "enum": [
+            "stale_revision",
+            "empty_old",
+            "text_not_found",
+            "ambiguous_text",
+            "overlapping_edits"
+          ]
+        },
+        "edit": { "type": "integer", "minimum": 1, "description": "Which edit, counted from 1." },
+        "count": { "type": "integer", "minimum": 2, "description": "How often its old occurs." },
+        "artifact": { "$ref": "#/$defs/Artifact" }
+      },
+      "required": ["error", "code", "artifact"]
+    },
+    "McpArtifactLookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "artifact_id": { "$ref": "#/$defs/ArtifactId" } },
+      "required": ["artifact_id"]
+    },
+    "McpArtifactChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": { "$ref": "#/$defs/ArtifactId" },
+        "revision": { "type": "integer", "minimum": 1, "description": "The revision you read." },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ArtifactEdit" },
+          "description": "Passages to replace, all or none. Give exactly one of edits and text."
+        },
+        "text": { "type": "string", "description": "The whole new text." },
+        "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": ["artifact_id", "revision"]
+    },
     "ArtifactAction": {
       "type": "object",
       "additionalProperties": false,
@@ -11594,7 +11683,29 @@
         ]
       }
     },
+    "/v1/artifacts": {
+      "post": {
+        "request": "ArtifactCreate",
+        "response": "Artifact",
+        "description": "Put a new text into a conversation as the authenticated sender. It opens only when no other text is open there and that conversation is selected or in a call.",
+        "errors": { "404": "Error", "409": "Error" }
+      }
+    },
     "/v1/artifacts/{id}": {
+      "patch": {
+        "request": "ArtifactChange",
+        "response": "Artifact",
+        "description": "Change the text of the revision the sender read. A refusal changes nothing and returns the current artifact.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ArtifactId" }
+          }
+        ],
+        "errors": { "404": "Error", "409": "ArtifactRefusal" }
+      },
       "get": {
         "response": "Artifact",
         "parameters": [
@@ -12467,6 +12578,18 @@
     "messages/cancel": {
       "input": "MessageLookup",
       "description": "Cooperatively withdraw a message without Tasks support."
+    },
+    "artifact_create": {
+      "input": "ArtifactCreate",
+      "description": "Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence."
+    },
+    "artifact_read": {
+      "input": "McpArtifactLookup",
+      "description": "Read a shown text and its revision by the artifact ID from the request."
+    },
+    "artifact_edit": {
+      "input": "McpArtifactChange",
+      "description": "Change a shown text in place: edits replace passages, text replaces all of it. A stale revision or a passage that does not match changes nothing and returns the current text. Changes are not announced."
     }
   },
   "x-agent-job-tools": {

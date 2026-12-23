@@ -26,6 +26,8 @@ export interface JobAccess {
 
 export interface McpAccess extends JobAccess {
   loopback?: true;
+  /** The registered name of an OAuth client. */
+  displayName?: string;
 }
 
 export function requireCurrent(

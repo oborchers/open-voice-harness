@@ -47,6 +47,7 @@ export { parseUserRequestAnswer } from './validation';
 
 export {
   VoiceInactive,
+  announceText,
   askMessageForRequest,
   deliverySuppressed,
   currentAttempts,
@@ -117,6 +118,7 @@ export type { UsageOwner, UsageMeasure } from './usage';
 export { OperatorInbox } from './inbox';
 
 export { parseInboxReadChange, parseArtifactAction } from './validation';
+export { parseArtifactCreate, parseArtifactChange, parseArtifactLookup } from './validation';
 
 export { markInboxRead } from './inbox';
 
