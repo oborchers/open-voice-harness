@@ -33,7 +33,7 @@ const viewTotal = (counts: Counts, view: InboxReadFilter) =>
 /** The count the server holds for exactly the entries the same filtered list returns. */
 function Count({ value }: { value: number | undefined }) {
   return value === undefined ? null : (
-    <span className="ml-1.5 font-normal text-muted tabular-nums">{value}</span>
+    <span className="ml-1 font-normal text-muted tabular-nums">{value}</span>
   );
 }
 
@@ -146,13 +146,13 @@ function KindTabs({
     >
       <Tabs.List
         aria-label="Inbox categories"
-        className="flex shrink-0 gap-1 border-b border-line px-2 pb-2"
+        className="flex shrink-0 flex-wrap border-b border-line px-2 pb-2"
       >
         {kinds.map(({ kind, title }) => (
           <Tabs.Trigger key={kind} value={kind} asChild>
             <Button
               variant="ghost"
-              className="flex-1 px-2 text-xs data-[state=active]:bg-soft data-[state=active]:text-ink"
+              className="flex-1 px-1 text-xs data-[state=active]:bg-soft data-[state=active]:text-ink"
             >
               {title}
               <Count value={counts?.[kind][view]} />

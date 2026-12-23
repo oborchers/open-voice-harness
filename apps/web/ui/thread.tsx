@@ -110,7 +110,8 @@ function useDestinationFocus(
       if (item && area.contains(item)) focusTranscriptItem(item);
       else {
         area.focus({ preventScroll: true });
-        area.scrollIntoView({ block: 'start' });
+        // Without a place to go to, such as for a text, the conversation stays at its end.
+        if (target.sequence !== undefined) area.scrollIntoView({ block: 'start' });
       }
       after.current = target;
     });
