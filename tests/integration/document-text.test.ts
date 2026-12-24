@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createToken } from '@ovh/server';
 import { conversationId } from '@ovh/core';
@@ -66,7 +66,20 @@ function app() {
       });
     return turns.at(-1)!;
   };
-  return { runtime, token, turns, conversation, stored, upload, ask };
+  const declare = async (file: Record<string, string | number>) => {
+    const made = await post(
+      runtime.url,
+      'tools/call',
+      { name: 'file_upload', arguments: file },
+      false,
+      { Authorization: `Bearer ${token}` },
+    );
+    const { result } = (await made.json()) as { result: { structuredContent: FileUploadTicket } };
+    return result.structuredContent;
+  };
+  const forget = (id: string) =>
+    rmSync(join(options.home, 'state/attachments', session, `${id}.txt`));
+  return { runtime, turns, conversation, stored, forget, declare, upload, ask };
 }
 
 const html = new TextEncoder().encode('<h1>Forecast</h1><script>track()</script><p>Rain.</p>');
@@ -111,18 +124,16 @@ test('file_upload stores the text too, and a file without any is accepted', asyn
       media_type: type,
       size: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
+      idempotency_key: name,
     };
-    const made = await post(
-      s.runtime.url,
-      'tools/call',
-      { name: 'file_upload', arguments: declared },
-      false,
-      { Authorization: `Bearer ${s.token}` },
-    );
-    const { result } = (await made.json()) as { result: { structuredContent: FileUploadTicket } };
-    const { upload_url: url, file_id: id } = result.structuredContent;
+    const { upload_url: url, file_id: id } = await s.declare(declared);
     const sent = await fetch(url!, { method: 'POST', body: Buffer.from(bytes) });
     expect(await sent.json()).toMatchObject({ file_id: id, size: bytes.length });
+    expect(s.stored(id)).toBe(text);
+    // As after a restart during the reading: the retried declaration reads the file again.
+    s.forget(id);
+    expect(await s.declare(declared)).toEqual({ file_id: id });
+    while (s.stored(id) === undefined) await Bun.sleep(10);
     expect(s.stored(id)).toBe(text);
   }
 });

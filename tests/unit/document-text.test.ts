@@ -65,7 +65,7 @@ test('a file that takes longer than the deadline has no text', async () => {
 test('the worker answers each document with its text', async () => {
   const answers: string[] = [];
   const port = { onmessage: null, postMessage: (text: string) => answers.push(text) };
-  serveDocumentText(port);
+  serveDocumentText(port, false);
   const data = { ...html('<p>Hello</p>'), cMaps: '' };
   await (port.onmessage as unknown as (event: { data: typeof data }) => Promise<void>)({ data });
   expect(answers).toEqual(['Hello']);

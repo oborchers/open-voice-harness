@@ -88,7 +88,11 @@ export function clientFiles(
       JSON.stringify([conversation_id, name, media_type, size, sha256]),
       () => parseId('upl', id),
     );
-    if (attachments.availability(owner, file) === 'available') return { file_id: file };
+    if (attachments.availability(owner, file) === 'available') {
+      // A restart may have interrupted the reading. The retry catches up without waiting.
+      void attachments.extract(owner, file);
+      return { file_id: file };
+    }
     const ticket = { session: owner, file, upload: { ...input, sender } };
     const { url, expires_at } = open.issue(ticket, host);
     return { file_id: file, upload_url: url, expires_at };
