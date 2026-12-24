@@ -19,7 +19,7 @@ export const fileMissing = 'File not found';
  * Host header of the request, which decides the origin of an address.
  */
 export interface ClientFiles {
-  upload(sender: ArtifactSender, input: FileUpload, host: string): FileUploadTicket;
+  upload(sender: ArtifactSender, input: FileUpload, host: string): Promise<FileUploadTicket>;
   /** Undefined for a file this conversation does not have. */
   download(input: FileLookup, host: string): FileDownloadTicket | undefined;
   /** Undefined for an unknown or expired upload address. */

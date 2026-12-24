@@ -133,7 +133,7 @@ test('file_upload stores the text too, and a file without any is accepted', asyn
     // As after a restart during the reading: the retried declaration reads the file again.
     s.forget(id);
     expect(await s.declare(declared)).toEqual({ file_id: id });
-    while (s.stored(id) === undefined) await Bun.sleep(10);
+    // The answer arrives only once the text is there.
     expect(s.stored(id)).toBe(text);
   }
 });

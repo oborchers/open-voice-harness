@@ -33,7 +33,7 @@ export function fileApi(files?: ClientFiles) {
     const body = withKey(await readJson(request), request.headers.get('idempotency-key') ?? '');
     if (!valid()) return revoked();
     const sender = { principal: principal(identity), name: senderName(identity) };
-    return answer(files.upload(sender, parseFileUpload(body), host));
+    return answer(await files.upload(sender, parseFileUpload(body), host));
   };
 }
 

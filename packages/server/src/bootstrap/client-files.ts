@@ -72,7 +72,7 @@ export function clientFiles(
   const session = (conversation: FileUpload['conversation_id']) =>
     store.conversations.get(folder, conversation).sessionId;
 
-  function upload(credential: ArtifactSender, input: FileUpload, host: string) {
+  async function upload(credential: ArtifactSender, input: FileUpload, host: string) {
     const { mediaTypes, maxBytes } = attachments.policy;
     if (!mediaTypes!.includes(input.media_type))
       throw new InputError(`File media type ${input.media_type} is not allowed`);
@@ -89,8 +89,8 @@ export function clientFiles(
       () => parseId('upl', id),
     );
     if (attachments.availability(owner, file) === 'available') {
-      // A restart may have interrupted the reading. The retry catches up without waiting.
-      void attachments.extract(owner, file);
+      // The reading may still run, or a restart interrupted it. A stored file has its text.
+      await attachments.extract(owner, file);
       return { file_id: file };
     }
     const ticket = { session: owner, file, upload: { ...input, sender } };
