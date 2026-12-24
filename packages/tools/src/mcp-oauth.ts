@@ -184,7 +184,9 @@ export class McpOAuth implements OAuthClientProvider {
       () =>
         this.refresh(sent, {
           serverUrl: this.source.config.url!,
-          fetchFn: this.authFetch(signal),
+          // The provider may already have replaced the refresh token. An abandoned request must not
+          // discard the answer, or the next refresh uses a spent token and ends the sign-in.
+          fetchFn: this.authFetch(AbortSignal.timeout(refreshLockWaitMs)),
           ...challenge,
         }),
       refreshLockWaitMs,

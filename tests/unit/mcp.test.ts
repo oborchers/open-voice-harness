@@ -294,3 +294,57 @@ test('OAuth refresh reuses a grant rotated elsewhere and cannot restore a remove
   grant = undefined;
   expect(provider().taskAccount()).toBeUndefined();
 });
+
+test('an abandoned request still stores the tokens that the provider already replaced', async () => {
+  const resource = 'https://tools.example.test/mcp';
+  const tokens = (name: string) => ({
+    access_token: name,
+    token_type: 'Bearer',
+    refresh_token: `${name}-refresh`,
+  });
+  let grant: JsonValue | undefined = {
+    resource,
+    client: { client_id: 'fixture-client' },
+    tokens: tokens('spent'),
+  };
+  const request = new AbortController();
+  const answer = (path: string) => {
+    if (path === '/mcp') return new Response(null, { status: 401 });
+    if (path !== '/token') return new Response(null, { status: 404 });
+    // The provider has replaced the refresh token when the caller gives up.
+    request.abort();
+    return Response.json(tokens('replaced'));
+  };
+  const provider = new McpOAuth(
+    {
+      name: 'private',
+      source: 'global',
+      config: { transport: 'http', url: resource, oauth: true },
+    },
+    {
+      cwd: '/',
+      digest,
+      scheduler: { after: () => () => {} },
+      now: () => 0,
+      nonce: () => 'fixture-state',
+      environment: () => ({}),
+      readGrant: () => grant,
+      writeGrant: (_server, value) => {
+        grant = structuredClone(value);
+      },
+      withGrantLock: (_server, _signal, work) => work(),
+      callback: () => {
+        throw new Error('Unexpected browser login');
+      },
+      fetch: async (url, init) => {
+        const response = answer(new URL(url).pathname);
+        await Promise.resolve();
+        init?.signal?.throwIfAborted();
+        return response;
+      },
+    },
+  );
+  await provider.fetch(resource, { signal: request.signal }).catch(() => {});
+  expect(request.signal.aborted).toBe(true);
+  expect(grant).toMatchObject({ tokens: tokens('replaced') });
+});
