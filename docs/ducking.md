@@ -19,7 +19,8 @@ path for browser echo cancellation rather than moving audible output into Web Au
 A WebSocket call on an iPhone plays the PCM player through a media element for the
 same reason: WebKit uses media stream playback as the reference of its echo
 cancellation, and direct Web Audio output is not part of it. Other browsers play
-the player directly.
+the player directly. Suspicion ducking is off on this path, because leftovers of
+the voice still reach the detector. Confirmed interruptions stop the voice as usual.
 The remote meter runs upstream of element volume and mute. PCM also measures output
 activity before attenuation and preserves its source ledger.
 
