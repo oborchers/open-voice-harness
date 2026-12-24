@@ -1,6 +1,7 @@
 import { decodeAudio } from '@ovh/core/contracts';
 import type {
   AudioContext,
+  AudioKey,
   AudioWelcome,
   AudioSignal,
   AudioWork,
@@ -24,10 +25,11 @@ export async function receive(
     return;
   }
   const event = JSON.parse(value) as
-    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork;
+    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork | AudioKey;
   if (event.type === 'welcome') return acceptWelcome(c, event, token);
   if (event.type === 'connection') return connection(c, event, token);
   if (event.type === 'work') return c.working.work(event.active);
+  if (event.type === 'key') return c.ports.key?.(event.action);
   if (event.type !== 'ready') return liveEvent(c, event, token);
   if (c.welcome && event.providerGen !== c.welcome.providerGen) return;
   c.providerReady = true;

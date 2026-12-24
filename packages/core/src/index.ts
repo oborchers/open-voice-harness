@@ -68,6 +68,7 @@ export {
   parseMessageData,
   parseMessageLookup,
   parseVoiceStatusInput,
+  parseCallControlInput,
 } from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';

@@ -4419,6 +4419,20 @@
         "strings"
       ]
     },
+    "AudioKey": {
+      "description": "A request to press a call key in the browser that holds the call. The microphone can only be turned off this way.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "key"
+        },
+        "action": {
+          "enum": ["microphone_off", "sound_off", "sound_on"]
+        }
+      },
+      "required": ["type", "action"]
+    },
     "AudioSignal": {
       "type": "object",
       "additionalProperties": false,
@@ -5813,6 +5827,27 @@
         }
       },
       "required": ["call"]
+    },
+    "CallControlInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": ["hang_up", "microphone_off", "sound_off", "sound_on"]
+        }
+      },
+      "required": ["action"]
+    },
+    "CallControlResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "type": "boolean",
+          "description": "False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it."
+        }
+      },
+      "required": ["accepted"]
     },
     "CallEnd": {
       "type": "object",
@@ -11807,6 +11842,13 @@
         "response": "CallEnd"
       }
     },
+    "/v1/call/control": {
+      "post": {
+        "request": "CallControlInput",
+        "response": "CallControlResult",
+        "description": "Hang up the call of the selected conversation, turn its microphone off, or turn its sound off or on. The microphone cannot be turned on."
+      }
+    },
     "/v1/session/connections": {
       "post": {
         "request": "ConnectionRequest",
@@ -12829,6 +12871,11 @@
     "approval_mode": {
       "input": "ApprovalModeToolInput",
       "description": "Read (get) or change the approval mode for all agents in this working folder. ask enables permission questions. auto prepares a confirmation only: read its complete question aloud, wait for an explicit yes, then use answer with the exact option. Never infer confirmation or answer your own request. Automatic grants are silent transcript entries, never announce them."
+    },
+    "call_control": {
+      "effect": "write",
+      "input": "CallControlInput",
+      "description": "Control the running call, only when the caller clearly asks for it now. hang_up ends the call once you have finished speaking; a short goodbye before it is optional. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button, so say that before calling it. sound_off silences your voice, so say what you have to say before calling it. sound_on restores it. A request to mute the caller means microphone_off, a request that you be silent means sound_off. accepted false means nothing happened."
     }
   },
   "x-mcp": {
@@ -12861,6 +12908,10 @@
     "voice_status": {
       "input": "VoiceStatusInput",
       "description": "Read voice presence for the conversation resolved for this caller."
+    },
+    "call_control": {
+      "input": "CallControlInput",
+      "description": "Control the running call of the selected conversation, only when the user asked for it. hang_up ends it. microphone_off turns off the user's microphone, which cannot be turned on again from here. sound_off and sound_on turn the voice playback off and on. accepted is false without a running call, or for the microphone and sound without an attached browser. For those, true means sent to the browser, not confirmed."
     },
     "notify": {
       "input": "McpNotifyInput",

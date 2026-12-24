@@ -13,6 +13,17 @@ export const messageTools = [
     },
   },
   {
+    name: 'call_control',
+    description:
+      "Control the running call of the selected conversation, only when the user asked for it. hang_up ends it. microphone_off turns off the user's microphone, which cannot be turned on again from here. sound_off and sound_on turn the voice playback off and on. accepted is false without a running call, or for the microphone and sound without an attached browser. For those, true means sent to the browser, not confirmed.",
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { action: { enum: ['hang_up', 'microphone_off', 'sound_off', 'sound_on'] } },
+      required: ['action'],
+    },
+  },
+  {
     name: 'notify',
     description:
       'Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one. files shows files of the destination conversation with it: store them there with file_upload first.',

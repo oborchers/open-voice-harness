@@ -404,6 +404,83 @@ test('an OAuth client sends and fetches an image and a PDF over the public addre
   expect((await fetch(loopback!, { method: 'POST', body: pdf })).status).toBe(200);
 });
 
+test('a remote OAuth client controls the running call over MCP and REST', async () => {
+  const f = fixture();
+  const app = launch(f);
+  const remote = await client(app);
+  const { exchange, session } = await authorizeOperator(app, remote);
+  const issued = await tokens(await app.request('/token', form(exchange)));
+  const control = async (action: string, token = issued.access_token) => {
+    const response = await rest(app, '/v1/call/control', token, { action });
+    return { status: response.status, body: (await response.json()) as unknown };
+  };
+  const tool = (action: string, token = issued.access_token) =>
+    rpc(
+      app.base,
+      'tools/call',
+      { name: 'call_control', arguments: { action } },
+      false,
+      mcpAuth(token),
+    );
+  expect(await control('hang_up')).toEqual({ status: 200, body: { accepted: false } });
+  expect((await control('hang_up', 'invalid')).status).toBe(401);
+  expect(
+    (
+      await post(
+        app.base,
+        'tools/call',
+        { name: 'call_control', arguments: { action: 'hang_up' } },
+        false,
+        mcpAuth('invalid'),
+      )
+    ).status,
+  ).toBe(401);
+  expect(
+    JSON.stringify(
+      (await rpc(app.base, 'tools/list', {}, false, mcpAuth(issued.access_token))).result,
+    ),
+  ).toContain('call_control');
+
+  const Socket = WebSocket as unknown as {
+    new (url: string, options: Bun.WebSocketOptions): WebSocket;
+  };
+  const url = new URL('/v1/audio', app.base);
+  url.protocol = 'ws:';
+  const socket = new Socket(url.href, {
+    protocols: ['ovh.audio.v1'],
+    headers: {
+      Host: new URL(origin).host,
+      Origin: origin,
+      Cookie: session,
+      'x-forwarded-proto': 'https',
+    },
+  });
+  cleanup.push(() => socket.close());
+  const received: { type: string; action?: string; reason?: string }[] = [];
+  const ready = Promise.withResolvers<void>();
+  const hungUp = Promise.withResolvers<void>();
+  socket.onmessage = ({ data }) => {
+    if (typeof data !== 'string') return;
+    const message = JSON.parse(data) as (typeof received)[number];
+    received.push(message);
+    if (message.type === 'ready') ready.resolve();
+    if (message.reason === 'call_ended') hungUp.resolve();
+  };
+  socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  await ready.promise;
+  expect(await control('microphone_off')).toEqual({ status: 200, body: { accepted: true } });
+  expect((await tool('sound_off')).result['structuredContent']).toEqual({ accepted: true });
+  expect((await control('microphone_on')).status).toBe(400);
+  expect((await tool('microphone_on')).error).toBeDefined();
+  expect((await tool('hang_up')).result['structuredContent']).toEqual({ accepted: true });
+  await hungUp.promise;
+  expect(received.filter(({ type }) => type === 'key')).toEqual([
+    { type: 'key', action: 'microphone_off' },
+    { type: 'key', action: 'sound_off' },
+  ]);
+  expect(await control('hang_up')).toEqual({ status: 200, body: { accepted: false } });
+});
+
 test('disabled OAuth hides discovery, authorization and both public APIs', async () => {
   const f = fixture(false);
   delete process.env[keyName];

@@ -5,10 +5,12 @@ import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import type { CallStatus, LiveEvent, RequestAnswer } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
+import { createToken } from '@ovh/server';
 import { chromium, type Page } from 'playwright';
 import { tlsFixture } from '../fixtures/browser-tls';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { startTestRuntime } from '../fixtures/runtime';
+import { rpc } from '../integration/mcp-helper';
 
 function relay(origin: URL, request: Request): Promise<WebSocket> {
   const AudioSocket = WebSocket as unknown as {
@@ -105,6 +107,7 @@ class ObservedLive extends FakeLive {
   providerGen = 0;
   connections = 0;
   private observe?: (event: LiveEvent) => void;
+  private readonly subscribers: ((event: LiveEvent) => void)[] = [];
   override connect(input: Parameters<FakeLive['connect']>[0]): void {
     this.connections++;
     this.providerGen = input.providerGen;
@@ -112,7 +115,21 @@ class ObservedLive extends FakeLive {
   }
   override subscribe(listener: (event: LiveEvent) => void) {
     this.observe = listener;
+    this.subscribers.push(listener);
     return super.subscribe(listener);
+  }
+  /** A tool call of the model reaches every part that listens to the provider. */
+  callTool(name: string, input: object) {
+    const event: LiveEvent = {
+      type: 'toolRequested',
+      providerGen: this.providerGen,
+      callId: name,
+      callScope: 'fixture',
+      responseId: name,
+      name,
+      arguments: JSON.stringify(input),
+    };
+    for (const listener of this.subscribers) listener(event);
   }
   say(text: string, inputId?: string) {
     this.observe?.({
@@ -176,9 +193,10 @@ allowed_users=[{claim="sub",value="allowed"}]
 `,
     );
     const live = new ObservedLive();
-    const runtime = startTestRuntime({ cwd, home, port: 0 }, { live: () => live });
+    const options = { cwd, home, port: 0 };
+    const runtime = startTestRuntime(options, { live: () => live });
     cleanup.unshift(runtime.close);
-    return { url: proxy.url, live, runtime, cleanup, audio };
+    return { url: proxy.url, live, runtime, cleanup, audio, options };
   } catch (error) {
     for (const close of cleanup) void close();
     throw error;
@@ -825,7 +843,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     await observed.getByRole('button', { name: 'End call', exact: true }).click();
     expect(await (await end).json()).toEqual({ ended: true });
     await phone.bringToFront();
-    await phone.getByText('The call was ended on the server.', { exact: true }).waitFor();
+    await phone.getByText('The call ended.', { exact: true }).waitFor();
     await Promise.all([
       banner(phone).waitFor({ state: 'hidden' }),
       onDesktop.waitFor({ state: 'hidden' }),
@@ -953,3 +971,118 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
     for (const close of fixture.cleanup) await close();
   }
 }, 25_000);
+
+/** A synthetic microphone and a meter on the output of the call player. */
+function observeCallAudio() {
+  navigator.mediaDevices.getUserMedia = () => {
+    const { stream } = new AudioContext().createMediaStreamDestination();
+    Object.assign(window, { testMicrophone: stream });
+    return Promise.resolve(stream);
+  };
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
+  const connect = AudioNode.prototype.connect as (this: AudioNode, target: AudioNode) => AudioNode;
+  AudioNode.prototype.connect = function (this: AudioNode, ...args: [AudioNode]) {
+    if (this instanceof AudioWorkletNode && args[0] === this.context.destination) {
+      const meter = this.context.createAnalyser();
+      connect.call(this, meter);
+      Object.assign(window, { testSpeaker: meter });
+    }
+    return connect.apply(this, args);
+  } as typeof AudioNode.prototype.connect;
+}
+
+/** The loudest sample the call player puts out while the model talks for a moment. */
+async function speakerPeak(page: Page, live: ObservedLive) {
+  live.play();
+  let peak = 0;
+  for (let reading = 0; reading < 20; reading++) {
+    await page.waitForTimeout(50);
+    const now = await page.evaluate(() => {
+      const meter = (window as unknown as { testSpeaker: AnalyserNode }).testSpeaker;
+      const samples = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(samples);
+      return samples.reduce((highest, sample) => Math.max(highest, Math.abs(sample)), 0);
+    });
+    peak = Math.max(peak, now);
+  }
+  return peak;
+}
+
+function microphoneEnabled(page: Page) {
+  return page.evaluate(() =>
+    (window as unknown as { testMicrophone: MediaStream }).testMicrophone
+      .getAudioTracks()
+      .every((track) => track.enabled),
+  );
+}
+
+test('MCP call_control turns off the microphone, switches the sound and hangs up', async () => {
+  const fixture = callFixture();
+  try {
+    const token = createToken(fixture.options, 'agent:remote');
+    const control = async (action: string) =>
+      (
+        await rpc(
+          fixture.runtime.apiUrl!,
+          'tools/call',
+          { name: 'call_control', arguments: { action } },
+          false,
+          { Authorization: `Bearer ${token}` },
+        )
+      ).result['structuredContent'];
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const page = await browser.newPage({ baseURL: fixture.url.href, ignoreHTTPSErrors: true });
+    await page.addInitScript(observeCallAudio);
+    await signIn(page, fixture.url);
+    expect(await control('microphone_off')).toEqual({ accepted: false });
+    await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+    const dock = banner(page);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    expect(await microphoneEnabled(page)).toBe(true);
+
+    expect(await control('microphone_off')).toEqual({ accepted: true });
+    await dock.getByRole('button', { name: 'Unmute microphone', exact: true }).waitFor();
+    expect(await microphoneEnabled(page)).toBe(false);
+
+    expect(await control('sound_off')).toEqual({ accepted: true });
+    await dock.getByRole('button', { name: 'Turn sound on', exact: true }).waitFor();
+    expect(await speakerPeak(page, fixture.live)).toBe(0);
+    expect(await control('sound_on')).toEqual({ accepted: true });
+    await dock.getByRole('button', { name: 'Turn sound off', exact: true }).waitFor();
+    expect(await speakerPeak(page, fixture.live)).toBeGreaterThan(0.05);
+    expect(await microphoneEnabled(page)).toBe(false);
+
+    expect(await control('hang_up')).toEqual({ accepted: true });
+    await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    await page.getByText('The call ended.', { exact: true }).waitFor();
+    expect(await status(page)).toBeNull();
+    expect(await control('hang_up')).toEqual({ accepted: false });
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 30_000);
+
+test('a hang-up of the model waits until the player has finished its last words', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const page = await browser.newPage({ baseURL: fixture.url.href, ignoreHTTPSErrors: true });
+    await page.addInitScript(observeCallAudio);
+    await signIn(page, fixture.url);
+    await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+    await banner(page).getByText('Listening', { exact: true }).waitFor();
+    // Three seconds of speech, then the tool call while most of it is still queued.
+    const started = Date.now();
+    fixture.live.play();
+    fixture.live.callTool('call_control', { action: 'hang_up' });
+    await page.waitForTimeout(2500);
+    expect((await status(page))?.state).toBeDefined();
+    await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3900);
+    expect(await status(page)).toBeNull();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 30_000);

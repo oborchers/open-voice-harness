@@ -1,5 +1,7 @@
 import type {
   AudioControl,
+  AudioKey,
+  CallControlInput,
   ProviderCloseReason,
   AudioRelay,
   ClientLink,
@@ -155,6 +157,7 @@ export class VoiceRelay implements AudioRelay {
         this.interrupt();
         this.signal('provider_generation');
       },
+      hangUp: () => this.endCall('call_ended', 'user_ended', 'call.tool'),
       pause: () => this.context.bridge(),
       holdAttention: () => this.guard.holdAttention(),
       closeProvider: () => closeProvider(this.call, 'idle_policy'),
@@ -188,6 +191,21 @@ export class VoiceRelay implements AudioRelay {
     this.endCall('call_ended', 'user_ended', 'call.end');
     return true;
   }
+  /** Acts on the running call. A spoken hang-up of the model lets its last words play first. */
+  controlCall(action: CallControlInput['action'], spoken = false): boolean {
+    if (action !== 'hang_up') {
+      const key: AudioKey = { type: 'key', action };
+      return this.channel.send(JSON.stringify(key));
+    }
+    if (!this.callActive) return false;
+    if (spoken) this.idle.hangUp.request();
+    else this.endCall('call_ended', 'user_ended', 'call.tool');
+    return true;
+  }
+  /** The model has the result of its call control, so a requested hang-up may take effect. */
+  toolResultDelivered(): void {
+    this.idle.hangUp.delivered();
+  }
   describeCall = (owner: string) =>
     this.guard.describe(owner, this.voiceStatus.state, this.away.reloadRemainingMs);
   typedActivity(userInput: boolean): void {
@@ -213,6 +231,8 @@ export class VoiceRelay implements AudioRelay {
   }
   private clientAway(reason: 'transport_lost' | 'invalid_audio_control'): void {
     if (this.state.stopped) return;
+    // A requested hang-up does not wait for the browser to return.
+    if (this.idle.hangUp.requested) return this.endCall('call_ended', 'user_ended', 'call.tool');
     this.guard.away();
     this.options.store.voice.detached(this.state.session.id);
     this.state.started = false;

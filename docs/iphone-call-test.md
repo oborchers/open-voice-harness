@@ -122,7 +122,7 @@ This probe needs no paid call. Use the call test log from **Settings → Device*
 2. On the computer, choose **End call** for that call. Confirm that
    `POST /v1/call/{callId}/end` for the recorded call ID returns
    `{"ended": true}`. Check for `{"call": null}` in a fresh status response. Check that the iPhone stops capture and shows **Call ended** in
-   the call view. Look for **The call was ended on the server.** Correlate
+   the call view. Look for **The call ended.** Correlate
    the end time with the server events for the
    provider connection. Record a close observation such as `live.closed`, or
    mark closure unconfirmed if you only have `provider.close_requested`.

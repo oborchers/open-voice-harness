@@ -60,6 +60,8 @@ export function runtimeApi(
     files,
     setupOnly: false,
     endCall: (owner?: string) => runtimes.current().audio.endByOperator(owner),
+    controlCall: (action: import('@ovh/core/contracts').CallControlInput['action']) =>
+      runtimes.current().audio.controlCall(action),
     displayedCall: runtimes.displayedCall,
     mcp: (request: Request, identity: RequestIdentity) =>
       runtimes.use(runtimes.id(), (runtime) => handleMcp(runtime.mcp, request, identity)),

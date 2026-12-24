@@ -67,6 +67,7 @@ export function ContextReading(data: unknown): data is import('../contracts/gene
 export function AudioWork(data: unknown): data is import('../contracts/generated').AudioWork;
 export function AudioContext(data: unknown): data is import('../contracts/generated').AudioContext;
 export function AudioWelcome(data: unknown): data is import('../contracts/generated').AudioWelcome;
+export function AudioKey(data: unknown): data is import('../contracts/generated').AudioKey;
 export function AudioSignal(data: unknown): data is import('../contracts/generated').AudioSignal;
 export function RecoveryConfig(data: unknown): data is import('../contracts/generated').RecoveryConfig;
 export function McpServerConfig(data: unknown): data is import('../contracts/generated').McpServerConfig;
@@ -109,6 +110,8 @@ export function StatusInput(data: unknown): data is import('../contracts/generat
 export function MessagePriority(data: unknown): data is import('../contracts/generated').MessagePriority;
 export function LiveVoiceSelection(data: unknown): data is import('../contracts/generated').LiveVoiceSelection;
 export function CallStatus(data: unknown): data is import('../contracts/generated').CallStatus;
+export function CallControlInput(data: unknown): data is import('../contracts/generated').CallControlInput;
+export function CallControlResult(data: unknown): data is import('../contracts/generated').CallControlResult;
 export function CallEnd(data: unknown): data is import('../contracts/generated').CallEnd;
 export function VoiceStatus(data: unknown): data is import('../contracts/generated').VoiceStatus;
 export function VoiceStatusInput(data: unknown): data is import('../contracts/generated').VoiceStatusInput;

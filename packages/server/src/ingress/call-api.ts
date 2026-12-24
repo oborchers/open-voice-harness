@@ -1,7 +1,14 @@
-import { parseVoiceStatusInput, type Messages } from '@ovh/core';
-import { ServiceUnavailable } from './api-errors';
+import { parseCallControlInput, parseVoiceStatusInput, type Messages } from '@ovh/core';
+import { revoked, ServiceUnavailable } from './api-errors';
+import { readJson } from './request-json';
 import { principal, backendSender } from './credentials';
-import type { CallEnd, CallStatus, EffectiveConfig } from '@ovh/core/contracts';
+import type {
+  CallControlInput,
+  CallControlResult,
+  CallEnd,
+  CallStatus,
+  EffectiveConfig,
+} from '@ovh/core/contracts';
 import { displayedCallEnd, type ListenerAccess } from './access';
 import { CallOwnerMismatch } from './call-guard';
 import { validIdentity, type RequestIdentity } from './credentials';
@@ -65,6 +72,21 @@ export function callEnd(
       return Response.json({ error: 'Call owner required' }, { status: 403 });
     throw error;
   }
+}
+
+export type ControlCall = (action: CallControlInput['action']) => boolean;
+
+/** Hang-up and call keys for a sender that may send a message, without the browser checks. */
+export async function callAction(
+  request: Request,
+  control: ControlCall | undefined,
+  identity: RequestIdentity,
+): Promise<Response | undefined> {
+  if (request.method !== 'POST' || new URL(request.url).pathname !== '/v1/call/control') return;
+  const { action } = parseCallControlInput(await readJson(request));
+  if (!validIdentity(identity)) return revoked();
+  const result: CallControlResult = { accepted: control?.(action) ?? false };
+  return Response.json(result);
 }
 
 export function voiceStatus(

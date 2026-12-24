@@ -33,7 +33,7 @@ export function createOwnedRuntime(
       mcpTransport,
       routing.status,
       voice.services.httpBridge(voice.gate),
-      { jobs, artifacts, files },
+      { jobs, artifacts, files, controlCall: (action) => voice.audio.controlCall(action) },
     );
     return {
       ...voice,

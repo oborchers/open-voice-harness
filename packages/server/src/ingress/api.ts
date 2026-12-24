@@ -15,7 +15,7 @@ import { oauthRoute, operationFor, type Operation } from './access';
 import { principal, validIdentity, type RequestIdentity } from './credentials';
 import { readEvents } from './events';
 import { setupRequired, setupRoute } from './setup';
-import { callControl, callEnd, voiceStatus } from './call-api';
+import { callAction, callControl, callEnd, voiceStatus } from './call-api';
 import { sourceSettingsRoute } from './source-settings';
 import { browserPreferencesRoute } from './browser-preferences';
 import type { ApiOptions } from './api-auth';
@@ -123,6 +123,7 @@ function viewApi(options: ApiOptions, folder: string) {
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) =>
     (await inbox?.(request, valid)) ??
     (await files(request, identity, valid)) ??
+    (await callAction(request, options.controlCall, identity)) ??
     artifacts(request, identity, valid);
 }
 function apiState(options: ApiOptions) {

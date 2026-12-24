@@ -115,7 +115,7 @@ function removeAgent(draft: Draft, state: UnlockState, name: CodingAgentKind): v
   if (others.length || Object.keys(draft.agents).length) return;
   for (const tool of agentTools)
     if (
-      !['conversation_updates', 'status', 'answer'].includes(tool) &&
+      !['conversation_updates', 'status', 'answer', 'call_control'].includes(tool) &&
       !(state.connected && answerTools.includes(tool))
     )
       toggle(draft, state, tool, false);

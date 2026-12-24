@@ -42,6 +42,7 @@ export function voiceDispatcher(
     messages: ReturnType<typeof agentRuntime>['messages'];
     timers: Scheduler | undefined;
     resolveToolInput: ToolInputResolver;
+    delivered(name: string): void;
   },
 ) {
   return new ToolDispatcher({
@@ -64,6 +65,7 @@ export function voiceDispatcher(
     },
     allowed: (name, input) => callPolicy(provider, services)(name, input),
     resolveInput: options.resolveToolInput,
+    delivered: (name) => options.delivered(name),
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
   });
