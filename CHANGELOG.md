@@ -32,6 +32,7 @@ There is no database migration.
   - the inbox entry kind `artifact`, the count `counts.artifact` and `unreadTexts` in the `conversation_updates` overview
   - the audio message `key`
   - the event `artifact.deleted`, and the `undo` and `delete` actions of the `artifact` tool
+- When a text is deleted, `conversation.transcript` events arrive again with their existing `sequence`. A client must replace the stored entry of that sequence, and refresh cached views on `artifact.deleted`.
 - A retry of erased content now fails with "Idempotency key belongs to deleted content".
 
 ### Texts and files
@@ -75,7 +76,7 @@ These changes do not affect GPT-Live.
 - A sign-in no longer gets lost when a request is cancelled while it is renewed.
 - When the model calls an MCP tool it has not looked up yet, it learns that nothing was sent and what to do next, instead of telling you that the recipient is unreachable.
 - MCP tools reload during a call on both Gemini Live models.
-- A request that stays open for a long time is checked less often, at intervals of up to 30 seconds.
+- A request that stays open for a long time is checked less often. The interval grows to 30 seconds. It is longer when the server asks for that or after errors.
 
 ### Interfaces
 
