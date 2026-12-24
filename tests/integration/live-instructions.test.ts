@@ -276,7 +276,7 @@ enabled=["status"]`);
           ? {
               models: [
                 {
-                  name: 'models/gemini-4-live',
+                  name: 'models/gemini-live-1',
                   supportedGenerationMethods: ['bidiGenerateContent'],
                 },
               ],
@@ -306,7 +306,7 @@ enabled=["status"]`);
     generationConfig: { speechConfig: { languageCode: string } };
     tools: { functionDeclarations: { name: string }[] }[];
   };
-  expect(setup.model).toBe('models/gemini-4-live');
+  expect(setup.model).toBe('models/gemini-live-1');
   expect(setup.generationConfig.speechConfig.languageCode).toBe('de-DE');
   const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('\n');
   expect(instructions).toContain(trustedRule);

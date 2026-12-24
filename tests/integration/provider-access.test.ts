@@ -74,7 +74,7 @@ function fixture(geminiReference: string) {
         ? { data: [{ id: 'gpt-live-1.1' }] }
         : {
             models: [
-              { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+              { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
             ],
           };
     },

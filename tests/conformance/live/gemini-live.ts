@@ -29,9 +29,13 @@ const detectionCases = [
   },
 ] as const;
 
-export const geminiCases: LiveCase[] = detectionCases.map(
-  ({ variant, settings, source, detection }) => ({
-    settings,
+// The default case sets no model, so it also proves the shipped default.
+const models = ['gemini-live-1', 'gemini-4-live'] as const;
+const cases = models.flatMap((model) => detectionCases.map((value) => ({ ...value, model })));
+
+export const geminiCases: LiveCase[] = cases.map(
+  ({ model, variant, settings, source, detection }) => ({
+    settings: model === 'gemini-live-1' ? settings : { ...settings, model },
     ready(peer) {
       peer.receive({ setupComplete: {} });
     },
@@ -64,9 +68,9 @@ export const geminiCases: LiveCase[] = detectionCases.map(
         'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
       );
       const { setup } = JSON.parse(peer.sent[0]!) as { setup: object };
-      await probe('model:gemini-4-live', () => {
+      await probe('model:' + model, () => {
         expect(setup).toMatchObject({
-          model: 'models/gemini-4-live',
+          model: 'models/' + model,
           systemInstruction: { parts: [{ text: 'Fixture prompt.' }] },
           generationConfig: {
             responseModalities: ['AUDIO'],

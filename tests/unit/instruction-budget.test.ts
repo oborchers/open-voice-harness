@@ -1,10 +1,10 @@
+import { geminiContextLimit } from '../../packages/live/src/gemini-models';
 import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { GeminiLive, GptLive } from '@ovh/live';
 import {
-  gemini4LiveContext,
   gptStartupInstructionBudget,
   liveCanReadInstructions,
   liveInstructionSize,
@@ -62,7 +62,7 @@ test('startup continuation sends after the provider starts and before the relay 
 
 test('Gemini reserves conversation space and subtracts the native declaration payload', () => {
   const prompt = 'Follow this instruction. '.repeat(27000);
-  const limit = startupInstructionBudget('gemini-live', gemini4LiveContext, []);
+  const limit = startupInstructionBudget('gemini-live', geminiContextLimit, []);
   expect(limit).toBe(Math.floor(131072 * 0.85));
   const tools = [
     {
@@ -71,11 +71,11 @@ test('Gemini reserves conversation space and subtracts the native declaration pa
       parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
     },
   ];
-  expect(startupInstructionBudget('gemini-live', gemini4LiveContext, tools, 0.7)).toBeLessThan(
+  expect(startupInstructionBudget('gemini-live', geminiContextLimit, tools, 0.7)).toBeLessThan(
     Math.floor(131072 * 0.7),
   );
   expect(liveInstructionSize('gemini-live', prompt)).toBeGreaterThan(limit);
-  expect(liveInstructionSize('gemini-live', prompt)).toBeLessThan(gemini4LiveContext);
+  expect(liveInstructionSize('gemini-live', prompt)).toBeLessThan(geminiContextLimit);
   const live = new GeminiLive(
     {
       open() {

@@ -1,1 +1,1 @@
-{ "enum": ["gpt-live", "gemini-4-live"] }
+{ "enum": ["gpt-live", "gemini-4-live", "gemini-live-1"] }

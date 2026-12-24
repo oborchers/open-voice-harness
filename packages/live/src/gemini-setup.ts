@@ -59,13 +59,15 @@ export function geminiRestoration(input: LiveConnect) {
     brief ? [{ text: quoted(brief) }] : [],
   );
   const turns = input.history.map((item) => ({
-    role: item.role === 'assistant' ? 'model' : 'user',
+    // Every restored turn is user content. The record inside keeps the original role, because
+    // gemini-live-1 rejects role "model" in clientContent.
+    role: 'user',
     parts: [{ text: JSON.stringify({ history: item }) }],
   }));
   if (parts.length) {
     const first = turns[0];
-    if (first?.role === 'user') first.parts.unshift(...parts);
-    else turns.unshift({ role: 'user', parts });
+    if (first) first.parts.unshift(...parts);
+    else turns.push({ role: 'user', parts });
   }
   return turns.length ? { clientContent: { turns, turnComplete: false } } : undefined;
 }

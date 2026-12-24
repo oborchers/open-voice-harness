@@ -360,7 +360,11 @@ async function liveProviderFixtures(): Promise<number> {
   const fixtures = [
     ['core-leak.txt', 'packages/core/src/example.ts', ['event session.usage.updated']],
     ['browser-host.txt', 'apps/web/ui/example.tsx', ['host generativelanguage.googleapis.com']],
-    ['schema-adapter.json', 'schemas/openapi.json', ['adapter ID gpt-live', 'model gemini-4-live']],
+    [
+      'schema-adapter.json',
+      'schemas/openapi.json',
+      ['adapter ID gpt-live', 'model gemini-4-live', 'model gemini-live-1'],
+    ],
     ['cli-bare-host.txt', 'apps/cli/example.ts', ['host api.openai.com']],
     ['core-leak.txt', 'packages/tools/src/example.ts', ['event session.usage.updated']],
     ['provider-identity.txt', 'packages/agents/src/model.ts', ['identity openai']],

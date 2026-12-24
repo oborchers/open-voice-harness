@@ -120,9 +120,11 @@ test('Gemini example profile connects through local Gemini socket, clears playba
           | { turns?: { role?: string; parts?: { text?: string }[] }[]; turnComplete?: boolean }
           | undefined;
         if (
-          content?.turns?.some(
-            (turn) =>
-              turn.role === 'model' && turn.parts?.some((part) => part.text === 'Datei gelesen.'),
+          content?.turns?.some((turn) =>
+            turn.parts?.some(
+              (part) =>
+                part.text?.includes('"assistantReply"') && part.text.includes('Datei gelesen.'),
+            ),
           )
         )
           answerReceived.resolve();
@@ -365,8 +367,10 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     );
     expect(batches).toHaveLength(1);
     expect(batches[0]?.turnComplete).toBe(true);
-    expect(batches[0]!.turns.map(({ role }) => role)).toEqual(['user', 'model', 'user']);
-    expect(batches[0]!.turns[1]!.parts).toEqual([{ text: 'Datei gelesen.' }]);
+    expect(batches[0]!.turns.map(({ role }) => role)).toEqual(['user']);
+    expect(JSON.parse(batches[0]!.turns[0]!.parts[1]!.text)).toMatchObject({
+      assistantReply: { role: 'assistant', text: 'Datei gelesen.' },
+    });
     expect(JSON.stringify(batches)).not.toContain('responsePending');
     expect(JSON.stringify(batches)).not.toContain('notify');
     remote!.send(JSON.stringify({ usageMetadata: { responseTokenCount: 100000 } }));
@@ -488,7 +492,7 @@ test('typed Gemini input queues through slow startup and reconnect, and is inter
     expect(
       await (await fetch(new URL('/v1/settings/live?catalog=false', runtime.url))).json(),
     ).toMatchObject({
-      callReasoning: { model: 'gemini-4-live', usesVoiceModel: true },
+      callReasoning: { model: 'gemini-live-1', usesVoiceModel: true },
     });
     expect(requests).toHaveLength(requestCount);
     const upload = new URL('attachments', new URL('./', messages));

@@ -126,9 +126,7 @@ function providerTerm(value: string): string | undefined {
   if (liveIds.has(value)) return `adapter ID ${value}`;
   if (
     liveModels.has(value) ||
-    /^(?:gpt-live-[\w.-]+|gemini-[\w.-]+-live[\w.-]*|models\/gemini-[\w.-]+-live[\w.-]*)$/.test(
-      value,
-    )
+    /^(?:gpt-live-[\w.-]+|(?:models\/)?gemini-(?:[\w.-]+-live[\w.-]*|live-\d[\w.-]*))$/.test(value)
   )
     return `model ${value}`;
   if (liveEvents.has(value)) return 'event ' + value;

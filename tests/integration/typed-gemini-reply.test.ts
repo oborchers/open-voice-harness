@@ -74,17 +74,19 @@ model="gemini-4-live"
     await sent.promise;
     const frames = peer.frames as Content[];
     const contribution = frames.find((frame) =>
-      frame.clientContent?.turns.some(
-        (turn) =>
-          turn.role === 'model' &&
-          turn.parts.some((part) => part.text === 'The picture shows a red house.'),
+      frame.clientContent?.turns.some((turn) =>
+        turn.parts.some(
+          (part) =>
+            part.text.includes('"assistantReply"') &&
+            part.text.includes('The picture shows a red house.'),
+        ),
       ),
     )?.clientContent;
     expect(contribution).toBeDefined();
     expect(contribution!.turnComplete).toBe(true);
-    expect(contribution!.turns.map((turn) => turn.role)).toEqual(['user', 'model', 'user']);
+    expect(contribution!.turns.map((turn) => turn.role)).toEqual(['user']);
     expect(contribution!.turns[0]!.parts[0]!.text).toContain('What does this picture show?');
-    const instruction = contribution!.turns[2]!.parts[0]!.text;
+    const instruction = contribution!.turns[0]!.parts.at(-1)!.text;
     expect(instruction).toContain('in your own words');
     expect(instruction).toContain('Do not read it verbatim or announce it as a message.');
     expect(instruction).toContain('without a sender');

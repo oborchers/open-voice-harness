@@ -269,7 +269,7 @@ test('terminal setup sends both providers through the local setup API and writes
     expect(headers.get('x-goog-api-key')).toBe(key);
     return Response.json({
       models: [
-        { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+        { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
       ],
     });
   });

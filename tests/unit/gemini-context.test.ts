@@ -103,7 +103,7 @@ test('transport rejection retains the batch for the next boundary with no premat
 });
 
 for (const spoken of [false, true]) {
-  test(`own typed answers use a model turn with read-aloud ${spoken}`, () => {
+  test(`own typed answers reach Gemini as user content with read-aloud ${spoken}`, () => {
     const time = virtualTime();
     const { store } = harness();
     const session = store.create('/test').id;
@@ -138,22 +138,20 @@ for (const spoken of [false, true]) {
       expect(frames).toEqual([]);
       context.boundary();
       time.advance(0);
+      const assistantReply = { role: 'assistant', text: answer.text, replyTo: 'request' };
+      const read = 'Read the latest assistantReply answer aloud as your own answer.';
       expect(frames).toEqual([
         {
           clientContent: {
             turns: [
-              { role: 'user', parts: [{ text: JSON.stringify({ external: input }) }] },
-              { role: 'model', parts: [{ text: answer.text }] },
-              ...(spoken
-                ? [
-                    {
-                      role: 'user',
-                      parts: [
-                        { text: 'Read the latest assistantReply answer aloud as your own answer.' },
-                      ],
-                    },
-                  ]
-                : []),
+              {
+                role: 'user',
+                parts: [
+                  { text: JSON.stringify({ external: input }) },
+                  { text: JSON.stringify({ assistantReply }) },
+                  ...(spoken ? [{ text: read }] : []),
+                ],
+              },
             ],
             turnComplete: spoken,
           },

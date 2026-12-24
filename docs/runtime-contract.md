@@ -3845,9 +3845,12 @@ do not establish support for in-call model updates.
 - Gemini follows every `models.list` page and requires
   `bidiGenerateContent`. Normal calling excludes specialized translation,
   transcription and robotics models before grouping by numeric major.
-  Gemini 4 Live supersedes older suitable generations when present.
+  Gemini 4 Live supersedes older suitable generations when present. Gemini
+  Live 1 has no numbered generation and is recommended by its exact ID beside
+  them. It is the default.
   [Gemini models](https://aistudio.google.com/api-reference/models/list-models)
   [Gemini 4 Live](https://aistudio.google.com/docs/models/gemini-4-live)
+  [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1)
   [Live translation](https://aistudio.google.com/api-reference/live#TranslationConfig)
   [Live transcription](https://aistudio.google.com/docs/models/gemini-transcribe-live-1)
   [Live robotics](https://docs.cloud.google.com/gemini/platform/models/gemini/gemini-robotics-er/live)
@@ -4091,7 +4094,9 @@ logical session. Sources checked 2026-12-12.
 The adapter needs a nonempty, current handle marked resumable and an observed
 turn boundary with no speech, pending turn, output, or open tool call.
 Google documents data loss when an older handle is used during generation
-or tool execution. Google keeps handles valid for two hours after termination.
+or tool execution. A context update sent after a handle, also a silent one,
+makes that handle unusable too. Google keeps handles valid for up to two hours
+after termination.
 OVH drops a cached handle after two hours without a new update.
 On `GoAway`, OVH waits for a safe boundary up to two seconds before the
 advertised disconnect. It then uses the existing recovery path if no safe

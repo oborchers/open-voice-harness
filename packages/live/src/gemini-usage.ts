@@ -1,17 +1,19 @@
 import type { LiveEvent, LiveUsageModality, LiveUsageTokens } from '@ovh/core/contracts';
 import { number, object } from './protocol';
+import { isGeminiModel } from './gemini-models';
 
-// USD per million tokens, Gemini 4 Live standard pricing, checked 2026-12-12.
-// Pricing source and estimate limitations: examples/gemini-live/README.md.
-export const pricedGeminiModel = 'gemini-4-live';
+// USD per million tokens, Gemini Live standard pricing, checked 2026-12-24. Cached input rates
+// apply to gemini-live-1 only. Pricing source and estimate limitations: examples/gemini-live/README.md.
 export const geminiPricing = {
-  version: '2026-12-12',
-  source: 'Google Gemini 4 Live standard pricing',
+  version: '2026-12-24',
+  source: 'Google Gemini Live standard pricing',
   rates: {
     inputTextUsdPerMillion: 0.75,
     inputAudioUsdPerMillion: 3,
     outputTextUsdPerMillion: 4.5,
     outputAudioUsdPerMillion: 12,
+    cachedInputTextUsdPerMillion: 0.0375,
+    cachedInputAudioUsdPerMillion: 0.15,
   },
 };
 
@@ -31,27 +33,51 @@ function counts(details: unknown) {
 
 type Usage = Omit<Extract<LiveEvent, { type: 'usage' }>, 'type' | 'providerGen'>;
 
-function price({ input, output }: LiveUsageTokens): number {
+function classified(tokens: LiveUsageModality): number {
+  return tokens.text + tokens.audio;
+}
+
+const nothingCached: LiveUsageModality = { text: 0, audio: 0 };
+
+/** The cached share of the input, only when the report classifies all of it consistently. */
+function cachedInput(
+  usage: Record<string, unknown>,
+  input: LiveUsageModality,
+  model: string,
+): LiveUsageModality | undefined {
+  const cached = number(usage['cachedContentTokenCount']) ?? 0;
+  if (cached <= 0) return nothingCached;
+  if (model !== 'gemini-live-1') return;
+  const { tokens, total } = counts(usage['cacheTokensDetails']);
+  const consistent =
+    total === cached &&
+    classified(tokens) === cached &&
+    classified(input) === number(usage['promptTokenCount']) &&
+    tokens.text <= input.text &&
+    tokens.audio <= input.audio;
+  return consistent ? tokens : undefined;
+}
+
+function price({ input, output }: LiveUsageTokens, cached: LiveUsageModality): number {
   const rates = geminiPricing.rates;
   return (
-    (input.text * rates.inputTextUsdPerMillion +
-      input.audio * rates.inputAudioUsdPerMillion +
+    ((input.text - cached.text) * rates.inputTextUsdPerMillion +
+      (input.audio - cached.audio) * rates.inputAudioUsdPerMillion +
+      cached.text * rates.cachedInputTextUsdPerMillion +
+      cached.audio * rates.cachedInputAudioUsdPerMillion +
       output.text * rates.outputTextUsdPerMillion +
       output.audio * rates.outputAudioUsdPerMillion) /
     1_000_000
   );
 }
 
-function classified(tokens: LiveUsageModality): number {
-  return tokens.text + tokens.audio;
-}
-
 function measuredPricing(
   usage: ReturnType<typeof readings>,
   tokens: LiveUsageTokens,
+  cached: LiveUsageModality,
   model: string,
 ): Partial<Usage> {
-  if (model !== pricedGeminiModel) return {};
+  if (!isGeminiModel(model)) return {};
   const { prompt, response, thinking, total } = usage;
   const input = classified(tokens.input);
   const output = classified(tokens.output);
@@ -63,7 +89,10 @@ function measuredPricing(
     (total ?? 0) > input + output;
   return {
     ...(input + output > 0 || (zero && !incomplete)
-      ? { priceVersion: geminiPricing.version, estimatedUsd: price(tokens) }
+      ? {
+          priceVersion: geminiPricing.version,
+          estimatedUsd: price(tokens, cached),
+        }
       : {}),
     ...(incomplete ? { pricingGap: 'token_pricing_incomplete' } : {}),
   };
@@ -97,17 +126,24 @@ function observedTokens(
   };
 }
 
-function limitEstimate(tokens: LiveUsageTokens, usage: ReturnType<typeof readings>): number {
+function limitEstimate(
+  tokens: LiveUsageTokens,
+  usage: ReturnType<typeof readings>,
+  cached: LiveUsageModality,
+): number {
   const { prompt, response, total } = usage;
   const input = Math.max(prompt ?? 0, classified(tokens.input));
   const output = Math.max(response ?? 0, classified(tokens.output));
   const extra = Math.max(tokens.thoughts, (total ?? 0) - input - output);
   // Preserve the spending limit's conservative allowance for unclassified tokens.
-  return price({
-    input: { ...tokens.input, audio: input - tokens.input.text },
-    output: { ...tokens.output, audio: output - tokens.output.text + extra },
-    thoughts: 0,
-  });
+  return price(
+    {
+      input: { ...tokens.input, audio: input - tokens.input.text },
+      output: { ...tokens.output, audio: output - tokens.output.text + extra },
+      thoughts: 0,
+    },
+    cached,
+  );
 }
 
 export function geminiUsage(value: unknown, model: string, contextLimit?: number): Usage {
@@ -122,8 +158,9 @@ export function geminiUsage(value: unknown, model: string, contextLimit?: number
   const contextPrompt = number(usage['promptTokenCount']);
   const ratio =
     contextPrompt !== undefined && contextLimit ? contextPrompt / contextLimit : undefined;
-  const cached = number(usage['cachedContentTokenCount']) ?? 0;
-  const pricedTokens = cached > 0 ? { ...tokens, input: { text: 0, audio: 0 } } : tokens;
+  const cached = cachedInput(usage, input.tokens, model);
+  // Without the cached share the input cannot be priced at all.
+  const priced = cached ? tokens : { ...tokens, input: nothingCached };
   return {
     ...report,
     ...observedTokens(reported, tokens),
@@ -133,7 +170,7 @@ export function geminiUsage(value: unknown, model: string, contextLimit?: number
           contextReading: { source: 'prompt-estimate' as const, ratio, limit: contextLimit },
         }
       : {}),
-    ...measuredPricing(reported, pricedTokens, model),
-    limitEstimateUsd: limitEstimate(tokens, reported),
+    ...measuredPricing(reported, priced, cached ?? nothingCached, model),
+    limitEstimateUsd: limitEstimate(tokens, reported, cached ?? nothingCached),
   };
 }

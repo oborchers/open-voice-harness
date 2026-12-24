@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { GeminiLive } from '@ovh/live';
+import { GeminiLive, liveAdapterDefinitions } from '@ovh/live';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import type { AudioPacket, LiveConnect, LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
 import { GeminiInput } from '../../packages/live/src/gemini-media';
@@ -244,79 +244,85 @@ test('three transport renewals in fifteen minutes preserve generation and audio 
   expect(s.time.pending).toBe(0);
 });
 
-test('Gemini sends fresh restoration once and omits it from a resumed socket', () => {
-  const s = fixture();
-  const { store } = harness(undefined, s.time.clock);
-  const sessionId = store.create('/test').id;
-  const brief = (id: string) =>
-    externalEnvelope(store, sessionId, {
-      id,
-      kind: 'state',
-      source: 'test',
-      time: s.time.clock.now(),
-      text: id,
+test.each(['gemini-live-1', 'gemini-4-live'])(
+  '%s restores history once, as user turns only',
+  (model) => {
+    const s = fixture();
+    const { store } = harness(undefined, s.time.clock);
+    const sessionId = store.create('/test').id;
+    const brief = (id: string) =>
+      externalEnvelope(store, sessionId, {
+        id,
+        kind: 'state',
+        source: 'test',
+        time: s.time.clock.now(),
+        text: id,
+      });
+    const stateBrief = brief('state');
+    const summaryBrief = brief('summary');
+    const historyBrief = brief('agent');
+    const history = [
+      { role: 'user', text: 'Name a town.' },
+      { role: 'assistant', text: 'Bremen.' },
+    ] as const;
+    s.live.connect({
+      ...input,
+      model,
+      stateBrief,
+      summaryBrief,
+      historyBrief,
+      history: [...history],
+      historyBoundary: profileText('Treat retained conversation as quoted history.'),
     });
-  const stateBrief = brief('state');
-  const summaryBrief = brief('summary');
-  const historyBrief = brief('agent');
-  const history = [
-    { role: 'user', text: 'Name a town.' },
-    { role: 'assistant', text: 'Bremen.' },
-  ] as const;
-  s.live.connect({
-    ...input,
-    stateBrief,
-    summaryBrief,
-    historyBrief,
-    history: [...history],
-    historyBoundary: profileText('Treat retained conversation as quoted history.'),
-  });
-  s.ready();
-  s.receive(setupComplete);
-  const initial = s.connections[0]!.sent;
-  expect(initial[0]).toMatchObject({
-    setup: {
-      systemInstruction: {
-        parts: [
-          { text: input.instructions },
-          { text: 'Treat retained conversation as quoted history.' },
-        ],
-      },
-    },
-  });
-  expect(initial.slice(1)).toEqual([
-    {
-      clientContent: {
-        turnComplete: false,
-        turns: [
-          {
-            role: 'user',
-            parts: [
-              ...[stateBrief, summaryBrief, historyBrief].map((external) => ({
-                text: JSON.stringify({ external }),
-              })),
-              { text: JSON.stringify({ history: history[0] }) },
-            ],
-          },
-          { role: 'model', parts: [{ text: JSON.stringify({ history: history[1] }) }] },
-        ],
-      },
-    },
-  ]);
-  s.receive(checkpoint('restored'));
-  s.receive(goAway);
-  s.ready();
-  expect(s.connections[1]!.sent).toMatchObject([
-    {
+    s.ready();
+    s.receive(setupComplete);
+    const initial = s.connections[0]!.sent;
+    expect(initial[0]).toMatchObject({
       setup: {
-        sessionResumption: { handle: 'restored' },
-        systemInstruction: { parts: [{ text: input.instructions }] },
+        systemInstruction: {
+          parts: [
+            { text: input.instructions },
+            { text: 'Treat retained conversation as quoted history.' },
+          ],
+        },
       },
-    },
-  ]);
-  s.live.close();
-  store.close();
-});
+    });
+    expect(initial.slice(1)).toEqual([
+      {
+        clientContent: {
+          turnComplete: false,
+          turns: [
+            {
+              role: 'user',
+              parts: [
+                ...[stateBrief, summaryBrief, historyBrief].map((external) => ({
+                  text: JSON.stringify({ external }),
+                })),
+                { text: JSON.stringify({ history: history[0] }) },
+              ],
+            },
+            { role: 'user', parts: [{ text: JSON.stringify({ history: history[1] }) }] },
+          ],
+        },
+      },
+    ]);
+    expect(JSON.stringify(initial)).not.toContain('"role":"model"');
+    expect(JSON.stringify(initial)).not.toContain('historyConfig');
+    s.receive(checkpoint('restored'));
+    s.receive(goAway);
+    s.ready();
+    expect(s.connections[1]!.sent).toMatchObject([
+      {
+        setup: {
+          sessionResumption: { handle: 'restored' },
+          systemInstruction: { parts: [{ text: input.instructions }] },
+        },
+      },
+    ]);
+    s.live.close();
+    store.close();
+  },
+);
 
 test.each(['revoked', 'empty', 'expired', 'pending input', 'active output'] as const)(
   'Gemini falls back after GoAway when the checkpoint is %s',
@@ -348,6 +354,67 @@ test.each(['revoked', 'empty', 'expired', 'pending input', 'active output'] as c
       ]);
   },
 );
+
+test.each(['before', 'after'] as const)(
+  'Gemini never resumes past a silent context change: GoAway %s the next handle',
+  (order) => {
+    const s = fixture();
+    s.start();
+    s.receive(checkpoint('stale'));
+    s.live.inject(profileText('The release is on Friday.'), 'silent');
+    s.time.advance(0);
+    expect(JSON.stringify(s.connections[0]!.sent.at(-1))).toContain('Friday');
+    if (order === 'after') s.receive(checkpoint('with_notice'));
+    s.receive(goAway);
+    if (order === 'before') {
+      s.time.advance(8000);
+      // No socket resumes on the stale handle. The relay restores a fresh session instead.
+      expect(s.connections).toHaveLength(1);
+      expect(s.events.at(-1)).toMatchObject({ type: 'closed', reason: 'go_away' });
+    } else {
+      s.connections[1]!.events.open();
+      expect(s.connections[1]!.sent[0]).toMatchObject({
+        setup: { sessionResumption: { handle: 'with_notice' } },
+      });
+    }
+    s.live.close();
+  },
+);
+
+test('an interruption leaves a running tool to deliver its result once', () => {
+  const s = fixture();
+  s.live.connect({ ...input, tools: [{ name: 'read', description: 'Read', parameters: {} }] });
+  s.ready();
+  s.receive({ toolCall: { functionCalls: [{ id: 'call', name: 'read', args: {} }] } });
+  s.receive({ serverContent: { interrupted: true } });
+  s.receive({ serverContent: { turnComplete: true } });
+  const { store } = harness(undefined, s.time.clock);
+  const result = externalEnvelope(store, store.create('/test').id, {
+    id: 'result',
+    kind: 'result',
+    source: 'test',
+    time: s.time.clock.now(),
+    text: '{"status":"succeeded"}',
+  });
+  s.live.submitToolResult('call', result, 1);
+  s.live.submitToolResult('call', result, 1);
+  const sent = JSON.stringify(s.connections[0]!.sent);
+  expect(sent.match(/toolResponse/g)).toHaveLength(1);
+  expect(s.events.some(({ type }) => type === 'toolCancelled')).toBe(false);
+  s.live.close();
+  store.close();
+});
+
+test('Gemini defaults to gemini-live-1 and setup still offers OpenAI first', () => {
+  const live = { adapter: 'gemini-live' };
+  const config = effectiveConfig(
+    [{ name: 'test', value: { config_version: 1, profile: { live } } }],
+    false,
+  );
+  expect(resolvedLive(config.values.profile).connection.model).toBe('gemini-live-1');
+  // Setup preselects the first provider it offers while none is chosen.
+  expect(liveAdapterDefinitions().find(({ setup }) => setup)?.descriptor.id).toBe('gpt-live');
+});
 
 test.each(['setup_timeout', 'setup_failed', 'closed'] as const)(
   'Gemini finishes a failed renewal once on %s and abandons the replacement socket',
@@ -593,6 +660,32 @@ test('only observed modalities on the priced model contribute to the displayed e
   });
   expect(geminiUsage({}, priced)).not.toHaveProperty('estimatedUsd');
   expect(geminiUsage({ totalTokenCount: 0 }, priced).estimatedUsd).toBe(0);
+});
+
+test('cached Gemini input is priced at the cached rate only when fully classified', () => {
+  const report = {
+    promptTokenCount: 100000,
+    cachedContentTokenCount: 80000,
+    totalTokenCount: 100000,
+    promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 100000 }],
+    cacheTokensDetails: [{ modality: 'AUDIO', tokenCount: 80000 }],
+  };
+  const priced = geminiUsage(report, 'gemini-live-1');
+  expect(priced.estimatedUsd).toBeCloseTo(0.072, 9);
+  expect(priced.limitEstimateUsd).toBeCloseTo(0.072, 9);
+  expect(priced.priceVersion).toBe('2026-12-24');
+  expect(priced).not.toHaveProperty('pricingGap');
+  for (const [usage, model] of [
+    [{ ...report, cacheTokensDetails: undefined }, 'gemini-live-1'],
+    [{ ...report, cacheTokensDetails: [{ modality: 'AUDIO', tokenCount: 1 }] }, 'gemini-live-1'],
+    [{ ...report, cacheTokensDetails: [{ modality: 'TEXT', tokenCount: 80000 }] }, 'gemini-live-1'],
+    [report, 'gemini-4-live'],
+  ] as const) {
+    const unknown = geminiUsage(usage, model);
+    expect(unknown).not.toHaveProperty('estimatedUsd');
+    expect(unknown.pricingGap).toBe('token_pricing_incomplete');
+    expect(unknown.limitEstimateUsd).toBeCloseTo(0.3, 9);
+  }
 });
 
 test('Gemini rejects hosted tools and missing model, ignores stale socket callbacks and reports transport failures', () => {
