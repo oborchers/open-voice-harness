@@ -66,7 +66,7 @@ prompt="Help the caller with stored conversation updates."
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-transport="websocket"
+transport="${google ? 'websocket' : 'webrtc'}"
 betweenCallMessagesSpoken=${betweenCalls}
 ${model}
 [profile.agents.worker]

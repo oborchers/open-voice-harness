@@ -331,7 +331,7 @@ const gpt = `
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="test-live"
-transport="websocket"
+transport="webrtc"
 responsesModel="test-backend"
 `;
 const gemini = `

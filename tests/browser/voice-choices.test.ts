@@ -11,7 +11,7 @@ const config = `config_version=1
 adapter = "gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.2"
-transport = "websocket"
+transport = "webrtc"
 responsesModel = "gpt-6-luna"
 `;
 const frames: string[] = [];

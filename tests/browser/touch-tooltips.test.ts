@@ -12,7 +12,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"

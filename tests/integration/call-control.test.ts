@@ -43,7 +43,7 @@ adapter="gpt-live"
 model="test"
 voice="nuri"
 responsesModel="test"
-transport="websocket"
+transport="webrtc"
 `,
     async call(id, name, input) {
       const output = peer.result(id);
@@ -125,6 +125,10 @@ async function browser(url: string) {
   return { ...connection, received, playing };
 }
 
+/** A WebRTC browser also gets the order to close its media peer after the call's last signal. */
+const lastSignal = (received: { type: string }[]) =>
+  received.filter(({ type }) => type !== 'rtc.close_requested').at(-1);
+
 const active = async (url: string) =>
   (
     (await (await fetch(url + 'v1/voice/status')).json()) as {
@@ -186,7 +190,7 @@ for (const [name, voice] of [
     page.playing(false);
     await page.closed;
     expect(Date.now() - stopped).toBeGreaterThanOrEqual(900);
-    expect(page.received.at(-1)).toMatchObject({ type: 'connection', reason: 'call_ended' });
+    expect(lastSignal(page.received)).toMatchObject({ type: 'connection', reason: 'call_ended' });
     expect(await active(runtime.url)).toBe(false);
     expect((await runtime.agents.status(taskId)).state).toBe('accepted');
 
@@ -252,5 +256,5 @@ test('MCP and REST share one call control, which cannot turn a microphone on', a
     'sound_on',
     'sound_off',
   ]);
-  expect(page.received.at(-1)).toMatchObject({ reason: 'call_ended' });
+  expect(lastSignal(page.received)).toMatchObject({ reason: 'call_ended' });
 });

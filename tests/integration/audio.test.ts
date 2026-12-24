@@ -18,6 +18,7 @@ import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
 import { provider as gptPeer } from './live-tool-helper';
 import { main } from '../../apps/cli';
+import { answerOffers } from '../fixtures/voice-offer';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -25,7 +26,8 @@ afterEach(() => {
   cleanup.length = 0;
   delete process.env['OVH_TEST_LIVE_CREDENTIAL'];
 });
-function options(live = false) {
+/** `websocket` is for the checks of its protocol and PCM audio only. */
+function options(live = false, transport: 'webrtc' | 'websocket' = 'webrtc') {
   const root = mkdtempSync(join(tmpdir(), 'ovh-audio-'));
   const home = join(root, 'global');
   mkdirSync(home);
@@ -33,7 +35,9 @@ function options(live = false) {
   if (live)
     writeFileSync(
       join(home, 'config.toml'),
-      'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "websocket"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n',
+      'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "' +
+        transport +
+        '"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n',
     );
   return { cwd: root, home, port: 0 };
 }
@@ -120,7 +124,7 @@ test('real audio relay frames microphone/output, local clear sends no provider c
   cleanup.push(() => {
     void peer.stop(true);
   });
-  const runtime = start(options(true), {
+  const runtime = start(options(true, 'websocket'), {
     liveSockets: gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`),
   });
   cleanup.push(() => runtime.close());
@@ -653,7 +657,7 @@ test('agent completion wakes a closed provider through the shared signal and inj
   const launch = options(true);
   writeFileSync(
     join(launch.home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "websocket"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=1\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
+    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=6\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
   );
   let connections = 0;
   let complete!: () => void;
@@ -732,9 +736,15 @@ test('agent completion wakes a closed provider through the shared signal and inj
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);
   await client.opened;
-  client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
-  await client.next();
-  expect(await client.next()).toMatchObject({ type: 'ready' });
+  answerOffers(client.socket);
+  client.socket.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
+  const until = async (match: object) => {
+    for (;;) {
+      const event = (await client.next()) as Record<string, unknown>;
+      if (Object.entries(match).every(([key, value]) => event[key] === value)) return;
+    }
+  };
+  await until({ type: 'ready' });
   const accepted = runtime.agents.submit(
     'worker',
     taskText('Run a synthetic task.'),
@@ -742,11 +752,11 @@ test('agent completion wakes a closed provider through the shared signal and inj
   );
   await submitted;
   expect(runtime.agents.result(accepted.taskId).state).toBe('running');
-  expect(await client.next()).toMatchObject({ power: 'closed' });
+  await until({ power: 'closed' });
   expect(connections).toBe(1);
   expect(client.socket.readyState).toBe(WebSocket.OPEN);
   complete();
-  expect(await client.next()).toMatchObject({ power: 'waking' });
+  await until({ power: 'waking' });
   await announced;
   expect(connections).toBe(2);
   expect(runtime.agents.result(accepted.taskId)).toMatchObject({
@@ -839,7 +849,7 @@ test.each([false, true])(
   'GPT-Live WebSocket reconnect after recent transcript: %s',
   async (active) => {
     const peer = gptPeer();
-    const runtime = start(options(true), { liveSockets: peer.factory });
+    const runtime = start(options(true, 'websocket'), { liveSockets: peer.factory });
     cleanup.push(() => runtime.close());
     const c = browser(runtime.url);
     await c.opened;
@@ -893,7 +903,7 @@ test.each([400, 401, 403, 404, 422, 408, 429, 500, 503])(
     cleanup.push(() => {
       void peer.stop(true);
     });
-    const runtime = start(options(true), {
+    const runtime = start(options(true, 'websocket'), {
       liveSockets: gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`),
       liveScheduler: time.scheduler,
     });

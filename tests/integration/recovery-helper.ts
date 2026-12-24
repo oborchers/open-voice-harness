@@ -10,6 +10,7 @@ import type {
   PendingInput,
   CompactionSummary,
 } from '@ovh/core/contracts';
+import { answerOffers } from '../fixtures/voice-offer';
 
 export interface RecoveryState {
   conversation: {
@@ -118,6 +119,7 @@ export async function recoveryProcess(
 export type RecoveryProcess = Awaited<ReturnType<typeof recoveryProcess>>;
 export function recoveryBrowser(url: string) {
   const ws = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+  answerOffers(ws);
   const queued: Record<string, unknown>[] = [];
   const waiting: ((value: Record<string, unknown>) => void)[] = [];
   ws.onmessage = ({ data }) => {
@@ -155,7 +157,7 @@ export function recoveryBrowser(url: string) {
           type: 'hello',
           version: 1,
           ...(resumeToken ? { resumeToken } : {}),
-          ...(resumeOnly ? { capabilities: ['resume-only'] } : {}),
+          capabilities: resumeOnly ? ['rtc', 'resume-only'] : ['rtc'],
         }),
       );
       const welcome = await until('welcome');

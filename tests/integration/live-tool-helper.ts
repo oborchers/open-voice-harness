@@ -5,6 +5,7 @@ import type {
   LiveSocketFactory,
   JsonValue,
 } from '@ovh/core/contracts';
+import { answerOffers } from '../fixtures/voice-offer';
 export type Output = { item: { call_id: string; output: string } };
 export function provider(
   observe?: (frame: Record<string, unknown>, events: LiveSocketEvents) => void,
@@ -54,10 +55,21 @@ export function provider(
     requests,
     call,
     event,
-    disconnect: () => connection.closed(),
+    /**
+     * The provider ends the session, so the call replaces the connection. A closed sideband socket
+     * alone would only reattach to the same session.
+     */
+    disconnect: () =>
+      connection.message(JSON.stringify({ type: 'session.closed', reason: 'transport_closed' })),
     receive: (value: object) => connection.message(JSON.stringify(value)),
     result: (id: string) => new Promise<Output>((resolve) => results.set(id, resolve)),
   };
+}
+/** A replaced connection starts only after the browser has answered the new offer. */
+export async function restarted(requests: { [key: string]: unknown }[], count = 2): Promise<void> {
+  const starts = () => requests.filter(({ type }) => type === 'session.start').length;
+  for (let tries = 0; starts() < count && tries < 400; tries++) await Bun.sleep(5);
+  if (starts() !== count) throw new Error(`Expected ${count} provider sessions, got ${starts()}`);
 }
 export async function client(
   url: string,
@@ -66,6 +78,7 @@ export async function client(
 ) {
   const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
   cleanup.push(() => ws.close());
+  answerOffers(ws);
   let welcome: AudioWelcome | undefined;
   const ready = new Promise<void>((resolve, reject) => {
     ws.onmessage = ({ data }) => {
@@ -82,7 +95,7 @@ export async function client(
   await new Promise<void>((resolve) => {
     ws.onopen = () => resolve();
   });
-  ws.send(JSON.stringify(hello));
+  ws.send(JSON.stringify({ capabilities: ['rtc'], ...hello }));
   await ready;
   return { ws, closed, welcome };
 }

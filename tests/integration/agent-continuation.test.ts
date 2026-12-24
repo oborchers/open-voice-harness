@@ -75,7 +75,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
-transport="websocket"
+transport="webrtc"
 [profile.dispatcher]
 adapter="openai"
 model="test-backend"
@@ -411,7 +411,7 @@ test('ACP keeps an open permission through client loss and forwards only the exp
   const resumed = await connect(child, first.welcome.resumeToken);
   expect(resumed.welcome).toMatchObject({
     resumed: true,
-    providerGen: first.welcome.providerGen,
+    providerGen: first.welcome.providerGen + 1,
   });
   expect((await state(child)).inputs).toEqual([pending]);
   expect(f.wire().map(({ type }) => type)).toEqual(['process', 'prompt']);
@@ -558,7 +558,10 @@ test('external-mcp preserves permission through client loss and forwards only th
   await first.closed;
   expect(first.welcome.resumeToken).toBeDefined();
   const resumed = await connect(child, first.welcome.resumeToken);
-  expect(resumed.welcome).toMatchObject({ resumed: true, providerGen: first.welcome.providerGen });
+  expect(resumed.welcome).toMatchObject({
+    resumed: true,
+    providerGen: first.welcome.providerGen + 1,
+  });
   expect((await state(child)).inputs).toEqual(before.inputs);
   expect(f.calls).toEqual([f.submission(taskId)]);
   expect((await answer(child, requestId, 'made-up-option')).status).toBe(400);

@@ -38,7 +38,7 @@ const gpt = `${profile('gpt-live')}[profile.live.adapters.gpt-live]
 model="test"
 voice="nuri"
 responsesModel="test"
-transport="websocket"
+transport="webrtc"
 [profile.dispatcher]
 adapter="openai"
 model="test"

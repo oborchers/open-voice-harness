@@ -13,7 +13,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 `;
 const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of invented sample text`).join(

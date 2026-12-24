@@ -26,7 +26,7 @@ adapter = "${layout.adapter}"
 [profile.live.adapters.${layout.adapter}]
 model = "${gemini ? 'gemini-4-live' : 'gpt-live-1.1'}"
 voice = "${gemini ? 'Kore' : 'nuri'}"
-transport = "websocket"
+transport = "${gemini ? 'websocket' : 'webrtc'}"
 ${gemini ? '' : 'responsesModel = "gpt-6-luna"'}
 [profile.summary]
 adapter = "none"

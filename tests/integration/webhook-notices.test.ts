@@ -82,7 +82,7 @@ test('a configured webhook stores one quoted notice per source and event in the 
   const app = setup(`[profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-transport="websocket"
+transport="webrtc"
 model="test"
 voice="nuri"
 responsesModel="test"`);

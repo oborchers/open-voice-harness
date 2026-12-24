@@ -80,7 +80,7 @@ adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="test"
 voice="test"
-transport="websocket"
+transport="${adapter === 'gpt-live' ? 'webrtc' : 'websocket'}"
 ${adapter === 'gpt-live' ? 'responsesModel="test"' : ''}
 `,
     );

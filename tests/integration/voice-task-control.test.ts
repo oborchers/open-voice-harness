@@ -20,6 +20,7 @@ import type {
   TaskId,
   TaskText,
 } from '@ovh/core/contracts';
+import { answerOffers } from '../fixtures/voice-offer';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -41,7 +42,7 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
           '[profile.live.adapters.gpt-live]',
           '[profile.live.adapters.gemini-live]\nmodel = "gemini-4-live"\ntransport = "websocket"\n\n[profile.live.adapters.gpt-live]',
         )
-    : example.replace('transport = "webrtc"', 'transport = "websocket"');
+    : example;
   writeFileSync(
     join(home, 'config.toml'),
     profile.replace('[profile]', `[profile]\nagent_process_limit=${capacity}`) +
@@ -141,7 +142,11 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
     if (event.type === 'ready') ready.resolve();
   });
   let client = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
-  client.onopen = () => client.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  answerOffers(client);
+  client.onopen = () =>
+    client.send(
+      JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
+    );
   const call = async (name: string, args: JsonValue, id: string) => {
     if (gemini) {
       const result = gemini.result(id);
@@ -189,8 +194,11 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
         if (event.type === 'ready') online.resolve();
       });
       client = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+      answerOffers(client);
       client.onopen = () =>
-        client.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+        client.send(
+          JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
+        );
       await online.promise;
       unsubscribe();
     },

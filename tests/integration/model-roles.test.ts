@@ -25,7 +25,7 @@ const gpt = `
 adapter = "gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.1"
-transport = "websocket"
+transport = "webrtc"
 responsesModel = "gpt-6-luna"
 typedInput = "text-model"
 [profile.live.adapters.gpt-live.options.responses.reasoning]

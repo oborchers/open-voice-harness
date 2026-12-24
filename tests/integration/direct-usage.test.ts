@@ -140,7 +140,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
-transport="websocket"
+transport="webrtc"
 `);
   const callbacks: (() => void)[] = [];
   const connections: import('@ovh/core/contracts').LiveSocketEvents[] = [];
@@ -243,7 +243,7 @@ transport="websocket"
     expect(beforeRestart.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
       seconds: 480,
       pricedSamples: 2,
-      transport: 'websocket',
+      transport: 'webrtc',
     });
     runtime.close();
     runtime = start(options, ports);
