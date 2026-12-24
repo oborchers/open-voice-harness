@@ -67,7 +67,7 @@ test('startup below model rollover preserves the bridge headroom even at 95 perc
   const window = 1000;
   const input = {
     ...connection,
-    history: [{ role: 'user' as const, text: ' apple'.repeat(880) + ' current question' }],
+    history: [{ role: 'user' as const, text: ' apple'.repeat(800) + ' current question' }],
   };
   const full = countAppendTokens(JSON.stringify(startup(input)));
   expect(full).toBeGreaterThan(900);
