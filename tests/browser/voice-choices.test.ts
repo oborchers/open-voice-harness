@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -61,6 +62,7 @@ async function germanPage(
     colorScheme: scheme,
     reducedMotion: 'reduce',
   });
+  await localMediaPeer(page);
   page.setDefaultTimeout(7500);
   await page.addInitScript(simulatedMicrophone);
   await page.goto('/');

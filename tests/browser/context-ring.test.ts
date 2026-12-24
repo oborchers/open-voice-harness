@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { LiveSocketEvents } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 const cases = [
   {
@@ -100,6 +101,7 @@ for (const layout of cases) {
         isMobile: mobile,
         hasTouch: mobile,
       });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await mockMicrophone(page);
       await page.goto(runtime.url);

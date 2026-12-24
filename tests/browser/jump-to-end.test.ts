@@ -6,6 +6,7 @@ import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
 import { responsesPeer } from '../integration/responses-peer';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile]
@@ -488,6 +489,7 @@ async function check(
       colorScheme: scheme,
       hasTouch: input === 'touch',
     });
+    await localMediaPeer(page);
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedMicrophone);
     await page.addInitScript(recordScrollState);

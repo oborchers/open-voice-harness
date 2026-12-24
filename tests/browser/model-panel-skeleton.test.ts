@@ -6,6 +6,7 @@ import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { responsesPeer } from '../integration/responses-peer';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -64,6 +65,7 @@ test('the model panel keeps its box between opening and the catalog answer', asy
         viewport: { width: 390, height: 844 },
         colorScheme: scheme,
       });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       let release = () => {};
       let held = false;
@@ -128,6 +130,7 @@ test('the model panel keeps its box while the conversation text choice loads', a
         viewport: { width: 390, height: 844 },
         colorScheme: scheme,
       });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await page.goto('/');
       await page.getByRole('textbox', { name: 'Message' }).fill(`First message ${scheme}`);

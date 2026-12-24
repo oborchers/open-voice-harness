@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { geminiPeer, provider } from '../integration/live-tool-helper';
+import { localMediaPeer } from './rtc-peer';
 
 const tools = ['mcp_list', 'skills_list', 'agent_list', 'missing_tool'];
 const layouts = [
@@ -82,6 +83,7 @@ for (const layout of layouts) {
         isMobile: mobile,
         hasTouch: mobile,
       });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await mockMicrophone(page);
       await page.goto(runtime.url);

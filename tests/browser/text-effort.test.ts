@@ -6,6 +6,7 @@ import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { responsesPeer } from '../integration/responses-peer';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -56,6 +57,7 @@ test('a reasoning effort chosen under Messages survives a reload and reaches the
     for (const size of sizes) {
       const tag = `${size.width}x${size.height}`;
       const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await page.goto('/');
       await page.getByRole('textbox', { name: 'Message' }).fill(`First message ${tag}`);

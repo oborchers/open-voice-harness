@@ -16,6 +16,8 @@ import { chromium, type Page } from 'playwright';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
 import { geminiPeer } from '../integration/live-tool-helper';
 import { waitAgentTask } from '../integration/agent-wait';
+import { fixtureSdpAnswer } from '../fixtures/rtc-provider';
+import { localMediaPeer } from './rtc-peer';
 import { callConnectLimitMs } from '../../apps/web/state/call';
 
 /** The page gives up on a call after `callConnectLimitMs`; leave it a margin to show why. */
@@ -102,34 +104,22 @@ async function checkWorkspaceBrand(page: Page, name: string) {
   }
 }
 
-function localPeer(page: Page) {
+/** The page's shared media peer answers the fixture answer, see `localMediaPeer`. */
+function localPeer() {
   let connection: LiveSocketEvents | undefined;
   let connected = 0;
   const provider: WebRtcProvider = {
-    async create(_session, offer) {
-      const answer = await page.evaluate(async (sdp) => {
-        const peer = new RTCPeerConnection();
-        window.addEventListener('pagehide', () => peer.close(), { once: true });
-        await peer.setRemoteDescription({ type: 'offer', sdp });
-        await peer.setLocalDescription(await peer.createAnswer());
-        if (peer.iceGatheringState !== 'complete')
-          await new Promise<void>((ready) => {
-            peer.onicegatheringstatechange = () => {
-              if (peer.iceGatheringState === 'complete') ready();
-            };
-          });
-        return peer.localDescription!.sdp;
-      }, offer);
+    create() {
       connected++;
-      return {
-        answer,
+      return Promise.resolve({
+        answer: fixtureSdpAnswer,
         attach: (events) => {
           connection = events;
           queueMicrotask(() => events.open());
           return Promise.resolve({ send: () => true, close() {} });
         },
         close: () => Promise.resolve(),
-      };
+      });
     },
   };
   return {
@@ -148,21 +138,6 @@ function localPeer(page: Page) {
       );
     },
   };
-}
-
-/** The setup flow exercises real SDP. Headless workers may have no routable local candidate pair. */
-async function observeLocalAnswer(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    class SetupPeer extends RTCPeerConnection {
-      override async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
-        await super.setRemoteDescription(description);
-        if (description.type !== 'answer') return;
-        Object.defineProperty(this, 'connectionState', { value: 'connected' });
-        this.dispatchEvent(new Event('connectionstatechange'));
-      }
-    }
-    window.RTCPeerConnection = SetupPeer;
-  });
 }
 
 function agentPeer(scenario: Scenario) {
@@ -217,12 +192,12 @@ function agentPeer(scenario: Scenario) {
   return { processes, methods, launches, errors };
 }
 
-function setupRuntime(useEnvironment: boolean, page: Page, scenario: Scenario) {
+function setupRuntime(useEnvironment: boolean, scenario: Scenario) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-browser-setup-')));
   const agent = agentPeer(scenario);
   if (scenario === 'connect') writeFileSync(join(home, fixtureFile), fixtureText);
   const keys = new Map<string, string>();
-  const rtc = localPeer(page);
+  const rtc = localPeer();
   const gemini = geminiPeer();
   let modelChecks = 0;
   const launch = (port: number) =>
@@ -791,10 +766,10 @@ for (const { name, scenario, ...layout } of layouts) {
     page.on('pageerror', (error) => pageErrors.push(error));
     const previous = process.env['GEMINI_API_KEY'];
     if (useEnvironment) process.env['GEMINI_API_KEY'] = key;
-    const app = setupRuntime(useEnvironment, page, scenario);
+    const app = setupRuntime(useEnvironment, scenario);
     try {
       page.setDefaultTimeout(7500);
-      if (!useEnvironment) await observeLocalAnswer(page);
+      if (!useEnvironment) await localMediaPeer(page);
       await page.goto(app.url);
       await reachKeyStep(page, name, useEnvironment);
       await page.getByText(/API key verified/).waitFor();

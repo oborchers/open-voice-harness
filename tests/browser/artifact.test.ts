@@ -9,6 +9,7 @@ import type { JsonValue } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
+import { localMediaPeer } from './rtc-peer';
 
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 const layouts = [
@@ -74,6 +75,7 @@ async function visit(
     reducedMotion: 'reduce',
     ...(phone ? { isMobile: true, hasTouch: true } : {}),
   });
+  await localMediaPeer(page);
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.resolve(new AudioContext().createMediaStreamDestination().stream);

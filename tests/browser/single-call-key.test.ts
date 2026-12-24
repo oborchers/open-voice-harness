@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -71,6 +72,7 @@ test('a conversation without a call offers one start key, in the field', async (
       for (const size of sizes) {
         const tag = `${colorScheme}-${size.width}x${size.height}`;
         const page = await browser.newPage({ baseURL: runtime.url, viewport: size, colorScheme });
+        await localMediaPeer(page);
         page.setDefaultTimeout(7500);
         await page.addInitScript(simulatedMicrophone);
         await page.goto('/');

@@ -11,6 +11,7 @@ import { createToken } from '@ovh/server';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
 import { clock } from '../../packages/server/src/platform/runtime';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 type Ports = NonNullable<Parameters<typeof startTestRuntime>[1]>;
 
@@ -250,6 +251,7 @@ const asset = (name: string) => join(import.meta.dir, `../../assets/ovh-${name}-
 /** Rounds the corners and adds a thin bezel, so a phone picture reads as a phone in a README. */
 async function frame(browser: Browser, picture: Buffer, path: string) {
   const page = await browser.newPage({ deviceScaleFactor: 2 });
+  await localMediaPeer(page);
   await page.setContent(
     `<body style="margin:0"><div style="display:inline-block;line-height:0;overflow:hidden;` +
       `border:6px solid #3a4047;border-radius:48px">` +
@@ -289,6 +291,7 @@ async function capture(
     colorScheme: 'dark',
     reducedMotion: 'reduce',
   });
+  await localMediaPeer(page);
   try {
     page.setDefaultTimeout(30_000);
     // The conversation list stays closed, so the call and its task get the room.

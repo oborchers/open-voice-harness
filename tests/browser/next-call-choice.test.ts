@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -62,6 +63,7 @@ test('the start page shows the next call choice, saves a change and still starts
     for (const size of sizes) {
       const tag = `${size.width}x${size.height}`;
       const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedMicrophone);
       await page.goto('/');
