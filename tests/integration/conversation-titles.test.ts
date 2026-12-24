@@ -189,11 +189,376 @@ function voicePeer(adapter: string) {
   return { factory: peer.factory, input, answer, disconnect: peer.disconnect };
 }
 
+const callWorkspace = (live: string) =>
+  workspace(`
+[profile]
+prompt="Fixture voice profile"
+language="en"
+conversation_title_model="text"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+responsesModel="gpt-6-luna"
+transport="websocket"
+${live}
+${textRoute}`);
+
+/** The quoted material of one title request. */
+function quoted(request: { body: Record<string, unknown> } | undefined) {
+  const messages = request!.body['messages'] as { content: string }[];
+  const envelope = JSON.parse(messages.at(-1)!.content) as { external: { text: string } };
+  return JSON.parse(envelope.external.text) as { language: string; call: string };
+}
+
+async function hangUp(voice: Awaited<ReturnType<typeof client>>) {
+  voice.ws.send(JSON.stringify({ type: 'finish' }));
+  await voice.closed;
+}
+
+function callFixture(result: Parameters<typeof titledPeer>[0], live = '', typed = textModel) {
+  const options = callWorkspace(live);
+  const peer = provider();
+  const endpoint = titledPeer(result);
+  const ports = {
+    liveSockets: peer.factory,
+    textModel: typed,
+    textModelHttp: endpoint.http,
+    secrets: secrets(),
+  };
+  const app = startTestRuntime(options, ports);
+  const session = app.store.conversations.selected(options.cwd)!;
+  const id = conversationId(session);
+  return {
+    app,
+    options,
+    ports,
+    session,
+    id,
+    requests: endpoint.requests,
+    say: (delta: string) => peer.receive({ type: 'session.input_transcript.delta', delta }),
+    reply: (delta: string) => peer.receive({ type: 'session.output_transcript.delta', delta }),
+    end: (reason: string) => peer.receive({ type: 'session.closed', reason }),
+    title: (current: App = app) => current.store.conversations.get(options.cwd, id).title,
+  };
+}
+
+test('a call is titled once after it ends, from its start to its latest topic', async () => {
+  const f = callFixture((request) => (request === 1 ? 'Draft post' : 'Garden irrigation'));
+  try {
+    await send(f.app, f.id, 'Help me draft a post.');
+    await eventually(() => f.title() === 'Draft post');
+    const voice = await client(f.app.url, cleanup);
+    f.say('Please draft post about our spring fair. ');
+    f.reply('Here is a first draft.');
+    for (let part = 1; part <= 40; part++) {
+      f.say(`Now the irrigation of the school garden, step ${part}. `);
+      f.reply(`Noted. ${'The pump and the hose need another look. '.repeat(5)}`);
+    }
+    await Bun.sleep(25);
+    expect(f.requests).toHaveLength(1);
+    await hangUp(voice);
+    await eventually(() => f.title() === 'Garden irrigation');
+    expect(f.requests).toHaveLength(2);
+    const { language, call } = quoted(f.requests[1]);
+    expect(language).toBe('en');
+    expect(call).toStartWith('user: Please draft post about our spring fair.');
+    expect(call).toContain('step 40');
+    expect(Array.from(call).length).toBeLessThanOrEqual(1815);
+  } finally {
+    f.app.close();
+  }
+});
+
+test('a short call is quoted whole with joined fragments and shortened answers', async () => {
+  const f = callFixture('Paper order');
+  try {
+    const voice = await client(f.app.url, cleanup);
+    for (const fragment of ['We need ', 'new paper ', 'for the flyers.']) f.say(fragment);
+    f.reply('a'.repeat(200));
+    await hangUp(voice);
+    await eventually(() => f.title() === 'Paper order');
+    expect(quoted(f.requests[0]).call).toBe(
+      `user: We need new paper for the flyers.\nassistant: ${'a'.repeat(120)}`,
+    );
+  } finally {
+    f.app.close();
+  }
+});
+
+test('a call without user words sends no request', async () => {
+  const f = callFixture('Unused');
+  try {
+    const voice = await client(f.app.url, cleanup);
+    f.reply('Hello, how can I help?');
+    await hangUp(voice);
+    await Bun.sleep(25);
+    expect(f.requests).toEqual([]);
+  } finally {
+    f.app.close();
+  }
+});
+
+test('a reconnect keeps the call, which is titled at its real end', async () => {
+  const f = callFixture('Library visit');
+  try {
+    const first = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    f.reply('At nine.');
+    first.ws.close();
+    await first.closed;
+    const resumed = await client(f.app.url, cleanup, {
+      type: 'hello',
+      version: 1,
+      resumeToken: first.welcome!.resumeToken!,
+    });
+    f.say('And the reading room?');
+    await Bun.sleep(25);
+    expect(f.requests).toEqual([]);
+    await hangUp(resumed);
+    await eventually(() => f.title() === 'Library visit');
+    expect(f.requests).toHaveLength(1);
+    expect(quoted(f.requests[0]).call).toContain('When does the library open?');
+    expect(quoted(f.requests[0]).call).toContain('And the reading room?');
+  } finally {
+    f.app.close();
+  }
+});
+
+test('a shutdown does not end the call, which is titled after it resumes', async () => {
+  const f = callFixture('Library visit');
+  let app = f.app;
+  try {
+    const first = await client(app.url, cleanup);
+    f.say('When does the library open?');
+    app.close();
+    await Bun.sleep(25);
+    expect(f.requests).toEqual([]);
+    app = startTestRuntime(f.options, f.ports);
+    const resumed = await client(app.url, cleanup, {
+      type: 'hello',
+      version: 1,
+      resumeToken: first.welcome!.resumeToken!,
+    });
+    f.say('And the reading room?');
+    await hangUp(resumed);
+    await eventually(() => f.title(app) === 'Library visit');
+    expect(f.requests).toHaveLength(1);
+    expect(quoted(f.requests[0]).call).toContain('When does the library open?');
+  } finally {
+    app.close();
+  }
+});
+
+test('a call that the provider ends is titled', async () => {
+  const f = callFixture('Library visit');
+  try {
+    const voice = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    f.end('remote_hangup');
+    await voice.closed;
+    await eventually(() => f.title() === 'Library visit');
+    expect(f.requests).toHaveLength(1);
+  } finally {
+    f.app.close();
+  }
+});
+
+test.each(['empty', 'failed'])(
+  'an %s answer keeps the previous title and the next call asks again',
+  async (mode) => {
+    const f = callFixture((request) => {
+      if (request === 2) return 'Reading room';
+      return mode === 'empty' ? '' : Promise.reject(new Error('Model connection lost'));
+    });
+    try {
+      const voice = await client(f.app.url, cleanup);
+      f.say('When does the library open?');
+      await hangUp(voice);
+      await eventually(() => f.requests.length === 1);
+      await Bun.sleep(25);
+      expect(f.title()).toBe('When does the library open?');
+      const next = await client(f.app.url, cleanup);
+      f.say('And the reading room?');
+      await hangUp(next);
+      await eventually(() => f.title() === 'Reading room');
+      expect(f.requests).toHaveLength(2);
+      expect(quoted(f.requests[1]).call).toBe('user: And the reading room?');
+    } finally {
+      f.app.close();
+    }
+  },
+);
+
+test('a chosen title wins over a pending answer and stops later requests', async () => {
+  const title = Promise.withResolvers<string>();
+  const f = callFixture(title.promise);
+  try {
+    const voice = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    await hangUp(voice);
+    await eventually(() => f.requests.length === 1);
+    await rename(f.app, f.id, 'Errands');
+    title.resolve('Library visit');
+    await Bun.sleep(25);
+    expect(f.title()).toBe('Errands');
+    const next = await client(f.app.url, cleanup);
+    f.say('And the reading room?');
+    await hangUp(next);
+    await Bun.sleep(25);
+    expect(f.requests).toHaveLength(1);
+    expect(f.title()).toBe('Errands');
+  } finally {
+    title.resolve('Library visit');
+    f.app.close();
+  }
+});
+
+test.each(['during the call', 'while the answer is pending'])(
+  'a conversation deleted %s gets no title',
+  async (moment) => {
+    const title = Promise.withResolvers<string>();
+    const f = callFixture(title.promise);
+    try {
+      const voice = await client(f.app.url, cleanup);
+      f.say('When does the library open?');
+      if (moment === 'while the answer is pending') {
+        await hangUp(voice);
+        await eventually(() => f.requests.length === 1);
+      }
+      expect((await request(f.app, '/' + f.id, 'DELETE')).status).toBe(200);
+      title.resolve('Library visit');
+      await Bun.sleep(25);
+      expect((await request(f.app, '/' + f.id)).status).toBe(404);
+      expect(f.requests).toHaveLength(moment === 'during the call' ? 0 : 1);
+    } finally {
+      title.resolve('Library visit');
+      f.app.close();
+    }
+  },
+);
+
+test('a slow answer for an earlier call does not replace the title of a later one', async () => {
+  const first = Promise.withResolvers<string>();
+  const f = callFixture((request) => (request === 1 ? first.promise : 'Reading room'));
+  try {
+    const voice = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    await hangUp(voice);
+    const next = await client(f.app.url, cleanup);
+    f.say('And the reading room?');
+    await hangUp(next);
+    await eventually(() => f.title() === 'Reading room');
+    first.resolve('Library visit');
+    await Bun.sleep(25);
+    expect(f.title()).toBe('Reading room');
+    expect(f.requests).toHaveLength(2);
+  } finally {
+    first.resolve('Library visit');
+    f.app.close();
+  }
+});
+
+test('a typed answer that ends while the call client is away waits for the call title', async () => {
+  const answer = Promise.withResolvers<void>();
+  const held = {
+    turn: async () => {
+      await answer.promise;
+      return textModel.turn();
+    },
+  };
+  const f = callFixture('Library visit', 'typedInput="text-model"', held);
+  try {
+    const first = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    const response = await request(f.app, '/' + f.id + '/messages', 'POST', {
+      text: 'Also check the reading room.',
+    });
+    const message = (await response.json()) as TypedMessage;
+    first.ws.close();
+    await first.closed;
+    answer.resolve();
+    await eventually(() => f.app.store.typed.get(message.id)?.state === 'completed');
+    await Bun.sleep(25);
+    expect(f.requests).toEqual([]);
+    const resumed = await client(f.app.url, cleanup, {
+      type: 'hello',
+      version: 1,
+      resumeToken: first.welcome!.resumeToken!,
+    });
+    await hangUp(resumed);
+    await eventually(() => f.title() === 'Library visit');
+    expect(f.requests).toHaveLength(1);
+  } finally {
+    answer.resolve();
+    f.app.close();
+  }
+});
+
+test('a typed answer that arrives after hangup sends no second title request', async () => {
+  const answer = Promise.withResolvers<void>();
+  const title = Promise.withResolvers<string>();
+  const held = {
+    turn: async () => {
+      await answer.promise;
+      return textModel.turn();
+    },
+  };
+  const f = callFixture(title.promise, 'typedInput="text-model"', held);
+  try {
+    const voice = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    const response = await request(f.app, '/' + f.id + '/messages', 'POST', {
+      text: 'Also check the reading room.',
+    });
+    const message = (await response.json()) as TypedMessage;
+    await hangUp(voice);
+    await eventually(() => f.requests.length === 1);
+    answer.resolve();
+    await eventually(() => f.app.store.typed.get(message.id)?.state === 'completed');
+    await Bun.sleep(25);
+    expect(f.requests).toHaveLength(1);
+    title.resolve('Library visit');
+    await eventually(() => f.title() === 'Library visit');
+  } finally {
+    answer.resolve();
+    title.resolve('Library visit');
+    f.app.close();
+  }
+});
+
+test.each(['text-model', 'live'])(
+  'a typed message answered by the %s route during a call belongs to the call title',
+  async (route) => {
+    const f = callFixture('Library visit', route === 'live' ? '' : 'typedInput="text-model"');
+    try {
+      const voice = await client(f.app.url, cleanup);
+      f.say('When does the library open?');
+      const response = await request(f.app, '/' + f.id + '/messages', 'POST', {
+        text: 'Also check the reading room.',
+      });
+      expect(response.status).toBe(200);
+      const message = (await response.json()) as TypedMessage;
+      const state = () => f.app.store.typed.get(message.id)?.state;
+      await eventually(() => state() === (route === 'live' ? 'sent' : 'completed'));
+      await Bun.sleep(25);
+      expect(f.requests).toEqual([]);
+      await hangUp(voice);
+      await eventually(() => f.title() === 'Library visit');
+      expect(f.requests).toHaveLength(1);
+      expect(quoted(f.requests[0]).call).toContain('user: Also check the reading room.');
+    } finally {
+      f.app.close();
+    }
+  },
+);
+
 test.each([
   { adapter: 'gpt-live', language: 'de', proposed: 'Umschlagfarbe der Druckerei', manual: true },
   { adapter: 'gemini-live', language: 'fr', proposed: 'Couleur de la couverture', manual: false },
 ])(
-  '$adapter quotes the first topic, tracks direct use and keeps the chosen title',
+  '$adapter quotes the call, tracks direct use and keeps the chosen title',
   async ({ adapter, language, proposed, manual }) => {
     const options = workspace(`
 [profile]
@@ -208,41 +573,36 @@ ${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="
 ${textRoute}`);
     const peer = voicePeer(adapter);
     const title = Promise.withResolvers<string>();
-    // The first exchange is a greeting. The model confirms that it names no topic.
+    // The first call is a greeting. The model confirms that it names no topic.
     const endpoint = titledPeer((request) => (request === 1 ? '' : title.promise));
     const ports = { liveSockets: peer.factory, textModelHttp: endpoint.http, secrets: secrets() };
     let app = startTestRuntime(options, ports);
     try {
       const a = app.store.conversations.selected(options.cwd)!;
-      const voice = await client(app.url, cleanup);
-      peer.answer('Bereit.');
+      const id = conversationId(a);
+      const first = await client(app.url, cleanup);
       peer.input(greeting);
       peer.answer('Ja, ich höre dich.');
+      await hangUp(first);
       await eventually(() => endpoint.requests.length === 1);
+      const voice = await client(app.url, cleanup);
       const question =
-        'Die Druckerei sucht neues Papier. Kannst du mir dazu bitte ein paar Vorschläge machen und mir im Anschluss noch einmal sagen worauf ich dabei besonders achten sollte weil ich beim letzten Mal das Gefühl hatte dass es da Probleme gab und ich das vermeiden möchte?';
-      const fragments = question.match(/\S+\s*/gu)!;
-      expect(fragments.length).toBeGreaterThan(32);
-      for (const fragment of fragments) peer.input(fragment);
+        'Die Druckerei sucht neues Papier. Kannst du mir dazu bitte ein paar Vorschläge machen?';
+      for (const fragment of question.match(/\S+\s*/gu)!) peer.input(fragment);
       peer.answer('Kornblumenblau passt.');
+      expect(endpoint.requests).toHaveLength(1);
+      await hangUp(voice);
       await eventually(() => endpoint.requests.length === 2);
       expect(endpoint.requests[1]).toMatchObject({
         path: '/v1/chat/completions',
         body: { model: 'fixture-title', max_tokens: 64 },
       });
-      const messages = endpoint.requests[1]!.body['messages'] as { content: string }[];
-      const envelope = JSON.parse(messages.at(-1)!.content) as { external: { text: string } };
-      expect(JSON.parse(envelope.external.text)).toEqual({
+      expect(quoted(endpoint.requests[1])).toEqual({
         language,
-        user: question,
-        assistant: 'Kornblumenblau passt.',
+        call: `user: ${question}\nassistant: Kornblumenblau passt.`,
       });
       expect(endpoint.requests[1]!.body['tools']).toBeUndefined();
-      const id = conversationId(a);
-      if (manual) {
-        peer.disconnect?.();
-        await rename(app, id, 'Druckerei');
-      }
+      if (manual) await rename(app, id, 'Druckerei');
       title.resolve(proposed);
       await eventually(
         () =>
@@ -252,7 +612,7 @@ ${textRoute}`);
       const expected = manual ? 'Druckerei' : proposed;
       await eventually(() => app.store.conversations.get(options.cwd, id).title === expected);
       const usage = titleUsage(options);
-      // The greeting attempt and the topic attempt are each one measured request.
+      // Each call is one measured request.
       expect(usage).toHaveLength(2);
       for (const row of usage) {
         expect(row).toMatchObject({
@@ -279,16 +639,8 @@ ${textRoute}`);
         reportedUsd: 0,
       });
       expect(titleCost?.estimatedUsd).toBeCloseTo(0.0001, 10);
-      if (!manual) {
-        voice.ws.send(JSON.stringify({ type: 'finish' }));
-        await voice.closed;
-      }
       app.close();
       app = startTestRuntime(options, ports);
-      const resumed = await client(app.url, cleanup);
-      peer.answer('I am ready again.');
-      peer.input('Die Druckerei braucht auch Papier.');
-      peer.answer('Wir nehmen Karton.');
       const b = await create(app);
       const untouched = await view(app, b.id);
       const unrelatedUsage = (await (
@@ -297,15 +649,12 @@ ${textRoute}`);
       expect(unrelatedUsage.costs.totals.some(({ source }) => source === 'title')).toBe(false);
       expect(untouched.conversation.title).toBe('New conversation');
       expect((await view(app, id)).conversation.title).toBe(expected);
-      await Bun.sleep(25);
-      expect(endpoint.requests).toHaveLength(2);
       expect(titleUsage(options)).toEqual(usage);
       const credential = (await credentialUses(app)).find(
         ({ reference }) => reference === 'dispatcher.api_key',
       );
       expect(credential?.use).toContain('conversation titles');
       expect(endpoint.requests).toHaveLength(2);
-      resumed.ws.close();
     } finally {
       title.resolve(proposed);
       app.close();
@@ -582,16 +931,15 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
       type: 'session.output_transcript.delta',
       delta: 'Ich würde ungestrichenen Karton wählen.',
     });
-    await eventually(() => endpoint.requests.length === 1);
     peer.receive(usage(120, 'april-observed'));
     const outbound = peer.requests.length;
     expect((await snapshot()).periods).toMatchObject([
-      { period: 'day', estimatedUsd: 0.1, reached: true, missing: { model_usage_unconfirmed: 1 } },
+      { period: 'day', estimatedUsd: 0.1, reached: true, missing: {} },
       { period: 'month', estimatedUsd: 0.1, reached: false },
     ]);
     expect((await snapshot()).periods[0]?.reached).toBe(true);
     expect(peer.requests).toHaveLength(outbound);
-    expect(endpoint.requests).toHaveLength(1);
+    expect(endpoint.requests).toHaveLength(0);
     expect(first.ws.readyState).toBe(WebSocket.OPEN);
 
     first.ws.close();
@@ -608,6 +956,10 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
     now = '2026-04-30T21:59:59.999Z';
     resumed.ws.send(JSON.stringify({ type: 'finish' }));
     await resumed.closed;
+    await eventually(() => endpoint.requests.length === 1);
+    expect((await snapshot()).periods[0]).toMatchObject({
+      missing: { model_usage_unconfirmed: 1 },
+    });
 
     now = end;
     const next = await create(app);

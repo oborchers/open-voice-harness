@@ -80,6 +80,15 @@ export class ConversationCalls {
     if (attached) this.attached.delete(session);
   }
 
+  /** A call is open until it ends, also while its client is away. */
+  running(session: SessionId): boolean {
+    return Boolean(
+      this.db
+        .query('SELECT 1 FROM conversation_calls WHERE session_id=? AND ended=?')
+        .get(session, open),
+    );
+  }
+
   total(session: SessionId) {
     const active = this.attached.get(session);
     const now = Date.parse(this.clock.now());
