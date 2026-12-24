@@ -435,7 +435,12 @@ model="gemini-4-live"
             String(frame['content']).includes('a__old'),
         );
       for (let tries = 0; !quoted() && tries < 500; tries++) await Bun.sleep(10);
-      expect(quoted()?.['content']).toContain('structuredContent');
+      const envelope = JSON.parse(String(quoted()?.['content'])) as { external: { text: string } };
+      const { quote } = JSON.parse(envelope.external.text) as { quote: string };
+      expect(JSON.parse(quote)).toMatchObject({
+        status: 'succeeded',
+        result: { structuredContent: { tool: 'old' } },
+      });
       expect(f.app.store.calls(f.app.store.events(0)[0]!.sessionId)[0]?.state).toBe('succeeded');
     }
     expect((await invoke('stale-a', 'a__old')).status).not.toBe('succeeded');

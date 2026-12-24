@@ -307,6 +307,8 @@ test('switching away during finalization never starts a fork for the abandoned c
     finalized(f);
     await Promise.resolve();
     expect(f.peer.sockets).toHaveLength(1);
+    // A fork starts over HTTP before its sideband opens, so no request may follow the first.
+    expect(f.peer.requests).toHaveLength(1);
   } finally {
     f.close();
   }
