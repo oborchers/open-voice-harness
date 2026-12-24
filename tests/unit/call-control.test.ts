@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { registerAgentTools } from '@ovh/agents';
-import type { AttentionSignal, ToolExecutionContext, ToolRegistration } from '@ovh/core/contracts';
+import type {
+  AttentionSignal,
+  JsonValue,
+  ToolExecutionContext,
+  ToolRegistration,
+} from '@ovh/core/contracts';
 import { PendingHangUp } from '../../packages/server/src/ingress/hang-up';
 import { fixture } from './relay-fixture';
 
@@ -32,12 +37,8 @@ function agentTools(ports: Partial<Parameters<typeof registerAgentTools>[0]>) {
     registry: { register: (tool, handler) => void handlers.set(tool.name, handler) },
     ...ports,
   } as Parameters<typeof registerAgentTools>[0]);
-  return (name: string, input: object, context: Partial<ToolExecutionContext> = {}) =>
-    handlers.get(name)!(
-      input as never,
-      new AbortController().signal,
-      context as ToolExecutionContext,
-    );
+  return (name: string, input: JsonValue, context: ToolExecutionContext = {}) =>
+    handlers.get(name)!(input, new AbortController().signal, context);
 }
 
 test('only the call tool of a spoken turn lets the last words play before a hang-up', async () => {
