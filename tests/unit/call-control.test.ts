@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import type { AttentionSignal } from '@ovh/core/contracts';
+import { registerAgentTools } from '@ovh/agents';
+import type { AttentionSignal, ToolExecutionContext, ToolRegistration } from '@ovh/core/contracts';
 import { PendingHangUp } from '../../packages/server/src/ingress/hang-up';
 import { fixture } from './relay-fixture';
 
@@ -22,6 +23,56 @@ function call(attention?: AttentionSignal) {
   const ended = () => browser.controls().some(({ reason }) => reason === 'call_ended');
   return { ...f, browser, playing, ended };
 }
+
+type Handler = Parameters<ToolRegistration['register']>[1];
+
+function agentTools(ports: Partial<Parameters<typeof registerAgentTools>[0]>) {
+  const handlers = new Map<string, Handler>();
+  registerAgentTools({
+    registry: { register: (tool, handler) => void handlers.set(tool.name, handler) },
+    ...ports,
+  } as Parameters<typeof registerAgentTools>[0]);
+  return (name: string, input: object, context: Partial<ToolExecutionContext> = {}) =>
+    handlers.get(name)!(
+      input as never,
+      new AbortController().signal,
+      context as ToolExecutionContext,
+    );
+}
+
+test('only the call tool of a spoken turn lets the last words play before a hang-up', async () => {
+  const requests: [string, boolean][] = [];
+  const run = agentTools({
+    controlCall: (action, spoken) => requests.push([action, spoken]) > 1,
+  });
+  expect(await run('call_control', { action: 'hang_up' }, { voiceCallId: 'call' })).toEqual({
+    accepted: false,
+  });
+  expect(await run('call_control', { action: 'hang_up' })).toEqual({ accepted: true });
+  expect(requests).toEqual([
+    ['hang_up', true],
+    ['hang_up', false],
+  ]);
+});
+
+test('a task cannot choose a folder, and deferring without an ID defers every open message', async () => {
+  const deferred: (string | null)[] = [];
+  const run = agentTools({
+    workingFolder: () => ({ status: 'unavailable' }) as never,
+    backchannel: {
+      defer: (id) => ({ deferred: deferred.push(id) }),
+      resume: () => ({ scheduled: 0 }),
+    },
+  });
+  const task = { taskId: `task_${'1'.repeat(26)}` as never };
+  for (const [name, input] of [
+    ['agent_working_folder', { agent: 'worker' }],
+    ['agent_submit', { agent: 'worker', working_folder: '/test' }],
+  ] as const)
+    expect(() => run(name, input, task)).toThrow('requires the user conversation');
+  expect(await run('message_defer', { msg_id: null })).toEqual({ deferred: 1 });
+  expect(deferred).toEqual([null]);
+});
 
 test('call keys go to the attached browser and report whether it took them', () => {
   const f = fixture();
