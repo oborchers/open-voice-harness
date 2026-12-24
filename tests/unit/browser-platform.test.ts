@@ -1724,6 +1724,8 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await phone.resumeAudio();
   f.element.onplaying!();
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: false });
+  await phone.resumeAudio();
+  expect(f.element.paused).toBe(false);
   expect(phone.audioInterrupted()).toBe(false);
   await phone.close();
   expect(f.element).toMatchObject({ srcObject: null, paused: true });
@@ -1734,4 +1736,19 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await desktop.configure(welcome);
   expect(g.element.srcObject).toBeNull();
   await desktop.close();
+});
+
+test('an iPhone that refuses to play the voice offers to resume the audio', async () => {
+  const f = fixture();
+  let health = 0;
+  f.element.play = () => Promise.reject(new DOMException('Refused', 'NotAllowedError'));
+  const phone = new BrowserDevice({ ...f.events, health: () => health++ }, f.environment, true);
+  await phone.prepare();
+  await phone.configure(welcome);
+  await settle();
+  expect(health).toBe(1);
+  expect(phone.audioInterrupted()).toBe(true);
+  const sound = f.controls.filter(({ type }) => type === 'sound');
+  expect(sound.at(-1)).toEqual({ type: 'sound', off: true });
+  await phone.close();
 });
