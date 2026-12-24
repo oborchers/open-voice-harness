@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Model titles of a voice conversation now describe the whole call. The title is made once, after the call ends, from its start to its latest topic, instead of from the first sentence while you are still talking. Each later call updates it. A title you chose yourself stays, and typed conversations are named as before.
 - You can now delete a single text for good: with the new trash button in its head, by asking the model, with the new MCP tool `artifact_delete` or with `DELETE /v1/artifacts/{id}`. Its wording is removed from the stored conversation data, the text leaves the pager, and the conversation keeps one quiet line "Text deleted". The spoken or typed conversation, copies already sent elsewhere and the images and files of the text stay. On a phone the button to the newest message no longer lies over an open text. A client with a closed validator must accept `artifactDeleted` on transcript tool events, the event `artifact.deleted` and the `delete` action of the `artifact` tool. The error for a retry of erased content now reads "Idempotency key belongs to deleted content".
 - The line under the header no longer flashes for every tool call. It still names a running agent task and anything that waits for you.
 - A typed request that the model carries out with a tool no longer ends in "Text model returned no answer" when the model has nothing to add. It says "Done." instead. The model also no longer takes the state of this conversation for the state of all your work when you ask what is open.

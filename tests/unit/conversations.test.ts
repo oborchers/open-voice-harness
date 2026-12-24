@@ -5,7 +5,7 @@ const fakeConfig = () =>
     [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
     false,
   );
-import { parseId, voiceBlocks } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
 import type {
   ConversationPage,
   ConversationSelection,
@@ -354,7 +354,7 @@ test('a legacy automatically cached title does not become a manual name on upgra
   }
 });
 
-test('title input uses transcript neighbors within the conversation despite global gaps', () => {
+test('a call sample covers its own spoken turns in order', () => {
   let time = Date.parse(clock.now());
   const { store } = harness(undefined, { now: () => new Date(time).toISOString() });
   try {
@@ -367,25 +367,17 @@ test('title input uses transcript neighbors within the conversation despite glob
       providerGen: 1,
       hearing: 'uncertain',
     } as const;
-    const first = store.transcript(a, { ...user, text: 'Die Druckerei sucht neues Papier. ' })!;
+    const before = store.transcript(a, { ...user, text: 'An earlier call. ' })!;
+    time += 60_000;
+    store.transcript(a, { ...user, text: 'The print shop needs new paper. ' });
     time += 1000;
     store.transcript(b, {
       role: 'user',
       origin: 'typed',
-      text: 'Anderes Gespräch.',
+      text: 'Another conversation.',
       hearing: 'received',
     });
-    time += 1000;
-    const second = store.transcript(a, { ...user, text: 'Was empfiehlst du?' })!;
-    const answer = store.transcript(a, { ...assistant, text: 'Ich empfehle Recyclingpapier.' })!;
-    expect(second.sequence - first.sequence).toBe(2);
-
-    const view = voiceBlocks(store.conversations.history(a)).get(first.sequence)!;
-    const visible = view.map(({ text }) => text).join('');
-    expect(visible).toBe('Die Druckerei sucht neues Papier. Was empfiehlst du?');
-    expect(store.conversations.titles.question(a, answer)).toBe(visible);
-
-    const next = store.transcript(a, { ...user, text: 'Wie lange ist ' })!;
+    store.transcript(a, { ...user, text: 'What do you suggest?' });
     store.transcript(a, {
       role: 'agent',
       origin: 'agent',
@@ -397,24 +389,39 @@ test('title input uses transcript neighbors within the conversation despite glob
       text: '',
       toolEvent: { kind: 'tool_result', tool: 'read', state: 'running' },
     });
-    const last = store.transcript(a, { ...user, text: 'das Museum geöffnet?' })!;
-    const secondAnswer = store.transcript(a, { ...assistant, text: 'Bis achtzehn Uhr.' })!;
-    expect(store.conversations.titles.question(a, secondAnswer)).toBe(next.text + last.text);
+    store.transcript(a, { ...assistant, text: 'Recycled paper.' });
+    const last = store.transcript(a, {
+      role: 'user',
+      origin: 'typed',
+      text: 'Order it.',
+      hearing: 'received',
+    })!;
+    expect(store.conversations.titles.callSample(a, before.sequence)).toEqual({
+      text: 'user: The print shop needs new paper. What do you suggest?\nassistant: Recycled paper.\nuser: Order it.',
+      end: last.sequence,
+    });
+    expect(store.conversations.titles.callSample(a, last.sequence)).toBeUndefined();
+  } finally {
+    store.close();
+  }
+});
 
-    const afterReconnect = store.transcript(a, { ...assistant, providerGen: 2, text: 'Ready.' })!;
-    expect(store.conversations.titles.question(a, afterReconnect)).toBe('');
+test('a long call is sampled in even slices from its start to its end', () => {
+  const { store } = harness();
+  try {
+    const a = store.create('/project').id;
     store.transcript(a, {
       role: 'user',
       origin: 'typed',
-      text: 'This is a typed turn.',
+      text: 'Opening words. ' + 'x'.repeat(5000) + ' Closing words.',
       hearing: 'received',
     });
-    const unsolicited = store.transcript(a, {
-      ...assistant,
-      providerGen: 2,
-      text: 'Ready again.',
-    })!;
-    expect(store.conversations.titles.question(a, unsolicited)).toBe('');
+    const { text } = store.conversations.titles.callSample(a, 0)!;
+    const slices = text.split('\n…\n');
+    expect(slices).toHaveLength(6);
+    expect(slices.map((slice) => slice.length)).toEqual(Array<number>(6).fill(300));
+    expect(text).toStartWith('user: Opening words.');
+    expect(text).toEndWith('Closing words.');
   } finally {
     store.close();
   }
@@ -448,46 +455,35 @@ test('the selected event stream includes other titles from the same folder only'
   }
 });
 
-test('title input uses audio order when an earlier fragment arrives last', () => {
+test('a call title replaces any title that the user did not choose', () => {
   const { store } = harness();
   try {
     const a = store.create('/project').id;
-    const b = store.create('/project').id;
+    const { titles } = store.conversations;
+    expect(titles.saveCall(a, 'First')).toBe(true);
+    expect(titles.saveCall(a, 'Second')).toBe(true);
+    store.conversations.rename('/project', conversationId(a), 'Mine');
+    expect(titles.open(a)).toBe(false);
+    expect(titles.saveCall(a, 'Third')).toBe(false);
+    expect(store.conversations.get('/project', conversationId(a)).title).toBe('Mine');
+  } finally {
+    store.close();
+  }
+});
+
+test('a call sample follows audio order when an earlier fragment arrives last', () => {
+  const { store } = harness();
+  try {
+    const a = store.create('/project').id;
     const user = { role: 'user', origin: 'voice', providerGen: 1, hearing: 'received' } as const;
     const voice = (text: string, startMs: number, endMs: number) =>
-      store.transcript(a, { ...user, text, providerTiming: { startMs, endMs } })!;
-    voice('Wie lange ist das Museum geöffnet?', 0, 1000);
-    store.transcript(a, {
-      role: 'assistant',
-      origin: 'voice',
-      providerGen: 1,
-      text: 'Bis achtzehn Uhr.',
-      hearing: 'uncertain',
-    });
-    const first = voice('Die Druckerei sucht neues Papier. ', 8100, 9500);
-    store.transcript(b, {
-      role: 'user',
-      origin: 'typed',
-      text: 'Anderes Gespräch.',
-      hearing: 'received',
-    });
-    voice('Was empfiehlst du?', 11400, 12100);
-    voice('Es soll matt sein. ', 9650, 11300);
-    // A late caption from the earlier topic must not become the anchor of the current exchange.
-    voice('Hat es sonntags offen?', 1200, 2400);
-    const answer = store.transcript(a, {
-      role: 'assistant',
-      origin: 'voice',
-      providerGen: 1,
-      text: 'Ich empfehle Recyclingpapier.',
-      hearing: 'uncertain',
-    })!;
-    const visible = voiceBlocks(store.conversations.history(a))
-      .get(first.sequence)!
-      .map(({ text }) => text)
-      .join('');
-    expect(visible).toBe('Die Druckerei sucht neues Papier. Es soll matt sein. Was empfiehlst du?');
-    expect(store.conversations.titles.question(a, answer)).toBe(visible);
+      store.transcript(a, { ...user, text, providerTiming: { startMs, endMs } });
+    voice('The print shop needs new paper. ', 8100, 9500);
+    voice('What do you suggest?', 11400, 12100);
+    voice('It should be matte. ', 9650, 11300);
+    expect(store.conversations.titles.callSample(a, 0)?.text).toBe(
+      'user: The print shop needs new paper. It should be matte. What do you suggest?',
+    );
   } finally {
     store.close();
   }

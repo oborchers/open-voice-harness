@@ -98,8 +98,8 @@ function titleModel(
       maxRetries: 0,
       usage: (credentialed) =>
         store.transaction(() => {
-          if (!store.conversations.titles.pending(sessionId))
-            throw new Error('Conversation already named');
+          if (!store.conversations.titles.open(sessionId))
+            throw new Error('Conversation was renamed or deleted');
           if (hourly !== undefined) {
             charge = store.conversation.reserve(cost(maxInput, maxOutput), hourly);
             if (charge === undefined) throw new Error('Title budget exhausted');

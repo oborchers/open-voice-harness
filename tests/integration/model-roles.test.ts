@@ -453,12 +453,6 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   });
   const next = await f.send('Find a paper stock for the newsletter');
   await waitFor(() => f.app.store.typed.get(next.id)?.state === 'completed');
-  await waitFor(() => f.usage().some(({ source, usd }) => source === 'title' && usd !== undefined));
-  expect(text.requests.map(({ body }) => body['model'])).toEqual([
-    'gpt-6.1-terra',
-    'gpt-6.2-sol',
-    'gpt-6-luna',
-  ]);
   const current = f.usage();
   expect(
     current.find(({ source, model }) => source === 'text' && model === 'gpt-6.2-sol'),
@@ -470,13 +464,6 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   expect(
     current.find(({ source, model }) => source === 'text' && model === 'gpt-6.2-sol'),
   ).toMatchObject({ usd: 0.000034, estimated: true });
-  expect(current.find(({ source }) => source === 'title')).toMatchObject({
-    model: 'gpt-6-luna',
-    payer: 'operator',
-    executionRoute: 'direct_model_api',
-    estimated: true,
-  });
-  expect(current.find(({ source }) => source === 'title')?.usd).toBeCloseTo(0.0000017, 12);
   voice.receive({ type: 'session.input_transcript.delta', delta: 'A new part of the briefing' });
   await waitFor(() =>
     f
@@ -501,6 +488,21 @@ test('calendar warnings follow live role changes and do not dispatch model work'
 
   first.ws.send(JSON.stringify({ type: 'finish' }));
   await first.closed;
+  // The running call is named with the changed title role once it ends.
+  await waitFor(() => f.usage().some(({ source, usd }) => source === 'title' && usd !== undefined));
+  expect(text.requests.map(({ body }) => body['model'])).toEqual([
+    'gpt-6.1-terra',
+    'gpt-6.2-sol',
+    'gpt-6-luna',
+  ]);
+  const title = f.usage().find(({ source }) => source === 'title');
+  expect(title).toMatchObject({
+    model: 'gpt-6-luna',
+    payer: 'operator',
+    executionRoute: 'direct_model_api',
+    estimated: true,
+  });
+  expect(title?.usd).toBeCloseTo(0.0000017, 12);
   const second = await client(f.app.url, cleanup);
   voice.receive({ type: 'session.input_transcript.delta', delta: 'Remember the next proof' });
   await waitFor(() =>
