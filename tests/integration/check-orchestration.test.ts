@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createCoverageMap } from 'istanbul-lib-coverage';
 import { createInstrumenter } from 'istanbul-lib-instrument';
 import { affectedTests, runtimeManifest, sourceReferences } from '../../scripts/check-affected';
-import { integrationFiles, partitionTests } from '../../scripts/check-shards';
+import { browserFiles, integrationFiles, partitionTests } from '../../scripts/check-shards';
 import { coverageFailures, coverageReport } from '../../scripts/coverage';
 
 test('integration shards run every discovered test exactly once', () => {
@@ -19,6 +19,8 @@ test('integration shards run every discovered test exactly once', () => {
   ).toBeLessThanOrEqual(1);
   expect(partitionTests(['c', 'a', 'b'], 1, 2)).toEqual(['a', 'c']);
   expect(() => integrationFiles('5')).toThrow('Unknown integration shard');
+  expect(['1', '2'].flatMap((shard) => browserFiles(shard)).sort()).toEqual(browserFiles());
+  expect(() => browserFiles('3')).toThrow('Unknown browser shard');
   expect(() => partitionTests(all, 0, 4)).toThrow('Invalid test shard');
 });
 

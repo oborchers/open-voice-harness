@@ -161,7 +161,7 @@ The gate builds the native archive and runs every test. CI runs its static,
 build, browser, unit, integration and coverage parts as separate jobs. Four
 integration shards cover every discovered integration test once. Their Istanbul
 reports merge with unit coverage before the unchanged per-module thresholds and
-module completeness checks. Browser tests run together in one Bun invocation.
+module completeness checks. Two browser jobs share the browser tests.
 The required `check (ubuntu-latest)` job succeeds only when every part succeeds.
 The optional pre-push hook still runs the full gate if enabled. Existing hooks
 are never changed by installation.
