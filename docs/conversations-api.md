@@ -104,7 +104,7 @@ sequence, followed by `artifact.deleted` with `id` and `by`.
 
 What stays: the spoken or typed conversation and summaries of it, the task or tool result
 the text was copied from, copies already sent to agents or tools, the images and files it
-showed, what a running provider connection already holds, and database backups and freed
+showed, what a running provider connection or typed request already holds, and database backups and freed
 pages, as with deleting a conversation.
 
 An authenticated sender with its own credential creates and changes texts, with the
