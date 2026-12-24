@@ -9,6 +9,8 @@ export interface DeviceEnvironment {
   context(): AudioContext;
   microphone(deviceId?: string): Promise<MediaStream>;
   node(context: AudioContext): AudioWorkletNode;
+  /** The media element that plays the voice on an iPhone. */
+  element(): HTMLAudioElement;
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
   rtc?: RtcEnvironment;
@@ -38,6 +40,7 @@ export const deviceEnvironment: DeviceEnvironment = {
       channelCount: 1,
       channelCountMode: 'explicit',
     }),
+  element: () => document.createElement('audio'),
   model: loadSilero,
   asset: audioAsset,
 };

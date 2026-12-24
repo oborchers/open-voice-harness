@@ -10,6 +10,7 @@ import { browserHearingPcm } from './hearing-capture';
 import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
 import { routeAudio } from './audio-output';
+import { VoiceElement } from './voice-element';
 import { deviceEnvironment } from './device-environment';
 import {
   openMicrophone,
@@ -32,6 +33,7 @@ export class BrowserDevice implements VoiceDevice {
   source: MediaStreamAudioSourceNode | undefined;
   pendingStream: MediaStream | undefined;
   player: AudioWorkletNode | undefined;
+  private voice: VoiceElement | undefined;
   detector: BargeInDetector | undefined;
   closed = false;
   private dialing = false;
@@ -107,12 +109,15 @@ export class BrowserDevice implements VoiceDevice {
   }
   audioInterrupted(): boolean {
     return (
-      this.context.state !== 'running' || lostCapture(this) || this.rtc?.playbackPaused() === true
+      this.context.state !== 'running' ||
+      lostCapture(this) ||
+      this.rtc?.playbackPaused() === true ||
+      this.voice?.paused === true
     );
   }
   async resumeAudio(): Promise<void> {
     const work = [this.context.resume()];
-    const playback = this.rtc?.resumePlayback();
+    const playback = this.rtc?.resumePlayback() ?? this.voice?.resume();
     if (playback) work.push(playback);
     if (this.tapForCapture && lostCapture(this)) {
       const generation = ++this.captureGeneration;
@@ -149,12 +154,16 @@ export class BrowserDevice implements VoiceDevice {
         this.environment.audioOutput,
       );
       this.rtc.configure(welcome);
-    }
+    } else if (this.tapForCapture && this.player)
+      this.voice ??= new VoiceElement(this.context, this.player, this.environment.element(), () => {
+        this.silencePlayer();
+        this.events.health?.();
+      });
     this.post({ type: 'configure', welcome });
     const { clientGen, providerGen, playbackEpoch } = welcome;
     this.generations = { clientGen, providerGen, playbackEpoch };
     // A new player starts with sound on, and so does a new connection.
-    if (this.soundOff && !this.rtc) this.post({ type: 'sound', off: true });
+    if (!this.rtc && (this.soundOff || this.voice?.paused)) this.silencePlayer();
     this.reportSound();
     this.ducking = welcome.player.ducking;
     await Promise.all([updateDucking(this), (this.setup ??= this.configureAudio(welcome))]);
@@ -202,8 +211,12 @@ export class BrowserDevice implements VoiceDevice {
     this.soundOff = off;
     if (off) this.silenceWorking?.();
     if (this.rtc) this.rtc.setSound(off);
-    else this.post({ type: 'sound', off });
+    else this.silencePlayer();
     this.reportSound();
+  }
+  /** Nobody hears a paused element, so its samples count as little as with the sound off. */
+  private silencePlayer(): void {
+    this.post({ type: 'sound', off: this.soundOff || this.voice?.paused === true });
   }
   /** The server decides what counts as heard or read, so it learns the key while it is off, and when it ends. */
   private reportSound(): void {
@@ -337,6 +350,7 @@ export class BrowserDevice implements VoiceDevice {
     this.positionReply?.(undefined);
     this.positionReply = undefined;
     this.source?.disconnect();
+    this.voice?.close();
     this.player?.disconnect();
     this.stopCapture();
     try {

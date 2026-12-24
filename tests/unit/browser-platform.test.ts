@@ -118,6 +118,7 @@ function fixture() {
         return module;
       },
     },
+    createMediaStreamDestination: () => ({ stream }),
     createMediaStreamSource(value: MediaStream) {
       sources.push(value);
       return node;
@@ -136,6 +137,20 @@ function fixture() {
       return source;
     },
   };
+  const element = {
+    paused: true,
+    srcObject: null as MediaStream | null,
+    onpause: undefined as (() => void) | null | undefined,
+    onplaying: undefined as (() => void) | null | undefined,
+    setAttribute() {},
+    play() {
+      element.paused = false;
+      return Promise.resolve();
+    },
+    pause() {
+      element.paused = true;
+    },
+  };
   const environment: DeviceEnvironment = {
     watchDevices(callback) {
       changed = callback;
@@ -146,6 +161,7 @@ function fixture() {
     context: () => context as unknown as AudioContext,
     microphone: () => microphone,
     node: () => node as unknown as AudioWorkletNode,
+    element: () => element as unknown as HTMLAudioElement,
     model: () => modelLoading ?? Promise.resolve(model),
     asset: () => Promise.resolve(new ArrayBuffer(1)),
   };
@@ -173,6 +189,7 @@ function fixture() {
     track,
     stream,
     node,
+    element,
     settings,
     model,
     emit(value: WorkletEvent) {
@@ -1683,4 +1700,55 @@ test('a real device and controller reach ready while non-dialing sound downloads
   expect(client.phase).toBe('active');
   expect(playing).toHaveLength(1);
   await client.finish();
+});
+
+test('an iPhone plays the voice of a WebSocket call through a media element', async () => {
+  const f = fixture();
+  let health = 0;
+  const events = { ...f.events, health: () => health++ };
+  const phone = new BrowserDevice(events, f.environment, true);
+  await phone.prepare();
+  await phone.configure(welcome);
+  expect(f.element).toMatchObject({ srcObject: f.stream, paused: false });
+  expect(phone.audioInterrupted()).toBe(false);
+  // The phone pauses the element, for example for another call.
+  f.element.pause();
+  f.element.onpause!();
+  expect(health).toBe(1);
+  expect(phone.audioInterrupted()).toBe(true);
+  // What nobody hears does not count as played, also after a reconnect.
+  expect(f.controls.at(-1)).toEqual({ type: 'sound', off: true });
+  f.controls.length = 0;
+  await phone.configure(welcome);
+  expect(f.controls).toContainEqual({ type: 'sound', off: true });
+  await phone.resumeAudio();
+  f.element.onplaying!();
+  expect(f.controls.at(-1)).toEqual({ type: 'sound', off: false });
+  await phone.resumeAudio();
+  expect(f.element.paused).toBe(false);
+  expect(phone.audioInterrupted()).toBe(false);
+  await phone.close();
+  expect(f.element).toMatchObject({ srcObject: null, paused: true });
+
+  const g = fixture();
+  const desktop = new BrowserDevice(g.events, g.environment);
+  await desktop.prepare();
+  await desktop.configure(welcome);
+  expect(g.element.srcObject).toBeNull();
+  await desktop.close();
+});
+
+test('an iPhone that refuses to play the voice offers to resume the audio', async () => {
+  const f = fixture();
+  let health = 0;
+  f.element.play = () => Promise.reject(new DOMException('Refused', 'NotAllowedError'));
+  const phone = new BrowserDevice({ ...f.events, health: () => health++ }, f.environment, true);
+  await phone.prepare();
+  await phone.configure(welcome);
+  await settle();
+  expect(health).toBe(1);
+  expect(phone.audioInterrupted()).toBe(true);
+  const sound = f.controls.filter(({ type }) => type === 'sound');
+  expect(sound.at(-1)).toEqual({ type: 'sound', off: true });
+  await phone.close();
 });

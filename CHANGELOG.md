@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On an iPhone, a call over WebSocket, such as Google Gemini Live, now plays the voice through a media element. Before, the phone did not remove the voice from the microphone, so on the speaker the model heard and interrupted itself.
 - "Sound off" now silences the voice on an iPhone. Before, the key showed that the sound was off while the voice stayed audible in a WebRTC call, because Safari there puts a changed volume back.
 - An MCP sign-in no longer gets lost when a request is cancelled while Open Voice Harness renews it. The renewal now finishes and is stored. Before, the next renewal used a spent token and the server ended the sign-in.
 - Google Gemini Live now uses `gemini-live-1` by default. `gemini-4-live` stays selectable. A model you saved in settings or a profile stays in effect, so choose `gemini-live-1` there to switch. OpenAI GPT-Live remains the default provider. Restored history and answers of the text model now reach both Gemini models as user content that names the original role, because `gemini-live-1` rejects the `model` role. The cost estimate prices cached input on `gemini-live-1`. MCP tools reload during a call on both models. A call no longer resumes its Gemini connection from a point before a silent context update, so the update is not lost. If you edited `profile.strings.history_boundary`, add the sentence about `history` records.

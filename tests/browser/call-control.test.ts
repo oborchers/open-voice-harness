@@ -1086,3 +1086,55 @@ test('a hang-up of the model waits until the player has finished its last words'
     for (const close of fixture.cleanup) await close();
   }
 }, 30_000);
+
+test('a phone plays the voice of a WebSocket call only through a media element', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch({
+      args: ['--autoplay-policy=no-user-gesture-required'],
+    });
+    fixture.cleanup.unshift(() => browser.close());
+    const context = await browser.newContext({
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+      ignoreHTTPSErrors: true,
+      baseURL: fixture.url.href,
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.addInitScript(observeCallAudio);
+    await page.addInitScript(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+        if (this.srcObject instanceof MediaStream) {
+          // Measure what the element plays, not what the player hands over.
+          const meter = new AudioContext();
+          const analyser = meter.createAnalyser();
+          meter.createMediaStreamSource(this.srcObject).connect(analyser);
+          Object.assign(window, { testSpeaker: analyser, testElement: this });
+        }
+        return play.call(this);
+      };
+    });
+    await signIn(page, fixture.url);
+    await page.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    const dock = banner(page);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const playing = () =>
+      page.evaluate(() => {
+        const { testElement } = window as unknown as { testElement?: HTMLMediaElement };
+        return testElement?.paused === false;
+      });
+    expect(await playing()).toBe(true);
+    expect(await speakerPeak(page, fixture.live)).toBeGreaterThan(0.05);
+    await page.waitForTimeout(3000);
+    await dock.getByRole('button', { name: 'Turn sound off', exact: true }).tap();
+    expect(await speakerPeak(page, fixture.live)).toBe(0);
+    await dock.getByRole('button', { name: 'End call', exact: true }).tap();
+    await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    expect(await playing()).toBe(false);
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 30_000);
