@@ -18,6 +18,10 @@ export class PendingHangUp {
   delivered(): void {
     if (this.pending) this.pending.quietSince = this.now();
   }
+  /** The device started or stopped playing, so the quiet time starts again. */
+  sound(): void {
+    if (this.pending?.quietSince !== undefined) this.pending.quietSince = this.now();
+  }
   lost(): void {
     if (this.pending) this.pending.lost = true;
   }

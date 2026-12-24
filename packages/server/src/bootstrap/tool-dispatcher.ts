@@ -235,7 +235,11 @@ export class ToolDispatcher {
       {
         signal,
         rejection,
-        schedule: (run) => schedule(run, entry.slot.promise),
+        // Controlling the call waits for no other tool, or a long one would hold the line.
+        schedule:
+          event.name === 'call_control'
+            ? (run) => run()
+            : (run) => schedule(run, entry.slot.promise),
         onApprovalOpened: (receipt) => {
           entry.approvalReceipt = true;
           this.submit(event, receipt);

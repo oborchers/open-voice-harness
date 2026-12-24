@@ -309,6 +309,7 @@ export class VoiceIdle {
       if (control.playing && this.options.live.negotiate) this.output();
       else if (control.playing || this.outputPlaying) this.activity();
       if (this.devicePlaying && !control.playing) this.delivery?.ended();
+      if (this.devicePlaying !== control.playing) this.hangUp.sound();
       this.devicePlaying = control.playing;
       this.outputPlaying = control.playing;
     }
@@ -327,7 +328,6 @@ export class VoiceIdle {
     this.options.store.recordEvent(this.options.id, `idle.${power}`, {});
   }
   away(): void {
-    this.hangUp.lost();
     this.reply.reset();
     this.activity(false);
     this.delivery?.disconnected(true);

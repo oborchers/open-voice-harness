@@ -231,6 +231,8 @@ export class VoiceRelay implements AudioRelay {
   }
   private clientAway(reason: 'transport_lost' | 'invalid_audio_control'): void {
     if (this.state.stopped) return;
+    // A requested hang-up does not wait for the browser to return.
+    if (this.idle.hangUp.requested) return this.endCall('call_ended', 'user_ended', 'call.tool');
     this.guard.away();
     this.options.store.voice.detached(this.state.session.id);
     this.state.started = false;
