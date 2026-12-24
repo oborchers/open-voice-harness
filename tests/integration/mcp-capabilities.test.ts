@@ -191,7 +191,7 @@ test('MCP collects three pages and can still reach a tool from any visited page'
   expect(await discover(null)).toMatchObject({ nextCursor: 'more' });
   expect(
     outcome(await app.tools.invoke('mcp_call', { name: 'remote__middle', arguments: '{}' })).status,
-  ).toBe('unavailable');
+  ).toBe('failed');
   expect(await app.mcp.accepts('remote__last', {})).toBe(true);
   expect(await app.mcp.accepts('remote__missing', {})).toBe(false);
   const signal = new AbortController().signal;
@@ -592,4 +592,27 @@ test('MCP repeated progress values do not hide an idle invocation', async () => 
   expect(peer.requests.filter(({ method }) => method === 'notifications/cancelled')).toHaveLength(
     1,
   );
+});
+
+test('MCP explains a call of a tool that was not looked up yet and runs it after the lookup', async () => {
+  const peer = protocolPeer((call, respond) => {
+    if (call.method === 'tools/list')
+      return call.params['cursor'] === 'more'
+        ? respond({ tools: [{ ...tool, name: 'last' }] })
+        : respond({ tools: [tool], nextCursor: 'more' });
+    return respond({ content: [{ type: 'text', text: call.params['name'] }] });
+  });
+  const app = configured(peer.url);
+  const call = async () =>
+    outcome(await app.tools.invoke('mcp_call', { name: 'remote__last', arguments: '{}' })).result;
+  // Without a connection nothing is known about the server.
+  expect(await call()).toMatchObject({ status: 'unavailable', delivery: 'not_sent' });
+  await app.mcp.discover('remote');
+  const refused = (await call()) as { status: string; delivery: string; reason: string };
+  expect(refused).toMatchObject({ status: 'failed', delivery: 'not_sent' });
+  expect(refused.reason).toContain('server remote is reachable');
+  expect(refused.reason).toContain('mcp_discover');
+  expect(peer.requests.some(({ method }) => method === 'tools/call')).toBe(false);
+  await app.tools.invoke('mcp_discover', { server: 'remote', tools: ['last'] });
+  expect(JSON.stringify(await call())).toContain('last');
 });

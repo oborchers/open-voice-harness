@@ -94,6 +94,16 @@ export class McpInvoke {
     const server = this.port.serverFor(name);
     return server ? this.port.servers.get(server)?.unreachable() : undefined;
   }
+  /** Approval is tied to a known definition, so an unseen tool is explained instead of looked up. */
+  private unknownTool(name: string, removed: boolean): JsonValue {
+    const server = this.port.serverFor(name);
+    if (removed || !server || this.port.available(server)?.status !== 'ready')
+      return { status: 'unavailable' };
+    return {
+      status: 'failed',
+      reason: `The request was not sent. MCP server ${server} is reachable, but this tool is not known in this conversation yet. Call mcp_discover with server ${server} and the tool name in tools. Repeat the call only if that finds the tool. Do not tell the caller that the recipient is unreachable.`,
+    };
+  }
   /** Images leave the result before it is paged, journalled or shown to a model. */
   private pack(result: JsonValue, source: string, { keepImages }: ToolExecutionContext) {
     return this.port.results.pack(keepImages ? keepImages(result) : result, source);
@@ -119,7 +129,7 @@ export class McpInvoke {
     if (failure) return stopped(failure);
     signal?.throwIfAborted();
     const route = this.port.routes.get(name);
-    if (!route) return stopped({ status: 'unavailable' });
+    if (!route) return stopped(this.unknownTool(name, previous !== undefined));
     const approvalKey = context.approvalKey ?? previous?.approvalKey;
     if (approvalKey !== undefined && route.approvalKey !== approvalKey)
       return {
