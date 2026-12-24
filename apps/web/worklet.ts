@@ -98,8 +98,9 @@ class VoiceAudio extends AudioWorkletProcessor {
   override process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const input = inputs[0]?.[0];
     const channels = outputs[0] ?? [];
-    if (input) this.microphone(this.echo.microphone(input, this.player.playing));
+    if (input) this.microphone(this.echo.microphone(input));
     const stop = this.player.render(channels, currentFrame);
+    this.echo.played(channels[0]);
     if (this.hearingCapture && channels[0])
       this.post(
         hearingOutput(channels[0], currentFrame, sampleRate, this.player.hearingProgress()),
