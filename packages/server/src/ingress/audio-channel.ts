@@ -144,12 +144,14 @@ export class AudioChannel {
     if (lease.detach(link)) this.relay.away(reason);
   }
 
-  send(data: string | Uint8Array): void {
+  /** Whether the attached browser took the frame. */
+  send(data: string | Uint8Array): boolean {
     const link = this.options.lease.current;
-    if (link && !link.send(data)) {
-      this.detach(link);
-      link.close();
-    }
+    if (!link) return false;
+    if (link.send(data)) return true;
+    this.detach(link);
+    link.close();
+    return false;
   }
 
   packet(packet: AudioPacket, session: Session): void {

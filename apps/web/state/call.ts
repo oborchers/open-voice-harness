@@ -29,7 +29,7 @@ const phaseLabels: Record<Phase, string> = {
 };
 const notices: Record<string, string> = {
   silence_timeout: 'Conversation ended after a long silence. Start again to continue.',
-  call_ended: 'The call was ended on the server.',
+  call_ended: 'The call ended.',
   resume_expired: 'The call ended. Start a new call to continue.',
   resume_unavailable: 'The previous connection could not be restored. Start a call to continue.',
   client_outdated: 'Browser client outdated. Reload this page before starting again.',

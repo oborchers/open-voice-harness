@@ -32,6 +32,7 @@ const builtins = new Set([
   'conversation_updates',
   'message_defer',
   'message_resume',
+  'call_control',
   'answer',
   'artifact',
 ]);

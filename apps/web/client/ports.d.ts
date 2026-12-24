@@ -2,6 +2,7 @@
 import type {
   AudioContext,
   AudioControl,
+  AudioKey,
   AudioPacket,
   AudioWelcome,
   CallStartMark,
@@ -76,5 +77,7 @@ export interface ClientPorts {
   health?(): void;
   output?(playing: boolean): void;
   context?(snapshot: AudioContext | undefined): void;
+  /** The server asks to press a call key. */
+  key?(action: AudioKey['action']): void;
   record?(event: string, detail: string): void;
 }

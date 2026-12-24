@@ -69,6 +69,7 @@ export function agentRuntime(ports: {
   messageRouting?: MessageRouting;
   storedFile?: Messages['ports']['storedFile'];
   betweenCallMessagesSpoken?: () => boolean;
+  controlCall?: Parameters<typeof registerAgentTools>[0]['controlCall'];
 }) {
   const { store, sessionId } = ports;
   let closed = false;
@@ -220,6 +221,7 @@ function installAgentTools(
           ? messages.answerHere(id, text)
           : inbox.answer({ id, text }, context),
       artifacts: artifactPorts(store, sessionId),
+      ...(ports.controlCall ? { controlCall: ports.controlCall } : {}),
       backchannel: services.delivery,
       updates: conversationUpdates(messages, inputs),
       inbox,

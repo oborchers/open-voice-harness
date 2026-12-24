@@ -702,7 +702,32 @@ named by `auth.token_env`. An unauthenticated loopback instance accepts a
 direct local request. `POST /v1/call/end` returns `{"ended": true}` when it
 hangs up and `{"ended": false}` when there is no call. A signed-in browser
 can end its own call. Local tokens work only through a direct loopback
-connection. Remote OAuth clients cannot use this operation.
+connection. Remote OAuth clients cannot use this operation. They use
+[call control](#call-control).
+
+#### Call control
+
+`POST /v1/call/control` with `{"action": "hang_up"}` and the MCP tool
+`call_control` act on the call of the selected conversation, the only
+conversation that can hold one. The voice model has the same tool for the call
+it is in. The actions are `hang_up`, `microphone_off`, `sound_off` and
+`sound_on`. No action turns a microphone on: only the person with the call
+can do that.
+
+Every sender that may send a notice may control the call, remote OAuth clients
+included. The result is `{"accepted": true}` or `{"accepted": false}`. It is
+`false` without a running call. For the microphone and the sound it is also
+`false` while no browser is attached, for example during a reconnect. There
+`true` means that the server sent the key to the browser that holds the call,
+not that the browser confirmed it. The call keys on that device show the
+state. A reload of the page resets them, as it does after a tap.
+
+A hang-up over MCP or REST ends the call at once. A hang-up of the voice model
+ends it after the model has the tool result and the device has been silent for
+one second, so its last words play. It does not wait for other running tools.
+If the browser or the provider connection is lost before that, the call ends at
+once. Running agent tasks and requests already sent to MCP servers continue,
+as they do after the End button.
 
 The workspace shows the current call on each signed-in browser for the same
 operator. `GET /v1/call` returns `{"call": null}` when that operator has no call.
@@ -1427,6 +1452,8 @@ opens the following operations on that service:
 - REST `POST /v1/messages/notify`, `/v1/messages/ask`, `/v1/messages/get`
   and `/v1/messages/cancel`.
 - REST `POST /v1/webhooks/notify` for silent notices with an explicit grant.
+- REST `POST /v1/call/control`, and `call_control` over MCP, to hang up and to
+  press the call keys. See [call control](#call-control).
 - REST `POST /v1/agents/submit`, `/v1/agents/status`, `/v1/agents/result` and
   `/v1/agents/cancel`.
 

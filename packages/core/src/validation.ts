@@ -116,6 +116,8 @@ export const parseWebhookNotice = (value: unknown) =>
 export const parseAsk = (value: unknown) => assertValid(validators.AskInput, value, 'question');
 export const parseVoiceStatusInput = (value: unknown) =>
   assertValid(validators.VoiceStatusInput, value, 'voice status input');
+export const parseCallControlInput = (value: unknown) =>
+  assertValid(validators.CallControlInput, value, 'call control');
 export const parseMessageData = (value: unknown) =>
   assertValid(validators.MessageData, value, 'message data');
 export const readMessageData = (value: unknown) =>

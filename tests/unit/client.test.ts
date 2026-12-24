@@ -55,6 +55,7 @@ function fixture(
   statusChanged?: ClientPorts['status'],
 ) {
   const records: string[] = [];
+  const keys: string[] = [];
   const context: (AudioContext | undefined)[] = [];
   const output: boolean[] = [];
   let health = 0;
@@ -109,6 +110,7 @@ function fixture(
       health++;
     },
     output: (playing) => output.push(playing),
+    key: (action) => void keys.push(action),
     resume: { write: (token) => void stored.push(token) },
     context: (snapshot) => context.push(snapshot),
     record: (event, detail) => records.push(event + ': ' + detail),
@@ -210,6 +212,7 @@ function fixture(
   });
   return {
     client,
+    keys,
     records,
     context,
     output,
@@ -329,6 +332,18 @@ for (const resumed of [false, true]) {
     await f.client.finish();
   });
 }
+
+test('a key the server asks for reaches the call keys and nothing else', async () => {
+  const f = fixture();
+  await f.start();
+  const states = [...f.states];
+  f.network.data(JSON.stringify({ type: 'key', action: 'microphone_off' }));
+  f.network.data(JSON.stringify({ type: 'key', action: 'sound_on' }));
+  await settle();
+  expect(f.keys).toEqual(['microphone_off', 'sound_on']);
+  expect(f.states).toEqual(states);
+  await f.client.finish();
+});
 
 test('the microphone is open before the connection sound is requested', async () => {
   const f = fixture();

@@ -2584,6 +2584,113 @@
         }
       }
     },
+    "/v1/call/control": {
+      "post": {
+        "operationId": "post__v1_call_control",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallControlInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallControlResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/session/connections": {
       "post": {
         "operationId": "post__v1_session_connections",
@@ -15666,6 +15773,27 @@
           "strings"
         ]
       },
+      "AudioKey": {
+        "description": "A request to press a call key in the browser that holds the call. The microphone can only be turned off this way.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "key"
+          },
+          "action": {
+            "enum": [
+              "microphone_off",
+              "sound_off",
+              "sound_on"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "action"
+        ]
+      },
       "AudioSignal": {
         "type": "object",
         "additionalProperties": false,
@@ -17366,6 +17494,36 @@
         },
         "required": [
           "call"
+        ]
+      },
+      "CallControlInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "hang_up",
+              "microphone_off",
+              "sound_off",
+              "sound_on"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "CallControlResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it."
+          }
+        },
+        "required": [
+          "accepted"
         ]
       },
       "CallEnd": {

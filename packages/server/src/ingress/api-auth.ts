@@ -20,7 +20,7 @@ import type { RemoteOAuth } from './credentials';
 import type { ListenerAccess } from './access';
 import type { SetupControl } from './setup';
 import type { CapabilityControl } from './capabilities';
-import type { DisplayedCallControl } from './call-api';
+import type { ControlCall, DisplayedCallControl } from './call-api';
 import type { SourceSettingsControl } from './source-settings';
 import type { BrowserPreferences } from './browser-preferences';
 
@@ -43,6 +43,7 @@ export interface ApiOptions extends BrowserPreferences {
   conversationInputs?: ConversationInputControl;
   endCall?: (owner?: string) => boolean;
   displayedCall?: DisplayedCallControl;
+  controlCall?: ControlCall;
   tokens: Tokens;
   watchToken?: (valid: () => boolean, expired: () => void) => () => void;
   config: EffectiveConfig;
