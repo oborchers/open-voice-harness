@@ -127,6 +127,7 @@ export interface Board {
   /** Open requests that belong to no task. */
   loose: ApprovalView[];
   waiting: number;
+  /** What takes long or needs the user. A voice tool does neither, so it is not named here. */
   summary: string;
   voiceTools: VoiceToolView[];
 }
@@ -163,17 +164,11 @@ export function taskBoard(
     ...tool,
     label: voiceToolLabel(tool.name),
   }));
-  const toolStatus =
-    voiceTools.length === 1
-      ? `Running ${voiceTools[0]!.label}`
-      : voiceTools.length > 1
-        ? `${voiceTools.length} voice tools are running`
-        : '';
   return {
     tasks: views,
     voiceTools,
     loose: approvals.filter((approval) => !approval.taskId || !tasks[approval.taskId]),
     waiting: approvals.length,
-    summary: summary(views, approvals) || toolStatus,
+    summary: summary(views, approvals),
   };
 }
