@@ -141,9 +141,7 @@ function assembleRuntime(
     apiOptions,
     runtimes,
     close() {
-      stopTitles();
-      admission.close();
-      runtimes.close();
+      for (const close of cleanup) close();
     },
   };
 }

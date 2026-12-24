@@ -74,25 +74,27 @@ interface Options {
  * sent, one that came with a message and one that an agent's result holds.
  */
 export function followFiles(options: Options): () => void {
-  const { store, folder } = options;
-  const pending = new Set<Promise<void>>();
-  const unsubscribe = store.subscribe((event: Event) => {
+  let stopped = false;
+  const unsubscribe = options.store.subscribe((event: Event) => {
     if (event.type !== 'conversation.transcript') return;
     const entry = event.data as unknown as TranscriptEntry;
-    const session = event.sessionId;
     if (!entry.attachments?.length && !entry.taskId) return;
     // The entry is reported inside its writing transaction. Follow after it.
     queueMicrotask(() => {
-      if (store.session(session).folder !== folder) return;
-      for (const attachment of entry.attachments ?? [])
-        appeared(options, session, entry, attachment);
-      if (entry.toolEvent && entry.taskId) {
-        const work = results(options, session, entry).finally(() => pending.delete(work));
-        pending.add(work);
-      }
+      // By then the runtime or the conversation can be gone. The file then stays a download.
+      if (!stopped) follow(options, event.sessionId, entry).catch(() => undefined);
     });
   });
-  return unsubscribe;
+  return () => {
+    stopped = true;
+    unsubscribe();
+  };
+}
+
+async function follow(options: Options, session: SessionId, entry: TranscriptEntry): Promise<void> {
+  if (options.store.session(session).folder !== options.folder) return;
+  for (const attachment of entry.attachments ?? []) appeared(options, session, entry, attachment);
+  if (entry.toolEvent && entry.taskId) await results(options, session, entry);
 }
 
 /** A file that a message names. A sender other than the user keeps the name. */
