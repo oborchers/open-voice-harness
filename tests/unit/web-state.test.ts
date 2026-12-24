@@ -10,6 +10,7 @@ import { taskBoard } from '../../apps/web/state/tasks';
 import { recordedActivity } from '../../apps/web/state/recorded-activity';
 import { threadItems } from '../../apps/web/state/thread';
 import type {
+  ActiveVoiceTool,
   Request,
   Task,
   TranscriptEntry,
@@ -407,6 +408,9 @@ test('the task board puts waiting work first and never claims stale work is runn
   const second = { ...running, id: ended.id };
   expect(taskBoard({ a: running, b: second }, {}).summary).toBe('2 tasks are running');
   expect(taskBoard({}, {}).summary).toBe('');
+  const tool = { id: 'call_1', name: 'read', startedAt: '2026-01-01T00:00:00.000Z' };
+  const busy = taskBoard({}, {}, { call_1: tool as unknown as ActiveVoiceTool });
+  expect(busy).toMatchObject({ summary: '', voiceTools: [{ label: 'Read file' }] });
   const loose = taskBoard({}, { r: { ...permission(), kind: 'input' } as unknown as Request });
   expect(loose.loose).toHaveLength(1);
   expect(loose.summary).toBe('An agent is waiting for an answer');
