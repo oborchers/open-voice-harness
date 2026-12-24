@@ -1,7 +1,7 @@
 import { groupPartByType, MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
-import { ChevronRight, Scissors } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { executionRouteLabel } from '../state/agent-execution';
@@ -78,19 +78,6 @@ function useMeta(): MessageMeta {
 function clock(time: string): string {
   return new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
-/** Where the answer was cut. Text and audio are not aligned, so no word can be named. */
-function Interrupted() {
-  return (
-    <div className="mt-2 w-full text-xs text-muted">
-      <p className="flex items-center gap-2 font-semibold after:h-px after:flex-1 after:bg-line">
-        <Scissors aria-hidden="true" className="size-3.5 shrink-0" />
-        Interrupted here
-      </p>
-      <p>Playback stopped early. Some of the text above may not have been played.</p>
-    </div>
-  );
-}
-
 function transcriptAnchor(id: string) {
   return {
     id: `transcript-${id}`,
@@ -417,7 +404,6 @@ export function AssistantMessage() {
           Incomplete answer: the model reached its output limit.
         </p>
       )}
-      {meta.playback === 'interrupted' && <Interrupted />}
     </MessagePrimitive.Root>
   );
 }

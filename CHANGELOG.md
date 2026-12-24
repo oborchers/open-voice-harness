@@ -3,6 +3,7 @@
 ## Unreleased
 
 - On an iPhone, a WebSocket call such as Google Gemini Live no longer interrupts itself at the start. The phone needs a few seconds of the voice to remove it from the microphone, so the microphone is silent while the first six seconds of the voice play. During that time only the Interrupt key stops the model.
+- An answer you interrupt no longer gets an "Interrupted here" line in the conversation. It looks like any other answer.
 - On an iPhone, a call over WebSocket, such as Google Gemini Live, now plays the voice through a media element. Before, the phone did not remove the voice from the microphone, so on the speaker the model heard and interrupted itself.
 - "Sound off" now silences the voice on an iPhone. Before, the key showed that the sound was off while the voice stayed audible in a WebRTC call, because Safari there puts a changed volume back.
 - An MCP sign-in no longer gets lost when a request is cancelled while Open Voice Harness renews it. The renewal now finishes and is stored. Before, the next renewal used a spent token and the server ended the sign-in.

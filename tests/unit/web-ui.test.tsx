@@ -1079,7 +1079,7 @@ test('the sidebar and header follow the opening title while the first contributi
   expect(named('Hi, grüß dich.')).toBeDefined();
   expect(document.querySelector('h1')?.textContent).toBe('Hi, grüß dich.');
 });
-test('an interrupted answer says where it was cut and offers no playback hint', async () => {
+test('an interrupted answer looks like any other answer', async () => {
   const app = fakes();
   await render(app);
   await click('Start conversation');
@@ -1093,8 +1093,8 @@ test('an interrupted answer says where it was cut and offers no playback hint', 
     app.events().event({ ...spoken({ ...first, sequence: 4, text: ' and more.' }), seq: 3 }),
   );
   expect(page()).toContain('A long answer and more.');
-  expect(page()).toContain('Interrupted here');
-  expect(page()).toContain('may not have been played');
+  expect(page()).not.toContain('Interrupted');
+  expect(page()).not.toContain('played');
   expect(named('About playback of this answer')).toBeUndefined();
 });
 test('the answer being played is marked as speaking and no answer gets a playback hint', async () => {
