@@ -115,3 +115,65 @@ test('a recording that finishes after the deletion is not kept for the next call
   expect(store.conversations.recording(session)).toBeUndefined();
   store.close();
 });
+
+test('the wording leaves the calls that carried it, also the one that created the text', () => {
+  const { store, ids, session, create } = setup();
+  const text = create('Created');
+  const call = (input: Record<string, string>, result?: object) => {
+    const id = parseId('call', ids.next('call'));
+    const data = { scope: 'live:1', providerCallId: id, providerGen: 0, name: 'artifact', input };
+    store.putRecord({ id, sessionId: session, state: 'running', data });
+    const envelope = { id, source: 'tool:artifact', kind: 'tool', time: '2026-12-10T12:00:00Z' };
+    store.putRecord({
+      id,
+      sessionId: session,
+      state: result ? 'succeeded' : 'unknown',
+      data: result ? { ...data, result: { ...envelope, text: JSON.stringify(result) } } : data,
+    });
+    return id;
+  };
+  // A create names its text only in its result, and a lost call never got one.
+  const created = call(
+    { action: 'open', title: 'Created', text: 'Wording of Created' },
+    { result: { artifactId: text.id } },
+  );
+  const lost = call({ action: 'edit', id: text.id, text: 'Wording of Created, again' });
+  const other = call({ action: 'open', title: 'Other', text: 'Stays' }, { result: {} });
+
+  store.deleteArtifact(text, 'model');
+
+  const kept = store.calls(session);
+  expect(kept.map(({ id }) => id)).toEqual([created, lost, other]);
+  expect(JSON.stringify(kept.slice(0, 2))).not.toContain('Wording');
+  expect(JSON.stringify(kept[2])).toContain('Stays');
+  const entries = store.conversations.history(session);
+  expect(JSON.stringify(entries)).not.toContain('Wording');
+  expect(entries.filter(({ toolEvent }) => toolEvent?.artifactDeleted)).toHaveLength(1);
+  store.close();
+});
+
+test('an announcement that was already heard keeps its state', () => {
+  const { store, ids, session, create } = setup();
+  const text = create('Heard');
+  const id = parseId('msg', ids.next('msg'));
+  store.putRecord({
+    id,
+    sessionId: session,
+    state: 'accepted',
+    data: {
+      type: 'notify',
+      sender: 'writer',
+      principal: 'runtime',
+      priority: 'pause',
+      text: 'New text on screen: "Heard".',
+      originId: text.id,
+      createdAt: '2026-12-10T12:00:00.000Z',
+    },
+  });
+  store.deleteArtifact(text, 'user');
+  expect(store.record(id)).toMatchObject({
+    state: 'accepted',
+    data: { text: 'A text of this conversation was deleted.' },
+  });
+  store.close();
+});
