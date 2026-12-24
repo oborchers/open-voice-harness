@@ -698,3 +698,29 @@ test('a window away from the end takes only the removals of its own entries', ()
   expect(sequences(5)).toEqual(['3', '4']);
   expect(sequences(undefined)).toEqual(['3', '4', '9']);
 });
+
+test('a deletion elsewhere closes the text of a viewed conversation that is not selected', async () => {
+  const app = fakes();
+  app.artifacts[id(2)] = artifact(2, {}, 2);
+  const window = app.ports.api.window.bind(app.ports.api);
+  app.ports.api.window = async (target, read, signal) => {
+    const own = app.artifacts[id(2)];
+    return {
+      ...(await window(target, read, signal)),
+      ...(target === conversationId(2) && own ? { artifact: own } : {}),
+    };
+  };
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(panel()?.textContent).toContain('Draft 2');
+  delete app.artifacts[id(2)];
+  await push(() =>
+    app.events().event({
+      ...record(artifact(2)),
+      type: 'artifact.deleted',
+      sessionId: session(2) as Artifact['sessionId'],
+      data: { id: id(2), by: 'client' },
+    }),
+  );
+  expect(panel()).toBeNull();
+});

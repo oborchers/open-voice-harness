@@ -100,7 +100,9 @@ retried create answers 409. A saved provider recording of the conversation is di
 The first transcript entry of the text stays as a tool event with `artifactDeleted` and
 no title, sender or ID; a model reads only that a text was deleted. Its other entries are
 marked `toolDelivery`. Both arrive again as `conversation.transcript` under their old
-sequence, followed by `artifact.deleted` with `id` and `by`.
+sequence, followed by `artifact.deleted` with `id` and `by`. The browser's event stream
+reports `artifact.deleted` for every conversation of the working folder, so a viewed one
+that is not selected reads its history again.
 
 What stays: the spoken or typed conversation and summaries of it, the task or tool result
 the text was copied from, copies already sent to agents or tools, the images and files it

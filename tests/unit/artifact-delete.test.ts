@@ -62,6 +62,21 @@ test('the model deletes only texts of its own conversation, and the source resul
   store.close();
 });
 
+test('a stream of another conversation reports the deletion, and no rows of the text', () => {
+  const { store, session, create } = setup();
+  const elsewhere = store.create('/work').id;
+  const text = create('Draft');
+  const after = store.watermark();
+  store.deleteArtifact(text, 'client');
+  const seen = store.events(after, 100, elsewhere, { folder: '/work', conversations: true });
+  expect(seen.map(({ type, sessionId }) => [type, sessionId])).toContainEqual([
+    'artifact.deleted',
+    session,
+  ]);
+  expect(seen.map(({ type }) => type)).not.toContain('conversation.transcript');
+  store.close();
+});
+
 test('a waiting announcement of a deleted text is withdrawn without its title', () => {
   const { store, ids, session, create } = setup();
   const { id } = create('Secret plan');

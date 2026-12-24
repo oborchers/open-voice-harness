@@ -18,6 +18,7 @@ const folderWide = new Set([
   'conversations.changed',
   'config.changed',
   'inbox.changed',
+  'artifact.deleted',
 ]);
 
 /** Stops the connection. `retry` opens it again at once instead of waiting for the next attempt. */

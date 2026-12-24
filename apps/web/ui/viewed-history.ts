@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationSearchHit, InboxItem, TypedMessage } from '@ovh/core/contracts';
 import { isRemoval, threadItems } from '../state/thread';
 import { transcriptItemId } from '@ovh/core/contracts';
@@ -7,13 +7,26 @@ import { useConversationRoute } from './conversation-route';
 import { useFullHistory, useHistory, type History, type HistoryTarget } from './history';
 import type { Ports } from './hooks';
 
+/** A deletion elsewhere brings no rows of its own, so the viewed history is read anew. */
+function useReadAfterRemoval(
+  removal: SessionState['removedElsewhere'],
+  viewed: string | undefined,
+  reload: () => void,
+) {
+  const shown = useRef(viewed);
+  shown.current = viewed;
+  useEffect(() => {
+    if (removal && removal.conversationId === shown.current) reload();
+  }, [removal, reload]);
+}
+
 /**
  * The conversation in view and its history window. The window reads once when it opens.
  * The first stream snapshot is not a reason to read again: only a later one is, or a new file.
  */
 export function useViewedHistory(
   ports: Ports,
-  { conversationId, snapshots, historyReloads, entries }: SessionState,
+  { conversationId, snapshots, historyReloads, entries, removedElsewhere }: SessionState,
 ) {
   const { viewed, unreadable, target, show, showing } = useConversationRoute(ports.env.route);
   const whole = useFullHistory(ports, viewed);
@@ -44,6 +57,7 @@ export function useViewedHistory(
     // A new stream snapshot and the reader's "Try again" both repeat a failed read.
     snapshots + retries,
   );
+  useReadAfterRemoval(removedElsewhere, viewed, reload);
   const latest = useCallback(() => viewed && show(viewed, 'push'), [show, viewed]);
   return {
     viewed,

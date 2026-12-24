@@ -23,6 +23,8 @@ export interface SessionState {
   sessionId?: string;
   conversationId?: string;
   folder?: string;
+  /** The last deletion of a text in another conversation, which reports nothing else. */
+  removedElsewhere?: { conversationId: string; seq: number };
   /** The open text of the selected conversation. */
   artifact?: Artifact | undefined;
   tasks: Record<string, Task>;
@@ -123,13 +125,18 @@ function applyRecord(state: SessionState, data: unknown): SessionState {
     return { ...state, requests: { ...state.requests, [id]: data as Request } };
   return state;
 }
+/** A deleted text closes. Another conversation reports nothing else, so it is noted instead. */
+function applyDeletion(state: SessionState, { sessionId, seq, data }: Event): SessionState {
+  if (sessionId !== state.sessionId) {
+    const conversationId = sessionId.replace(/^ses_/, 'conv_');
+    return { ...state, removedElsewhere: { conversationId, seq } };
+  }
+  return state.artifact?.id === fields(data)['id'] ? { ...state, artifact: undefined } : state;
+}
 function applyEvent(state: SessionState, event: Event): SessionState {
+  if (event.type === 'artifact.deleted') return applyDeletion(state, event);
   if (event.sessionId !== state.sessionId) return state;
   if (event.type === 'record.changed') return applyRecord(state, event.data);
-  if (event.type === 'artifact.deleted')
-    return state.artifact?.id === fields(event.data)['id']
-      ? { ...state, artifact: undefined }
-      : state;
   if (event.type === 'conversation.message') {
     const message = event.data as unknown as TypedMessage;
     return { ...state, typed: { ...state.typed, [message.id]: message } };
