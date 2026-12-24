@@ -148,6 +148,7 @@ test('a provider renewal that finishes between two looks still ends a requested 
       providerGen: f.state().providerGen,
       reason: 'go_away',
       phase,
+      droppedInputMs: 0,
     });
   f.time.advance(250);
   expect(f.relay.callActive).toBe(false);
