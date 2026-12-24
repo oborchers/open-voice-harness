@@ -55,10 +55,11 @@ function setup(
   textModel?: ModelProvider,
   mcpUrl?: URL,
   betweenCalls = true,
+  geminiModel = 'gemini-4-live',
 ) {
   const google = adapter === 'gemini-live';
   const model = google
-    ? 'model="gemini-4-live"'
+    ? `model="${geminiModel}"`
     : 'model="test"\nvoice="nuri"\nresponsesModel="test"';
   const options = workspace(`[profile]
 prompt="Help the caller with stored conversation updates."
@@ -125,6 +126,7 @@ url="${mcpUrl}mcp"`,
     token,
     summaryRequests: () => summaryRequests,
     frames: () => (google ? gemini.frames : gpt.requests),
+    emit: (value: object) => gemini.emit(value),
     user(text: string, contribution?: string) {
       if (google) gemini.emit({ serverContent: { inputTranscription: { text } } });
       else
@@ -1458,3 +1460,43 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
     expect(app.summaryRequests()).toBe(0);
   }, 10000);
 }
+
+test.each(['gemini-live-1', 'gemini-4-live'])(
+  '%s restores a silent update in a fresh session instead of resuming past it',
+  async (model) => {
+    const app = setup('gemini-live', undefined, undefined, true, model);
+    await client(app.runtime.url, cleanup);
+    const session = app.runtime.store.events(0)[0]!.sessionId;
+    // Recent speech, so the call may recover, followed by the end of the model turn.
+    app.user('Hello');
+    app.emit({ serverContent: { turnComplete: true } });
+    app.emit({ sessionResumptionUpdate: { resumable: true, newHandle: 'before-the-text' } });
+    const before = app.frames().length;
+    const created = await fetch(new URL('v1/artifacts', app.runtime.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${app.token}` },
+      body: JSON.stringify({
+        conversation_id: conversationId(session),
+        title: 'Plan',
+        text: 'The workshop moved to the north room.',
+      }),
+    });
+    expect(created.ok).toBe(true);
+    // The wording reaches the model silently, after the handle.
+    await until(() => JSON.stringify(app.frames().slice(before)).includes('north room'));
+    const handover = app.frames().length;
+    // Too little time left to wait for another handle.
+    app.emit({ goAway: { timeLeft: '1s' } });
+    await until(() =>
+      app
+        .frames()
+        .slice(handover)
+        .some((frame) => 'clientContent' in frame),
+    );
+    const fresh = app.frames().slice(handover);
+    expect(fresh[0]).toMatchObject({ setup: { sessionResumption: {} } });
+    expect(JSON.stringify(fresh[0])).not.toContain('before-the-text');
+    expect(JSON.stringify(fresh)).toContain('north room');
+  },
+  15000,
+);
