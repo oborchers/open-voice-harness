@@ -49,10 +49,11 @@ export async function updateDucking(c: DeviceContext): Promise<void> {
     devices,
     c.rtc?.outputSink ?? c.outputSink,
   );
-  c.duckingAllowed = decision.duckingAllowed;
+  // On an iPhone leftovers of the voice reach the detector, and ducking would follow the voice itself.
+  c.duckingAllowed = decision.duckingAllowed && !(c.tapForCapture && !c.rtc);
   c.rtc?.allowDucking(c.duckingAllowed);
   c.post({ type: 'duck-policy', allowed: c.duckingAllowed });
-  c.events.state({ ...c.state(), ...decision });
+  c.events.state({ ...c.state(), ...decision, duckingAllowed: c.duckingAllowed });
   applySuspicion(c);
 }
 function applySuspicion(c: DeviceContext): void {

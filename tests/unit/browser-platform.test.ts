@@ -1710,6 +1710,8 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await phone.prepare();
   await phone.configure(welcome);
   expect(f.element).toMatchObject({ srcObject: f.stream, paused: false });
+  // Leftovers of the voice must not turn the voice down.
+  expect(f.controls).toContainEqual({ type: 'duck-policy', allowed: false });
   const learning = () => f.controls.filter(({ type }) => type === 'learn-echo').length;
   expect(learning()).toBe(1);
   expect(phone.audioInterrupted()).toBe(false);
@@ -1740,6 +1742,7 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await desktop.configure(welcome);
   expect(g.element.srcObject).toBeNull();
   expect(g.controls).not.toContainEqual({ type: 'learn-echo' });
+  expect(g.controls).toContainEqual({ type: 'duck-policy', allowed: true });
   await desktop.close();
 });
 
