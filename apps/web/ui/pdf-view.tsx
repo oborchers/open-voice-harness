@@ -51,12 +51,13 @@ function usePages(loaded: Loaded | undefined, zoom: number, shown: () => void) {
     const area = scroller.current;
     const view = area?.ownerDocument.defaultView;
     if (!area || !view || !loaded) return;
+    const visible = new Set<number>();
+    // A neighbour that is drawn ahead was not on screen.
     const pages = new PdfPages(
       loaded.document,
       (number) => boxes.current.get(number),
-      () => report.current(),
+      (number) => visible.has(number) && report.current(),
     );
-    const visible = new Set<number>();
     const draw = () => {
       const width = boxes.current.get(1)?.clientWidth;
       if (width) pages.show(pagesToDraw(visible, loaded.document.numPages), width);

@@ -28,7 +28,7 @@ export class PdfPages {
   constructor(
     private readonly document: PDFDocumentProxy,
     private readonly box: (page: number) => HTMLElement | undefined,
-    private readonly shown: () => void,
+    private readonly shown: (page: number) => void,
   ) {}
   /** Draws what is wanted and releases every other page. `width` is the CSS width of a page. */
   show(wanted: ReadonlySet<number>, width: number): void {
@@ -76,9 +76,10 @@ export class PdfPages {
       await entry.task.promise;
       if (this.drawn.get(number) !== entry) return;
       box.replaceChildren(canvas);
-      this.shown();
+      this.shown(number);
     } catch {
-      // Cancelled because the page left the view, or it cannot be drawn and stays blank.
+      // A cancelled draw was released already. A failed one is dropped, so that it is tried again.
+      if (this.drawn.get(number) === entry) this.release(number);
     }
   }
 }

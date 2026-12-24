@@ -203,9 +203,15 @@ export class AttachmentFiles implements ConversationAttachments {
       return unshown('Image not shown: it could not be saved.');
     }
   }
+  /** A cache never answers for a deleted file: another instance may have deleted it. */
+  private cached(session: SessionId, id: AttachmentId): Cached | undefined {
+    const key = this.path(session, id);
+    if (this.deleted(session, id)) this.forget(key);
+    return this.cache.get(key);
+  }
   metadata(session: SessionId, id: AttachmentId): ConversationAttachment {
     const key = this.path(session, id);
-    const prior = this.cache.get(key);
+    const prior = this.cached(session, id);
     if (prior) {
       this.remember(key, prior);
       return prior.attachment;
@@ -259,7 +265,7 @@ export class AttachmentFiles implements ConversationAttachments {
   source(session: SessionId, id: AttachmentId) {
     const attachment = this.metadata(session, id);
     const location = this.path(session, id);
-    const prior = this.cache.get(location)?.data;
+    const prior = this.cached(session, id)?.data;
     const data = prior ?? readFileSync(location).toString('base64');
     if (prior === undefined && data.length <= cacheBytes)
       this.remember(location, { attachment, data });

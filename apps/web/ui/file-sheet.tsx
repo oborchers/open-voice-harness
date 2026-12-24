@@ -53,7 +53,12 @@ export function FileBody({
     );
   return (
     <div tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-      <Markdown text={text} conversation={conversation} className="mx-auto max-w-3xl break-words" />
+      <Markdown
+        text={text}
+        conversation={conversation}
+        links={false}
+        className="mx-auto max-w-3xl break-words"
+      />
     </div>
   );
 }

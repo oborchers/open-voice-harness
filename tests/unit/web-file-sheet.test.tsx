@@ -82,7 +82,7 @@ function fileArtifact(n: number, name: string, mediaType: string): Artifact {
     state: 'open',
     data: {
       title: name,
-      text: `Summary of ${name}`,
+      text: `Summary of ${name} with [a link](https://example.test/plan)`,
       file: { id: upload(n), name, mediaType, size: 5 },
       revision: 1,
       changedBy: { kind: 'client', name: 'writer' },
@@ -292,9 +292,10 @@ test('a page that left the view or cannot be drawn leaves no canvas behind', asy
   const boxes = [1, 2].map(() => document.createElement('div'));
   let cancelled = 0;
   let shown = 0;
+  const asked: number[] = [];
   const source = {
     getPage: (number: number) =>
-      number === 2
+      asked.push(number) && number === 2
         ? Promise.reject(new Error('Broken page'))
         : Promise.resolve({
             getViewport: ({ scale }: { scale: number }) => ({
@@ -310,10 +311,14 @@ test('a page that left the view or cannot be drawn leaves no canvas behind', asy
     (number) => boxes[number - 1],
     () => (shown += 1),
   );
-  pages.show(new Set([1, 2, 3]), 300);
+  pages.show(new Set([1, 2]), 300);
   await Bun.sleep(1);
   expect(boxes.map((box) => box.childElementCount)).toEqual([1, 0]);
   expect(shown).toBe(1);
+  // The page that failed is tried again, the drawn one is kept.
+  pages.show(new Set([1, 2]), 300);
+  await Bun.sleep(1);
+  expect(asked).toEqual([1, 2, 2]);
   const canvas = boxes[0]!.querySelector('canvas')!;
   pages.clear();
   expect([canvas.width, canvas.height, cancelled]).toEqual([0, 0, 1]);

@@ -1,10 +1,15 @@
 import { expect, test } from 'bun:test';
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import type { ArtifactInput, SessionId } from '@ovh/core/contracts';
 import { artifactTool } from '../../packages/agents/src/artifact';
 import { toolInputs } from '../../packages/server/src/bootstrap/artifact-tool-input';
 import { artifactPorts } from '../../packages/server/src/bootstrap/artifacts';
+import { TypedContext } from '../../packages/server/src/ingress/typed-context';
 import { artifactBrief, briefRead } from '../../packages/server/src/ingress/voice-context';
+import { AttachmentFiles } from '../../packages/server/src/platform/attachments';
 import { harness } from './helpers';
 
 const none = {
@@ -147,6 +152,78 @@ test('a deleted file leaves messages, notices and their wording for a model behi
     { problem: 'File deleted' },
   ]);
   expect(JSON.stringify(history)).not.toContain('report.pdf');
+  s.store.close();
+});
+
+const stored = () =>
+  new AttachmentFiles(join(tmpdir(), `ovh-files-${crypto.randomUUID()}`), {
+    maxBytes: 100,
+    mediaTypes: ['application/pdf'] as [string],
+  });
+const bytes = new TextEncoder().encode('%PDF-1.7');
+const upload = { name: 'report.pdf', mediaType: 'application/pdf' };
+
+test('no cache answers for a file that another instance deleted', () => {
+  const root = join(tmpdir(), `ovh-files-${crypto.randomUUID()}`);
+  const policy = { maxBytes: 100, mediaTypes: ['application/pdf'] as [string] };
+  const reader = new AttachmentFiles(root, policy);
+  const { session, file } = setup();
+  reader.keep(session, file.id, upload, bytes);
+  expect(reader.source(session, file.id).data).not.toBe('');
+  new AttachmentFiles(root, policy).discard(session, file.id);
+  expect(() => reader.source(session, file.id)).toThrow('Attachment not found');
+  expect(() => reader.metadata(session, file.id)).toThrow('Attachment not found');
+  expect(() => reader.keep(session, file.id, upload, bytes)).toThrow('This file was deleted');
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('a typed turn sends no file that one of its own steps deleted', async () => {
+  const s = setup();
+  const files = stored();
+  files.keep(s.session, s.file.id, upload, bytes);
+  const message = {
+    id: parseId('txt', s.ids.next('txt')),
+    conversationId: s.store.session(s.session).conversationId,
+    input: { text: 'Read it', attachments: [s.file.id] as [typeof s.file.id] },
+    state: 'running' as const,
+  };
+  s.store.typed.put(s.session, message);
+  const entry = s.store.transcript(s.session, {
+    role: 'user',
+    text: 'Read it',
+    origin: 'typed',
+    hearing: 'received',
+    typedMessageId: message.id,
+  })!;
+  s.store.conversations.rememberModelAttachments(s.session, entry.sequence, [s.file.id]);
+  const context = new TypedContext({
+    store: s.store,
+    session: s.session,
+    files,
+    now: () => '2026-12-10T12:00:00.000Z',
+  });
+  const sent: number[] = [];
+  const done = { text: '', toolCalls: [], finish: 'stop' as const };
+  const plain = context.turn(
+    { turn: (input) => (sent.push(input.attachments!.length), Promise.resolve(done)) },
+    message,
+  );
+  const lazy = context.turn(
+    {
+      turn: () => Promise.resolve(done),
+      turnWithAttachments: (_, __, ___, sources) => (
+        sent.push(sources.length),
+        Promise.resolve(done)
+      ),
+    },
+    message,
+  );
+  const step = () => new AbortController().signal;
+  await plain({} as never, step(), () => {});
+  files.discard(s.session, s.file.id);
+  await plain({} as never, step(), () => {});
+  await lazy({} as never, step(), () => {});
+  expect(sent).toEqual([1, 0, 0]);
   s.store.close();
 });
 
