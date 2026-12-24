@@ -40,10 +40,10 @@ export function useShownTexts(
 ) {
   const texts = useConversationTexts(ports.api, held.viewed, enabled);
   // Another conversation than the selected one reports no events.
-  const reload = () => {
-    held.reload();
+  const forget = (artifactId: string) => {
+    held.forget(artifactId);
     texts.refresh();
   };
-  const artifact = useArtifact(ports, session, { ...held, reload });
+  const artifact = useArtifact(ports, session, { ...held, forget });
   return { artifact, texts };
 }

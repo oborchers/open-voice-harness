@@ -21,7 +21,8 @@ export interface ViewedText {
   read: Artifact | undefined;
   /** Keeps an answer for a conversation that the event stream does not report on. */
   keep: (artifact: Artifact) => void;
-  reload: () => void;
+  /** Drops a deleted text from a conversation that no event reports on. */
+  forget: (artifactId: string) => void;
 }
 
 /**
@@ -31,7 +32,7 @@ export interface ViewedText {
 export function useArtifact(
   { api }: Pick<Ports, 'api'>,
   session: SessionState,
-  { viewed, read, keep, reload }: ViewedText,
+  { viewed, read, keep, forget }: ViewedText,
 ) {
   const held = viewedArtifact(session, viewed, read);
   const [closing, setClosing] = useState<string>();
@@ -71,7 +72,7 @@ export function useArtifact(
       api.deleteArtifact(id).then(
         () => {
           setClosing(id);
-          if (viewed !== session.conversationId) reload();
+          if (viewed !== session.conversationId) forget(id);
         },
         () => setFailed('delete'),
       );

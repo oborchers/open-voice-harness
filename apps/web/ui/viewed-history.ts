@@ -7,17 +7,19 @@ import { useConversationRoute } from './conversation-route';
 import { useFullHistory, useHistory, type History, type HistoryTarget } from './history';
 import type { Ports } from './hooks';
 
-/** A deletion elsewhere brings no rows of its own, so the viewed history is read anew. */
-function useReadAfterRemoval(
+/** A deletion elsewhere brings no rows of its own, so the viewed entries are read again. */
+function useForgetRemoved(
   removal: SessionState['removedElsewhere'],
   viewed: string | undefined,
-  reload: () => void,
+  forget: (artifactId: string) => void,
 ) {
-  const shown = useRef(viewed);
-  shown.current = viewed;
+  // Each removal is applied once. Coming to its conversation later reads it anyway.
+  const applied = useRef(removal);
   useEffect(() => {
-    if (removal && removal.conversationId === shown.current) reload();
-  }, [removal, reload]);
+    if (removal === applied.current) return;
+    applied.current = removal;
+    if (removal && removal.conversationId === viewed) forget(removal.artifactId);
+  }, [removal, viewed, forget]);
 }
 
 /**
@@ -49,7 +51,7 @@ export function useViewedHistory(
   const reads = viewed === conversationId ? historyReloads : snapshots;
   const [retries, setRetries] = useState(0);
   const retryHistory = useCallback(() => setRetries((count) => count + 1), []);
-  const { history, loadOlder, loadNewer, keepArtifact, reload } = useHistory(
+  const { history, loadOlder, loadNewer, keepArtifact, forget } = useHistory(
     ports,
     viewed,
     `${Math.max(reads - 1, 0)} ${savedFile?.sequence}`,
@@ -57,14 +59,14 @@ export function useViewedHistory(
     // A new stream snapshot and the reader's "Try again" both repeat a failed read.
     snapshots + retries,
   );
-  useReadAfterRemoval(removedElsewhere, viewed, reload);
+  useForgetRemoved(removedElsewhere, viewed, forget);
   const latest = useCallback(() => viewed && show(viewed, 'push'), [show, viewed]);
   return {
     viewed,
     view: { show, showing },
     history,
     keepArtifact,
-    reload,
+    forget,
     retryHistory,
     edges: { loadOlder, loadNewer, latest },
     target,

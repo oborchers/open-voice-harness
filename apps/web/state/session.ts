@@ -24,7 +24,7 @@ export interface SessionState {
   conversationId?: string;
   folder?: string;
   /** The last deletion of a text in another conversation, which reports nothing else. */
-  removedElsewhere?: { conversationId: string; seq: number };
+  removedElsewhere?: { conversationId: string; artifactId: string; seq: number };
   /** The open text of the selected conversation. */
   artifact?: Artifact | undefined;
   tasks: Record<string, Task>;
@@ -129,7 +129,8 @@ function applyRecord(state: SessionState, data: unknown): SessionState {
 function applyDeletion(state: SessionState, { sessionId, seq, data }: Event): SessionState {
   if (sessionId !== state.sessionId) {
     const conversationId = sessionId.replace(/^ses_/, 'conv_');
-    return { ...state, removedElsewhere: { conversationId, seq } };
+    const artifactId = String(fields(data)['id']);
+    return { ...state, removedElsewhere: { conversationId, artifactId, seq } };
   }
   return state.artifact?.id === fields(data)['id'] ? { ...state, artifact: undefined } : state;
 }

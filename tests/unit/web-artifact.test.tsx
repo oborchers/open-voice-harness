@@ -724,3 +724,27 @@ test('a deletion elsewhere closes the text of a viewed conversation that is not 
   );
   expect(panel()).toBeNull();
 });
+
+test('a deletion elsewhere keeps the loaded older pages and puts its line into them', async () => {
+  const app = fakes();
+  const rows = opened(2);
+  const later = Array.from({ length: 80 }, (_, n) => entry(2, n + 10, 'user', `Turn ${n + 1}.`));
+  app.histories[conversationId(2)] = [...rows, ...later];
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(card()).toBeUndefined();
+  await click('Earlier messages');
+  expect(card()).toBeDefined();
+  app.histories[conversationId(2)] = [...removed(rows), ...later];
+  await push(() =>
+    app.events().event({
+      ...record(artifact(1)),
+      type: 'artifact.deleted',
+      sessionId: session(2) as Artifact['sessionId'],
+      data: { id: id(1), by: 'client' },
+    }),
+  );
+  expect(card()).toBeUndefined();
+  expect(lines()).toBe(1);
+  expect(log().textContent).toContain('Turn 1.');
+});

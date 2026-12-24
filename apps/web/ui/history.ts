@@ -130,6 +130,42 @@ function useKeepArtifact(
   );
 }
 
+/** The window with its entries as they are stored now, and without the deleted open text. */
+function withoutText(now: History, stored: TranscriptEntry[], artifactId: string): History {
+  const rows = new Map(stored.map((entry) => [entry.sequence, entry]));
+  return {
+    ...now,
+    artifact: now.artifact?.id === artifactId ? undefined : now.artifact,
+    entries: now.entries.map((entry) => rows.get(entry.sequence) ?? entry),
+  };
+}
+
+/**
+ * Replaces the loaded entries after a text was deleted without its rows arriving. The window
+ * keeps its range, so the reader keeps their place. Without one, the opening read starts over.
+ */
+function useForgetText(
+  { api }: Pick<Ports, 'api'>,
+  id: string | undefined,
+  latest: RefObject<History | undefined>,
+  setHistory: Dispatch<SetStateAction<History | undefined>>,
+  reload: () => void,
+) {
+  return useCallback(
+    (artifactId: string) => {
+      if (!id || latest.current?.id !== id) return reload();
+      api
+        .view(id, { includeAttachmentStatus: true })
+        .then(
+          ({ entries }) =>
+            setHistory((now) => (now?.id === id ? withoutText(now, entries, artifactId) : now)),
+          reload,
+        );
+    },
+    [api, id, latest, setHistory, reload],
+  );
+}
+
 /**
  * The window of one conversation's transcript that is in view. It opens on the newest entries,
  * or around a target, and grows by one read at a time. A new revision reads the newest entries
@@ -205,10 +241,10 @@ export function useHistory(
   }, [id, revision, read]);
   const more = useMore(id, latest, reader, setHistory);
   const keepArtifact = useKeepArtifact(id, setHistory);
-  /** Reads the window anew, for a change that no event reports. */
   const reload = useCallback(() => setAttempt((count) => count + 1), []);
+  const forget = useForgetText(ports, id, latest, setHistory, reload);
   return {
-    reload,
+    forget,
     history: history && history.id === id && history.target === target ? history : undefined,
     loadOlder: useCallback((hold?: Hold) => more('older', hold), [more]),
     loadNewer: useCallback(() => more('newer'), [more]),

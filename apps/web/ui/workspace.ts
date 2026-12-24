@@ -42,7 +42,7 @@ export function useWorkspace(ports: Ports) {
   const { rename } = useConversationWrites(ports.api);
   const { history, keepArtifact, view, ...location } = useViewedHistory(ports, session);
   const { viewed } = location;
-  const held = { viewed, read: history?.artifact, keep: keepArtifact, reload: location.reload };
+  const held = { viewed, read: history?.artifact, keep: keepArtifact, forget: location.forget };
   const shown = useShownTexts(ports, session, held, !signInRequired);
   // Until its own read answers, the heading shows what the list already read about it.
   const listed = conversations.items?.find(({ id }) => id === viewed);
