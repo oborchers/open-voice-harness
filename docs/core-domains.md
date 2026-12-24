@@ -51,7 +51,7 @@ Cross-package code uses package exports.
 | usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                       |
 | conversation, call, artifact, request | Each owner's named folder                                                                                                                                                       |
 | agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                       |
-| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`          |
+| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `artifact-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`          |
 
 Folders include files recursively, including declarations. Unknown folders and
 zero or multiple module assignments fail. Contracts, generated validation and
@@ -93,6 +93,14 @@ agent-task and tool-call transcript operations for compatibility.
 and deletion. Owner operations remove history, voice state, raw records, hosted
 results, events, metadata and the session in the existing order and shared
 transaction. `store.conversations` retains the public `unused()` and `remove()`.
+
+`artifact-deletion.ts` removes one text behind `store.deleteArtifact()`: its
+record, its wording in tool calls, notices, transcript entries, events and
+receipts, and a saved provider recording.
+
+`artifact-deletion.ts` removes one text behind `store.deleteArtifact()`: its
+record, the wording in calls, notices, transcript entries, events and receipts,
+and a saved provider recording.
 
 Record-kind owner commands remain distinct from physical table ownership.
 `message/creation.ts` creates a request record. `message/receipts.ts` clears a

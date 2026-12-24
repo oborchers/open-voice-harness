@@ -31,6 +31,11 @@ function apply(store: Store, found: Artifact, input: ArtifactAction): Response |
   return Response.json({ error: reason }, { status: 409 });
 }
 
+function remove(clients: ClientArtifacts, id: string, identity: RequestIdentity): Response {
+  const by = identity.kind === 'operator' ? 'user' : 'client';
+  return clients.remove(id, by) ? Response.json({ deletedId: id }) : unknown();
+}
+
 interface Write {
   clients: ClientArtifacts;
   sender: ArtifactSender;
@@ -61,7 +66,7 @@ function route(request: Request) {
   const match = /^\/v1\/artifacts(?:\/([^/]+))?$/.exec(new URL(request.url).pathname);
   if (!match) return;
   const id = match[1];
-  const allowed = id ? ['GET', 'POST', 'PATCH'] : ['POST'];
+  const allowed = id ? ['GET', 'POST', 'PATCH', 'DELETE'] : ['POST'];
   return allowed.includes(request.method) ? { id } : undefined;
 }
 
@@ -74,11 +79,12 @@ export function artifactApi(store: Store, folder: string, clients?: ClientArtifa
     const found = route(request);
     if (!found) return;
     const { id } = found;
-    const body = request.method === 'GET' ? undefined : await readJson(request);
+    const body = ['GET', 'DELETE'].includes(request.method) ? undefined : await readJson(request);
     if (!valid()) return revoked();
-    if (id && request.method !== 'PATCH')
+    if (id && ['GET', 'POST'].includes(request.method))
       return ownArtifact(store, folder, id, body ? parseArtifactAction(body) : undefined);
     if (!clients) throw new ServiceUnavailable('Artifacts unavailable');
+    if (id && request.method === 'DELETE') return remove(clients, id, identity);
     const write = {
       clients,
       sender: { principal: principal(identity), name: senderName(identity) },

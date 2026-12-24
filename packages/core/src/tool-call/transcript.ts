@@ -14,6 +14,10 @@ import { jsonObject } from '../json';
 function toolTranscript(toolEvent: TranscriptToolEvent, text = ''): TranscriptInput {
   return { role: 'agent', origin: 'agent', hearing: 'received', text, toolEvent };
 }
+/** Deleting a text leaves one line in its place. The call adds no second one. */
+const deletesText = ({ name, input }: ToolCallData): boolean =>
+  name === 'artifact' && jsonObject(input)['action'] === 'delete';
+
 export function callTranscript(
   record: Record,
   previousState?: string,
@@ -21,6 +25,7 @@ export function callTranscript(
   if (!record.id.startsWith('call_') || previousState === record.state) return;
   const { id, data, state } = record as Call;
   if (!validCallData(data)) return;
+  if (deletesText(data)) return;
   const live = data.scope.startsWith('live:');
   const agentTool = live ? undefined : agentCallTool(data);
   if (agentTool) return agentToolFailure(state, data, agentTool);

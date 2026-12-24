@@ -1,8 +1,9 @@
-import { Check, Copy, FileText, Undo2, X } from 'lucide-react';
+import { Check, Copy, FileText, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
 import { IconButton } from './button';
+import { ConfirmDialog } from './delete-dialog';
 import { Markdown } from './markdown';
 import { TextPager } from './text-pager';
 import type { ConversationTexts } from './use-conversation-texts';
@@ -58,7 +59,72 @@ const failures = {
   open: 'Couldn’t open the text. Try again.',
   close: 'Couldn’t close the text. Try again.',
   undo: 'Couldn’t undo the change. Try again.',
+  delete: 'Couldn’t delete the text. Try again.',
 };
+
+/** The question before a text is deleted. It names the text it was asked about. */
+function useDeleteQuestion({ id, data }: Artifact, remove: (id: string) => void) {
+  const [asked, setAsked] = useState<{ id: string; title: string }>();
+  const question = asked && {
+    title: 'Delete text?',
+    explanation: (
+      <p>“{asked.title}” is removed permanently. Its images stay in the conversation.</p>
+    ),
+    confirm: () => {
+      setAsked(undefined);
+      remove(asked.id);
+    },
+  };
+  return {
+    ask: () => setAsked({ id, title: data.title }),
+    dialog: <ConfirmDialog question={question} close={() => setAsked(undefined)} />,
+  };
+}
+
+/** Title, author and the keys of one shown text. */
+function Head({
+  id,
+  env,
+  artifact,
+  marked,
+  undo,
+  remove,
+  close,
+}: {
+  id: string;
+  env: BrowserEnv;
+  artifact: Artifact;
+  marked: boolean;
+  undo: () => void;
+  remove: () => void;
+  close: () => void;
+}) {
+  const { title, text, previous } = artifact.data;
+  return (
+    <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-1 pl-4">
+      <FileText className="mr-1 size-5 shrink-0 text-accent" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <h2 id={id} className="line-clamp-2 text-base leading-tight font-semibold wrap-anywhere">
+          {title}
+        </h2>
+        <Author {...artifact.data} />
+      </div>
+      <span role="status" className="sr-only">
+        {marked ? 'Text updated' : ''}
+      </span>
+      <IconButton label="Undo last change" disabled={previous === undefined} onClick={undo}>
+        <Undo2 className="size-4" aria-hidden="true" />
+      </IconButton>
+      <CopyText key={artifact.id} env={env} text={text} />
+      <IconButton label="Delete text" onClick={remove}>
+        <Trash2 className="size-4" aria-hidden="true" />
+      </IconButton>
+      <IconButton label="Close text" onClick={close}>
+        <X className="size-4" aria-hidden="true" />
+      </IconButton>
+    </div>
+  );
+}
 
 /**
  * One text to read while the call goes on. It takes no focus when it appears, because the
@@ -77,17 +143,19 @@ export function ArtifactView({
   /** On a phone the text lies over the history as a sheet with an edge of its own. */
   sheet?: boolean;
   control: {
-    failed: 'open' | 'close' | 'undo' | undefined;
+    failed: 'open' | 'close' | 'undo' | 'delete' | undefined;
     show: (id: string) => void;
     close: (id: string) => void;
     undo: (artifact: Artifact) => void;
+    remove: (id: string) => void;
   };
 }) {
   const heading = useId();
-  const { title, text, previous } = artifact.data;
+  const { text } = artifact.data;
   const { marks, area } = useFreshChange(env, artifact);
   const close = () => control.close(artifact.id);
-  return (
+  const deletion = useDeleteQuestion(artifact, control.remove);
+  const view = (
     <section
       aria-labelledby={heading}
       className={`flex min-h-0 min-w-0 flex-1 flex-col bg-side ${sheet ? 'overflow-hidden rounded-2xl border border-line' : ''}`}
@@ -95,32 +163,15 @@ export function ArtifactView({
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       }}
     >
-      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-1 pl-4">
-        <FileText className="mr-1 size-5 shrink-0 text-accent" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <h2
-            id={heading}
-            className="line-clamp-2 text-base leading-tight font-semibold wrap-anywhere"
-          >
-            {title}
-          </h2>
-          <Author {...artifact.data} />
-        </div>
-        <span role="status" className="sr-only">
-          {marks ? 'Text updated' : ''}
-        </span>
-        <IconButton
-          label="Undo last change"
-          disabled={previous === undefined}
-          onClick={() => control.undo(artifact)}
-        >
-          <Undo2 className="size-4" aria-hidden="true" />
-        </IconButton>
-        <CopyText key={artifact.id} env={env} text={text} />
-        <IconButton label="Close text" onClick={close}>
-          <X className="size-4" aria-hidden="true" />
-        </IconButton>
-      </div>
+      <Head
+        id={heading}
+        env={env}
+        artifact={artifact}
+        marked={!!marks}
+        undo={() => control.undo(artifact)}
+        remove={deletion.ask}
+        close={close}
+      />
       {control.failed && (
         <p role="alert" className="px-4 py-1 text-sm text-warn">
           {failures[control.failed]}
@@ -142,5 +193,12 @@ export function ArtifactView({
       </div>
       <TextPager texts={texts.list} shown={artifact.id} show={control.show} />
     </section>
+  );
+  // Outside the section, so Escape in the question does not close the text as well.
+  return (
+    <>
+      {view}
+      {deletion.dialog}
+    </>
   );
 }

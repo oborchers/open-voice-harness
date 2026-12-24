@@ -15,6 +15,16 @@ function viewedArtifact(
   return viewed && viewed === conversationId ? artifact : read;
 }
 
+export interface ViewedText {
+  viewed: string | undefined;
+  /** The open text as the history read of the conversation in view returned it. */
+  read: Artifact | undefined;
+  /** Keeps an answer for a conversation that the event stream does not report on. */
+  keep: (artifact: Artifact) => void;
+  /** Drops a deleted text from a conversation that no event reports on. */
+  forget: (artifactId: string) => void;
+}
+
 /**
  * The open text of the conversation in view. The server holds whether it is open, so every
  * device agrees. A close is shown at once and taken back only if the server refuses it.
@@ -22,14 +32,11 @@ function viewedArtifact(
 export function useArtifact(
   { api }: Pick<Ports, 'api'>,
   session: SessionState,
-  viewed: string | undefined,
-  read: Artifact | undefined,
-  /** Keeps an answer for a conversation that the event stream does not report on. */
-  keep: (artifact: Artifact) => void,
+  { viewed, read, keep, forget }: ViewedText,
 ) {
   const held = viewedArtifact(session, viewed, read);
   const [closing, setClosing] = useState<string>();
-  const [failed, setFailed] = useState<'open' | 'close' | 'undo'>();
+  const [failed, setFailed] = useState<'open' | 'close' | 'undo' | 'delete'>();
   const reported = held?.state === 'open' ? held : undefined;
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
@@ -59,6 +66,16 @@ export function useArtifact(
     close: (id: string) => {
       setClosing(id);
       change(id, 'close');
+    },
+    remove: (id: string) => {
+      setFailed(undefined);
+      api.deleteArtifact(id).then(
+        () => {
+          setClosing(id);
+          if (viewed !== session.conversationId) forget(id);
+        },
+        () => setFailed('delete'),
+      );
     },
     /** Takes back the change to the shown revision, never one that arrived after it. */
     undo: ({ id, data }: Artifact) => {

@@ -571,3 +571,74 @@ for (const layout of layouts) {
     }
   }, 60_000);
 }
+
+for (const layout of layouts) {
+  test(`a text is deleted after a question and leaves one line on ${layout.device}`, async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ovh-artifact-'));
+    const { runtime, send } = fixture(home);
+    const browser = await chromium.launch();
+    const shot = async (page: Page, name: string) => {
+      if (!screenshots) return;
+      for (const theme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        await page.screenshot({ path: join(screenshots, `${name}-${layout.width}-${theme}.png`) });
+      }
+    };
+    try {
+      const phone = layout.device === 'phone';
+      const session = runtime.messages.ports.sessionId;
+      for (let turn = 1; turn <= 20; turn++)
+        runtime.store.transcript(session, {
+          role: turn % 2 ? 'user' : 'assistant',
+          origin: 'voice',
+          hearing: turn % 2 ? 'received' : 'heard',
+          text: `Turn ${turn}: we talk about the trees in the park and when to water them.`,
+        });
+      const create = (title: string, wording: string) =>
+        send('v1/artifacts', 'POST', {
+          conversation_id: runtime.store.session(session).conversationId,
+          title,
+          text: wording,
+        });
+      expect((await create('Park trees', text)).status).toBe(200);
+      expect((await create('Invitation', 'Come on Saturday.')).status).toBe(200);
+      const conversation = runtime.store.session(session).conversationId;
+      const page = await visit(browser, new URL(`c/${conversation}`, runtime.url).href, layout);
+      const panel = panelOf(page);
+      await panel.waitFor();
+      const remove = panel.getByRole('button', { name: 'Delete text' });
+      expect(await reachable(remove)).toBe(true);
+      await shot(page, 'head');
+
+      // Away from the end the history offers the way back, but never over a text on a phone.
+      const log = page.getByRole('log', { name: 'Transcript', includeHidden: true });
+      await log.evaluate((node) => {
+        node.parentElement!.scrollTop = 0;
+      });
+      const jump = page.locator('button[aria-label="Jump to latest"]');
+      await jump.waitFor({ state: 'attached' });
+      expect(await reachable(jump)).toBe(!phone);
+      await shot(page, 'open-text');
+
+      await remove.click();
+      const question = page.getByRole('alertdialog', { name: 'Delete text?' });
+      await question.getByText('“Park trees” is removed permanently.', { exact: false }).waitFor();
+      await shot(page, 'confirm');
+      await question.getByRole('button', { name: 'Delete' }).click();
+      await gone(panel);
+
+      const line = page.getByText(/^Text deleted · /);
+      await line.waitFor();
+      expect(await page.getByRole('button', { name: /Park trees/ }).count()).toBe(0);
+      await line.scrollIntoViewIfNeeded();
+      await shot(page, 'history');
+      await page.reload();
+      await line.waitFor();
+      expect(await line.count()).toBe(1);
+    } finally {
+      await browser.close();
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 60_000);
+}

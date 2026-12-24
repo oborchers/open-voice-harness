@@ -69,7 +69,7 @@ function readAgain(client: QueryClient) {
 
 /** A text appeared or changed. Another conversation's text shows only as an inbox change. */
 function textsChanged({ type, data }: Event) {
-  if (type === 'inbox.changed') return true;
+  if (type === 'inbox.changed' || type === 'artifact.deleted') return true;
   return type === 'record.changed' && String(fields(data)['id']).startsWith('art_');
 }
 

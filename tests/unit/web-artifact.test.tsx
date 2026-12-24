@@ -1,7 +1,7 @@
 import type { Artifact, CallId, TranscriptEntry } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, expect, test } from 'bun:test';
-import { conversationId, entry, fakes, record, session, snapshot } from './web-fakes';
+import { conversationId, entry, fakes, record, session, snapshot, spoken } from './web-fakes';
 import type { Fakes } from './web-fakes';
 import { threadItems } from '../../apps/web/state/thread';
 import { groupToolCalls } from '../../apps/web/state/tool-groups';
@@ -11,6 +11,7 @@ registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
 const { narrowQuery } = await import('../../apps/web/platform/browser');
+const { liveEntries } = await import('../../apps/web/ui/viewed-history');
 
 let unmount = () => {};
 afterEach(async () => {
@@ -576,4 +577,174 @@ test('a text shows an image of its conversation and no other address', async () 
   // A file that cannot be loaded leaves a note, not a broken picture.
   await push(() => panel()!.querySelector('img')!.dispatchEvent(new window.Event('error')));
   expect(panel()!.textContent).toContain('This image cannot be displayed.');
+});
+
+const question = () => document.querySelector('[role="alertdialog"]');
+const answer = (name: string) =>
+  push(() =>
+    [...question()!.querySelectorAll('button')]
+      .find((button) => button.textContent === name)!
+      .click(),
+  );
+const deleted = (app: Fakes, n: number) =>
+  push(() =>
+    app.events().event({
+      ...record(artifact(n)),
+      type: 'artifact.deleted',
+      data: { id: id(n), by: 'user' },
+    }),
+  );
+/** The rows as the server stores them after the text was deleted. */
+function removed(rows: TranscriptEntry[]): TranscriptEntry[] {
+  const event = { kind: 'tool_result', tool: 'artifact', state: 'completed' } as const;
+  const [call, card] = rows as [TranscriptEntry, TranscriptEntry];
+  return [
+    { ...call, toolEvent: event, toolDelivery: true },
+    { ...card, toolEvent: { ...event, artifactDeleted: true } },
+  ];
+}
+const lines = () => log().textContent.split('Text deleted').length - 1;
+
+test('delete asks first, then the text closes and one quiet line stays in place of its card', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = artifact(1);
+  app.artifacts[id(2)] = artifact(2, { state: 'closed' });
+  app.histories[conversationId(1)] = opened(1);
+  await render(app);
+  await report(app, artifact(1));
+  expect(position()).toContain('of 2');
+
+  await click('Delete text');
+  expect(question()?.textContent).toContain('Delete text?');
+  expect(question()?.textContent).toContain('“Draft 1” is removed permanently.');
+  await answer('Cancel');
+  expect(question()).toBeNull();
+  expect(app.log).not.toContain('artifact delete');
+  expect(panel()).not.toBeNull();
+
+  await click('Delete text');
+  await push(() =>
+    question()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  expect(question()).toBeNull();
+  expect(app.log).not.toContain('artifact close');
+
+  await click('Delete text');
+  await answer('Delete');
+  expect(app.log).toContain('artifact delete');
+  for (const row of removed(opened(1))) await push(() => app.events().event(spoken(row)));
+  await deleted(app, 1);
+  expect(panel()).toBeNull();
+  expect(lines()).toBe(1);
+  expect(log().textContent).not.toContain('Draft 1');
+  expect(card()).toBeUndefined();
+  expect(named('Texts and files, 1 in this conversation')).toBeDefined();
+});
+
+test('a refused delete says so and keeps the text', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = artifact(1);
+  app.fail = new Set(['artifact delete']);
+  await render(app);
+  await report(app, artifact(1));
+  await click('Delete text');
+  await answer('Delete');
+  expect(panel()?.textContent).toContain('Couldn’t delete the text.');
+  // Another text is not the deleted one.
+  await deleted(app, 2);
+  expect(panel()?.textContent).toContain('Draft 1');
+});
+
+test('a viewed conversation is read again after its text was deleted, as it gets no events', async () => {
+  const app = fakes();
+  const own = artifact(2, {}, 2);
+  app.artifacts[id(2)] = own;
+  const window = app.ports.api.window.bind(app.ports.api);
+  app.ports.api.window = async (target, read, signal) => ({
+    ...(await window(target, read, signal)),
+    ...(app.artifacts[id(2)] ? { artifact: own } : {}),
+  });
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(panel()?.textContent).toContain('Draft 2');
+  await click('Delete text');
+  await answer('Delete');
+  expect(panel()).toBeNull();
+  expect(named('Texts and files, None yet')).toBeDefined();
+});
+
+test('a removal wins over every older copy of its entry, in the history and from the stream', () => {
+  const rows = opened(1);
+  const conversation = conversationId(1);
+  const live = (list: TranscriptEntry[]) =>
+    Object.fromEntries(list.map((row) => [row.sequence, row]));
+  // The history was read before the deletion, or again after a reconnect without its events.
+  for (const [history, stream] of [
+    [rows, removed(rows)],
+    [removed(rows), rows],
+  ] as const) {
+    const items = threadItems(history, live(stream), conversation);
+    expect(items.map(({ toolEvent }) => toolEvent?.artifactDeleted)).toEqual([true]);
+  }
+});
+
+test('a window away from the end takes only the removals of its own entries', () => {
+  const rows = opened(1);
+  const later = entry(1, 9, 'assistant', 'Later');
+  const stream = Object.fromEntries([...removed(rows), later].map((row) => [row.sequence, row]));
+  const window = { id: conversationId(1), entries: rows, failed: false, target: undefined };
+  const sequences = (newer: number | undefined) =>
+    Object.keys(liveEntries({ ...window, older: undefined, newer }, stream));
+  expect(sequences(5)).toEqual(['3', '4']);
+  expect(sequences(undefined)).toEqual(['3', '4', '9']);
+});
+
+test('a deletion elsewhere closes the text of a viewed conversation that is not selected', async () => {
+  const app = fakes();
+  app.artifacts[id(2)] = artifact(2, {}, 2);
+  const window = app.ports.api.window.bind(app.ports.api);
+  app.ports.api.window = async (target, read, signal) => {
+    const own = app.artifacts[id(2)];
+    return {
+      ...(await window(target, read, signal)),
+      ...(target === conversationId(2) && own ? { artifact: own } : {}),
+    };
+  };
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(panel()?.textContent).toContain('Draft 2');
+  delete app.artifacts[id(2)];
+  await push(() =>
+    app.events().event({
+      ...record(artifact(2)),
+      type: 'artifact.deleted',
+      sessionId: session(2) as Artifact['sessionId'],
+      data: { id: id(2), by: 'client' },
+    }),
+  );
+  expect(panel()).toBeNull();
+});
+
+test('a deletion elsewhere keeps the loaded older pages and puts its line into them', async () => {
+  const app = fakes();
+  const rows = opened(2);
+  const later = Array.from({ length: 80 }, (_, n) => entry(2, n + 10, 'user', `Turn ${n + 1}.`));
+  app.histories[conversationId(2)] = [...rows, ...later];
+  await render(app, `/c/${conversationId(2)}`);
+  await report(app);
+  expect(card()).toBeUndefined();
+  await click('Earlier messages');
+  expect(card()).toBeDefined();
+  app.histories[conversationId(2)] = [...removed(rows), ...later];
+  await push(() =>
+    app.events().event({
+      ...record(artifact(1)),
+      type: 'artifact.deleted',
+      sessionId: session(2) as Artifact['sessionId'],
+      data: { id: id(1), by: 'client' },
+    }),
+  );
+  expect(card()).toBeUndefined();
+  expect(lines()).toBe(1);
+  expect(log().textContent).toContain('Turn 1.');
 });

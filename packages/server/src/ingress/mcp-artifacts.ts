@@ -66,6 +66,10 @@ export function callArtifactTool(
     }
     case 'artifact_edit':
       return edit(artifacts, withKey(args, context.key), context.sender);
+    case 'artifact_delete': {
+      const id = parseArtifactLookup(args).artifact_id;
+      return artifacts.remove(id) ? reply({ artifact_id: id, state: 'deleted' }) : missing();
+    }
     default:
       throw new McpError(-32602, 'Unknown tool');
   }

@@ -3,7 +3,7 @@ import { parseId } from '@ovh/core/contracts';
 export type ListenerAccess = 'shared' | 'browser' | 'api';
 export type Operation =
   | 'operator'
-  | 'artifact-read'
+  | 'artifact'
   | 'events'
   | 'local-operator'
   | 'service-info'
@@ -143,7 +143,7 @@ export function isReturnPath(path: string): boolean {
 export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 
 const patterns: readonly [RegExp, Operation][] = [
-  [/^GET \/v1\/artifacts\/[^/]+$/, 'artifact-read'],
+  [/^(GET|DELETE) \/v1\/artifacts\/[^/]+$/, 'artifact'],
   [/^POST \/v1\/artifacts\/[^/]+$/, 'operator'],
   // A sender with its own credential creates and changes a text, as it sends a notice.
   [/^(POST \/v1\/artifacts|PATCH \/v1\/artifacts\/[^/]+)$/, 'agent'],
@@ -199,10 +199,10 @@ const browserOperations = new Set<Operation>([
   'account',
   'call-control',
   'call-end',
-  'artifact-read',
+  'artifact',
   'transfer',
 ]);
-const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp', 'artifact-read']);
+const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp', 'artifact']);
 const localOperations = new Set<Operation>([
   'service-info',
   'local-operator',
@@ -256,6 +256,7 @@ const agentTools = new Set([
   'artifact_create',
   'artifact_read',
   'artifact_edit',
+  'artifact_delete',
   'file_upload',
   'file_download',
 ]);

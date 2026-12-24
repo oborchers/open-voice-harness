@@ -177,3 +177,13 @@ test('only a change earlier in the same step holds a reference back', () => {
   expect(h.resolve([send, change])[0]!.input).toEqual({ text: 'The wording.' });
   h.store.close();
 });
+
+test('a delete earlier in the same step keeps the old wording from being sent', () => {
+  const h = setup();
+  const remove = h.call('artifact', { action: 'delete', id: h.id }, 'remove');
+  const send = h.call('notes__save', { text: h.ref }, 'send');
+  const [, held] = h.resolve([remove, send]);
+  expect(held!.rejection).toBe(`Nothing was sent. ${h.id} is deleted in this same step.`);
+  expect(JSON.stringify(held)).not.toContain('The wording.');
+  h.store.close();
+});

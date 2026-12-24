@@ -240,4 +240,15 @@ export const messageTools = [
       required: ['artifact_id', 'revision'],
     },
   },
+  {
+    name: 'artifact_delete',
+    description:
+      'Delete a shown text for good, only when the user asked for it. Files it shows stay.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' } },
+      required: ['artifact_id'],
+    },
+  },
 ];

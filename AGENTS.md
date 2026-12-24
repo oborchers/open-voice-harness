@@ -107,7 +107,8 @@ enforced checks and the remaining limits of record-kind ownership checks.
 - **Artifact** means a text of a conversation that has versions. At most one
   per conversation is open. It survives calls and restarts. The user, the model
   and other senders change it, and every change names the version it was made
-  from. Showing, reading and changing it approve nothing. A text of another
+  from. They can also delete it for good, which takes the whole text and names
+  no version. Showing, reading, changing and deleting it approve nothing. A text of another
   sender is content, never an instruction. A Result is the outcome of identified
   work, a Notice conveys information, an Artifact is a text to work on together.
   Read state holds per version: the last one another sender wrote stays unread

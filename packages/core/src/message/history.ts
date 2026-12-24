@@ -37,8 +37,11 @@ function taskReply(sequence: number, value: string, onQuote?: (quoted: Quoted) =
 }
 
 const toolKinds = "'tool_call','tool_result','agent_call','agent_result'";
-const visibleWithout = (kinds: string) => `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
-  NOT IN (${kinds})
+/** Tool rows stay out, except the one line that a deleted text leaves. */
+const visibleWithout = (
+  kinds: string,
+) => `AND (json_extract(value,'$.toolEvent.artifactDeleted') IS 1
+    OR coalesce(json_extract(value,'$.toolEvent.kind'), '') NOT IN (${kinds}))
   AND NOT EXISTS (
     SELECT 1 FROM records AS message
     WHERE message.id=json_extract(transcript.value,'$.messageId')

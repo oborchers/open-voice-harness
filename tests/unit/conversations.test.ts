@@ -200,10 +200,10 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   expect(f.store.conversation.read(f.first.id)).toEqual({ through: 0 });
   expect(f.store.conversations.history(f.first.id)).toEqual([]);
   expect(() => f.store.idempotentResult(scope, 'notification')).toThrow(
-    'Idempotency key belongs to a deleted conversation',
+    'Idempotency key belongs to deleted content',
   );
   expect(() => f.store.mutate(scope, 'notification', 'changed', () => 'new')).toThrow(
-    'Idempotency key belongs to a deleted conversation',
+    'Idempotency key belongs to deleted content',
   );
   expect(
     f.db.query('SELECT fingerprint,result FROM idempotency WHERE scope IN (?,?)').all(scope, jobs),

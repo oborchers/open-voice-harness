@@ -4666,6 +4666,10 @@ export interface TranscriptToolEvent {
    * The artifact this call opened.
    */
   artifactId?: string & {readonly __brand: "ArtifactId"};
+  /**
+   * The text of this entry was deleted. Nothing opens it.
+   */
+  artifactDeleted?: true;
   callId?: CallId;
   state:
     | "running"
@@ -5888,6 +5892,13 @@ export interface McpArtifactChange {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactDeleted".
+ */
+export interface ArtifactDeleted {
+  deletedId: ArtifactId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ArtifactAction".
  */
 export interface ArtifactAction {
@@ -5902,7 +5913,7 @@ export interface ArtifactAction {
  * via the `definition` "ArtifactInput".
  */
 export interface ArtifactInput {
-  action: "open" | "close" | "edit" | "undo";
+  action: "open" | "close" | "edit" | "undo" | "delete";
   /**
    * art_ ID of an existing artifact.
    */

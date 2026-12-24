@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Artifact, ArtifactSummary } from '@ovh/core/contracts';
+import type { ArtifactSummary } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 import type { SessionState } from '../state/session';
 import type { Ports } from './hooks';
-import { useArtifact } from './use-artifact';
+import { useArtifact, type ViewedText } from './use-artifact';
 
 export interface ConversationTexts {
   /** `undefined` until the first read answered. The last written one comes first. */
@@ -30,21 +30,20 @@ function useConversationTexts(
   return { list: query.data, failed: query.isError, refresh: () => void query.refetch() };
 }
 
-interface ViewedText {
-  viewed: string | undefined;
-  read: Artifact | undefined;
-  keep: (artifact: Artifact) => void;
-}
-
 /** The open text of the conversation in view and the list of all of them. */
 export function useShownTexts(
   ports: Pick<Ports, 'api'>,
   session: SessionState,
   /** The conversation in view, with what its own history read returned. */
-  { viewed, read, keep }: ViewedText,
+  held: ViewedText,
   enabled: boolean,
 ) {
-  const artifact = useArtifact(ports, session, viewed, read, keep);
-  const texts = useConversationTexts(ports.api, viewed, enabled);
+  const texts = useConversationTexts(ports.api, held.viewed, enabled);
+  // Another conversation than the selected one reports no events.
+  const forget = (artifactId: string) => {
+    held.forget(artifactId);
+    texts.refresh();
+  };
+  const artifact = useArtifact(ports, session, { ...held, forget });
   return { artifact, texts };
 }

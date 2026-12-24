@@ -198,6 +198,8 @@ To show a text instead of speaking it, and to revise a shown one:
 `artifact_create` or from the request. `artifact_read` takes `artifact_id` and returns `text` and `revision`.
 `artifact_edit` takes `edits` or the whole `text`. A refusal sets `isError`,
 changes nothing and returns the current text and revision.
+`artifact_delete` takes `artifact_id` and removes that text for good, only when the user asks
+for it. Files it shows stay.
 
 To put a file into a conversation, or to fetch one, never pass its content as an argument.
 `file_upload` takes `conversation_id`, `name`, `media_type`, `size` in bytes, the `sha256` of the

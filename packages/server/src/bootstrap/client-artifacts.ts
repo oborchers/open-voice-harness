@@ -128,5 +128,11 @@ export function clientArtifacts(options: Options): ClientArtifacts {
     }
   }
 
-  return { create, read, change };
+  function remove(id: string, by: 'user' | 'client' = 'client'): boolean {
+    const found = read(id);
+    if (found) store.deleteArtifact(found, by);
+    return !!found;
+  }
+
+  return { create, read, change, remove };
 }

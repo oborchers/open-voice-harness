@@ -203,14 +203,24 @@ function speech(item: ThreadItem, fragments: TranscriptEntry[], known: Set<numbe
   }
 }
 
+/** An entry whose content was deleted. No older copy of it may show again. */
+export const isRemoval = ({ toolDelivery, toolEvent }: TranscriptEntry): boolean =>
+  !!toolDelivery || !!toolEvent?.artifactDeleted;
+
 function visibleEntries(
   history: readonly TranscriptEntry[],
   live: Record<number, TranscriptEntry>,
   conversationId: string,
 ): TranscriptEntry[] {
   const bySequence = new Map<number, TranscriptEntry>();
+  const removed = new Set<number>();
   for (const entry of [...history, ...Object.values(live)]) {
-    if (entry.conversationId !== conversationId || entry.toolDelivery) continue;
+    if (entry.conversationId !== conversationId || removed.has(entry.sequence)) continue;
+    if (isRemoval(entry)) removed.add(entry.sequence);
+    if (entry.toolDelivery) {
+      bySequence.delete(entry.sequence);
+      continue;
+    }
     const attachments = entry.attachments ?? bySequence.get(entry.sequence)?.attachments;
     bySequence.set(entry.sequence, attachments ? { ...entry, attachments } : entry);
   }

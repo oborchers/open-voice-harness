@@ -115,7 +115,7 @@ export class Kernel {
     const row = this.db
       .query('SELECT fingerprint,result FROM idempotency WHERE scope=? AND key=?')
       .get(scope, key) as { fingerprint: string; result: string } | null;
-    if (row?.result === '') throw new Conflict('Idempotency key belongs to a deleted conversation');
+    if (row?.result === '') throw new Conflict('Idempotency key belongs to deleted content');
     return row;
   }
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T {

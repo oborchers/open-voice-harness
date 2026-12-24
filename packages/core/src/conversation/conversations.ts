@@ -177,6 +177,9 @@ export class Conversations {
   since(id: SessionId, sequence: number) {
     return this.transcript.since(id, sequence);
   }
+  rewrite(...args: Parameters<Transcript['rewrite']>) {
+    return this.transcript.rewrite(...args);
+  }
   typedSequence(id: SessionId, message: TypedMessageId) {
     return this.transcript.typedSequence(id, message);
   }

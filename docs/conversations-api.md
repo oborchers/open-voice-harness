@@ -92,6 +92,24 @@ one step only, and leaves a closed text closed. It returns 409 if the revision i
 no longer the current one or there is no change to take back. `POST` on one artifact
 needs the browser's sign-in.
 
+`DELETE /v1/artifacts/{id}` removes a text for good and returns `{ "deletedId": "art_…" }`.
+It takes the browser's sign-in or a sender's credential, and no revision or idempotency
+key: a repeat answers 404. The wording leaves the text, the artifact tool's calls, its
+announcement, the transcript, the event log and the receipts of create and change, so a
+retried create answers 409. A saved provider recording of the conversation is discarded.
+The first transcript entry of the text stays as a tool event with `artifactDeleted` and
+no title, sender or ID; a model reads only that a text was deleted. Its other entries are
+marked `toolDelivery`. Both arrive again as `conversation.transcript` under their old
+sequence, followed by `artifact.deleted` with `id` and `by`. The browser's event stream
+reports `artifact.deleted` for every conversation of the working folder, so a viewed one
+that is not selected reads its history again.
+
+What stays: the spoken or typed conversation and summaries of it, the task or tool result
+the text was copied from, copies already sent to agents or tools, the images and files it
+showed, what a running provider connection or typed request already holds, and database backups and freed
+pages, as with deleting a conversation. A running model keeps the text in its context until
+the typed request or the call ends.
+
 An authenticated sender with its own credential creates and changes texts, with the
 [same permission as for a notice](backchannel.md#texts-on-screen). `GET /v1/artifacts/{id}`
 serves it too. `POST /v1/artifacts` accepts

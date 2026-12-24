@@ -1,11 +1,26 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationSearchHit, InboxItem, TypedMessage } from '@ovh/core/contracts';
-import { threadItems } from '../state/thread';
+import { isRemoval, threadItems } from '../state/thread';
 import { transcriptItemId } from '@ovh/core/contracts';
 import type { SessionState } from '../state/session';
 import { useConversationRoute } from './conversation-route';
 import { useFullHistory, useHistory, type History, type HistoryTarget } from './history';
 import type { Ports } from './hooks';
+
+/** A deletion elsewhere brings no rows of its own, so the viewed entries are read again. */
+function useForgetRemoved(
+  removal: SessionState['removedElsewhere'],
+  viewed: string | undefined,
+  forget: (artifactId: string) => void,
+) {
+  // Each removal is applied once. Coming to its conversation later reads it anyway.
+  const applied = useRef(removal);
+  useEffect(() => {
+    if (removal === applied.current) return;
+    applied.current = removal;
+    if (removal && removal.conversationId === viewed) forget(removal.artifactId);
+  }, [removal, viewed, forget]);
+}
 
 /**
  * The conversation in view and its history window. The window reads once when it opens.
@@ -13,7 +28,7 @@ import type { Ports } from './hooks';
  */
 export function useViewedHistory(
   ports: Ports,
-  { conversationId, snapshots, historyReloads, entries }: SessionState,
+  { conversationId, snapshots, historyReloads, entries, removedElsewhere }: SessionState,
 ) {
   const { viewed, unreadable, target, show, showing } = useConversationRoute(ports.env.route);
   const whole = useFullHistory(ports, viewed);
@@ -36,7 +51,7 @@ export function useViewedHistory(
   const reads = viewed === conversationId ? historyReloads : snapshots;
   const [retries, setRetries] = useState(0);
   const retryHistory = useCallback(() => setRetries((count) => count + 1), []);
-  const { history, loadOlder, loadNewer, keepArtifact } = useHistory(
+  const { history, loadOlder, loadNewer, keepArtifact, forget } = useHistory(
     ports,
     viewed,
     `${Math.max(reads - 1, 0)} ${savedFile?.sequence}`,
@@ -44,12 +59,14 @@ export function useViewedHistory(
     // A new stream snapshot and the reader's "Try again" both repeat a failed read.
     snapshots + retries,
   );
+  useForgetRemoved(removedElsewhere, viewed, forget);
   const latest = useCallback(() => viewed && show(viewed, 'push'), [show, viewed]);
   return {
     viewed,
     view: { show, showing },
     history,
     keepArtifact,
+    forget,
     retryHistory,
     edges: { loadOlder, loadNewer, latest },
     target,
@@ -93,15 +110,7 @@ export function useWindowView(
   typed: Record<string, TypedMessage>,
 ) {
   // Entries from the stream join the window only at its end. Elsewhere they would look adjacent.
-  const start = history?.entries[0]?.sequence;
-  const live = useMemo(() => {
-    if (history && history.newer !== undefined) return noEntries;
-    if (start === undefined) return session.entries;
-    // Entries from before the window would sit next to it with a gap between.
-    return Object.fromEntries(
-      Object.entries(session.entries).filter(([sequence]) => Number(sequence) >= start),
-    );
-  }, [history, start, session.entries]);
+  const live = useMemo(() => liveEntries(history, session.entries), [history, session.entries]);
   const items = useMemo(
     () => (viewed ? threadItems(history?.entries ?? [], live, viewed, typed) : []),
     [viewed, history, live, typed],
@@ -124,4 +133,21 @@ export function useWindowView(
     },
   };
 }
-const noEntries = {};
+/**
+ * The stream's entries that belong to the window. One that removes content replaces its copy
+ * anywhere in the window, older pages included.
+ */
+export function liveEntries(history: History | undefined, entries: SessionState['entries']) {
+  const start = history?.entries[0]?.sequence;
+  const away = history?.newer !== undefined;
+  if (!away && start === undefined) return entries;
+  const held = new Set(history?.entries.map(({ sequence }) => sequence));
+  return Object.fromEntries(
+    Object.entries(entries).filter(([, entry]) =>
+      isRemoval(entry)
+        ? held.has(entry.sequence)
+        : // Entries from before the window would sit next to it with a gap between.
+          !away && entry.sequence >= start!,
+    ),
+  );
+}

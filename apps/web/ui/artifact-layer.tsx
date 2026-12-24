@@ -48,8 +48,9 @@ export function ArtifactLayer({
             Couldn’t open the text. Try again.
           </p>
         )}
+        {/* Above what the history floats over itself, such as its button to the newest entry. */}
         {shown && (
-          <div className="absolute inset-0 flex flex-col bg-bg px-2 pb-2">
+          <div className="absolute inset-0 z-20 flex flex-col bg-bg px-2 pb-2">
             <ArtifactView
               env={ports.env}
               artifact={shown}
