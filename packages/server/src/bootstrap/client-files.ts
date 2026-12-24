@@ -10,7 +10,7 @@ import type {
 } from '@ovh/core/contracts';
 import { bytesHash, identity, newToken } from '../platform/runtime';
 import { imageType } from '../platform/result-images';
-import type { AttachmentFiles } from '../platform/attachments';
+import { deletedFileError, type AttachmentFiles } from '../platform/attachments';
 import type { ArtifactSender } from '../ingress/artifact-client';
 import { transferPath, type ClientFiles } from '../ingress/file-client';
 
@@ -88,6 +88,9 @@ export function clientFiles(
       JSON.stringify([conversation_id, name, media_type, size, sha256]),
       () => parseId('upl', id),
     );
+    // A retry of an upload whose file was deleted since must not restore it.
+    if (attachments.deleted(owner, file))
+      throw new InputError(`${deletedFileError}. Upload it again with a new idempotency_key.`);
     if (attachments.availability(owner, file) === 'available') {
       // The reading may still run, or a restart interrupted it. A stored file has its text.
       await attachments.extract(owner, file);

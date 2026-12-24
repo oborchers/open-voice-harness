@@ -10,6 +10,7 @@ import { UsageLedger } from './usage';
 import { parseId, type RuntimeFailure } from './contracts';
 import type {
   Artifact,
+  AttachmentId,
   Call,
   Attempt,
   Message,
@@ -53,6 +54,8 @@ interface StoreOptions {
   logFailure?: (failure: RuntimeFailure) => void;
   /** The stored files an artifact may show. Without it a text can show none. */
   fileKind?: FileKind | undefined;
+  /** Removes the bytes and the extracted text of a file for good. */
+  removeFile?: ((session: SessionId, id: AttachmentId) => void) | undefined;
 }
 
 export class Store {
@@ -72,6 +75,7 @@ export class Store {
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
   readonly artifacts: Artifacts;
+  private readonly removeFile: StoreOptions['removeFile'];
   private readonly messageQueries: MessageQueries;
   private readonly connections: CallConnections;
   private readonly taskQueries: TaskQueries;
@@ -83,6 +87,7 @@ export class Store {
     private readonly ids: Identity,
     options: StoreOptions,
   ) {
+    this.removeFile = options.removeFile;
     this.kernel = new Kernel(db, clock, options);
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
@@ -147,14 +152,18 @@ export class Store {
       return session;
     });
   }
-  /** Removes a text and its wording for good. Nothing brings it back. */
+  /** Removes a text or file and its wording for good. Nothing brings it back. */
   deleteArtifact(artifact: Artifact, by: Artifact['data']['changedBy']['kind']): void {
+    // The bytes go first. A failure there leaves the artifact, so that delete can be repeated.
+    const file = artifact.data.file;
+    if (file) this.removeFile?.(artifact.sessionId, file.id);
     this.transaction(() =>
       removeArtifact(
         {
           db: this.db,
           kernel: this.kernel,
           conversations: this.conversations,
+          acpOutput: this.acpOutput,
           calls: (id) => this.calls(id),
           putRecord: (record) => this.putRecord(record),
           addEntry: (id, entry) => void this.transcript(id, entry),

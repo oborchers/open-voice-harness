@@ -53,7 +53,7 @@ export interface AgentPorts {
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
 }
-export function agentRuntime(ports: {
+interface AgentRuntimePorts {
   store: Store;
   sessionId: SessionId;
   config: RuntimeConfig;
@@ -68,9 +68,13 @@ export function agentRuntime(ports: {
   keepImage: ResultImageKeeper;
   messageRouting?: MessageRouting;
   storedFile?: Messages['ports']['storedFile'];
+  /** The text read from the files of the conversation. */
+  documents?: Pick<import('../platform/attachments').AttachmentFiles, 'text'>;
   betweenCallMessagesSpoken?: () => boolean;
   controlCall?: Parameters<typeof registerAgentTools>[0]['controlCall'];
-}) {
+}
+
+export function agentRuntime(ports: AgentRuntimePorts) {
   const { store, sessionId } = ports;
   let closed = false;
   const attention = stateAttention(store, sessionId, ports.betweenCallMessagesSpoken);
@@ -220,7 +224,7 @@ function installAgentTools(
         store.record(parseId('msg', id))?.sessionId === sessionId
           ? messages.answerHere(id, text)
           : inbox.answer({ id, text }, context),
-      artifacts: artifactPorts(store, sessionId),
+      artifacts: artifactPorts(store, sessionId, ports.documents),
       ...(ports.controlCall ? { controlCall: ports.controlCall } : {}),
       backchannel: services.delivery,
       updates: conversationUpdates(messages, inputs),

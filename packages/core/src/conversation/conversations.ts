@@ -189,6 +189,9 @@ export class Conversations {
   modelAttachmentIds(id: SessionId, before: number) {
     return this.transcript.modelAttachmentIds(id, before);
   }
+  forgetModelAttachment(id: SessionId, attachment: AttachmentId) {
+    return this.transcript.forgetModelAttachment(id, attachment);
+  }
   recording(id: SessionId) {
     return this.recordings.recording(id);
   }

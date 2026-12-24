@@ -3,6 +3,7 @@ import type { Store } from '@ovh/core';
 import { artifactContext, briefRead } from './voice-context';
 import type {
   ConversationAttachments,
+  Event,
   ExternalEnvelope,
   ModelAttachmentSource,
   ModelProvider,
@@ -25,8 +26,11 @@ export class TypedContext {
       now(): string;
     },
   ) {}
-  invalidate(): void {
-    this.cached = undefined;
+  /** Drops the cached history when something that it quotes changed or was deleted. */
+  observe({ sessionId, type, refs }: Event): void {
+    if (sessionId !== this.options.session) return;
+    const changed = type === 'record.changed' && refs.some((id) => /^(msg|task)_/.test(id));
+    if (changed || type === 'artifact.deleted') this.cached = undefined;
   }
   private history(before: number) {
     const {
@@ -89,7 +93,9 @@ export class TypedContext {
     const { store, session, files } = this.options;
     const current = new Set(message.input.attachments);
     const ids = new Set([...store.conversations.modelAttachmentIds(session, before), ...current]);
-    return [...ids].map((id) => {
+    // A file that was deleted since has nothing left to send.
+    const there = [...ids].filter((id) => files.availability(session, id) !== 'missing');
+    return there.map((id) => {
       const attachment = files.metadata(session, id);
       return {
         attachment,

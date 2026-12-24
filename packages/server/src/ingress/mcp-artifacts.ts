@@ -1,4 +1,9 @@
-import { parseArtifactChange, parseArtifactCreate, parseArtifactLookup } from '@ovh/core';
+import {
+  parseArtifactChange,
+  parseArtifactCreate,
+  parseArtifactLookup,
+  parseArtifactRead,
+} from '@ovh/core';
 import type { Artifact } from '@ovh/core/contracts';
 import { artifactMissing, type ArtifactSender, type ClientArtifacts } from './artifact-client';
 import { McpError, complete, object } from './mcp-task';
@@ -14,7 +19,7 @@ export function reply(value: object, isError = false): Record<string, unknown> {
 const missing = () => reply({ code: 'not_found', error: artifactMissing }, true);
 
 function view({ id, state, data }: Artifact) {
-  const { title, text, revision, changedBy, updatedAt } = data;
+  const { title, text, revision, changedBy, updatedAt, file } = data;
   return {
     artifact_id: id,
     title,
@@ -23,7 +28,18 @@ function view({ id, state, data }: Artifact) {
     revision,
     changed_by: changedBy,
     updated_at: updatedAt,
+    ...(file && { file_id: file.id, name: file.name, media_type: file.mediaType }),
   };
+}
+
+/** A file adds one page of its document to the summary. */
+function read(artifacts: ClientArtifacts, args: Record<string, unknown>) {
+  const { artifact_id: id, offset = 0 } = parseArtifactRead(args);
+  const found = artifacts.read(id);
+  if (!found) return missing();
+  if (!found.data.file) return reply(view(found));
+  const { text, nextOffset } = artifacts.document(found, offset);
+  return reply({ ...view(found), document: text, next_offset: nextOffset });
 }
 
 export function withKey(args: Record<string, unknown>, key: string) {
@@ -60,10 +76,8 @@ export function callArtifactTool(
       const { id, revision } = artifacts.create(context.sender, input);
       return reply({ artifact_id: id, revision, state: artifacts.read(id)!.state });
     }
-    case 'artifact_read': {
-      const found = artifacts.read(parseArtifactLookup(args).artifact_id);
-      return found ? reply(view(found)) : missing();
-    }
+    case 'artifact_read':
+      return read(artifacts, args);
     case 'artifact_edit':
       return edit(artifacts, withKey(args, context.key), context.sender);
     case 'artifact_delete': {

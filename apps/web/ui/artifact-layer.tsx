@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { ArtifactOpener } from './artifact-card';
 import { ArtifactView } from './artifact-view';
@@ -30,13 +31,23 @@ export function ArtifactLayer({
   const uncovered = !hidden && !panels.drawer && !panels.area;
   // Whatever lies over the conversation takes Back first.
   useLayer(close, !!shown && uncovered);
-  // On a desktop the side area beside the conversation shows the same text.
-  useTextRead(ports, control.open, panels.narrow ? uncovered : panels.textInFront && !hidden);
+  // On a desktop the side area beside the conversation shows the same text. A file counts
+  // as read only once its content was on screen, never for its sheet alone.
+  const readable = control.open?.data.file && control.rendered !== control.open.id;
+  const read = readable ? undefined : control.open;
+  useTextRead(ports, read, panels.narrow ? uncovered : panels.textInFront && !hidden);
+  const files = useMemo(
+    () => new Map(ws.texts.list?.flatMap(({ id, file }) => (file ? [[file.id, id]] : []))),
+    [ws.texts.list],
+  );
   return (
     <ArtifactOpener
-      value={(id) => {
-        panels.showText();
-        control.show(id);
+      value={{
+        files,
+        open: (id) => {
+          panels.showText();
+          control.show(id);
+        },
       }}
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -51,13 +62,7 @@ export function ArtifactLayer({
         {/* Above what the history floats over itself, such as its button to the newest entry. */}
         {shown && (
           <div className="absolute inset-0 z-20 flex flex-col bg-bg px-2 pb-2">
-            <ArtifactView
-              env={ports.env}
-              artifact={shown}
-              control={control}
-              texts={ws.texts}
-              sheet
-            />
+            <ArtifactView ports={ports} artifact={shown} control={control} texts={ws.texts} sheet />
           </div>
         )}
       </div>

@@ -72,7 +72,7 @@ export async function distribution(
     'web/worklet.js',
     'web/ASSET-LICENSES.txt',
   ];
-  for (const pattern of ['web/vad/*', 'web/ort/*', 'web/earcons/*', 'web/cmaps/*'])
+  for (const pattern of ['web/vad/*', 'web/ort/*', 'web/pdf/**', 'web/earcons/*', 'web/cmaps/*'])
     files.push(...new Bun.Glob(pattern).scanSync(directory));
   const archive = resolve(output, `ovh-${target}.tar.gz`);
   run(['tar', '-czf', archive, '-C', directory, ...files]);

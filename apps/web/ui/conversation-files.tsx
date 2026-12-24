@@ -5,6 +5,7 @@ import type { AttachmentAvailability, TranscriptEntry } from '@ovh/core/contract
 import { ApiError } from '../platform/api';
 import {
   conversationFiles,
+  withSheets,
   type ConversationFile,
   type FileOccurrence,
 } from '../state/conversation-files';
@@ -12,7 +13,7 @@ import type { ThreadItem } from '../state/thread';
 import { Button } from './button';
 import type { Ports } from './hooks';
 import { SideArea } from './side-area';
-import { TextRows } from './text-rows';
+import { TextMeta, TextRows } from './text-rows';
 import type { ConversationTexts } from './use-conversation-texts';
 
 const statuses: Record<AttachmentAvailability, string> = {
@@ -68,18 +69,72 @@ function Occurrence({
   );
 }
 
+/** A file with a sheet is named by a button that opens it. */
+function FileName({
+  file: { name, sheet },
+  shown,
+  openSheet,
+}: {
+  file: ConversationFile;
+  shown: string | undefined;
+  openSheet: (id: string, byKey: boolean) => void;
+}) {
+  if (!sheet) return <p className="text-sm font-medium wrap-anywhere">{name}</p>;
+  return (
+    <button
+      type="button"
+      aria-current={sheet.id === shown || undefined}
+      onClick={(event) => openSheet(sheet.id, event.detail === 0)}
+      className="block min-h-11 w-full cursor-pointer rounded-lg text-left hover:bg-soft aria-current:bg-soft"
+    >
+      <span className="block text-sm font-medium wrap-anywhere">{name}</span>
+      <TextMeta text={sheet} shown={sheet.id === shown} />
+    </button>
+  );
+}
+
+function DownloadKey({
+  file: { name, occurrences },
+  blocked,
+  start,
+}: {
+  file: ConversationFile;
+  blocked: boolean;
+  start: () => void;
+}) {
+  // A file that no message shows has no message to name.
+  const from = occurrences[0] ? ` from message ${occurrences[0].number}` : '';
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={`Download ${name}${from}`}
+      title="Download file"
+      aria-disabled={blocked}
+      className="aria-disabled:cursor-default aria-disabled:opacity-50"
+      onClick={start}
+    >
+      <Download aria-hidden="true" className="size-4" />
+    </Button>
+  );
+}
+
 function FileRow({
   file,
   checked,
   download,
   visit,
   open,
+  shown,
+  openSheet,
 }: {
   file: ConversationFile;
   checked: Check;
   download: (file: ConversationFile) => Promise<void>;
   visit: (target: HTMLElement) => void;
   open: (sequence: number) => void;
+  shown: string | undefined;
+  openSheet: (id: string, byKey: boolean) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<{
@@ -110,9 +165,10 @@ function FileRow({
     <li className="flex min-w-0 flex-wrap items-start gap-x-3 border-b border-line py-2 last:border-b-0">
       <FileText aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium wrap-anywhere">{file.name}</p>
+        <FileName file={file} shown={shown} openSheet={openSheet} />
         <p role="status" className="text-xs text-muted">
-          {pending ? 'Downloading…' : status}
+          {/* A sheet's row says its own state; only a problem with the file is added. */}
+          {pending ? 'Downloading…' : file.sheet && availability === 'available' ? '' : status}
         </p>
         <div className="-ml-1 flex flex-wrap gap-x-2">
           {file.occurrences.map((source) => (
@@ -127,17 +183,7 @@ function FileRow({
         </div>
       </div>
       {file.availability === 'available' && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Download ${file.name} from message ${file.occurrences[0]!.number}`}
-          title="Download file"
-          aria-disabled={blocked}
-          className="aria-disabled:cursor-default aria-disabled:opacity-50"
-          onClick={() => void start()}
-        >
-          <Download aria-hidden="true" className="size-4" />
-        </Button>
+        <DownloadKey file={file} blocked={blocked} start={() => void start()} />
       )}
     </li>
   );
@@ -160,15 +206,19 @@ function FileRows({
   );
 }
 
-/** The files of the conversation in view, from its transcript. */
+/** The files of the conversation in view, from its transcript and its artifacts. */
 export function useConversationFileList(
   conversation: string | undefined,
   items: ThreadItem[],
   checked: Check,
+  texts: ConversationTexts['list'],
 ) {
   return useMemo(
-    () => (conversation ? conversationFiles(conversation, items, checked) : []),
-    [conversation, items, checked],
+    () =>
+      conversation
+        ? withSheets(conversation, conversationFiles(conversation, items, checked), texts)
+        : [],
+    [conversation, items, checked, texts],
   );
 }
 
@@ -240,7 +290,11 @@ export function FilesArea({
           Could not refresh file status. Showing the last known status.
         </p>
       )}
-      <FileRows {...{ files, checked, download, visit, open }} />
+      <FileRows
+        {...{ files, checked, download, visit, open }}
+        shown={shownText}
+        openSheet={openText}
+      />
       {!files.length && (!conversation || texts.list?.length === 0) && (
         <p className="text-sm text-muted">No texts or files in this conversation.</p>
       )}

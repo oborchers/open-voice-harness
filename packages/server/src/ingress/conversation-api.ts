@@ -114,10 +114,12 @@ function readTexts(store: Store, { sessionId }: { sessionId: SessionId }): Respo
     store.inbox.unreadTexts(sessionId, texts.length, 0).map(({ artifactId }) => artifactId),
   );
   const body: ConversationArtifacts = {
-    artifacts: texts.map(({ id, state, data: { title, revision, changedBy, updatedAt } }) => ({
-      ...{ id, title, revision, changedBy, updatedAt, state },
-      unread: unread.has(id),
-    })),
+    artifacts: texts.map(
+      ({ id, state, data: { title, revision, changedBy, updatedAt, file } }) => ({
+        ...{ id, title, revision, changedBy, updatedAt, state, ...(file && { file }) },
+        unread: unread.has(id),
+      }),
+    ),
   };
   return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
 }

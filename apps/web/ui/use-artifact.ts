@@ -37,6 +37,7 @@ export function useArtifact(
   const held = viewedArtifact(session, viewed, read);
   const [closing, setClosing] = useState<string>();
   const [failed, setFailed] = useState<'open' | 'close' | 'undo' | 'delete'>();
+  const [rendered, setRendered] = useState<string>();
   const reported = held?.state === 'open' ? held : undefined;
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
@@ -51,6 +52,9 @@ export function useArtifact(
   return {
     open: reported?.id === closing ? undefined : reported,
     failed,
+    /** The file artifact whose content was drawn on this screen. */
+    rendered,
+    markRendered: setRendered,
     /** Opens a text of any conversation, before the view goes there. */
     reveal: (id: string) => {
       setFailed(undefined);

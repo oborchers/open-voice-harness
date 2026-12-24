@@ -103,6 +103,7 @@ function assembleVoice(
     keepImage,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     storedFile: (session, id) => files.uploaded(session, id),
+    documents: files,
     ...callPorts(() => owned.audio),
     ...(messageRouting ? { messageRouting } : {}),
   });

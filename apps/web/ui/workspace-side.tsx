@@ -151,7 +151,7 @@ export function WorkspaceHeader({
 
 /** The entry counts texts and files together. */
 function fileSummary(files: number, { viewed, texts, files: read, edges }: Workspace) {
-  const count = files + (texts.list?.length ?? 0);
+  const count = files + (texts.list?.filter((text) => !text.file).length ?? 0);
   // A window can hide files above it. Only the whole transcript, or a window with no more, is complete.
   const complete =
     (read.whole !== undefined || (!edges.older && !edges.newer)) &&
@@ -182,7 +182,12 @@ export function useAreas({
   };
   const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
   const inboxStatus = useInboxStatus(ports, inboxEnabled);
-  const files = useConversationFileList(ws.files.conversation, ws.files.items, ws.files.checked);
+  const files = useConversationFileList(
+    ws.files.conversation,
+    ws.files.items,
+    ws.files.checked,
+    ws.texts.list,
+  );
   const usageId = ws.viewed ?? activeConversation ?? (ws.calling ? ws.live : undefined);
   const usageEnabled =
     Boolean(usageId) && (auth === 'signed-in' || auth === 'none') && !ws.signInRequired;
@@ -214,19 +219,19 @@ export function useAreas({
 }
 
 function ArtifactSide({
-  env,
+  ports,
   control,
   artifact,
   texts,
 }: {
-  env: Ports['env'];
+  ports: Ports;
   control: Workspace['artifact'];
   artifact: NonNullable<Workspace['artifact']['open']>;
   texts: Workspace['texts'];
 }) {
   return (
     <div className="flex w-120 max-w-[45vw] shrink-0 border-l border-line">
-      <ArtifactView env={env} artifact={artifact} control={control} texts={texts} />
+      <ArtifactView ports={ports} artifact={artifact} control={control} texts={texts} />
     </div>
   );
 }
@@ -271,7 +276,7 @@ export function SideAreas({
   if (panels.textInFront && ws.artifact.open)
     return (
       <ArtifactSide
-        env={ports.env}
+        ports={ports}
         control={ws.artifact}
         artifact={ws.artifact.open}
         texts={ws.texts}

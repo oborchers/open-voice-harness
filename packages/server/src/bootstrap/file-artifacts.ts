@@ -1,0 +1,167 @@
+import type { Store } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type {
+  Artifact,
+  ArtifactData,
+  ArtifactFile,
+  AttachmentId,
+  Event,
+  SessionId,
+  TranscriptAttachment,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
+import type { AttachmentFiles } from '../platform/attachments';
+import { readableDocument } from '../platform/document-text';
+import { identity } from '../platform/runtime';
+
+const summaryCharacters = 600;
+
+/** The start of the text that was read from a file, for a file that came without a summary. */
+function summary(text: string | undefined): string {
+  return Array.from((text ?? '').slice(0, summaryCharacters * 2))
+    .slice(0, summaryCharacters)
+    .join('');
+}
+
+/** A complete PDF or HTML file of the conversation, as an artifact names it. */
+export function documentFile(
+  files: AttachmentFiles,
+  session: SessionId,
+  id: AttachmentId,
+): (ArtifactFile & { sender?: string }) | undefined {
+  if (files.availability(session, id) !== 'available') return;
+  const { name, mediaType, size, sender } = files.metadata(session, id);
+  if (!readableDocument(mediaType)) return;
+  return { id, name, mediaType, size, ...(sender ? { sender } : {}) };
+}
+
+interface Creation {
+  store: Store;
+  files: AttachmentFiles;
+  session: SessionId;
+}
+
+/** The one artifact of a file. It is stored closed and never opens by itself. */
+export function createFileArtifact(
+  { store, files, session }: Creation,
+  file: ArtifactFile,
+  given: { title?: string; text?: string; changedBy: ArtifactData['changedBy']; quiet?: boolean },
+): Artifact {
+  const { id, name, mediaType, size } = file;
+  const { title, text, changedBy, quiet } = given;
+  return store.artifacts.create(session, {
+    id: parseId('art', identity.next('art')),
+    title: title ?? name,
+    text: text?.trim() ? text : summary(files.text(session, id)),
+    file: { id, name, mediaType, size },
+    changedBy,
+    closed: true,
+    ...(quiet ? { quiet } : {}),
+  });
+}
+
+const local =
+  /^\/v1\/conversations\/conv_[0-9A-HJKMNP-TV-Z]{26}\/attachments\/(upl_[0-9A-HJKMNP-TV-Z]{26})$/;
+
+interface Options {
+  store: Store;
+  files: AttachmentFiles;
+  folder: string;
+}
+
+/**
+ * Every PDF or HTML file that appears in a conversation gets its artifact: one that the user
+ * sent, one that came with a message and one that an agent's result holds.
+ */
+export function followFiles(options: Options): () => void {
+  const { store, folder } = options;
+  const pending = new Set<Promise<void>>();
+  const unsubscribe = store.subscribe((event: Event) => {
+    if (event.type !== 'conversation.transcript') return;
+    const entry = event.data as unknown as TranscriptEntry;
+    const session = event.sessionId;
+    if (!entry.attachments?.length && !entry.taskId) return;
+    // The entry is reported inside its writing transaction. Follow after it.
+    queueMicrotask(() => {
+      if (store.session(session).folder !== folder) return;
+      for (const attachment of entry.attachments ?? [])
+        appeared(options, session, entry, attachment);
+      if (entry.toolEvent && entry.taskId) {
+        const work = results(options, session, entry).finally(() => pending.delete(work));
+        pending.add(work);
+      }
+    });
+  });
+  return unsubscribe;
+}
+
+/** A file that a message names. A sender other than the user keeps the name. */
+function appeared(
+  options: Options,
+  session: SessionId,
+  entry: TranscriptEntry,
+  { reference }: TranscriptAttachment,
+): void {
+  const { store, files } = options;
+  const id = local.exec(reference)?.[1] as AttachmentId | undefined;
+  if (!id || store.artifacts.forFile(session, id)) return;
+  const file = documentFile(files, session, id);
+  if (!file) return;
+  // A message names who sent it; a file of a tool result still names who uploaded it.
+  const sender = entry.role === 'user' ? undefined : (entry.sender ?? file.sender);
+  createFileArtifact({ store, files, session }, file, {
+    changedBy: sender ? { kind: 'client', name: sender } : { kind: 'user' },
+    quiet: true,
+  });
+}
+
+/** Result files live in the database. A PDF or HTML one is stored like an upload. */
+async function results(options: Options, session: SessionId, entry: TranscriptEntry) {
+  const { store } = options;
+  const conversation = entry.conversationId;
+  for (const found of store.acpOutput.files(session, conversation, entry.taskId!)) {
+    const id = local.exec(found.reference)?.[1] as AttachmentId | undefined;
+    if (!id || !readableDocument(found.mediaType!) || store.artifacts.forFile(session, id))
+      continue;
+    await keepResult(options, session, id, entry.toolEvent?.source);
+  }
+}
+
+/** The bytes of one result file, unless an upload would refuse it. */
+function resultBytes({ store, files }: Options, session: SessionId, id: AttachmentId) {
+  const returned = store.acpOutput.download(session, id);
+  if (!returned) return;
+  const bytes =
+    'text' in returned
+      ? Buffer.from(returned.text, 'utf8')
+      : Buffer.from(returned.base64, 'base64');
+  const { mediaTypes, maxBytes } = files.policy;
+  // One that is refused stays a plain download.
+  if (!bytes.length || bytes.length > maxBytes! || !mediaTypes!.includes(returned.mediaType))
+    return;
+  return { bytes, name: returned.name, mediaType: returned.mediaType };
+}
+
+async function keepResult(
+  options: Options,
+  session: SessionId,
+  id: AttachmentId,
+  sender: string | undefined,
+): Promise<void> {
+  const { store, files } = options;
+  try {
+    const result = resultBytes(options, session, id);
+    if (!result) return;
+    const { bytes, ...input } = result;
+    files.keep(session, id, { ...input, ...(sender && { sender }) }, bytes);
+    await files.extract(session, id);
+    const file = documentFile(files, session, id);
+    if (!file || store.artifacts.forFile(session, id)) return;
+    const changedBy = sender
+      ? { kind: 'client' as const, name: sender }
+      : { kind: 'model' as const };
+    createFileArtifact({ store, files, session }, file, { changedBy, quiet: true });
+  } catch {
+    // Deleted meanwhile, with the file or the conversation. The result keeps its download.
+  }
+}

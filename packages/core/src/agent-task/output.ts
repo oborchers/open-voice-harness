@@ -9,6 +9,7 @@ import type {
   TaskId,
   TranscriptAttachment,
 } from '../contracts';
+import { deletedFile } from '../deleted-file';
 import {
   acpReturnedFile,
   readAcpFrame,
@@ -99,22 +100,71 @@ export class AcpOutput {
        WHERE r.session_id=? AND f.task_id=? ORDER BY f.start`,
       )
       .all(session, taskId) as FileMetadata[];
-    return files.map(({ id, name, mediaType }) => ({
-      name,
-      mediaType,
-      kind: mediaType.startsWith('image/') ? 'image' : 'file',
-      reference: `/v1/conversations/${conversation}/attachments/${id}`,
-    }));
+    return files.map(({ id, name, mediaType }) => {
+      // A deleted file keeps its place in the answer and nothing else.
+      if (!mediaType) return deletedFile(id);
+      return {
+        name,
+        mediaType,
+        kind: mediaType.startsWith('image/') ? 'image' : 'file',
+        reference: `/v1/conversations/${conversation}/attachments/${id}`,
+      };
+    });
+  }
+  /**
+   * Blanks the frame that holds a result file. The offsets of the output stay as they were, so
+   * its pages keep their places. True when there was such a file.
+   */
+  removeFile(session: SessionId, id: AttachmentId): boolean {
+    return this.db.transaction(() => {
+      const frame = this.frame(session, id);
+      if (!frame) return false;
+      const { taskId, start, end } = frame;
+      const chunks = this.db
+        .query(
+          `SELECT p.start, t.value FROM acp_output AS p JOIN acp_output_text AS t ON t.id=p.text_id
+         WHERE p.task_id=? AND p.start>=? AND p.start<? ORDER BY p.start`,
+        )
+        .all(taskId, start, end) as Chunk[];
+      const written = this.db
+        .query(
+          'SELECT DISTINCT text_id AS id FROM acp_output WHERE task_id=? AND start>=? AND start<?',
+        )
+        .all(taskId, start, end) as { id: number }[];
+      for (const chunk of chunks) {
+        const blank = chunk.value.replace(/[^\n]/g, ' ');
+        const found = this.db.query('SELECT id FROM acp_output_text WHERE value=?').get(blank);
+        const { id: text } = (found ??
+          this.db
+            .query('INSERT INTO acp_output_text(value) VALUES(?) RETURNING id')
+            .get(blank)) as { id: number };
+        this.db
+          .query('UPDATE acp_output SET text_id=? WHERE task_id=? AND start=?')
+          .run(text, taskId, chunk.start);
+      }
+      // Chunks are shared between outputs; only those that nothing uses any more go.
+      const drop = this.db.query(
+        `DELETE FROM acp_output_text WHERE id=?1
+          AND NOT EXISTS (SELECT 1 FROM acp_output WHERE text_id=?1)`,
+      );
+      for (const { id: text } of written) drop.run(text);
+      this.db.query("UPDATE acp_result_files SET name='',media_type='' WHERE id=?").run(id);
+      return true;
+    });
+  }
+  private frame(session: SessionId, id: AttachmentId): AcpFrame | undefined {
+    const frame = this.db
+      .query(
+        `SELECT f.task_id AS taskId, f.start, f.end
+         FROM acp_result_files AS f JOIN records AS r ON r.id=f.task_id
+         WHERE f.id=? AND r.session_id=? AND f.media_type<>''`,
+      )
+      .get(id, session) as AcpFrame | null;
+    return frame ?? undefined;
   }
   download(session: SessionId, id: AttachmentId): ReturnedFile | undefined {
     return this.db.transaction(() => {
-      const frame = this.db
-        .query(
-          `SELECT f.task_id AS taskId, f.start, f.end
-         FROM acp_result_files AS f JOIN records AS r ON r.id=f.task_id
-         WHERE f.id=? AND r.session_id=?`,
-        )
-        .get(id, session) as AcpFrame | null;
+      const frame = this.frame(session, id);
       if (!frame) return;
       const file = acpReturnedFile(readAcpFrame(this.db, frame));
       if (!file) throw new Error('Invalid indexed agent result file');

@@ -11,7 +11,30 @@ import {
 import manifest from '../apps/web/assets.lock.json';
 import { licenseAllowed } from './supply';
 
+/** pdf.js with what it loads while it draws: image decoders and the standard fonts. */
+async function pdfAssets(root: string): Promise<void> {
+  const source = 'apps/web/node_modules/pdfjs-dist';
+  const files = [
+    'legacy/build/pdf.min.mjs',
+    'legacy/build/pdf.worker.min.mjs',
+    ...['jbig2', 'openjpeg', 'qcms_bg'].map((name) => `wasm/${name}.wasm`),
+    ...new Bun.Glob('standard_fonts/*').scanSync(source),
+    // Their licence texts travel with them.
+    'LICENSE',
+    ...new Bun.Glob('wasm/LICENSE_*').scanSync(source),
+  ];
+  for (const file of files) {
+    const target = file.replace(/^legacy\/build\//, '');
+    const bytes = await Bun.file(`${source}/${file}`).bytes();
+    mkdirSync(dirname(`${root}/pdf/${target}`), { recursive: true });
+    await Bun.write(`${root}/pdf/${target}`, bytes);
+    if (compressedVoiceAssets.has(`pdf/${target}`))
+      await Bun.write(`${root}/pdf/${target}.gz`, Bun.gzipSync(bytes));
+  }
+}
+
 export async function voiceAssets(root = 'dist/web'): Promise<void> {
+  await pdfAssets(root);
   for (const asset of manifest) {
     const sourceRoot = asset.package ? `apps/web/node_modules/${asset.package}` : 'apps/web';
     const version = asset.package

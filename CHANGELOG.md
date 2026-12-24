@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **PDF and HTML files as sheets.** Every such file in a conversation gets one sheet, listed under Files: files you send, files that come with a notice, result files of agents, and files another agent shows with `artifact_create` and `file_id`. The model reads them page by page. During a call it gets only the title, sender, type and a short summary.
+- **PDFs shown in the app.** Scroll through the pages and zoom, on the phone too, while the call goes on. An HTML sheet shows its summary and Download for now.
+- **Delete a file for good.** The file, its text and its sheet go everywhere. Messages show "File deleted". Files stored before this update stay plain downloads.
+- The native archives are about 2 MB larger still, for the PDF viewer.
 - **HTML files can be attached.** `text/html` is now an allowed file type by default. A profile with its own `profile.attachments.mediaTypes` must add it.
 - **Text from PDF and HTML files.** Open Voice Harness reads the text when a file arrives, on your computer and without a model call, and keeps it beside the file. The text model reads the text of an HTML file instead of its markup. A PDF still reaches the model as the file itself, and agents still receive the original. An upload can now take a few seconds, at most about 20. A scanned, broken or encrypted file is accepted without text.
 - The native archives are about 2 MB larger.

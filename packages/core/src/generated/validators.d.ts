@@ -260,6 +260,7 @@ export function AttachmentId(data: unknown): data is import('../contracts/genera
 export function ArtifactId(data: unknown): data is import('../contracts/generated').ArtifactId;
 export function Artifact(data: unknown): data is import('../contracts/generated').Artifact;
 export function ArtifactAuthor(data: unknown): data is import('../contracts/generated').ArtifactAuthor;
+export function ArtifactFile(data: unknown): data is import('../contracts/generated').ArtifactFile;
 export function ArtifactSummary(data: unknown): data is import('../contracts/generated').ArtifactSummary;
 export function ConversationArtifacts(data: unknown): data is import('../contracts/generated').ConversationArtifacts;
 export function ArtifactData(data: unknown): data is import('../contracts/generated').ArtifactData;
@@ -270,6 +271,7 @@ export function ArtifactChange(data: unknown): data is import('../contracts/gene
 export function ArtifactRefusal(data: unknown): data is import('../contracts/generated').ArtifactRefusal;
 export function ArtifactConflict(data: unknown): data is import('../contracts/generated').ArtifactConflict;
 export function McpArtifactLookup(data: unknown): data is import('../contracts/generated').McpArtifactLookup;
+export function McpArtifactRead(data: unknown): data is import('../contracts/generated').McpArtifactRead;
 export function McpArtifactChange(data: unknown): data is import('../contracts/generated').McpArtifactChange;
 export function ArtifactDeleted(data: unknown): data is import('../contracts/generated').ArtifactDeleted;
 export function ArtifactAction(data: unknown): data is import('../contracts/generated').ArtifactAction;
