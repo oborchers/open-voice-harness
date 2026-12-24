@@ -55,8 +55,8 @@ export const wireAudio = {
  * models follow the same rules, so silence needs a result that says the request is settled.
  */
 const settled = 'Done, nothing to say.';
-const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. When the rules ask for silence after a success, end with exactly: ${settled}`;
-const voiceNote = `When a delegation returns "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
+const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: ${settled}`;
+export const voiceNote = `When a delegation returns only "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
 
 function withNote(instructions: string | undefined, note: string): string {
   return instructions ? `${instructions}\n${note}` : note;

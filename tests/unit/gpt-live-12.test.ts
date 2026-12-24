@@ -1,5 +1,5 @@
 import { gptCallRejectedMessage } from '@ovh/live';
-import { LiveConnectionRejected } from '@ovh/core/contracts';
+import { LiveConnectionRejected, type LiveConnect } from '@ovh/core/contracts';
 import { fixture as relayFixture } from './relay-fixture';
 import { expect, test } from 'bun:test';
 import { profileText } from '@ovh/core';
@@ -236,4 +236,8 @@ test('a silent success still tells the voice model that the request is settled',
   expect(both.instructions).not.toContain('must never be empty');
   expect(JSON.stringify(both.delegation)).toContain('must never be empty');
   expect(JSON.stringify(await session('client'))).not.toContain(settled);
+  // A recording from before the note must not continue without it.
+  const input = { model: 'gpt-live-1.2', options: { delegation: 'responses' } };
+  const { inherited } = recordingConfiguration('websocket', input as unknown as LiveConnect);
+  expect(inherited).toMatchObject({ note: expect.stringContaining(settled) as string });
 });
