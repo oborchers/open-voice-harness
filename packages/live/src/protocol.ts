@@ -50,6 +50,18 @@ export const wireAudio = {
   pcma: { type: 'audio/pcma', rate: 8000 },
 } as const;
 
+/**
+ * GPT-Live speaks the moment it delegates and delegates again while it lacks an outcome. Both
+ * models follow the same rules, so silence needs a result that says the request is settled.
+ */
+const settled = 'Done, nothing to say.';
+const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. When the rules ask for silence after a success, end with exactly: ${settled}`;
+const voiceNote = `When a delegation returns "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
+
+function withNote(instructions: string | undefined, note: string): string {
+  return instructions ? `${instructions}\n${note}` : note;
+}
+
 export function gptDelegation(input: LiveConnect) {
   const connection = gptConnectionOptions(input.options);
   const { backendModel, delegation, provider } = connection;
@@ -57,7 +69,7 @@ export function gptDelegation(input: LiveConnect) {
   const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
   if (delegation === 'client') return { ...settings, type: 'client' as const };
   const { hostedTools, options } = responsesProviderSettings(connection);
-  const instructions = input.backendInstructions ?? input.instructions;
+  const instructions = withNote(input.backendInstructions ?? input.instructions, backendNote);
   const tools = [
     ...(input.tools ?? []).map(({ name, description, parameters }) => ({
       type: 'function',
@@ -74,7 +86,7 @@ export function gptDelegation(input: LiveConnect) {
     type: 'responses' as const,
     responses: {
       model: backendModel,
-      ...(instructions ? { instructions } : {}),
+      instructions,
       ...options,
       ...(tools.length ? { tools } : {}),
     },
@@ -83,13 +95,16 @@ export function gptDelegation(input: LiveConnect) {
 
 export function startup(input: LiveConnect) {
   const { voice } = input;
-  const { audioFormat, provider, speechEagerness } = gptConnectionOptions(input.options);
+  const { audioFormat, delegation, provider, speechEagerness } = gptConnectionOptions(
+    input.options,
+  );
   const { store, safety_identifier } = provider ?? {};
   return {
     type: gptProviderEvents.startSession,
     session: {
       model: input.model,
-      instructions: input.instructions,
+      instructions:
+        delegation === 'client' ? input.instructions : withNote(input.instructions, voiceNote),
       ...(input.model === 'gpt-live-1.2' && speechEagerness !== undefined
         ? { speech_eagerness: speechEagerness }
         : {}),

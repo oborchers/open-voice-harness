@@ -378,7 +378,7 @@ async function verifyWire(
     expect(startup).toMatchObject({
       session: {
         model,
-        instructions: 'Fixture prompt.',
+        instructions: expect.stringContaining('Fixture prompt.') as string,
       },
     });
   });

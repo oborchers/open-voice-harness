@@ -213,3 +213,27 @@ for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
     });
   }
 }
+
+test('a silent success still tells the voice model that the request is settled', async () => {
+  const settled = 'Done, nothing to say.';
+  const session = async (delegation: 'client' | 'responses') => {
+    const f = liveFixture('gpt-live', {
+      model: 'gpt-live-1.2',
+      transport: 'websocket',
+      delegation,
+      responsesModel: 'gpt-6-luna',
+    });
+    try {
+      f.connect(7);
+      await Promise.resolve();
+      return (JSON.parse(f.peer.sent[0]!) as ReturnType<typeof startup>).session;
+    } finally {
+      f.close();
+    }
+  };
+  const both = await session('responses');
+  expect(both.instructions).toContain(settled);
+  expect(both.instructions).not.toContain('must never be empty');
+  expect(JSON.stringify(both.delegation)).toContain('must never be empty');
+  expect(JSON.stringify(await session('client'))).not.toContain(settled);
+});
