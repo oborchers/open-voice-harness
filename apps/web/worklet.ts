@@ -3,6 +3,7 @@ import { hearingOutput } from './audio/hearing-capture';
 import { Player } from './audio/player';
 import { CapturePrefix, Resampler } from './audio/resampler';
 import { SampleRing } from './audio/buffer';
+import { EchoStart } from './audio/echo-start';
 import type { WorkletControl, WorkletEvent } from './audio/bridge';
 
 class VoiceAudio extends AudioWorkletProcessor {
@@ -12,6 +13,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   private readonly micRing = new SampleRing(4800);
   private readonly vadRing = new SampleRing(4096);
   private readonly prefix = new CapturePrefix();
+  private readonly echo = new EchoStart(sampleRate);
   private position = 0;
   private segment = 0;
   private lastProgress = 0;
@@ -58,6 +60,9 @@ class VoiceAudio extends AudioWorkletProcessor {
       case 'sound':
         this.player.setSound(control.off);
         break;
+      case 'learn-echo':
+        this.echo.start();
+        break;
       case 'power':
         if (control.state === 'closed') {
           this.streaming = false;
@@ -93,7 +98,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   override process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const input = inputs[0]?.[0];
     const channels = outputs[0] ?? [];
-    if (input) this.microphone(input);
+    if (input) this.microphone(this.echo.microphone(input, this.player.playing));
     const stop = this.player.render(channels, currentFrame);
     if (this.hearingCapture && channels[0])
       this.post(

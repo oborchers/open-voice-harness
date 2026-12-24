@@ -128,6 +128,22 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
     Object.assign(globalThis, { currentFrame: 48000 });
     processor.process([], []);
     expect(messages.at(-1)).toMatchObject({ type: 'progress', quantum: 0 });
+    const loudest = () => {
+      const before = messages.length;
+      processor.process([[new Float32Array(480).fill(0.5)]], [output]);
+      const heard = messages
+        .slice(before)
+        .flatMap((event) => (event.type === 'mic' ? [...event.samples] : []));
+      return Math.max(...heard);
+    };
+    port.onmessage!({ data: { type: 'configure', welcome } });
+    port.onmessage!({ data: { type: 'learn-echo' } });
+    expect(loudest()).toBeGreaterThan(16000);
+    port.onmessage!({ data: { type: 'packet', packet, time: 0 } });
+    processor.process([], [output]);
+    // The first frame can still hold samples from before the voice started.
+    loudest();
+    expect(loudest()).toBe(0);
     port.onmessage!({ data: { type: 'configure', welcome: { ...welcome, hearingCapture: true } } });
     port.onmessage!({ data: { type: 'packet', packet, time: 2000 } });
     processor.process([], [output]);
