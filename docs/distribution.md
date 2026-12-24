@@ -182,7 +182,7 @@ enable the [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook).
 The workflow caches Bun, lockfile-keyed workspace dependencies and the two gate
 tools separately for each operating system and architecture. It cancels older
 runs on the same ref. Each part has its own timeout, including seven minutes
-for each integration shard and the browser suite. A run with empty caches
+for each integration shard and twelve for each of the two browser shards. A run with empty caches
 also downloads and builds the gate tools.
 
 [Platform builds and release](../.github/workflows/platform-builds.yml) starts
