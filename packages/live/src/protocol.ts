@@ -65,9 +65,7 @@ export const voiceNote = `When a delegation returns only "${settled}", the reque
 const callControlNote =
   'The request to control the call is carried out and in effect. It is settled: do not confirm it, do not try again and do not delegate it again. Wait silently for the caller.';
 export function settledNote({ source, text }: ExternalEnvelope): string | undefined {
-  if (source !== 'tool:call_control') return;
-  const { status, result } = object(JSON.parse(text));
-  if (status === 'succeeded' && object(result)['accepted'] === true) return callControlNote;
+  if (source === 'tool:call_control' && text.includes('"accepted":true')) return callControlNote;
 }
 
 function withNote(instructions: string | undefined, note: string): string {

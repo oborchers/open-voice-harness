@@ -376,9 +376,10 @@ export class GptLive implements LiveAdapter {
   ): void {
     if (providerGen !== this.generation) return;
     if (!this.ready || !this.active) throw new Error('Provider is disconnected');
-    this.responses?.result(callId, envelope);
+    // Before the result, which lets the backend continue and hand its answer to the voice model.
     const note = this.responses && settledNote(envelope);
     if (note) this.textInput.settle(note);
+    this.responses?.result(callId, envelope);
     this.client?.result(callId, envelope);
   }
   reportPlayed(_progress: PlaybackProgress): void {

@@ -238,18 +238,21 @@ test('a carried out call control is reported to the voice model as settled, a re
     });
     return f.peer.sent
       .slice(before)
-      .map((raw) => JSON.parse(raw) as { type: string; content?: string })
-      .filter(({ type }) => type === 'session.thinking.append');
+      .map((raw) => JSON.parse(raw) as { type: string; content?: string });
   };
   try {
     f.connect(0);
     await Promise.resolve();
     f.peer.receive({ type: 'session.started' });
-    const [note, ...more] = run('off', 'call_control', { accepted: true });
-    expect(note?.content).toContain('do not delegate it again');
-    expect(more).toEqual([]);
-    expect(run('refused', 'call_control', { accepted: false })).toEqual([]);
-    expect(run('other', 'read', { accepted: true })).toEqual([]);
+    const result = ['response.item.create', 'response.create'];
+    const settled = run('off', 'call_control', { accepted: true });
+    expect(settled.map(({ type }) => type)).toEqual(['session.thinking.append', ...result]);
+    expect(settled[0]?.content).toContain('do not delegate it again');
+    for (const [id, name, accepted] of [
+      ['refused', 'call_control', false],
+      ['other', 'read', true],
+    ] as const)
+      expect(run(id, name, { accepted }).map(({ type }) => type)).toEqual(result);
   } finally {
     f.close();
   }
