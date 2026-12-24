@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The test suite runs voice calls over WebRTC, as the first step towards removing the WebSocket voice transport. Calls behave as before.
+
 ## v0.14.0
 
 This release puts texts, pictures and files into the conversation. You can read a draft during a call, change it by voice and pass it on word for word. You can also end the call by voice, and choosing Google Gemini now gives you Gemini Live 1.
