@@ -323,6 +323,8 @@ export class VoiceIdle {
     if (injectAttentionSnapshot(o, priority)) this.activity();
   }
   deliveryEvent(event: LiveEvent): void {
+    // A renewal can finish between two looks of the loop, so a requested hang-up notes it here.
+    if (event.type === 'transportRenewed' || event.type === 'rtc.disconnected') this.hangUp.lost();
     this.reply.event(event);
     this.delivery?.event(event);
     this.interruption.event(event);

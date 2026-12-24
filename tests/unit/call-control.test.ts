@@ -137,6 +137,23 @@ test('losing the provider ends a requested hang-up', () => {
   f.done();
 });
 
+test('a provider renewal that finishes between two looks still ends a requested hang-up', () => {
+  const f = call();
+  f.playing(true);
+  f.relay.controlCall('hang_up', true);
+  f.relay.toolResultDelivered();
+  for (const phase of ['started', 'completed'] as const)
+    f.emit({
+      type: 'transportRenewed',
+      providerGen: f.state().providerGen,
+      reason: 'go_away',
+      phase,
+    });
+  f.time.advance(250);
+  expect(f.relay.callActive).toBe(false);
+  f.done();
+});
+
 test('a hang-up is due only when the connection is gone or the result was followed by quiet', () => {
   let now = 0;
   const hangUp = new PendingHangUp(() => now);
