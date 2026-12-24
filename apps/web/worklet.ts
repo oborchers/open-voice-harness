@@ -3,6 +3,7 @@ import { hearingOutput } from './audio/hearing-capture';
 import { Player } from './audio/player';
 import { CapturePrefix, Resampler } from './audio/resampler';
 import { SampleRing } from './audio/buffer';
+import { EchoStart } from './audio/echo-start';
 import type { WorkletControl, WorkletEvent } from './audio/bridge';
 
 class VoiceAudio extends AudioWorkletProcessor {
@@ -12,6 +13,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   private readonly micRing = new SampleRing(4800);
   private readonly vadRing = new SampleRing(4096);
   private readonly prefix = new CapturePrefix();
+  private readonly echo = new EchoStart(sampleRate);
   private position = 0;
   private segment = 0;
   private lastProgress = 0;
@@ -23,12 +25,15 @@ class VoiceAudio extends AudioWorkletProcessor {
   private wakeFrame: number | undefined;
   constructor() {
     super();
-    this.port.onmessage = ({ data }: MessageEvent<WorkletControl>) => this.control(data);
+    this.port.onmessage = ({ data }: MessageEvent<WorkletControl>) => {
+      if (data.type === 'learn-echo') this.echo.start();
+      else this.control(data);
+    };
   }
   private post(event: WorkletEvent): void {
     this.port.postMessage(event);
   }
-  private control(control: WorkletControl): void {
+  private control(control: Exclude<WorkletControl, { type: 'learn-echo' }>): void {
     switch (control.type) {
       case 'configure':
         this.configure(control);
@@ -93,8 +98,9 @@ class VoiceAudio extends AudioWorkletProcessor {
   override process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const input = inputs[0]?.[0];
     const channels = outputs[0] ?? [];
-    if (input) this.microphone(input);
+    if (input) this.microphone(this.echo.microphone(input));
     const stop = this.player.render(channels, currentFrame);
+    this.echo.played(channels[0]);
     if (this.hearingCapture && channels[0])
       this.post(
         hearingOutput(channels[0], currentFrame, sampleRate, this.player.hearingProgress()),
