@@ -60,6 +60,29 @@ test('a call selects its conversation once, only from idle, after the client pre
   expect(log.at(-1)).toBe('next');
 });
 
+test('a key the server asks for presses the same keys as the person', () => {
+  const log: string[] = [];
+  const states: CallState[] = [];
+  let key!: Parameters<ClientFactory>[2]['key'];
+  const factory: ClientFactory = (_status, _claim, effects) => {
+    key = effects.key;
+    return {
+      phase: 'active',
+      start: () => Promise.resolve(),
+      stopPlayback: () => {},
+      mute: (muted) => void log.push(`mute ${muted}`),
+      setSound: (off) => void log.push(`sound off ${off}`),
+      finish: () => Promise.resolve(),
+    };
+  };
+  createCall((state) => states.push(state), factory);
+  key('microphone_off');
+  key('sound_off');
+  key('sound_on');
+  expect(log).toEqual(['mute true', 'sound off true', 'sound off false']);
+  expect(states.at(-1)).toEqual({ phase: 'active', status: '', muted: true });
+});
+
 test.each([
   [new DOMException('Denied', 'NotAllowedError'), 'microphone_blocked', 'Allow it in your browser'],
   [new DOMException('Missing', 'NotFoundError'), 'microphone_missing', 'Connect a microphone'],

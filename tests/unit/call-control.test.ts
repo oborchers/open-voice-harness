@@ -1,0 +1,160 @@
+import { expect, test } from 'bun:test';
+import type { AttentionSignal } from '@ovh/core/contracts';
+import { PendingHangUp } from '../../packages/server/src/ingress/hang-up';
+import { fixture } from './relay-fixture';
+
+function call(attention?: AttentionSignal) {
+  const f = fixture({}, attention);
+  const browser = f.client();
+  f.hello(browser);
+  const playing = (active: boolean) =>
+    f.relay.receive(
+      browser.link,
+      JSON.stringify({
+        type: 'media_output',
+        clientGen: f.state().clientGen,
+        providerGen: f.state().providerGen,
+        playbackEpoch: f.state().playbackEpoch,
+        playing: active,
+        time: 0,
+      }),
+    );
+  const ended = () => browser.controls().some(({ reason }) => reason === 'call_ended');
+  return { ...f, browser, playing, ended };
+}
+
+test('call keys go to the attached browser and report whether it took them', () => {
+  const f = fixture();
+  expect(f.relay.controlCall('microphone_off')).toBe(false);
+  expect(f.relay.controlCall('hang_up')).toBe(false);
+  const browser = f.client();
+  f.hello(browser);
+  for (const action of ['microphone_off', 'sound_off', 'sound_on'] as const) {
+    expect(f.relay.controlCall(action)).toBe(true);
+    expect(browser.controls().at(-1)).toEqual({ type: 'key', action } as never);
+  }
+  browser.blocked = true;
+  expect(f.relay.controlCall('sound_off')).toBe(false);
+  expect(f.relay.controlCall('sound_off')).toBe(false);
+  f.done();
+});
+
+test('a spoken hang-up waits for the tool result and for the device to finish playing', () => {
+  const f = call();
+  f.playing(true);
+  expect(f.relay.controlCall('hang_up', true)).toBe(true);
+  f.time.advance(5000);
+  expect(f.ended()).toBe(false);
+  f.relay.toolResultDelivered();
+  f.time.advance(5000);
+  expect(f.ended()).toBe(false);
+  f.playing(false);
+  f.time.advance(500);
+  // A further sentence of the model starts the quiet time again.
+  f.playing(true);
+  f.time.advance(1000);
+  f.playing(false);
+  f.time.advance(500);
+  expect(f.ended()).toBe(false);
+  f.time.advance(1000);
+  expect(f.ended()).toBe(true);
+  expect(f.relay.callActive).toBe(false);
+  f.done();
+});
+
+test('an immediate hang-up ends the call at once and replaces a spoken one', () => {
+  const f = call();
+  expect(f.relay.controlCall('hang_up', true)).toBe(true);
+  expect(f.relay.controlCall('hang_up')).toBe(true);
+  expect(f.ended()).toBe(true);
+  expect(f.relay.controlCall('hang_up')).toBe(false);
+  f.done();
+});
+
+test('a waiting notice is not spoken before a requested hang-up', () => {
+  const taken: string[] = [];
+  let notify!: Parameters<AttentionSignal['subscribe']>[0];
+  const attention: AttentionSignal = {
+    ready: () => {},
+    snapshot: () => ({ count: 0, summary: '{}' }),
+    subscribe: (listener) => {
+      notify = listener;
+      return () => {};
+    },
+    take: (priority) => {
+      taken.push(priority);
+      return undefined;
+    },
+  };
+  const f = call(attention);
+  f.relay.controlCall('hang_up', true);
+  taken.length = 0;
+  notify('now');
+  notify('pause');
+  f.time.advance(2000);
+  expect(taken).toEqual([]);
+  f.done();
+});
+
+test('losing the browser ends a requested hang-up, and a later call stays up', () => {
+  const f = call();
+  f.relay.controlCall('hang_up', true);
+  f.relay.detach(f.browser.link);
+  f.time.advance(250);
+  expect(f.relay.callActive).toBe(false);
+  const returning = f.client();
+  f.hello(returning, { resumeToken: 'resume-1' });
+  expect(returning.controls().at(-1)?.reason).toBe('call_ended');
+  const next = f.client();
+  f.hello(next, { newStart: true });
+  f.time.advance(10_000);
+  expect(f.relay.callActive).toBe(true);
+  expect(next.controls().some(({ reason }) => reason === 'call_ended')).toBe(false);
+  f.done();
+});
+
+test('a browser that is already gone lets the hang-up end the call', () => {
+  const f = call();
+  f.relay.detach(f.browser.link);
+  expect(f.relay.controlCall('microphone_off')).toBe(false);
+  expect(f.relay.controlCall('hang_up', true)).toBe(true);
+  f.time.advance(250);
+  expect(f.relay.callActive).toBe(false);
+  f.done();
+});
+
+test('losing the provider ends a requested hang-up', () => {
+  const f = call();
+  // The caller just spoke, so the lost provider session would be replaced.
+  f.emit({ type: 'transcript', providerGen: f.state().providerGen, role: 'user', text: 'Hang up' });
+  f.relay.controlCall('hang_up', true);
+  // A lost transport would otherwise be replaced by a new provider session.
+  f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'transport_closed' });
+  f.time.advance(250);
+  expect(f.ended()).toBe(true);
+  f.time.advance(60_000);
+  expect(f.inputs).toHaveLength(1);
+  expect(f.relay.callActive).toBe(false);
+  f.done();
+});
+
+test('a hang-up is due only when the connection is gone or the result was followed by quiet', () => {
+  let now = 0;
+  const hangUp = new PendingHangUp(() => now);
+  const quiet = { connected: true, playing: false };
+  hangUp.lost();
+  hangUp.delivered();
+  expect(hangUp.requested).toBe(false);
+  expect(hangUp.due(quiet)).toBe(false);
+  hangUp.request();
+  now = 9000;
+  expect(hangUp.due(quiet)).toBe(false);
+  expect(hangUp.due({ ...quiet, connected: false })).toBe(true);
+  hangUp.delivered();
+  now = 9999;
+  expect(hangUp.due(quiet)).toBe(false);
+  now = 10_000;
+  expect(hangUp.due(quiet)).toBe(true);
+  hangUp.clear();
+  expect(hangUp.requested).toBe(false);
+});
