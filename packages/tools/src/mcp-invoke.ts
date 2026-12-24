@@ -95,9 +95,9 @@ export class McpInvoke {
     return server ? this.port.servers.get(server)?.unreachable() : undefined;
   }
   /** Approval is tied to a known definition, so an unseen tool is explained instead of looked up. */
-  private unknownTool(name: string): JsonValue {
+  private unknownTool(name: string, removed: boolean): JsonValue {
     const server = this.port.serverFor(name);
-    if (!server || this.port.available(server)?.status !== 'ready')
+    if (removed || !server || this.port.available(server)?.status !== 'ready')
       return { status: 'unavailable' };
     return {
       status: 'failed',
@@ -129,7 +129,7 @@ export class McpInvoke {
     if (failure) return stopped(failure);
     signal?.throwIfAborted();
     const route = this.port.routes.get(name);
-    if (!route) return stopped(this.unknownTool(name));
+    if (!route) return stopped(this.unknownTool(name, previous !== undefined));
     const approvalKey = context.approvalKey ?? previous?.approvalKey;
     if (approvalKey !== undefined && route.approvalKey !== approvalKey)
       return {
