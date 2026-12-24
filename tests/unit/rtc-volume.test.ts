@@ -154,20 +154,20 @@ test('hidden RTC recovery is audible synchronously even when timers would wait a
   volume.close();
 });
 
-test('the sound key silences the element volume, survives ducking and fades, and restores it', () => {
+test('the sound key mutes the element, survives ducking and fades, and restores it', () => {
   const f = fixture();
   f.volume.silence(true);
-  expect(f.audio).toEqual({ volume: 0, muted: false });
+  expect(f.audio).toEqual({ volume: 0, muted: true });
   f.volume.suspect(true);
   f.time.advance(100);
   f.volume.suspect(false);
   f.time.advance(1000);
-  expect(f.audio.volume).toBe(0);
+  expect(f.audio).toEqual({ volume: 0, muted: true });
   f.volume.stop();
   f.time.advance(20);
   f.volume.resume();
   f.time.advance(100);
-  expect(f.audio.volume).toBe(0);
+  expect(f.audio).toEqual({ volume: 0, muted: true });
   f.volume.silence(false);
   expect(f.audio.volume).toBeGreaterThan(0);
   f.time.advance(100);
@@ -210,5 +210,44 @@ test('fixed element volume uses mute for sound without turning suspicion into a 
   expect(audio.muted).toBe(false);
   volume.silence(true);
   expect(audio.muted).toBe(true);
+  volume.close();
+});
+
+test('the sound key keeps an element silent that reverts its volume, like Safari on iPhone', async () => {
+  const time = virtualTime();
+  let level = 1;
+  const audio = {
+    muted: false,
+    get volume() {
+      return level;
+    },
+    // Safari reports the new value and puts the old one back in a later task.
+    set volume(value: number) {
+      level = value;
+      queueMicrotask(() => {
+        level = 1;
+      });
+    },
+  };
+  const audible = async () => {
+    time.advance(100);
+    await Promise.resolve();
+    return !audio.muted && audio.volume > 0;
+  };
+  const clock = { scheduler: time.scheduler, now: () => Date.parse(time.clock.now()) };
+  const volume = new RtcVolume(audio as unknown as HTMLAudioElement, clock, {});
+  expect(await audible()).toBe(true);
+  volume.silence(true);
+  expect(await audible()).toBe(false);
+  // The caller speaks and interrupts, and the model answers again.
+  volume.suspect(true);
+  expect(await audible()).toBe(false);
+  volume.suspect(false);
+  volume.stop();
+  expect(await audible()).toBe(false);
+  volume.resume();
+  expect(await audible()).toBe(false);
+  volume.silence(false);
+  expect(await audible()).toBe(true);
   volume.close();
 });
