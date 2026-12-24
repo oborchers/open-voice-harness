@@ -65,7 +65,7 @@ one short call, then inspect Usage for its actual cost. Do not run this as CI.
 4. Ask "Send the test feedback 'answer tool test completed' to the receiving
    test session now." Verify the actual sending tool, including an MCP call
    where configured, occurs in that turn with one short announcement, and that
-   nothing more is said about it after a success. Verify receipt in the receiving session. Discovery alone does not count as sending.
+   a success is confirmed in two or three words, without a second hand-over. Verify receipt in the receiving session. Discovery alone does not count as sending.
 5. End the call. Record the provider, model, transport, build commit, timestamps,
    event sequences, both tool results and actual cost. If the answer tool is
    omitted, also record `live.answer_followup` and whether it repairs the turn.
