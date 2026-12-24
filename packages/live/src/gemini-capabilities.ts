@@ -1,5 +1,5 @@
 import type { LiveCapabilities } from '@ovh/core/contracts';
-import { gemini4LiveContext } from './instruction-budget';
+import { geminiContextLimit } from './gemini-models';
 
 export const geminiLiveCapabilities: LiveCapabilities = {
   interruptionSources: ['provider', 'local'],
@@ -13,7 +13,7 @@ export const geminiLiveCapabilities: LiveCapabilities = {
   cancel: 'unsupported',
   resume: 'supported',
   contextInjection: 'unacknowledged',
-  contextLimit: gemini4LiveContext,
+  contextLimit: geminiContextLimit,
   contextCompression: true,
   autoRollover: 'unsupported',
 };

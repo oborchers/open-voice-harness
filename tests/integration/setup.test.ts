@@ -76,7 +76,7 @@ function fixture(options = home(), overrides: NonNullable<Parameters<typeof star
       expect(auth).toMatchObject({ header: 'x-goog-api-key' });
       return {
         models: [
-          { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+          { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
         ],
       };
     },
@@ -499,7 +499,7 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     expect(f.runtime.sources.mcpServers).toEqual([]);
     if (provider === 'gemini-live') {
       await client(f.runtime.url, cleanup);
-      expect(peer.payloads[0]?.setup).toMatchObject({ model: 'models/gemini-4-live' });
+      expect(peer.payloads[0]?.setup).toMatchObject({ model: 'models/gemini-live-1' });
       expect(JSON.stringify(peer.payloads[0]?.setup?.tools)).toContain('"name":"skills_list"');
       expect(JSON.stringify(peer.payloads[0]?.setup?.tools)).toContain('"name":"skill_load"');
       expect(JSON.stringify(peer.payloads[0]?.setup)).toContain(

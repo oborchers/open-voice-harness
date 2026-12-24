@@ -1,4 +1,5 @@
 import type { LiveAdapterDescriptor, ResolvedLive, LiveModelMetadata } from '@ovh/core/contracts';
+import { isGeminiModel } from './gemini-models';
 
 type Pricing = LiveAdapterDescriptor['usage']['pricing'];
 
@@ -23,6 +24,7 @@ export function adapterBilling(
   const modelPrice = metadata?.pricing;
   const known =
     !!modelPrice ||
+    (id === 'gemini-live' && isGeminiModel(resolved.connection.model)) ||
     resolved.connection.model === settings.find(({ key }) => key === 'model')?.default;
   const rate = modelPrice?.usdPerMinute ?? usage.pricing?.rates['activeUsdPerMinute'];
   return {

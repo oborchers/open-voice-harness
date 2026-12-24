@@ -3,10 +3,10 @@ import type { LiveTool, ResolvedLive } from '@ovh/core/contracts';
 import { gptConnectionOptions } from './adapter-settings';
 import { countAppendTokens, preloadTokenizer } from './gpt-injection';
 import { geminiDeclarations } from './gemini-tools';
+import { geminiContextLimit, isGeminiModel } from './gemini-models';
 
 export const gptInstructionLimit = 16384;
 export const gptStartupInstructionBudget = Math.floor(gptInstructionLimit * 0.95);
-export const gemini4LiveContext = 131072;
 
 /** Offline estimate using the OpenAI o200k_base tokenizer. Gemini does not
  * offer an offline count for Live, so use the same estimate with headroom. */
@@ -17,7 +17,7 @@ export function liveInstructionSize(adapter: string, value: string): number {
 }
 
 export function geminiInstructionLimit(model: string | undefined): number | undefined {
-  return model === 'gemini-4-live' ? gemini4LiveContext : undefined;
+  return isGeminiModel(model) ? geminiContextLimit : undefined;
 }
 
 export function liveCanReadInstructions(

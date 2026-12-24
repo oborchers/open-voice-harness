@@ -1,6 +1,6 @@
 {
   "adapterIds": ["fake", "gemini-live", "gpt-live"],
-  "modelNames": ["gemini-4-live", "gpt-6-luna", "gpt-live-1", "gpt-live-1.1"],
+  "modelNames": ["gemini-4-live", "gemini-live-1", "gpt-6-luna", "gpt-live-1", "gpt-live-1.1"],
   "providers": [
     "openai",
     "anthropic",

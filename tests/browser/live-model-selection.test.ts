@@ -141,7 +141,7 @@ test('another browser can stage and cancel a voice change without replacing the 
               ? {
                   models: [
                     {
-                      name: 'models/gemini-4-live',
+                      name: 'models/gemini-live-1',
                       supportedGenerationMethods: ['bidiGenerateContent'],
                     },
                   ],
@@ -221,10 +221,10 @@ test('another browser can stage and cancel a voice change without replacing the 
     expect(next?.voice).toEqual({
       adapter: 'gemini-live',
       transport: 'websocket',
-      model: 'gemini-4-live',
+      model: 'gemini-live-1',
     });
     expect(starts).toHaveLength(2);
-    expect(starts[1]?.setup?.model).toBe('models/gemini-4-live');
+    expect(starts[1]?.setup?.model).toBe('models/gemini-live-1');
     expect(starts[1]?.setup?.systemInstruction?.parts[0]?.text).toContain(rule);
     expect(starts[1]?.setup?.generationConfig).not.toHaveProperty('thinkingConfig');
     expect(runtime.store.record(task.id)).toEqual(task);

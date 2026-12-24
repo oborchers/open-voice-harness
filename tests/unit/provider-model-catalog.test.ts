@@ -89,6 +89,14 @@ test('availability does not imply Responses capability and numeric majors keep a
   expect(latestModelGeneration(['gemini-2.5-live', 'gemini-3.8-live', 'gemini-4-live'])).toEqual([
     'gemini-4-live',
   ]);
+  expect(
+    latestModelGeneration([
+      'gemini-3.8-live',
+      'gemini-4-live',
+      'gemini-live-1',
+      'gemini-live-duplex-1',
+    ]),
+  ).toEqual(['gemini-4-live', 'gemini-live-1']);
   expect(listOpenAiModels({ ...ports, get: () => Promise.resolve({}) })).rejects.toThrow('Invalid');
 });
 

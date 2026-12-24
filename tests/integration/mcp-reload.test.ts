@@ -293,9 +293,9 @@ base_url="http://127.0.0.1:1/v1"
   expect(f.calls).toEqual(['new']);
 });
 
-for (const model of ['gemini-4-live', 'gemini-3.1-flash-live-preview']) {
+for (const model of ['gemini-live-1', 'gemini-4-live', 'gemini-3.1-flash-live-preview']) {
   test(`${model} reports only the declarations sent on the open call`, async () => {
-    const liveUpdate = model === 'gemini-4-live';
+    const liveUpdate = model !== 'gemini-3.1-flash-live-preview';
     const peer = geminiPeer();
     const f = fixture(
       `[profile]
