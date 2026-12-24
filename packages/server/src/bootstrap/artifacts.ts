@@ -43,6 +43,7 @@ export function artifactPorts(store: Store, session: SessionId): ArtifactToolPor
       }),
     open: (artifact) => store.artifacts.open(artifact),
     close: (artifact) => store.artifacts.close(artifact),
+    remove: (artifact) => store.deleteArtifact(artifact, 'model'),
     change: (artifact, change) => store.artifacts.change(artifact, change, { kind: 'model' }),
     undo: (artifact, revision) => store.artifacts.undo(artifact, revision, { kind: 'model' }),
     resultText: (id) => resultText(store, session, id),

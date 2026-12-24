@@ -90,6 +90,13 @@ export class Transcript {
     this.db.query('UPDATE conversations SET activity_at=? WHERE session_id=?').run(time, id);
     return { ...entry, sequence: row.sequence };
   }
+  /** Replaces one stored entry, such as when its content was deleted. */
+  rewrite(id: SessionId, entry: TranscriptEntry, model: { role: string; text: string }): void {
+    const { sequence, ...value } = entry;
+    this.db
+      .query('UPDATE transcript SET value=?,model_value=? WHERE session_id=? AND sequence=?')
+      .run(JSON.stringify(value), JSON.stringify(model), id, sequence);
+  }
   /** Settle what is still unconfirmed for one answer. A settled answer never changes again. */
   markHearing(
     id: SessionId,

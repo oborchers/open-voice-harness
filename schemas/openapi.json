@@ -4359,6 +4359,111 @@
       }
     },
     "/v1/artifacts/{id}": {
+      "delete": {
+        "operationId": "delete__v1_artifacts_{id}",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "operationId": "patch__v1_artifacts_{id}",
         "parameters": [
@@ -20061,6 +20166,10 @@
             "$ref": "#/components/schemas/ArtifactId",
             "description": "The artifact this call opened."
           },
+          "artifactDeleted": {
+            "const": true,
+            "description": "The text of this entry was deleted. Nothing opens it."
+          },
           "callId": {
             "$ref": "#/components/schemas/CallId"
           },
@@ -22597,6 +22706,18 @@
           "revision"
         ]
       },
+      "ArtifactDeleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deletedId": {
+            "$ref": "#/components/schemas/ArtifactId"
+          }
+        },
+        "required": [
+          "deletedId"
+        ]
+      },
       "ArtifactAction": {
         "type": "object",
         "additionalProperties": false,
@@ -22628,7 +22749,8 @@
               "open",
               "close",
               "edit",
-              "undo"
+              "undo",
+              "delete"
             ]
           },
           "id": {

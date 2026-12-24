@@ -4,13 +4,13 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'artifact',
     description:
-      'Show the caller a text that stays on screen beside the conversation, change it or close it. edit takes id, revision and edits, or the whole new text, and applies all replacements or none. undo takes id and revision and restores the version before the last change. Neither opens a closed text. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. One artifact is open per conversation. Set unused fields to null.',
+      'Show the caller a text that stays on screen beside the conversation, change it or close it. edit takes id, revision and edits, or the whole new text, and applies all replacements or none. undo takes id and revision and restores the version before the last change. Neither opens a closed text. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. delete takes id and removes the text for good, only when the caller asks for it; never overwrite a text to delete it. One artifact is open per conversation. Set unused fields to null.',
     effect: 'write',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        action: { type: 'string', enum: ['open', 'close', 'edit', 'undo'] },
+        action: { type: 'string', enum: ['open', 'close', 'edit', 'undo', 'delete'] },
         id: { type: ['string', 'null'], description: 'art_ ID of an existing artifact.' },
         title: { type: ['string', 'null'], description: 'Short heading of a new artifact.' },
         text: {

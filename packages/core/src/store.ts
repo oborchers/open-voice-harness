@@ -1,5 +1,6 @@
 import { inboxSourceChanged } from './inbox';
 import { Artifacts, type FileKind } from './artifact';
+import { removeArtifact } from './artifact-deletion';
 import { ConversationTextModels, ConversationTextEfforts } from './conversation';
 import { TypedInputs, ConversationMemory } from './conversation';
 import type { EventScope } from './event-scope';
@@ -8,6 +9,7 @@ export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage';
 import { parseId, type RuntimeFailure } from './contracts';
 import type {
+  Artifact,
   Call,
   Attempt,
   Message,
@@ -144,6 +146,23 @@ export class Store {
       this.append(session, 'session.created', 'runtime', [session.id], session);
       return session;
     });
+  }
+  /** Removes a text and its wording for good. Nothing brings it back. */
+  deleteArtifact(artifact: Artifact, by: Artifact['data']['changedBy']['kind']): void {
+    this.transaction(() =>
+      removeArtifact(
+        {
+          db: this.db,
+          kernel: this.kernel,
+          conversations: this.conversations,
+          calls: (id) => this.calls(id),
+          putRecord: (record) => this.putRecord(record),
+          addEntry: (id, entry) => void this.transcript(id, entry),
+        },
+        artifact,
+        by,
+      ),
+    );
   }
   private append(
     session: Session,

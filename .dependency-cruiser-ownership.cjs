@@ -123,6 +123,7 @@ const coreOwnership = [
       'store.ts',
       'store-views.ts',
       'conversation-deletion.ts',
+      'artifact-deletion.ts',
       'runtime-composition.ts',
       'runtime-composition-ports.d.ts',
       'tool-transcript.ts',

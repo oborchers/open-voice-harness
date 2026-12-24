@@ -15,6 +15,8 @@ export interface ArtifactToolPorts {
   create(input: { title: string; text: string }): Artifact;
   open(artifact: Artifact): Artifact;
   close(artifact: Artifact): Artifact;
+  /** Removes the text for good. */
+  remove(artifact: Artifact): void;
   change(
     artifact: Artifact,
     change: { revision: number } & ({ edits: Edits } | { text: string }),
@@ -110,6 +112,10 @@ const actions: Record<
       ? failed('invalid_arguments', 'Give the revision that you are changing')
       : report(ports, ports.undo(artifact, revision)),
   close: (ports, artifact) => ({ artifactId: artifact.id, state: ports.close(artifact).state }),
+  delete: (ports, artifact) => {
+    ports.remove(artifact);
+    return { artifactId: artifact.id, state: 'deleted' };
+  },
 };
 
 export function artifactTool(

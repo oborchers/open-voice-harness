@@ -8030,6 +8030,10 @@
           "$ref": "#/$defs/ArtifactId",
           "description": "The artifact this call opened."
         },
+        "artifactDeleted": {
+          "const": true,
+          "description": "The text of this entry was deleted. Nothing opens it."
+        },
         "callId": { "$ref": "#/$defs/CallId" },
         "state": {
           "enum": [
@@ -9765,6 +9769,12 @@
       },
       "required": ["artifact_id", "revision"]
     },
+    "ArtifactDeleted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "deletedId": { "$ref": "#/$defs/ArtifactId" } },
+      "required": ["deletedId"]
+    },
     "ArtifactAction": {
       "type": "object",
       "additionalProperties": false,
@@ -9782,7 +9792,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "action": { "type": "string", "enum": ["open", "close", "edit", "undo"] },
+        "action": { "type": "string", "enum": ["open", "close", "edit", "undo", "delete"] },
         "id": { "type": ["string", "null"], "description": "art_ ID of an existing artifact." },
         "title": { "type": ["string", "null"], "description": "Short heading of a new artifact." },
         "text": {
@@ -11955,6 +11965,19 @@
       }
     },
     "/v1/artifacts/{id}": {
+      "delete": {
+        "response": "ArtifactDeleted",
+        "description": "Delete a text for good. Images and files it shows stay in the conversation.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ArtifactId" }
+          }
+        ],
+        "errors": { "404": "Error" }
+      },
       "patch": {
         "request": "ArtifactChange",
         "response": "Artifact",
@@ -12757,7 +12780,7 @@
     "artifact": {
       "input": "ArtifactInput",
       "effect": "write",
-      "description": "Show the caller a text that stays on screen beside the conversation, change it or close it. edit takes id, revision and edits, or the whole new text, and applies all replacements or none. undo takes id and revision and restores the version before the last change. Neither opens a closed text. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. One artifact is open per conversation. Set unused fields to null."
+      "description": "Show the caller a text that stays on screen beside the conversation, change it or close it. edit takes id, revision and edits, or the whole new text, and applies all replacements or none. undo takes id and revision and restores the version before the last change. Neither opens a closed text. open with title and text, or with title and result_id to copy a finished result exactly, without retyping it. open with only id shows an existing artifact and returns its current text; a long text comes in pages, so continue with nextOffset as offset. close takes id. delete takes id and removes the text for good, only when the caller asks for it; never overwrite a text to delete it. One artifact is open per conversation. Set unused fields to null."
     },
     "agent_list": {
       "effect": "read",
@@ -12874,6 +12897,10 @@
     "artifact_edit": {
       "input": "McpArtifactChange",
       "description": "Change a shown text in place: edits replace passages, text replaces all of it. A stale revision or a passage that does not match changes nothing and returns the current text. Changes are not announced."
+    },
+    "artifact_delete": {
+      "input": "McpArtifactLookup",
+      "description": "Delete a shown text for good, only when the user asked for it. Files it shows stay."
     }
   },
   "x-agent-job-tools": {

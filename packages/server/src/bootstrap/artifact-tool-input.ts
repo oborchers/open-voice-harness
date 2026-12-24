@@ -94,15 +94,13 @@ function unresolved(
     const hint = shown ? ` The one shown is {{${shown.id}@${shown.data.revision}}}.` : '';
     return `Nothing was sent. This conversation has no artifact ${id}.${hint}`;
   }
-  const changes = earlier.some(({ name, input }) => {
+  const before = earlier.flatMap(({ name, input }) => {
     const args = object(input);
-    return (
-      name === 'artifact' &&
-      args?.['id'] === id &&
-      ['edit', 'undo'].some((action) => action === args['action'])
-    );
+    return name === 'artifact' && args?.['id'] === id ? [args['action']] : [];
   });
-  if (changes)
+  if (before.includes('delete'))
+    return `Nothing was sent. ${id} is deleted in this same step.`;
+  if (before.includes('edit') || before.includes('undo'))
     return `Nothing was sent. ${id} changes in this same step. Repeat the call after the change returned, with its new revision.`;
   const current = artifact.data.revision;
   if (current !== revision)

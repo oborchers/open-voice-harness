@@ -18,6 +18,8 @@ export class VoiceArtifactChanges {
   private rejected = false;
   /** Changed texts that may still be news to the model, shown or closed. */
   private readonly changed = new Set<string>();
+  /** Texts that someone else deleted, which the model has not heard of. */
+  private readonly deleted = new Set<string>();
   /** Injected texts, by context ID, that the provider has not confirmed yet. */
   private readonly unconfirmed = new Map<string, ReturnType<typeof briefRead>>();
   private readonly created: string;
@@ -70,10 +72,11 @@ export class VoiceArtifactChanges {
     this.unconfirmed.clear();
   }
   private observe(event: Event): void {
-    if (event.sessionId !== this.options.sessionId || event.type !== 'record.changed') return;
-    const { id } = event.data as { id?: string };
-    if (!id?.startsWith('art_')) return;
-    this.changed.add(id);
+    if (event.sessionId !== this.options.sessionId) return;
+    const { id, by } = event.data as { id?: string; by?: string };
+    if (event.type === 'artifact.deleted') this.forget(id!, by!);
+    else if (event.type === 'record.changed' && id?.startsWith('art_')) this.changed.add(id);
+    else return;
     if (this.queued) return;
     // The change is published inside the writing transaction. Offer after it.
     this.queued = true;
@@ -82,6 +85,13 @@ export class VoiceArtifactChanges {
       if (this.unsubscribe) this.offer();
     });
   }
+  private forget(id: string, by: string): void {
+    this.changed.delete(id);
+    // A confirmation that arrives later has nothing left to mark as read.
+    for (const context of this.unconfirmed.keys())
+      if (context.startsWith(`${id}_`)) this.unconfirmed.delete(context);
+    if (by !== 'model') this.deleted.add(id);
+  }
   private offer(): void {
     this.rejected = false;
     const shown = this.options.store.artifacts.current(this.options.sessionId);
@@ -89,6 +99,25 @@ export class VoiceArtifactChanges {
     for (const id of this.changed)
       if (this.give(id)) this.changed.delete(id);
       else this.rejected = true;
+    for (const id of this.deleted)
+      if (this.tell(id)) this.deleted.delete(id);
+      else this.rejected = true;
+  }
+  /** False while the provider refuses to hear that a text is gone. */
+  private tell(id: string): boolean {
+    const { store, sessionId, live } = this.options;
+    const context = externalEnvelope(store, sessionId, {
+      source: 'artifact',
+      kind: 'state',
+      id: `${id}_deleted`,
+      time: new Date(store.voice.now()).toISOString(),
+      text: JSON.stringify({ artifact: { id, state: 'deleted' } }),
+    });
+    try {
+      return live.inject(context, 'silent') !== false;
+    } catch {
+      return false;
+    }
   }
   /** False while the provider refuses a change that the model has not seen. */
   private give(id: string): boolean {

@@ -21,6 +21,8 @@ export function callTranscript(
   if (!record.id.startsWith('call_') || previousState === record.state) return;
   const { id, data, state } = record as Call;
   if (!validCallData(data)) return;
+  // Deleting a text leaves one line in its place. The call adds no second one.
+  if (data.name === 'artifact' && jsonObject(data.input)['action'] === 'delete') return;
   const live = data.scope.startsWith('live:');
   const agentTool = live ? undefined : agentCallTool(data);
   if (agentTool) return agentToolFailure(state, data, agentTool);
