@@ -9,7 +9,7 @@ prompt = "Du bist ein hilfreicher Assistent. Sprich Deutsch. Antworte natürlich
 adapter = "gemini-live"
 
 [profile.live.adapters.gemini-live]
-model = "gemini-4-live"
+model = "gemini-live-1"
 # Keep the hearing-test voice explicit. Blank settings use Gemini defaults.
 voice = "Kore"
 transport = "websocket"

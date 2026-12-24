@@ -82,7 +82,8 @@ export class GeminiLive implements LiveAdapter {
       scheduler,
       (frame) => this.send(frame),
       (ids, mode) => {
-        if (mode === 'spoken') this.session.invalidateHandle();
+        // An older handle would resume without this context, also when it was added silently.
+        this.session.invalidateHandle();
         this.emit({ type: 'injectSent', providerGen: this.generation, ids, mode });
       },
     );

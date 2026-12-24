@@ -115,23 +115,24 @@ export class GeminiContext {
     const entries = queued.filter(({ admit }) => admit?.() !== false);
     if (!entries.length) return;
     const spoken = entries.some(({ mode }) => mode === 'spoken');
-    const turns: { role: 'user' | 'model'; parts: { text: string }[] }[] = [];
-    const add = (role: 'user' | 'model', text: string) => {
-      const previous = turns.at(-1);
-      if (previous?.role === role) previous.parts.push({ text });
-      else turns.push({ role, parts: [{ text }] });
-    };
+    const parts: { text: string }[] = [];
+    const add = (text: string) => parts.push({ text });
     for (const { input, replyTo, reply, ownAnswer } of entries) {
       if (ownAnswer && typeof input !== 'string') {
-        if (replyTo) add('user', quoted(replyTo));
-        add('model', input.text);
-        if (reply) add('user', reply);
-      } else add('user', typeof input === 'string' ? input : quoted(input));
+        if (replyTo) add(quoted(replyTo));
+        // gemini-live-1 rejects role "model", so the own answer is named inside user content.
+        add(
+          JSON.stringify({
+            assistantReply: { role: 'assistant', text: input.text, replyTo: replyTo?.id },
+          }),
+        );
+        if (reply) add(reply);
+      } else add(typeof input === 'string' ? input : quoted(input));
     }
     const ids = entries.flatMap(({ input }) => (typeof input === 'string' ? [] : [input.id]));
     const revision = this.revision;
     if (spoken) this.busy();
-    const accepted = this.send({ clientContent: { turns, turnComplete: spoken } });
+    const accepted = this.send(geminiContent(parts, spoken));
     if (revision !== this.revision) return;
     if (accepted) this.sent(ids, spoken ? 'spoken' : 'silent');
     else {

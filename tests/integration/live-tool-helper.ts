@@ -117,6 +117,9 @@ export function geminiPeer() {
           send(raw: string) {
             const frame = JSON.parse(raw) as Frame;
             frames.push(frame);
+            // gemini-live-1 rejects both, so no frame may carry them.
+            if (/"role":"model"|"historyConfig"/.test(raw))
+              queueMicrotask(() => events.closed(1007));
             if (frame.setup) queueMicrotask(() => events.message('{"setupComplete":{}}'));
             for (const response of frame.toolResponse?.functionResponses ?? [])
               outputs.get(response.id)?.(response);

@@ -13,6 +13,7 @@ import type {
 import type { GeminiToolUpdate } from './generated/provider-contracts';
 import { geminiSetup } from './gemini-setup';
 import { geminiDeclarations } from './gemini-tools';
+import { isGeminiModel } from './gemini-models';
 import { object, text } from './protocol';
 
 type Renewal = Extract<LiveEvent, { type: 'transportRenewed' }>;
@@ -64,15 +65,15 @@ export class GeminiSession {
     this.open(input);
   }
   updateTools(tools: LiveTool[]): LiveToolUpdate {
-    if (!this.ready || this.input?.model !== 'gemini-4-live') return 'next-call';
-    const declarations = geminiDeclarations(tools, this.input.model);
+    if (!this.ready || !isGeminiModel(this.input?.model)) return 'next-call';
+    const declarations = geminiDeclarations(tools, this.input!.model);
     const frame: GeminiToolUpdate = {
       contextUpdate: {
         tools: { tools: declarations.length ? [{ functionDeclarations: declarations }] : [] },
       },
     };
     if (!this.send(frame)) return 'next-call';
-    this.input = { ...this.input, tools };
+    this.input = { ...this.input!, tools };
     return 'sent';
   }
 

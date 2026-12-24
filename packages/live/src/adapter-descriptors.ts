@@ -8,7 +8,8 @@ import { gptLiveModels, gptLiveTransports } from './gpt-capabilities';
 import { gptActiveUsdPerMinute, gptLiveCapabilities, gptPriceVersion } from './gpt-live';
 import { geminiLiveCapabilities } from './gemini-live';
 import { fakeLiveCapabilities } from './fake-live';
-import { geminiPricing, pricedGeminiModel } from './gemini-usage';
+import { geminiPricing } from './gemini-usage';
+import { geminiModels } from './gemini-models';
 import { webRtcStandbyUsdPerMinute } from './webrtc';
 
 type Field = LiveAdapterDescriptor['settings'][number];
@@ -315,7 +316,7 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
     {
-      ...choice('model', 'Live model', [pricedGeminiModel]),
+      ...choice('model', 'Live model', geminiModels),
       customChoice: true,
       description:
         'Gemini Live manages call reasoning. Calls need a Google API key with access to this model.',

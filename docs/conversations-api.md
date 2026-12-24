@@ -318,9 +318,11 @@ separate from a price estimate. Provider usage can arrive after hangup.
 
 GPT-Live active seconds use the recorded rate for the priced model and
 transport. WebRTC standby is flagged when observed without a metered amount.
-Gemini 4 Live applies its standard rates to supported, classified tokens.
-The estimate can omit unclassified, cached or thought tokens, and a final
-usage gap remains when the provider supplies no final reading.
+Gemini Live 1 and Gemini 4 Live apply their standard rates to supported,
+classified tokens. Gemini Live 1 prices cached input at its cached rate when
+the report classifies it completely. The estimate can omit unclassified or
+thought tokens and, on other reports, the input of a report with cached tokens.
+A final usage gap remains when the provider supplies no final reading.
 
 ## One action from a voice button
 

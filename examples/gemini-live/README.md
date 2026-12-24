@@ -1,7 +1,10 @@
 # Google Gemini Live
 
-This example uses `gemini-4-live` over the WebSocket relay. It supports native
+This example uses `gemini-live-1` over the WebSocket relay. It supports native
 tools, agent approvals, context updates and session resumption at safe turn boundaries.
+
+To use `gemini-4-live` instead, change the model in the profile or in the
+browser settings. It applies to the next call.
 
 ## Start
 
@@ -33,11 +36,13 @@ command argument, log or a second credential file.
 - The conversation's Usage panel and `ovh usage` report available token
   counts, costs and gaps. `ovh report` also shows the recorded usage events
   per provider generation.
-- The Gemini 4 Live standard rates per million tokens are 0.75 and 3 USD for
-  text and audio input and 4.5 and 12 USD for text and audio output. The
-  estimate uses classified tokens on that model. It can omit unclassified
-  tokens, cached input and thought tokens. Usage reports can include billed
-  history, and delayed or missing reports leave gaps.
+- The Gemini Live standard rates per million tokens are 0.75 and 3 USD for
+  text and audio input and 4.5 and 12 USD for text and audio output. Cached
+  input on Gemini Live 1 costs 0.0375 USD for text and 0.15 USD for audio. The
+  estimate uses classified tokens on Gemini Live 1 and Gemini 4 Live. It can
+  omit unclassified and thought tokens, and the input of a report whose cached
+  tokens are not fully classified. Usage reports can include billed history,
+  and delayed or missing reports leave gaps.
 - The cost limit still uses its conservative allowance for unclassified
   tokens. Delayed or missing reports can allow spending beyond the limit.
 - Browser input stays PCM16LE mono at 24 kHz. A streaming area resampler converts
@@ -60,8 +65,9 @@ command argument, log or a second credential file.
   alone does not prove provider cancellation.
 - Google compresses the context using its default sliding window. Google can
   request a socket change during a long call. At a safe turn boundary, the
-  adapter resumes the same session using Google's handle. If it cannot resume,
-  it opens a fresh session and sends retained conversation context. The report
+  adapter resumes the same session using Google's handle. Without a usable
+  handle it opens a fresh session and sends retained conversation context. A
+  resumption that Google rejects ends the call with a provider error. The report
   records the reason, outcome and any microphone audio dropped during renewal.
 - Plain text typed during a call goes into Gemini's live text stream. The
   conversation records it as typed input and marks it `delivered` when the
@@ -70,8 +76,8 @@ command argument, log or a second credential file.
   when the order matters. Messages with attachments use the text model and
   show the answer in the thread.
 
-Pricing and protocol were checked on 2026-12-12:
-[Google pricing](https://aistudio.google.com/docs/pricing#gemini-4-live),
+Pricing and protocol were checked on 2026-12-24:
+[Google pricing](https://aistudio.google.com/docs/pricing#gemini-live-1),
 [Live protocol](https://aistudio.google.com/api-reference/live).
 
 ## Listen and inspect
@@ -117,11 +123,11 @@ bun run check
 ## Detection and response length
 
 The Gemini example prompt asks for detailed explanations and stories in several
-paragraphs, and short follow-up questions. The adapter uses Gemini 4 Live's
+paragraphs, and short follow-up questions. The adapter uses the model's
 default thinking mode. The shared generation settings describe
 `maxOutputTokens` as a ceiling and `temperature` as a sampling control.
-Gemini 4 Live documents `thinkingLevel` for reasoning depth and excludes
-`thinkingBudget`. Proactive audio is enabled at all times. Affective dialogue
+Gemini Live 1 and Gemini 4 Live document `thinkingLevel` for reasoning depth and
+exclude `thinkingBudget`. On Gemini 4 Live, proactive audio is enabled at all times. Affective dialogue
 is unavailable. Google lists other live
 models, including Gemini 3.8 Live and an Extended Thinking variant. Its older
 half-cascade Live endpoints are retired.

@@ -3,6 +3,7 @@ import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
 import { responsesModel } from './responses-models';
+import { geminiModels } from './gemini-models';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
@@ -74,7 +75,8 @@ export async function listGptLiveModels(ports: LiveModelCatalogPorts): Promise<s
 export function latestModelGeneration(models: readonly string[]): string[] {
   const generation = (id: string) => Number(/^(?:gpt(?:-live)?|gemini)-(\d+)/.exec(id)?.[1] ?? 0);
   const highest = models.reduce((current, id) => Math.max(current, generation(id)), 0);
-  return models.filter((id) => generation(id) === highest);
+  // gemini-live-1 carries no numbered generation, so its exact ID is recommended as well.
+  return models.filter((id) => id === geminiModels[0] || generation(id) === highest);
 }
 
 export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {

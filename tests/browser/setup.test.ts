@@ -246,7 +246,7 @@ function setupRuntime(useEnvironment: boolean, page: Page, scenario: Scenario) {
             return {
               models: [
                 {
-                  name: 'models/gemini-4-live',
+                  name: 'models/gemini-live-1',
                   supportedGenerationMethods: ['bidiGenerateContent'],
                 },
               ],

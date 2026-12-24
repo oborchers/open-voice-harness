@@ -8,7 +8,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { workspace, cleanup } from './mcp-helpers';
 import { main } from '../../apps/cli';
 
-test.each(['gemini-4-live', 'gemini-fixture-custom'])(
+test.each(['gemini-live-1', 'gemini-4-live', 'gemini-fixture-custom'])(
   'Gemini reports only observed usage and applies estimates only to the priced model: %s',
   async (model) => {
     const options = workspace(`
@@ -93,12 +93,12 @@ transport="websocket"
       expect(measured.evidence.filter(({ source }) => source === 'voice')).toHaveLength(2);
       const sample = measured.evidence.find(({ inputTokens }) => inputTokens === 100);
       expect(sample).toMatchObject({ outputTokens: 20 });
-      if (model === 'gemini-4-live') {
+      if (model !== 'gemini-fixture-custom') {
         expect(sample?.usd).toBeCloseTo(0.00054, 9);
         expect(sample).toMatchObject({
           estimated: true,
-          priceVersion: '2026-12-12',
-          priceSource: 'Google Gemini 4 Live standard pricing',
+          priceVersion: '2026-12-24',
+          priceSource: 'Google Gemini Live standard pricing',
         });
       } else {
         expect(sample).not.toHaveProperty('usd');
@@ -111,7 +111,7 @@ transport="websocket"
       const response = await fetch(new URL(`/v1/conversations/${conversation}/usage`, runtime.url));
       expect(response.status).toBe(200);
       const scoped = (await response.json()) as ConversationUsage;
-      expect(scoped.costs.knownUsd).toBe(model === 'gemini-4-live' ? 0.00054 : null);
+      expect(scoped.costs.knownUsd).toBe(model === 'gemini-fixture-custom' ? null : 0.00054);
       expect(scoped.costs.complete).toBe(false);
       expect(scoped.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
         model,
