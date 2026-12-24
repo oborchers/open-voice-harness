@@ -25,12 +25,15 @@ class VoiceAudio extends AudioWorkletProcessor {
   private wakeFrame: number | undefined;
   constructor() {
     super();
-    this.port.onmessage = ({ data }: MessageEvent<WorkletControl>) => this.control(data);
+    this.port.onmessage = ({ data }: MessageEvent<WorkletControl>) => {
+      if (data.type === 'learn-echo') this.echo.start();
+      else this.control(data);
+    };
   }
   private post(event: WorkletEvent): void {
     this.port.postMessage(event);
   }
-  private control(control: WorkletControl): void {
+  private control(control: Exclude<WorkletControl, { type: 'learn-echo' }>): void {
     switch (control.type) {
       case 'configure':
         this.configure(control);
@@ -59,9 +62,6 @@ class VoiceAudio extends AudioWorkletProcessor {
         break;
       case 'sound':
         this.player.setSound(control.off);
-        break;
-      case 'learn-echo':
-        this.echo.start();
         break;
       case 'power':
         if (control.state === 'closed') {
