@@ -13,6 +13,8 @@ const byExtension: Record<string, string> = {
   md: 'text/markdown',
   markdown: 'text/markdown',
   csv: 'text/csv',
+  html: 'text/html',
+  htm: 'text/html',
   json: 'application/json',
   txt: 'text/plain',
   pdf: 'application/pdf',

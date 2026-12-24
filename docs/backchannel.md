@@ -245,7 +245,8 @@ hexadecimal), and optionally `sender` and `idempotency_key`. The type must be in
 `profile.attachments.mediaTypes` and the size within `profile.attachments.maxBytes`. The
 received bytes must match size and SHA-256. A PNG, JPEG, GIF or WebP must also be what it
 claims to be. A rejected attempt stores nothing and the same address takes another one until
-it expires. Uploading shows nothing to the user.
+it expires. Uploading shows nothing to the user. For a PDF or HTML file the send request
+answers after OVH has read the text, at most about 20 seconds later.
 
 An address is valid for 10 minutes and **is the permission**: whoever has it can send or
 fetch exactly that file without a token. Treat it as a secret. Addresses live in memory, so a

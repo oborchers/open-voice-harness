@@ -23,7 +23,9 @@ export interface ClientFiles {
   /** Undefined for a file this conversation does not have. */
   download(input: FileLookup, host: string): FileDownloadTicket | undefined;
   /** Undefined for an unknown or expired upload address. */
-  receiver(secret: string): { size: number; store(bytes: Uint8Array): UploadedFile } | undefined;
+  receiver(
+    secret: string,
+  ): { size: number; store(bytes: Uint8Array): Promise<UploadedFile> } | undefined;
   /** Undefined for an unknown or expired download address. */
   content(secret: string): { attachment: ConversationAttachment; bytes: Uint8Array } | undefined;
 }

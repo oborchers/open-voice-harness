@@ -309,8 +309,9 @@ task compacts only after the provider reports a context error. It can read earli
 results from its own journal with `task_tool_result`, without running the
 original tools again.
 
-Text attachments and JSON enter the model as quoted text. Previous messages
-retain the original attachments. OpenAI Chat Completions sends images, PDFs and
+Text attachments and JSON enter the model as quoted text. An HTML attachment
+enters as the Markdown read from it at upload, while `agent_submit` still
+receives the original bytes. Previous messages retain the original attachments. OpenAI Chat Completions sends images, PDFs and
 MP3 or WAV audio as file inputs when the selected model accepts them.
 Compatible endpoints also receive video file parts when selected. Anthropic
 Messages receives images and PDFs. An unsupported attachment stays available to

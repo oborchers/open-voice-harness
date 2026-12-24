@@ -107,12 +107,13 @@ export function clientFiles(
     const ticket = open.find(secret);
     if (!ticket?.upload) return;
     const { file, upload: declared } = ticket;
-    const store = (bytes: Uint8Array): UploadedFile => {
+    const store = async (bytes: Uint8Array): Promise<UploadedFile> => {
       verify(bytes, declared);
       // The conversation may be gone since the address was given out.
       const owner = session(declared.conversation_id);
       const { name, media_type: mediaType, sender } = declared;
       const kept = attachments.keep(owner, file, { name, mediaType, sender }, bytes);
+      await attachments.extract(owner, file);
       return { file_id: file, name: kept.name, media_type: kept.mediaType, size: kept.size };
     };
     return { size: declared.size, store };
