@@ -1,7 +1,7 @@
 import { run } from './run';
 import { browserBoundary } from './policy';
 import { verifyCoverage } from './coverage';
-import { integrationFiles } from './check-shards';
+import { browserFiles, integrationFiles } from './check-shards';
 
 const parts = ['static', 'build', 'browser', 'unit', 'integration', 'coverage'] as const;
 type Part = (typeof parts)[number];
@@ -26,10 +26,13 @@ async function check(part: Part): Promise<void> {
         throw new Error('Forbidden module in browser bundle');
       break;
     }
-    case 'browser':
+    case 'browser': {
+      const files = browserFiles(process.argv[3]);
       run(['bun', 'node_modules/.bin/playwright', 'install', 'chromium', '--only-shell']);
-      run(['bun', 'test', 'tests/browser']);
+      console.log(`Browser ${process.argv[3] ?? 'all'}: ${files.length} files`);
+      run(['bun', 'test', ...files]);
       break;
+    }
     case 'unit':
       run(
         [

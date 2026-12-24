@@ -149,6 +149,10 @@ jobs:
           if-no-files-found: error
   browser:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -176,7 +180,7 @@ jobs:
         with:
           name: distribution
           path: dist
-      - run: bun run check browser
+      - run: bun run check browser ${{ matrix.shard }}
   coverage:
     needs: [unit, integration]
     runs-on: ubuntu-latest
