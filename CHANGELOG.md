@@ -1,40 +1,87 @@
 # Changelog
 
-## Unreleased
+## v0.14.0
 
-- On an iPhone, the voice of a WebSocket call such as Google Gemini Live no longer gets quieter by itself. Leftovers of the voice in the microphone had triggered the ducking. Speaking over the model still stops it.
-- On an iPhone, a WebSocket call such as Google Gemini Live no longer interrupts itself at the start. The phone needs a few seconds of the voice to remove it from the microphone, so the microphone is silent while the first six seconds of the voice play. During that time only the Interrupt key stops the model.
-- An answer you interrupt no longer gets an "Interrupted here" line in the conversation. It looks like any other answer.
-- On an iPhone, a call over WebSocket, such as Google Gemini Live, now plays the voice through a media element. Before, the phone did not remove the voice from the microphone, so on the speaker the model heard and interrupted itself.
-- "Sound off" now silences the voice on an iPhone. Before, the key showed that the sound was off while the voice stayed audible in a WebRTC call, because Safari there puts a changed volume back.
-- An MCP sign-in no longer gets lost when a request is cancelled while Open Voice Harness renews it. The renewal now finishes and is stored. Before, the next renewal used a spent token and the server ended the sign-in.
-- When the model calls an MCP tool it has not looked up yet, it now learns that nothing was sent and what to do next. Before, it only got "unavailable" and could tell you that a reachable recipient was not reachable.
-- Google Gemini Live now uses `gemini-live-1` by default. `gemini-4-live` stays selectable. A model you saved in settings or a profile stays in effect, so choose `gemini-live-1` there to switch. OpenAI GPT-Live remains the default provider. Restored history and answers of the text model now reach both Gemini models as user content that names the original role, because `gemini-live-1` rejects the `model` role. The cost estimate prices cached input on `gemini-live-1`. MCP tools reload during a call on both models. A call no longer resumes its Gemini connection from a point before a silent context update, so the update is not lost. If you edited `profile.strings.history_boundary`, add the sentence about `history` records.
-- Model titles of a voice conversation now describe the whole call. The title is made once, after the call ends, from its start to its latest topic, instead of from the first sentence while you are still talking. Each later call updates it. A title you chose yourself stays, and typed conversations are named as before.
-- In a call you can now ask the model to hang up, to turn off your microphone, or to turn its sound off and on. It does so at once, without asking back or confirming. Other clients can do the same with the new MCP tool `call_control` or `POST /v1/call/control`, with the same credential as a notice, remote OAuth clients included. The microphone can only be turned off this way; only you can turn it on again. When the model hangs up, its last words play first and running agent tasks continue. `accepted: false` means there is no call, or for the microphone and sound no attached browser. The notice after a call ended from outside now reads "The call ended.". A client with a closed validator must accept the audio message `key`, and an adapter with its own `tools.enabled` list needs `call_control` in it.
-- You can now delete a single text for good: with the new trash button in its head, by asking the model, with the new MCP tool `artifact_delete` or with `DELETE /v1/artifacts/{id}`. Its wording is removed from the stored conversation data, the text leaves the pager, and the conversation keeps one quiet line "Text deleted". The spoken or typed conversation, copies already sent elsewhere and the images and files of the text stay. On a phone the button to the newest message no longer lies over an open text. A client with a closed validator must accept `artifactDeleted` on transcript tool events, the event `artifact.deleted` and the `delete` action of the `artifact` tool. The error for a retry of erased content now reads "Idempotency key belongs to deleted content".
+This release puts texts, pictures and files into the conversation. You can read a draft during a call, change it by voice and pass it on word for word. You can also end the call by voice, and choosing Google Gemini now gives you Gemini Live 1.
+
+### Highlights
+
+- **Texts on screen during a call.** Ask for a draft and it appears next to the conversation, on a phone as a sheet with the call keys still in reach. Say what to change and only that passage changes, marked for a moment. Undo takes the last change back.
+- **Passed on word for word.** When you send a shown text to another session, an MCP tool or an agent task, Open Voice Harness puts the exact text in itself. No model retypes it.
+- **Your agents can join in.** Other agents can put texts on screen, revise them, and send pictures and files over MCP or REST. The file content never passes through a model.
+- **Pictures inside a text.** A post can carry its image. A tap enlarges it.
+- **Delete a text for good.** Use the trash button, ask the model, or let the agent do it. The conversation keeps one quiet line "Text deleted".
+- **Hang up by voice.** Say it, and the model speaks its last words and ends the call. It can also turn off your microphone, or its own sound off and on. Only you can turn the microphone on again.
+- **Gemini Live 1.** Google Gemini Live uses `gemini-live-1` by default. OpenAI GPT-Live remains the default provider.
+- **Better titles.** The title of a voice conversation is made after the call, from the whole call.
+- **Shorter answers.** The voice model gives the result first and details when you ask. Several decisions come one at a time, and a result that belongs to another topic waits until the current one is finished.
+
+Tested in real calls on an iPhone: texts, pictures, files, call control and titles with GPT-Live, and conversation, interruption, MCP requests and call control with Gemini Live 1. Android and Safari on a Mac were not tested with Gemini.
+
+### Before you update
+
+There is no database migration.
+
+- An adapter with its own `tools.enabled` list needs `artifact` in it to show texts and `call_control` to act on the call.
+- A Gemini model you saved in settings or a profile stays in effect. Choose `gemini-live-1` there to switch.
+- If you edited `profile.strings.history_boundary`, add the sentence about `history` records.
+- A client with a closed validator must accept:
+  - `art_` records, `artifact` in the snapshot and the conversation view, and `previous`, `lastEdits` and `received` on artifacts
+  - `artifactId` and `artifactDeleted` on transcript tool events, and the tool name `artifact_create`
+  - `sender` on attachments and transcript entries, and `files` on message records and inbox details
+  - the inbox entry kind `artifact`, the count `counts.artifact` and `unreadTexts` in the `conversation_updates` overview
+  - the audio message `key`
+  - the event `artifact.deleted`, and the `undo` and `delete` actions of the `artifact` tool
+- A retry of erased content now fails with "Idempotency key belongs to deleted content".
+
+### Texts and files
+
+- "Files" is now "Texts and files". It lists every text of the conversation above the files and marks the one on screen and the unread ones. An opened text has arrows to the previous and next.
+- A text that another agent creates or changes waits as unread in the inbox, under "Texts", until you had it on screen or the model got its wording.
+- The model can open a text by its name when it is not on screen.
+- Deleting a text removes its wording from the stored conversation data. What was said about it, copies already sent elsewhere and its pictures and files stay. A model that has just read the text knows it until the request or the call ends.
+- Other agents can send pictures and files as a message, up to 10 at a time. The conversation shows the sender, the text and each picture or download.
+
+### Calls
+
+- The model looks up an MCP tool once and then calls it directly.
+- A request to another session is announced once, when it is sent. The model speaks again only if sending fails or the answer arrives.
+- "Sound off" now silences the voice on an iPhone. Before, the key showed that the sound was off while the voice of a WebRTC call stayed audible.
+- Call control happens at once, without asking back.
+- An answer you interrupt no longer gets an "Interrupted here" line.
+- With GPT-Live, a silent success no longer makes the voice model start a request again.
+- A title you chose yourself stays. Each later call updates a title the model made. Typed conversations are named as before.
+- A call no longer resumes its Gemini connection from a point before a silent context update, so the update is not lost.
+- When the model writes malformed arguments for an MCP tool, it learns that nothing was sent and can repeat the call.
 - The line under the header no longer flashes for every tool call. It still names a running agent task and anything that waits for you.
-- A typed request that the model carries out with a tool no longer ends in "Text model returned no answer" when the model has nothing to add. It says "Done." instead. The model also no longer takes the state of this conversation for the state of all your work when you ask what is open.
-- Other agents can now send pictures and files with a notice. After `file_upload`, `notify` over MCP and REST takes `files`, up to 10 file IDs of the destination conversation. The conversation shows the sender, the text and each picture or download, the inbox details show them too, and "Texts and files" lists them. The voice and text models learn name, type, size and ID, never the content. An unknown file or a file of another conversation refuses the whole notice. A client with a closed validator must accept `files` on message records and inbox details and `sender` on transcript entries. Wide images in a shown text no longer sit on a grey box.
-- A shown text can now contain images, for example a post with its picture. A line `![description](upl_…)` shows an image that was uploaded to the same conversation, fitted to the text and enlarged by a tap. Writing an unknown file, a file of another conversation or a file that is not an image is refused. Other addresses stay their description and are never loaded. When such a text is passed on to an MCP server with `diagnostic_context`, the attachment list names the files, so the receiver can fetch them with `file_download`. Change or empty `profile.strings.artifact_instructions` to adjust how the model treats image lines.
-- The "Files" area is now "Texts and files". It lists every text of the conversation above the files, with the last written first, and marks the one on screen and the unread ones. A tap opens a text. With several texts, the opened one has arrows to the previous and next with its position, such as "2 of 5". A long title of an opened text takes up to two lines. New `GET /v1/conversations/{id}/artifacts` lists the texts without their wording.
-- Other agents can now put files into a conversation and fetch them, without the content passing through a model and without sharing a disk with the server. New MCP tools `file_upload` and `file_download`, and `POST /v1/files` and `GET /v1/files/{file_id}`, work with the same credential as a notice and return a one-time address for the raw bytes. An address is valid for 10 minutes and needs no token. Uploading shows nothing to the user. A client with a closed validator must accept `sender` on attachments.
-- A text on screen now looks like a document of its own: its head is set off and carries the document icon, and on a phone it lies over the conversation as a sheet with a border. During a call the call keys are smaller then, and the empty message field makes room for the text.
-- A request to another session that stays open for a long time is checked less often: every second at first, then at growing intervals up to 30 seconds. Checks that bring nothing new no longer write a change to the event log.
-- A text that another agent creates or changes now waits as unread in the inbox, under "Texts", with its title, sender and conversation, and counts at the inbox icon. A tap opens it in its conversation. It is read once you had it on screen or the voice or text model got its wording, and unread again after the next change by another sender. Ask what is new and the model names the unread texts. A client with a closed validator must accept the inbox entry kind `artifact`, the count `counts.artifact`, `received` on artifacts and `unreadTexts` in the `conversation_updates` overview.
-- An MCP server whose session expired is no longer listed as unavailable. It reads as `idle`, so the model tries it again, and the next call opens a new session at once. Before, the model often gave up without trying. A server that really cannot be reached is still `unavailable`.
-- The model can now open a text that is not on screen when you ask for it by name, such as one that another agent added while no call ran. Typed messages and a new voice connection name the other texts of the conversation with title, ID, revision and last editor, without their wording. Only the ten last changed are named, with the total when there are more.
-- A short network failure while an MCP sign-in is renewed no longer looks like a lost sign-in. The next call renews it with the kept token. Before, the server stayed at "Authentication required" until you signed in again.
-- A shown text can now be passed on word for word. When the model sends it to another session, an MCP tool or an agent task, Open Voice Harness puts the exact text in itself, so no model retypes it. History and tool hooks show what was sent. If the text changed in the meantime, nothing is sent and the model repeats the request with the current version. Change or empty `profile.strings.artifact_instructions` to adjust when the model does this.
-- Other agents can now put a text on screen and revise it, without two language models passing it along. New MCP tools `artifact_create`, `artifact_read` and `artifact_edit`, and `POST /v1/artifacts` and `PATCH /v1/artifacts/{id}`, work with the same credential as a notice. A sender that knows an artifact ID can read and change that text. Agents that share a credential name themselves with `sender`. A new text shows a card with the sender and opens only when no other text is open; a running call announces it once. A client with a closed validator must accept `artifact_create` as a tool name of a transcript event.
-- The model can now change a shown text in place and take the last change back. It replaces only the passages you mean, and the changed block is marked for a moment. An Undo button in the head of the text restores the version before the last change. A client with a closed validator must accept `previous` and `lastEdits` on artifacts and the `undo` action.
-- The model can now show you a text on screen and close it again: on a phone over the history, with the call keys still in reach, and on a desktop beside the conversation. It opens a finished result of a task exactly as stored, without retyping it. A card in the conversation opens the text again. Change or empty `profile.strings.artifact_instructions` to adjust when it does this. A client with a closed validator must accept `art_` records, `artifact` in the snapshot and the conversation view, and `artifactId` on transcript tool events. An adapter with its own `tools.enabled` list needs `artifact` in it.
-- When several items each need your decision, the voice model now presents them one at a time. It says how many there are, asks about one, passes your decision on and then moves to the next. You can decide several at once, skip, go back or stop. Change or empty `profile.strings.decision_instructions` to adjust this.
-- A request passed to another session is announced once, when it is sent. The model speaks again only if sending fails or the answer arrives. With GPT-Live, a silent success no longer makes the voice model start the request again.
-- The model looks up an MCP tool once and then calls it directly. Before, it often repeated the lookup before every call, which cost time and filled the context of long calls.
-- The voice model speaks more briefly: result first, details when you ask, no ticket numbers, IDs or file names unless you want them. Texts you want to hear are still read in full. Change or empty `profile.strings.speaking_style_instructions` to adjust this.
-- A result that belongs to another topic no longer interrupts you. The voice model mentions it in one short sentence, goes on with the current topic and reports the result afterwards. Change or empty `profile.strings.result_timing_instructions` to adjust this.
-- When the model writes malformed arguments for an MCP tool, it now learns that nothing was sent and what to correct, so that it can repeat the call. Before, the request could get lost.
+
+### Typed messages
+
+- A request that the model carries out with a tool no longer ends in "Text model returned no answer". It says "Done." when there is nothing to add.
+- Asked what is open, the model no longer takes this conversation for all of your work.
+
+### Google Gemini Live on an iPhone
+
+- The voice now plays through a media element, so the phone can remove it from the microphone. Before, the model heard and interrupted itself on the speaker.
+- While the first six seconds of the voice play, the microphone is silent. During that time only the Interrupt key stops the model.
+- The voice no longer gets quieter by itself.
+
+These changes do not affect GPT-Live.
+
+### Connections to MCP servers
+
+- A server whose session expired reads as `idle`, and the next call opens a new session at once.
+- A short network failure while a sign-in is renewed no longer looks like a lost sign-in.
+- A sign-in no longer gets lost when a request is cancelled while it is renewed.
+- When the model calls an MCP tool it has not looked up yet, it learns that nothing was sent and what to do next, instead of telling you that the recipient is unreachable.
+- MCP tools reload during a call on both Gemini Live models.
+- A request that stays open for a long time is checked less often, at intervals of up to 30 seconds.
+
+### Interfaces
+
+- New MCP tools: `artifact_create`, `artifact_read`, `artifact_edit`, `artifact_delete`, `file_upload`, `file_download` and `call_control`. `notify` takes `files`.
+- New REST routes: `POST /v1/artifacts`, `PATCH` and `DELETE /v1/artifacts/{id}`, `GET /v1/conversations/{id}/artifacts`, `POST /v1/files`, `GET /v1/files/{file_id}` and `POST /v1/call/control`.
+- New instructions you can change or empty in `profile.strings`: `artifact_instructions`, `decision_instructions`, `speaking_style_instructions` and `result_timing_instructions`.
 
 ## v0.13.0
 
