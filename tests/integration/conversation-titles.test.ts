@@ -217,13 +217,13 @@ async function hangUp(voice: Awaited<ReturnType<typeof client>>) {
   await voice.closed;
 }
 
-function callFixture(result: Parameters<typeof titledPeer>[0], live = '') {
+function callFixture(result: Parameters<typeof titledPeer>[0], live = '', typed = textModel) {
   const options = callWorkspace(live);
   const peer = provider();
   const endpoint = titledPeer(result);
   const ports = {
     liveSockets: peer.factory,
-    textModel,
+    textModel: typed,
     textModelHttp: endpoint.http,
     secrets: secrets(),
   };
@@ -456,6 +456,42 @@ test('a slow answer for an earlier call does not replace the title of a later on
     expect(f.requests).toHaveLength(2);
   } finally {
     first.resolve('Library visit');
+    f.app.close();
+  }
+});
+
+test('a typed answer that ends while the call client is away waits for the call title', async () => {
+  const answer = Promise.withResolvers<void>();
+  const held = {
+    turn: async () => {
+      await answer.promise;
+      return textModel.turn();
+    },
+  };
+  const f = callFixture('Library visit', 'typedInput="text-model"', held);
+  try {
+    const first = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    const response = await request(f.app, '/' + f.id + '/messages', 'POST', {
+      text: 'Also check the reading room.',
+    });
+    const message = (await response.json()) as TypedMessage;
+    first.ws.close();
+    await first.closed;
+    answer.resolve();
+    await eventually(() => f.app.store.typed.get(message.id)?.state === 'completed');
+    await Bun.sleep(25);
+    expect(f.requests).toEqual([]);
+    const resumed = await client(f.app.url, cleanup, {
+      type: 'hello',
+      version: 1,
+      resumeToken: first.welcome!.resumeToken!,
+    });
+    await hangUp(resumed);
+    await eventually(() => f.title() === 'Library visit');
+    expect(f.requests).toHaveLength(1);
+  } finally {
+    answer.resolve();
     f.app.close();
   }
 });

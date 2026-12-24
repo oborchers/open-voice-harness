@@ -76,7 +76,7 @@ export function conversationTitles(
     if (answer.role !== 'assistant' || !answer.text.trim() || answer.toolEvent) return;
     if (answer.origin === 'voice' || !answer.typedMessageId) return;
     // A running call is named as a whole when it ends.
-    if (store.voice.since(event.sessionId)) return;
+    if (store.voice.calls.running(event.sessionId)) return;
     exchange(event.sessionId, answer);
   });
   return () => {
