@@ -120,7 +120,9 @@ unanswered questions again through Tasks.
 ## Announce a task receipt
 
 A task receipt can carry a short spoken acknowledgement in `_meta.announcement`.
-Any MCP server can set it, for example `{ "_meta": { "announcement": "Question sent." } }`.
+Any MCP server can set it, for example `{ "_meta": { "announcement": "The answer comes tomorrow." } }`.
+Use it for something the caller needs to know. The default rules already announce the
+sending itself once, so a receipt needs no "sent".
 Open Voice Harness passes a string value to the voice model as `acknowledgement`
 in the function result. Other values are ignored. The key replaces `_meta.ansage`,
 which Open Voice Harness no longer reads.
