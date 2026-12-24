@@ -264,8 +264,9 @@ A call gets one title request after it ends, by hangup, a limit, the provider,
 a closed tab or a switch to another conversation. A reconnect does not end the
 call, and neither does a server restart: a resumed call is named at its real
 end, a call that is never resumed gets no title. The request samples the whole
-call, spoken and typed, from its start to its end: a short call whole, a longer
-one as six slices of 300 characters.
+call, spoken and typed, from its start to its end: with each answer cut to
+120 characters. A short call is then sent whole, a longer one as six slices of
+300 characters.
 A call without words from the user sends no request. The answer replaces an
 earlier title from a model. After an empty, failed or unknown answer the
 previous title stays, and the next call asks again. A call that another device
