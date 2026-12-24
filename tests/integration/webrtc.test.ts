@@ -385,6 +385,9 @@ output_cost_per_token=0
         delta: 'Ich empfehle Recyclingpapier.',
       }),
     );
+    expect(bodies).toHaveLength(0);
+    b.send({ type: 'finish' });
+    await b.closed;
     const owningSession = parseId('ses', await title.promise);
     expect(
       app.store.conversations.get(
@@ -395,8 +398,6 @@ output_cost_per_token=0
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toContain('Die Druckerei sucht neues Papier.');
     expect(rtc.requests).toHaveLength(1);
-    b.send({ type: 'finish' });
-    await b.closed;
   } finally {
     off();
     app.close();

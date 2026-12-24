@@ -252,17 +252,31 @@ is opened, reading its ID returns 404.
 Set `profile.conversation_title_model = "text"` to use the configured
 `profile.dispatcher`, or `"summary"` to use the Responses summary connection.
 Models settings can reuse an existing native OpenAI credential for this connection,
-including when automatic summaries are off. Omit the setting or use `"off"` to use the local title. The model names the topic, so greetings and audio checks need no word list: an empty answer means there is no topic yet and leaves the single attempt open for the next exchange. A failed or unknown request still consumes it. Text
-models need verified input and output token prices and a context window
-before the harness can use them for titles. The title request uses the
-profile language and follows the selected connection's context and output
-limits and the summary connection's hourly budget when configured.
+including when automatic summaries are off. Omit the setting or use `"off"` to
+use the local title. The model names the topic, so greetings and audio checks
+need no word list: an empty answer means there is no topic. Text models need
+verified input and output token prices and a context window before the harness
+can use them for titles. The title request uses the profile language and follows
+the selected connection's context and output limits and the summary
+connection's hourly budget when configured.
 
-After a substantive user exchange, the harness can send one background
-request with a bounded sample of that exchange. Greeting and audio checks
-keep the local title. Opening a conversation does not generate a title.
-An unknown or failed request leaves the local title and is not retried.
-A manual title takes precedence over a pending model response and survives
+A call gets one title request after it ends, by hangup, a limit, the provider,
+a closed tab or a switch to another conversation. A reconnect does not end the
+call, and neither does a server restart: a resumed call is named at its real
+end, a call that is never resumed gets no title. The request samples the whole
+call, spoken and typed, from its start to its end in at most 1,800 characters.
+A call without words from the user sends no request. The answer replaces an
+earlier title from a model. After an empty, failed or unknown answer the
+previous title stays, and the next call asks again. A call that another device
+takes over without resuming it is named from the part after the takeover.
+
+A conversation that is only typed is named after a substantive exchange, with
+a bounded sample of that exchange. An empty answer leaves the single attempt
+open for the next exchange. A failed or unknown request consumes it and is not
+retried. While a call runs, typed answers send no title request. Opening a
+conversation does not generate a title.
+
+A manual title always wins, also over a pending model response, and survives
 restart. The voice connection is independent of title requests.
 The conversation usage view and `ovh usage` report title requests under the
 `title` source, including measured tokens, estimated amounts and unknown outcomes.
