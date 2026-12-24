@@ -101,7 +101,7 @@ export class McpInvoke {
       return { status: 'unavailable' };
     return {
       status: 'failed',
-      reason: `The request was not sent. MCP server ${server} is reachable, but this tool was not looked up in this conversation yet. Call mcp_discover with server ${server} and the tool name in tools, then repeat the call. Do not tell the caller that the recipient is unreachable.`,
+      reason: `The request was not sent. MCP server ${server} is reachable, but this tool is not known in this conversation yet. Call mcp_discover with server ${server} and the tool name in tools. Repeat the call only if that finds the tool. Do not tell the caller that the recipient is unreachable.`,
     };
   }
   /** Images leave the result before it is paged, journalled or shown to a model. */
