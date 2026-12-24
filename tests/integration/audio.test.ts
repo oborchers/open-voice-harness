@@ -845,39 +845,45 @@ test('ovh call end finds an ephemeral listener, closes Live, and leaves call det
   }
 });
 
-test.each([false, true])(
-  'GPT-Live WebSocket reconnect after recent transcript: %s',
-  async (active) => {
-    const peer = gptPeer();
-    const runtime = start(options(true, 'websocket'), { liveSockets: peer.factory });
-    cleanup.push(() => runtime.close());
-    const c = browser(runtime.url);
-    await c.opened;
-    c.socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
-    expect(await c.next()).toMatchObject({ type: 'welcome' });
-    expect(await c.next()).toMatchObject({ type: 'ready' });
-    if (active) {
-      peer.receive({ type: 'session.input_transcript.delta', delta: 'Recent speech' });
-      expect(await c.next()).toMatchObject({ type: 'transcript', role: 'user' });
+test.each([false, true])('GPT-Live reconnect after recent transcript: %s', async (active) => {
+  const peer = gptPeer();
+  const runtime = start(options(true), { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  const c = browser(runtime.url);
+  await c.opened;
+  answerOffers(c.socket);
+  c.socket.send(
+    JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
+  );
+  const until = async (type: string) => {
+    for (;;) {
+      const event = (await c.next()) as { type: string; reason?: string };
+      if (event.type === type) return event;
     }
-    peer.disconnect();
-    if (active) {
-      for (;;) {
-        const event = (await c.next()) as { type: string; providerGen?: number };
-        if (event.type === 'ready') {
-          expect(event.providerGen).toBe(2);
-          break;
-        }
+  };
+  expect(await c.next()).toMatchObject({ type: 'welcome' });
+  await until('ready');
+  if (active) {
+    peer.receive({ type: 'session.input_transcript.delta', delta: 'Recent speech' });
+    expect(await c.next()).toMatchObject({ type: 'transcript', role: 'user' });
+  }
+  peer.disconnect();
+  if (active) {
+    for (;;) {
+      const event = (await c.next()) as { type: string; providerGen?: number };
+      if (event.type === 'ready') {
+        expect(event.providerGen).toBe(2);
+        break;
       }
-    } else {
-      expect(await c.next()).toMatchObject({ type: 'connection', reason: 'provider_ended' });
-      await c.closed;
     }
-    expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(
-      active ? 2 : 1,
-    );
-  },
-);
+  } else {
+    expect(await until('connection')).toMatchObject({ reason: 'provider_ended' });
+    await c.closed;
+  }
+  expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(
+    active ? 2 : 1,
+  );
+});
 
 test.each([400, 401, 403, 404, 422, 408, 429, 500, 503])(
   'HTTP %s upgrades stop on rejection or recover with increasing delays',
