@@ -155,9 +155,10 @@ export class BrowserDevice implements VoiceDevice {
       );
       this.rtc.configure(welcome);
     } else if (this.tapForCapture && this.player)
-      this.voice ??= new VoiceElement(this.context, this.player, this.environment.element(), () =>
-        this.events.health?.(),
-      );
+      this.voice ??= new VoiceElement(this.context, this.player, this.environment.element(), () => {
+        this.silencePlayer();
+        this.events.health?.();
+      });
     this.post({ type: 'configure', welcome });
     const { clientGen, providerGen, playbackEpoch } = welcome;
     this.generations = { clientGen, providerGen, playbackEpoch };
@@ -210,8 +211,12 @@ export class BrowserDevice implements VoiceDevice {
     this.soundOff = off;
     if (off) this.silenceWorking?.();
     if (this.rtc) this.rtc.setSound(off);
-    else this.post({ type: 'sound', off });
+    else this.silencePlayer();
     this.reportSound();
+  }
+  /** Nobody hears a paused element, so its samples count as little as with the sound off. */
+  private silencePlayer(): void {
+    this.post({ type: 'sound', off: this.soundOff || this.voice?.paused === true });
   }
   /** The server decides what counts as heard or read, so it learns the key while it is off, and when it ends. */
   private reportSound(): void {
