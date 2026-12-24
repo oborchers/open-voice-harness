@@ -1,5 +1,5 @@
 import type { ClientPorts } from '../client/ports';
-import type { AudioContext } from '@ovh/core/contracts';
+import type { AudioContext, AudioKey } from '@ovh/core/contracts';
 import { diagnosticMessage } from '@ovh/core/contracts';
 import { VoiceClient } from '../client/controller';
 import type { CallState, Phase } from '../state/call';
@@ -104,6 +104,7 @@ interface CallEffects {
   microphone?: () => string | undefined;
   audioOutput?: () => string | undefined;
   health: () => void;
+  key: (action: AudioKey['action']) => void;
   output: (playing: boolean) => void;
   context: (snapshot: AudioContext | undefined) => void;
 }
@@ -151,6 +152,7 @@ function browserClient(
     microphone,
     audioOutput,
     health,
+    key,
     output,
     context,
   }: Parameters<ClientFactory>[2],
@@ -168,6 +170,7 @@ function browserClient(
       scheduler: browserScheduler,
       startupClock: () => performance.timeOrigin + performance.now(),
       health,
+      key,
       output,
       context,
       ...(record ? { record } : {}),
@@ -237,7 +240,7 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
 export function createCall(
   changed: (state: CallState) => void,
   factory = voiceClient,
-  options: Omit<CallEffects, 'health' | 'output' | 'context'> = {},
+  options: Omit<CallEffects, 'health' | 'key' | 'output' | 'context'> = {},
 ): Call {
   const { mobile, record } = options;
   let pending: () => Promise<void> = () => Promise.resolve();
@@ -272,7 +275,11 @@ export function createCall(
     publish();
   };
   const { values, reset, warning, ...observations } = callSignals(mobile, publish);
-  const client = factory(report, () => pending, { ...options, health, ...observations });
+  const key = (action: AudioKey['action']) => {
+    if (action === 'microphone_off') call.mute(true);
+    else call.setSound(action === 'sound_off');
+  };
+  const client = factory(report, () => pending, { ...options, health, key, ...observations });
   const end = (close: () => Promise<void>) => {
     settling = judgeAgain(true, health, settling);
     attempt++;

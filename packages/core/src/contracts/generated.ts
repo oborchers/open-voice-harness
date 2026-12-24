@@ -3118,6 +3118,16 @@ export interface AudioWelcome {
   interruptionSource?: "provider" | "local";
 }
 /**
+ * A request to press a call key in the browser that holds the call. The microphone can only be turned off this way.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioKey".
+ */
+export interface AudioKey {
+  type: "key";
+  action: "microphone_off" | "sound_off" | "sound_on";
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioSignal".
  */
@@ -3661,6 +3671,23 @@ export interface LiveVoiceSelection1 {
   adapter: AdapterName;
   model?: string;
   transport: "websocket" | "webrtc";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallControlInput".
+ */
+export interface CallControlInput {
+  action: "hang_up" | "microphone_off" | "sound_off" | "sound_on";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallControlResult".
+ */
+export interface CallControlResult {
+  /**
+   * False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it.
+   */
+  accepted: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

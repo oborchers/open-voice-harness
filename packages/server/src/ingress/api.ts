@@ -15,7 +15,7 @@ import { oauthRoute, operationFor, type Operation } from './access';
 import { principal, validIdentity, type RequestIdentity } from './credentials';
 import { readEvents } from './events';
 import { setupRequired, setupRoute } from './setup';
-import { callControl, callEnd, voiceStatus } from './call-api';
+import { callAction, callControl, callEnd, voiceStatus } from './call-api';
 import { sourceSettingsRoute } from './source-settings';
 import { browserPreferencesRoute } from './browser-preferences';
 import type { ApiOptions } from './api-auth';
@@ -69,6 +69,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(options.store.snapshot(state.read(identity), true));
       case 'GET /v1/voice/status':
         return voiceStatus(url, options.messages, identity);
+      case 'POST /v1/call/control':
+        return callAction(request, options.controlCall, identity);
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
         if (!validIdentity(identity)) return revoked();

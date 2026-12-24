@@ -101,9 +101,16 @@ export function httpDeclarations(
   if (
     new Set(names).size !== names.length ||
     names.some((name) =>
-      ['http_result', 'notify', 'ask', 'agent_status', 'voice_status', 'answer', 'status'].includes(
-        name,
-      ),
+      [
+        'http_result',
+        'notify',
+        'ask',
+        'agent_status',
+        'voice_status',
+        'call_control',
+        'answer',
+        'status',
+      ].includes(name),
     )
   )
     throw new Error('Duplicate or reserved HTTP tool name');

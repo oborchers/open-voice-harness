@@ -1,6 +1,7 @@
 import { AttentionPlayback, injectAttentionSnapshot } from './attention-playback';
 import { VoiceInterruption } from './voice-interruption';
 import { VoiceReplyWatchdog } from './voice-reply-watchdog';
+import { PendingHangUp } from './hang-up';
 import { IdlePolicy, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
@@ -40,6 +41,7 @@ export class VoiceIdle {
   private samples = 0;
   private origin: Pick<AudioHeader, 'clientGen' | 'providerGen' | 'playbackEpoch'> | undefined;
   power = 'active';
+  readonly hangUp = new PendingHangUp(() => this.now());
   constructor(
     private readonly options: {
       store: Store;
@@ -53,6 +55,7 @@ export class VoiceIdle {
       openProvider(): void;
       signal(power: string): void;
       stopPlayback?(): void;
+      hangUp?(): void;
       pause?(): void;
       holdAttention?(): boolean;
     },
@@ -96,6 +99,7 @@ export class VoiceIdle {
   }
   start(): void {
     this.close(true);
+    this.hangUp.lost();
     this.power = 'active';
     if (!this.pending && this.options.attention?.snapshot().count) this.pending = 'pause';
     this.lastActivity = this.now();
@@ -133,6 +137,8 @@ export class VoiceIdle {
     const o = this.options,
       state = o.state();
     if (!state.started && !state.away) return;
+    // A requested hang-up ends the call before anything waiting is spoken.
+    if (this.hangUp.requested) return this.endWhenQuiet(state);
     this.delivery?.idle(this.outputPlaying || this.options.live.immediateWork === true, () =>
       this.atPause(state.away),
     );
@@ -145,6 +151,10 @@ export class VoiceIdle {
       o.closeProvider();
       o.signal('closed');
     } else if (decision === 'standby') this.standbyRequested = o.live.power?.('standby') === true;
+  }
+  private endWhenQuiet({ ready, away }: { ready: boolean; away: boolean }): void {
+    if (this.hangUp.due({ connected: ready && !away, playing: this.outputPlaying }))
+      this.options.hangUp?.();
   }
   private atPause(away: boolean): boolean {
     return (
@@ -317,6 +327,7 @@ export class VoiceIdle {
     this.options.store.recordEvent(this.options.id, `idle.${power}`, {});
   }
   away(): void {
+    this.hangUp.lost();
     this.reply.reset();
     this.activity(false);
     this.delivery?.disconnected(true);
@@ -325,7 +336,7 @@ export class VoiceIdle {
   private deliver(): void {
     const o = this.options,
       state = o.state();
-    if (o.holdAttention?.()) return;
+    if (this.hangUp.requested || o.holdAttention?.()) return;
     if (!state.active || this.power === 'standby') {
       if (this.pending === 'silent') return;
       if (this.policy.message(this.power === 'standby') === 'queued') {
@@ -373,11 +384,13 @@ export class VoiceIdle {
     if (reason === 'speech' && confirmedSpeech) this.interruption.confirmRecentTranscript();
   }
   providerClosed(): void {
+    this.hangUp.lost();
     this.reply.reset();
     this.interruption.stop(undefined, this.outputPlaying);
     this.delivery?.disconnected();
   }
   close(preserveRead = false): void {
+    if (!preserveRead) this.hangUp.clear();
     this.delivery?.disconnected(preserveRead);
     this.reply.reset();
     this.interruption.reset();

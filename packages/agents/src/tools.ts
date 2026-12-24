@@ -11,6 +11,7 @@ import type {
   InboxReadInput,
   StatusInput,
   ArtifactInput,
+  CallControlInput,
   ToolExecutionContext,
   ToolRegistration,
 } from '@ovh/core/contracts';
@@ -47,15 +48,19 @@ export function agentToolCatalog(options: {
   updates?: boolean;
   workingFolder?: boolean;
   artifacts?: boolean;
+  calls?: boolean;
 }) {
-  return agentDefinitions.filter(
-    ({ name }) =>
-      (name !== 'artifact' || options.artifacts) &&
-      (name !== 'approval_mode' || options.approvalMode) &&
-      (name !== 'agent_working_folder' || options.workingFolder) &&
-      (name !== 'conversation_updates' || options.updates) &&
-      (!['message_defer', 'message_resume'].includes(name) || options.backchannel),
-  );
+  // A tool that needs a part of the runtime is offered only with it.
+  const needs: { [name: string]: boolean | undefined } = {
+    artifact: options.artifacts,
+    approval_mode: options.approvalMode,
+    agent_working_folder: options.workingFolder,
+    conversation_updates: options.updates,
+    message_defer: options.backchannel,
+    message_resume: options.backchannel,
+    call_control: options.calls,
+  };
+  return agentDefinitions.filter(({ name }) => !(name in needs) || needs[name]);
 }
 interface AgentToolPorts {
   registry: ToolRegistration;
@@ -71,6 +76,8 @@ interface AgentToolPorts {
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: NonNullable<StatusPorts['mcp']>;
   artifacts?: ArtifactToolPorts;
+  /** `spoken` marks a request of the voice model, whose hang-up waits for its last words. */
+  controlCall?: (action: CallControlInput['action'], spoken: boolean) => boolean;
   backchannel?: {
     defer(id: MessageDeferInput['msg_id']): { deferred: number };
     resume(): { scheduled: number };
@@ -88,6 +95,12 @@ function agentHandlers(ports: AgentToolPorts): {
       Promise.resolve(artifactTool(ports.artifacts!, args as unknown as ArtifactInput, context)),
     approval_mode: (args) =>
       Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
+    call_control: (args, context) => {
+      const { action } = args as unknown as CallControlInput;
+      return Promise.resolve({
+        accepted: ports.controlCall!(action, Boolean(context?.voiceCallId)),
+      });
+    },
     agent_list: () => Promise.resolve(ports.agents.list()),
     agent_start: (args) => ports.agents.start(text(args['agent'])),
     agent_working_folder: (args) => {
@@ -128,6 +141,7 @@ export function registerAgentTools(ports: AgentToolPorts): void {
     updates: Boolean(ports.updates),
     workingFolder: Boolean(ports.workingFolder),
     artifacts: Boolean(ports.artifacts),
+    calls: Boolean(ports.controlCall),
   }))
     ports.registry.register(definition, (input, _signal, context) => {
       const args = object(input);

@@ -103,6 +103,7 @@ function assembleVoice(
     keepImage,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     storedFile: (session, id) => files.uploaded(session, id),
+    controlCall: (action, spoken) => owned.audio.controlCall(action, spoken),
     ...(messageRouting ? { messageRouting } : {}),
   });
   cleanup.unshift(() => agentControl.close());
@@ -113,6 +114,9 @@ function assembleVoice(
     messages: agentControl.messages,
     timers: ports.liveScheduler,
     resolveToolInput: toolInputs(store, sessionId, services.mcp, provider.preferredAgent),
+    delivered: (name) => {
+      if (name === 'call_control') owned.audio.toolResultDelivered();
+    },
   });
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(

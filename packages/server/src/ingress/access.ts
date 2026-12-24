@@ -82,6 +82,7 @@ const operations = new Map<string, Operation>([
   ['GET /v1/voice/status', 'agent'],
   ['GET /v1/call', 'call-control'],
   ['POST /v1/call/end', 'call-end'],
+  ['POST /v1/call/control', 'agent'],
   ['POST /v1/messages/notify', 'agent'],
   ['POST /v1/webhooks/notify', 'agent'],
   ['POST /v1/messages/ask', 'agent'],
@@ -246,6 +247,7 @@ export function listenerRejection(
 
 const agentTools = new Set([
   'voice_status',
+  'call_control',
   'notify',
   'ask',
   'messages/get',

@@ -61,6 +61,8 @@ export class ToolDispatcher {
       resolveInput?: ToolInputResolver;
       tools?(): LiveTool[];
       canonical?(): boolean;
+      /** The result of a call was handed to the live model. */
+      delivered?(name: string): void;
     },
   ) {
     this.unsubscribers = [
@@ -326,8 +328,10 @@ export class ToolDispatcher {
   /** A finished result goes to its model. A sent call that lost its model announces it once instead. */
   private deliver(entry: PendingCall, input: JsonValue, result: ExternalEnvelope): void {
     const { event } = entry;
-    if (this.current(event) && !entry.cancelled) this.submit(event, result);
-    else if (entry.sent) this.options.background?.result(voiceToolName(event.name, input), result);
+    if (this.current(event) && !entry.cancelled) {
+      if (this.submit(event, result)) this.options.delivered?.(event.name);
+    } else if (entry.sent)
+      this.options.background?.result(voiceToolName(event.name, input), result);
   }
   /** A sent request is never cancelled by a provider event. It continues unattached. */
   private handedOver(entry: PendingCall): boolean {
@@ -335,15 +339,16 @@ export class ToolDispatcher {
     this.deferRunning(entry);
     return true;
   }
-  private submit(event: ToolRequest, result: ExternalEnvelope, interruptOnFailure = true): void {
-    if (this.current(event)) {
-      try {
-        this.options.live.submitToolResult(event.callId, result, event.providerGen);
-      } catch (error) {
-        this.failure('provider', 'tool.result_delivery', error);
-        // Deferred results can still arrive through the back-channel.
-        if (interruptOnFailure) this.interrupt();
-      }
+  private submit(event: ToolRequest, result: ExternalEnvelope, interruptOnFailure = true): boolean {
+    if (!this.current(event)) return false;
+    try {
+      this.options.live.submitToolResult(event.callId, result, event.providerGen);
+      return true;
+    } catch (error) {
+      this.failure('provider', 'tool.result_delivery', error);
+      // Deferred results can still arrive through the back-channel.
+      if (interruptOnFailure) this.interrupt();
+      return false;
     }
   }
   private interrupt(preserveApprovals = false, preserveRunning = false): void {
