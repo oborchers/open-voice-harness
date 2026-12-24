@@ -11,7 +11,7 @@ import type {
   LiveTransport,
 } from '@ovh/core/contracts';
 import { gptProviderEvents as events } from './provider-events';
-import { gptDelegation, object, text, wireAudio } from './protocol';
+import { gptDelegation, object, text, voiceNote, wireAudio } from './protocol';
 
 export const webRtcClient = {
   data_channel: {
@@ -75,6 +75,8 @@ export function recordingConfiguration(transport: LiveTransport, input: LiveConn
       ? { speechEagerness: gptConnectionOptions(input.options).speechEagerness }
       : {}),
     delay: delegation === 'responses' ? undefined : options?.acknowledgement_delay_ms,
+    // A fork keeps the instructions of its recording, so one without this note cannot continue.
+    note: delegation === 'responses' ? voiceNote : undefined,
     ...recordingMedia(transport, input),
   };
   const responses = { ...options?.responses };

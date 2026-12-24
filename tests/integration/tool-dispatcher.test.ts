@@ -559,7 +559,9 @@ test('backend without its own prompt inherits profile rules, skill metadata and 
   };
   const live = startup.session.instructions;
   const backend = startup.session.delegation.responses.instructions;
-  expect(backend).toBe(live);
+  // The last line is the adapter's own note, one for each model.
+  const shared = (text: string) => text.slice(0, text.lastIndexOf('\n'));
+  expect(shared(backend)).toBe(shared(live));
   expect(backend).toStartWith('Test\n');
   expect(backend).toContain('INHERITED_RULE');
   expect(backend).toContain('Inherited metadata');

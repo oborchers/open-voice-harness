@@ -353,7 +353,7 @@ test('session creation retains profile authority and exposes no frontend command
     instructions: string;
   };
   expect(session).toMatchObject({
-    instructions: 'Server prompt',
+    instructions: expect.stringContaining('Server prompt') as string,
     input: [
       { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Old request' }] },
       {
