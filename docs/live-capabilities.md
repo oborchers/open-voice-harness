@@ -16,6 +16,17 @@ submission is enabled for the requested agent. The selected path is carried
 as tool result data. Client delegation also sends its readback as speakable
 commentary before the next tool round.
 
+The voice model controls its own call with the function tool `call_control`
+([call control](runtime-contract.md#call-control)). Gemini Live declares it in
+the WebSocket setup, and GPT-Live Responses declares it on WebSocket and WebRTC.
+GPT-Live Client delegation offers it to the local dispatcher on either
+transport only when `tools.enabled` lists it, since it changes the call, and
+not to a read-only dispatcher. A hang-up waits for the tool result to reach the
+provider and then for one second of silence on the device. It never requires a
+further response of the model. Offline peers exercise the GPT-Live Responses
+and Gemini Live WebSocket paths. No paid call has checked the timing of a
+spoken goodbye.
+
 The project inbox uses function-tool results for GPT-Live and Gemini Live.
 Inbox reads return source quotes in small pages on request. GPT-Live Client
 delegation can read the inbox under its read-only policy. Returning an answer

@@ -40,7 +40,7 @@ the [listed REST operations](runtime-contract.md#remote-oauth-for-rest-and-mcp).
 | Authorization           | Authorization Code with S256 PKCE, RFC 9207 issuer identification and session-bound OIDC consent.     | OAuth clients receive a harness grant. OpenID Connect supplies identity.                                                                     |
 | Client authentication   | Public clients and `client_secret_post` through the official MCP SDK.                                 | The SDK router supports these token authentication methods.                                                                                  |
 | Token use               | A short-lived access token for the public MCP resource, refresh rotation and revocation.              | The configured public MCP service is the single audience. It rejects a different resource.                                                   |
-| Agent operations        | Explicit message and agent job operations with sender ownership across MCP and REST.                  | Submission requires an operator grant. Configured HTTP tools, internal agent events and browser operations are outside the public OAuth API. |
+| Agent operations        | Explicit message, call control and agent job operations across MCP and REST.                        | Submission requires an operator grant. Configured HTTP tools, internal agent events and browser operations are outside the public OAuth API. |
 
 The [loopback integration test](../tests/integration/remote-oauth.test.ts) uses
 the actual server endpoints and a local OIDC provider. Live Claude and ChatGPT

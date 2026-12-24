@@ -113,7 +113,13 @@ for (const name of ['claude', 'pi'] as const) {
     expect(f.runtime.config.values.profile.agents?.[name]?.backend).toBe('acp');
     await f.change({ agents: { [name]: false } });
     expect((await entry())?.configured).toBeUndefined();
-    expect(f.toolNames().sort()).toEqual(['answer', 'conversation_updates', 'status']);
+    // Call control has nothing to do with agents, so it stays.
+    expect(f.toolNames().sort()).toEqual([
+      'answer',
+      'call_control',
+      'conversation_updates',
+      'status',
+    ]);
     expect(f.runtime.config.values.profile.agent_jobs?.agents).toEqual([]);
   });
 }

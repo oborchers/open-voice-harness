@@ -56,7 +56,9 @@ the message.
 
 The message tools are `voice_status`, `notify`, `ask`, `messages/get` and
 `messages/cancel`.
-The same tool list also exposes the agent job operations described below.
+The same tool list also exposes `call_control`, which hangs up the call or
+presses its microphone and sound keys ([call control](runtime-contract.md#call-control)),
+and the agent job operations described below.
 A request advertising `io.modelcontextprotocol/tasks` may receive
 `resultType: "task"`, with `taskId` equal to the durable `msg_` identifier.
 The server checks capabilities on every request. It never uses an earlier
@@ -222,8 +224,8 @@ sender uniquely owns through an open task or question, otherwise the selected
 conversation. A sender that owns open work in several conversations must send
 `conversation_id` or `task_id`; the request otherwise returns HTTP 409. A
 `conversation_id` from another working folder returns an error. The
-permission does not grant transcript access, job submission or control of a
-call.
+permission does not grant transcript access or job submission. It does grant
+[call control](runtime-contract.md#call-control).
 
 #### Files
 
