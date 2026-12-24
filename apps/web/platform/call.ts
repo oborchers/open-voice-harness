@@ -275,10 +275,7 @@ export function createCall(
     publish();
   };
   const { values, reset, warning, ...observations } = callSignals(mobile, publish);
-  const key = (action: AudioKey['action']) => {
-    if (action === 'microphone_off') call.mute(true);
-    else call.setSound(action === 'sound_off');
-  };
+  const key = (action: AudioKey['action']) => press(call, action);
   const client = factory(report, () => pending, { ...options, health, key, ...observations });
   const end = (close: () => Promise<void>) => {
     settling = judgeAgain(true, health, settling);
@@ -319,6 +316,12 @@ export function createCall(
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return withReloadResume(call, !!mobile?.tapForCapture, report);
+}
+
+/** A key the server asks for does what the person's tap does. */
+function press(call: Call, action: AudioKey['action']): void {
+  if (action === 'microphone_off') call.mute(true);
+  else call.setSound(action === 'sound_off');
 }
 
 /** After unmuting, the audio system gets time to restore the microphone before it is judged. */

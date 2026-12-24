@@ -2,13 +2,13 @@ import { AttentionPlayback, injectAttentionSnapshot } from './attention-playback
 import { VoiceInterruption } from './voice-interruption';
 import { VoiceReplyWatchdog } from './voice-reply-watchdog';
 import { PendingHangUp } from './hang-up';
+import { WakeInput } from './wake-input';
 import { IdlePolicy, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   AudioPacket,
   LiveEvent,
   AttentionSignal,
-  AudioHeader,
   AudioControl,
   LiveAdapter,
   RuntimeConfig,
@@ -37,9 +37,7 @@ export class VoiceIdle {
   private running = false;
   private unsupportedReported = false;
   private standbyRequested = false;
-  private readonly queue: AudioPacket[] = [];
-  private samples = 0;
-  private origin: Pick<AudioHeader, 'clientGen' | 'providerGen' | 'playbackEpoch'> | undefined;
+  private readonly wakeInput: WakeInput;
   power = 'active';
   readonly hangUp = new PendingHangUp(() => this.now());
   constructor(
@@ -80,6 +78,7 @@ export class VoiceIdle {
       abandoned: () => this.delivery?.abandonInterruption(),
     });
     this.settings = { ...idleDefaults, ...options.profile.idle };
+    this.wakeInput = new WakeInput({ ...options, bufferSeconds: this.settings.inputBufferSeconds });
     this.policy = new IdlePolicy(options.live.capabilities.idleCapabilities, options.profile.idle);
     this.lastActivity = this.now();
     this.unsubscribe = options.attention?.subscribe((priority) => {
@@ -214,12 +213,7 @@ export class VoiceIdle {
       ) > 0
     )
       return;
-    const session = this.options.store.session(this.options.id);
-    this.origin = {
-      clientGen: session.clientGen,
-      providerGen: session.providerGen,
-      playbackEpoch: session.playbackEpoch,
-    };
+    this.wakeInput.open();
     this.wakeAt = this.now();
     this.firstAudio = false;
     this.readyMeasured = false;
@@ -228,50 +222,7 @@ export class VoiceIdle {
     this.options.openProvider();
   }
   input(packet: AudioPacket): boolean {
-    if (!this.origin) return false;
-    const o = this.options,
-      h = packet.header;
-    const current = o.store.accepts(o.id, {
-      clientGen: h.clientGen,
-      providerGen: h.providerGen,
-      playbackEpoch: h.playbackEpoch,
-    });
-    const source =
-      h.clientGen === this.origin.clientGen &&
-      h.providerGen === this.origin.providerGen &&
-      h.playbackEpoch === this.origin.playbackEpoch;
-    if (!current && !source) return true;
-    if (this.power !== 'waking') {
-      if (current) {
-        this.origin = undefined;
-        return false;
-      }
-      this.forward(packet);
-      return true;
-    }
-    const limit = this.settings.inputBufferSeconds * 24000;
-    if (this.samples + packet.samples.length > limit) {
-      o.store.recordEvent(o.id, 'wake.input_overflow', { samples: packet.samples.length });
-      return true;
-    }
-    this.samples += packet.samples.length;
-    this.queue.push(packet);
-    return true;
-  }
-  private forward(packet: AudioPacket): void {
-    const o = this.options,
-      session = o.store.session(o.id);
-    if (
-      !o.live.sendAudio({
-        ...packet,
-        header: {
-          ...packet.header,
-          providerGen: session.providerGen,
-          playbackEpoch: session.playbackEpoch,
-        },
-      })
-    )
-      o.store.recordEvent(o.id, 'wake.input_rejected', { samples: packet.samples.length });
+    return this.wakeInput.input(packet, this.power === 'waking');
   }
   ready(): void {
     if (this.power === 'waking') {
@@ -279,8 +230,7 @@ export class VoiceIdle {
       this.transition('active');
       this.options.signal('active');
     }
-    for (const packet of this.queue) this.forward(packet);
-    this.queue.length = this.samples = 0;
+    this.wakeInput.flush();
     this.activity();
     if (this.pending) this.deliver();
   }
@@ -309,7 +259,6 @@ export class VoiceIdle {
       if (control.playing && this.options.live.negotiate) this.output();
       else if (control.playing || this.outputPlaying) this.activity();
       if (this.devicePlaying && !control.playing) this.delivery?.ended();
-      if (this.devicePlaying !== control.playing) this.hangUp.sound();
       this.devicePlaying = control.playing;
       this.outputPlaying = control.playing;
     }
@@ -396,11 +345,10 @@ export class VoiceIdle {
     this.interruption.reset();
     this.interruption.activity(false);
     this.running = false;
-    this.origin = undefined;
+    this.wakeInput.clear();
     this.standbyRequested = false;
     this.cancel?.();
     this.cancel = undefined;
-    this.queue.length = this.samples = 0;
     this.speaking = this.outputPlaying = this.outputObserved = this.devicePlaying = false;
   }
   dispose(): void {

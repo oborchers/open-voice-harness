@@ -151,10 +151,13 @@ test('a hang-up is due only when the connection is gone or the result was follow
   expect(hangUp.due({ ...quiet, connected: false })).toBe(true);
   hangUp.delivered();
   now = 9500;
-  hangUp.sound();
-  now = 10_499;
+  expect(hangUp.due({ ...quiet, playing: true })).toBe(false);
+  now = 9750;
+  // The first silent look starts the quiet time again.
   expect(hangUp.due(quiet)).toBe(false);
-  now = 10_500;
+  now = 10_749;
+  expect(hangUp.due(quiet)).toBe(false);
+  now = 10_750;
   expect(hangUp.due(quiet)).toBe(true);
   hangUp.clear();
   expect(hangUp.requested).toBe(false);

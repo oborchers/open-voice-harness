@@ -81,7 +81,8 @@ export async function callAction(
   request: Request,
   control: ControlCall | undefined,
   identity: RequestIdentity,
-): Promise<Response> {
+): Promise<Response | undefined> {
+  if (request.method !== 'POST' || new URL(request.url).pathname !== '/v1/call/control') return;
   const { action } = parseCallControlInput(await readJson(request));
   if (!validIdentity(identity)) return revoked();
   const result: CallControlResult = { accepted: control?.(action) ?? false };

@@ -69,8 +69,6 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(options.store.snapshot(state.read(identity), true));
       case 'GET /v1/voice/status':
         return voiceStatus(url, options.messages, identity);
-      case 'POST /v1/call/control':
-        return callAction(request, options.controlCall, identity);
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
         if (!validIdentity(identity)) return revoked();
@@ -125,6 +123,7 @@ function viewApi(options: ApiOptions, folder: string) {
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) =>
     (await inbox?.(request, valid)) ??
     (await files(request, identity, valid)) ??
+    (await callAction(request, options.controlCall, identity)) ??
     artifacts(request, identity, valid);
 }
 function apiState(options: ApiOptions) {

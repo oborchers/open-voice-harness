@@ -34,7 +34,6 @@ interface Voice {
 
 function gpt(): Voice {
   const peer = provider();
-  let calls = 0;
   return {
     factory: peer.factory,
     config: `
@@ -49,7 +48,6 @@ transport="websocket"
     async call(id, name, input) {
       const output = peer.result(id);
       peer.call(id, name, input);
-      calls++;
       const { item } = await output;
       const { external } = JSON.parse(item.output) as { external: { text: string } };
       return JSON.parse(external.text) as Outcome;

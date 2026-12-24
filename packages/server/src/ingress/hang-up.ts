@@ -6,7 +6,7 @@ const quietMs = 1000;
  * played its last words, or at once when the browser or the provider connection is lost.
  */
 export class PendingHangUp {
-  private pending: { quietSince?: number; lost?: true } | undefined;
+  private pending: { quietSince?: number; lost?: true; played?: boolean } | undefined;
   constructor(private readonly now: () => number) {}
   get requested(): boolean {
     return this.pending !== undefined;
@@ -18,10 +18,6 @@ export class PendingHangUp {
   delivered(): void {
     if (this.pending) this.pending.quietSince = this.now();
   }
-  /** The device started or stopped playing, so the quiet time starts again. */
-  sound(): void {
-    if (this.pending?.quietSince !== undefined) this.pending.quietSince = this.now();
-  }
   lost(): void {
     if (this.pending) this.pending.lost = true;
   }
@@ -30,7 +26,9 @@ export class PendingHangUp {
     if (!pending) return false;
     if (pending.lost || !connected) return true;
     if (pending.quietSince === undefined) return false;
-    if (playing) pending.quietSince = this.now();
+    // The quiet time starts when the device is first seen silent after its last words.
+    if (playing || pending.played) pending.quietSince = this.now();
+    pending.played = playing;
     return this.now() - pending.quietSince >= quietMs;
   }
   clear(): void {

@@ -1,5 +1,11 @@
 import type { Store, EffectGate } from '@ovh/core';
-import type { SessionId, RuntimeConfig, ResultImageKeeper } from '@ovh/core/contracts';
+import type {
+  SessionId,
+  RuntimeConfig,
+  ResultImageKeeper,
+  CallControlInput,
+} from '@ovh/core/contracts';
+import type { VoiceRelay } from '../ingress/audio';
 import type { configuration } from './configuration';
 import type { VoiceRuntimePorts } from './runtime-ports';
 import type { LiveRegistry } from './live-registry';
@@ -83,13 +89,7 @@ function assembleVoice(
   const { files, messageRouting, services, gate, tools, cleanup, keepImage } = context;
   const provider = runtimeLive(loaded, ports, store, sessionId, services);
   cleanup.unshift(() => provider.adapter.close());
-  const adapters = agentAdapters(services, ports.agents);
-  adapters.builtin ??= builtinPorts(
-    { ...services, usageStore: store },
-    gate,
-    workspaceSecrets(loaded, ports.secrets),
-    () => provider.resolved().readOnlyTools === true,
-  );
+  const adapters = runtimeAdapters(loaded, ports, store, { services, gate, provider });
   const agentControl = agentRuntime({
     store,
     sessionId: sessionId,
@@ -103,7 +103,7 @@ function assembleVoice(
     keepImage,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     storedFile: (session, id) => files.uploaded(session, id),
-    controlCall: (action, spoken) => owned.audio.controlCall(action, spoken),
+    ...callPorts(() => owned.audio),
     ...(messageRouting ? { messageRouting } : {}),
   });
   cleanup.unshift(() => agentControl.close());
@@ -114,9 +114,7 @@ function assembleVoice(
     messages: agentControl.messages,
     timers: ports.liveScheduler,
     resolveToolInput: toolInputs(store, sessionId, services.mcp, provider.preferredAgent),
-    delivered: (name) => {
-      if (name === 'call_control') owned.audio.toolResultDelivered();
-    },
+    delivered: callResultPort(() => owned.audio),
   });
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(
@@ -146,6 +144,42 @@ function assembleVoice(
     ...voiceMcpReload(provider, services, () => owned.audio.callState.ready),
     callModels: runtimeCallModels(loaded, ports, provider, owned),
     agentSettings: agentSettings(provider, services, agentControl.agents),
+  };
+}
+
+function runtimeAdapters(
+  loaded: ReturnType<typeof configuration>,
+  ports: VoiceRuntimePorts,
+  store: Store,
+  parts: {
+    services: ReturnType<typeof toolServices>;
+    gate: EffectGate;
+    provider: ReturnType<typeof runtimeLive>;
+  },
+) {
+  const { services, gate, provider } = parts;
+  const adapters = agentAdapters(services, ports.agents);
+  adapters.builtin ??= builtinPorts(
+    { ...services, usageStore: store },
+    gate,
+    workspaceSecrets(loaded, ports.secrets),
+    () => provider.resolved().readOnlyTools === true,
+  );
+  return adapters;
+}
+
+/** The call tool reaches the relay of the conversation, which is built after its tools. */
+function callPorts(audio: () => VoiceRelay) {
+  return {
+    controlCall: (action: CallControlInput['action'], spoken: boolean) =>
+      audio().controlCall(action, spoken),
+  };
+}
+
+/** A hang-up of the model takes effect once the model has the result of its call. */
+function callResultPort(audio: () => VoiceRelay) {
+  return (name: string) => {
+    if (name === 'call_control') audio().toolResultDelivered();
   };
 }
 

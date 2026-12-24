@@ -140,13 +140,18 @@ export class McpDispatch {
         ...context,
         sender: context.display ?? context.sender,
       });
-    if (artifactToolName(name)) return this.callArtifact(params, context);
-    if (fileToolName(name)) return this.callFile(params, context);
-    if (name === 'call_control') return this.controlCall(params);
+    const shared = this.callShared(name, params, context);
+    if (shared) return shared;
     const http = this.http;
     if (context.access.loopback && http?.definitions().some((tool) => tool.name === name))
       return this.callHttp(http, params, context);
     return callMessageTool(this.messages, params, context);
+  }
+  /** A tool on a part that the conversations share. */
+  private callShared(name: unknown, params: Record<string, unknown>, context: ToolContext) {
+    if (artifactToolName(name)) return this.callArtifact(params, context);
+    if (fileToolName(name)) return this.callFile(params, context);
+    if (name === 'call_control') return this.controlCall(params);
   }
   private controlCall(params: Record<string, unknown>) {
     if (!this.shared.controlCall) throw new McpError(-32602, 'Unknown tool');
