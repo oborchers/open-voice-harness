@@ -2,7 +2,7 @@
 # Add a comment with the public issue or pull request link and rationale.
 # The UTC expiry date is the last day the entry is valid.
 # DR-1974 (PDF- und HTML-Dateien als Blatt im Gespräch führen und PDFs anzeigen)
-# https://github.com/oborchers/open-voice-harness/pull/335
+# https://github.com/oborchers/open-voice-harness/pull/336
 # A change to a file artifact is refused with the new code view_only. Callers with a closed
 # response validator must add it. Only a file, which they could not create before, returns it.
 # Remove after the comparison baseline includes this addition.
