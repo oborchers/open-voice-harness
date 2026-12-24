@@ -126,6 +126,10 @@ function applyRecord(state: SessionState, data: unknown): SessionState {
 function applyEvent(state: SessionState, event: Event): SessionState {
   if (event.sessionId !== state.sessionId) return state;
   if (event.type === 'record.changed') return applyRecord(state, event.data);
+  if (event.type === 'artifact.deleted')
+    return state.artifact?.id === fields(event.data)['id']
+      ? { ...state, artifact: undefined }
+      : state;
   if (event.type === 'conversation.message') {
     const message = event.data as unknown as TypedMessage;
     return { ...state, typed: { ...state.typed, [message.id]: message } };

@@ -161,6 +161,8 @@ export interface Api {
   cancelMessage(conversation: string, id: string): Promise<TypedMessage>;
   /** Opens or closes a shown text on every device. */
   artifact(id: string, input: ArtifactAction): Promise<Artifact>;
+  /** Removes a shown text for good, on every device. */
+  deleteArtifact(id: string): Promise<void>;
   /** Accepted at once; progress arrives on the event stream. */
   send(conversation: string, input: TypedMessageInput, key: string): Promise<void>;
   /** Whether agents currently act without asking. */

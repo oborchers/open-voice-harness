@@ -593,6 +593,7 @@ test('without a credential there is no access, and unknown and foreign IDs look 
     ['v1/artifacts', 'POST', { conversation_id: s.conversationId(), title: 'x', text: 'x' }],
     [`v1/artifacts/${id}`, 'PATCH', { revision: 1, text: 'x' }],
     [`v1/artifacts/${id}`, 'GET', undefined],
+    [`v1/artifacts/${id}`, 'DELETE', undefined],
     ['mcp', 'POST', call],
   ] as const) {
     expect((await s.send(path, method, body)).status).toBe(401);
@@ -620,6 +621,12 @@ test('without a credential there is no access, and unknown and foreign IDs look 
     ).toMatchObject({ isError: true, code: 'not_found' });
     const patched = await s.agent(`v1/artifacts/${unknown}`, 'PATCH', { revision: 1, text: 'x' });
     expect([patched.status, await patched.json()]).toEqual([404, { error: 'Artifact not found' }]);
+    const removed = await s.agent(`v1/artifacts/${unknown}`, 'DELETE');
+    expect([removed.status, await removed.json()]).toEqual([404, { error: 'Artifact not found' }]);
+    expect(await s.tool('artifact_delete', { artifact_id: unknown })).toMatchObject({
+      isError: true,
+      code: 'not_found',
+    });
   }
   expect(
     (

@@ -45,6 +45,7 @@ export function conversationReads(
   | 'conversationUsage'
   | 'conversationArtifacts'
   | 'artifact'
+  | 'deleteArtifact'
   | 'downloadAttachment'
 > &
   ReturnType<typeof conversationFolderApi> &
@@ -52,6 +53,7 @@ export function conversationReads(
   const read = reader(fetch);
   return {
     artifact: (id, input) => json(`/v1/artifacts/${id}`, 'POST', input),
+    deleteArtifact: (id) => json(`/v1/artifacts/${id}`, 'DELETE'),
     ...conversationFolderApi(json, read),
     conversation: (id, signal) =>
       read<ConversationView>(`${base}/${encodeURIComponent(id)}?limit=1&latest=true`, signal).then(

@@ -205,7 +205,10 @@ export function useHistory(
   }, [id, revision, read]);
   const more = useMore(id, latest, reader, setHistory);
   const keepArtifact = useKeepArtifact(id, setHistory);
+  /** Reads the window anew, for a change that no event reports. */
+  const reload = useCallback(() => setAttempt((count) => count + 1), []);
   return {
+    reload,
     history: history && history.id === id && history.target === target ? history : undefined,
     loadOlder: useCallback((hold?: Hold) => more('older', hold), [more]),
     loadNewer: useCallback(() => more('newer'), [more]),

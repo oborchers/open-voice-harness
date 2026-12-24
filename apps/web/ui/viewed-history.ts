@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { ConversationSearchHit, InboxItem, TypedMessage } from '@ovh/core/contracts';
-import { threadItems } from '../state/thread';
+import { isRemoval, threadItems } from '../state/thread';
 import { transcriptItemId } from '@ovh/core/contracts';
 import type { SessionState } from '../state/session';
 import { useConversationRoute } from './conversation-route';
@@ -36,7 +36,7 @@ export function useViewedHistory(
   const reads = viewed === conversationId ? historyReloads : snapshots;
   const [retries, setRetries] = useState(0);
   const retryHistory = useCallback(() => setRetries((count) => count + 1), []);
-  const { history, loadOlder, loadNewer, keepArtifact } = useHistory(
+  const { history, loadOlder, loadNewer, keepArtifact, reload } = useHistory(
     ports,
     viewed,
     `${Math.max(reads - 1, 0)} ${savedFile?.sequence}`,
@@ -50,6 +50,7 @@ export function useViewedHistory(
     view: { show, showing },
     history,
     keepArtifact,
+    reload,
     retryHistory,
     edges: { loadOlder, loadNewer, latest },
     target,
@@ -93,15 +94,7 @@ export function useWindowView(
   typed: Record<string, TypedMessage>,
 ) {
   // Entries from the stream join the window only at its end. Elsewhere they would look adjacent.
-  const start = history?.entries[0]?.sequence;
-  const live = useMemo(() => {
-    if (history && history.newer !== undefined) return noEntries;
-    if (start === undefined) return session.entries;
-    // Entries from before the window would sit next to it with a gap between.
-    return Object.fromEntries(
-      Object.entries(session.entries).filter(([sequence]) => Number(sequence) >= start),
-    );
-  }, [history, start, session.entries]);
+  const live = useMemo(() => liveEntries(history, session.entries), [history, session.entries]);
   const items = useMemo(
     () => (viewed ? threadItems(history?.entries ?? [], live, viewed, typed) : []),
     [viewed, history, live, typed],
@@ -124,4 +117,21 @@ export function useWindowView(
     },
   };
 }
-const noEntries = {};
+/**
+ * The stream's entries that belong to the window. One that removes content replaces its copy
+ * anywhere in the window, older pages included.
+ */
+export function liveEntries(history: History | undefined, entries: SessionState['entries']) {
+  const start = history?.entries[0]?.sequence;
+  const away = history?.newer !== undefined;
+  if (!away && start === undefined) return entries;
+  const held = new Set(history?.entries.map(({ sequence }) => sequence));
+  return Object.fromEntries(
+    Object.entries(entries).filter(([, entry]) =>
+      isRemoval(entry)
+        ? held.has(entry.sequence)
+        : // Entries from before the window would sit next to it with a gap between.
+          !away && entry.sequence >= start!,
+    ),
+  );
+}

@@ -965,7 +965,7 @@ function externalRequests(f: ReturnType<typeof fixture>) {
   };
 }
 
-const deletedRetry = 'Idempotency key belongs to a deleted conversation';
+const deletedRetry = 'Idempotency key belongs to deleted content';
 
 function copyIntoPreviousSchema(source: string, destination: string) {
   using db = createRuntimeDatabase(destination, 4);

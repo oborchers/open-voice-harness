@@ -7,7 +7,7 @@ import type { BrowserEnv } from '../platform/browser';
 import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
 import { groupStatus, toolDescription, toolStates } from '../state/tool-groups';
-import { ArtifactCard } from './artifact-card';
+import { ArtifactCard, DeletedText } from './artifact-card';
 import { Attachments } from './attachments';
 import { Button } from './button';
 import { cn } from './cn';
@@ -189,6 +189,7 @@ function ToolDetails({
 
 function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
   const { id, calls, toolEvent, time } = useMeta();
+  if (toolEvent!.artifactDeleted) return <DeletedText anchor={id} time={clock(time)} />;
   if (toolEvent!.artifactId)
     return (
       <ArtifactCard

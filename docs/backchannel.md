@@ -174,7 +174,7 @@ A retry with the same idempotency key and content returns the existing result
 even after the call ends. Changing the option under the same key is an
 idempotency conflict. Omit it or set it to `false` for normal durable queuing.
 If the owning conversation was deleted, a retry under an accepted key returns
-`Idempotency key belongs to a deleted conversation` as an HTTP 409 in REST or
+`Idempotency key belongs to deleted content` as an HTTP 409 in REST or
 a JSON-RPC error in MCP.
 
 A conditional message belongs to the call that accepted it. If that call
@@ -292,7 +292,7 @@ instead of having it spoken: `artifact_create` with `conversation_id`, `title` a
 `text`. `artifact_read` and `artifact_edit` take the `artifact_id` that the model passes
 along when it asks another session to revise a text. **Here a token reads content:** with
 the ID it reads and changes that one text of the working folder, including what the user
-or the model wrote into it. It lists and searches nothing, opens and closes nothing and
+or the model wrote into it, and deletes it. It lists and searches nothing, opens and closes nothing and
 grants no transcript access. An unknown ID and an ID of another folder give the same
 error. The text reaches the screen exactly as sent, without passing through a model.
 `![description](upl_…)` shows an image that [`file_upload`](#files) stored in that
@@ -303,6 +303,11 @@ occur exactly once) or the whole `text`. A stale revision or a passage that does
 changes nothing and returns the current text, so the second writer in a race can try
 again and overwrites nothing. `idempotency_key` recognises a repeat before the revision is
 checked. The REST routes are in the [conversation API](conversations-api.md#shown-texts).
+
+`artifact_delete` takes `artifact_id` and removes that text for good, as
+[described there](conversations-api.md#shown-texts). It needs no revision and cannot be
+undone: a token holder can destroy any text of the working folder whose ID it knows. The
+tool is for the user's explicit wish only. Files that the text shows stay.
 
 During a call of that conversation the model receives the new or changed text silently,
 with its ID, revision and sender, as external content. A new text is also announced once

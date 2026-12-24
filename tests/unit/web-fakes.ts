@@ -730,6 +730,10 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         const { previous, ...data } = held.data;
         return { ...held, data: { ...data, text: previous!, revision: input.revision! + 1 } };
       }),
+    deleteArtifact: (id) =>
+      run('artifact delete', () => {
+        delete value.artifacts[id];
+      }),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),
     send: (id, input, key) =>

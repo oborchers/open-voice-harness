@@ -135,7 +135,12 @@ export function removeArtifact(
     ...calls.flatMap(({ id: call, data }) => [call, jsonObject(data)['providerCallId']]),
     ...notices.map((notice) => notice.id),
   ] as string[];
-  removeEvents(db, artifact, records, entries.map(({ sequence }) => sequence));
+  removeEvents(
+    db,
+    artifact,
+    records,
+    entries.map(({ sequence }) => sequence),
+  );
   // Only the key stays: a retry of the create cannot bring the text back.
   db.query(
     `UPDATE idempotency SET fingerprint='', result=''

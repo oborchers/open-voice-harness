@@ -7,6 +7,7 @@ import type {
   FileDownloadTicket,
   FileUploadTicket,
   JsonValue,
+  TranscriptToolEvent,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { post } from './mcp-helper';
@@ -74,8 +75,7 @@ api_key="env:OPENAI_API_KEY"
     const { external } = JSON.parse((await output).item.output) as { external: { text: string } };
     return outcome(external);
   };
-  const conversation = () =>
-    runtime.store.session(runtime.messages.ports.sessionId).conversationId;
+  const conversation = () => runtime.store.session(runtime.messages.ports.sessionId).conversationId;
   const entries = async () => {
     const response = await rest(`v1/conversations/${conversation()}`, 'GET', {});
     return ((await response.json()) as ConversationView).entries.filter(
@@ -147,9 +147,9 @@ test('a deleted text leaves one line and no wording anywhere; its image and the 
   const lines = (await app.entries()).filter(
     ({ toolEvent }) => toolEvent?.artifactDeleted || toolEvent?.tool.startsWith('artifact'),
   );
-  expect(lines.map(({ toolEvent }) => toolEvent)).toEqual([
+  expect(lines.map(({ toolEvent }) => toolEvent!.artifactId ?? toolEvent)).toEqual([
     { kind: 'tool_result', tool: 'artifact', state: 'completed', artifactDeleted: true },
-    expect.objectContaining({ artifactId: kept }),
+    kept as TranscriptToolEvent['artifactId'] & string,
   ]);
   const download = (await app.tool('file_download', {
     conversation_id: app.conversation(),

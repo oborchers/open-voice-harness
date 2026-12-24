@@ -1,8 +1,22 @@
-import { FileText } from 'lucide-react';
+import { FileText, Trash2 } from 'lucide-react';
 import { createContext, useContext } from 'react';
 
 /** Opens an artifact again from its place in the transcript. */
 export const ArtifactOpener = createContext<((id: string) => void) | undefined>(undefined);
+
+/** What stays in the transcript of a deleted text. It opens nothing. */
+export function DeletedText({ anchor, time }: { anchor: string; time: string }) {
+  return (
+    <p
+      id={`tool-${anchor}`}
+      tabIndex={-1}
+      className="flex items-center gap-2 px-3 text-sm text-muted"
+    >
+      <Trash2 className="size-4 shrink-0" aria-hidden="true" />
+      Text deleted · {time}
+    </p>
+  );
+}
 
 export function ArtifactCard({
   anchor,

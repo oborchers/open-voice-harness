@@ -45,7 +45,8 @@ export function conversationFilename(conversation: Conversation): string {
 
 function toolDetails(entry: TranscriptEntry): string[] {
   const event = entry.toolEvent;
-  if (!event) return [];
+  // The entry's own words say that a text was deleted.
+  if (!event || event.artifactDeleted) return [];
   const description = [event.tool, event.title, event.source].filter(Boolean).join(' · ');
   const details = [`${toolKinds[event.kind]}: ${line(description)} (${toolStates[event.state]})`];
   if (event.callId) details.push(`Call: ${reference(event.callId)}`);

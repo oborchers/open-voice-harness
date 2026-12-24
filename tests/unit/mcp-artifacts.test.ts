@@ -23,6 +23,7 @@ function setup() {
     },
     read: () => ({ id: artifactId, state: 'open' }) as Artifact,
     change: () => undefined,
+    remove: (id) => id === artifactId,
   };
   const call = (name: string, args: unknown, key = '') =>
     callArtifactTool(artifacts, { name, arguments: args }, { sender, key });
@@ -46,10 +47,20 @@ test('the Idempotency-Key header names the key of a call that has none', () => {
   );
 });
 
-test('only the three artifact tools exist, and arguments are checked', () => {
+test('a delete names the removed text, and an unknown one is not found', () => {
+  const { call } = setup();
+  expect(call('artifact_delete', { artifact_id: artifactId })).toMatchObject({
+    structuredContent: { artifact_id: artifactId, state: 'deleted' },
+    isError: false,
+  });
+  const unknown = call('artifact_delete', { artifact_id: `art_${'0'.repeat(26)}` });
+  expect(unknown).toMatchObject({ structuredContent: { code: 'not_found' }, isError: true });
+});
+
+test('only the four artifact tools exist, and arguments are checked', () => {
   const { call } = setup();
   expect([artifactToolName('artifact_create'), artifactToolName(undefined)]).toEqual([true, false]);
-  expect(() => call('artifact_delete', {})).toThrow('Unknown tool');
+  expect(() => call('artifact_remove', {})).toThrow('Unknown tool');
   expect(() => call('artifact_create', { title: 'x' })).toThrow();
   expect(() => call('artifact_read', undefined)).toThrow();
 });
