@@ -70,14 +70,15 @@ export function conversationInputApi(
       await boundedJson(request, Math.ceil(control.attachments.policy.maxBytes! / 3) * 4 + 8192),
     );
     if (!identity.valid()) return revoked();
-    return Response.json(
-      store.mutate(
-        `${identity.principal}:upload:${id}`,
-        key,
-        control.digest.hash(JSON.stringify(input)),
-        () => control.attachments.upload(id, input),
-      ),
+    const attachment = store.mutate(
+      `${identity.principal}:upload:${id}`,
+      key,
+      control.digest.hash(JSON.stringify(input)),
+      () => control.attachments.upload(id, input),
     );
+    // Reading takes seconds, so it stays outside the synchronous transaction.
+    await control.attachments.extract(id, attachment.id);
+    return Response.json(attachment);
   };
 }
 

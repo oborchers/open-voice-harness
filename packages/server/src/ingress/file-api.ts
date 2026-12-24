@@ -33,7 +33,7 @@ export function fileApi(files?: ClientFiles) {
     const body = withKey(await readJson(request), request.headers.get('idempotency-key') ?? '');
     if (!valid()) return revoked();
     const sender = { principal: principal(identity), name: senderName(identity) };
-    return answer(files.upload(sender, parseFileUpload(body), host));
+    return answer(await files.upload(sender, parseFileUpload(body), host));
   };
 }
 
@@ -50,5 +50,5 @@ export async function transferApi(request: Request, files?: ClientFiles): Promis
     answer({ error: `File is larger than the declared ${receiver.size} bytes` }, 413);
   if (Number(request.headers.get('content-length')) > receiver.size) return tooLarge();
   const bytes = await readBytes(request, receiver.size);
-  return bytes ? answer(receiver.store(bytes)) : tooLarge();
+  return bytes ? answer(await receiver.store(bytes)) : tooLarge();
 }

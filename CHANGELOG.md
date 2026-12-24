@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **HTML files can be attached.** `text/html` is now an allowed file type by default. A profile with its own `profile.attachments.mediaTypes` must add it.
+- **Text from PDF and HTML files.** Open Voice Harness reads the text when a file arrives, on your computer and without a model call, and keeps it beside the file. The text model reads the text of an HTML file instead of its markup. A PDF still reaches the model as the file itself, and agents still receive the original. An upload can now take a few seconds, at most about 20. A scanned, broken or encrypted file is accepted without text.
+- The native archives are about 2 MB larger.
+
 ## v0.14.0
 
 This release puts texts, pictures and files into the conversation. You can read a draft during a call, change it by voice and pass it on word for word. You can also end the call by voice, and choosing Google Gemini now gives you Gemini Live 1.

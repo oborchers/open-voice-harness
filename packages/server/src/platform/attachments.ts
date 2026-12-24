@@ -25,6 +25,7 @@ import type {
   ConversationAttachments,
   UploadedFile,
 } from '@ovh/core/contracts';
+import { extractDocumentText, readableDocument } from './document-text';
 import { decodeImage, imageType, invalidImage, oversizedImage } from './result-images';
 import { identity } from './runtime';
 
@@ -61,6 +62,7 @@ function localReference(conversation: string): RegExp {
 export class AttachmentFiles implements ConversationAttachments {
   private readonly cache = new Map<string, Cached>();
   private cachedBytes = 0;
+  private readonly extracting = new Map<string, Promise<void>>();
   constructor(
     private readonly root: string,
     readonly policy: AttachmentPolicy,
@@ -107,6 +109,37 @@ export class AttachmentFiles implements ConversationAttachments {
     };
     this.write(session, value, bytes);
     return value;
+  }
+  /**
+   * Reads the text of a PDF or HTML file once and keeps it beside the file. An empty text
+   * file records that there is none, so a repeated upload does not try again.
+   */
+  extract(session: SessionId, id: AttachmentId): Promise<void> {
+    const path = this.path(session, id);
+    let running = this.extracting.get(path);
+    if (running) return running;
+    const { mediaType } = this.metadata(session, id);
+    if (!readableDocument(mediaType) || existsSync(`${path}.txt`)) return Promise.resolve();
+    running = this.keepText(path, mediaType).finally(() => this.extracting.delete(path));
+    this.extracting.set(path, running);
+    return running;
+  }
+  private async keepText(path: string, mediaType: string): Promise<void> {
+    try {
+      const text = await extractDocumentText({ bytes: readFileSync(path), mediaType });
+      writeFileSync(`${path}.txt.tmp`, text ?? '', { mode: 0o600 });
+      renameSync(`${path}.txt.tmp`, `${path}.txt`);
+    } catch {
+      // The upload stands without text, also when the conversation was deleted meanwhile.
+    }
+  }
+  /** The text read from a PDF or HTML file. Nothing when there is none. */
+  text(session: SessionId, id: AttachmentId): string | undefined {
+    try {
+      return readFileSync(`${this.path(session, id)}.txt`, 'utf8') || undefined;
+    } catch {
+      return undefined;
+    }
   }
   /** The metadata appears last and whole, so a file that has it is complete. */
   private write(session: SessionId, value: ConversationAttachment, bytes: Uint8Array): void {

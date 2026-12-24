@@ -57,6 +57,7 @@ const defaults: ConfigLayer = {
         'text/plain',
         'text/markdown',
         'text/csv',
+        'text/html',
         'application/json',
         'application/octet-stream',
       ],
