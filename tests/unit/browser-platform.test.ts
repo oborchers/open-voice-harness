@@ -1716,8 +1716,11 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   f.element.onpause!();
   expect(health).toBe(1);
   expect(phone.audioInterrupted()).toBe(true);
-  // What nobody hears does not count as played.
+  // What nobody hears does not count as played, also after a reconnect.
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: true });
+  f.controls.length = 0;
+  await phone.configure(welcome);
+  expect(f.controls).toContainEqual({ type: 'sound', off: true });
   await phone.resumeAudio();
   f.element.onplaying!();
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: false });

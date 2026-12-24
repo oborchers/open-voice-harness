@@ -163,7 +163,7 @@ export class BrowserDevice implements VoiceDevice {
     const { clientGen, providerGen, playbackEpoch } = welcome;
     this.generations = { clientGen, providerGen, playbackEpoch };
     // A new player starts with sound on, and so does a new connection.
-    if (this.soundOff && !this.rtc) this.post({ type: 'sound', off: true });
+    if (!this.rtc && (this.soundOff || this.voice?.paused)) this.silencePlayer();
     this.reportSound();
     this.ducking = welcome.player.ducking;
     await Promise.all([updateDucking(this), (this.setup ??= this.configureAudio(welcome))]);
