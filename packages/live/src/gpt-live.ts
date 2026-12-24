@@ -25,7 +25,7 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import { number, object, text } from './protocol';
+import { number, object, settledNote, text } from './protocol';
 import { Responses } from './responses';
 import { GptInput } from './gpt-input';
 import { GptEvents } from './gpt-events';
@@ -376,6 +376,9 @@ export class GptLive implements LiveAdapter {
   ): void {
     if (providerGen !== this.generation) return;
     if (!this.ready || !this.active) throw new Error('Provider is disconnected');
+    // Before the result, which lets the backend continue and hand its answer to the voice model.
+    const note = this.responses && settledNote(envelope);
+    if (note) this.textInput.settle(note);
     this.responses?.result(callId, envelope);
     this.client?.result(callId, envelope);
   }

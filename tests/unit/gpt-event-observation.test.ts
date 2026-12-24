@@ -213,3 +213,47 @@ test('minimal lifecycle events omit absent fields and retain a direct response r
     { type: 'providerEvent', providerGen: 3, eventType: 'input_audio_buffer.speech_stopped' },
   ]);
 });
+
+test('a carried out call control is reported to the voice model as settled, a refused one is not', async () => {
+  const f = liveFixture('gpt-live', {
+    model: 'gpt-live-1.1',
+    transport: 'websocket',
+    responsesModel: 'gpt-6-luna',
+  });
+  const run = (id: string, name: string, result: object) => {
+    const nested = (event: object) =>
+      f.peer.receive({ type: 'response.event', delegation_id: 'delegation', event });
+    nested({ type: 'response.created', response: { id } });
+    nested({
+      type: 'response.output_item.done',
+      response_id: id,
+      item: { type: 'function_call', call_id: id, name, arguments: '{}' },
+    });
+    nested({ type: 'response.completed', response: { id } });
+    const requested = f.events.filter((event) => event.type === 'toolRequested').at(-1)!;
+    const before = f.peer.sent.length;
+    f.live.submitToolResult(requested.callId, {
+      ...f.envelope(JSON.stringify({ status: 'succeeded', result })),
+      source: `tool:${name}`,
+    });
+    return f.peer.sent
+      .slice(before)
+      .map((raw) => JSON.parse(raw) as { type: string; content?: string });
+  };
+  try {
+    f.connect(0);
+    await Promise.resolve();
+    f.peer.receive({ type: 'session.started' });
+    const result = ['response.item.create', 'response.create'];
+    const settled = run('off', 'call_control', { accepted: true });
+    expect(settled.map(({ type }) => type)).toEqual(['session.thinking.append', ...result]);
+    expect(settled[0]?.content).toContain('do not delegate it again');
+    for (const [id, name, accepted] of [
+      ['refused', 'call_control', false],
+      ['other', 'read', true],
+    ] as const)
+      expect(run(id, name, { accepted }).map(({ type }) => type)).toEqual(result);
+  } finally {
+    f.close();
+  }
+});

@@ -23,7 +23,9 @@ GPT-Live Client delegation offers it to the local dispatcher on either
 transport only when `tools.enabled` lists it, since it changes the call, and
 not to a read-only dispatcher. A hang-up waits for the tool result to reach the
 provider and then for one second of silence on the device. It never requires a
-further response of the model. Offline peers exercise the GPT-Live Responses
+further response of the model. With GPT-Live Responses the adapter also tells the
+voice model silently that a carried out control is settled, because it otherwise
+delegates the same request again. Offline peers exercise the GPT-Live Responses
 and Gemini Live WebSocket paths. No paid call has checked the timing of a
 spoken goodbye.
 

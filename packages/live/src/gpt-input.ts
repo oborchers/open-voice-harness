@@ -79,6 +79,10 @@ export class GptInput {
     );
     return this.append(contents, mode, typeof input === 'string' ? undefined : input.id);
   }
+  /** Tell the voice model silently that a request needs nothing more. */
+  settle(note: string): void {
+    this.append([note], 'silent');
+  }
   sendText(input: ExternalEnvelope, reply?: ProfileText): boolean {
     if (!this.port.ready() || !reply) return false;
     // Live supports user-role messages only at startup. Keep the caller's text
