@@ -107,7 +107,8 @@ that is not selected reads its history again.
 What stays: the spoken or typed conversation and summaries of it, the task or tool result
 the text was copied from, copies already sent to agents or tools, the images and files it
 showed, what a running provider connection or typed request already holds, and database backups and freed
-pages, as with deleting a conversation.
+pages, as with deleting a conversation. A running model keeps the text in its context until
+the typed request or the call ends.
 
 An authenticated sender with its own credential creates and changes texts, with the
 [same permission as for a notice](backchannel.md#texts-on-screen). `GET /v1/artifacts/{id}`
