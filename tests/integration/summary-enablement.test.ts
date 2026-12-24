@@ -173,9 +173,11 @@ test('inspection leaves summaries off and model titles reuse shared credentials 
   expect(shared.use).toContain('conversation titles');
   f.restart();
   expect((await f.read()).modelRoles?.summaryEnablement?.enabled).toBe(false);
-  await client(f.app.url, cleanup);
+  const call = await client(f.app.url, cleanup);
   f.voice.receive({ type: 'session.input_transcript.delta', delta: 'Compare printer prices' });
   f.voice.receive({ type: 'session.output_transcript.delta', delta: 'Compare their ink costs.' });
+  call.ws.send(JSON.stringify({ type: 'finish' }));
+  await call.closed;
   await until(() => f.titles.length === 1);
   expect(f.titles[0]).toMatchObject({ model: 'gpt-6-luna', max_output_tokens: 128 });
   const session = f.app.store.conversations.selected(f.folder)!;
