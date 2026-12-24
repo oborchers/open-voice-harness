@@ -13,6 +13,7 @@ export type WorkletControl =
   | { type: 'stop'; requestedFrame: number }
   | { type: 'power'; state: string }
   | { type: 'sound'; off: boolean }
+  | { type: 'learn-echo' }
   | { type: 'prefix' }
   | { type: 'position' };
 export type WorkletEvent =

@@ -154,11 +154,13 @@ export class BrowserDevice implements VoiceDevice {
         this.environment.audioOutput,
       );
       this.rtc.configure(welcome);
-    } else if (this.tapForCapture && this.player)
-      this.voice ??= new VoiceElement(this.context, this.player, this.environment.element(), () => {
+    } else if (this.tapForCapture && this.player && !this.voice) {
+      this.voice = new VoiceElement(this.context, this.player, this.environment.element(), () => {
         this.silencePlayer();
         this.events.health?.();
       });
+      this.post({ type: 'learn-echo' });
+    }
     this.post({ type: 'configure', welcome });
     const { clientGen, providerGen, playbackEpoch } = welcome;
     this.generations = { clientGen, providerGen, playbackEpoch };

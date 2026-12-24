@@ -1710,6 +1710,8 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await phone.prepare();
   await phone.configure(welcome);
   expect(f.element).toMatchObject({ srcObject: f.stream, paused: false });
+  const learning = () => f.controls.filter(({ type }) => type === 'learn-echo').length;
+  expect(learning()).toBe(1);
   expect(phone.audioInterrupted()).toBe(false);
   // The phone pauses the element, for example for another call.
   f.element.pause();
@@ -1722,6 +1724,8 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await phone.configure(welcome);
   expect(f.controls).toContainEqual({ type: 'sound', off: true });
   await phone.resumeAudio();
+  // A reconnect in the same call does not hide the microphone again.
+  expect(learning()).toBe(0);
   f.element.onplaying!();
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: false });
   await phone.resumeAudio();
@@ -1735,6 +1739,7 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await desktop.prepare();
   await desktop.configure(welcome);
   expect(g.element.srcObject).toBeNull();
+  expect(g.controls).not.toContainEqual({ type: 'learn-echo' });
   await desktop.close();
 });
 
