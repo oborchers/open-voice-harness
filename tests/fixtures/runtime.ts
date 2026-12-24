@@ -2,6 +2,7 @@ import { configuration, start, type LaunchOptions } from '@ovh/server';
 import { readLayer, writeLayer } from '../../packages/server/src/platform/runtime';
 import { secretStore } from '../../packages/server/src/platform/secrets';
 import { parseConfig } from '@ovh/core';
+import { socketWebRtc } from './rtc-provider';
 
 export function useFakeProfile(options: LaunchOptions): void {
   const { config, home } = configuration(options);
@@ -29,5 +30,11 @@ export function startTestRuntime(options: LaunchOptions, ports: NonNullable<Para
       set: env.set.bind(env),
     });
   }
-  return start(options, { ...ports, secrets: { ...ports.secrets, registry } });
+  // A GPT-Live socket fake serves WebRTC calls too: it becomes the media signaling and sideband.
+  const webRtc = ports.webRtc ?? (ports.liveSockets && socketWebRtc(ports.liveSockets));
+  return start(options, {
+    ...ports,
+    ...(webRtc ? { webRtc } : {}),
+    secrets: { ...ports.secrets, registry },
+  });
 }

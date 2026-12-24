@@ -15,7 +15,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { definition } from '@ovh/tools';
 import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import type { JsonValue, LiveConnect, LiveEvent } from '@ovh/core/contracts';
-import { provider, client } from './live-tool-helper';
+import { provider, client, restarted } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 import type { Output } from './live-tool-helper';
 
@@ -33,7 +33,7 @@ function options(extra = '') {
   mkdirSync(cwd);
   writeFileSync(
     join(home, 'config.toml'),
-    `config_version=1\n[profile]\nprompt="Test"\nbackend_prompt="Test backend"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-model"\ntransport = "websocket"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-model"\napi_key = "env:OPENAI_API_KEY"\n${extra}`,
+    `config_version=1\n[profile]\nprompt="Test"\nbackend_prompt="Test backend"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-model"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-model"\napi_key = "env:OPENAI_API_KEY"\n${extra}`,
   );
   return { home, cwd, port: 0 };
 }
@@ -570,7 +570,8 @@ test('backend without its own prompt inherits profile rules, skill metadata and 
   expect(backend).not.toContain('SECRET_BODY');
 });
 
-test('client-only loss retains provider and lets one pending effect finish during grace', async () => {
+// A new browser brings its own media peer, so it gets a new provider session.
+test('client-only loss lets one pending effect finish during grace, then opens a new session', async () => {
   const opts = options();
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
@@ -599,7 +600,7 @@ test('client-only loss retains provider and lets one pending effect finish durin
   complete('finished while client away');
   expect(outcome(await output).status).toBe('succeeded');
   await client(runtime.url, cleanup);
-  expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(1);
+  expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(2);
   expect(runtime.store.calls(id)[0]!.state).toBe('succeeded');
   expect(effects).toBe(1);
 });
@@ -717,8 +718,7 @@ for (const transition of ['active call', 'browser reconnect', 'provider reconnec
     } else if (transition === 'provider reconnect') {
       peer.disconnect();
       time.advance(5000);
-      await Bun.sleep(0);
-      expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
+      await restarted(peer.requests);
     }
     const delivered = Promise.withResolvers<void>();
     cleanup.push(
@@ -832,8 +832,7 @@ for (const [effect, when, reconnect] of [
     if (reconnect) {
       peer.disconnect();
       time.advance(5000);
-      await Bun.sleep(0);
-      expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
+      await restarted(peer.requests);
       peer.call('two', 'second_tool', {});
     }
     await secondStarted.promise;
@@ -939,8 +938,7 @@ test('provider expiry preserves a running voice tool and delivers its result aft
 
   peer.receive({ type: 'session.closed', reason: 'expired' });
   time.advance(5000);
-  await Bun.sleep(0);
-  expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
+  await restarted(peer.requests);
   const id = runtime.store.events(0)[0]!.sessionId;
   expect(runtime.store.calls(id)[0]).toMatchObject({ state: 'running', data: { deferred: true } });
 

@@ -230,6 +230,15 @@ for (const transport of ['websocket', 'webrtc'] as const) {
       }
       const started = await startupAfter(f, transport === 'webrtc' ? 1 : offset, transport);
       expect(started).not.toHaveProperty('session.input');
+      if (transport === 'webrtc') {
+        expect(f.peer.requests[1]?.url).toBe(
+          'https://api.openai.com/v1/live/sessions/provider-session/fork',
+        );
+        expect(started).toMatchObject({
+          session: { store: true, delegation: { type: 'responses' } },
+          transport: { type: 'webrtc', sdp: sdpOffer },
+        });
+      }
       if (transport === 'websocket')
         f.peer.receive({ type: 'session.started', session: { id: 'provider-child', store: true } });
       const appended = await until(() =>
@@ -288,9 +297,9 @@ for (const transport of ['websocket', 'webrtc'] as const) {
 }
 
 test('switching away during finalization never starts a fork for the abandoned call', async () => {
-  const f = fixture('websocket');
+  const f = fixture('webrtc');
   try {
-    await firstCall(f, 'websocket');
+    await firstCall(f, 'webrtc');
     const pending = f.call(await f.select());
     await pending.restoring;
     await f.fresh();
@@ -298,31 +307,32 @@ test('switching away during finalization never starts a fork for the abandoned c
     finalized(f);
     await Promise.resolve();
     expect(f.peer.sockets).toHaveLength(1);
+    // A fork starts over HTTP before its sideband opens, so no request may follow the first.
+    expect(f.peer.requests).toHaveLength(1);
   } finally {
     f.close();
   }
 });
 
-test('WebSocket uses the checkpoint usage before attempting to append history to the child', async () => {
+test('WebRTC uses the checkpoint usage before attempting to append history to the child', async () => {
   // The window holds the instructions and tool declarations of a start, but nothing is left in it
   // once the checkpoint usage is counted.
   const window = 9000;
   const used = window - 1;
-  const f = fixture('websocket', window);
+  const f = fixture('webrtc', window);
   try {
-    await firstCall(f, 'websocket', used);
+    await firstCall(f, 'webrtc', used);
     finalized(f);
     expect(await f.store.conversations.recording(f.id)).toMatchObject({ contextTokens: used });
     const offset = f.peer.sent.length;
+    const starts = f.peer.requests.length;
     const call = f.call(await f.select());
-    await startupAfter(f, offset, 'websocket');
-    f.peer.receive({ type: 'session.started', session: { id: 'provider-child' } });
-    const fallback = await startupAfter(f, offset + 1, 'websocket');
+    await startupAfter(f, starts, 'webrtc');
+    const fallback = await startupAfter(f, starts + 1, 'webrtc');
     expect(fallback).toHaveProperty('session.input');
     expect(
       f.peer.sent.slice(offset).every((part) => !part.includes('session.thinking.append')),
     ).toBe(true);
-    f.peer.receive({ type: 'session.started', session: { id: 'replacement' } });
     await call.ready;
   } finally {
     f.close();
@@ -348,12 +358,11 @@ test('WebRTC respects storage disabled by the provider even if the request enabl
 
 test('the fork appends the prefix that the provider never received at the previous startup', async () => {
   const window = 9100;
-  const probe = fixture('websocket', window);
+  const probe = fixture('webrtc', window);
   let startup: NonNullable<typeof probe.startupSize>;
   try {
     const call = probe.call();
-    await startupAfter(probe, 0, 'websocket');
-    probe.peer.receive({ type: 'session.started', session: { id: 'measurement' } });
+    await startupAfter(probe, 0, 'webrtc');
     await call.ready;
     startup = probe.startupSize!;
   } finally {
@@ -365,7 +374,7 @@ test('the fork appends the prefix that the provider never received at the previo
   const historyBudget = startup.limit - startup.used + Math.floor(window / 4);
   const chunk = 'older chunk ';
   const history = chunk.repeat(Math.ceil(historyBudget / size(chunk))) + 'last saved part';
-  const f = fixture('websocket', window);
+  const f = fixture('webrtc', window);
   try {
     typed(f, history);
     f.store.transcript(f.id, {
@@ -375,28 +384,28 @@ test('the fork appends the prefix that the provider never received at the previo
       text: 'Task result',
     });
     const first = f.call();
-    const body = (await startupAfter(f, 0, 'websocket')) as {
+    const body = (await startupAfter(f, 0, 'webrtc')) as {
       session: { input: { role: string; content: [{ text: string }] }[] };
     };
     const retained = body.session.input.find(({ role }) => role === 'user')!.content[0].text;
     expect(JSON.stringify(body)).toContain('empty recent window proves nothing about earlier work');
     expect(retained.length).toBeLessThan(history.length);
     expect(history.endsWith(retained)).toBe(true);
-    f.peer.receive({ type: 'session.started', session: { id: 'provider-session' } });
     await first.ready;
     f.peer.receive({ type: 'session.usage.updated', context_window: { used_tokens: 1000 } });
     await f.fresh();
     await first.closed;
     finalized(f);
     const offset = f.peer.sent.length;
+    const starts = f.peer.requests.length;
     const call = f.call(await f.select());
-    await startupAfter(f, offset, 'websocket');
-    f.peer.receive({ type: 'session.started', session: { id: 'provider-child' } });
+    await startupAfter(f, starts, 'webrtc');
     await call.ready;
     const text = f.peer.sent
-      .slice(offset + 1)
-      .map((part) => {
-        const { content } = JSON.parse(part) as { content: string };
+      .slice(offset)
+      .map((part) => JSON.parse(part) as { type: string; content: string })
+      .filter(({ type }) => type === 'session.thinking.append')
+      .map(({ content }) => {
         return (JSON.parse(content) as { external: { text: string } }).external.text;
       })
       .join('');
@@ -412,12 +421,11 @@ test('the fork appends the prefix that the provider never received at the previo
 
 for (const accepted of [true, false]) {
   test(`stored GPT-Live context ${accepted ? 'can fork after confirmed' : 'falls back after uncertain'} call-only delivery`, async () => {
-    const f = fixture('websocket');
+    const f = fixture('webrtc');
     try {
       typed(f, 'Earlier caller words.');
       const first = f.call();
-      await startupAfter(f, 0, 'websocket');
-      f.peer.receive({ type: 'session.started', session: { id: 'provider-session' } });
+      await startupAfter(f, 0, 'webrtc');
       await first.ready;
       const marker = 'Available only during this call.';
       const notice = f.messages.notify({
@@ -445,8 +453,9 @@ for (const accepted of [true, false]) {
       else expect(recording).toBeUndefined();
 
       const offset = f.peer.sent.length;
+      const starts = f.peer.requests.length;
       const next = f.call(await f.select());
-      const started = await startupAfter(f, offset, 'websocket');
+      const started = await startupAfter(f, starts, 'webrtc');
       if (accepted) {
         expect(started).not.toHaveProperty('session.input');
       } else {
@@ -457,7 +466,6 @@ for (const accepted of [true, false]) {
           details: { callEnded: true },
         });
       }
-      f.peer.receive({ type: 'session.started', session: { id: 'next-provider-session' } });
       await next.ready;
       if (!accepted) expect(JSON.stringify(f.peer.sent.slice(offset))).not.toContain(marker);
     } finally {
@@ -469,12 +477,11 @@ for (const accepted of [true, false]) {
 test('GPT-Live rebuilds locally when a finalized recording can contain an expired notice', async () => {
   let now = Date.now();
   const controlled = spyOn(clock, 'now').mockImplementation(() => new Date(now).toISOString());
-  const f = fixture('websocket');
+  const f = fixture('webrtc');
   try {
     typed(f, 'Earlier caller words.');
     const first = f.call();
-    await startupAfter(f, 0, 'websocket');
-    f.peer.receive({ type: 'session.started', session: { id: 'provider-session' } });
+    await startupAfter(f, 0, 'webrtc');
     await first.ready;
     const marker = 'Office before the deadline.';
     // A message without routing is delivered to the running call at once.
@@ -501,13 +508,12 @@ test('GPT-Live rebuilds locally when a finalized recording can contain an expire
     expect((await f.store.conversations.recording(f.id))?.id).toBe('provider-session');
 
     now += 1000;
-    const offset = f.peer.sent.length;
+    const starts = f.peer.requests.length;
     const next = f.call(await f.select());
-    const started = await startupAfter(f, offset, 'websocket');
+    const started = await startupAfter(f, starts, 'webrtc');
     expect(JSON.stringify(started)).toContain('Earlier caller words.');
     expect(JSON.stringify(started)).not.toContain(marker);
     expect(started).toHaveProperty('session.input');
-    f.peer.receive({ type: 'session.started', session: { id: 'next-provider-session' } });
     await next.ready;
     expect(f.messages.get(notice.message.id)).toMatchObject({
       validity: 'expired',
@@ -521,20 +527,19 @@ test('GPT-Live rebuilds locally when a finalized recording can contain an expire
 });
 
 for (const reason of ['off', 'voice changed', 'unconfirmed'] as const) {
-  test(`WebSocket starts locally with a recording ${reason}`, async () => {
-    const f = fixture('websocket');
+  test(`WebRTC starts locally with a recording ${reason}`, async () => {
+    const f = fixture('webrtc');
     try {
-      await firstCall(f, 'websocket');
+      await firstCall(f, 'webrtc');
       if (reason === 'unconfirmed') f.peer.sockets[0]!.events.closed();
       else finalized(f);
       await f.select();
       f.restart(reason !== 'off', reason === 'voice changed' ? 'marin' : undefined);
-      const offset = f.peer.sent.length;
+      const starts = f.peer.requests.length;
       const call = f.call();
-      const body = await startupAfter(f, offset, 'websocket');
+      const body = await startupAfter(f, starts, 'webrtc');
       expect(JSON.stringify(body)).toContain('Captured after local text');
-      expect(f.peer.urls.at(-1)).toBe('wss://api.openai.com/v1/live/sessions');
-      f.peer.receive({ type: 'session.started', session: { id: 'replacement' } });
+      expect(f.peer.requests.at(-1)?.url).toBe('https://api.openai.com/v1/live/sessions');
       await call.ready;
     } finally {
       f.close();

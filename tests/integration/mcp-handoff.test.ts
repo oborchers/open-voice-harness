@@ -5,7 +5,7 @@ import type { ConversationSelection, SessionId } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { answer, taskServer, type ServerOptions } from './mcp-task-peer';
 import { cleanup, httpPeer, put, workspace } from './mcp-helpers';
-import { client, geminiPeer, provider } from './live-tool-helper';
+import { client, geminiPeer, provider, restarted } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 
 afterEach(() => {
@@ -20,7 +20,7 @@ adapter="gpt-live"
 model="test"
 voice="nuri"
 responsesModel="test"
-transport="websocket"
+transport="webrtc"
 [profile.dispatcher]
 adapter="openai"
 model="test"
@@ -150,7 +150,7 @@ async function reconnect(app: {
 }) {
   app.peer.disconnect();
   app.time.advance(5000);
-  await Bun.sleep(0);
+  await restarted(app.peer.requests);
   expect(starts(app.peer)).toBe(2);
 }
 async function otherConversation(runtime: Runtime, key: string): Promise<SessionId> {

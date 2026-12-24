@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -12,7 +13,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"
@@ -104,6 +105,7 @@ test('a locally ended call is not a remote call when server status fails', async
       viewport: { width: 390, height: 844 },
       hasTouch: true,
     });
+    await localMediaPeer(page);
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedAudio);
     await start(page);
@@ -173,6 +175,7 @@ test('the call dock keeps its keys, the history and the field in reach at every 
         baseURL: runtime.url,
         viewport: { width: size.width, height: size.height === 420 ? 844 : size.height },
       });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedAudio);
       await start(page);
@@ -237,6 +240,7 @@ test('a narrow reading column keeps the round keys even in a wide window', async
       baseURL: runtime.url,
       viewport: { width: 1000, height: 800 },
     });
+    await localMediaPeer(page);
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedAudio);
     await start(page);
@@ -280,6 +284,7 @@ test('the sound key turns the output off and on and leaves the microphone alone'
       { width: 1440, height: 900 },
     ]) {
       const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedAudio);
       // Record what the page sends to the server, to see that the sound key reaches it.
@@ -365,6 +370,7 @@ test('Resume audio is its own key and leaves the sound state and the microphone 
       hasTouch: true,
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
     });
+    await localMediaPeer(page);
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedAudio);
     await start(page);

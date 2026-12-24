@@ -191,7 +191,8 @@ async function command(op: string, args: Record<string, unknown>): Promise<unkno
       providers[Number(args.connection ?? providers.length - 1)]!.message(JSON.stringify(args));
       return null;
     case 'provider-loss':
-      provider.closed();
+      // The provider ends the session. A closed sideband socket alone would only reattach.
+      provider.message(JSON.stringify({ type: 'session.closed', reason: 'transport_closed' }));
       return null;
     case 'finish':
       finishes.shift()?.();

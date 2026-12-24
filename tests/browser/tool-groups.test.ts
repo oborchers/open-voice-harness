@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { geminiPeer, provider } from '../integration/live-tool-helper';
+import { localMediaPeer } from './rtc-peer';
 
 const tools = ['mcp_list', 'skills_list', 'agent_list', 'missing_tool'];
 const layouts = [
@@ -26,7 +27,7 @@ adapter = "${layout.adapter}"
 [profile.live.adapters.${layout.adapter}]
 model = "${gemini ? 'gemini-4-live' : 'gpt-live-1.1'}"
 voice = "${gemini ? 'Kore' : 'nuri'}"
-transport = "websocket"
+transport = "${gemini ? 'websocket' : 'webrtc'}"
 ${gemini ? '' : 'responsesModel = "gpt-6-luna"'}
 [profile.summary]
 adapter = "none"
@@ -82,6 +83,7 @@ for (const layout of layouts) {
         isMobile: mobile,
         hasTouch: mobile,
       });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await mockMicrophone(page);
       await page.goto(runtime.url);

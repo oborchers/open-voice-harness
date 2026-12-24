@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
 adapter = "gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.2"
-transport = "websocket"
+transport = "webrtc"
 responsesModel = "gpt-6-luna"
 `;
 const frames: string[] = [];
@@ -61,6 +62,7 @@ async function germanPage(
     colorScheme: scheme,
     reducedMotion: 'reduce',
   });
+  await localMediaPeer(page);
   page.setDefaultTimeout(7500);
   await page.addInitScript(simulatedMicrophone);
   await page.goto('/');

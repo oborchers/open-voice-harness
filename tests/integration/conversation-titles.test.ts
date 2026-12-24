@@ -1,6 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { conversationId } from '@ovh/core';
-import { encodeAudio } from '@ovh/core/contracts';
 import { readUsage } from '@ovh/server';
 import type {
   Conversation,
@@ -201,7 +200,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
-transport="websocket"
+transport="webrtc"
 ${live}
 ${textRoute}`);
 
@@ -568,7 +567,7 @@ conversation_title_model="text"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-transport="websocket"
+transport="${adapter === 'gpt-live' ? 'webrtc' : 'websocket'}"
 ${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"' : 'model="gemini-4-live"'}
 ${textRoute}`);
     const peer = voicePeer(adapter);
@@ -853,7 +852,7 @@ ${dispatch}`);
   },
 );
 
-test('calendar warnings include parallel voice and late title work while direct audio continues', async () => {
+test('calendar warnings include parallel voice and late title work while the call stays open', async () => {
   const options = workspace(`
 [profile]
 conversation_title_model="text"
@@ -863,7 +862,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
-transport="websocket"
+transport="webrtc"
 ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
   let now = '2026-04-30T21:59:50.000Z';
   const end = '2026-04-30T22:00:00.000Z';
@@ -884,24 +883,6 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
   };
   const frameCount = (type: string) =>
     peer.requests.filter((frame) => frame['type'] === type).length;
-  const audio = (device: Awaited<ReturnType<typeof client>>, position: number) => {
-    const { clientGen, providerGen, playbackEpoch } = device.welcome as AudioWelcome;
-    device.ws.send(
-      encodeAudio({
-        header: {
-          version: 1,
-          clientGen,
-          providerGen,
-          playbackEpoch,
-          segment: 0,
-          position,
-          samples: 2,
-          sampleRate: 24000,
-        },
-        samples: new Int16Array([200, -200]),
-      }),
-    );
-  };
   const usage = (seconds: number, event_id: string, type = 'session.usage.updated') => ({
     type,
     event_id,
@@ -921,8 +902,6 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
     expect(saved.status).toBe(200);
     const a = app.store.conversations.selected(options.cwd)!;
     const first = await client(app.url, cleanup);
-    audio(first, 0);
-    await eventually(() => frameCount('session.input_audio.append') === 1);
     peer.receive({
       type: 'session.input_transcript.delta',
       delta: 'Welche Papiersorte eignet sich für den Umschlag unserer Vereinsbroschüre?',
@@ -940,6 +919,7 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
     expect((await snapshot()).periods[0]?.reached).toBe(true);
     expect(peer.requests).toHaveLength(outbound);
     expect(endpoint.requests).toHaveLength(0);
+    expect(frameCount('session.close')).toBe(0);
     expect(first.ws.readyState).toBe(WebSocket.OPEN);
 
     first.ws.close();
@@ -950,9 +930,7 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
       resumeToken: first.welcome!.resumeToken!,
     });
     expect((resumed.welcome as AudioWelcome).resumed).toBe(true);
-    audio(resumed, 2);
-    await eventually(() => frameCount('session.input_audio.append') === 2);
-    expect(frameCount('session.start')).toBe(1);
+    expect(frameCount('session.start')).toBe(2);
     now = '2026-04-30T21:59:59.999Z';
     resumed.ws.send(JSON.stringify({ type: 'finish' }));
     await resumed.closed;
@@ -965,9 +943,7 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
     const next = await create(app);
     expect((await request(app, '/' + conversationId(a), 'DELETE')).status).toBe(200);
     const second = await client(app.url, cleanup);
-    audio(second, 0);
-    await eventually(() => frameCount('session.input_audio.append') === 3);
-    expect(frameCount('session.start')).toBe(2);
+    expect(frameCount('session.start')).toBe(3);
     now = '2026-04-30T22:00:01.000Z';
     const final = JSON.stringify(usage(180, 'april-final', 'session.closed'));
     generations[0]!.message(final);

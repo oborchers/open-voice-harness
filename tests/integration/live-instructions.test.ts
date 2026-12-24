@@ -7,6 +7,7 @@ import type { LiveSettings, LiveSocketEvents } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
 import { client, provider } from './live-tool-helper';
+import { answerOffers } from '../fixtures/voice-offer';
 
 const close: (() => unknown)[] = [];
 afterEach(() => {
@@ -30,7 +31,7 @@ prompt=${JSON.stringify(prompt)}
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="${adapter === gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
-transport="websocket"
+transport="${adapter === gpt ? 'webrtc' : 'websocket'}"
 ${adapter === gpt ? 'responsesModel="fixture"' : ''}
 ${extra}`);
 }
@@ -178,7 +179,7 @@ for (const language of ['English', 'German'] as const) {
         : workspace(
             readFileSync('examples/german/profile.toml', 'utf8')
               .replace('config_version = 1', '')
-              .replace('transport = "webrtc"', 'transport = "websocket"'),
+              .replace('transport = "webrtc"', 'transport = "webrtc"'),
           );
     const app = start(opts, { liveSockets: peer.factory });
     close.push(() => app.close());
@@ -387,8 +388,11 @@ function startupSignal(url: string) {
   return new Promise<string>((resolve, reject) => {
     const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
     close.push(() => socket.close());
+    answerOffers(socket);
     socket.onopen = () =>
-      socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+      socket.send(
+        JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
+      );
     socket.onerror = () => reject(new Error('Voice client failed'));
     socket.onmessage = ({ data }) => {
       if (typeof data !== 'string') return;

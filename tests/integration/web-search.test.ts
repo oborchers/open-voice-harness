@@ -213,7 +213,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="fixture"
-transport="websocket"
+transport="webrtc"
 [profile.tools]
 search_backend="${backend}"
 [profile.tools.search]

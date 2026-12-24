@@ -26,12 +26,12 @@ base_url="http://127.0.0.1:1"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-transport="websocket"
+transport="webrtc"
 delegation="client"
 clientReadOnly=true
 typedInput="text-model"
 [profile.live.adapters.gpt-responses]
-transport="websocket"
+transport="webrtc"
 responsesModel="test"
 typedInput="text-model"
 [profile.dispatcher]

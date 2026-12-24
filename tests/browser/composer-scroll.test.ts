@@ -6,6 +6,7 @@ import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { touchDrag } from './touch-drag';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -13,7 +14,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 `;
 const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of invented sample text`).join(
@@ -100,6 +101,7 @@ test('long text scrolls inside the field by touch, the page stays, keys stay rea
         hasTouch: true,
         isMobile: true,
       });
+      await localMediaPeer(context);
       const page = await context.newPage();
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedMicrophone);
@@ -184,6 +186,7 @@ test('without a call the workspace follows the visible area while the keyboard i
       hasTouch: true,
       isMobile: true,
     });
+    await localMediaPeer(context);
     const page = await context.newPage();
     page.setDefaultTimeout(7500);
     // Safari keeps the layout tall and moves the visible part, so the area is faked the same way.
@@ -249,6 +252,7 @@ test('Clear text empties the field and keeps focus, Undo clear brings text and c
       baseURL: runtime.url,
       viewport: { width: 390, height: 844 },
     });
+    await localMediaPeer(page);
     page.setDefaultTimeout(7500);
     await page.goto('/');
     const field = page.getByRole('textbox', { name: 'Message' });

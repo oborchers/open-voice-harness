@@ -2,10 +2,11 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { LiveEvent } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer, speak } from './rtc-peer';
+import { fixtureSdpAnswer } from '../fixtures/rtc-provider';
 
 const config = `config_version=1
 [profile.live]
@@ -13,7 +14,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"
@@ -21,35 +22,6 @@ model="text-route-2026"
 api_key="env:OPENAI_API_KEY"
 `;
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
-
-/** A provider that can play controlled audio, so the call can be listening or speaking. */
-class SpeakingLive extends FakeLive {
-  private watcher?: (event: LiveEvent) => void;
-  private gen = 0;
-  override connect(input: Parameters<FakeLive['connect']>[0]): void {
-    this.gen = input.providerGen;
-    super.connect(input);
-  }
-  override subscribe(listener: (event: LiveEvent) => void) {
-    this.watcher = listener;
-    return super.subscribe(listener);
-  }
-  play() {
-    for (let position = 0; position < 120_000; position += 2400) {
-      const samples = Int16Array.from({ length: 2400 }, (_, i) =>
-        Math.round(Math.sin((position + i) / 18) * 8000),
-      );
-      this.watcher?.({
-        type: 'audio',
-        providerGen: this.gen,
-        attribution: 'unknown',
-        segment: 0,
-        position,
-        audio: Buffer.from(samples.buffer).toString('base64'),
-      });
-    }
-  }
-}
 
 function microphone() {
   navigator.mediaDevices.getUserMedia = () =>
@@ -76,7 +48,7 @@ for (const size of [
     const home = join(cwd, 'home');
     mkdirSync(home);
     writeFileSync(join(home, 'config.toml'), config);
-    const live = new SpeakingLive();
+    const live = new FakeLive(fixtureSdpAnswer);
     const runtime = startTestRuntime(
       { home, cwd, port: 0 },
       { live: () => live, liveModelGet: () => Promise.resolve({ data: [] }) },
@@ -84,6 +56,7 @@ for (const size of [
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
+      await localMediaPeer(page, { voice: true });
       page.setDefaultTimeout(7500);
       await page.addInitScript(microphone);
       await page.goto('/');
@@ -109,7 +82,7 @@ for (const size of [
           path: join(screenshots, `listening-${size.width}x${size.height}.png`),
         });
 
-      live.play();
+      await speak(page, true);
       await page.waitForFunction(() =>
         [...document.querySelectorAll('button')].some(
           (node) => node.getAttribute('aria-label') === 'Interrupt' && !node.disabled,

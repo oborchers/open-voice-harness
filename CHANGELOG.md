@@ -5,6 +5,7 @@
 - **HTML files can be attached.** `text/html` is now an allowed file type by default. A profile with its own `profile.attachments.mediaTypes` must add it.
 - **Text from PDF and HTML files.** Open Voice Harness reads the text when a file arrives, on your computer and without a model call, and keeps it beside the file. The text model reads the text of an HTML file instead of its markup. A PDF still reaches the model as the file itself, and agents still receive the original. An upload can now take a few seconds, at most about 20. A scanned, broken or encrypted file is accepted without text.
 - The native archives are about 2 MB larger.
+- The test suite runs voice calls over WebRTC, as the first step towards removing the WebSocket voice transport. Calls behave as before.
 
 ## v0.14.0
 

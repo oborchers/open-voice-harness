@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { FakeLive } from '@ovh/live';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
+import { fixtureSdpAnswer } from '../fixtures/rtc-provider';
 
 const config = `config_version=1
 [profile.live]
@@ -12,7 +14,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"
@@ -36,7 +38,10 @@ async function withCall(touch: boolean, run: (page: Page) => Promise<void>) {
   writeFileSync(join(home, 'config.toml'), config);
   const runtime = startTestRuntime(
     { home, cwd, port: 0 },
-    { live: () => new FakeLive(), liveModelGet: () => Promise.resolve({ data: [] }) },
+    {
+      live: () => new FakeLive(fixtureSdpAnswer),
+      liveModelGet: () => Promise.resolve({ data: [] }),
+    },
   );
   const browser = await chromium.launch();
   try {
@@ -45,6 +50,7 @@ async function withCall(touch: boolean, run: (page: Page) => Promise<void>) {
       viewport: { width: 390, height: 844 },
       ...(touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
     });
+    await localMediaPeer(context);
     const page = await context.newPage();
     page.setDefaultTimeout(7500);
     await page.addInitScript(microphone);

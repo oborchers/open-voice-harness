@@ -14,7 +14,7 @@ prompt="Fixture"
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 responsesModel="gpt-6-luna"
-transport="websocket"
+transport="webrtc"
 [profile.live.adapters.gpt-live.options.responses.reasoning]
 effort="none"
 summary="concise"
@@ -87,7 +87,7 @@ test('a configured voice and reasoning change waits when it targets a different 
     const active = await f.currentCall();
     expect(active.call).toMatchObject({
       state: 'ready',
-      voice: { adapter: id, model: 'gpt-live-1.2', transport: 'websocket' },
+      voice: { adapter: id, model: 'gpt-live-1.2', transport: 'webrtc' },
     });
     const next = await f.read({
       model: 'gpt-live-1',
@@ -111,7 +111,7 @@ test('a configured voice and reasoning change waits when it targets a different 
 
 test('a custom Live model starts a call while its reasoning changes wait for the next call', async () => {
   const f = fixture(
-    config.replace('transport="websocket"', 'transport="websocket"\nmodel="custom-live"'),
+    config.replace('transport="webrtc"', 'transport="webrtc"\nmodel="custom-live"'),
   );
   const cleanup = [() => f.close()];
   try {

@@ -6,6 +6,7 @@ import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { responsesPeer } from '../integration/responses-peer';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -13,7 +14,7 @@ adapter = "gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.1"
 voice = "nuri"
-transport = "websocket"
+transport = "webrtc"
 responsesModel = "gpt-6-luna"
 `;
 /** A provider that accepts every session, so the page is ready without a network. */
@@ -50,6 +51,7 @@ test('unsent text returns after a reload, per conversation, and nothing is sent 
   const field = (page: Page) => page.getByRole('textbox', { name: 'Message' });
   try {
     const context = await browser.newContext({ baseURL: runtime.url, viewport: sizes[1] });
+    await localMediaPeer(context);
     const page = await context.newPage();
     page.setDefaultTimeout(7500);
     await page.goto('/');

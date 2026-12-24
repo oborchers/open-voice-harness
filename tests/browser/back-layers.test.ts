@@ -5,6 +5,7 @@ import { conversationId } from '@ovh/core';
 import type { LiveSocketFactory, ModelStep, SessionId } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, httpPeer, put, workspace } from '../integration/mcp-helpers';
+import { localMediaPeer } from './rtc-peer';
 
 afterEach(() =>
   cleanup
@@ -25,7 +26,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai-compatible"
@@ -61,6 +62,7 @@ const call = (name: string, input: { [key: string]: string | null }): ModelStep 
 async function start(browser: Browser) {
   const options = workspace(config);
   const drawing = await browser.newPage({ viewport: { width: 200, height: 120 } });
+  await localMediaPeer(drawing);
   await drawing.setContent('<body style="background:#3b6fd4">Fixture</body>');
   const data = (await drawing.screenshot()).toString('base64');
   await drawing.close();
@@ -120,6 +122,7 @@ async function more(page: Page, item: string) {
 /** A phone with alpha behind it in history and beta in view. */
 async function visit(browser: Browser, a: string, b: string) {
   const context = await browser.newContext({ viewport: phone, isMobile: true, hasTouch: true });
+  await localMediaPeer(context);
   await context.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
@@ -336,6 +339,7 @@ test('on a wide screen side bars are no layers, the image view and dialogs are',
   cleanup.push(() => void browser.close());
   const { a, b } = await start(browser);
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await localMediaPeer(page);
   page.setDefaultTimeout(7500);
   await page.goto(a);
   await page

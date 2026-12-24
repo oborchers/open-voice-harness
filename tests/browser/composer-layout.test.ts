@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -12,7 +13,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"
@@ -78,6 +79,7 @@ test('the composer is one row, send stays right at the end of the field and the 
     for (const size of sizes) {
       const tag = `${size.width}x${size.height}`;
       const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
+      await localMediaPeer(page);
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedMicrophone);
       await page.goto('/');

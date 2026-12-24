@@ -9,6 +9,7 @@ import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { loadSources } from '../../packages/server/src/bootstrap/sources';
 import { workspace, put, cleanup, outcome } from './mcp-helpers';
 import { modelPeer } from './model-peer';
+import { answerOffers } from '../fixtures/voice-offer';
 
 const close: (() => unknown)[] = [];
 const previousNativeSkillSources = 'skill_sources=["codex","opencode","claude"]';
@@ -106,6 +107,7 @@ function voicePeer() {
 async function voiceConnect(url: string) {
   const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
   close.push(() => ws.close());
+  answerOffers(ws);
   const ready = new Promise<void>((done, reject) => {
     ws.onmessage = ({ data }) => {
       if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'ready')
@@ -116,7 +118,7 @@ async function voiceConnect(url: string) {
   await new Promise<void>((done) => {
     ws.onopen = () => done();
   });
-  ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  ws.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }));
   await ready;
 }
 
@@ -136,7 +138,7 @@ adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="${adapter === 'gpt-live' ? 'gpt-live-1.1' : 'gemini-4-live'}"
 ${adapter === 'gpt-live' ? 'responsesModel="fixture"' : ''}
-transport="websocket"
+transport="${adapter === 'gpt-live' ? 'webrtc' : 'websocket'}"
 [profile.idle]
 policy="active"
 [profile.sources]
@@ -260,7 +262,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 responsesModel="fixture"
-transport="websocket"
+transport="webrtc"
 ${contextLimit === undefined ? '' : `contextLimit=${contextLimit}`}
 [profile.tools]
 enabled=["agent_list", "agent_submit", "read_live_instructions"]
