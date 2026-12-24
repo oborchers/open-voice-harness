@@ -58,6 +58,18 @@ const settled = 'Done, nothing to say.';
 const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: ${settled}`;
 export const voiceNote = `When a delegation returns only "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
 
+/**
+ * After a carried out call control GPT-Live keeps delegating the same request, because it cannot
+ * tell that the sound or the microphone is off. The adapter tells it.
+ */
+const callControlNote =
+  'The request to control the call is carried out and in effect. It is settled: do not confirm it, do not try again and do not delegate it again. Wait silently for the caller.';
+export function settledNote({ source, text }: ExternalEnvelope): string | undefined {
+  if (source !== 'tool:call_control') return;
+  const { status, result } = object(JSON.parse(text));
+  if (status === 'succeeded' && object(result)['accepted'] === true) return callControlNote;
+}
+
 function withNote(instructions: string | undefined, note: string): string {
   return instructions ? `${instructions}\n${note}` : note;
 }

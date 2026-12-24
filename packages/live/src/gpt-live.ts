@@ -25,7 +25,7 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import { number, object, text } from './protocol';
+import { number, object, settledNote, text } from './protocol';
 import { Responses } from './responses';
 import { GptInput } from './gpt-input';
 import { GptEvents } from './gpt-events';
@@ -377,6 +377,8 @@ export class GptLive implements LiveAdapter {
     if (providerGen !== this.generation) return;
     if (!this.ready || !this.active) throw new Error('Provider is disconnected');
     this.responses?.result(callId, envelope);
+    const note = this.responses && settledNote(envelope);
+    if (note) this.textInput.settle(note);
     this.client?.result(callId, envelope);
   }
   reportPlayed(_progress: PlaybackProgress): void {

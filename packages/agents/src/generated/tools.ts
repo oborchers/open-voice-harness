@@ -294,7 +294,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'call_control',
     description:
-      "Control the running call, only when the caller clearly asks for it now. hang_up ends the call once you have finished speaking; a short goodbye before it is optional. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button, so say that before calling it. sound_off silences your voice, so say what you have to say before calling it. sound_on restores it. A request to mute the caller means microphone_off, a request that you be silent means sound_off. accepted false means nothing happened.",
+      "Control the running call, only when the caller clearly asks for it now. Do it at once, without announcing or confirming it. hang_up ends the call once you have finished speaking. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button. sound_off silences your voice until sound_on or the button restores it. A request to mute the caller means microphone_off, a request that you be silent means sound_off. accepted false means nothing happened.",
     effect: 'write',
     parameters: {
       type: 'object',
