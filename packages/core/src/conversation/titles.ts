@@ -23,16 +23,16 @@ export class ConversationTitles {
         .get(id),
     );
   }
-  /** The user's words behind a typed answer. */
-  question(id: SessionId, answer: TranscriptEntry): string {
+  /** The user's words behind a typed answer, and where they stand in the transcript. */
+  question(id: SessionId, answer: TranscriptEntry): { text: string; sequence: number } | undefined {
     const row = this.db
       .query(
-        `SELECT json_extract(value,'$.text') AS text
+        `SELECT sequence,json_extract(value,'$.text') AS text
         FROM transcript WHERE session_id=? AND json_extract(value,'$.role')='user'
         AND json_extract(value,'$.typedMessageId')=? LIMIT 1`,
       )
-      .get(id, answer.typedMessageId!) as { text: string } | null;
-    return row?.text ?? '';
+      .get(id, answer.typedMessageId!) as { text: string; sequence: number } | null;
+    return row ?? undefined;
   }
 
   /** A bounded sample of the call after this entry. A call without user words has none. */

@@ -496,6 +496,38 @@ test('a typed answer that ends while the call client is away waits for the call 
   }
 });
 
+test('a typed answer that arrives after hangup sends no second title request', async () => {
+  const answer = Promise.withResolvers<void>();
+  const title = Promise.withResolvers<string>();
+  const held = {
+    turn: async () => {
+      await answer.promise;
+      return textModel.turn();
+    },
+  };
+  const f = callFixture(title.promise, 'typedInput="text-model"', held);
+  try {
+    const voice = await client(f.app.url, cleanup);
+    f.say('When does the library open?');
+    const response = await request(f.app, '/' + f.id + '/messages', 'POST', {
+      text: 'Also check the reading room.',
+    });
+    const message = (await response.json()) as TypedMessage;
+    await hangUp(voice);
+    await eventually(() => f.requests.length === 1);
+    answer.resolve();
+    await eventually(() => f.app.store.typed.get(message.id)?.state === 'completed');
+    await Bun.sleep(25);
+    expect(f.requests).toHaveLength(1);
+    title.resolve('Library visit');
+    await eventually(() => f.title() === 'Library visit');
+  } finally {
+    answer.resolve();
+    title.resolve('Library visit');
+    f.app.close();
+  }
+});
+
 test.each(['text-model', 'live'])(
   'a typed message answered by the %s route during a call belongs to the call title',
   async (route) => {
