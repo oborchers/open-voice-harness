@@ -9,27 +9,24 @@ export class RtcVolume {
   private fadeStarted = -Infinity;
   private level = 1;
   private silenced = false;
-  private readonly elementVolume: boolean;
+  private halted = false;
   constructor(
     private readonly audio: HTMLAudioElement,
     private readonly clock: { scheduler: Scheduler; now(): number; hidden?(): boolean },
     config: PlayerConfig['ducking'],
   ) {
     this.ducking = new Ducking(config);
-    audio.volume = 0.5;
-    this.elementVolume = audio.volume === 0.5;
-    audio.volume = 1;
   }
   private apply(level: number): void {
     this.level = level;
-    const output = this.silenced ? 0 : level;
-    if (this.elementVolume) this.audio.volume = output;
-    else this.audio.muted = output === 0;
+    this.audio.volume = this.silenced ? 0 : level;
+    this.audio.muted = this.silenced || this.halted;
   }
   /**
    * Keep the remote stream on the audio element so browser echo cancellation retains its
-   * playback reference. Where volume is fixed (iOS Safari), only zero output mutes it.
-   * Partial ducking is unavailable there. The upstream meter remains independent of mute.
+   * playback reference. iOS Safari reports a new volume and then silently reverts it, so
+   * silence must mute the element. Fades and partial ducking are unavailable there.
+   * The upstream meter remains independent of mute.
    */
   silence(off: boolean): void {
     this.silenced = off;
@@ -58,13 +55,13 @@ export class RtcVolume {
   stop(): void {
     this.cancel?.();
     this.stopped = true;
-    const from = this.elementVolume ? this.audio.volume : this.level;
+    const from = this.audio.volume;
     const started = this.clock.now();
     const step = () => {
       const elapsed = this.clock.now() - started;
       if (this.clock.hidden?.() || elapsed >= 15) {
+        this.halted = true;
         this.apply(0);
-        this.audio.muted = true;
         this.cancel = undefined;
         return;
       }
@@ -79,7 +76,7 @@ export class RtcVolume {
     this.close();
     this.stopped = false;
     const now = this.clock.now();
-    this.audio.muted = false;
+    this.halted = false;
     if (this.clock.hidden?.()) {
       this.apply(this.ducking.gain(now));
       return;
