@@ -107,6 +107,7 @@ class ObservedLive extends FakeLive {
   providerGen = 0;
   connections = 0;
   private observe?: (event: LiveEvent) => void;
+  private readonly subscribers: ((event: LiveEvent) => void)[] = [];
   override connect(input: Parameters<FakeLive['connect']>[0]): void {
     this.connections++;
     this.providerGen = input.providerGen;
@@ -114,7 +115,21 @@ class ObservedLive extends FakeLive {
   }
   override subscribe(listener: (event: LiveEvent) => void) {
     this.observe = listener;
+    this.subscribers.push(listener);
     return super.subscribe(listener);
+  }
+  /** A tool call of the model reaches every part that listens to the provider. */
+  callTool(name: string, input: object) {
+    const event: LiveEvent = {
+      type: 'toolRequested',
+      providerGen: this.providerGen,
+      callId: name,
+      callScope: 'fixture',
+      responseId: name,
+      name,
+      arguments: JSON.stringify(input),
+    };
+    for (const listener of this.subscribers) listener(event);
   }
   say(text: string, inputId?: string) {
     this.observe?.({
@@ -1043,6 +1058,30 @@ test('MCP call_control turns off the microphone, switches the sound and hangs up
     await page.getByText('The call ended.', { exact: true }).waitFor();
     expect(await status(page)).toBeNull();
     expect(await control('hang_up')).toEqual({ accepted: false });
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 30_000);
+
+test('a hang-up of the model waits until the player has finished its last words', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const page = await browser.newPage({ baseURL: fixture.url.href, ignoreHTTPSErrors: true });
+    await page.addInitScript(observeCallAudio);
+    await signIn(page, fixture.url);
+    await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+    await banner(page).getByText('Listening', { exact: true }).waitFor();
+    // Three seconds of speech, then the tool call while most of it is still queued.
+    const started = Date.now();
+    fixture.live.play();
+    fixture.live.callTool('call_control', { action: 'hang_up' });
+    await page.waitForTimeout(2500);
+    expect((await status(page))?.state).toBeDefined();
+    await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3900);
+    expect(await status(page)).toBeNull();
   } finally {
     for (const close of fixture.cleanup) await close();
   }

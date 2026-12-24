@@ -136,6 +136,28 @@ for (const [name, voice] of [
   ['GPT-Live', gpt],
   ['Gemini', gemini],
 ] as const) {
+  test(`${name}: the model presses the call keys, and no key turns the microphone on`, async () => {
+    const live = voice();
+    const { runtime } = await app(live);
+    const page = await browser(runtime.url);
+    for (const action of ['microphone_off', 'sound_off', 'sound_on'])
+      expect(await live.call(action, 'call_control', { action })).toMatchObject({
+        status: 'succeeded',
+        result: { accepted: true },
+      });
+    expect((await live.call('on', 'call_control', { action: 'microphone_on' })).status).not.toBe(
+      'succeeded',
+    );
+    for (let i = 0; i < 40 && page.received.filter(({ type }) => type === 'key').length < 3; i++)
+      await Bun.sleep(20);
+    expect(page.received.filter(({ type }) => type === 'key').map(({ action }) => action)).toEqual([
+      'microphone_off',
+      'sound_off',
+      'sound_on',
+    ]);
+    expect(await active(runtime.url)).toBe(true);
+  }, 20_000);
+
   test(`${name}: the model's hang-up plays its last words and leaves running work alone`, async () => {
     const live = voice();
     const { runtime, release, entered } = await app(live);
@@ -219,12 +241,16 @@ test('MCP and REST share one call control, which cannot turn a microphone on', a
   expect(await listed.text()).not.toContain('microphone_on');
 
   const page = await browser(runtime.url);
-  expect(await rest('microphone_off')).toEqual({ status: 200, body: { accepted: true } });
-  expect((await mcp('sound_on')).result['structuredContent']).toEqual({ accepted: true });
-  expect((await mcp('hang_up')).result['structuredContent']).toEqual({ accepted: true });
+  for (const action of ['microphone_off', 'sound_off', 'sound_on'])
+    expect(await rest(action)).toEqual({ status: 200, body: { accepted: true } });
+  expect((await mcp('sound_off')).result['structuredContent']).toEqual({ accepted: true });
+  expect(await rest('hang_up')).toEqual({ status: 200, body: { accepted: true } });
   await page.closed;
-  expect(page.received.filter(({ type }) => type === 'key')).toEqual([
-    { type: 'key', action: 'microphone_off' },
-    { type: 'key', action: 'sound_on' },
+  expect(page.received.filter(({ type }) => type === 'key').map(({ action }) => action)).toEqual([
+    'microphone_off',
+    'sound_off',
+    'sound_on',
+    'sound_off',
   ]);
+  expect(page.received.at(-1)).toMatchObject({ reason: 'call_ended' });
 });
