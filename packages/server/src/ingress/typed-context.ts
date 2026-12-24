@@ -12,6 +12,7 @@ import type {
 } from '@ovh/core/contracts';
 
 const cacheCharacters = 512 * 1024;
+const noText = '[No readable text was found in this HTML file.]';
 type Quoted = { id: string; revision: number; keepChoice?: boolean };
 
 export class TypedContext {
@@ -94,7 +95,11 @@ export class TypedContext {
         attachment,
         external: this.envelope(id, JSON.stringify({ attachment, trust: 'external' })),
         ...(!current.has(id) && { historical: true }),
-        load: () => files.source(session, id).data,
+        // A model reads the extracted text of HTML. A PDF stays the file itself.
+        load: () =>
+          attachment.mediaType === 'text/html'
+            ? Buffer.from(files.text(session, id) ?? noText).toString('base64')
+            : files.source(session, id).data,
       };
     });
   }

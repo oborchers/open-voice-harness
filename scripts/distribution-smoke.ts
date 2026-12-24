@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { run } from './run';
+import { japanesePdf } from '../tests/fixtures/documents';
 import { version as sourceVersion } from '../package.json';
 
 export const shippedAssets = [
@@ -25,6 +26,29 @@ export const shippedAssets = [
 
 function assert(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
+}
+
+/** PDF text extraction needs the embedded worker and the character maps beside it. */
+async function readsDocuments(url: string, home: string, session: string): Promise<void> {
+  const conversation = session.replace('ses_', 'conv_');
+  const response = await fetch(`${url}v1/conversations/${conversation}/attachments`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'smoke-document',
+      Origin: new URL(url).origin,
+    },
+    body: JSON.stringify({
+      name: 'smoke.pdf',
+      mediaType: 'application/pdf',
+      data: Buffer.from(japanesePdf()).toString('base64'),
+    }),
+    signal: AbortSignal.timeout(25000),
+  });
+  assert(response.status === 200, 'Compiled upload failed');
+  const { id } = (await response.json()) as { id: string };
+  const text = Bun.file(join(home, 'state/attachments', session, `${id}.txt`));
+  assert((await text.text()) === '[Page 1]\n日本', 'Compiled PDF text extraction failed');
 }
 
 export async function smokeExecutable(executable: string): Promise<void> {
@@ -76,6 +100,7 @@ export async function smokeExecutable(executable: string): Promise<void> {
         const snapshot = (await response.json()) as { session: { id: string } };
         if (session) assert(snapshot.session.id === session, 'Compiled restart lost the session');
         session = snapshot.session.id;
+        if (!attempt) await readsDocuments(url, home, session);
         const api = await fetch(url + 'v1/openapi.json');
         assert(api.status === 200 && (await api.text()).includes('/v1/session'), 'OpenAPI missing');
         for (const asset of shippedAssets) {

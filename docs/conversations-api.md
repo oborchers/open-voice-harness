@@ -613,10 +613,17 @@ internal thoughts and paths in text do not contribute result files.
 browser can refuse a file before uploading it.
 `profile.attachments.maxBytes` defaults to 20 MiB per file.
 `profile.attachments.maxPerMessage` defaults to 10. `mediaTypes` defaults to
-PNG, JPEG, WebP, GIF, PDF, plain text, Markdown, CSV, JSON and generic binary.
+PNG, JPEG, WebP, GIF, PDF, plain text, Markdown, CSV, HTML, JSON and generic binary.
 Encoded request bytes and decoded file bytes are bounded. The server stores
 files below its local state directory, under generated conversation and upload
 IDs. Supplied filenames are metadata. Conversation deletion removes the files.
+
+The server reads the text of a PDF or HTML file when it arrives, locally and
+without a model call, and keeps it beside the file. PDF text carries page marks
+such as `[Page 3]`. HTML becomes Markdown without scripts, styles and embedded
+data. The upload request answers after the text is read, at most about 20
+seconds later. A scanned, broken or encrypted file, or one that takes longer,
+is stored without text. The upload itself never fails for that reason.
 
 The text model receives image bytes accompanied by an external envelope.
 An image rejected by the text provider produces a visible error. For a known
@@ -627,7 +634,8 @@ OVH resolves them only within that conversation. ACP receives image content
 parts or embedded file resources. Builtin agents receive the same model
 attachment parts. No attachment becomes a trusted profile instruction.
 Text documents, including JSON, enter the model as quoted external text. PDF
-and images use native content parts. Other binary formats enter as external
+and images use native content parts. For HTML the model reads the extracted
+text described below instead of the markup. Other binary formats enter as external
 resource metadata with an `agentAttachmentId`, allowing the backend to delegate
 the actual bytes through `agent_submit`. Inspecting such files requires a
 suitable configured agent. Provider limits and file-format support still apply.

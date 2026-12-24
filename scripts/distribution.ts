@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 import { run } from './run';
 import { assertWebBuild, installAssets } from '../packages/server/src/platform/web-build';
 
@@ -32,6 +33,10 @@ export async function distribution(
       'bun',
       'build',
       resolve('apps/cli/index.ts'),
+      // Named relative to the checkout, so the executable finds it under the same path.
+      resolve('packages/server/src/platform/document-text-worker.ts'),
+      '--root',
+      resolve('.'),
       '--compile',
       '--define',
       `OVH_WEB_BUILD=${JSON.stringify(stamp.sourceVersion)}`,
@@ -52,6 +57,11 @@ export async function distribution(
     `${directory}/web/meta.json`,
     JSON.stringify({ sourceVersion: stamp.sourceVersion, fileVersion: stamp.fileVersion }),
   );
+  // PDF fonts of some languages need these maps before their text can be read.
+  const pdf = createRequire(resolve('packages/server/package.json')).resolve(
+    'pdfjs-dist/package.json',
+  );
+  cpSync(join(dirname(pdf), 'cmaps'), `${directory}/web/cmaps`, { recursive: true });
   const files = [
     'ovh',
     'web/index.html',
@@ -62,7 +72,7 @@ export async function distribution(
     'web/worklet.js',
     'web/ASSET-LICENSES.txt',
   ];
-  for (const pattern of ['web/vad/*', 'web/ort/*', 'web/earcons/*'])
+  for (const pattern of ['web/vad/*', 'web/ort/*', 'web/earcons/*', 'web/cmaps/*'])
     files.push(...new Bun.Glob(pattern).scanSync(directory));
   const archive = resolve(output, `ovh-${target}.tar.gz`);
   run(['tar', '-czf', archive, '-C', directory, ...files]);

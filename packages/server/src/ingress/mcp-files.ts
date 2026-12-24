@@ -7,15 +7,15 @@ import { object } from './mcp-task';
 export const fileToolName = (name: unknown): boolean =>
   name === 'file_upload' || name === 'file_download';
 
-export function callFileTool(
+export async function callFileTool(
   files: ClientFiles,
   params: Record<string, unknown>,
   context: { sender: ArtifactSender; key: string; host: string },
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const args = object(params['arguments']);
   if (params['name'] === 'file_upload') {
     const input = parseFileUpload(withKey(args, context.key));
-    return reply(files.upload(context.sender, input, context.host));
+    return reply(await files.upload(context.sender, input, context.host));
   }
   const found = files.download(parseFileLookup(args), context.host);
   return found ? reply(found) : reply({ code: 'not_found', error: fileMissing }, true);
