@@ -428,6 +428,16 @@ model="gemini-live-1"
           time: Date.now(),
         }),
       );
+    // And the end of the connection tone, which Gemini waits for before it takes what was held.
+    resumed.ws.send(
+      JSON.stringify({
+        type: 'call_start',
+        clientGen,
+        providerGen,
+        playbackEpoch,
+        mark: { phase: 'ready_tone_ended', atMs: Date.now(), sinceClickMs: 0 },
+      }),
+    );
     f.finish();
     // The new session never made the call, so the result reaches it as a quoted message.
     const quoted = () =>
@@ -442,7 +452,11 @@ model="gemini-live-1"
               frame['type'] === 'session.commentary.append' &&
               String(frame['content']).includes('a__old'),
           )?.['content'] as string | undefined);
-    for (let tries = 0; !quoted() && tries < 500; tries++) await Bun.sleep(10);
+    for (let tries = 0; !quoted() && tries < 500; tries++) {
+      // Google ends its answer to the request to go on. Until then Gemini takes nothing else.
+      if (adapter === 'gemini-live') gemini.status('idle', {});
+      await Bun.sleep(10);
+    }
     const envelope = JSON.parse(String(quoted())) as { external: { text: string } };
     const { quote } = JSON.parse(envelope.external.text) as { quote: string };
     expect(JSON.parse(quote)).toMatchObject({
