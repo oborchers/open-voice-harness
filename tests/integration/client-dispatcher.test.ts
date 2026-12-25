@@ -43,6 +43,9 @@ test('client policy grants declared reads and requires an explicit grant for oth
   expect(clientToolAllowed(profile, submit)).toBe(true);
   expect(clientToolAllowed(profile, submit, false, { agent: 'worker' })).toBe(true);
   expect(clientToolAllowed(profile, submit, false, { agent: 'other' })).toBe(false);
+  // No agent has this name, so the call reaches the handler and its error.
+  expect(clientToolAllowed(profile, submit, false, { agent: 'team-main' })).toBe(true);
+  expect(clientToolAllowed(profile, submit, false, { agent: null })).toBe(false);
 });
 
 test('client delegation can finish a model round while a write awaits browser approval', async () => {

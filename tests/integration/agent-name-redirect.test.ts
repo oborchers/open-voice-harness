@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
-import type { ExternalInput, JsonValue } from '@ovh/core/contracts';
+import type { ExternalInput, JsonValue, ModelStep } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider as gptPeer } from './live-tool-helper';
 import { classicDiscovery } from './mcp-helpers';
@@ -249,3 +249,86 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     }
   });
 }
+
+test('GPT-Live client delegation gets the same next step for a name that is no agent', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-agent-names-'));
+  const server = sessionServer();
+  const peer = gptPeer();
+  const answered = Promise.withResolvers<string>();
+  writeFileSync(
+    join(root, 'mcp.toml'),
+    `config_version=1\n[servers.desk]\ntransport="http"\nurl="${server.url}"\n`,
+  );
+  writeFileSync(
+    join(root, 'config.toml'),
+    `config_version=1
+[profile]
+prompt="Test assistant"
+[profile.tools]
+enabled=["agent_submit", "mcp_list", "mcp_discover"]
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="test-live"
+delegation="client"
+[profile.dispatcher]
+adapter="openai-compatible"
+model="fixture"
+base_url="http://127.0.0.1:1/v1"
+[profile.agent_jobs]
+agents=["worker"]
+[profile.agents.worker]
+backend="scripted"
+`,
+  );
+  const runtime = start(
+    { cwd: root, home: root, port: 0 },
+    {
+      liveSockets: peer.factory,
+      agents: {
+        backends: new Map([
+          [
+            'scripted',
+            ({ id }) => ({ backend: new FakeAgent(id), connect: () => Promise.resolve() }),
+          ],
+        ]),
+      },
+      dispatcherModel: {
+        turn(turn): Promise<ModelStep> {
+          const result = turn.exchanges[0]?.results[0];
+          if (result) answered.resolve(result.text);
+          return Promise.resolve(
+            result
+              ? { text: '', finish: 'stop', toolCalls: [] }
+              : {
+                  text: '',
+                  finish: 'tools',
+                  toolCalls: [{ name: 'agent_submit', input: submit('team-main') }],
+                },
+          );
+        },
+      },
+    },
+  );
+  const cleanup: (() => void)[] = [];
+  try {
+    await client(runtime.url, cleanup);
+    peer.receive({
+      type: 'session.input_transcript.delta',
+      delta: 'Ask team main for the version.',
+      start_ms: 0,
+      end_ms: 200,
+    });
+    peer.receive({
+      type: 'session.delegation.created',
+      delegation: { id: 'names', target: 'client' },
+      offset_ms: 1000,
+    });
+    expect(await answered.promise).toContain('search with mcp_list and mcp_discover');
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    server.stop();
+    rmSync(root, { force: true, recursive: true });
+  }
+});
