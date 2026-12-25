@@ -343,7 +343,7 @@ export class GptLive implements LiveAdapter {
     return this.textInput.inject(input, mode);
   }
   sendText(input: ExternalEnvelope, reply?: ProfileText): boolean {
-    return this.textInput.sendText(input, reply);
+    return this.textInput.sendText(input, reply, this.responses);
   }
   appendAssistant(
     input: ExternalEnvelope | undefined,

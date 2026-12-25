@@ -14,6 +14,8 @@ export class Responses {
   private readonly active = new Set<string>();
   private readonly hosted = new Map<string, string>();
   private awaitingContinuation = false;
+  /** Caller words that wait in the backend conversation for a response. */
+  private typed: string | undefined;
   private cancelContinuation: (() => void) | undefined;
   /** The backend model or a hosted tool runs. Calls waiting for their result are journaled. */
   get working(): boolean {
@@ -51,6 +53,27 @@ export class Responses {
     this.session = session;
     for (const [id, call] of this.calls) if (call.output && !call.delivered) this.push(id);
     for (const id of this.complete) this.continue(id);
+    this.runTyped();
+  }
+  /**
+   * Put caller words into the backend conversation and run it. Queued words cancel nothing. A
+   * backend that waits for tool results takes them with its continuation.
+   */
+  userMessage(eventId: string, runId: string, content: string): boolean {
+    const queued = this.send({
+      type: gptProviderEvents.createResponseItem,
+      event_id: eventId,
+      item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: content }] },
+    });
+    if (!queued) return false;
+    this.typed = runId;
+    this.runTyped();
+    return true;
+  }
+  private runTyped(): void {
+    if (!this.typed || this.awaitingContinuation || this.active.size) return;
+    if ([...this.calls.values()].some((call) => !call.delivered)) return;
+    this.create(this.typed);
   }
   event(value: unknown, delegationId: string): void {
     const event = object(value);
@@ -125,6 +148,7 @@ export class Responses {
       for (const [id, call] of this.calls)
         if (call.responseId === responseId && !call.announced) this.calls.delete(id);
     }
+    this.runTyped();
   }
   private queue(item: Record<string, unknown>, responseId: string, index?: number): void {
     const providerId = text(item['call_id']);
@@ -190,6 +214,7 @@ export class Responses {
   }
   close(): void {
     this.stopAwaiting();
+    this.typed = undefined;
     this.active.clear();
     this.hosted.clear();
     this.calls.clear();
@@ -203,9 +228,15 @@ export class Responses {
       calls.some((call) => !call.delivered)
     )
       return;
-    if (!this.send({ type: gptProviderEvents.createResponse })) return;
+    if (!this.create()) return;
     this.complete.delete(responseId);
     this.continued.add(responseId);
+  }
+  /** A response covers every item of the backend conversation, so also queued caller words. */
+  private create(eventId?: string): boolean {
+    const named = eventId ? { event_id: eventId } : {};
+    if (!this.send({ type: gptProviderEvents.createResponse, ...named })) return false;
+    this.typed = undefined;
     this.awaitingContinuation = true;
     this.cancelContinuation?.();
     this.cancelContinuation = this.continuation?.scheduler.after(
@@ -216,5 +247,6 @@ export class Responses {
         this.continuation?.expired();
       },
     );
+    return true;
   }
 }

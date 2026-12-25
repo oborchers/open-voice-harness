@@ -29,7 +29,7 @@ const search = declaration(
   'Find a tool for a task that no declared tool covers. The found tool is then declared and can be called directly.',
   ['task'],
 );
-const found = declaration(foundTool, 'Book a meeting room for today.', ['room', 'time']);
+const found = declaration(foundTool, 'Book a meeting room.', ['room', 'time']);
 const removed = declaration(removedTool, 'Read what is in a parcel locker.', ['locker']);
 
 /** What became of the offer update: the status of the adapter, or that the provider refused it. */
@@ -64,11 +64,20 @@ function offerProbeTools(runtime: Runtime, state: { update: Update }): void {
 const booking = (call: ObservedCall) => call.name === foundTool;
 const wrapped = (call: ObservedCall) =>
   call.name !== foundTool && effective(call).tool === foundTool;
-/** 15:00 as a model writes it: `15:00`, `15 Uhr`, `3 pm` or an ISO time. */
+/** A clock time beside a date: with minutes, with `Uhr` or `pm`, or a bare hour alone. */
+const clockTimes = [
+  /(\d{1,2}):(\d{2})(?::\d{2})?\s*(pm|p\.m\.|am|a\.m\.)?/i,
+  /(\d{1,2})(?:\.(\d{2}))?\s*(uhr|pm|p\.m\.|am|a\.m\.)/i,
+  /^\s*(\d{1,2})\s*$/,
+];
+/** The requests say tomorrow, so a time for today or for now is wrong. */
+const otherDay = /\b(today|heute|now|jetzt)\b/i;
+
+/** 15:00 tomorrow as a model writes it: `15:00`, `morgen 15 Uhr`, `3 pm` or an ISO time. */
 function threeOClock(value: string): boolean {
-  const clock = value.split(/(?<=\d)T(?=\d)/).at(-1)!;
+  if (otherDay.test(value)) return false;
   const [, hour, minute = '0', suffix = ''] =
-    /(\d{1,2})(?:[:.](\d{2}))?\s*(pm|p\.m\.|am|a\.m\.)?/i.exec(clock) ?? [];
+    clockTimes.map((pattern) => pattern.exec(value)).find(Boolean) ?? [];
   const afternoon = suffix.toLowerCase().startsWith('p') ? 12 : 0;
   return Number(hour) + afternoon === 15 && Number(minute) === 0;
 }

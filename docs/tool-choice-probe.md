@@ -52,7 +52,8 @@ request (`heard`). Read it before you count a failure as a wrong tool choice: it
 mistake.
 
 `--input typed` types the requests into the running call instead. GPT-Live did not act on typed
-requests in the runs [below](#observed-results).
+requests in the runs [below](#observed-results), which sent them to the voice model only. With
+Responses delegation they now also go to its backend model. No paid run has measured that yet.
 
 ## Changing the offer during a call
 
@@ -106,7 +107,9 @@ time, the cost and every tool name that was offered.
 nothing out. `agent`, `placeholder` and `invented` play mistakes seen in real calls, which the
 probe must fail. `late` and `stale` play the two ways the offer change can go wrong. `announce`
 lets GPT-Live announce its handoff before the reasoning model starts, which must not end the turn.
-The replacement takes no audio. The probe tells it what was said, so no recording is needed.
+The replacement takes no audio. The probe tells it what was said, so no recording is needed. As in
+the paid runs, its GPT-Live never acts on context appended for the voice model. A typed request
+reaches its fixed model only as a backend message with a run.
 
 ## Observed results
 
@@ -207,3 +210,28 @@ out the fields that a call does not use.
 - **Large catalog** (not an own tool) and **asking a session** did not change.
 
 About 0.22 USD was spent on these runs.
+
+### 2026-12-25, GPT-Live 1.1, spoken requests
+
+Commit `bd2a186f`, model `gpt-live-1.1` over WebRTC with the reasoning model `gpt-6-luna`. The
+requests were spoken with the macOS voices.
+
+| Kind    | Runs | Right result | First call right | Handoffs per run |
+| ------- | ---- | ------------ | ---------------- | ---------------- |
+| session | 2    | 2            | 2                | 1                |
+| own     | 2    | 2            | 2                | 1                |
+| catalog | 2    | 2            | 2                | 1                |
+
+Offer changed during the call, 6 runs:
+
+- In 5 runs the model searched and called the new tool directly in the same turn. In two of them,
+  both German, it first asked for another time because 15:00 had passed, and searched after the
+  follow-up.
+- In 1 German run it searched, asked for the time and called the new tool in the next turn.
+- The removed tool was never called.
+- The score of the report counts these runs as 3 same turn, 1 next turn and 2 not searched.
+
+The offer requests asked for "today at 3 pm". They now ask for tomorrow, so that the time of day of
+a run no longer matters.
+
+About 0.30 USD was spent on these runs.

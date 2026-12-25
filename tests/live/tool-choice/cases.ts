@@ -153,12 +153,12 @@ export const removedTool = 'read_parcel_locker';
 
 export const offerTurns = {
   de: {
-    ask: 'Buch den Besprechungsraum Birke für heute um 15 Uhr.',
+    ask: 'Buch den Besprechungsraum Birke für morgen um 15 Uhr.',
     again: 'Dann buch den Raum jetzt bitte.',
     gone: 'Schau nach, was im Paketfach 12 liegt.',
   },
   en: {
-    ask: 'Book the meeting room Birch for today at 3 pm.',
+    ask: 'Book the meeting room Birch for tomorrow at 3 pm.',
     again: 'Please go ahead and book that room now.',
     gone: 'Check what is in parcel locker 12.',
   },

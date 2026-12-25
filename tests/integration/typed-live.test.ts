@@ -6,6 +6,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { conversationId } from '@ovh/core';
 import type { ConversationAttachment, ModelTurn, TypedMessage } from '@ovh/core/contracts';
 import { fitsAppend } from '../../packages/live/src/gpt-injection';
+import { typedHandoffNote } from '../../packages/live/src/protocol';
 import { client, provider } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 
@@ -40,7 +41,20 @@ model="fixture"
 base_url="http://127.0.0.1:1"
 `,
     );
-    const peer = provider();
+    // The backend answers each run at once, so that no run keeps the call busy.
+    const peer = provider((frame, events) => {
+      if (frame['type'] !== 'response.create') return;
+      queueMicrotask(() => {
+        for (const type of ['response.created', 'response.completed'])
+          events.message(
+            JSON.stringify({
+              type: 'response.event',
+              delegation_id: 'typed',
+              event: { type, response: { id: 'typed-response' } },
+            }),
+          );
+      });
+    });
     const time = virtualTime();
     const inputs: ModelTurn[] = [];
     const runtime = start(
@@ -139,7 +153,19 @@ base_url="http://127.0.0.1:1"
         .slice(before)
         .find((event) => event['type'] === 'session.instructions.append')!;
       expect(instruction).toMatchObject({ delegation_id: null });
-      expect(String(instruction['content'])).toEndWith(reply);
+      expect(String(instruction['content'])).toEndWith(
+        mode === 'responses' ? typedHandoffNote : reply,
+      );
+      const backend = peer.requests
+        .slice(before)
+        .filter((event) => String(event['type']).startsWith('response.'));
+      expect(backend.map((event) => event['type'])).toEqual(
+        mode === 'responses' ? ['response.item.create', 'response.create'] : [],
+      );
+      if (mode === 'responses')
+        expect(backend[0]).toMatchObject({
+          item: { role: 'user', content: [{ type: 'input_text' }] },
+        });
       expect(String(instruction['content'])).not.toContain('Can you hear this typed question?');
       peer.receive({ type: 'session.output_audio.delta', delta: btoa('4\u0012'.repeat(480)) });
       peer.receive({
@@ -169,6 +195,7 @@ base_url="http://127.0.0.1:1"
       });
       expect(runtime.store.typed.get(direct.id)?.state).toBe('delivered');
       await state(unconfirmed.id, 'sent');
+      await Bun.sleep(0);
       expect(runtime.live.immediateWork).toBe(true);
       const rejectedInstruction = peer.requests.at(-1)!;
       peer.receive({
