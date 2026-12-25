@@ -190,7 +190,7 @@ test('a final provider loss after the request left keeps the Task', async () => 
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('ended', 'mcp_call', ask);
   await held.called;
-  app.peer.receive({ type: 'session.closed', reason: 'remote_hangup' });
+  app.peer.receive({ type: 'session.closed', reason: 'close_requested' });
   await voice.closed;
   held.release();
   await when(app.runtime, () => remoteTask(app.runtime, id)?.state === 'working');

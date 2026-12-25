@@ -546,8 +546,9 @@ storage.
 
 A provider's `remote_hangup` means that it lost the browser's media connection. It does not
 end the call. Without an attached browser the relay closes that provider connection, keeps the
-call and resume token, and opens no new provider session until the browser returns. Leave,
-grace, idle and call length limits still end the waiting call. With an attached browser the
+call and resume token, and opens no new provider session until the browser returns. The grace
+deadline alone closes the provider connection and keeps the call. The leave window, the idle
+limit and the maximum call length can still end it. With an attached browser the
 relay negotiates a new provider session, within the idle window and `recovery.maxRenewals`.
 Other terminal provider reasons and a hangup by the user or the model still end the call.
 The relay keeps a call that signalled `leaving` recoverable for
