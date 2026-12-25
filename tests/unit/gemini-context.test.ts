@@ -247,7 +247,9 @@ test('a cut never separates the halves of a character, and a fitting text stays 
   const text = 'a' + '😀'.repeat(60_000);
   const parts = geminiInputs([text]).flatMap(({ content }) => content.map((part) => part.text));
   expect(parts.join('')).toBe(text);
-  for (const part of parts) expect(part.isWellFormed()).toBe(true);
+  // A lone half would not survive the way through UTF-8.
+  const utf8 = (part: string) => new TextDecoder().decode(new TextEncoder().encode(part));
+  expect(parts.map(utf8)).toEqual(parts);
   const quoted = JSON.stringify({ external: { text: 'b'.repeat(100_000) } });
   expect(geminiInputs([quoted]).map(({ content }) => content.length)).toEqual([1]);
 });
