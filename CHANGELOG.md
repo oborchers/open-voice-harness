@@ -3,7 +3,8 @@
 ## Unreleased
 
 - **PDF and HTML files as sheets.** Every such file in a conversation gets one sheet, listed under Files: files you send, files that come with a notice, result files of agents, and files another agent shows with `artifact_create` and `file_id`. The model reads them page by page. During a call it gets only the title, sender, type and a short summary.
-- **PDFs shown in the app.** Scroll through the pages and zoom, on the phone too, while the call goes on. An HTML sheet shows its summary and Download for now.
+- **PDFs shown in the app.** Scroll through the pages and zoom, on the phone too, while the call goes on. An HTML sheet shows the text of the file.
+- **HTML pages in the sheet.** Tap "Show page" to see an HTML report with its layout, charts and tabs. Its scripts run in a sealed frame that cannot reach the app or load anything. Links do not leave the file. See [HTML pages](docs/conversations-api.md#html-pages) for what such a file can still do.
 - **Delete a file for good.** The file, its text and its sheet go everywhere. Messages show "File deleted". Files stored before this update stay plain downloads.
 - The native archives are about 2 MB larger still, for the PDF viewer.
 - **HTML files can be attached.** `text/html` is now an allowed file type by default. A profile with its own `profile.attachments.mediaTypes` must add it.

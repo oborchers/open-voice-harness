@@ -29,6 +29,7 @@ async function check(part: Part): Promise<void> {
     case 'browser': {
       const files = browserFiles(process.argv[3]);
       run(['bun', 'node_modules/.bin/playwright', 'install', 'chromium', '--only-shell']);
+      run(['bun', 'node_modules/.bin/playwright', 'install', 'webkit']);
       console.log(`Browser ${process.argv[3] ?? 'all'}: ${files.length} files`);
       run(['bun', 'test', ...files]);
       break;

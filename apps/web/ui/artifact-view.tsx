@@ -190,6 +190,9 @@ export function ArtifactView({
     undo: (artifact: Artifact) => void;
     remove: (id: string) => void;
     markRendered: (id: string) => void;
+    /** The HTML file whose page the user asked for on this screen. */
+    paged: string | undefined;
+    setPaged: (id: string | undefined) => void;
   };
 }) {
   const heading = useId();
@@ -227,6 +230,8 @@ export function ArtifactView({
           key={artifact.id}
           api={ports.api}
           artifact={artifact}
+          page={control.paged === artifact.id}
+          showPage={(page) => control.setPaged(page ? artifact.id : undefined)}
           shown={() => control.markRendered(artifact.id)}
         />
       ) : (

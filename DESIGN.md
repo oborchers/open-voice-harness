@@ -80,7 +80,7 @@ A PDF or HTML file of the conversation is an artifact too: one per file, stored 
 - **Head:** the title, "Download file", "Delete file" and "Close file". A file is never edited, so Undo and Copy are not there. The title is the file name unless the sender gave one.
 - **Pager:** once a file is among the artifacts, the position reads "Item 2 of 5" and the buttons "Previous item" and "Next item", so that it is never taken for a page number.
 - **PDF:** pages under each other, fit to the width of the sheet. One button in the corner switches between "Zoom in" (200%) and "Fit width". Links, forms, search and text selection are left to the download.
-- **HTML:** the summary; the file is downloaded with the key in the head. Nothing of the file runs.
+- **HTML:** first the words of the whole file, without its layout, with the button "Show page" in a row under the head. "Show text" in the same place goes back. Nothing of the file runs before that tap; after a reload, on another device or when the file is opened again, the sheet shows the text. Turning the phone keeps the page. The page stands in a frame of its own and may use the whole sheet. The file is downloaded with the key in the head.
 - **List:** one row per file under "Files", not under "Texts", with the same meta line as a text. A tap on the name or on the file in a message opens the sheet.
 - **Delete:** "Delete file" asks "Delete file?" and says that the file also leaves the messages it came with. There the chip reads "File deleted"; a card becomes the line "File deleted".
 - **Unread:** a file that another agent showed counts as read only once its content was on screen or the model had read its whole text. The summary alone is never a read.

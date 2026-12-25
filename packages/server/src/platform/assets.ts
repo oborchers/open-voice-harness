@@ -67,9 +67,13 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
           'Content-Type': name === 'manifest.webmanifest' ? 'application/manifest+json' : file.type,
           ...(compressedVoiceAssets.has(name) ? { Vary: 'Accept-Encoding' } : {}),
           ...(compressed ? { 'Content-Encoding': 'gzip' } : {}),
-          // Keys are typed into the app, so no other page may frame it.
+          // Keys are typed into the app, so no other page may frame it. It loads no frame by
+          // address, so the frame of an HTML file cannot navigate anywhere.
           ...(name === 'index.html'
-            ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" }
+            ? {
+                'X-Frame-Options': 'DENY',
+                'Content-Security-Policy': "frame-ancestors 'none'; frame-src 'none'",
+              }
             : {}),
         },
       });
