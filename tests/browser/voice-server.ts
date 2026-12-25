@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import type { LiveSocketFactory } from '@ovh/core/contracts';
+import type { AudioPacket, LiveEvent } from '@ovh/core/contracts';
+import { relayDefinition, RelayLive } from '../fixtures/relay-live';
 
 const burst = process.argv.includes('--burst');
 const trim = !process.argv.includes('--keep-silence');
@@ -15,62 +16,92 @@ const home = join(root, 'global');
 mkdirSync(home);
 writeFileSync(
   join(home, 'config.toml'),
-  `config_version=1\n[profile]\nprompt="Synthetic browser probe"\n[profile.live]\nadapter="gemini-live"\n[profile.live.adapters.gemini-live]\ntransport = "websocket"\nmaxSessionSeconds = 300\n[profile.dispatcher]\nadapter = "openai"\nmodel = "fake"\napi_key = "env:OPENAI_API_KEY"\n[profile.player]\ntrimBacklogSilence = ${trim}\n`,
+  `config_version=1\n[profile]\nprompt="Synthetic browser probe"\n[profile.live]\nadapter="relay"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "fake"\napi_key = "env:OPENAI_API_KEY"\n[profile.player]\ntrimBacklogSilence = ${trim}\n`,
 );
-const sockets: LiveSocketFactory = {
-  open(events) {
-    let interval: ReturnType<typeof setInterval> | undefined;
-    let position = 0;
-    let lastSpeech = 0;
-    let needsQuiet = false;
-    let quietUntil = 0;
-    queueMicrotask(() => events.open());
-    return {
-      send(raw) {
-        const frame = JSON.parse(raw) as {
-          setup?: object;
-          realtimeInput?: { audio?: { data?: string } };
-        };
-        if (frame.setup) {
-          events.message(JSON.stringify({ setupComplete: {} }));
-          if (burst) {
-            queueMicrotask(() => emitBurst((message) => events.message(message)));
-            return true;
-          }
-          interval = setInterval(() => {
-            const now = Date.now();
-            if (needsQuiet && now - lastSpeech >= 700) {
-              needsQuiet = false;
-              quietUntil = now + 200;
-            }
-            const samples = Int16Array.from({ length: 2400 }, (_, i) =>
-              now < quietUntil ? 0 : Math.sin(((position + i) * 2 * Math.PI * 220) / 24000) * 8000,
-            );
-            position += samples.length;
-            events.message(audioFrame(samples));
-          }, 100);
-        }
-        const input = frame.realtimeInput?.audio?.data;
-        if (input) {
-          const bytes = Buffer.from(input, 'base64');
-          let peak = 0;
-          for (let i = 0; i < bytes.length; i += 2)
-            peak = Math.max(peak, Math.abs(bytes.readInt16LE(i)));
-          if (peak > 1000) {
-            lastSpeech = Date.now();
-            needsQuiet = true;
-          }
-        }
-        return true;
-      },
-      close() {
-        clearInterval(interval);
-        events.closed(1000);
-      },
+/** Speaks a tone, or one early burst, into the call and pauses after the caller spoke. */
+class ProbeLive extends RelayLive {
+  private readonly probes = new Set<(event: LiveEvent) => void>();
+  private interval: ReturnType<typeof setInterval> | undefined;
+  private providerGen = 0;
+  private segment = 0;
+  private position = 0;
+  private lastSpeech = 0;
+  private needsQuiet = false;
+  private quietUntil = 0;
+
+  override subscribe(listener: (event: LiveEvent) => void): () => void {
+    this.probes.add(listener);
+    const unsubscribe = super.subscribe(listener);
+    return () => {
+      this.probes.delete(listener);
+      unsubscribe();
     };
-  },
-};
-const runtime = start({ cwd: root, home, port: 0 }, { liveSockets: sockets });
+  }
+  override connect(input: Parameters<RelayLive['connect']>[0]): void {
+    this.providerGen = input.providerGen;
+    super.connect(input);
+    queueMicrotask(() => (burst ? this.emitBurst() : this.speak()));
+  }
+  override sendAudio(frame: AudioPacket): boolean {
+    if (frame.samples.some((sample) => Math.abs(sample) > 1000)) {
+      this.lastSpeech = Date.now();
+      this.needsQuiet = true;
+    }
+    return super.sendAudio(frame);
+  }
+  override close(): void {
+    clearInterval(this.interval);
+    super.close();
+  }
+  private speak(): void {
+    this.interval = setInterval(() => {
+      const now = Date.now();
+      if (this.needsQuiet && now - this.lastSpeech >= 700) {
+        this.needsQuiet = false;
+        this.quietUntil = now + 200;
+      }
+      const start = this.position;
+      this.play(
+        Int16Array.from({ length: 2400 }, (_, i) =>
+          now < this.quietUntil ? 0 : Math.sin(((start + i) * 2 * Math.PI * 220) / 24000) * 8000,
+        ),
+      );
+    }, 100);
+  }
+  /** A burst exceeds both the browser's old two-second ring and the socket high-water mark. */
+  private emitBurst(): void {
+    for (let start = 0; start < burstSamples; start += burstChunkSamples) {
+      const samples = Int16Array.from({ length: burstChunkSamples }, (_, offset) => {
+        const i = start + offset;
+        if (i < 14_400 || (i >= 48_000 && i < 62_400)) return 0;
+        // Start audible output at 600 ms so the worklet reports progress within the first second.
+        const amplitude = i >= 24_000 && i < 48_000 ? 28 : 8000;
+        return Math.sin((i * 2 * Math.PI * 220) / 24000) * amplitude;
+      });
+      // One event carries at most one second of audio.
+      for (let offset = 0; offset < samples.length; offset += 24_000)
+        this.play(samples.slice(offset, offset + 24_000));
+    }
+  }
+  private play(samples: Int16Array): void {
+    const event: LiveEvent = {
+      type: 'audio',
+      providerGen: this.providerGen,
+      attribution: 'unknown',
+      segment: this.segment++,
+      position: this.position,
+      responseId: 'probe-answer',
+      turnId: 0,
+      audio: Buffer.from(samples.buffer).toString('base64'),
+    };
+    this.position += samples.length;
+    for (const listener of this.probes) listener(event);
+  }
+}
+const runtime = start(
+  { cwd: root, home, port: 0 },
+  { liveDefinitions: [relayDefinition(() => new ProbeLive())] },
+);
 const fixture = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 const media = Bun.serve({
   hostname: '127.0.0.1',
@@ -106,25 +137,3 @@ const close = () => {
 };
 process.once('SIGINT', close);
 process.once('SIGTERM', close);
-
-/** A burst exceeds both the browser's old two-second ring and the socket high-water mark. */
-function emitBurst(send: (message: string) => void): void {
-  for (let position = 0; position < burstSamples; position += burstChunkSamples) {
-    const samples = Int16Array.from({ length: burstChunkSamples }, (_, offset) => {
-      const i = position + offset;
-      if (i < 14_400 || (i >= 48_000 && i < 62_400)) return 0;
-      // Start audible output at 600 ms so the worklet reports progress within the first second.
-      const amplitude = i >= 24_000 && i < 48_000 ? 28 : 8000;
-      return Math.sin((i * 2 * Math.PI * 220) / 24000) * amplitude;
-    });
-    send(audioFrame(samples));
-  }
-}
-
-function audioFrame(samples: Int16Array): string {
-  const inlineData = {
-    mimeType: 'audio/pcm;rate=24000',
-    data: Buffer.from(samples.buffer).toString('base64'),
-  };
-  return JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
-}

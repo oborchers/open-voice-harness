@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { parseId, type CallStatus, type LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { geminiPeer } from '../integration/live-tool-helper';
 import { localMediaPeer } from './rtc-peer';
+import { dataPeer } from './data-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -20,14 +22,7 @@ model="fake"
 api_key="env:OPENAI_API_KEY"
 `;
 
-type ProviderFrame = {
-  type?: string;
-  setup?: {
-    model?: string;
-    generationConfig?: object;
-    systemInstruction?: { parts: { text: string }[] };
-  };
-};
+type ProviderFrame = { type?: string };
 const rule = 'Ask which delivery address to use.';
 
 function providers(starts: ProviderFrame[]): LiveSocketFactory {
@@ -42,10 +37,6 @@ function providers(starts: ProviderFrame[]): LiveSocketFactory {
             queueMicrotask(() =>
               events.message(JSON.stringify({ type: 'session.started', session: {} })),
             );
-          }
-          if (frame.setup) {
-            starts.push(frame);
-            queueMicrotask(() => events.message(JSON.stringify({ setupComplete: {} })));
           }
           return true;
         },
@@ -131,10 +122,12 @@ test('another browser can stage and cancel a voice change without replacing the 
     writeFileSync(join(home, 'config.toml'), config);
     writeFileSync(join(home, 'AGENTS.md'), rule);
     const starts: ProviderFrame[] = [];
+    const gemini = geminiPeer();
     const runtime = startTestRuntime(
       { home, cwd, port: 0 },
       {
-        liveSockets: providers(starts),
+        // GPT-Live talks over the socket, Gemini Live creates its interaction over HTTP.
+        liveSockets: Object.assign(providers(starts), { http: gemini.factory.http }),
         liveModelGet: (url) =>
           Promise.resolve(
             url.includes('googleapis')
@@ -158,6 +151,7 @@ test('another browser can stage and cancel a voice change without replacing the 
       viewport: { width: 1280, height: 900 },
     });
     await localMediaPeer(owner);
+    await dataPeer(owner);
     const observer = await browser.newPage({
       baseURL: runtime.url,
       viewport: { width: 390, height: 844 },
@@ -222,13 +216,17 @@ test('another browser can stage and cancel a voice change without replacing the 
     expect(next?.conversationId).toBe(original.conversationId);
     expect(next?.voice).toEqual({
       adapter: 'gemini-live',
-      transport: 'websocket',
+      transport: 'webrtc',
       model: 'gemini-live-1',
     });
-    expect(starts).toHaveLength(2);
-    expect(starts[1]?.setup?.model).toBe('models/gemini-live-1');
-    expect(starts[1]?.setup?.systemInstruction?.parts[0]?.text).toContain(rule);
-    expect(starts[1]?.setup?.generationConfig).not.toHaveProperty('thinkingConfig');
+    expect(starts).toHaveLength(1);
+    const setups = gemini.frames.flatMap(({ setup }) => (setup ? [setup] : []));
+    expect(setups).toHaveLength(1);
+    expect(setups[0]?.model).toBe('gemini-live-1');
+    expect(setups[0]?.system_instruction).toContain(rule);
+    // No reasoning setting of the previous provider reaches Gemini.
+    expect(setups[0]).not.toHaveProperty('generation_config.thinking_level');
+    expect(setups[0]).not.toHaveProperty('generation_config.thinking_config');
     expect(runtime.store.record(task.id)).toEqual(task);
   } finally {
     for (const close of cleanup) await close();

@@ -1,17 +1,41 @@
 import { expect, test } from 'bun:test';
+import type { SessionId } from '@ovh/core/contracts';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { statusArgs } from '../fixtures/tool-args';
 import { geminiPeer, provider } from '../integration/live-tool-helper';
 import { localMediaPeer } from './rtc-peer';
+import { dataPeer } from './data-peer';
 
-const tools = ['mcp_list', 'skills_list', 'agent_list', 'missing_tool'];
+// Gemini runs only declared tools, so its failing calls are declared ones with bad arguments.
 const layouts = [
-  { adapter: 'gpt-live', device: 'desktop', width: 1440, height: 900 },
-  { adapter: 'gemini-live', device: 'mobile', width: 390, height: 844 },
+  {
+    adapter: 'gpt-live',
+    device: 'desktop',
+    width: 1440,
+    height: 900,
+    failing: 'mcp_list',
+    unknown: 'missing_tool',
+    summary: 'Listing MCP servers, Listed skills …',
+  },
+  {
+    adapter: 'gemini-live',
+    device: 'mobile',
+    width: 390,
+    height: 844,
+    failing: 'skill_load',
+    unknown: 'status',
+    summary: 'Loading skill missing-skill, Listed skills …',
+  },
 ] as const;
+const toolArgs: Record<string, object> = {
+  skills_list: { offset: 0 },
+  skill_load: { name: 'missing-skill' },
+  status: statusArgs(`task_${'9'.repeat(26)}`),
+};
 
 function fixture(home: string, layout: (typeof layouts)[number]) {
   const gemini = layout.adapter === 'gemini-live';
@@ -25,9 +49,8 @@ prompt = "Adjacent tool calls fixture"
 [profile.live]
 adapter = "${layout.adapter}"
 [profile.live.adapters.${layout.adapter}]
-model = "${gemini ? 'gemini-4-live' : 'gpt-live-1.1'}"
+model = "${gemini ? 'gemini-live-1' : 'gpt-live-1.1'}"
 voice = "${gemini ? 'Kore' : 'nuri'}"
-${gemini ? 'transport = "websocket"' : ''}
 ${gemini ? '' : 'responsesModel = "gpt-6-luna"'}
 [profile.summary]
 adapter = "none"
@@ -41,7 +64,7 @@ adapter = "none"
     const calls = names.map((name, index) => ({
       id: `${id}-${index}`,
       name,
-      args: name === 'skills_list' ? { offset: 0 } : {},
+      args: { ...toolArgs[name] },
     }));
     if (gemini) native.call(...calls);
     else {
@@ -59,7 +82,19 @@ adapter = "none"
       gpt.event({ type: 'response.completed', response: { id } });
     }
   }
-  return { runtime, round };
+  /** Speech between two rounds. Gemini answers a repeated call again only after caller input. */
+  function say(sessionId: SessionId, responseId: string, text: string) {
+    if (gemini) native.input(text);
+    else
+      runtime.store.transcript(sessionId, {
+        role: 'assistant',
+        origin: 'voice',
+        hearing: 'played',
+        responseId,
+        text,
+      });
+  }
+  return { runtime, round, say };
 }
 
 async function mockMicrophone(page: Page) {
@@ -74,7 +109,7 @@ async function mockMicrophone(page: Page) {
 for (const layout of layouts) {
   test(`adjacent tool calls and late replies stay accessible on ${layout.device}`, async () => {
     const home = mkdtempSync(join(tmpdir(), 'ovh-tool-groups-'));
-    const { runtime, round } = fixture(home, layout);
+    const { runtime, round, say } = fixture(home, layout);
     const browser = await chromium.launch();
     try {
       const mobile = layout.device === 'mobile';
@@ -84,6 +119,7 @@ for (const layout of layouts) {
         hasTouch: mobile,
       });
       await localMediaPeer(page);
+      if (layout.adapter === 'gemini-live') await dataPeer(page);
       page.setDefaultTimeout(7500);
       await mockMicrophone(page);
       await page.goto(runtime.url);
@@ -99,36 +135,29 @@ for (const layout of layouts) {
         text: title,
       });
       await page.getByRole('log').getByText(title, { exact: true }).waitFor();
-      const say = (responseId: string, text: string) =>
-        store.transcript(sessionId, {
-          role: 'assistant',
-          origin: 'voice',
-          hearing: 'played',
-          responseId,
-          text,
-        });
-      if (mobile) round('first', tools.slice(0, 2));
+      const { failing, unknown } = layout;
+      if (mobile) round('first', [failing, 'skills_list']);
       else {
-        round('first-0', [tools[0]!]);
+        round('first-0', [failing]);
         await page.getByText('Listing MCP servers', { exact: true }).waitFor();
-        round('first-1', [tools[1]!]);
+        round('first-1', ['skills_list']);
       }
       const groups = page.locator('[data-tool-group]');
       await groups
         .filter({ hasText: '2 tool calls' })
         .getByText('1 failed', { exact: true })
         .waitFor();
-      round('first-next', tools.slice(2));
+      round('first-next', ['agent_list', unknown]);
       const first = groups.filter({ hasText: '4 tool calls' });
       await first.getByText('2 failed', { exact: true }).waitFor();
-      say('speech-1', 'Now check the other tools.');
-      round('second', ['mcp_list', 'agent_list']);
+      say(sessionId, 'speech-1', 'Now check the other tools.');
+      round('second', [failing, 'agent_list']);
       await groups.filter({ hasText: '2 tool calls' }).waitFor();
       expect(await groups.count()).toBe(2);
 
       const summary = first.locator(':scope > summary');
-      await summary.getByText('Listing MCP servers, Listed skills …', { exact: true }).waitFor();
-      say('speech-2', 'One last check.');
+      await summary.getByText(layout.summary, { exact: true }).waitFor();
+      say(sessionId, 'speech-2', 'One last check.');
       round('third', ['agent_list']);
       const single = page
         .locator('details:not([data-tool-group] details) > summary')

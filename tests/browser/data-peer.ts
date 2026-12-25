@@ -21,7 +21,6 @@ function replaceDataPeerAnswer() {
       const fixture = description.sdp ?? '';
       if (description.type !== 'answer' || !/s=data-peer-/.test(fixture))
         return super.setRemoteDescription(description);
-      console.log('DBG answer');
       const provider = new Native();
       const found: RTCIceCandidate[] = [];
       provider.onicecandidate = ({ candidate }) => {
