@@ -8,7 +8,6 @@ import {
   rememberTranscript,
   providerFailure,
 } from '../relay-output';
-import { recoverableProviderHangup } from '../provider-recovery';
 import { closeProvider, openProvider } from './provider-session';
 import type { CallRuntime } from './state';
 
@@ -61,10 +60,9 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
     call.interrupt();
     call.signal('provider_generation');
   }
-  // The disappearing browser can end direct media before its reload deadline.
-  // Keep the call and token; a returning browser negotiates a new provider peer.
-  if (recoverableProviderHangup(event, call.away.running))
-    return closeProvider(call, 'client_away');
+  // The disappearing browser ends direct media. Without a browser the call waits for one, at no
+  // provider cost. A returning browser negotiates a new provider peer.
+  if (lostAbsentBrowser(call, event)) return closeProvider(call, 'client_away');
   const failure = providerFailure(event);
   if (failure)
     return call.recovery.failure(failure, `live.${event.type}`, rejectionDetail(call, event));
@@ -73,6 +71,10 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
   if (event.type === 'paused') call.idle.observed('standby');
   if (event.type === 'resumed') call.idle.observed('active');
   if (event.type === 'ready') providerReady(call, event);
+}
+
+function lostAbsentBrowser(call: CallRuntime, event: LiveEvent): boolean {
+  return event.type === 'closed' && event.reason === 'remote_hangup' && !call.options.lease.current;
 }
 
 function rejectionDetail(call: CallRuntime, event: LiveEvent): string | undefined {

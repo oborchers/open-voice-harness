@@ -19,6 +19,7 @@ export class Reconnect {
   private helloAttempted = false;
   private online = true;
   private cancelProbe: (() => void) | undefined;
+  private heardAt = -Infinity;
   private readonly stopWatching: (() => void) | undefined;
   constructor(
     private readonly network: Pick<
@@ -51,10 +52,14 @@ export class Reconnect {
     try {
       this.link = this.network.connect({
         open: () => {
-          if (current()) this.ports.open(current);
+          if (!current()) return;
+          this.heard();
+          this.ports.open(current);
         },
         data: (data) => {
-          if (current()) this.ports.data(data);
+          if (!current()) return;
+          this.heard();
+          this.ports.data(data);
         },
         closed: () => {
           if (current()) this.lost();
@@ -81,15 +86,26 @@ export class Reconnect {
     this.lost();
     this.start();
   }
+  private now(): number {
+    return this.network.scheduler.now?.() ?? Date.now();
+  }
+  /** Traffic proves the link, also while a check of it still runs. */
+  private heard(): void {
+    this.heardAt = this.now();
+    this.clearProbe();
+  }
+  /** A link that was silent may be dead although its socket never closed, as after a screen lock. */
   private check(): void {
     if (!this.network.checkConnection || this.cancelProbe) return;
-    const generation = this.generation;
+    if (this.now() - this.heardAt < 5000) return;
+    const probe = this.network.scheduler.after(3000, () => finish(false));
     const finish = (healthy: boolean) => {
-      if (this.stopped || generation !== this.generation) return;
+      // Traffic, a new link or a stop has already answered this check.
+      if (this.cancelProbe !== probe) return;
       this.clearProbe();
       if (!healthy) this.restart();
     };
-    this.cancelProbe = this.network.scheduler.after(3000, () => finish(false));
+    this.cancelProbe = probe;
     void this.network.checkConnection().then(finish, () => finish(false));
   }
   private clearProbe(): void {
@@ -99,6 +115,7 @@ export class Reconnect {
   private lost(): void {
     if (this.stopped) return;
     this.clearProbe();
+    this.heardAt = -Infinity;
     this.cancel?.();
     this.cancel = undefined;
     ++this.generation;
