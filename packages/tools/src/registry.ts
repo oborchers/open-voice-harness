@@ -204,6 +204,10 @@ export class Tools implements ToolRegistration, EffectExecutor {
       this.unavailable.push({ name: definition.name, reason: 'Invalid input schema' });
     }
   }
+  /** Whether the profile's tool list takes a tool of this name. */
+  permits(name: string, connected: boolean): boolean {
+    return this.permitted(name, connected ? true : undefined);
+  }
   private permitted(name: string, connected?: true): boolean {
     if (!this.enabled || this.enabled.includes(name)) return true;
     return connected === true && this.enabled.includes('mcp_call');

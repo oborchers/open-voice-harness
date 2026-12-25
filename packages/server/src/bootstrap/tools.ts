@@ -222,6 +222,8 @@ function offeredTools(tools: Tools) {
   return {
     definitions: () => tools.definitions(),
     connected: (name: string) => tools.connected(name),
+    /** Set when the running connection started without connected tools for lack of room. */
+    room: { exceeded: false },
   };
 }
 

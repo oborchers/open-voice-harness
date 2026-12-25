@@ -28,6 +28,8 @@ export class McpRoutes {
   private found: string[] = [];
   /** Names read since the first page of a discovery. */
   private readonly read = new Map<McpClient, Set<string>>();
+  /** Revisions that whole loads added, which make no page stale. */
+  private readonly loads = new WeakMap<McpClient, number>();
   constructor(private readonly port: McpToolsPort) {}
   forget(server: McpClient, recoverable = false): void {
     this.drop(server, recoverable);
@@ -89,7 +91,10 @@ export class McpRoutes {
     if (!registry) return;
     const catalogs = [...servers.values()].map((server) => ({
       complete: completeCatalogs.has(server),
-      routes: [...this.serverRoutes(server)].filter(([, route]) => !this.unfit(route)),
+      // A tool that the profile does not allow takes no room from one that it does.
+      routes: [...this.serverRoutes(server)].filter(
+        ([name, route]) => !this.unfit(route) && registry.permits(name, true),
+      ),
     }));
     const offered = selectDeclarations(
       this.found,
@@ -132,15 +137,13 @@ export class McpRoutes {
     if (!server) return { status: 'unavailable' };
     const announcement = this.disclose(server);
     if (announcement) return announcement;
-    server.grantStatus();
-    const revision = server.changes.tools;
+    const current = this.revision(server);
     const complete = this.completeness(server);
     const page = await server.discover(cursor, signal);
     if (!('tools' in page)) return page;
     if (this.port.available(name) !== server) return { status: 'unavailable' };
+    if (current !== this.revision(server)) return { status: 'catalog changed', nextCursor: null };
     const keep = complete();
-    if (!keep && revision !== server.changes.tools)
-      return { status: 'catalog changed', nextCursor: null };
     const nextCursor = page.nextCursor;
     if (cursor !== undefined && nextCursor === cursor)
       return { status: 'failed', reason: 'MCP repeated cursor' };
@@ -165,7 +168,7 @@ export class McpRoutes {
         this.port.registry,
       );
     }
-    return this.catalogResult(server, { tools }, revision, nextCursor ?? null);
+    return this.catalogResult(server, { tools }, server.changes.tools, nextCursor ?? null);
   }
   /**
    * Whether a complete catalog stays in place while a page is read, so that the offer has no gap.
@@ -191,21 +194,18 @@ export class McpRoutes {
   private name(server: McpClient, tool: string): string {
     return qualifiedMcpName(server.source.name, tool, this.port.runtime.digest);
   }
-  private account(server: McpClient): string {
+  /** Changes when the server reports another catalog or another account is signed in. */
+  private revision(server: McpClient): string {
     server.grantStatus();
-    return JSON.stringify([server.taskEndpoint(), server.taskAccount()]);
+    const changed = server.changes.tools - (this.loads.get(server) ?? 0);
+    return JSON.stringify([changed, server.taskEndpoint(), server.taskAccount()]);
   }
   /** Reads every page and replaces the server's catalog, unless it went stale on the way. */
   private async load(server: McpClient, signal: AbortSignal) {
-    const account = this.account(server);
-    const revision = server.changes.tools;
+    const current = this.revision(server);
     const result = await server.freshCatalog(signal);
     if (!('tools' in result)) return { failure: result };
-    if (
-      account !== this.account(server) ||
-      revision !== server.changes.tools ||
-      this.port.available(server.source.name) !== server
-    )
+    if (current !== this.revision(server) || this.port.available(server.source.name) !== server)
       return { failure: { status: 'catalog changed', nextCursor: null } };
     signal.throwIfAborted();
     const before = this.serverRoutes(server);
@@ -216,6 +216,7 @@ export class McpRoutes {
       this.port.runtime.stderr?.(name, text),
     );
     server.changes.tools++;
+    this.loads.set(server, (this.loads.get(server) ?? 0) + 1);
     return { before };
   }
   private catalogResult(

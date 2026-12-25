@@ -151,6 +151,13 @@ test('the permission for mcp_call covers the direct tools', async () => {
   expect(tools.map(({ name }) => name)).toEqual(['mcp_discover', 'mcp_call', 'desk__ask_session']);
 });
 
+test('a tool that the profile does not allow takes no room from one that it does', async () => {
+  const options = workspace(gpt + '[profile.tools]\nenabled=["mcp_discover","desk__tool_0"]');
+  servers(options, { desk: httpPeer({ tools: small(60, 40) }).url });
+  const tools = await startOffer('gpt', options).call('desk');
+  expect(connected(tools).map(({ name }) => name)).toEqual(['desk__tool_0']);
+});
+
 test('a direct call with wrong arguments names the field', async () => {
   const options = workspace();
   const peer = httpPeer({ tools: [ask] });
@@ -279,4 +286,35 @@ test('a catalog read with another account is never offered', async () => {
     return offered.has('desk__second_account');
   });
   expect([...offered]).toEqual(['desk__second_account']);
+});
+
+test('a page read with another account never replaces the catalog', async () => {
+  const options = workspace();
+  const grant = join(options.home, 'state/oauth/desk.json');
+  let name = 'first_account';
+  let switching = false;
+  const peer = httpPeer({
+    listTools: () => {
+      if (switching) signIn('second');
+      return { tools: [{ name, inputSchema: { type: 'object' } }] };
+    },
+  });
+  const signIn = (account: string) =>
+    put(
+      grant,
+      JSON.stringify({
+        resource: peer.url,
+        accountId: account,
+        tokens: { access_token: account, token_type: 'Bearer' },
+      }),
+    );
+  signIn('first');
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1\n[servers.desk]\ntransport="http"\nurl="${peer.url}"\noauth=true\n`,
+  );
+  const app = launch(options);
+  await loaded(app, 'desk');
+  [name, switching] = ['stale_page', true];
+  expect(await app.mcp.discover('desk')).toMatchObject({ status: 'catalog changed' });
 });

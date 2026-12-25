@@ -52,6 +52,9 @@ test.each([
   ['a tuple', object({ a: { type: 'array', items: [{ type: 'string' }] } })],
   ['a combination at the root', object({}, { anyOf: [{ required: ['a'] }] })],
   ['a root that is no object', { type: 'string' }],
+  ['a type that does not exist', object({ a: { type: 'strng' } })],
+  ['required that is no list', object({ a: { type: 'object', required: 'b' } })],
+  ['an empty choice', object({ a: { enum: [] } })],
 ])('%s keeps a connected tool on mcp_call', (_, schema) => {
   expect(declarableSchema(schema as never)).toBeUndefined();
 });

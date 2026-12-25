@@ -84,7 +84,7 @@ test('canonical-only MCP schemas use the generic call with canonical validation'
     arguments: '{}',
   });
   expect(JSON.parse(wrapped.text)).toMatchObject({ status: 'succeeded' });
-  expect(await app.mcp.invoke('remote__unsupported', { optional: 42 })).toMatchObject({
+  expect(await app.mcp.invoke('remote__unsupported', { either: true })).toMatchObject({
     status: 'failed',
   });
   expect(peer.counts.call).toBe(1);

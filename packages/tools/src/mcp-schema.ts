@@ -36,6 +36,22 @@ const structural = [
   'unevaluatedItems',
 ];
 const formats = new Set(['date-time', 'date', 'time']);
+const types = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array', 'null']);
+const isText = (value: JsonValue) => typeof value === 'string';
+/** A server can write anything. A value of the wrong shape could fail the session setup. */
+const shapes: Record<string, (value: JsonValue) => boolean> = {
+  type: (value) => ([] as JsonValue[]).concat(value).every((type) => types.has(type as string)),
+  title: isText,
+  description: isText,
+  enum: (value) => Array.isArray(value) && value.length > 0,
+  required: (value) => Array.isArray(value) && value.every(isText),
+  minimum: Number.isFinite,
+  maximum: Number.isFinite,
+  minLength: Number.isInteger,
+  maxLength: Number.isInteger,
+  minItems: Number.isInteger,
+  maxItems: Number.isInteger,
+};
 const unfit = Symbol('unfit');
 
 type Schema = { [key: string]: JsonValue };
@@ -79,21 +95,24 @@ function children(schema: Schema): Projected {
 
 function project(value: JsonValue): Projected {
   if (!isSchema(value) || structural.some((keyword) => keyword in value)) return unfit;
-  const types = ([] as JsonValue[]).concat(value['type'] ?? []);
+  const kinds = ([] as JsonValue[]).concat(value['type'] ?? []);
   // OpenAI refuses an array that does not say what it holds.
-  if (types.includes('array') && !isSchema(value['items'])) return unfit;
+  if (kinds.includes('array') && !isSchema(value['items'])) return unfit;
+  if (Object.entries(value).some(([key, entry]) => shapes[key]?.(entry) === false)) return unfit;
   const nested = children(value);
   if (nested === unfit) return unfit;
-  const kept = Object.entries(value).filter(([key]) => sent.has(key));
   // A free-form object says so, or OpenAI would close it on its own.
   const open =
-    types.includes('object') && !value['properties'] && value['additionalProperties'] === undefined;
-  const { format, const: only } = value;
+    kinds.includes('object') && !value['properties'] && value['additionalProperties'] === undefined;
+  // The server's order of keywords stays, so that an unchanged schema is sent byte for byte.
+  const entries = Object.entries(value).flatMap(([key, entry]): [string, JsonValue][] => {
+    if (key === 'const') return [['enum', [entry]]];
+    if (key === 'format') return formats.has(entry as string) ? [[key, entry]] : [];
+    if (key in nested) return [[key, nested[key]!]];
+    return sent.has(key) ? [[key, entry]] : [];
+  });
   return {
-    ...Object.fromEntries(kept),
-    ...(typeof format === 'string' && formats.has(format) ? { format } : {}),
-    ...(only === undefined ? {} : { enum: [only] }),
-    ...nested,
+    ...Object.fromEntries(entries),
     ...(open ? { additionalProperties: true } : {}),
   };
 }
@@ -105,11 +124,8 @@ export function declarableSchema(schema: JsonValue): JsonValue | undefined {
   if (['anyOf', 'enum', 'const'].some((keyword) => keyword in schema)) return;
   const projected = project(schema);
   if (projected === unfit) return;
-  const { properties, additionalProperties, ...rest } = projected;
+  const root: Schema = { ...projected, properties: projected['properties'] ?? {} };
   // The root of a tool without fields stays as closed as the server left it.
-  return {
-    ...rest,
-    properties: properties ?? {},
-    ...(schema['additionalProperties'] === undefined ? {} : { additionalProperties }),
-  };
+  if (schema['additionalProperties'] === undefined) delete root['additionalProperties'];
+  return root;
 }
