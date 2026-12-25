@@ -4453,7 +4453,7 @@ export interface McpLayer {
  */
 export interface McpDiscoverInput {
   /**
-   * Words for what you need, in the language of the tool names and descriptions, mostly English, also when the conversation is in another language. An empty string lists names.
+   * Several words that name the thing and the action, such as calendar create event. Use the language of the tool names and descriptions, mostly English: translate the words of the caller when the conversation is in another language. An exact tool name finds that tool first. An empty string lists names without arguments.
    */
   query: string;
   /**

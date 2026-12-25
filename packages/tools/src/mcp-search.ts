@@ -21,6 +21,10 @@ interface Loaded {
 }
 type Found = { [key: string]: JsonValue };
 
+/** A name list holds no arguments, and a model that guesses them is refused. */
+const argumentsNext =
+  'These names come without arguments. Unless a tool is already in your tool list, search its exact name to get its arguments before you call it.';
+
 /** The one search over the tools of every server. */
 export class McpSearch {
   private loader: McpLoader | undefined;
@@ -151,7 +155,11 @@ export class McpSearch {
       name,
       ...(entry.summary ? { summary: entry.summary } : {}),
     }));
-    return { total: tools.length, tools: this.port.results.pack(list, 'mcp:catalog') };
+    return {
+      total: tools.length,
+      tools: this.port.results.pack(list, 'mcp:catalog'),
+      next: argumentsNext,
+    };
   }
   private async hits(
     tools: Candidate[],
@@ -180,7 +188,7 @@ export class McpSearch {
       hits: [],
       next: 'No tool matches these words. Search again with other words in the language of the tool names and descriptions, mostly English, or pass an empty query to list names.',
       ...(tools.length && tools.length <= searchListedNames
-        ? { names: tools.map(({ name }) => name) }
+        ? { names: tools.map(({ name }) => name), arguments: argumentsNext }
         : {}),
     };
   }

@@ -2597,7 +2597,8 @@ schema, the total number of matches, and every server with its status and number
 of tools. A list larger than 64 KiB comes with a `resultId` that `status` pages
 through. A search without a match says how to search again and, while there are
 at most 40 tools, names them all. With an empty query the answer lists every name
-with one sentence, of one server when `server` is given.
+with one sentence, of one server when `server` is given, and says that a search
+for the exact name gives the arguments.
 
 Found tools get a direct declaration before the answer is returned. Each match
 says how to call it: `direct` by its name, or `mcp_call` when the running voice

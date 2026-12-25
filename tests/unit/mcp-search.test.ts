@@ -33,6 +33,9 @@ test('longer and shorter forms of a word match, and a server name narrows the or
 
 test('a copied name comes first', () => {
   expect(ranked('desk__list_sessions')[0]).toBe('desk__list_sessions');
+  // Also without the server, although another tool matches the single words better.
+  expect(ranked('list_sessions')[0]).toBe('desk__list_sessions');
+  expect(ranked('book_slot')[0]).toBe('warehouse__book_slot');
 });
 
 test('a word that no tool has, or only filler words, find nothing', () => {

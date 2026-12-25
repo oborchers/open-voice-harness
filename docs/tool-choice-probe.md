@@ -331,3 +331,28 @@ is right results of runs.
 
 About 1.36 USD of known cost was spent on these runs. The voice usage stayed unconfirmed, so this
 is a lower bound. The cost limits counted 5.77 USD.
+
+### 2026-12-25, Gemini Live 1 and GPT-Live 1.1, one search over all servers (DR-2013)
+
+Commit `29cfdf2a`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning model
+`gpt-6-luna`. Compared with `99db8103` (after DR-2006). Each cell is right results of runs.
+
+| Requests         | session | own | catalog | none |
+| ---------------- | ------- | --- | ------- | ---- |
+| GPT-Live, spoken | 4/4     | 4/4 | 4/4     | 2/2  |
+| GPT-Live, typed  | 2/2     | 2/2 | 2/2     | -    |
+| Gemini, spoken   | 4/4     | 2/2 | 4/4     | 2/2  |
+| Gemini, typed    | 2/2     | 2/2 | 2/2     | -    |
+
+- **Offer changed during the call**, typed: both providers called the new tool in the same turn in
+  2 of 2 runs.
+- **Large catalog, GPT-Live.** 2 steps instead of 4, and about 37,000 tokens of the reasoning model
+  instead of 62,000.
+- **Still through `mcp_call`.** GPT-Live called the found tool through `mcp_call` and not by its
+  name in all 6 catalog runs. Gemini called it by its name in all 3 English runs. This matters
+  before `mcp_call` leaves the offer (DR-2014).
+- **Large catalog, Gemini, German.** 4 to 5 steps in 3 of 3 runs. It searched German words or
+  "tracking", found nothing, listed the names, guessed the field `id`, was refused and corrected
+  itself. The description of `query` and the name list were reworded afterwards.
+
+At least 0.57 USD was spent on these runs.

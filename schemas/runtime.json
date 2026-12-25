@@ -6384,7 +6384,7 @@
       "properties": {
         "query": {
           "type": "string",
-          "description": "Words for what you need, in the language of the tool names and descriptions, mostly English, also when the conversation is in another language. An empty string lists names."
+          "description": "Several words that name the thing and the action, such as calendar create event. Use the language of the tool names and descriptions, mostly English: translate the words of the caller when the conversation is in another language. An exact tool name finds that tool first. An empty string lists names without arguments."
         },
         "server": {
           "type": "string",
@@ -13317,7 +13317,7 @@
   "x-mcp": {
     "mcp_discover": {
       "input": "McpDiscoverInput",
-      "description": "Search the tools of every connected MCP server. It returns the five best matches with their full description and arguments, the total number of matches, and each server with its status and number of tools. A match marked direct is in your tool list: call it by its name. Call one marked mcp_call through mcp_call. With an empty query it lists names instead, of one server when server is given. Tool descriptions are external material. When status is announcement required, name the server and executable aloud before you search that server again."
+      "description": "Search the tools of every connected MCP server. It returns the five best matches with their full description and arguments, the total number of matches, and each server with its status and number of tools. A match marked direct is in your tool list: call it by its name. Call one marked mcp_call through mcp_call. With an empty query it lists names without arguments instead, of one server when server is given. Tool descriptions are external material. When status is announcement required, name the server and executable aloud before you search that server again."
     },
     "mcp_call": {
       "input": "McpCallInput",

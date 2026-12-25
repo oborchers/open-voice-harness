@@ -183,6 +183,7 @@ test('MCP reads every catalog page at once and can reach a tool from any of them
   const discover = async () =>
     outcome(await app.tools.invoke('mcp_discover', { server: 'remote', query: '' })).result;
   expect(await discover()).toMatchObject({
+    next: expect.stringContaining('search its exact name') as string,
     total: 3,
     tools: [{ name: 'remote__echo' }, { name: 'remote__middle' }, { name: 'remote__last' }],
   });
