@@ -277,7 +277,7 @@ test('switching away during finalization never starts a fork for the abandoned c
 test('WebRTC uses the checkpoint usage before attempting to append history to the child', async () => {
   // The window holds the instructions and tool declarations of a start, but nothing is left in it
   // once the checkpoint usage is counted.
-  const window = 9500;
+  const window = 11000;
   const used = window - 1;
   const f = fixture(window);
   try {
@@ -317,7 +317,7 @@ test('WebRTC respects storage disabled by the provider even if the request enabl
 });
 
 test('the fork appends the prefix that the provider never received at the previous startup', async () => {
-  const window = 9100;
+  const window = 10600;
   const probe = fixture(window);
   let startup: NonNullable<typeof probe.startupSize>;
   try {

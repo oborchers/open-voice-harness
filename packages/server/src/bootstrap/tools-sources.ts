@@ -10,11 +10,8 @@ import type {
 import { registerTaskResult, skillTools, sourcePrompt, type Tools } from '@ovh/tools';
 import { selectedSkillPath, sourceFile } from '../platform/source-files';
 import { skillExecutionContext } from '../platform/source-loader';
-import {
-  instructionReader,
-  instructionSources,
-  registerInstructionReader,
-} from './live-instructions';
+import { instructionReader, registerInstructionReader } from './instruction-reader';
+import { instructionSources } from './live-instructions';
 import { withSkills, type workspaceSkills } from './skill-settings';
 import { selectedRuleFiles, withRules, type workspaceRules } from './sources';
 

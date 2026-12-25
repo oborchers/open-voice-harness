@@ -221,6 +221,11 @@ nested arrays.
 
 ## Changes
 
+Give every own tool and each of its input fields a description that says what goes
+in and, when optional or nullable, when to omit it or pass null. The static check
+rejects a missing one. Declare tools in `schemas/runtime.json`; add a declaration
+written in code to `scripts/tool-descriptions.ts`.
+
 Keep TypeScript strict. Production files fail above 400 executable lines. Extract into a
 sibling module of the same domain before a file reaches the limit.
 Functions allow 80 executable lines, complexity 15, nesting 4 and five

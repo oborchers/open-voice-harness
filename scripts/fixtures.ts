@@ -23,6 +23,7 @@ import { domainDirectionFixtures } from './domain-direction-fixtures';
 import { tableOwnershipFixtures } from './table-ownership-fixtures';
 import { domainEntryFixtures } from './domain-entry-fixtures';
 import { sizeRatchetFixtures } from './size-ratchet-fixtures';
+import { toolDescriptionFixtures } from './tool-descriptions';
 
 const base = 'tests/fixtures/';
 const text = (path: string) => Bun.file(base + path).text();
@@ -50,6 +51,7 @@ export async function fixtures(): Promise<number> {
   let count =
     (await contractFixtures()) +
     (await sizeRatchetFixtures()) +
+    (await toolDescriptionFixtures()) +
     domainEntryFixtures() +
     tableOwnershipFixtures() +
     domainDirectionFixtures() +
