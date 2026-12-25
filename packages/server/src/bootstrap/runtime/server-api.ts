@@ -134,11 +134,9 @@ function attachSettings(
   initialApi.mcpSettings = mcp.route;
   initialApi.updateSettings = updates;
   initialApi.costWarnings = costWarningSettings(loaded, usage);
-  return {
-    updates,
-    close() {
-      mcp.close();
-      updates.close();
-    },
+  const close = () => {
+    mcp.close();
+    updates.close();
   };
+  return { updates, close };
 }

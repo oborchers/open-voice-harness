@@ -145,6 +145,17 @@ export function releaseSettings(home: string, runningVersion: string, ports: Rel
     lookup.cancel();
   }
 
+  /** What is already known. Reading it contacts nothing. */
+  function notice(): UpdateNotice {
+    const latest = lookup.latest();
+    if (!enabled || !latest || !isNewer(latest, runningVersion)) return {};
+    return {
+      availableVersion: latest,
+      releaseNotesUrl: `${notesUrl}${latest}`,
+      ...(command ? { command } : {}),
+    };
+  }
+
   function get(): UpdateSettings {
     if (!enabled) return { enabled, runningVersion, status: 'disabled' };
     const result = lookup.current();
@@ -160,16 +171,7 @@ export function releaseSettings(home: string, runningVersion: string, ports: Rel
     get,
     /** Checks in the background from now on. Never waits and never reports a failure. */
     watch,
-    /** What is already known. Reading it contacts nothing. */
-    notice(): UpdateNotice {
-      const latest = lookup.latest();
-      if (!enabled || !latest || !isNewer(latest, runningVersion)) return {};
-      return {
-        availableVersion: latest,
-        releaseNotesUrl: `${notesUrl}${latest}`,
-        ...(command ? { command } : {}),
-      };
-    },
+    notice,
     set(preference: UpdateCheckPreference): UpdateSettings {
       if (enabled !== preference.enabled) {
         writeLayer(path, preference);

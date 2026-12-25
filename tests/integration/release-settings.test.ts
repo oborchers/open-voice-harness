@@ -305,7 +305,7 @@ test('a damaged record only costs one more lookup', async () => {
   expect(peer.outbound).toHaveLength(1);
 });
 
-test('switched off, no request leaves and no notice remains', async () => {
+test('switched off, no request leaves and no notice remains', () => {
   const { home } = workspace();
   lookedToday(home, '0.10.0');
   const peer = releasePeer(() => release('v0.10.0'));
