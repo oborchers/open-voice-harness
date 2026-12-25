@@ -17,17 +17,24 @@ export class ScriptedGemini extends GeminiLive {
     admit: (() => boolean) | undefined;
   }[] = [];
   audible: () => boolean = () => false;
+  /** What the page passed on to Google, over all connections. */
+  readonly sent: Record<string, unknown>[] = [];
+  readonly ports: ReturnType<typeof geminiPorts>;
   private connection = 0;
   private turn = 0;
   private readonly time: ReturnType<typeof virtualTime>;
 
   constructor(time: ReturnType<typeof virtualTime>) {
-    super(geminiPorts(time).sessions, time.scheduler);
+    const ports = geminiPorts(time);
+    super(ports.sessions, time.scheduler);
+    this.ports = ports;
     this.time = time;
   }
   override subscribe(listener: (event: LiveEvent) => void): () => void {
     return super.subscribe((event) => {
       if (event.type === 'rtc.offer_requested') this.connection = event.channel!.connection;
+      if (event.type === 'rtc.command' && event.data !== undefined)
+        this.sent.push(JSON.parse(event.data) as Record<string, unknown>);
       listener(event);
     });
   }
@@ -55,7 +62,7 @@ export class ScriptedGemini extends GeminiLive {
     this.fromGoogle(google.transcriptStart(stream, role === 'user' ? 'user' : 'model'));
     this.fromGoogle(google.delta(stream, text));
   }
-  private fromGoogle(value: object, connection = this.connection): void {
+  fromGoogle(value: object, connection = this.connection): void {
     this.providerEvent(connection, JSON.stringify(value), false);
   }
 }

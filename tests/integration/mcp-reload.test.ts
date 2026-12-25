@@ -435,7 +435,8 @@ model="gemini-live-1"
         ? gemini
             .inputs()
             .flatMap(({ texts }) => texts)
-            .find((text) => text.includes('a__old'))
+            // The new session is also told which tools still run, so only the quoted result counts.
+            .find((text) => text.includes('a__old') && text.includes('quote'))
         : (gptPeer.requests.find(
             (frame) =>
               frame['type'] === 'session.commentary.append' &&
