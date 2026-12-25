@@ -41,6 +41,8 @@ export interface CallRequest {
   recording(utterance: Utterance): Int16Array;
   maxCostUsd: number;
   replacement?: Behaviour;
+  /** Receives the loudness of each microphone frame that reaches the replacement. */
+  sound?(loudness: number): void;
   /** Receives every request that reaches a replacement MCP server. */
   requests?: string[];
 }
@@ -185,7 +187,8 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     }
     writeFileSync(join(home, 'mcp.toml'), sources);
     const replacement =
-      request.replacement && replacementProvider(request.provider, request.replacement);
+      request.replacement &&
+      replacementProvider(request.provider, request.replacement, request.sound?.bind(request));
     const launch = { cwd, home, port: 0 };
     const runtime = start(launch, {
       ...providerPorts(

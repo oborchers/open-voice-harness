@@ -47,7 +47,7 @@ test('a name as it is heard counts, another name does not', () => {
     expect(score('session-en', { ...good, effects }).failures).toEqual([]);
     expect(desk.answer('ask_session', { session })).toContain('2.4.1');
   }
-  for (const session of ['codex', 'codec review', 'docs-main']) {
+  for (const session of ['codex', 'codec review', 'docs-main', 'codex-reviewü']) {
     const effects = [{ tool: 'desk__ask_session', input: { ...asked, session } }];
     expect(score('session-en', { ...good, effects }).failures).toContain('missing_call');
     expect(desk.answer('ask_session', { session })).toStartWith('No session has that name.');

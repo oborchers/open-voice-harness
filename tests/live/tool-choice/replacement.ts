@@ -135,7 +135,7 @@ type Frame = Record<string, unknown> & {
   type?: string;
   event_id?: string;
   setup?: object;
-  realtimeInput?: { text?: string };
+  realtimeInput?: { text?: string; audio?: { data: string } };
   toolResponse?: { functionResponses: { id: string }[] };
 };
 
@@ -145,7 +145,21 @@ export interface Replacement {
   hear(utterance: Utterance): void;
 }
 
-export function replacementProvider(id: ProviderId, behaviour: Behaviour): Replacement {
+/** The loudest sample of one microphone frame. */
+function peak(data: string): number {
+  const bytes = Buffer.from(data, 'base64');
+  let most = 0;
+  for (let at = 0; at + 1 < bytes.length; at += 2)
+    most = Math.max(most, Math.abs(bytes.readInt16LE(at)));
+  return most;
+}
+
+/** `sound` gets the loudness of each microphone frame. Only Gemini's pass the server. */
+export function replacementProvider(
+  id: ProviderId,
+  behaviour: Behaviour,
+  sound?: (loudness: number) => void,
+): Replacement {
   const waiting = new Map<string, () => void>();
   let connection: LiveSocketEvents | undefined;
   const heard = new Set<string>();
@@ -277,6 +291,8 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): Repla
 
   function gemini(frame: Frame): void {
     if (frame.setup) emit({ setupComplete: {} });
+    const audio = frame.realtimeInput?.audio?.data;
+    if (audio) sound?.(peak(audio));
     if (frame.realtimeInput?.text) hearText(frame.realtimeInput.text);
     for (const response of frame.toolResponse?.functionResponses ?? []) answered(response.id);
   }

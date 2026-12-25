@@ -16,9 +16,11 @@ for (const provider of providerIds)
   for (const input of ['speech', 'typed'] as const) {
     const how = input === 'speech' ? 'speaks' : 'types';
     test(`the probe ${how} into a ${provider} call of the web app`, async () => {
+      let loudest = 0;
       const result = await runOnce({
         input,
         recording,
+        sound: (loudness) => (loudest = Math.max(loudest, loudness)),
         provider,
         probe: probeCases[0]!,
         secret: () => undefined,
@@ -31,6 +33,8 @@ for (const provider of providerIds)
         failures: [],
         errors: [],
       });
+      // Only Gemini's microphone audio passes the server, so only there the recording shows.
+      if (provider === 'gemini-live') expect(loudest > 4000).toBe(input === 'speech');
     }, 60000);
   }
 

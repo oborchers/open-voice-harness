@@ -93,7 +93,8 @@ export function record(runtime: Runtime) {
   runtime.live.subscribe((event) => {
     if (event.type === 'ready') ready();
     if (event.type === 'error') seen.errors.push(event.providerMessage ?? event.message);
-    if (event.type === 'audio') seen.heardAt = performance.now();
+    // GPT-Live's audio passes the server only as a sign of activity.
+    if (event.type === 'audio' || event.type === 'outputActivity') seen.heardAt = performance.now();
     if (event.type === 'providerEvent' && event.delegationId) {
       // Every step of a handoff restarts the quiet time.
       seen.workedAt = performance.now();

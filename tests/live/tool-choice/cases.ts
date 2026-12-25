@@ -35,7 +35,7 @@ const mentions = (value: unknown, words: RegExp[]) =>
  * `SH4821` name the same as `codex-review` and `SH-4821`. Any other letter or digit is a wrong name.
  */
 export const heardName = (value: unknown) =>
-  typeof value === 'string' ? value.toLowerCase().replace(/[^a-z0-9]/g, '') : value;
+  typeof value === 'string' ? value.toLowerCase().replace(/[\s,._-]/g, '') : value;
 
 const session = {
   tool: 'desk__ask_session',

@@ -8,7 +8,8 @@ import { scoreOffer, type OfferResult } from '../live/tool-choice/offer';
 import { offerTable, summarizeOffers, table } from '../live/tool-choice/report';
 import type { RunResult } from '../live/tool-choice/run';
 import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/session';
-import { settled } from '../live/tool-choice/turn';
+import { record, settled, type Runtime } from '../live/tool-choice/turn';
+import type { LiveEvent } from '@ovh/core/contracts';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 
 const fake = { OPENAI_API_KEY: 'sk-made-up/openai+1', GEMINI_API_KEY: 'made-up-gemini-2' };
@@ -334,6 +335,22 @@ test('scores when the model took up the new tool and whether it kept the removed
   for (const time of ['15:30', '3 am', '3', '13:15', '2026-12-25T15:30:00'])
     expect({ time, right: right(time) }).toEqual({ time, right: false });
   expect(right('15:00', 'Oak')).toBe(false);
+});
+
+test('GPT-Live audio activity and an announced handoff keep a turn open', () => {
+  let emit!: (event: LiveEvent) => void;
+  const { seen } = record({
+    store: { subscribe: () => () => {} },
+    live: { subscribe: (listener: typeof emit) => (emit = listener) },
+  } as unknown as Runtime);
+  emit({ type: 'outputActivity', providerGen: 1, observation: 'observed' });
+  expect(seen.heardAt).toBeGreaterThan(0);
+  const event = (eventType: string) =>
+    emit({ type: 'providerEvent', providerGen: 1, eventType, delegationId: 'one' });
+  event('session.delegation.created');
+  expect([seen.handoffs.size, seen.responding.size]).toEqual([1, 0]);
+  event('response.created');
+  expect([seen.handoffs.size, seen.responding.size]).toEqual([1, 1]);
 });
 
 test('an answer counts after quiet, and longer quiet when it came before the last tool', () => {
