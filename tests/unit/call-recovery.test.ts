@@ -207,6 +207,17 @@ describe.each(providers)('$name', (provider) => {
     expect(f.conversation()).toEqual(talking);
   });
 
+  test('a second pause right after the first resumes by itself too', async () => {
+    for (let pause = 0; pause < 2; pause++) {
+      f.phone.pausePlayback();
+      await f.run(500);
+    }
+    await f.run(3000);
+    expect(f.conversation()).toEqual(talking);
+    await f.run(10_000);
+    expect(f.conversation()).toEqual(talking);
+  });
+
   test('a hidden page asks for a new microphone only once it is visible', async () => {
     f.phone.visible(false);
     const requests = f.phone.captureRequests;
@@ -228,7 +239,11 @@ describe.each(providers)('$name', (provider) => {
     await f.run(5000);
     expect(restored(f)).toEqual([]);
     expect(f.reports()).toBe(reports);
-    expect(f.conversation()).toMatchObject({ phase: 'reconnecting', resumeButton: false });
+    expect(f.conversation()).toMatchObject({
+      phase: 'reconnecting',
+      resumeButton: false,
+      microphone: 'none',
+    });
     grant();
     await f.run(1000);
     expect(f.conversation()).toEqual(talking);

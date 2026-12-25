@@ -82,12 +82,14 @@ export function webkitAudio() {
       // W/WebKit/UIProcess/UserMediaPermissionRequestManagerProxy.cpp#L501: a capture that the
       // page switched off is not granted again without the permission prompt. No test answers it.
       if (switchedOff) return new Promise(() => {});
-      const granted = new Promise<MediaStream>((resolve) => {
-        const start = () => resolve(capturedStream());
-        if (hidden) waiting.push(start);
-        else start();
-      });
-      return held ? held.then(() => granted) : granted;
+      // Nothing is captured before the grant, so the page gets no right to play from it.
+      const grant = () =>
+        new Promise<MediaStream>((resolve) => {
+          const start = () => resolve(capturedStream());
+          if (hidden) waiting.push(start);
+          else start();
+        });
+      return held ? held.then(grant) : grant();
     },
   };
 

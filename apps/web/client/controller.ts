@@ -254,7 +254,12 @@ export class VoiceClient implements ClientContext {
     const tone = this.reconnecting ? 'restored' : 'ready';
     this.reconnecting = false;
     const token = this.token;
-    const current = () => token === this.token && this.phase === 'active' && this.providerReady;
+    // A newer connection waits for its own audio, so this one then stays silent.
+    const current = () =>
+      token === this.token &&
+      this.phase === 'active' &&
+      this.providerReady &&
+      this.heard?.running === running;
     // The connection sound promises that the call runs, so it waits for both ways of the audio.
     void running
       .then(() => (current() ? this.startup.playReady(this.device!, tone, current) : undefined))
@@ -266,7 +271,8 @@ export class VoiceClient implements ClientContext {
     const generation = `${clientGen}/${providerGen}`;
     if (this.heard?.generation === generation) return this.heard.running;
     const running = Promise.resolve(this.ports.audioRunning?.()).then(() => {
-      if (this.heard?.generation === generation && this.welcome)
+      // A newer welcome may already be here, whose audio nothing has judged yet.
+      if (this.welcome?.clientGen === clientGen && this.welcome.providerGen === providerGen)
         this.send({ type: 'audio_running', ...this.generations() });
     });
     this.heard = { generation, running };

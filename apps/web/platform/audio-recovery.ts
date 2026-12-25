@@ -12,8 +12,8 @@ import type { AudioPaths } from '../client/ports';
  * most to switch the microphone on.
  */
 const audioPatienceMs = 10_000;
-/** A disturbance that returns sooner is the same one, so that it cannot start a loop. */
-const sameDisturbanceMs = 2000;
+/** After an attempt worked, the next one waits this long, so that they cannot chase each other. */
+const attemptSpacingMs = 2000;
 
 interface RecoveryPorts {
   /** Nothing to judge without a phone call. */
@@ -34,7 +34,7 @@ export class AudioRecovery {
   private shown = '';
   private disturbance = 0;
   private cancelPatience: (() => void) | undefined;
-  private cancelForget: (() => void) | undefined;
+  private cancelSpacing: (() => void) | undefined;
 
   constructor(private readonly ports: RecoveryPorts) {}
 
@@ -52,8 +52,6 @@ export class AudioRecovery {
     const paths = this.ports.read();
     if (!paths) return;
     if (paths.capture === 'running' && paths.playback && !paths.held) return this.recovered();
-    this.cancelForget?.();
-    this.cancelForget = undefined;
     this.cancelPatience ??= this.ports.scheduler.after(audioPatienceMs, () => this.giveUp());
     // A microphone that is only muted is the system's turn, the call itself can be heard.
     this.silent = !paths.playback || paths.capture === 'ended';
@@ -95,8 +93,8 @@ export class AudioRecovery {
   private end(): void {
     this.disturbance++;
     this.cancelPatience?.();
-    this.cancelForget?.();
-    this.cancelPatience = this.cancelForget = undefined;
+    this.cancelSpacing?.();
+    this.cancelPatience = this.cancelSpacing = undefined;
     this.tried.clear();
     this.stuck = this.silent = false;
   }
@@ -104,7 +102,7 @@ export class AudioRecovery {
   private attempt(paths: AudioPaths): void {
     const hidden = this.ports.hidden();
     const fault = [paths.capture, paths.playback, paths.held, paths.connection, hidden].join(' ');
-    if (this.tried.has(fault)) return;
+    if (this.cancelSpacing || this.tried.has(fault)) return;
     this.tried.add(fault);
     const own = this.disturbance;
     // Only a new microphone waits for a visible page, what exists resumes on a locked phone too.
@@ -131,10 +129,19 @@ export class AudioRecovery {
     this.cancelPatience?.();
     this.cancelPatience = undefined;
     this.stuck = this.silent = false;
-    if (this.tried.size)
-      this.cancelForget ??= this.ports.scheduler.after(sameDisturbanceMs, () => this.tried.clear());
+    if (this.tried.size) this.spaceAttempts();
     this.publish();
     this.waiters.splice(0).forEach((resolve) => resolve());
+  }
+
+  /** The next disturbance is a new one. Its attempt starts after a short pause. */
+  private spaceAttempts(): void {
+    this.tried.clear();
+    this.cancelSpacing?.();
+    this.cancelSpacing = this.ports.scheduler.after(attemptSpacingMs, () => {
+      this.cancelSpacing = undefined;
+      if (this.cancelPatience) this.check();
+    });
   }
 
   private giveUp(): void {
