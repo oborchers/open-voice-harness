@@ -99,8 +99,11 @@ export class RtcMetrics {
     this.previous = new Map(rows.map((r) => [r.id, { ...r }]));
     return result;
   }
-  /** The receive delay since the last sample, for a decision that cannot wait for the next one. */
-  buffered(stats: RTCStatsReport): number | undefined {
+  /**
+   * How long the sound given out since the last sample had waited in the receive buffer, on
+   * average. That is only an estimate of what still waits there; the statistics report no fill level.
+   */
+  delayEstimate(stats: RTCStatsReport): number | undefined {
     let row: Row | undefined;
     stats.forEach((entry: Row) => {
       if (entry.type === 'inbound-rtp' && entry.kind === 'audio') row ??= entry;
@@ -108,9 +111,9 @@ export class RtcMetrics {
     const old = row && this.previous.get(row.id);
     if (!row || !old) return;
     const emitted = delta(row, old, 'jitterBufferEmittedCount');
-    const buffered = ratio(delta(row, old, 'jitterBufferDelay'), emitted, 1000);
+    const delay = ratio(delta(row, old, 'jitterBufferDelay'), emitted, 1000);
     // No buffer of a call holds more; a wrong value must not keep the answer silent.
-    return buffered === undefined ? undefined : Math.min(buffered, 3000);
+    return delay === undefined ? undefined : Math.min(delay, 3000);
   }
   private inbound(row: Row, result: Metrics, interval: number | undefined): void {
     const old = this.previous.get(row.id);

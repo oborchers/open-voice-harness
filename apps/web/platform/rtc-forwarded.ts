@@ -9,7 +9,7 @@ export interface ForwardedPorts {
   send(control: AudioControl): void;
   generations(): { clientGen: number; providerGen: number; playbackEpoch: number };
   mute(muted: boolean): void;
-  buffered(stats: RTCStatsReport): number | undefined;
+  delayEstimate(stats: RTCStatsReport): number | undefined;
   /** The connection to the provider cannot go on. */
   failed(): void;
 }
@@ -45,7 +45,7 @@ export class RtcForwarded {
       scheduler: this.ports.scheduler,
       now: this.ports.now,
       mute: this.ports.mute.bind(this.ports),
-      buffered: async () => this.ports.buffered(await peer.getStats()),
+      delayEstimate: async () => this.ports.delayEstimate(await peer.getStats()),
     });
     const provider = new RtcProviderChannel(peer, events, {
       scheduler: this.ports.scheduler,

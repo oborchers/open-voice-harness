@@ -87,7 +87,7 @@ export class RtcMedia implements RtcContext {
       send: (control) => this.send(control),
       generations: () => this.generations(),
       mute: (muted) => this.volume?.interrupted(muted),
-      buffered: (stats) => this.metrics?.buffered(stats),
+      delayEstimate: (stats) => this.metrics?.delayEstimate(stats),
       failed: () => this.failPeer(),
     });
     this.configure(welcome);

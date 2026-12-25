@@ -4,7 +4,7 @@ import { RtcMetrics } from '../../apps/web/platform/rtc-metrics';
 import { settleRtc } from './rtc-fixture';
 import { virtualTime } from './time';
 
-function fixture(buffered: () => Promise<number | undefined>) {
+function fixture(delayEstimate: () => Promise<number | undefined>) {
   const time = virtualTime();
   const muted: boolean[] = [];
   const began = Date.parse(time.clock.now());
@@ -12,7 +12,7 @@ function fixture(buffered: () => Promise<number | undefined>) {
     scheduler: time.scheduler,
     now: () => Date.parse(time.clock.now()) - began,
     mute: (value) => muted.push(value),
-    buffered,
+    delayEstimate,
   });
   return { time, cut, muted };
 }
@@ -69,7 +69,27 @@ test('a second interruption and a closed peer drop the pending return', async ()
   expect(f.time.pending).toBe(0);
 });
 
-test('the buffer length comes from the receive delay since the last sample', () => {
+test('the sound follows the estimate also when the real rest is shorter or longer', async () => {
+  // The answer is announced 500 ms after the interruption, whatever still waits in the buffer.
+  for (const [estimate, silent] of [
+    [200, 500],
+    [500, 500],
+    [1500, 1500],
+    [0, 500],
+    [-100, 500],
+    [Number.NaN, 500],
+  ] as const) {
+    const f = fixture(() => Promise.resolve(estimate));
+    f.cut.interrupted();
+    f.time.advance(500);
+    f.cut.resumed();
+    await settleRtc();
+    f.time.advance(silent - 500);
+    expect(f.muted).toEqual([true, false]);
+  }
+});
+
+test('the estimate is the mean delay of the sound given out since the last sample', () => {
   const report = (delay: number, emitted: number) =>
     new Map([
       ['video', { id: 'video', type: 'inbound-rtp', kind: 'video' }],
@@ -85,10 +105,15 @@ test('the buffer length comes from the receive delay since the last sample', () 
       ],
     ]) as unknown as RTCStatsReport;
   const metrics = new RtcMetrics(0);
-  expect(metrics.buffered(report(1, 48_000))).toBeUndefined();
+  expect(metrics.delayEstimate(report(1, 48_000))).toBeUndefined();
   metrics.sample(report(1, 48_000), 0);
-  expect(metrics.buffered(report(1 + 0.9 * 24_000, 72_000))).toBe(900);
-  expect(metrics.buffered(report(1, 48_000))).toBeUndefined();
-  expect(metrics.buffered(report(1 + 10 * 24_000, 72_000))).toBe(3000);
-  expect(metrics.buffered(new Map() as unknown as RTCStatsReport)).toBeUndefined();
+  expect(metrics.delayEstimate(report(1 + 0.9 * 24_000, 72_000))).toBe(900);
+  expect(metrics.delayEstimate(report(1, 48_000))).toBeUndefined();
+  expect(metrics.delayEstimate(report(1 + 10 * 24_000, 72_000))).toBe(3000);
+  expect(metrics.delayEstimate(new Map() as unknown as RTCStatsReport)).toBeUndefined();
+  // A report without the delay, and counters that started again, say nothing.
+  const bare = report(1, 72_000);
+  delete (bare.get('in') as { jitterBufferDelay?: number }).jitterBufferDelay;
+  expect(metrics.delayEstimate(bare)).toBeUndefined();
+  expect(metrics.delayEstimate(report(0.5, 72_000))).toBeUndefined();
 });
