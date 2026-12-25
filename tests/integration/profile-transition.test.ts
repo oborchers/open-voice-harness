@@ -20,6 +20,7 @@ import { settingsPath } from '../../packages/server/src/bootstrap/live-settings'
 import { workspaceSettingsPath } from '../../packages/server/src/bootstrap/workspace-settings';
 import { digest, writeLayer } from '../../packages/server/src/platform/runtime';
 import { instructionCore } from '../../packages/server/src/bootstrap/live-instructions';
+import { lookedToday } from '../fixtures/releases';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, geminiPeer } from './live-tool-helper';
 import { cleanup, put, workspace } from './mcp-helpers';
@@ -97,6 +98,7 @@ test('a fresh installation starts without a migration choice or terminal input',
   expect(previewTransition(options)).toContain('No named settings');
   expect(restoreTransition(options)).toContain('no imported settings');
   expect(configuration(options).canCreateDefault).toBe(true);
+  lookedToday(options.home);
   const process = Bun.spawn(
     [
       Bun.argv[0]!,

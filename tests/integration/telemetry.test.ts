@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { start } from '@ovh/server';
 import { nativeTarget } from '../../scripts/distribution';
+import { lookedToday } from '../fixtures/releases';
 import {
   syntheticConfig,
   syntheticModel,
@@ -126,6 +127,7 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
       root,
     ]);
     expect(extract.exitCode).toBe(0);
+    lookedToday(home);
     const child = Bun.spawn([join(root, 'ovh'), '--home', home, '--no-open', '--port', '0'], {
       cwd: root,
       env: {

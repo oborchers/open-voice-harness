@@ -66,8 +66,8 @@ export function Updates({ api, env, signIn }: { api: Api; env: BrowserEnv; signI
             Check for updates
           </label>
           <p id="update-check-detail" className="text-sm text-muted">
-            This server contacts GitHub when you open Updates. It only reads release information.
-            This setting applies to everyone using this server.
+            This server contacts GitHub once a day and when you open Updates. It only reads release
+            information. This setting applies to everyone using this server.
           </p>
           <p className="text-sm text-muted">
             Your data stays in the OVH home after an update. To restore older data, read “Restore

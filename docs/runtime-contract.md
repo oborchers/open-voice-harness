@@ -1244,6 +1244,11 @@ Browser exceptions are explicit method/path pairs:
   state of the release check. An authenticated same-origin browser can save the
   server-wide preference with `PUT`. The server starts a background check on
   demand when enabled and shares the result across browsers for an hour.
+- `GET /v1/settings/updates/notice`. It returns the newer release the server
+  already knows about, its release notes address and the update command, or an
+  empty object. It never contacts GitHub. The `ovh` command also checks by
+  itself at start and then at most once a day, and keeps the answer in
+  `state/update-seen.toml`.
 - `GET /v1/settings/client-access` for the browser operator. This reports the
   authentication mode, issued token IDs and permissions, the active configured
   token ID if present, and OAuth clients with an active grant when remote OAuth

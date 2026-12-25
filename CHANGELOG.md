@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A hint when a new version is out.** `ovh` now looks for a newer release on GitHub when it starts, and then at most once a day. The start page shows the new version with a link to its notes and the update command for the computer that runs OVH. Dismiss it and it stays away until the next release. It never appears during a call. `ovh` also prints one line at a terminal. **Check for updates** in Settings turns all of this off.
 - **Asking another session by name.** A voice model that took the name of a session or MCP service for an agent now gets told to search the MCP tools, instead of reporting it as unreachable. `agent_submit` offers only your configured agents.
 - **The microphone stays on while a call reconnects.** On the iPhone, a lost connection such as a switch from Wi-Fi to cellular turned the microphone off until a tap on **Resume audio**. Other audio interruptions can still ask for that tap.
 - **GPT-Live speaks over WebRTC only.** The WebSocket option and the provider audio format are gone. Delete `transport` and `audioFormat` from `[profile.live.adapters.gpt-live]`. A profile that still names them does not start, and the message names the line. Delete them from saved browser settings too: a saved GPT-Live block with either value is ignored as a whole. A network that blocks WebRTC gets no voice. Gemini Live keeps `transport = "websocket"`.

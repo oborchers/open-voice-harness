@@ -12,6 +12,7 @@ import type {
   EarconSettings,
   EarconSettingsInput,
   UpdateCheckPreference,
+  UpdateNotice,
   UpdateSettings,
 } from '@ovh/core/contracts';
 import { readJson } from './request-json';
@@ -24,7 +25,7 @@ interface Preference<Input, Settings> {
 export interface BrowserPreferences {
   callLimits?: Preference<CallLimitsInput, CallLimits>;
   earconSettings?: Preference<EarconSettingsInput, EarconSettings>;
-  updateSettings?: Preference<UpdateCheckPreference, UpdateSettings>;
+  updateSettings?: Preference<UpdateCheckPreference, UpdateSettings> & { notice(): UpdateNotice };
   costWarnings?: {
     get(includeDisabled: boolean): Promise<CostWarnings>;
     set(value: CostWarningPreferences): Promise<CostWarnings>;
@@ -60,6 +61,12 @@ async function servePreference<Input, Settings>(
   );
 }
 
+function updateNotice(settings: BrowserPreferences): Response {
+  return Response.json(settings.updateSettings?.notice() ?? {}, {
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 export function browserPreferencesRoute(
   request: Request,
   settings: BrowserPreferences,
@@ -68,6 +75,8 @@ export function browserPreferencesRoute(
   if (request.method !== 'GET' && request.method !== 'PUT') return;
   const url = new URL(request.url);
   switch (url.pathname) {
+    case '/v1/settings/updates/notice':
+      return request.method === 'GET' ? Promise.resolve(updateNotice(settings)) : undefined;
     case '/v1/settings/cost-warnings': {
       const costs = settings.costWarnings;
       return servePreference<CostWarningPreferences, CostWarnings>(

@@ -67,12 +67,20 @@ function bundledUpdater() {
     return { executable: process.execPath, installer: OVH_INSTALLER_SCRIPT };
 }
 
+/** The one command that updates this kind of installation, run where the server runs. */
+const commands: Partial<Record<Installation['kind'], string>> = {
+  archive: 'ovh update',
+  homebrew: 'brew upgrade --formula oborchers/tap/ovh',
+  source: 'git pull && bun install --frozen-lockfile && bun run build',
+};
+
 function updateAdvice(kind: Installation['kind']): string {
   return `${instructions[kind]} ${restart}`;
 }
 
-export function installationUpdateAdvice(executable = bundledUpdater()?.executable): string {
-  return updateAdvice(detectInstallation(executable).kind);
+export function installationUpdate(executable = bundledUpdater()?.executable) {
+  const { kind } = detectInstallation(executable);
+  return { instructions: updateAdvice(kind), command: commands[kind] };
 }
 
 export function updateInstallation(bundle = bundledUpdater()): string {

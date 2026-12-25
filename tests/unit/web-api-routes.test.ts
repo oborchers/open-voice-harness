@@ -41,6 +41,7 @@ test('settings routes use their documented method and path', async () => {
   await api.saveCallLimits({});
   await api.updateSettings();
   await api.saveUpdateSettings({} as never);
+  await api.updateNotice();
   await api.earconSettings();
   await api.saveEarconSettings({});
   await api.liveSettings();
@@ -68,6 +69,7 @@ test('settings routes use their documented method and path', async () => {
     'PUT /v1/settings/call-limits',
     'GET /v1/settings/updates',
     'PUT /v1/settings/updates',
+    'GET /v1/settings/updates/notice',
     'GET /v1/settings/earcons',
     'PUT /v1/settings/earcons',
     'GET /v1/settings/live',

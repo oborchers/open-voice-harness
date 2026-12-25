@@ -16,6 +16,7 @@ import { conversationId } from '@ovh/core';
 import { parseId, type Session } from '@ovh/core/contracts';
 import { createToken, start } from '@ovh/server';
 import { useFakeProfile } from '../fixtures/runtime';
+import { lookedToday } from '../fixtures/releases';
 import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
@@ -401,6 +402,7 @@ test('CLI starts in the working folder and releases the listener on shutdown', a
 test('ovh executable starts from a folder, serves its config and exits on SIGTERM', async () => {
   const config = options();
   useFakeProfile(config);
+  lookedToday(config.home);
   const child = Bun.spawn(
     [join(import.meta.dir, '../../apps/cli/index.ts'), '--port', '0', '--home', config.home],
     { cwd: config.cwd, stdout: 'pipe', stderr: 'pipe' },

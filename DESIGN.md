@@ -49,6 +49,13 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - Going in and out is a change of view. It never opens a new connection, and "Back to conversation" never hangs up.
 - On a phone in landscape the status is on the left and the keys and the way back are on the right. Ending the call closes the page, and Escape goes back like the button. The page names another device or another conversation when the call is not here.
 
+### Update notice
+
+- A newer release shows on the start page only, never during a call and never over a conversation that is being read.
+- It lies over the top of the start page, so that nothing moves. While a phone keyboard is open it gives way to the field.
+- It says the version, "What’s new", that the command runs on the computer that runs OVH, the command with "Copy", and a button to dismiss it. There is no button that updates.
+- Dismissed, it stays away in this browser until the next version.
+
 ### Files from another agent
 
 - **Message:** a notice with files is one contribution in the conversation: "Message from" the sender with the time, the text, then each picture as a thumbnail or the file as a download. A tap enlarges a picture. The inbox details show the same files.

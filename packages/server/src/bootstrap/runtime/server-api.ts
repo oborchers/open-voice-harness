@@ -75,7 +75,7 @@ export function serverApi(
   const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);
   initialApi.searchYield = () =>
     new Promise<void>((resume) => (ports.liveScheduler ?? scheduler).after(0, resume));
-  const closeSettings = attachSettings(initialApi, {
+  const { updates, close: closeSettings } = attachSettings(initialApi, {
     loaded,
     ports,
     holder,
@@ -87,6 +87,7 @@ export function serverApi(
   return {
     apiOptions,
     initialApi,
+    releases: { watch: updates.watch, notice: updates.notice },
     listening(url: string) {
       listenerUrl = url;
     },
@@ -117,7 +118,7 @@ function attachSettings(
     events: ReturnType<typeof settingsEvents>;
     usage: Store['usage'];
   },
-): () => void {
+) {
   const mcp = mcpSettings(
     holder.current,
     browserAuth,
@@ -125,19 +126,19 @@ function attachSettings(
     ports.mcpConnections,
     { permissions: capabilities.mcpPermissions, events },
   );
-  const updates = releaseSettings(
-    loaded.home,
-    version,
-    ports.releaseFetch,
-    undefined,
-    events.updated,
-  );
+  const updates = releaseSettings(loaded.home, version, {
+    request: ports.releaseFetch,
+    changed: events.updated,
+  });
   initialApi.capabilities = announcedCapabilities(capabilities, events.announced);
   initialApi.mcpSettings = mcp.route;
   initialApi.updateSettings = updates;
   initialApi.costWarnings = costWarningSettings(loaded, usage);
-  return () => {
-    mcp.close();
-    updates.close();
+  return {
+    updates,
+    close() {
+      mcp.close();
+      updates.close();
+    },
   };
 }
