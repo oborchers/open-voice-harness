@@ -68,7 +68,7 @@ export class BrowserDevice implements VoiceDevice {
     this.context = environment.context();
     this.contextState = this.context.state;
     this.resumed = this.context.resume();
-    this.earcons = new Earcons(this.context, environment.asset, undefined, (event) =>
+    this.earcons = new Earcons(this.context, environment.asset, environment.scheduler, (event) =>
       events.browserDiagnostic?.(event),
     );
     this.context.onstatechange = () => {

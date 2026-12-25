@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { webkitAudio } from '../fixtures/webkit-audio';
 import { MobileCall } from '../../apps/web/platform/mobile-call';
 import { CallDiagnostics } from '../../apps/web/platform/call-diagnostics';
 import { createCall } from '../../apps/web/platform/call';
@@ -14,22 +15,23 @@ class ScreenLock {
 }
 
 function phone() {
-  const page = Object.assign(new EventTarget(), { hidden: false, visibilityState: 'visible' });
-  const session = Object.assign(new EventTarget(), { type: 'auto', state: 'inactive' });
-  const handlers = new Map<string, (() => void) | null>();
+  const webkit = webkitAudio();
+  const switchMicrophone = webkit.mediaSession.setMicrophoneActive;
+  // The page holds the capture that the tap granted.
+  void webkit.mediaDevices.getUserMedia();
+  const page = webkit.document;
+  const session = webkit.audioSession;
+  const handlers = webkit.handlers;
   const microphone: boolean[] = [];
   const locks: ScreenLock[] = [];
   let pending = () => Promise.resolve(new ScreenLock());
-  const media = {
-    metadata: null as MediaMetadataInit | null,
-    playbackState: 'none',
-    setActionHandler(action: string, handler: () => void) {
-      handlers.set(action, handler);
-    },
-    setMicrophoneActive(active: boolean): Promise<void> | void {
-      microphone.push(active);
-      return Promise.resolve();
-    },
+  // Some browsers return nothing or throw, which single tests replay.
+  const media: Omit<typeof webkit.mediaSession, 'setMicrophoneActive'> & {
+    setMicrophoneActive(active: boolean): Promise<void> | void;
+  } = webkit.mediaSession;
+  media.setMicrophoneActive = (active) => {
+    microphone.push(active);
+    return switchMicrophone(active);
   };
   const navigator = {
     platform: 'iPhone',
@@ -55,19 +57,15 @@ function phone() {
       }
     },
   });
-  const put = (visible: boolean) => {
-    page.hidden = !visible;
-    page.visibilityState = visible ? 'visible' : 'hidden';
-    page.dispatchEvent(new Event('visibilitychange'));
-  };
   return {
+    webkit,
     session,
     media,
     handlers,
     microphone,
     locks,
     navigator,
-    put,
+    put: webkit.visible,
     view,
     window: view as unknown as Window & typeof globalThis,
     request(next: typeof pending) {
@@ -153,40 +151,26 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
 
 test('a lost connection leaves the microphone on, because Safari restores it only in a tap', async () => {
   const f = phone();
-  // The granted capture starts switched on.
-  let on = true;
-  let tapping = false;
-  const tap = (action: () => void) => {
-    tapping = true;
-    action();
-    tapping = false;
-  };
-  // Safari switches the microphone off at any time, but on only in a tap on a visible page.
-  f.media.setMicrophoneActive = (active) => {
-    if (active && (!tapping || f.view.document.hidden))
-      return Promise.reject(new DOMException('No user gesture', 'InvalidStateError'));
-    on = active;
-    return Promise.resolve();
-  };
+  const on = () => f.webkit.capture() === 'active';
   const mobile = new MobileCall(f.window, () => {}, undefined);
   mobile.begin({ finish() {}, toggleMute() {} });
   mobile.update(ready);
   for (const visible of [true, false]) {
     f.put(visible);
     mobile.update({ phase: 'reconnecting', status: 'lost' });
-    expect(on).toBe(true);
+    expect(on()).toBe(true);
     mobile.update(ready);
     await Bun.sleep(0);
-    expect(on).toBe(true);
+    expect(on()).toBe(true);
   }
   f.put(true);
-  tap(() => mobile.mute(true));
-  expect(on).toBe(false);
+  f.webkit.tap(() => mobile.mute(true));
+  expect(on()).toBe(false);
   mobile.update({ phase: 'reconnecting', status: 'lost' });
   mobile.update(ready);
-  expect(on).toBe(false);
-  tap(() => mobile.mute(false));
-  expect(on).toBe(true);
+  expect(on()).toBe(false);
+  f.webkit.tap(() => mobile.mute(false));
+  expect(on()).toBe(true);
 });
 
 test.each(['returns undefined', 'throws synchronously'])(

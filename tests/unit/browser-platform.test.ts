@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { rtcFixture } from './rtc-fixture';
+import { webkitAudio } from '../fixtures/webkit-audio';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { VoiceClient } from '../../apps/web/client/controller';
@@ -137,20 +138,10 @@ function fixture() {
       return source;
     },
   };
-  const element = {
-    paused: true,
-    srcObject: null as MediaStream | null,
-    onpause: undefined as (() => void) | null | undefined,
-    onplaying: undefined as (() => void) | null | undefined,
-    setAttribute() {},
-    play() {
-      element.paused = false;
-      return Promise.resolve();
-    },
-    pause() {
-      element.paused = true;
-    },
-  };
+  const phone = webkitAudio();
+  // The page captures before the voice plays, which lets it play without a tap.
+  void phone.mediaDevices.getUserMedia();
+  const element = phone.element();
   const environment: DeviceEnvironment = {
     watchDevices(callback) {
       changed = callback;
@@ -542,6 +533,7 @@ test('browser socket uses secure transport, keeps buffered input ordered and exp
 });
 test('browser platform defaults request browser processing and allow a device-rate fallback', async () => {
   const f = fixture();
+  const phone = webkitAudio();
   const saved = new Map<string, PropertyDescriptor | undefined>();
   for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'location'])
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -576,7 +568,7 @@ test('browser platform defaults request browser processing and allow a device-ra
         removeEventListener() {},
         getUserMedia(constraints: MediaStreamConstraints) {
           capture.push(constraints);
-          return Promise.resolve(f.stream);
+          return phone.mediaDevices.getUserMedia().then(() => f.stream);
         },
       },
     },
@@ -1716,9 +1708,11 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   expect(learning()).toBe(1);
   expect(phone.audioInterrupted()).toBe(false);
   // The phone pauses the element, for example for another call.
+  await settle();
+  const before = health;
   f.element.pause();
-  f.element.onpause!();
-  expect(health).toBe(1);
+  await settle();
+  expect(health).toBe(before + 1);
   expect(phone.audioInterrupted()).toBe(true);
   // What nobody hears does not count as played, also after a reconnect.
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: true });
@@ -1728,7 +1722,7 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await phone.resumeAudio();
   // A reconnect in the same call does not hide the microphone again.
   expect(learning()).toBe(0);
-  f.element.onplaying!();
+  await settle();
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: false });
   await phone.resumeAudio();
   expect(f.element.paused).toBe(false);
