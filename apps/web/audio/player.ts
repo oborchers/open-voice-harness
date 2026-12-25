@@ -29,6 +29,8 @@ export interface LocalStop {
   speechEvidence?: SpeechStopEvidence;
 }
 export class Player {
+  /** Ducking lowers the output right now. */
+  ducked = false;
   private readonly ring: SampleRing;
   private readonly ducking: Ducking;
   private readonly ledger = new PlaybackLedger();
@@ -287,6 +289,7 @@ export class Player {
   }
   /** Local ducking, or nothing at all while the sound is off. */
   private attenuate(output: Float32Array, frame: number): void {
+    this.ducked = this.ducking.gain((frame / this.rate) * 1000) < 1;
     for (let i = 0; i < output.length; i++)
       output[i] = this.silenced
         ? 0

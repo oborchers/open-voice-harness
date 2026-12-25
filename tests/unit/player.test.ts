@@ -442,6 +442,23 @@ test('PCM suspicion attenuates both channels without flushing and confirmed spee
   }
 });
 
+test('the player reports ducking for as long as it lowers the output, hold and ramp included', () => {
+  const p = player();
+  p.receive(packet(24000), 0);
+  const out = channels(128);
+  p.render(out, 0);
+  expect(p.ducked).toBe(false);
+  p.suspect(true, 0);
+  p.render(out, 2400);
+  expect(p.ducked).toBe(true);
+  p.suspect(false, 100);
+  // Held for 750 ms, then released over one second.
+  p.render(out, 24000 * 1.2);
+  expect(p.ducked).toBe(true);
+  p.render(out, 24000 * 1.8);
+  expect(p.ducked).toBe(false);
+});
+
 test('PCM device policy removes active attenuation without discarding queued audio and retains hard stops', () => {
   const p = player();
   p.receive(packet(24000), 0);

@@ -419,6 +419,63 @@ export type AudioControl =
       duckingDevices?: "everywhere" | "same_group" | "nowhere";
       duckingAllowed?: boolean;
       duckingDeviceReason?: "same_group" | "different_group" | "unknown";
+      /**
+       * A change this page made to the call audio. `time` is the page clock in milliseconds.
+       */
+      intervention?: {
+        target: "output" | "microphone";
+        action: "muted" | "lowered" | "paused" | "replaced" | "released";
+        reason: string;
+      };
+      /**
+       * How one stretch of received sound, usually one answer, arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.
+       */
+      reception?: {
+        /**
+         * Number of the media connection in this call.
+         */
+        connection: number;
+        /**
+         * The page received the provider's output start.
+         */
+        announcedMs?: number;
+        /**
+         * The remote audio track arrived.
+         */
+        streamMs?: number;
+        /**
+         * Audio packets arrived after none for at least 600 ms, sampled every 100 ms.
+         */
+        packetMs?: number;
+        /**
+         * The remote track reported unmute.
+         */
+        unmutedMs?: number;
+        /**
+         * The remote track reported mute.
+         */
+        mutedMs?: number;
+        /**
+         * The audio element reported playing.
+         */
+        playingMs?: number;
+        /**
+         * The audio element reported pause.
+         */
+        pausedMs?: number;
+        /**
+         * The audio element reported waiting.
+         */
+        waitingMs?: number;
+        /**
+         * The page first measured sound in the received audio, ahead of local muting.
+         */
+        soundMs?: number;
+        /**
+         * Packets the receiver discarded since the previous report.
+         */
+        packetsDiscarded?: number;
+      };
     }
   | {
       type: "power";
@@ -3025,7 +3082,7 @@ export interface AudioHeader {
   samples: number;
 }
 /**
- * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception.
+ * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception. Over WebRTC, rendered is computed from jitter buffer counts and the page's pause, sound and stop state.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "PlaybackProgress".

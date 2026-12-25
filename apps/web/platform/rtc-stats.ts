@@ -25,6 +25,7 @@ export async function observe(c: RtcContext, peer: RTCPeerConnection): Promise<v
       });
     }
     const row = receiverAudio(stats);
+    if (row) c.reception?.receiver(row);
     if (row) sample(c, row, stats);
   } catch {
     if (peer === c.peer) c.events.error();
@@ -40,8 +41,10 @@ function sample(c: RtcContext, row: RTCInboundRtpStreamStats, stats: RTCStatsRep
   if (sound) {
     c.lastSound = time;
     c.metrics?.sound(time);
+    c.reception?.mark('sound');
   }
   const active = sound || (c.lastSound > 0 && time - c.lastSound < c.silenceMs);
+  if (!active) c.reception?.quiet();
   resume(c, sound, time);
   c.diagnosticState = {
     ...rtcDiagnostics(row, stats, time),
@@ -70,7 +73,7 @@ function resume(c: RtcContext, sound: boolean, time: number): void {
     c.quietSince ??= time;
     if (time - c.quietSince >= c.silenceMs) c.resumeArmed = true;
   } else if (c.resumeArmed) {
-    c.release();
+    c.release('quiet');
   } else c.quietSince = undefined;
 }
 function rtcDiagnostics(row: RTCInboundRtpStreamStats, stats: RTCStatsReport, time: number) {
