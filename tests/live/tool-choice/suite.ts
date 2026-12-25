@@ -23,6 +23,8 @@ export interface Suite {
   /** Runs of the first answer per provider, alternating between the languages. */
   firstAnswer?: {
     runs: number;
+    /** Runs one language only, so a process stays short. */
+    language?: 'de' | 'en';
     connect: Connect;
     transcribe: Transcribe;
     folder: string;
@@ -102,7 +104,7 @@ function answerJobs(suite: Suite, results: FirstAnswerResult[]): Job[] {
   return Array.from({ length: firstAnswer?.runs ?? 0 }, (_, index) => ({
     kind: 'first-answer',
     async run(request) {
-      const language = index % 2 ? 'en' : 'de';
+      const language = firstAnswer!.language ?? (index % 2 ? 'en' : 'de');
       const result = await (firstAnswer!.run ?? runFirstAnswer)({
         ...request,
         connect: firstAnswer!.connect,

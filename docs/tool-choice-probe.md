@@ -92,10 +92,11 @@ run and is not part of the cost limit.
 ```sh
 bun run build
 bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 0 --offer-runs 0 \
-  --first-answer-runs 2 --max-usd 0.3 --report gemini-first-answer.json
+  --first-answer-runs 1 --first-answer-language de --max-usd 0.2 --report gemini-first-answer-de.json
 ```
 
-A process with two runs takes about a minute, an estimate and not a measurement. Listen to a
+A process with one run takes about a minute, an estimate and not a measurement. Without
+`--first-answer-language` the runs alternate between German and English. Listen to a
 recording before you believe a missing word: the transcription can mishear. A run without a
 transcription, or whose call replaced its connection, counts as not checked. The release checksum
 does not cover the web app, so measure again after a change of how the page receives or plays audio.

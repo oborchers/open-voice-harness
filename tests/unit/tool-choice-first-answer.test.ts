@@ -173,4 +173,10 @@ test('runs the first answer in both languages and needs the key of the transcrip
   ]);
   expect(outcome.firstAnswers).toHaveLength(3);
   expect(outcome.chargedUsd).toBeCloseTo(0.03);
+  // One language only, so that a process stays short.
+  asked.length = 0;
+  const english = suite({ GEMINI_API_KEY: 'g', OPENAI_API_KEY: 'o' }, asked);
+  english.firstAnswer = { ...english.firstAnswer!, runs: 1, language: 'en' };
+  await runSuite(english);
+  expect(asked).toEqual(['en gemini-live-en-speech-1 true']);
 });

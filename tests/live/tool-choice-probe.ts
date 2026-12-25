@@ -20,7 +20,8 @@ import { withoutGitEnvironment } from '../../scripts/environment';
 
 const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
   [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
-  [--offer-runs 5] [--first-answer-runs 0] [--input ${inputModes.join('|')}] [--recordings <folder>]
+  [--offer-runs 5] [--first-answer-runs 0] [--first-answer-language de|en]
+  [--input ${inputModes.join('|')}] [--recordings <folder>]
   [--quiet <seconds>] [--replacement ${behaviours.join('|')}] [--record]
    or: bun tests/live/tool-choice-probe.ts --record-reports <report.json,...>`;
 
@@ -39,6 +40,7 @@ function options(argv: string[]) {
       runs: { type: 'string', default: '20' },
       'offer-runs': { type: 'string', default: '5' },
       'first-answer-runs': { type: 'string', default: '0' },
+      'first-answer-language': { type: 'string' },
       'max-usd': { type: 'string' },
       report: { type: 'string' },
       replacement: { type: 'string' },
@@ -52,11 +54,13 @@ function options(argv: string[]) {
   const runs = Number(values.runs);
   const offerRuns = Number(values['offer-runs']);
   const answerRuns = Number(values['first-answer-runs']);
+  const answerLanguage = values['first-answer-language'] as 'de' | 'en' | undefined;
   const replacement = values.replacement as Behaviour | undefined;
   const input = values.input as InputMode;
   const timing = waiting(replacement ? replacementTiming : liveTiming, values.quiet);
   if (
     !inputModes.includes(input) ||
+    ![undefined, 'de', 'en'].includes(answerLanguage) ||
     !values.report ||
     !values['max-usd'] ||
     providers.some((id) => !providerIds.includes(id)) ||
@@ -76,6 +80,7 @@ function options(argv: string[]) {
     runs,
     offerRuns,
     answerRuns,
+    ...(answerLanguage ? { answerLanguage } : {}),
     input,
     folder: values.recordings,
     maxUsd: Number(values['max-usd']),
@@ -100,6 +105,7 @@ async function recordings({
   runs,
   offerRuns,
   answerRuns,
+  answerLanguage,
   input,
   folder,
   replacement,
@@ -112,11 +118,9 @@ async function recordings({
       ...languages.flatMap((language) =>
         (['ask', 'again', 'gone'] as const).map((turn) => offerUtterance(language, turn)),
       ),
-      ...(['de', 'en'] as const)
-        .slice(0, answerRuns)
-        .flatMap((language) =>
-          ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn)),
-        ),
+      ...(answerLanguage ? [answerLanguage] : (['de', 'en'] as const).slice(0, answerRuns)).flatMap(
+        (language) => ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn)),
+      ),
     ],
     folder ? { folder } : {},
   );
@@ -144,15 +148,26 @@ async function main(): Promise<number> {
     recorded(await Promise.all(paths.map((path) => Bun.file(path).json() as Promise<Report>)));
     return 0;
   }
-  const { report, record: keep, answerRuns, ...suite } = options(process.argv.slice(2));
+  const {
+    report,
+    record: keep,
+    answerRuns,
+    answerLanguage,
+    ...suite
+  } = options(process.argv.slice(2));
   const made = stamp();
   const outcome = await runSuite({
     ...suite,
-    recording: await recordings({ ...suite, answerRuns }),
+    recording: await recordings({
+      ...suite,
+      answerRuns,
+      ...(answerLanguage && { answerLanguage }),
+    }),
     ...(answerRuns
       ? {
           firstAnswer: {
             runs: answerRuns,
+            ...(answerLanguage && { language: answerLanguage }),
             connect: recordingClient,
             transcribe: openaiTranscribe(() => keys.get(transcriptionKey)),
             folder: `${report.replace(/\.json$/, '')}-first-answer`,
