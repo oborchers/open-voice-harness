@@ -105,6 +105,22 @@ test('the server’s commands reach the open channel unchanged', () => {
   expect(f.own.sent).toEqual(['{"event_type":"input"}']);
 });
 
+test('a refused message does not end the call', () => {
+  const f = fixture();
+  const warn = console.warn;
+  const warnings: unknown[] = [];
+  console.warn = (...values: unknown[]) => warnings.push(values[0]);
+  f.own.send = () => {
+    throw new TypeError('message too large');
+  };
+  try {
+    f.channel.command('{}');
+  } finally {
+    console.warn = warn;
+  }
+  expect(warnings).toEqual(['Data channel message refused']);
+});
+
 test('ten seconds without a command make the page give up, once', () => {
   const f = fixture();
   f.time.advance(8000);

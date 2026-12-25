@@ -571,11 +571,11 @@ text-model answer remains one typed entry. No transcript deduplication is inferr
 A live-provider acceptance run is still needed to assess those model behaviors.
 
 Gemini Live receives the caller's attributed text followed by the answer as
-`assistantReply` user content in `clientContent`. An explicit profile instruction requests a short response in its
-own words and completes the turn with `turnComplete: true`. This uses the same
-incremental
-history mechanism as recovery, at an observed idle boundary. The documented
-Gemini Live endpoint and model capability limits still apply.
+`assistantReply` user content in an `input` event. An explicit profile
+instruction requests a short response in its own words, and the input is queued
+with `mode: "queue"` at an observed idle boundary. A new session restores
+history separately, when it is created. The documented Gemini Live endpoint and
+model capability limits still apply.
 
 [openai-model-12]: https://developers.openai.com/api/docs/models/gpt-live-1.2
 [openai-pricing]: https://developers.openai.com/api/docs/pricing#live-session-duration

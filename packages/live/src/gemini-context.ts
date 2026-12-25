@@ -23,6 +23,24 @@ export function geminiInput(texts: string[], mode?: GeminiInput['mode']): Gemini
   };
 }
 
+// Google accepts 256 KiB in one message. The rest is room for the frame and its escaping.
+const INPUT_BYTES = 180_000;
+
+function grouped(parts: string[]): string[][] {
+  const groups: string[][] = [];
+  let size = INPUT_BYTES;
+  for (const part of parts) {
+    const bytes = new TextEncoder().encode(JSON.stringify(part)).length;
+    if (size + bytes > INPUT_BYTES) {
+      groups.push([]);
+      size = 0;
+    }
+    groups.at(-1)!.push(part);
+    size += bytes;
+  }
+  return groups;
+}
+
 /** What one queued entry puts into the input. */
 function words({ input, replyTo, reply, ownAnswer }: Entry): string[] {
   if (!ownAnswer || typeof input === 'string')
@@ -150,6 +168,15 @@ export class GeminiContext {
     });
   }
 
+  /** One data channel message is bounded, so much context goes as several inputs. */
+  private deliver(parts: string[], spoken: boolean): boolean {
+    const groups = grouped(parts);
+    // Only the last input asks for speech, after the model has all of it.
+    return groups.every((group, index) =>
+      this.send(geminiInput(group, spoken && index === groups.length - 1 ? 'queue' : 'silent')),
+    );
+  }
+
   private flush(): void {
     if (!this.available || !this.queue.length) return;
     const queued = this.queue;
@@ -161,7 +188,7 @@ export class GeminiContext {
     const ids = entries.flatMap(({ input }) => (typeof input === 'string' ? [] : [input.id]));
     const revision = this.revision;
     if (spoken) this.busy();
-    const accepted = this.send(geminiInput(parts, spoken ? 'queue' : 'silent'));
+    const accepted = this.deliver(parts, spoken);
     if (revision !== this.revision) return;
     if (accepted) this.sent(ids, spoken ? 'spoken' : 'silent');
     else {

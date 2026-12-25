@@ -215,3 +215,20 @@ for (const spoken of [false, true]) {
     }
   });
 }
+
+test('much context goes as several inputs, and only the last one asks for speech', () => {
+  const { time, frames, sent, context, listen } = fixture();
+  const large = (name: string) => profileText(name.repeat(100_000));
+  listen();
+  context.boundary();
+  context.inject(large('a'), 'silent');
+  context.inject(large('b'), 'silent');
+  context.inject(large('c'), 'spoken');
+  time.advance(0);
+  expect(frames.map((frame) => (frame as { mode: string }).mode)).toEqual([
+    'silent',
+    'silent',
+    'queue',
+  ]);
+  expect(sent).toHaveLength(1);
+});

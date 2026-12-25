@@ -252,11 +252,13 @@ test('a long message arrives in parts, and only the current peer is heard', asyn
   s.live.close();
 });
 
-test('a message beyond the data channel limit is dropped and the call goes on', async () => {
+test('a message beyond the limit is dropped with its rest, and the next one is read', async () => {
   const s = geminiFixture();
   await s.listen();
   const offset = s.events.length;
   s.live.providerEvent(1, 'x'.repeat(512 * 1024 + 1), true);
+  s.live.providerEvent(1, JSON.stringify(google.audioStart), false);
+  expect(s.events).toHaveLength(offset);
   s.receive(google.audioStart);
   expect(s.events.slice(offset)).toMatchObject([{ type: 'outputStarted' }]);
   s.live.close();

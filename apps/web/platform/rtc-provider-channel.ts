@@ -56,7 +56,15 @@ export class RtcProviderChannel {
   }
   command(data?: string): void {
     this.heard = this.ports.now();
-    if (data !== undefined && this.own.readyState === 'open') this.own.send(data);
+    if (data !== undefined && this.own.readyState === 'open') this.send(data);
+  }
+  /** A refused message, such as one above the negotiated size, must not end the call. */
+  private send(data: string): void {
+    try {
+      this.own.send(data);
+    } catch (error) {
+      console.warn('Data channel message refused', error);
+    }
   }
   private watch(): void {
     this.cancel = this.ports.scheduler.after(TICK_MS, () => {

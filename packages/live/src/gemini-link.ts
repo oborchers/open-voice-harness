@@ -31,6 +31,7 @@ export class GeminiLink {
   private negotiating = false;
   private abort = new AbortController();
   private parts = '';
+  private oversized = false;
   private cancelHeartbeat: (() => void) | undefined;
   private cancelDeadline: (() => void) | undefined;
   private held: string[] = [];
@@ -62,6 +63,7 @@ export class GeminiLink {
     this.open = false;
     this.negotiating = false;
     this.parts = '';
+    this.oversized = false;
     this.hooks.emit({
       type: 'rtc.offer_requested',
       providerGen: this.generation,
@@ -139,12 +141,14 @@ export class GeminiLink {
   receive(connection: number, data: string, more: boolean): void {
     if (!this.input || connection !== this.connection) return;
     this.parts += data;
-    if (this.parts.length > MAX_MESSAGE_CHARS) this.parts = '';
-    else if (!more) {
-      const message = this.parts;
-      this.parts = '';
-      this.message(message);
-    }
+    // The rest of a message that grew too large is dropped with it.
+    this.oversized ||= this.parts.length > MAX_MESSAGE_CHARS;
+    if (this.oversized) this.parts = '';
+    if (more) return;
+    const message = this.parts;
+    this.parts = '';
+    if (!this.oversized) this.message(message);
+    this.oversized = false;
   }
   private message(data: string): void {
     try {
