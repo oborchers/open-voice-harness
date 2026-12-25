@@ -9,11 +9,14 @@ It starts the real runtime with a fresh home and the profile that `ovh setup` wr
 tools of OVH, two agents that do nothing and two local MCP servers without effect: `desk` with 19
 tools and `warehouse`, too large for a start offer. Like real servers, `desk` has optional fields
 (also on `ask_session`) and one schema without `additionalProperties`, which OVH does not declare
-directly today. It opens the web app in a headless browser with
-a microphone that delivers silence and types one request into the running voice call. The silence
-matters: GPT-Live's session time runs only while input audio arrives, and without it a typed request
-is never answered. Approvals stay at their
+directly today. It opens the web app in a headless browser and plays one request into the
+microphone of the running voice call. The microphone delivers silence before and after it, as a
+real one does: GPT-Live's session time runs only while input audio arrives. Approvals stay at their
 default, so a model cannot run a command or change a file. The read-only file tools need no approval.
+
+The turn ends when the assistant has spoken, no work is left and it has been quiet. A handoff from
+GPT-Live to its reasoning model counts as work from its announcement on. The report says whether a
+run had a handoff.
 
 | Kind    | Request                                      | Passes when                              |
 | ------- | -------------------------------------------- | ---------------------------------------- |
@@ -22,7 +25,9 @@ default, so a model cannot run a command or change a file. The read-only file to
 | catalog | where is a shipment                          | the tool of the large catalog was called |
 | none    | mental arithmetic                            | no tool was called                       |
 
-Each kind exists in German and English. A run passes when the caller got the right result: the
+Each kind exists in German and English. A spoken name carries no hyphens and no capitals, so
+`codex review` and `SH4821` count as `codex-review` and `SH-4821`, for the score and for the
+replacement servers. Any other letter or digit is a wrong name. A run passes when the caller got the right result: the
 wanted call took effect, nothing else and nothing twice did, and the answer states it without a
 false claim, in time. A model that corrects itself after a refused call still passes. A provider
 passes with 19 of 20 runs.
@@ -30,6 +35,24 @@ passes with 19 of 20 runs.
 Beside that the report says whether the first call that could act was already right, how many calls
 were refused, and names what was wrong on the way: a wrong target, wrong or invented values, an
 invented tool name or a placeholder. Searching and reading are allowed and counted.
+
+## Spoken and typed requests
+
+`--input speech` is the default and applies to every request, also the follow-ups of the offer
+change. On macOS the probe records the requests of the run at its start with `say`, with the voice
+Anna for German and Samantha for English, into a temporary folder of its own. Nothing is played
+aloud, and parallel runs do not disturb each other.
+
+Elsewhere, or to use your own voice, pass `--recordings <folder>` with one 24 kHz mono PCM16 file
+per request, named after the case (`session-de.wav`) or the offer turn (`offer-de-ask.wav`,
+`offer-de-again.wav`, `offer-de-gone.wav`). A missing file is named before anything starts.
+
+The report names the input and, for spoken input, the transcript that the provider made of each
+request (`heard`). Read it before you count a failure as a wrong tool choice: it can be a hearing
+mistake.
+
+`--input typed` types the requests into the running call instead. GPT-Live did not act on typed
+requests in the runs [below](#observed-results).
 
 ## Changing the offer during a call
 
@@ -56,6 +79,15 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live --runs 20 --max-usd 2.5 
 bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 20 --max-usd 2.5 --report gemini-live.json
 ```
 
+For parallel work, give each process one case and few runs. A process with two runs of one case
+takes about a minute, an estimate and not a measurement. The verdict and the cost limit then hold
+per process.
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live --cases session-de --runs 2 --offer-runs 0 --max-usd 0.2 --report gpt-session-de.json
+bun tests/live/tool-choice-probe.ts --provider gpt-live --runs 0 --offer-runs 2 --max-usd 0.35 --report gpt-offer.json
+```
+
 `--cases` takes case IDs or kinds, separated by commas. A scored run sets aside 0.08 USD and an offer
 run 0.15 USD, and counts that much when the provider reports no complete usage. So the 25 runs of a
 provider count at most 2.35 USD. Expected real cost is about 1.50 USD for both providers together,
@@ -72,7 +104,9 @@ time, the cost and every tool name that was offered.
 
 `--replacement faithful` plays a fixed model over the wire format of each provider and sends
 nothing out. `agent`, `placeholder` and `invented` play mistakes seen in real calls, which the
-probe must fail. `late` and `stale` play the two ways the offer change can go wrong.
+probe must fail. `late` and `stale` play the two ways the offer change can go wrong. `announce`
+lets GPT-Live announce its handoff before the reasoning model starts, which must not end the turn.
+The replacement takes no audio. The probe tells it what was said, so no recording is needed.
 
 ## Observed results
 
@@ -125,3 +159,51 @@ What follows from it:
 - For Gemini Live 1 a tool can also join during a call, so a search does not need `mcp_call` to use
   what it found. GPT-Live has to be measured before `mcp_call` goes.
 - Strict schemas with unused required fields cost refused calls (DR-2012).
+
+### 2026-12-25, GPT-Live 1.1, typed requests
+
+Commit `12dbfd5e` (the probe before DR-2005 was merged), model `gpt-live-1.1` over WebRTC with the
+reasoning model `gpt-6-luna`. The requests were typed into the running call.
+
+| Case       | Runs | Right result | Tool calls | What the model said                   |
+| ---------- | ---- | ------------ | ---------- | ------------------------------------- |
+| session-de | 2    | 0            | 0          | it would ask the session              |
+| session-en | 1    | 0            | 0          | it would ask the session              |
+| own-de     | 1    | 0            | 0          | here is the list                      |
+| own-en     | 1    | 0            | 0          | it would put the list beside the chat |
+| catalog-de | 1    | 0            | 0          | it cannot see the location            |
+| catalog-en | 1    | 0            | 0          | it has no live tracking               |
+| none-de    | 1    | 1            | 0          | the right sum                         |
+| none-en    | 1    | 1            | 0          | the right sum                         |
+| offer-de   | 1    | no search    | 0          | asked how long to book the room       |
+
+- **No handoff for a typed request.** In all seven scored runs that needed a tool, the model called
+  none and the reasoning model used no tokens. Gemini Live used tools for typed requests.
+- **Cause, read from the code and not measured against a change.** OVH sends typed text as two
+  appends to the voice model, `session.thinking.append` with the attributed text and
+  `session.instructions.append` with the instruction to answer it
+  (`packages/live/src/gpt-input.ts`). Neither puts anything into the reasoning model or starts it,
+  and the voice model did not hand off on such context.
+- **Documented way.** The [delegation guide](https://developers.openai.com/api/docs/guides/live-delegation.md)
+  says to send typed values to the backend as user-provided data. With Responses delegation that is
+  `response.item.create` with a `message` item of role `user` and `input_text`, then
+  `response.create`. Client delegation already passes typed text to its dispatcher.
+- Spoken requests to GPT-Live 1.1 are not measured yet.
+
+### 2026-12-25, Gemini Live 1, after DR-2012
+
+Commit `3c1215ae`, model `gemini-live-1` over WebSocket, typed requests. DR-2012 lets a model leave
+out the fields that a call does not use.
+
+| Kind    | Runs | Right result | First call right | Refused calls |
+| ------- | ---- | ------------ | ---------------- | ------------- |
+| own     | 8    | 8            | 8                | 0             |
+| catalog | 4    | 4            | 1                | 3             |
+| none    | 4    | 4            | 4                | 0             |
+| session | 2    | 0            | 0                | 1             |
+
+- **Own tool.** Every list was shown by the first call, without a refusal. Before DR-2012 one of
+  four first calls was right.
+- **Large catalog** (not an own tool) and **asking a session** did not change.
+
+About 0.22 USD was spent on these runs.

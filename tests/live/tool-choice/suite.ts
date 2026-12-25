@@ -9,6 +9,7 @@ import type { Behaviour } from './replacement';
 import { summarize, summarizeOffers } from './report';
 import { runOnce, type RunResult } from './run';
 import type { CallRequest, Timing } from './session';
+import type { InputMode } from './speech';
 
 export interface Suite {
   providers: ProviderId[];
@@ -21,6 +22,8 @@ export interface Suite {
   keys: Keys;
   connect: Connect;
   timing: Timing;
+  input: InputMode;
+  recording: CallRequest['recording'];
   replacement?: Behaviour;
   run?: typeof runOnce;
   offer?: typeof runOffer;
@@ -101,6 +104,8 @@ export async function runSuite(suite: Suite) {
           secret: () => suite.keys.get(key),
           connect: suite.connect,
           timing: suite.timing,
+          input: suite.input,
+          recording: suite.recording,
           // The adapter ends a call that would pass what is left of the limit.
           maxCostUsd: budget.limitUsd - budget.spentUsd,
           ...(suite.replacement ? { replacement: suite.replacement } : {}),
@@ -123,6 +128,7 @@ export async function runSuite(suite: Suite) {
     chargedUsd: budget.spentUsd,
     ...(aborted ? { aborted } : {}),
     replacement: suite.replacement ?? null,
+    input: suite.input,
     summaries: summarize(suite.providers, suite.runs, results),
     offerSummaries: suite.offerRuns ? summarizeOffers(suite.providers, offers) : [],
     results,

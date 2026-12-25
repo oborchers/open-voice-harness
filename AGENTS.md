@@ -8,7 +8,8 @@ and executable path references. Pass extra integration/browser test paths when a
 runtime dependency is not expressed in imports or source paths. Broad runtime or
 schema changes can select many tests and take longer than the two-minute target.
 GitHub Actions runs the full `bun run check` in parts on Linux for pull requests
-and pushes to main. Four integration jobs produce separate Istanbul reports.
+and pushes to main. Four integration and four browser jobs split their tests by the measured
+seconds in `scripts/check-shards.ts`. The integration jobs produce separate Istanbul reports.
 The coverage job merges all four with unit coverage before checking the existing
 per-module floors and requiring every production module. The final required job
 keeps the name `check (ubuntu-latest)` and requires every part to succeed.

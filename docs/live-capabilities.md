@@ -284,8 +284,10 @@ not what it always does.
 
 - **Tool added during a call:** called in the same turn, directly and with the
   right values, in 4 of 4 runs.
-- **Unused required fields of a schema:** filled with invented values. OVH refused
-  such calls and the model corrected them.
+- **Unused required fields of a schema** (measured before DR-2012, when OVH's own tools
+  required every field): filled with invented values. OVH refused such calls and the model
+  corrected them. [With optional fields](tool-choice-probe.md#observed-results), no own tool call
+  was refused in 8 runs.
 
 ### Context of the Responses backend
 

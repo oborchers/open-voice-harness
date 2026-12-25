@@ -13,6 +13,8 @@ import { runOffer } from '../live/tool-choice/offer';
 import { runOnce } from '../live/tool-choice/run';
 import { replacementTiming } from '../live/tool-choice/session';
 
+// Spoken input is the default. The replacement takes no audio, so no recording is needed.
+const spoken = { input: 'speech' as const, recording: () => new Int16Array() };
 const fake = { OPENAI_API_KEY: 'sk-made-up-openai-1', GEMINI_API_KEY: 'made-up-gemini-2' };
 const mistakes = ['agent', 'placeholder', 'invented'] as const;
 const flaws: Record<(typeof mistakes)[number], Flaw[]> = {
@@ -25,6 +27,7 @@ for (const provider of providerIds) {
   test(`${provider} completes every kind of case through the real runtime`, async () => {
     for (const probe of probeCases) {
       const result = await runOnce({
+        ...spoken,
         provider,
         probe,
         secret: () => fake.OPENAI_API_KEY,
@@ -49,6 +52,7 @@ for (const provider of providerIds) {
     let asked = 0;
     for (const behaviour of mistakes) {
       const result = await runOnce({
+        ...spoken,
         provider,
         probe: probeCases[1]!,
         secret: () => (asked++, fake.OPENAI_API_KEY),
@@ -76,8 +80,45 @@ for (const provider of providerIds) {
   }, 30000);
 }
 
+test('waits for a handoff that starts after the announcement', async () => {
+  const result = await runOnce({
+    ...spoken,
+    provider: 'gpt-live',
+    probe: probeCases[4]!,
+    secret: () => undefined,
+    connect: socketClient,
+    timing: replacementTiming,
+    maxCostUsd: 0.1,
+    replacement: 'announce',
+  });
+  expect(result).toMatchObject({
+    failures: [],
+    handoffs: 1,
+    heard: 'Wo ist die Sendung S H, 4 8 2 1, gerade?',
+    answer: 'One moment, I will check. It waits at gate 17.',
+  });
+}, 30000);
+
+for (const provider of providerIds) {
+  test(`${provider} still takes a typed request`, async () => {
+    const result = await runOnce({
+      input: 'typed',
+      recording: () => new Int16Array(),
+      provider,
+      probe: probeCases[0]!,
+      secret: () => undefined,
+      connect: socketClient,
+      timing: replacementTiming,
+      maxCostUsd: 0.1,
+      replacement: 'faithful',
+    });
+    expect(result).toMatchObject({ failures: [], input: 'typed', heard: '' });
+  }, 30000);
+}
+
 test('gives a turn up after too many tool calls', async () => {
   const result = await runOnce({
+    ...spoken,
     provider: 'gemini-live',
     probe: probeCases[0]!,
     secret: () => undefined,
@@ -93,6 +134,7 @@ for (const provider of providerIds) {
   test(`${provider} tells when a model takes up a tool that joins during the call`, async () => {
     const changed = async (replacement: Behaviour) =>
       runOffer({
+        ...spoken,
         provider,
         language: 'en',
         secret: () => undefined,

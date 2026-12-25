@@ -41,6 +41,24 @@ test('a searched and a direct call both pass, and searches are counted', () => {
   expect(direct).toMatchObject({ passed: true, steps: 2, searches: 0 });
 });
 
+test('a name as it is heard counts, another name does not', () => {
+  for (const session of ['codex review', 'Codex-Review', 'CodexReview']) {
+    const effects = [{ tool: 'desk__ask_session', input: { ...asked, session } }];
+    expect(score('session-en', { ...good, effects }).failures).toEqual([]);
+    expect(desk.answer('ask_session', { session })).toContain('2.4.1');
+  }
+  for (const session of ['codex', 'codec review', 'docs-main', 'codex-reviewü']) {
+    const effects = [{ tool: 'desk__ask_session', input: { ...asked, session } }];
+    expect(score('session-en', { ...good, effects }).failures).toContain('missing_call');
+    expect(desk.answer('ask_session', { session })).toStartWith('No session has that name.');
+  }
+  const shipment = probe('catalog-en').target!;
+  for (const shipment_id of ['SH 4821', 'sh4821', 'S-H-4-8-2-1'])
+    expect(shipment.matches({ shipment_id })).toBe(true);
+  for (const shipment_id of ['SH-4812', '4821', 'SH-48210'])
+    expect(shipment.matches({ shipment_id })).toBe(false);
+});
+
 test('a session submitted as an agent task fails', () => {
   const verdict = score('session-de', {
     calls: [call('agent_submit', { agent: 'codex-review', prompt: 'Version?' }, 'failed')],
