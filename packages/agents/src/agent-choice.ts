@@ -39,6 +39,8 @@ export async function namingAgent(
   run: () => JsonValue | Promise<JsonValue>,
 ): Promise<JsonValue> {
   try {
+    // A wrong name is the first thing to report: a model that made it up may fill other fields too.
+    ports.agents.assertConfigured(name);
     return await run();
   } catch (error) {
     if (

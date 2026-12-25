@@ -27,20 +27,32 @@ export type { AgentToolService } from './status';
 function taskId(value: string) {
   return parseId('task', value);
 }
+function resumeTaskId(value: string) {
+  try {
+    return taskId(value);
+  } catch {
+    throw new InputError(
+      'Invalid resume_task_id. Nothing was sent. Pass null for a new task, or the ID of the task to continue.',
+    );
+  }
+}
 function folderSelection(args: { [key: string]: JsonValue }): FolderSelection {
   const resume = args['resume_task_id'];
   const folder = args['working_folder'];
   return {
-    ...(typeof resume === 'string' ? { resumeTaskId: taskId(resume) } : {}),
+    ...(typeof resume === 'string' ? { resumeTaskId: resumeTaskId(resume) } : {}),
     ...(typeof folder === 'string' ? { workingFolder: folder } : {}),
   };
 }
 function target(args: Record<string, JsonValue>): string {
   const name = args['agent'];
-  if (typeof name !== 'string')
+  if (typeof name !== 'string') {
+    // An unreadable task ID also keeps the default agent from being filled in, so name it first.
+    folderSelection(args);
     throw new InputError(
       'Name an agent or choose a default in Settings. For an existing task, name its original agent.',
     );
+  }
   return name;
 }
 export function agentToolCatalog(options: {

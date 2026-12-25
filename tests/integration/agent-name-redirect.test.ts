@@ -222,3 +222,30 @@ test('names no MCP search for a server that was selected after the call started'
     server.stop();
   }
 });
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} reports the agent name before placeholders in other fields`, async () => {
+    const server = sessionServer();
+    const s = voice(adapter, server.url);
+    const placeholders = { resume_task_id: 'string', working_folder: 'string' };
+    try {
+      await s.audio();
+      const unknown = await s.call('agent_submit', { ...submit('team-main'), ...placeholders });
+      expect(JSON.stringify(unknown.result)).toContain('Unknown agent: team-main.');
+      expect(JSON.stringify(unknown.result)).toContain('search with mcp_list and mcp_discover');
+
+      for (const agent of ['worker', null])
+        expect(
+          await s.call('agent_submit', { ...submit('worker'), agent, resume_task_id: 'string' }),
+        ).toMatchObject({
+          result: {
+            error:
+              'Invalid resume_task_id. Nothing was sent. Pass null for a new task, or the ID of the task to continue.',
+          },
+        });
+    } finally {
+      s.close();
+      server.stop();
+    }
+  });
+}

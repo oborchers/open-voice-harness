@@ -103,6 +103,10 @@ export class AgentTasks extends TaskLifecycle {
   names(): string[] {
     return [...this.targets.keys()];
   }
+  /** Fails with the configured names before any other argument of a request is read. */
+  assertConfigured(name: string): void {
+    this.target(name);
+  }
   preferredAgent(): string | null {
     return this.ports.preferredAgent?.() ?? null;
   }
