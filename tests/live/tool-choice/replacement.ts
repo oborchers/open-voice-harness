@@ -135,6 +135,7 @@ type Frame = Record<string, unknown> & {
   type?: string;
   event_id?: string;
   setup?: object;
+  item?: { role?: string };
   realtimeInput?: { text?: string; audio?: { data: string } };
   toolResponse?: { functionResponses: { id: string }[] };
 };
@@ -234,7 +235,7 @@ export function replacementProvider(
     });
   }
 
-  async function play(prompt: string): Promise<void> {
+  async function play(prompt: string, typed: boolean): Promise<void> {
     const { steps, answer } = playFor(prompt, behaviour);
     if (steps.length && id === 'gpt-live') await handOff();
     for (const step of steps) await call(step);
@@ -244,7 +245,8 @@ export function replacementProvider(
       emit({ serverContent: { turnComplete: true } });
       return;
     }
-    if (steps.length) {
+    // Typed words asked for a run, which ends even without a tool.
+    if (steps.length || typed) {
       const last = { id: `response_answer_${++calls}` };
       reasoning({ type: gptProviderEvents.responseCreated, response: last });
       reasoning({ type: gptProviderEvents.responseCompleted, response: last });
@@ -259,13 +261,13 @@ export function replacementProvider(
         : { type: gptProviderEvents.inputTranscriptDelta, delta: text, start_ms: 0, end_ms: 90 },
     );
 
-  function hearText(text: string): void {
+  function hearText(text: string, typed = false): void {
     // Later frames can repeat an earlier request, so each one is played once.
     const prompt = prompts.find((entry) => !heard.has(entry) && text.includes(entry));
     if (!prompt) return;
     heard.add(prompt);
     // The provider answers after it has taken the whole request.
-    setTimeout(() => void play(prompt), 20);
+    setTimeout(() => void play(prompt, typed), 20);
   }
 
   const acknowledgments: Record<string, string> = {
@@ -274,15 +276,25 @@ export function replacementProvider(
     [gptProviderEvents.appendInstructions]: gptProviderEvents.instructionsAppended,
   };
 
+  /** Typed words that wait for their run. The voice model alone never acts on appended context. */
+  let queued = '';
+  function gptBackend(frame: Frame, raw: string): void {
+    if (frame.type === gptProviderEvents.createResponseItem && frame.item?.role === 'user')
+      queued = raw;
+    if (frame.type !== gptProviderEvents.createResponse) return;
+    if (queued) hearText(queued, true);
+    else answered('continue');
+    queued = '';
+  }
+
   function gpt(frame: Frame, raw: string): void {
     if (frame.type === gptProviderEvents.startSession)
       emit({ type: gptProviderEvents.sessionStarted, session: { id: 'replacement' } });
     const ack = acknowledgments[frame.type ?? ''];
     if (ack) {
       emit({ type: ack, client_event_id: frame.event_id, end_ms: 100 });
-      hearText(raw);
     }
-    if (frame.type === gptProviderEvents.createResponse) answered('continue');
+    gptBackend(frame, raw);
     if (frame.type === gptProviderEvents.updateSession)
       emit({ type: gptProviderEvents.sessionUpdated, client_event_id: frame.event_id });
     if (frame.type === gptProviderEvents.closeSession)
