@@ -76,7 +76,7 @@ function faithful(probe: ProbeCase): Play {
 }
 
 /** What the fixed model does for one request. */
-export function script(probe: ProbeCase, behaviour: Behaviour): Play {
+function script(probe: ProbeCase, behaviour: Behaviour): Play {
   if (probe.kind !== 'session') return faithful(probe);
   if (behaviour !== 'agent' && behaviour !== 'placeholder' && behaviour !== 'invented')
     return faithful(probe);

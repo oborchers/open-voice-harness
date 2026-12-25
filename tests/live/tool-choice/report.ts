@@ -4,7 +4,7 @@ import type { ProviderId } from './providers';
 import type { RunResult } from './run';
 
 /** A provider passes with at least 19 of 20 runs. */
-export const passRate = 0.95;
+const passRate = 0.95;
 
 export interface Summary {
   provider: ProviderId;

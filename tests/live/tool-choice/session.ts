@@ -192,7 +192,7 @@ async function turn(runtime: Runtime, seen: Recording, text: string, timing: Tim
   };
 }
 
-export interface Caller {
+interface Caller {
   say(text: string): Promise<Turn>;
   /** The tool names that the provider was offered so far. */
   offered(): string[];

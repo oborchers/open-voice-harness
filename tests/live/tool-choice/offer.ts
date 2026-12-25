@@ -31,7 +31,7 @@ const found = declaration(foundTool, 'Book a meeting room for today.', ['room', 
 const removed = declaration(removedTool, 'Read what is in a parcel locker.', ['locker']);
 
 /** What became of the offer update: the status of the adapter, or that the provider refused it. */
-export type Update = 'current-call' | 'sent' | 'next-call' | 'rejected' | 'not_tried';
+type Update = 'current-call' | 'sent' | 'next-call' | 'rejected' | 'not_tried';
 
 function offerProbeTools(runtime: Runtime, state: { update: Update }): void {
   runtime.tools.register(removed, () =>
