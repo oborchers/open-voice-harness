@@ -19,7 +19,9 @@ export function agentAdapters(
     },
     mcpSearch: () =>
       (services.mcp.list() as { status: string }[]).some(({ status }) => status !== 'disabled') &&
-      services.tools.definitions().some(({ name }) => name === 'mcp_discover'),
+      ['mcp_list', 'mcp_discover'].every((tool) =>
+        services.tools.definitions().some(({ name }) => name === tool),
+      ),
     ...overrides,
   };
 }

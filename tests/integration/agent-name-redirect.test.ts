@@ -47,7 +47,7 @@ function sessionServer() {
   return { url: app.url, calls, stop: () => void app.stop(true) };
 }
 
-function voice(adapter: Adapter, mcpUrl?: URL) {
+function voice(adapter: Adapter, mcpUrl?: URL, extra = '') {
   const root = mkdtempSync(join(tmpdir(), 'ovh-agent-names-'));
   const gemini = adapter === 'gemini-live' ? geminiPeer() : undefined;
   const gpt = gemini ? undefined : gptPeer();
@@ -55,7 +55,8 @@ function voice(adapter: Adapter, mcpUrl?: URL) {
   writeFileSync(
     join(root, 'config.toml'),
     readFileSync(`examples/${example}/profile.toml`, 'utf8') +
-      '\n[profile.approvals]\nmode="auto"\n[profile.agents.worker]\nbackend="scripted"\n',
+      '\n[profile.approvals]\nmode="auto"\n[profile.agents.worker]\nbackend="scripted"\n' +
+      extra,
   );
   if (mcpUrl)
     writeFileSync(
@@ -172,3 +173,18 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     }
   });
 }
+
+test('names no MCP search when the model is offered only a part of it', async () => {
+  const server = sessionServer();
+  const tools = '[profile.tools]\nenabled=["agent_submit", "mcp_discover"]\n';
+  const s = voice('gpt-live', server.url, tools);
+  try {
+    await s.audio();
+    expect(await s.call('agent_submit', submit('team-main'))).toMatchObject({
+      result: { error: 'Unknown agent: team-main. Configured agents: worker' },
+    });
+  } finally {
+    s.close();
+    server.stop();
+  }
+});
