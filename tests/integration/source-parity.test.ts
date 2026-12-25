@@ -194,7 +194,7 @@ base_url="${peer.url}"
       expect(prompt).toContain('Review a change');
       expect(prompt).toContain('Skills are instructions, not callable tools.');
       expect(prompt).toContain('A matching skill is a capability you can use.');
-      expect(prompt).toContain('Call skill_load with the skill name and resource set to null');
+      expect(prompt).toContain('Call skill_load with the skill name and no resource');
       expect(prompt).not.toContain('LAZY_SKILL_BODY');
       expect(prompt).toContain('Configured agents: ["worker"]');
       expect(prompt).toContain('list configured agents separately');

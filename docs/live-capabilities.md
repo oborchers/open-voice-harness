@@ -102,7 +102,7 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On GPT-Live 1, 1.1 and 1.2, the Responses model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. A custom Live model ID can start a call if accepted by the provider. Its Responses changes apply from the next call because in-call updates are unverified. |
 | Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
-| Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
+| Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Without `functionStrict`, a function with optional fields says `strict: false`, because the API [turns an omitted `strict` into strict mode][openai-strict], which makes every field mandatory. `functionStrict = true` requires every field and lets optional ones be `null`. All calls still use the local argument validator. |
 | Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
 | Reload MCP tools | [Live tool list replacement][openai-tools] | Responses declarations are replaced through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another explicit reload can retry an unconfirmed update. |
 | Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1, 1.1 and 1.2 receive `assistantReply` context, separate from external notices. A short spoken response in the model’s own words is always requested. | There is no mid-call assistant-role item command on this endpoint. Commentary plus a profile instruction requests a short response without reading the answer verbatim. The provider may repeat any appended context. Checked 2026-12-19. |
@@ -547,6 +547,7 @@ and uses a short quiet interval to form the candidate request for client
 delegation.
 
 [openai-wire]: https://developers.openai.com/api/reference/resources/live/primary-websocket#client-events
+[openai-strict]: https://developers.openai.com/api/docs/guides/function-calling#strict-mode
 [openai-create]: https://developers.openai.com/api/reference/resources/live/methods/create
 [openai-audio]: https://developers.openai.com/api/docs/guides/voice-websockets#choose-the-audio-format
 [openai-live]: https://developers.openai.com/api/docs/guides/live

@@ -37,7 +37,7 @@ export function skillTools(
       const args = input as unknown as SkillLoadInput;
       const skill = sources().skills.find((entry) => entry.name === args.name);
       if (!skill) throw new Error('Unknown skill');
-      return options.load(skill, args.resource);
+      return options.load(skill, args.resource ?? null);
     },
     'tool:skill_load',
   );

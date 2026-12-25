@@ -3042,9 +3042,9 @@ export interface AgentAcceptance {
  */
 export interface SkillsListInput {
   /**
-   * How many skills to skip. 0 starts at the first one.
+   * How many skills to skip. Omit to start at the first one.
    */
-  offset: number;
+  offset?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3056,9 +3056,9 @@ export interface SkillLoadInput {
    */
   name: string;
   /**
-   * Relative resource path inside the skill, such as references/example.md. Null loads SKILL.md.
+   * Relative resource path inside the skill, such as references/example.md. Omit to load SKILL.md.
    */
-  resource: string | null;
+  resource?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3066,17 +3066,17 @@ export interface SkillLoadInput {
  */
 export interface TaskToolResultInput {
   /**
-   * Reference of one earlier result. Null lists the result references.
+   * Reference of one earlier result. Omit to list the result references.
    */
-  id: string | null;
+  id?: string;
   /**
-   * Where to start: 0 first, then nextOffset. Counts characters, or result references when id is null.
+   * Where to start, such as nextOffset. Counts characters, or result references without id. Omit to start at 0.
    */
-  offset: number;
+  offset?: number;
   /**
-   * Most characters to return, or most result references when id is null.
+   * Most characters to return, or most result references without id. Omit for 16000.
    */
-  length: number;
+  length?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3342,13 +3342,13 @@ export interface ReadInput {
    */
   path: string;
   /**
-   * Byte position to start at: 0 first, then nextOffset.
+   * Byte position to start at, such as nextOffset. Omit to start at 0.
    */
-  offset: number;
+  offset?: number;
   /**
-   * Most bytes to return, such as 16384.
+   * Most bytes to return. Omit for the largest page.
    */
-  limit: number;
+  limit?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3402,9 +3402,9 @@ export interface GrepInput {
    */
   pattern: string;
   /**
-   * Which files to search, as a glob relative to the working folder, such as ** /*.md.
+   * Which files to search, as a glob relative to the working folder, such as ** /*.md. Omit to search every file.
    */
-  glob: string;
+  glob?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3751,9 +3751,9 @@ export interface AgentStartInput {
  */
 export interface AgentSubmitInput {
   /**
-   * Use the named agent, or null for the agent selected in Settings.
+   * Use the named agent. Omit for the agent selected in Settings.
    */
-  agent: string | null;
+  agent?: string;
   /**
    * The work itself, complete and with the context the agent needs to do it.
    */
@@ -3763,25 +3763,25 @@ export interface AgentSubmitInput {
    */
   idempotency_key: string;
   /**
-   * Uploaded attachment IDs from this conversation. At most 20 unique IDs. Omit or set null to send none.
+   * Uploaded attachment IDs from this conversation. At most 20 unique IDs. Omit to send none.
    */
-  attachments?: string[] | null;
+  attachments?: string[];
   /**
-   * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
+   * A directory name from the known local folders or a specific path. Omit to use the configured ACP folder, or inherit the folder of the task being continued.
    */
-  working_folder?: string | null;
+  working_folder?: string;
   /**
-   * Model for this task, in the user's words. Null unless the user named one.
+   * Model for this task, in the user's words. Omit unless the user named one.
    */
-  model?: string | null;
+  model?: string;
   /**
-   * Reasoning effort for this task, such as low, medium or high. Null unless the user named one.
+   * Reasoning effort for this task, such as low, medium or high. Omit unless the user named one.
    */
-  effort?: string | null;
+  effort?: string;
   /**
-   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit or set null for a new task.
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task.
    */
-  resume_task_id?: string | null;
+  resume_task_id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3789,17 +3789,17 @@ export interface AgentSubmitInput {
  */
 export interface AgentWorkingFolderInput {
   /**
-   * Use the named agent, or null for the agent selected in Settings.
+   * Use the named agent. Omit for the agent selected in Settings.
    */
-  agent: string | null;
+  agent?: string;
   /**
-   * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
+   * A directory name from the known local folders or a specific path. Omit to use the configured ACP folder, or inherit the folder of the task being continued.
    */
-  working_folder?: string | null;
+  working_folder?: string;
   /**
-   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit or set null for a new task.
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task.
    */
-  resume_task_id?: string | null;
+  resume_task_id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3821,25 +3821,25 @@ export interface AnswerInput {
    */
   id: string;
   /**
-   * The caller's actual words for msg_ or req_, or the follow-up for task_. Null when option_id or decline alone answers a req_.
+   * The caller's actual words for msg_ or req_, or the follow-up for task_. Omit when option_id or decline alone answers a req_.
    */
-  text: string | null;
+  text?: string;
   /**
-   * req_ only: the exact option ID the caller chose. Null when there is no option to choose, and for msg_ and task_.
+   * req_ only: the exact option ID the caller chose. Omit unless req_ offers options.
    */
-  option_id: string | null;
+  option_id?: string;
   /**
-   * req_ approval only: the scope the caller chose after hearing the concrete action and target. Null means once.
+   * req_ approval only: the scope the caller chose after hearing the concrete action and target. Omit to mean once.
    */
-  scope: "once" | "task" | "session" | null;
+  scope?: "once" | "task" | "session";
   /**
-   * req_ only: true declines the request with its genuine single-use rejection. Null means false.
+   * req_ only: true declines the request with its genuine single-use rejection. Omit unless declining.
    */
-  decline: boolean | null;
+  decline?: boolean;
   /**
-   * req_ only: JSON object matching the pending form schema, written as text, such as {"name":"Ada"}. Otherwise null.
+   * req_ only: JSON object matching the pending form schema, written as text, such as {"name":"Ada"}. Omit unless req_ asks for a form.
    */
-  content_json: string | null;
+  content_json?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3847,25 +3847,25 @@ export interface AnswerInput {
  */
 export interface StatusInput {
   /**
-   * task_, call_, msg_ or a resultId. Null lists what is open.
+   * task_, call_, msg_ or a resultId. Omit to list what is open.
    */
-  id: string | null;
+  id?: string;
   /**
-   * Without id: null lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream as newline-delimited JSON. Otherwise null.
+   * Without id: omit to list everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream as newline-delimited JSON. Omit otherwise.
    */
-  view: "unread" | "history" | "notices" | "notice_history" | "acp" | null;
+  view?: "unread" | "history" | "notices" | "notice_history" | "acp";
   /**
-   * Start of the page: list position without id, character position of the text with id. Null starts at zero.
+   * Start of the page: list position without id, character position of the text with id. Omit to start at zero.
    */
-  offset: number | null;
+  offset?: number;
   /**
-   * Notice topic to filter by, such as location. Null discovers all notices and fits every other view.
+   * Notice topic to filter by, such as location. Omit to discover all notices and for every other view.
    */
-  topic: string | null;
+  topic?: string;
   /**
-   * Pass nextCursor of the previous unread page unchanged for the next page. Null for the first page.
+   * Pass nextCursor of the previous unread page unchanged for the next page. Omit for the first page.
    */
-  cursor: {
+  cursor?: {
     /**
      * resultsBefore of nextCursor, unchanged.
      */
@@ -3883,7 +3883,7 @@ export interface StatusInput {
        */
       id: string;
     } | null;
-  } | null;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4462,13 +4462,13 @@ export interface McpDiscoverInput {
    */
   server: string;
   /**
-   * nextCursor of the last catalog page. Null starts at the first page.
+   * nextCursor of the last catalog page. Omit to start at the first page.
    */
-  cursor?: string | null;
+  cursor?: string;
   /**
-   * Names of the tools to describe in full, copied from the catalog. Null lists a catalog page instead.
+   * Names of the tools to describe in full, copied from the catalog. Omit to list a catalog page instead.
    */
-  tools?: string[] | null;
+  tools?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4504,17 +4504,17 @@ export interface McpContextInput {
    */
   action: "resources" | "templates" | "resource" | "prompts" | "prompt" | "subscribe" | "unsubscribe";
   /**
-   * For a list: nextCursor of the last page. Null for the first page and for other actions.
+   * For a list: nextCursor of the last page. Omit for the first page and for other actions.
    */
-  cursor: string | null;
+  cursor?: string;
   /**
-   * Resource URI for resource, subscribe and unsubscribe, or prompt name for prompt. Null for lists.
+   * Resource URI for resource, subscribe and unsubscribe, or prompt name for prompt. Omit for lists.
    */
-  target: string | null;
+  target?: string;
   /**
-   * For prompt: its arguments as one JSON object with string values, written as text, such as {"language":"en"}. Otherwise null.
+   * For prompt: its arguments as one JSON object with string values, written as text, such as {"language":"en"}. Omit otherwise.
    */
-  arguments: string | null;
+  arguments?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4857,13 +4857,13 @@ export interface ConversationUpdatesInput {
    */
   view: "overview" | "results" | "history" | "questions" | "notices" | "notice_history";
   /**
-   * Start of the list page: 0 first, then nextOffset. Null starts at 0.
+   * Start of the list page: 0 first, then nextOffset. Omit to start at 0.
    */
-  offset: number | null;
+  offset?: number;
   /**
-   * A question or notice ID for its full text. Use null to list.
+   * A question or notice ID for its full text. Omit to list.
    */
-  id: string | null;
+  id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4920,15 +4920,15 @@ export interface AgentResultInput {
    */
   task_id: string;
   /**
-   * Character position to start at. Omit or set null to start at 0.
+   * Character position to start at. Omit to start at 0.
    */
   offset?: number | null;
   /**
-   * Page length in characters. Omit or set null for 16000.
+   * Page length in characters. Omit for 16000.
    */
   length?: number | null;
   /**
-   * text reads the result text, acp the full ACP session stream as newline-delimited JSON. Offsets are independent for each view. Omit or set null for text.
+   * text reads the result text, acp the full ACP session stream as newline-delimited JSON. Offsets are independent for each view. Omit for text.
    */
   view?: "text" | "acp" | null;
 }
@@ -4953,13 +4953,13 @@ export interface HttpResultInput {
    */
   result_id: string;
   /**
-   * Character position to start at, such as nextOffset. Omit or set null to start at 0.
+   * Character position to start at, such as nextOffset. Omit to start at 0.
    */
-  offset?: number | null;
+  offset?: number;
   /**
-   * Most characters to return. Omit or set null for a full page.
+   * Most characters to return. Omit for a full page.
    */
-  length?: number | null;
+  length?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4971,9 +4971,9 @@ export interface WebSearchInput {
    */
   query: string;
   /**
-   * Number of results. Omit or set null for the default.
+   * Number of results. Omit for the default.
    */
-  count?: number | null;
+  count?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -6405,44 +6405,42 @@ export interface ArtifactInput {
    */
   action: "open" | "close" | "edit" | "undo" | "delete";
   /**
-   * art_ ID of an existing artifact. Null when open creates a new one.
+   * art_ ID of an existing artifact. Omit when open creates a new one.
    */
-  id: string | null;
+  id?: string;
   /**
-   * Short heading of a new artifact. Null otherwise.
+   * Short heading of a new artifact. Omit unless open creates one.
    */
-  title: string | null;
+  title?: string;
   /**
-   * Markdown text of a new artifact, or for edit the whole new text. Null when edits or result_id give the content, and for other actions.
+   * Markdown text of a new artifact, or for edit the whole new text. Omit unless open creates a text without result_id or edit replaces the whole text.
    */
-  text: string | null;
+  text?: string;
   /**
-   * For edit: passages to replace. Each old must occur exactly once and no two may overlap. Null when text replaces everything, and for other actions.
+   * For edit: passages to replace. Each old must occur exactly once and no two may overlap. Omit unless edit replaces passages instead of the whole text.
    */
-  edits:
-    | {
-        /**
-         * Exact passage of the current text.
-         */
-        old: string;
-        /**
-         * What takes its place.
-         */
-        new: string;
-      }[]
-    | null;
+  edits?: {
+    /**
+     * Exact passage of the current text.
+     */
+    old: string;
+    /**
+     * What takes its place.
+     */
+    new: string;
+  }[];
   /**
-   * Revision that edit or undo changes. Null for other actions.
+   * Revision that edit or undo changes. Omit for other actions.
    */
-  revision: number | null;
+  revision?: number;
   /**
-   * For open with a title: call_ or task_ ID whose finished result becomes the text. Null otherwise.
+   * For open with a title: call_ or task_ ID whose finished result becomes the text. Omit unless open copies a result.
    */
-  result_id: string | null;
+  result_id?: string;
   /**
-   * For open with an id: where to continue a long text, the nextOffset of the last page. Null starts at the beginning.
+   * For open with an id: where to continue a long text, the nextOffset of the last page. Omit to start at the beginning.
    */
-  offset: number | null;
+  offset?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

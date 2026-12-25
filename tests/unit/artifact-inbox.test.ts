@@ -8,15 +8,7 @@ import { VoiceArtifactChanges } from '../../packages/server/src/ingress/voice-ar
 import { briefRead } from '../../packages/server/src/ingress/voice-context';
 import { clock, harness } from './helpers';
 
-const none = {
-  id: null,
-  title: null,
-  text: null,
-  edits: null,
-  revision: null,
-  result_id: null,
-  offset: null,
-};
+const none = {};
 const sent = { kind: 'client', name: 'content-agent' } as const;
 
 function setup() {
