@@ -62,7 +62,7 @@ prompt="Test voice prompt"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-transport="${google ? 'websocket' : 'webrtc'}"
+${google ? 'transport = "websocket"' : ''}
 ${settings}
 [profile.agents.worker]
 backend="attribution-test"

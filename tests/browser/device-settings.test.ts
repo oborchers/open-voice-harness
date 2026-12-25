@@ -147,7 +147,11 @@ function fakeProvider(peer: Page) {
       queueMicrotask(() => events.open());
       return {
         send(raw) {
-          const message = JSON.parse(raw) as { type: string };
+          const message = JSON.parse(raw) as { type?: string; setup?: object };
+          if (message.setup) {
+            starts++;
+            events.message(JSON.stringify({ setupComplete: {} }));
+          }
           if (message.type === 'session.start') {
             starts++;
             events.message(
@@ -286,8 +290,9 @@ async function startCallFromSettings(page: Page) {
   await page.getByRole('combobox', { name: 'Microphone', exact: true }).waitFor();
 }
 
-for (const transport of ['websocket', 'webrtc'] as const) {
-  test(`local tests and a ${transport} call use the browser's selected audio devices`, async () => {
+// Gemini relays PCM through the server, GPT-Live connects its media in the browser.
+for (const adapter of ['gemini-live', 'gpt-live'] as const) {
+  test(`local tests and a ${adapter} call use the browser's selected audio devices`, async () => {
     const home = mkdtempSync(join(tmpdir(), 'ovh-browser-device-'));
     const browser = await chromium.launch({ timeout: 5000 });
     const main = await browser.newPage({
@@ -311,11 +316,12 @@ for (const transport of ['websocket', 'webrtc'] as const) {
 [profile]
 earcons=false
 [profile.live]
-adapter="gpt-live"
-[profile.live.adapters.gpt-live]
-model="gpt-live-1.1"
-responsesModel="fake"
-transport="${transport}"
+adapter="${adapter}"
+${
+  adapter === 'gpt-live'
+    ? '[profile.live.adapters.gpt-live]\nmodel="gpt-live-1.1"\nresponsesModel="fake"'
+    : '[profile.live.adapters.gemini-live]\ntransport="websocket"'
+}
 [profile.detector]
 implementation="manual"
 `,
@@ -384,7 +390,7 @@ implementation="manual"
         .getByText('End the call before testing the microphone.', { exact: true })
         .waitFor();
       expect(await observeAudio(main)).toMatchObject({ inputs: ['headset-in'], liveTracks: 1 });
-      const kind = transport === 'webrtc' ? 'element' : 'context';
+      const kind = adapter === 'gpt-live' ? 'element' : 'context';
       await main.waitForFunction(
         (kind) =>
           (window as ProbeWindow).audioProbe.outputs.some(

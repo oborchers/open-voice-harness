@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
+import { RelayLive } from '../fixtures/relay-live';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioPacket, LiveEvent, PlaybackProgress } from '@ovh/core/contracts';
 import { profileText, effectiveConfig } from '@ovh/core';
-import { FakeLive } from '@ovh/live';
 
 const packet: AudioPacket = {
   header: {
@@ -56,7 +56,7 @@ test('versioned binary framing preserves PCM and generations at unaligned byte o
     expect(() => encodeAudio({ ...packet, header } as AudioPacket)).toThrow();
 });
 test('fake audio port fences provider generations and exposes progress without claiming heard', () => {
-  const live = new FakeLive();
+  const live = new RelayLive();
   const events: LiveEvent[] = [];
   const unsubscribe = live.subscribe((event) => events.push(event));
   expect(live.sendAudio(packet)).toBe(false);

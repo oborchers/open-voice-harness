@@ -12,50 +12,43 @@ import { recordingConfiguration } from '../../packages/live/src/gpt-recording';
 import { startup } from '../../packages/live/src/protocol';
 import { listGptLiveModels } from '../../packages/live/src/model-catalogs';
 
-for (const transport of ['websocket', 'webrtc'] as const) {
-  for (const model of ['gpt-live-1.2', 'gpt-live-1.1'] as const) {
-    for (const speechEagerness of [undefined, 'low', 'medium', 'high']) {
-      test(`${model} ${transport} speech eagerness ${speechEagerness ?? 'unset'}`, async () => {
-        const f = liveFixture('gpt-live', {
-          model,
-          transport,
-          responsesModel: 'gpt-6-luna',
-          ...(speechEagerness === undefined ? {} : { speechEagerness }),
-        });
-        try {
-          f.connect(7);
-          if (transport === 'webrtc') await f.live.negotiate!(sdpOffer);
-          else {
-            await Promise.resolve();
-            f.peer.receive({ type: 'session.started' });
-          }
-          const wire = f.peer.requests[0]?.body ?? (JSON.parse(f.peer.sent[0]!) as object);
-          expect(wire).toHaveProperty('session.model', model);
-          if (model === 'gpt-live-1.2' && speechEagerness !== undefined)
-            expect(wire).toHaveProperty('session.speech_eagerness', speechEagerness);
-          else expect(wire).not.toHaveProperty('session.speech_eagerness');
-          expect(wire).not.toHaveProperty('session.video');
-          expect(gptDelegationUpdateSupported(model, transport)).toBe(true);
-          const priceVersion = model === 'gpt-live-1.2' ? '2026-12-19' : '2026-12-11';
-          expect(f.selection.resolved.billing).toMatchObject({
-            usageEstimateKnown: true,
-            usageUsdPerMinute: 0.05,
-            usdPerMinute: 0.05,
-            priceVersion,
-          });
-          f.peer.receive({ type: 'session.usage.updated', usage: { seconds: 60 } });
-          expect(f.events.at(-1)).toMatchObject({ type: 'usage', seconds: 60, priceVersion });
-          f.peer.receive({ type: 'session.closed', usage: { seconds: 61 } });
-          expect(f.events.filter((event) => event.type === 'usage').at(-1)).toMatchObject({
-            seconds: 61,
-            priceVersion,
-            final: true,
-          });
-        } finally {
-          f.close();
-        }
+for (const model of ['gpt-live-1.2', 'gpt-live-1.1'] as const) {
+  for (const speechEagerness of [undefined, 'low', 'medium', 'high']) {
+    test(`${model} speech eagerness ${speechEagerness ?? 'unset'}`, async () => {
+      const f = liveFixture('gpt-live', {
+        model,
+        responsesModel: 'gpt-6-luna',
+        ...(speechEagerness === undefined ? {} : { speechEagerness }),
       });
-    }
+      try {
+        f.connect(7);
+        await f.live.negotiate!(sdpOffer);
+        const wire = f.peer.requests[0]!.body;
+        expect(wire).toHaveProperty('session.model', model);
+        if (model === 'gpt-live-1.2' && speechEagerness !== undefined)
+          expect(wire).toHaveProperty('session.speech_eagerness', speechEagerness);
+        else expect(wire).not.toHaveProperty('session.speech_eagerness');
+        expect(wire).not.toHaveProperty('session.video');
+        expect(gptDelegationUpdateSupported(model)).toBe(true);
+        const priceVersion = model === 'gpt-live-1.2' ? '2026-12-19' : '2026-12-11';
+        expect(f.selection.resolved.billing).toMatchObject({
+          usageEstimateKnown: true,
+          usageUsdPerMinute: 0.05,
+          usdPerMinute: 0.05,
+          priceVersion,
+        });
+        f.peer.receive({ type: 'session.usage.updated', usage: { seconds: 60 } });
+        expect(f.events.at(-1)).toMatchObject({ type: 'usage', seconds: 60, priceVersion });
+        f.peer.receive({ type: 'session.closed', usage: { seconds: 61 } });
+        expect(f.events.filter((event) => event.type === 'usage').at(-1)).toMatchObject({
+          seconds: 61,
+          priceVersion,
+          final: true,
+        });
+      } finally {
+        f.close();
+      }
+    });
   }
 }
 
@@ -95,7 +88,7 @@ test('invalid eagerness fails before connection and direct 1.1 options never lea
   };
   expect(startup(input)).not.toHaveProperty('session.speech_eagerness');
   const inherited = (value: string | undefined) =>
-    recordingConfiguration('websocket', {
+    recordingConfiguration({
       ...input,
       model: 'gpt-live-1.2',
       options: { backendModel: 'gpt-6-luna', ...(value ? { speechEagerness: value } : {}) },
@@ -132,33 +125,12 @@ test('documented voice metadata is optional and keeps unknown legacy metadata ab
   expect(voices.find((voice) => voice.value === 'nuri')).not.toHaveProperty('accent');
 });
 
-for (const [status, code, errorType] of [
-  [404, 'model_not_found', 'invalid_request_error'],
-  [401, 'invalid_api_key', 'authentication_error'],
+for (const [status, code] of [
+  [404, 'model_not_found'],
+  [401, 'invalid_api_key'],
 ] as const) {
   const advice =
     'OpenAI rejected the call. Check Settings > API keys. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Settings > Models.';
-  test(`WebSocket rejection ${status} gives conditional advice without a fallback`, async () => {
-    const f = liveFixture('gpt-live', {
-      model: 'gpt-live-1.2',
-      transport: 'websocket',
-      responsesModel: 'gpt-6-luna',
-    });
-    try {
-      f.connect(7);
-      await Promise.resolve();
-      f.peer.receive({ type: 'error', error: { type: errorType, code, message: 'Rejected' } });
-      expect(f.events.at(-1)).toMatchObject({
-        type: 'error',
-        code: 'provider_rejected',
-        message: advice,
-        providerStatus: code,
-      });
-      expect(f.peer.sockets).toHaveLength(1);
-    } finally {
-      f.close();
-    }
-  });
   test(`WebRTC rejection ${status} gives conditional advice without a fallback`, () => {
     let requests = 0;
     const provider = gptWebRtcProvider(
@@ -185,7 +157,7 @@ for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
       const f = relayFixture({
         live: {
           adapter: 'gpt-live',
-          adapters: { 'gpt-live': { model, responsesModel: 'gpt-6-luna', transport: 'websocket' } },
+          adapters: { 'gpt-live': { model, responsesModel: 'gpt-6-luna' } },
         },
       });
       try {
@@ -219,14 +191,13 @@ test('a silent success still tells the voice model that the request is settled',
   const session = async (delegation: 'client' | 'responses') => {
     const f = liveFixture('gpt-live', {
       model: 'gpt-live-1.2',
-      transport: 'websocket',
       delegation,
       responsesModel: 'gpt-6-luna',
     });
     try {
       f.connect(7);
-      await Promise.resolve();
-      return (JSON.parse(f.peer.sent[0]!) as ReturnType<typeof startup>).session;
+      await f.live.negotiate!(sdpOffer);
+      return (f.peer.requests[0]!.body as ReturnType<typeof startup>).session;
     } finally {
       f.close();
     }
@@ -238,6 +209,6 @@ test('a silent success still tells the voice model that the request is settled',
   expect(JSON.stringify(await session('client'))).not.toContain(settled);
   // A recording from before the note must not continue without it.
   const input = { model: 'gpt-live-1.2', options: { delegation: 'responses' } };
-  const { inherited } = recordingConfiguration('websocket', input as unknown as LiveConnect);
+  const { inherited } = recordingConfiguration(input as unknown as LiveConnect);
   expect(inherited).toMatchObject({ note: expect.stringContaining(settled) as string });
 });

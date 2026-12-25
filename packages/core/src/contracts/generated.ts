@@ -610,7 +610,7 @@ export type LiveEvent =
       delegationId?: string;
     }
   | {
-      type: "outputStarted" | "outputEnded" | "userActivity" | "rollover" | "paused" | "resumed";
+      type: "outputStarted" | "outputEnded" | "userActivity" | "outputActivity" | "rollover" | "paused" | "resumed";
       providerGen: number;
       observation: "observed" | "estimated" | "unknown";
     }

@@ -56,89 +56,80 @@ const providerOptions = {
 
 export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1'].flatMap(
   (model) =>
-    (['websocket', 'webrtc'] as const).flatMap((transport) =>
-      delegationCases.map(({ delegation, variant }): LiveCase => ({
-        settings: {
-          model,
-          transport,
-          delegation,
-          ...(variant === 'configured'
-            ? {
-                voice: 'nuri',
-                wakeThreshold: 0,
-                ...(transport === 'websocket' ? { audioFormat: 'pcm24' } : {}),
-              }
-            : {}),
-          responsesModel: 'gpt-6-luna',
-          ...(delegation === 'responses' ? { options: providerOptions[variant] } : {}),
-        },
-        ready(peer) {
-          peer.receive({ type: 'session.started' });
-        },
-        acknowledge(peer, part) {
-          peer.receive({
-            type:
-              part['type'] === 'session.commentary.append'
-                ? 'session.commentary.appended'
-                : 'session.thinking.appended',
-            client_event_id: part['event_id'],
+    delegationCases.map(({ delegation, variant }): LiveCase => ({
+      settings: {
+        model,
+        delegation,
+        ...(variant === 'configured' ? { voice: 'nuri', wakeThreshold: 0 } : {}),
+        responsesModel: 'gpt-6-luna',
+        ...(delegation === 'responses' ? { options: providerOptions[variant] } : {}),
+      },
+      ready(peer) {
+        peer.receive({ type: 'session.started' });
+      },
+      acknowledge(peer, part) {
+        peer.receive({
+          type:
+            part['type'] === 'session.commentary.append'
+              ? 'session.commentary.appended'
+              : 'session.thinking.appended',
+          client_event_id: part['event_id'],
+        });
+      },
+      async exercise(f, probe) {
+        await verifyWire(f, probe, variant === 'configured');
+        await probe('typed-input', () => verifyTypedInput(f));
+        await probe('interruption:local', () => {
+          expect(f.selection.resolved.interruptionSource).toBe('local');
+          expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
+          const offset = f.peer.sent.length;
+          f.live.cancelResponse();
+          expect(f.peer.sent).toHaveLength(offset);
+          expect(f.live.steer?.(profileText('Keep the current result.'))).toBe(true);
+          expect(fitsAppend(appendContent(f.peer.sent.at(-1)!))).toBe(true);
+          expect(JSON.parse(f.peer.sent.at(-1)!) as object).toMatchObject({
+            type: 'session.instructions.append',
+            content: 'Keep the current result.',
+            delegation_id: null,
           });
-        },
-        async exercise(f, probe) {
-          await verifyWire(f, transport, probe, variant === 'configured');
-          await probe('typed-input', () => verifyTypedInput(f));
-          await probe('interruption:local', () => {
-            expect(f.selection.resolved.interruptionSource).toBe('local');
-            expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
-            const offset = f.peer.sent.length;
-            f.live.cancelResponse();
-            expect(f.peer.sent).toHaveLength(offset);
-            expect(f.live.steer?.(profileText('Keep the current result.'))).toBe(true);
-            expect(fitsAppend(appendContent(f.peer.sent.at(-1)!))).toBe(true);
-            expect(JSON.parse(f.peer.sent.at(-1)!) as object).toMatchObject({
-              type: 'session.instructions.append',
-              content: 'Keep the current result.',
-              delegation_id: null,
-            });
-          });
-          await probe('tools:' + delegation, () => {
-            const startup = startupRequest(f);
-            expect(startup).toMatchObject({
-              session: {
-                delegation:
-                  delegation === 'client'
-                    ? { type: 'client' }
-                    : {
-                        type: 'responses',
-                        responses: { model: 'gpt-6-luna' },
-                      },
-              },
-            });
-            if (delegation === 'responses') {
-              expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read' });
-            }
-            return delegation === 'client' ? clientTool(f) : responsesTool(f);
+        });
+        await probe('tools:' + delegation, () => {
+          const startup = startupRequest(f);
+          expect(startup).toMatchObject({
+            session: {
+              delegation:
+                delegation === 'client'
+                  ? { type: 'client' }
+                  : {
+                      type: 'responses',
+                      responses: { model: 'gpt-6-luna' },
+                    },
+            },
           });
           if (delegation === 'responses') {
-            await probe('responses-options:' + variant, () =>
-              verifyOptions(startupRequest(f), variant),
-            );
-            await probe('responses-options:invalid', () => verifyInvalidOptions(f));
-            await probe('hosted:web_search', () => hostedSearch(f));
+            expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read' });
           }
-          if (delegation === 'responses')
-            for (const { type } of hostedTools)
-              await probe('hosted:' + type, () => {
-                verifyHostedTool(f, type);
-              });
-          if (delegation === 'responses' && variant === 'configured')
-            await verifyBackendModels(f, probe);
-          if (delegation === 'client') await verifyClientUpdate(f);
-          finishUsage(f);
-          await probe('fork', () => verifyFork(f, transport, delegation));
-        },
-      })),
-    ),
+          return delegation === 'client' ? clientTool(f) : responsesTool(f);
+        });
+        if (delegation === 'responses') {
+          await probe('responses-options:' + variant, () =>
+            verifyOptions(startupRequest(f), variant),
+          );
+          await probe('responses-options:invalid', () => verifyInvalidOptions(f));
+          await probe('hosted:web_search', () => hostedSearch(f));
+        }
+        if (delegation === 'responses')
+          for (const { type } of hostedTools)
+            await probe('hosted:' + type, () => {
+              verifyHostedTool(f, type);
+            });
+        if (delegation === 'responses' && variant === 'configured')
+          await verifyBackendModels(f, probe);
+        if (delegation === 'client') await verifyClientUpdate(f);
+        finishUsage(f);
+        await probe('fork', () => verifyFork(f, delegation));
+      },
+    })),
 );
 
 function verifyTypedInput(f: LiveFixture): void {
@@ -204,16 +195,11 @@ function verifyTypedInput(f: LiveFixture): void {
   }
 }
 
-async function verifyFork(
-  f: LiveFixture,
-  transport: 'websocket' | 'webrtc',
-  delegation: 'responses' | 'client',
-): Promise<void> {
+async function verifyFork(f: LiveFixture, delegation: 'responses' | 'client'): Promise<void> {
   const { peer, live } = f;
   const source = 'stored/source';
   const context = f.envelope('History added while away.');
   const lifecycle: unknown[] = [];
-  const offset = peer.sent.length;
   f.connect(
     70,
     {
@@ -236,33 +222,17 @@ async function verifyFork(
           },
         }
       : { store: true };
-  if (transport === 'webrtc') {
-    expect(await live.negotiate!(sdpOffer)).toBe('answer');
-    expect(peer.requests.at(-1)).toMatchObject({
-      url: 'https://api.openai.com/v1/live/sessions/stored%2Fsource/fork',
-      body: {
-        transport: { type: 'webrtc', sdp: sdpOffer },
-        session: {
-          ...session,
-          client: { data_channel: { allowed_client_events: [] } },
-        },
-      },
-    });
-    expect(peer.requests.at(-1)?.body).not.toHaveProperty('session.audio');
-    expect(peer.urls.at(-1)).toBe('wss://api.openai.com/v1/live/sessions/provider-child/attach');
-  } else {
-    await Promise.resolve();
-    expect(peer.urls.at(-1)).toBe('wss://api.openai.com/v1/live/sessions/stored%2Fsource/fork');
-    expect(JSON.parse(peer.sent[offset]!) as object).toMatchObject({
-      type: 'session.start',
-      session: { ...session, audio: { format: { type: 'audio/pcmu' } } },
-    });
-    peer.receive({ type: 'session.started', session: { id: 'provider-child', store: true } });
-  }
-  const wire =
-    transport === 'webrtc'
-      ? peer.requests.at(-1)!.body
-      : (JSON.parse(peer.sent[offset]!) as object);
+  expect(await live.negotiate!(sdpOffer)).toBe('answer');
+  expect(peer.requests.at(-1)).toMatchObject({
+    url: 'https://api.openai.com/v1/live/sessions/stored%2Fsource/fork',
+    body: {
+      transport: { type: 'webrtc', sdp: sdpOffer },
+      session: { ...session, client: { data_channel: { allowed_client_events: [] } } },
+    },
+  });
+  expect(peer.requests.at(-1)?.body).not.toHaveProperty('session.audio');
+  expect(peer.urls.at(-1)).toBe('wss://api.openai.com/v1/live/sessions/provider-child/attach');
+  const wire = peer.requests.at(-1)!.body;
   for (const field of ['model', 'instructions', 'input'])
     expect(wire).not.toHaveProperty('session.' + field);
   if (delegation !== 'responses') expect(wire).not.toHaveProperty('session.delegation');
@@ -362,15 +332,10 @@ function verifyHostedTool(f: LiveFixture, type: string) {
 }
 
 function startupRequest({ peer }: LiveFixture): object {
-  return peer.requests[0]?.body ?? (JSON.parse(peer.sent[0]!) as object);
+  return peer.requests[0]!.body;
 }
 
-async function verifyWire(
-  f: LiveFixture,
-  transport: 'websocket' | 'webrtc',
-  probe: LiveProbe,
-  configured: boolean,
-) {
+async function verifyWire(f: LiveFixture, probe: LiveProbe, configured: boolean) {
   const { peer } = f;
   const startup = startupRequest(f);
   const model = f.selection.resolved.connection.model;
@@ -385,68 +350,28 @@ async function verifyWire(
   await probe('audio-options:' + (configured ? 'configured' : 'default'), () => {
     if (configured) {
       expect(startup).toHaveProperty('session.audio.output.voice', 'nuri');
-      if (transport === 'webrtc')
-        expect(startup).toHaveProperty('session.wake_policy', { type: 'speech', vad_threshold: 0 });
-      else {
-        expect(startup).toHaveProperty('session.audio.format', { type: 'audio/pcm', rate: 24000 });
-        expect(startup).not.toHaveProperty('session.wake_policy');
-      }
+      expect(startup).toHaveProperty('session.wake_policy', { type: 'speech', vad_threshold: 0 });
     } else {
       expect(startup).not.toHaveProperty('session.audio');
       expect(startup).not.toHaveProperty('session.wake_policy');
     }
   });
-  await probe('audio', () => verifyAudio(f, transport, startup));
-  if (transport === 'webrtc') {
-    expect(peer.requests[0]?.url).toBe('https://api.openai.com/v1/live/sessions');
-    expect(peer.urls[0]).toBe('wss://api.openai.com/v1/live/sessions/provider-session/attach');
-  } else expect(peer.urls[0]).toBe('wss://api.openai.com/v1/live/sessions');
+  await probe('audio', () => verifyAudio(f, startup));
+  expect(peer.requests[0]?.url).toBe('https://api.openai.com/v1/live/sessions');
+  expect(peer.urls[0]).toBe('wss://api.openai.com/v1/live/sessions/provider-session/attach');
 }
 
-function verifyAudio(f: LiveFixture, transport: 'websocket' | 'webrtc', startup: object) {
+/** Media stays between the browser and the provider. The sideband only shows output activity. */
+function verifyAudio(f: LiveFixture, startup: object) {
   const { peer } = f;
-  const audio = btoa('4\u0012'.repeat(6));
-  if (transport === 'webrtc') {
-    expect(startup).toMatchObject({
-      transport: { type: 'webrtc', sdp: sdpOffer },
-    });
-    expect(startup).not.toHaveProperty('session.idle_timeout_s');
-    expect(peer.sent.map((frame) => JSON.parse(frame) as object)).not.toContainEqual({
-      type: 'session.input_audio.append',
-      audio,
-    });
-  } else {
-    expect(startup).toMatchObject({
-      type: 'session.start',
-    });
-    expect(JSON.parse(peer.sent[1]!) as object).toEqual({
-      type: 'session.input_audio.append',
-      audio,
-    });
-    const payload = '4\u0012'.repeat(24006);
-    const packet = {
-      header: {
-        version: 1 as const,
-        clientGen: 1,
-        providerGen: 7,
-        playbackEpoch: 0,
-        segment: 0,
-        position: 0,
-        sampleRate: 24000 as const,
-        samples: 24006,
-      },
-      samples: new Int16Array(24006).fill(0x1234),
-    };
-    expect(f.live.sendAudio(packet)).toBe(true);
-    const appends = peer.sent.slice(-2).map((frame) => JSON.parse(frame) as { audio: string });
-    expect(appends.map(({ audio }) => atob(audio).length)).toEqual([48000, 12]);
-    expect(appends.map(({ audio }) => atob(audio)).join('')).toBe(payload);
-    const before = f.events.length;
-    peer.receive({ type: 'session.output_audio.delta', delta: btoa(payload) });
-    const output = f.events.slice(before).filter((event) => event.type === 'audio');
-    expect(output.map(({ position }) => position)).toEqual([0, 24000]);
-    expect(output.map(({ audio }) => atob(audio)).join('')).toBe(payload);
-  }
+  expect(startup).toMatchObject({ transport: { type: 'webrtc', sdp: sdpOffer } });
+  expect(startup).not.toHaveProperty('session.idle_timeout_s');
+  const before = f.events.length;
+  peer.receive({ type: 'session.output_audio.delta', delta: btoa('4\x12'.repeat(6)) });
+  peer.receive({ type: 'session.output_audio.delta', delta: '' });
+  expect(f.events.slice(before).filter(({ type }) => type !== 'providerEvent')).toEqual([
+    { type: 'outputActivity', providerGen: 7, observation: 'observed' },
+  ]);
 }
 
 async function clientTool(f: LiveFixture) {

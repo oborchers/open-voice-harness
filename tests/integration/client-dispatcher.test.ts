@@ -62,7 +62,6 @@ enabled=["write"]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="test-live"
-transport="webrtc"
 delegation="client"
 confirmationTimeoutSeconds=60
 [profile.dispatcher]
@@ -155,7 +154,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model = "test-live"
 voice = "nuri"
-transport = "webrtc"
 delegation = "client"
 confirmationTimeoutSeconds = 60
 [profile.dispatcher]

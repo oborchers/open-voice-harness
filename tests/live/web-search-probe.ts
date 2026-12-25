@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { BuiltinAgent } from '@ovh/agents';
 import { sdkModelProvider } from '@ovh/live';
 import { conversationId, Store, profileText, taskText } from '@ovh/core';
-import { GptLive, gptLiveCapabilities } from '@ovh/live';
+import { GptWebRtc, gptLiveCapabilities } from '@ovh/live';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, LiveSocketFactory, ModelConfig } from '@ovh/core/contracts';
 import { configuration } from '../../packages/server/src/bootstrap/configuration';
@@ -14,7 +14,8 @@ import { liveSecrets } from '../../packages/server/src/bootstrap/secrets';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { digest, clock, identity } from '../../packages/server/src/platform/runtime';
-import { gptSockets } from './transport';
+import { gptSignaling } from './transport';
+import { browserVoice, type BrowserVoice } from './browser-voice';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { modelAccess } from '../../packages/server/src/platform/model';
 import { SearchProbeBudget } from './web-search-probe-budget';
@@ -193,15 +194,14 @@ async function run() {
     return () => backend.close();
   }
   function startLive() {
-    let responses = 0,
-      position = 0;
-    let feed: ReturnType<typeof setInterval> | undefined;
+    let responses = 0;
+    let voice: BrowserVoice | undefined;
     const selection = liveRegistry().resolveLive(profile);
     const key = liveSecrets(profile, selection.descriptor, secrets).resolve('api_key');
-    const raw = gptSockets(async () => key());
+    let sideband!: LiveSocketFactory;
     const factory: LiveSocketFactory = {
       open(events) {
-        const socket = raw.open({
+        const socket = sideband.open({
           ...events,
           message(data) {
             const packet = JSON.parse(data) as { type?: string; event?: { type?: string } };
@@ -227,7 +227,15 @@ async function run() {
         return socket;
       },
     };
-    const live = new GptLive(factory, scheduler);
+    const signaling = gptSignaling(
+      async () => key(),
+      undefined,
+      (raw) => {
+        sideband = raw;
+        return factory;
+      },
+    );
+    const live = new GptWebRtc(signaling, scheduler, digest);
     const generation = store.connect(sessionId, 'provider').providerGen;
     const dispatcher = new ToolDispatcher({
       adapterId: () => 'gpt-live',
@@ -238,28 +246,17 @@ async function run() {
       now: () => clock.now(),
       stop: () => gate.cancel(),
     });
+    async function negotiate() {
+      voice = await browserVoice(audio!);
+      await voice.answer(await live.negotiate(await voice.offer()));
+    }
     live.subscribe((event) => {
       if (event.type === 'error') finish('live_error');
       if (event.type === 'closed') finish('live_closed');
+      if (event.type === 'rtc.offer_requested') negotiate().catch(() => finish('media_error'));
       if (event.type === 'ready')
-        feed = setInterval(() => {
-          const samples = new Int16Array(480);
-          samples.set(audio!.subarray(position, position + 480));
-          live.sendAudio({
-            header: {
-              version: 1,
-              clientGen: 1,
-              providerGen: generation,
-              playbackEpoch: 0,
-              segment: position / 480,
-              position,
-              sampleRate: 24000,
-              samples: 480,
-            },
-            samples,
-          });
-          position += 480;
-        }, 20);
+        // The media connection of the browser follows the answer.
+        setTimeout(() => void voice?.speak().catch(() => finish('media_error')), 1500);
     });
     live.connect({
       providerGen: generation,
@@ -272,7 +269,7 @@ async function run() {
       hostedTools: [],
     });
     return () => {
-      if (feed) clearInterval(feed);
+      void voice?.close();
       live.close();
       dispatcher.close();
     };

@@ -1,3 +1,4 @@
+import { answerOffers } from '../fixtures/voice-offer';
 import { expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,10 +64,12 @@ policy="active"
 
 function connect(url: string) {
   const ws = new WebSocket(new URL('/v1/audio', url).href.replace('http:', 'ws:'), 'ovh.audio.v1');
+  answerOffers(ws);
   const ready = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
   const reasons: string[] = [];
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  ws.onopen = () =>
+    ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }));
   ws.onerror = () => ready.reject(new Error('Audio socket failed'));
   ws.onmessage = ({ data }) => {
     if (typeof data !== 'string') return;

@@ -27,7 +27,6 @@ test('fake provider omits answer, receives server correction and returns the ans
       'model="test"',
       'voice="nuri"',
       'responsesModel="test"',
-      'transport="webrtc"',
       '[profile.dispatcher]',
       'adapter="openai"',
       'model="test"',

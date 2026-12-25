@@ -362,7 +362,7 @@ is needed.
 
 After microphone permission, open `audio.url` as a WebSocket on this origin,
 using `audio.protocol`, then send `audio.hello`. `audio.transport` selects the
-existing WebSocket PCM or WebRTC client path. For WebRTC the returned hello
+WebSocket PCM client path (Gemini) or the WebRTC client path. For WebRTC the returned hello
 includes `rtc`; continue the existing SDP negotiation. Microphone permission
 and SDP negotiation remain browser operations. Resume prepares the selected
 conversation without starting a billable provider before the audio handshake.

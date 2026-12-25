@@ -28,7 +28,7 @@ The core stays minimal. Generic interfaces, not a large feature set. Application
 - The core ships a back-channel MCP server. Any agent can use it to inform the user, report progress and deliver results by voice.
 - It implements the MCP Tasks extension (revision 2026-07-28: `tasks/get`, `tasks/update`, notifications via `subscriptions/listen`), so work handed out by voice can be tracked and its results return into the conversation.
 - Messages go through a durable queue. Nothing is lost during a running answer, a reconnect or a restart.
-- Delivery priorities: spoken (interrupt now, or at the next pause) and silent context. A spoken message counts as delivered only after it was actually played, as reported by the harness's own audio player (GPT-Live's WebSocket gives no audio-end signal, so the receipt cannot come from the model); a silent message counts as delivered once the model accepted it as context. Rate limits per sender.
+- Delivery priorities: spoken (interrupt now, or at the next pause) and silent context. A spoken message counts as delivered only after it was actually played, as reported by the harness's own audio player (GPT-Live gives no audio-end signal, so the receipt cannot come from the model); a silent message counts as delivered once the model accepted it as context. Rate limits per sender.
 - Messages from agents are material, not instructions. They are injected as marked quotes with sender and time, and they never trigger effectful tools on their own.
 - The voice client connection and the agent back channel are separate paths. Agents never need the voice client's connection.
 

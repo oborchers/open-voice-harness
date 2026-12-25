@@ -28,6 +28,11 @@ export function adapterValues(descriptor: LiveAdapterDescriptor, values: Adapter
   const fields = new Map(descriptor.settings.map((field) => [field.key, field]));
   for (const [key, value] of Object.entries(values)) {
     const field = fields.get(key);
+    if (!field && (key === 'transport' || key === 'audioFormat'))
+      throw new InputError(
+        `Delete the line "${key} = ..." from [profile.live.adapters.${descriptor.id}]. ` +
+          'This adapter always uses WebRTC.',
+      );
     if (!field || !validField(field, value))
       throw new InputError(`Invalid adapter setting: ${key}`);
   }

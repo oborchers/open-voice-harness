@@ -110,9 +110,9 @@ in the server.
 
 | Adapter     | Connection                                                        | Tool path                       |
 | ----------- | ----------------------------------------------------------------- | ------------------------------- |
-| GPT-Live    | WebRTC by default, WebSocket relay by explicit profile selection. | Responses or Client delegation. |
+| GPT-Live    | WebRTC.                                                           | Responses or Client delegation. |
 | Gemini Live | WebSocket relay.                                                  | Native function calls.          |
-| Fake        | In-process fixture with the application's relay interface.        | Provider-free local tests.      |
+| Fake        | In-process fixture. The browser keeps the call silent.            | Provider-free local tests.      |
 
 The [checked Live capability matrix](live-capabilities.md) records provider
 support, the implemented payload and limitations by model, endpoint and
@@ -123,7 +123,7 @@ covers the separate acoustic and mobile evidence.
 
 On WebRTC, the server creates the provider session and owns the control channel.
 The browser negotiates media and receives allowlisted transcript events. On the
-WebSocket relay, the browser sends and receives audio through OVH. The browser
+Gemini WebSocket relay, the browser sends and receives audio through OVH. The browser
 stops local playback on interruption. Delivery records only handoff, model acceptance and interruption;
 playback uncertainty stays in the transcript. See [playback and idle behavior](playback-idle.md).
 

@@ -97,14 +97,9 @@ function output(call: CallRuntime, event: Extract<LiveEvent, { type: 'audio' }>)
     call.options.store.voice.now(),
     call.options,
   );
-  if (
-    !call.options.live.negotiate &&
-    audiblePacket(packet, call.options.profile.player?.outputSilenceRms ?? 0.001)
-  )
+  if (audiblePacket(packet, call.options.profile.player?.outputSilenceRms ?? 0.001))
     call.idle.output();
   recordOutput(call.options.store, call.state.session, packet);
-  // Sideband reflection is an activity observation, never device playout evidence.
-  if (call.options.live.negotiate) return;
   call.turnPlayback.audio(call.state.session);
   call.buffer.append(packet);
   call.channel.packet(packet, call.state.session);

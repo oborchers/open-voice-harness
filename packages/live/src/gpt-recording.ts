@@ -1,17 +1,8 @@
 import { gptConnectionOptions } from './adapter-settings';
-import type {
-  GptForkDelegation,
-  GptForkWebRtcRequest,
-  GptForkWebSocketStart,
-} from './generated/provider-contracts';
-import type {
-  LiveConnect,
-  LiveRecording,
-  LiveRecordingHistory,
-  LiveTransport,
-} from '@ovh/core/contracts';
+import type { GptForkDelegation, GptForkWebRtcRequest } from './generated/provider-contracts';
+import type { LiveConnect, LiveRecording, LiveRecordingHistory } from '@ovh/core/contracts';
 import { gptProviderEvents as events } from './provider-events';
-import { gptDelegation, object, text, voiceNote, wireAudio } from './protocol';
+import { gptDelegation, object, text, voiceNote } from './protocol';
 
 export const webRtcClient = {
   data_channel: {
@@ -45,17 +36,6 @@ function overrides(input: LiveConnect) {
   return { store: true, ...(delegation ? { delegation } : {}) };
 }
 
-export function socketForkStart(input: LiveConnect): GptForkWebSocketStart {
-  const { audioFormat } = gptConnectionOptions(input.options);
-  return {
-    type: events.startSession,
-    session: {
-      ...overrides(input),
-      ...(audioFormat ? { audio: { format: wireAudio[audioFormat] } } : {}),
-    },
-  };
-}
-
 export function mediaForkConfig(input: LiveConnect): NonNullable<GptForkWebRtcRequest['session']> {
   return { ...overrides(input), client: webRtcClient };
 }
@@ -64,7 +44,7 @@ export function forkUrl(endpoint: string, id: string): string {
   return `${endpoint}/${encodeURIComponent(id)}/fork`;
 }
 
-export function recordingConfiguration(transport: LiveTransport, input: LiveConnect) {
+export function recordingConfiguration(input: LiveConnect) {
   const { delegation = 'responses', provider: options } = gptConnectionOptions(input.options);
   const inherited = {
     model: input.model,
@@ -77,7 +57,7 @@ export function recordingConfiguration(transport: LiveTransport, input: LiveConn
     delay: delegation === 'responses' ? undefined : options?.acknowledgement_delay_ms,
     // A fork keeps the instructions of its recording, so one without this note cannot continue.
     note: delegation === 'responses' ? voiceNote : undefined,
-    ...recordingMedia(transport, input),
+    ...recordingMedia(input),
   };
   const responses = { ...options?.responses };
   delete responses.hostedTools;
@@ -91,8 +71,7 @@ export function recordingConfiguration(transport: LiveTransport, input: LiveConn
   return { inherited, overrides };
 }
 
-function recordingMedia(transport: LiveTransport, input: LiveConnect) {
-  if (transport !== 'webrtc') return {};
+function recordingMedia(input: LiveConnect) {
   const { idle } = input;
   const { wakeThreshold } = gptConnectionOptions(input.options);
   return {

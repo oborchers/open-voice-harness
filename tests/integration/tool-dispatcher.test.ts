@@ -33,7 +33,7 @@ function options(extra = '') {
   mkdirSync(cwd);
   writeFileSync(
     join(home, 'config.toml'),
-    `config_version=1\n[profile]\nprompt="Test"\nbackend_prompt="Test backend"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-model"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-model"\napi_key = "env:OPENAI_API_KEY"\n${extra}`,
+    `config_version=1\n[profile]\nprompt="Test"\nbackend_prompt="Test backend"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-model"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-model"\napi_key = "env:OPENAI_API_KEY"\n${extra}`,
   );
   return { home, cwd, port: 0 };
 }

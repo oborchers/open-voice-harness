@@ -25,7 +25,12 @@ export {
 
 export { InputError } from './input-error';
 
-export { contextBridgeRatio, LiveConnectionRejected, liveHttpRejected } from './live-adapter';
+export {
+  contextBridgeRatio,
+  LiveConnectionRejected,
+  liveHttpRejected,
+  offlineSdpAnswer,
+} from './live-adapter';
 export { retryDelay } from './retry';
 export type { HearingCapture, HearingChunk, HearingPcm } from './hearing-capture';
 export {

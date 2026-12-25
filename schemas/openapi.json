@@ -15389,6 +15389,7 @@
                   "outputStarted",
                   "outputEnded",
                   "userActivity",
+                  "outputActivity",
                   "rollover",
                   "paused",
                   "resumed"

@@ -200,7 +200,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
-transport="webrtc"
 ${live}
 ${textRoute}`);
 
@@ -567,7 +566,7 @@ conversation_title_model="text"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-transport="${adapter === 'gpt-live' ? 'webrtc' : 'websocket'}"
+${adapter === 'gpt-live' ? '' : 'transport = "websocket"'}
 ${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"' : 'model="gemini-4-live"'}
 ${textRoute}`);
     const peer = voicePeer(adapter);
@@ -862,7 +861,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
-transport="webrtc"
 ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
   let now = '2026-04-30T21:59:50.000Z';
   const end = '2026-04-30T22:00:00.000Z';

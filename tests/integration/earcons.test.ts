@@ -1,3 +1,4 @@
+import { answerOffers } from '../fixtures/voice-offer';
 import { expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,11 +32,14 @@ ended=""
   const socket = new Socket(new URL('/v1/audio', runtime.url.replace(/^http/, 'ws')).toString(), {
     protocols: ['ovh.audio.v1'],
   });
+  answerOffers(socket);
   try {
     const welcome = await new Promise<AudioWelcome>((resolve, reject) => {
       socket.onerror = () => reject(new Error('Audio socket failed'));
       socket.onopen = () =>
-        socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+        socket.send(
+          JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+        );
       socket.onmessage = (event) => {
         if (typeof event.data !== 'string') return;
         const value = JSON.parse(event.data) as AudioWelcome;

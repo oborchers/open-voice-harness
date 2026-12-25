@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { GptWebRtc, webRtcCapabilities, webRtcSession } from '@ovh/live';
+import { GptWebRtc, gptLiveCapabilities, webRtcSession } from '@ovh/live';
 import { externalEnvelope, profileText, parseAudioControl } from '@ovh/core';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveConnect, LiveEvent, LiveSocketEvents, WebRtcProvider } from '@ovh/core/contracts';
@@ -203,7 +203,7 @@ test('WebRTC standby accepts a tool result without claiming message wake or devi
   expect(s.events.some((e) => e.type === 'resumed')).toBe(false);
   s.receive({ type: 'session.resumed', event_id: 'resume' });
   expect(s.events.at(-1)).toMatchObject({ type: 'resumed' });
-  expect(webRtcCapabilities.idleCapabilities).toMatchObject({
+  expect(gptLiveCapabilities.idleCapabilities).toMatchObject({
     messageWake: 'unverified',
     initializationSeconds: 15,
     standby: 'supported',
@@ -464,12 +464,12 @@ test('reattachment replay window preserves fresh ID-less tools and acknowledgmen
   s.receive({ type: 'session.commentary.appended', client_event_id: 'inject_1' });
   expect(s.events.at(-1)).toMatchObject({ type: 'injectAck' });
   s.receive({ type: 'session.output_audio.delta', delta: 'AQACAA==' });
-  expect(s.events.filter((e) => e.type === 'audio')).toHaveLength(0);
+  expect(s.events.filter((e) => e.type === 'outputActivity')).toHaveLength(0);
   s.time.advance(3000);
   s.receive(transcript);
   s.receive({ type: 'session.output_audio.delta', delta: 'AQACAA==' });
   expect(s.events.filter((e) => e.type === 'transcript')).toHaveLength(2);
-  expect(s.events.filter((e) => e.type === 'audio')).toHaveLength(1);
+  expect(s.events.filter((e) => e.type === 'outputActivity')).toHaveLength(1);
   s.live.close();
   expect(s.time.pending).toBe(0);
 });

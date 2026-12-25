@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import type { CallStatus, LiveEvent, RequestAnswer } from '@ovh/core/contracts';
-import { FakeLive } from '@ovh/live';
 import { createToken } from '@ovh/server';
 import { chromium, type Page } from 'playwright';
 import { tlsFixture } from '../fixtures/browser-tls';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { startTestRuntime } from '../fixtures/runtime';
+import { relayDefinition, RelayLive } from '../fixtures/relay-live';
 import { rpc } from '../integration/mcp-helper';
 
 function relay(origin: URL, request: Request): Promise<WebSocket> {
@@ -103,12 +103,12 @@ function browserProxy(cwd: string, target: () => URL) {
   };
 }
 
-class ObservedLive extends FakeLive {
+class ObservedLive extends RelayLive {
   providerGen = 0;
   connections = 0;
   private observe?: (event: LiveEvent) => void;
   private readonly subscribers: ((event: LiveEvent) => void)[] = [];
-  override connect(input: Parameters<FakeLive['connect']>[0]): void {
+  override connect(input: Parameters<RelayLive['connect']>[0]): void {
     this.connections++;
     this.providerGen = input.providerGen;
     super.connect(input);
@@ -180,6 +180,8 @@ function callFixture(leaveSeconds = 20) {
     writeFileSync(
       join(home, 'config.toml'),
       `config_version=1
+[profile.live]
+adapter="relay"
 [profile.recovery]
 leaveSeconds=${leaveSeconds}
 [server]
@@ -194,7 +196,9 @@ allowed_users=[{claim="sub",value="allowed"}]
     );
     const live = new ObservedLive();
     const options = { cwd, home, port: 0 };
-    const runtime = startTestRuntime(options, { live: () => live });
+    const runtime = startTestRuntime(options, {
+      liveDefinitions: [relayDefinition(() => live)],
+    });
     cleanup.unshift(runtime.close);
     return { url: proxy.url, live, runtime, cleanup, audio, options };
   } catch (error) {

@@ -10,11 +10,6 @@ export type JsonValue =
   | {
       [k: string]: JsonValue;
     };
-/**
- * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
- * via the `definition` "GptAudioFormat".
- */
-export type GptAudioFormat = "pcm24" | "pcm16" | "pcmu" | "pcma";
 
 export interface HttpsJsonSchemaOrgOvhLiveProviders {
   [k: string]: unknown;
@@ -26,7 +21,6 @@ export interface HttpsJsonSchemaOrgOvhLiveProviders {
 export interface GptConnectionOptions {
   backendModel?: string;
   backendEffort?: "provider-default" | "none" | "low" | "medium" | "high" | "xhigh" | "max";
-  audioFormat?: GptAudioFormat;
   speechEagerness?: "low" | "medium" | "high";
   wakeThreshold?: number;
   delegation?: "responses" | "client";
@@ -115,27 +109,6 @@ export interface GptForkDelegation {
   acknowledgement_delay_ms?: number;
   responses: {
     [k: string]: JsonValue;
-  };
-}
-/**
- * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
- * via the `definition` "GptForkWebSocketStart".
- */
-export interface GptForkWebSocketStart {
-  type: string;
-  session: {
-    store?: boolean;
-    delegation?: GptForkDelegation;
-    audio?: {
-      format:
-        | {
-            type: "audio/pcm";
-            rate: 16000 | 24000;
-          }
-        | {
-            type: "audio/pcmu" | "audio/pcma";
-          };
-    };
   };
 }
 /**

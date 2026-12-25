@@ -1,4 +1,8 @@
 import { expect, test } from 'bun:test';
+import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { socketWebRtc } from '../fixtures/rtc-provider';
+import { syntheticOffer } from '../fixtures/voice-offer';
+import { turns } from '../builtin-helper';
 import { effectiveConfig } from '@ovh/core';
 import { voiceRelay } from '../../packages/server/src/bootstrap/voice';
 import { configuredLive, resolvedLive } from '../live/configured-adapter';
@@ -20,7 +24,6 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
                 'gpt-live': {
                   model: 'test-live',
                   responsesModel: 'test-dispatcher',
-                  transport: 'websocket',
                 },
               },
             },
@@ -34,7 +37,7 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
   const { store } = harness();
   const sessionId = store.resume('/test').id;
   const requests: { type: string; session?: { instructions: string; delegation: unknown } }[] = [];
-  const live = configuredLive(runtime, {
+  const sockets: LiveSocketFactory = {
     open(events) {
       queueMicrotask(() => events.open());
       return {
@@ -45,7 +48,8 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
         close() {},
       };
     },
-  });
+  };
+  const live = configuredLive(runtime, undefined, socketWebRtc(sockets));
   const relay = voiceRelay(store, sessionId, { config, cwd: '/test', home: '/test/.ovh' }, live, {
     instructions: () => [],
     startCall() {},
@@ -57,10 +61,26 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
     },
   });
   try {
-    const client = { send: () => true, close() {} };
+    const frames: string[] = [];
+    const client = {
+      send: (frame: string | Uint8Array) => !!frames.push(String(frame)),
+      close() {},
+    };
     relay.attach(client);
-    relay.receive(client, JSON.stringify({ type: 'hello', version: 1 }));
-    await Promise.resolve();
+    relay.receive(client, JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
+    const welcome = JSON.parse(frames[0]!) as { [key: string]: number };
+    const { clientGen, providerGen, playbackEpoch } = welcome;
+    relay.receive(
+      client,
+      JSON.stringify({
+        type: 'webrtc_offer',
+        clientGen,
+        providerGen,
+        playbackEpoch,
+        sdp: syntheticOffer,
+      }),
+    );
+    await turns();
     expect(requests[0]?.type).toBe('session.start');
     expect(requests[0]?.session?.instructions).toContain('Voice instructions');
     const delegation = requests[0]?.session?.delegation;
@@ -73,8 +93,6 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
       expect.stringContaining('Dispatcher instructions'),
     );
     expect(delegation).not.toHaveProperty('responses.parallel_tool_calls');
-    runtime.profile.live.adapters!['gpt-live']!.transport = 'webrtc';
-    expect(() => configuredLive(runtime)).not.toThrow();
   } finally {
     relay.close();
     store.close();

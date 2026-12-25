@@ -213,3 +213,9 @@ export class LiveConnectionRejected extends Error {}
 export function liveHttpRejected(status: number): boolean {
   return [400, 401, 403, 404, 422].includes(status);
 }
+
+/**
+ * SDP answer of the offline test adapter, which has no media peer. The browser connects no media
+ * for it and keeps the call silent.
+ */
+export const offlineSdpAnswer = 'v=0\r\ns=ovh-offline\r\n';

@@ -138,7 +138,7 @@ adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="${adapter === 'gpt-live' ? 'gpt-live-1.1' : 'gemini-4-live'}"
 ${adapter === 'gpt-live' ? 'responsesModel="fixture"' : ''}
-transport="${adapter === 'gpt-live' ? 'webrtc' : 'websocket'}"
+${adapter === 'gpt-live' ? '' : 'transport = "websocket"'}
 [profile.idle]
 policy="active"
 [profile.sources]
@@ -262,7 +262,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 responsesModel="fixture"
-transport="webrtc"
 ${contextLimit === undefined ? '' : `contextLimit=${contextLimit}`}
 [profile.tools]
 enabled=["agent_list", "agent_submit", "read_live_instructions"]

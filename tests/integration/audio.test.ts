@@ -8,12 +8,10 @@ import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { formatReport, report } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
-import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
-import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
+import type { AudioWelcome, AgentEvent } from '@ovh/core/contracts';
 import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { gptSockets } from '../live/transport';
 import { scheduler } from '../../packages/server/src/platform/provider';
-import { virtualTime } from '../unit/time';
 import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
 import { provider as gptPeer } from './live-tool-helper';
@@ -26,8 +24,7 @@ afterEach(() => {
   cleanup.length = 0;
   delete process.env['OVH_TEST_LIVE_CREDENTIAL'];
 });
-/** `websocket` is for the checks of its protocol and PCM audio only. */
-function options(live = false, transport: 'webrtc' | 'websocket' = 'webrtc') {
+function options(live = false) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-audio-'));
   const home = join(root, 'global');
   mkdirSync(home);
@@ -35,9 +32,7 @@ function options(live = false, transport: 'webrtc' | 'websocket' = 'webrtc') {
   if (live)
     writeFileSync(
       join(home, 'config.toml'),
-      'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "' +
-        transport +
-        '"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n',
+      'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n',
     );
   return { cwd: root, home, port: 0 };
 }
@@ -49,6 +44,7 @@ function browser(url: string) {
     protocols: ['ovh.audio.v1'],
     headers: { 'User-Agent': 'OVH audio test browser' },
   });
+  answerOffers(socket);
   socket.binaryType = 'arraybuffer';
   const queue: unknown[] = [];
   const waiting: ((value: unknown) => void)[] = [];
@@ -77,128 +73,13 @@ function browser(url: string) {
         : new Promise<unknown>((resolve) => waiting.push(resolve)),
   };
 }
-test('real audio relay frames microphone/output, local clear sends no provider command, explicit finish closes Live', async () => {
-  process.env['OVH_TEST_LIVE_CREDENTIAL'] = 'nonfunctional-test-value';
-  const received: { type: string; session?: object }[] = [];
-  let authenticated = false;
-  let providerClosed!: () => void;
-  const closed = new Promise<void>((resolve) => {
-    providerClosed = resolve;
-  });
-  const peer = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch(request, server) {
-      authenticated =
-        request.headers.get('authorization') ===
-        `Bearer ${process.env['OVH_TEST_LIVE_CREDENTIAL']}`;
-      if (server.upgrade(request)) return;
-      return new Response('upgrade', { status: 400 });
-    },
-    websocket: {
-      message(socket, raw) {
-        const event = JSON.parse(String(raw)) as { type: string; audio?: string; session?: object };
-        received.push(event);
-        if (event.type === 'session.start')
-          socket.send(
-            JSON.stringify({
-              type: 'session.started',
-              session: { expires_at: Math.floor(Date.now() / 1000) + 60 },
-            }),
-          );
-        if (event.type === 'session.input_audio.append')
-          socket.send(JSON.stringify({ type: 'session.output_audio.delta', delta: event.audio }));
-        if (event.type === 'session.close') {
-          socket.send(
-            JSON.stringify({
-              type: 'session.closed',
-              usage: { seconds: 0 },
-              reason: 'close_requested',
-            }),
-          );
-          providerClosed();
-        }
-      },
-    },
-  });
-  cleanup.push(() => {
-    void peer.stop(true);
-  });
-  const runtime = start(options(true, 'websocket'), {
-    liveSockets: gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`),
-  });
-  cleanup.push(() => runtime.close());
-  const client = browser(runtime.url);
-  await client.opened;
-  expect(client.socket.protocol).toBe('ovh.audio.v1');
-  client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
-  const welcome = (await client.next()) as AudioWelcome;
-  expect(welcome.type).toBe('welcome');
-  expect(await client.next()).toMatchObject({ type: 'ready' });
-  expect(received[0]).toHaveProperty(
-    'session.instructions',
-    expect.stringContaining('Test profile'),
-  );
-  expect(received[0]).not.toHaveProperty(
-    'session.instructions',
-    expect.stringContaining('Wait until the caller has finished speaking'),
-  );
-  expect(received[0]).not.toHaveProperty('session.wake_policy');
-  expect(received[0]).not.toHaveProperty('session.turn_detection');
-  const packet: AudioPacket = {
-    header: {
-      version: 1,
-      clientGen: welcome.clientGen,
-      providerGen: welcome.providerGen,
-      playbackEpoch: welcome.playbackEpoch,
-      segment: 0,
-      position: 0,
-      sampleRate: 24000,
-      samples: 2,
-    },
-    samples: new Int16Array([200, -200]),
-  };
-  client.socket.send(encodeAudio(packet));
-  const output = decodeAudio((await client.next()) as Uint8Array);
-  expect(output.samples).toEqual(packet.samples);
-  expect(output.header.playbackEpoch).toBe(welcome.playbackEpoch);
-  client.socket.send(
-    JSON.stringify({
-      type: 'clear',
-      clientGen: welcome.clientGen,
-      providerGen: welcome.providerGen,
-      playbackEpoch: welcome.playbackEpoch + 1,
-      rendered: 1,
-      discarded: 1,
-      reason: 'device',
-    }),
-  );
-  packet.header.playbackEpoch++;
-  packet.header.position += 2;
-  client.socket.send(encodeAudio(packet));
-  expect(decodeAudio((await client.next()) as Uint8Array).header.playbackEpoch).toBe(
-    packet.header.playbackEpoch,
-  );
-  expect(received.map((e) => e.type)).toEqual([
-    'session.start',
-    'session.input_audio.append',
-    'session.input_audio.append',
-  ]);
-  client.socket.send(JSON.stringify({ type: 'finish' }));
-  await client.closed;
-  await closed;
-  expect(received.at(-1)?.type).toBe('session.close');
-  expect(authenticated).toBe(true);
-  expect(JSON.stringify(runtime.store.events(0))).not.toContain('nonfunctional-test-value');
-  expect(JSON.stringify(runtime.store.events(0))).not.toContain('session.output_audio.delta');
-}, 5000);
 test('a hearing PCM frame with capture off creates no capture file, store rows or report data', async () => {
   const config = options();
   const runtime = start(config);
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);
   await client.opened;
-  client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  client.socket.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   const welcome = (await client.next()) as AudioWelcome;
   expect(welcome.hearingCapture).toBeUndefined();
   const { clientGen, providerGen, playbackEpoch } = welcome;
@@ -253,17 +134,18 @@ test('real socket enforces origin, authentication and subprotocol before attachi
   ).toBe(403);
   const a = browser(runtime.url);
   await a.opened;
-  a.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  a.socket.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   await a.next();
   await a.next();
   const b = browser(runtime.url);
   await b.opened;
-  b.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  b.socket.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   await a.closed;
   const welcome = (await b.next()) as AudioWelcome;
   expect(welcome.hearingCapture).toBe(true);
   expect(welcome.clientGen).toBe(2);
-  expect(welcome.providerGen).toBe(1);
+  // A new browser brings its own media peer and gets a new provider session.
+  expect(welcome.providerGen).toBe(2);
   b.socket.send(JSON.stringify({ type: 'finish' }));
   await b.closed;
   const unauth = options();
@@ -376,6 +258,7 @@ test('a large socket burst drains in order without losing or resending frames', 
     void server.stop(true);
   });
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/v1/audio`, 'ovh.audio.v1');
+  answerOffers(socket);
   cleanup.push(() => socket.close());
   socket.binaryType = 'arraybuffer';
   const received = await new Promise<number[]>((resolve, reject) => {
@@ -496,7 +379,7 @@ test('real socket resumes with a rotated token and same provider, while old-gene
   const runtime = { url: server.url.toString(), store: f.store };
   const a = browser(runtime.url);
   await a.opened;
-  a.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  a.socket.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   const first = (await a.next()) as AudioWelcome;
   await a.next();
   a.socket.close();
@@ -546,118 +429,11 @@ test('real socket resumes with a rotated token and same provider, while old-gene
   expect(runtime.store.events(0).some((event) => event.type === 'playback.receipt')).toBe(false);
 });
 
-test('real client socket survives idle closure and delivers the local onset once before live PCM after delayed provider ready', async () => {
-  const launch = options(true);
-  writeFileSync(
-    join(launch.home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "websocket"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=1\ninputBufferSeconds=1\n[profile.recovery]\nrenewalMinSeconds=1\n',
-  );
-  const audio: string[] = [];
-  let connections = 0;
-  let makeReady!: () => void;
-  let resolveLive!: () => void;
-  const liveFrame = new Promise<void>((resolve) => {
-    resolveLive = resolve;
-  });
-  const runtime = start(launch, {
-    liveSockets: {
-      open(events) {
-        connections++;
-        queueMicrotask(() => events.open());
-        return {
-          send(raw) {
-            const event = JSON.parse(raw) as { type: string; audio?: string };
-            if (event.type === 'session.start') {
-              const ready = () =>
-                events.message(JSON.stringify({ type: 'session.started', session: {} }));
-              if (connections === 1) ready();
-              else makeReady = ready;
-            }
-            if (event.type === 'session.input_audio.append') {
-              audio.push(event.audio!);
-              if (audio.length === 3) resolveLive();
-            }
-            return true;
-          },
-          close() {},
-        };
-      },
-    },
-  });
-  cleanup.push(() => runtime.close());
-  const client = browser(runtime.url);
-  await client.opened;
-  client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
-  const welcome = (await client.next()) as AudioWelcome;
-  expect(await client.next()).toMatchObject({ type: 'ready' });
-  expect(await client.next()).toMatchObject({ reason: 'power', power: 'closed' });
-  expect(client.socket.readyState).toBe(WebSocket.OPEN);
-  const generations = {
-    clientGen: welcome.clientGen,
-    providerGen: welcome.providerGen,
-    playbackEpoch: welcome.playbackEpoch,
-  };
-  const packet = (samples: number[], position: number): AudioPacket => ({
-    header: {
-      version: 1,
-      ...generations,
-      segment: position,
-      position,
-      sampleRate: 24000,
-      samples: samples.length,
-    },
-    samples: new Int16Array(samples),
-  });
-  client.socket.send(JSON.stringify({ type: 'power', state: 'wake', ...generations }));
-  client.socket.send(encodeAudio(packet([1111, 2222], 0)));
-  client.socket.send(encodeAudio(packet([3333, 4444], 2)));
-  expect(await client.next()).toMatchObject({ power: 'waking' });
-  expect(await client.next()).toMatchObject({ reason: 'reconnecting' });
-  const changed = (await client.next()) as { providerGen: number; playbackEpoch: number };
-  expect(changed).toMatchObject({ reason: 'provider_generation' });
-  generations.providerGen = changed.providerGen;
-  generations.playbackEpoch = changed.playbackEpoch;
-  let unsubscribe = () => {};
-  const drainedInput = new Promise<void>((resolve) => {
-    unsubscribe = runtime.store.subscribe((event) => {
-      if (event.type === 'playback.diagnostic') {
-        unsubscribe();
-        resolve();
-      }
-    });
-  });
-  cleanup.push(() => unsubscribe());
-  client.socket.send(
-    JSON.stringify({ type: 'diagnostic', ...generations, time: 0, queueSamples: 0 }),
-  );
-  await drainedInput;
-  expect(audio).toEqual([]);
-  expect(connections).toBe(2);
-  makeReady();
-  expect(await client.next()).toMatchObject({ type: 'ready' });
-  expect(await client.next()).toMatchObject({ power: 'active' });
-  client.socket.send(encodeAudio(packet([5555, 6666], 4)));
-  await liveFrame;
-  expect(
-    audio.map((value) => {
-      const bytes = Buffer.from(value, 'base64');
-      return Array.from({ length: bytes.length / 2 }, (_, index) => bytes.readInt16LE(index * 2));
-    }),
-  ).toEqual([
-    [1111, 2222],
-    [3333, 4444],
-    [5555, 6666],
-  ]);
-  expect(runtime.store.events(0).filter((event) => event.type === 'wake.ready')).toHaveLength(1);
-  client.socket.send(JSON.stringify({ type: 'finish' }));
-  await client.closed;
-}, 10000);
-
 test('agent completion wakes a closed provider through the shared signal and injects its real durable state', async () => {
   const launch = options(true);
   writeFileSync(
     join(launch.home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=6\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
+    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=6\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
   );
   let connections = 0;
   let complete!: () => void;
@@ -736,7 +512,6 @@ test('agent completion wakes a closed provider through the shared signal and inj
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);
   await client.opened;
-  answerOffers(client.socket);
   client.socket.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   const until = async (match: object) => {
     for (;;) {
@@ -805,9 +580,11 @@ test('ovh call end finds an ephemeral listener, closes Live, and leaves call det
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);
   await client.opened;
-  client.socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  client.socket.send(
+    JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+  );
   expect(await client.next()).toMatchObject({ type: 'welcome' });
-  expect(await client.next()).toMatchObject({ type: 'ready' });
+  while (((await client.next()) as { type: string }).type !== 'ready');
   const running = report(launch);
   expect(running.call).toMatchObject({ active: true, userAgent: 'OVH audio test browser' });
   expect(typeof running.call?.startedAt).toBe('string');
@@ -851,7 +628,6 @@ test.each([false, true])('GPT-Live reconnect after recent transcript: %s', async
   cleanup.push(() => runtime.close());
   const c = browser(runtime.url);
   await c.opened;
-  answerOffers(c.socket);
   c.socket.send(
     JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
   );
@@ -884,74 +660,3 @@ test.each([false, true])('GPT-Live reconnect after recent transcript: %s', async
     active ? 2 : 1,
   );
 });
-
-test.each([400, 401, 403, 404, 422, 408, 429, 500, 503])(
-  'HTTP %s upgrades stop on rejection or recover with increasing delays',
-  async (status) => {
-    process.env['OVH_TEST_LIVE_CREDENTIAL'] = 'nonfunctional-test-value';
-    const time = virtualTime();
-    let attempts = 0;
-    const peer = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      fetch(request, server) {
-        if (++attempts <= 2) return new Response(null, { status });
-        if (server.upgrade(request)) return;
-        return new Response(null, { status: 400 });
-      },
-      websocket: {
-        message(socket, raw) {
-          if ((JSON.parse(String(raw)) as { type: string }).type === 'session.start')
-            socket.send(JSON.stringify({ type: 'session.started' }));
-        },
-      },
-    });
-    cleanup.push(() => {
-      void peer.stop(true);
-    });
-    const runtime = start(options(true, 'websocket'), {
-      liveSockets: gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`),
-      liveScheduler: time.scheduler,
-    });
-    cleanup.push(() => runtime.close());
-    const client = browser(runtime.url);
-    await client.opened;
-    client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
-    expect(await client.next()).toMatchObject({ type: 'welcome' });
-    const until = async (type: string, reason?: string) => {
-      for (;;) {
-        const event = (await client.next()) as { type: string; reason?: string };
-        if (event.type === type && (!reason || event.reason === reason)) return;
-      }
-    };
-    if ([400, 401, 403, 404, 422].includes(status)) {
-      await client.closed;
-      expect(attempts).toBe(1);
-      time.advance(1000);
-      expect(attempts).toBe(1);
-      return;
-    }
-    const openings = () =>
-      runtime.store.events(0).filter((event) => event.type === 'provider.opened').length;
-    await until('connection', 'reconnecting');
-    expect(attempts).toBe(1);
-    time.advance(249);
-    expect(openings()).toBe(1);
-    time.advance(1);
-    expect(openings()).toBe(2);
-    await until('connection', 'provider_generation');
-    await until('connection', 'reconnecting');
-    expect(attempts).toBe(2);
-    time.advance(499);
-    expect(openings()).toBe(2);
-    time.advance(1);
-    expect(openings()).toBe(3);
-    await until('ready');
-    expect(attempts).toBe(3);
-    expect(client.socket.readyState).toBe(WebSocket.OPEN);
-    expect(runtime.store.events(0).filter((event) => event.type === 'call.started')).toHaveLength(
-      1,
-    );
-    expect(runtime.store.events(0).some((event) => event.type === 'call.ended')).toBe(false);
-  },
-);

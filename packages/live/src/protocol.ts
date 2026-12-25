@@ -39,17 +39,10 @@ export function gptTranscript(
     ...(typeof response_id === 'string' ? { responseId: response_id } : {}),
   };
 }
-export function voiceOutput(voice: string | undefined) {
+function voiceOutput(voice: string | undefined) {
   if (!voice) return {};
   return { output: { voice: voice.startsWith('voice_') ? { id: voice } : voice } };
 }
-export const wireAudio = {
-  pcm24: { type: 'audio/pcm', rate: 24000 },
-  pcm16: { type: 'audio/pcm', rate: 16000 },
-  pcmu: { type: 'audio/pcmu', rate: 8000 },
-  pcma: { type: 'audio/pcma', rate: 8000 },
-} as const;
-
 /**
  * GPT-Live speaks the moment it delegates and delegates again while it lacks an outcome. Both
  * models follow the same rules, so silence needs a result that says the request is settled.
@@ -105,9 +98,7 @@ export function gptDelegation(input: LiveConnect) {
 
 export function startup(input: LiveConnect) {
   const { voice } = input;
-  const { audioFormat, delegation, provider, speechEagerness } = gptConnectionOptions(
-    input.options,
-  );
+  const { delegation, provider, speechEagerness } = gptConnectionOptions(input.options);
   const { store, safety_identifier } = provider ?? {};
   return {
     type: gptProviderEvents.startSession,
@@ -120,14 +111,7 @@ export function startup(input: LiveConnect) {
         : {}),
       ...(store === undefined ? {} : { store }),
       ...(safety_identifier === undefined ? {} : { safety_identifier }),
-      ...(audioFormat || voice
-        ? {
-            audio: {
-              ...(audioFormat ? { format: wireAudio[audioFormat] } : {}),
-              ...voiceOutput(voice),
-            },
-          }
-        : {}),
+      ...(voice ? { audio: voiceOutput(voice) } : {}),
       input: [
         ...[input.stateBrief, input.summaryBrief, input.historyBrief].flatMap((brief) =>
           brief
@@ -164,11 +148,4 @@ export function startup(input: LiveConnect) {
 export function quoted(input: ExternalEnvelope | ProfileText): string {
   // ExternalEnvelope has already been logged by the core boundary.
   return typeof input === 'string' ? input : JSON.stringify({ external: input });
-}
-export function base64(samples: Int16Array): string {
-  let binary = '';
-  for (const sample of samples) {
-    binary += String.fromCharCode(sample & 255, (sample >> 8) & 255);
-  }
-  return btoa(binary);
 }

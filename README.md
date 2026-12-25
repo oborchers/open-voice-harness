@@ -97,7 +97,7 @@ changing how you work.
 3. Speak. With the default WebRTC transport, the tab exchanges audio directly
    with the live model. The harness attaches to the same session through a
    sideband for control, delegation and tools, so provider keys stay on the
-   server. With the WebSocket transport, the harness relays the audio instead.
+   server. With Gemini Live, the harness relays the audio instead.
    The model answers while it keeps listening. If you talk over it, the tab
    stops the playback as soon as your first words are recognized. Gemini Live
    can also decide by itself that you interrupted.
@@ -290,12 +290,8 @@ bun run ovh --profile german
 See [call and connection sounds](docs/runtime-contract.md#call-and-connection-sounds)
 to replace individual sounds with local WAV files or disable them.
 
-To select the second transport, set `transport = "websocket"` under
-`[profile.live.adapters.gpt-live]` in the profile and restart the server. WebSocket is frozen:
-bug fixes only, with no new audio features. It remains available for clients
-without a browser, other language models, tests and networks without UDP.
-Profiles that already select WebSocket explicitly keep using it. Profiles that
-omit the transport now select WebRTC.
+GPT-Live connects the browser to OpenAI over WebRTC. A network that blocks
+WebRTC gets no voice. Typed messages still work.
 
 For autostart and public HTTPS access, see the [local service and Cloudflare Tunnel guide](docs/local-service.md).
 
@@ -670,7 +666,7 @@ the scan and their limits. See also [runtime setup and contracts](docs/runtime-c
 
 ## Voice models
 
-GPT-Live supports WebSocket and WebRTC. Google Gemini Live supports WebSocket
+GPT-Live uses WebRTC. Google Gemini Live uses WebSocket
 with native tools, turn-boundary session resumption, and Google's default
 context compression for long calls. Start with the [Gemini Live example](examples/gemini-live).
 See the [capability matrix](docs/live-capabilities.md) for what each adapter
