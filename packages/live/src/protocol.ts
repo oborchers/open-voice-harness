@@ -80,7 +80,7 @@ export function gptDelegation(input: LiveConnect) {
   const { hostedTools, options } = responsesProviderSettings(connection);
   const instructions = withNote(
     input.backendInstructions ?? input.instructions,
-    `${backendNote}\n${typedNote}`,
+    `${typedNote} ${backendNote}`,
   );
   const tools = [
     ...(input.tools ?? []).map(({ name, description, parameters }) => ({
