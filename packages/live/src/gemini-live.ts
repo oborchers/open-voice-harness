@@ -21,7 +21,7 @@ import type { GeminiInteractions } from './gemini-webrtc-provider';
 import { GeminiOutput } from './gemini-output';
 import { GeminiUsage } from './gemini-usage';
 import { geminiDeclarations, GeminiTools } from './gemini-tools';
-import { GeminiContext, geminiInput } from './gemini-context';
+import { GeminiContext, geminiInputs } from './gemini-context';
 import { isGeminiModel } from './gemini-models';
 
 export { geminiLiveCapabilities } from './gemini-capabilities';
@@ -188,7 +188,7 @@ export class GeminiLive implements LiveAdapter {
   sendText(input: ExternalEnvelope): boolean {
     if (!this.link.open) return false;
     this.userInput();
-    return this.link.send(geminiInput([input.text]));
+    return geminiInputs([input.text]).every((frame) => this.link.send(frame));
   }
   activity(speaking: boolean): void {
     this.context.activity(speaking);
@@ -196,7 +196,7 @@ export class GeminiLive implements LiveAdapter {
   toolProgress(progress: ProfileText): void {
     if (!this.context.canSpeak) return;
     this.context.busy();
-    this.link.send(geminiInput([progress], 'queue'));
+    for (const frame of geminiInputs([progress], 'queue')) this.link.send(frame);
   }
   submitToolResult(
     id: string,
@@ -226,7 +226,7 @@ export class GeminiLive implements LiveAdapter {
     context?: { interruptionId: string; responseId: string | null },
   ): boolean {
     const transportResult = this.context.available
-      ? this.link.send(geminiInput([instruction], 'silent'))
+      ? geminiInputs([instruction], 'silent').every((frame) => this.link.send(frame))
         ? 'accepted'
         : 'rejected'
       : 'unavailable';

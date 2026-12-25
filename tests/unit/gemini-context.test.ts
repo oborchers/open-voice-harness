@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { externalEnvelope, profileText } from '@ovh/core';
 import type { InjectionMode } from '@ovh/core/contracts';
-import { GeminiContext } from '../../packages/live/src/gemini-context';
+import { GeminiContext, geminiInputs } from '../../packages/live/src/gemini-context';
 import { harness } from './helpers';
 import { virtualTime } from './time';
 
@@ -225,10 +225,16 @@ test('much context goes as several inputs, and only the last one asks for speech
   context.inject(large('b'), 'silent');
   context.inject(large('c'), 'spoken');
   time.advance(0);
-  expect(frames.map((frame) => (frame as { mode: string }).mode)).toEqual([
-    'silent',
-    'silent',
-    'queue',
-  ]);
+  expect(frames.map((frame) => (frame as { mode: string }).mode)).toEqual(['silent', 'queue']);
   expect(sent).toHaveLength(1);
+});
+
+test('one very long text is split, and nothing of it is lost', () => {
+  const text = '界'.repeat(100_000);
+  const frames = geminiInputs([text]);
+  expect(frames.length).toBeGreaterThan(1);
+  for (const frame of frames)
+    expect(new TextEncoder().encode(JSON.stringify(frame)).length).toBeLessThan(262_144);
+  expect(frames.flatMap(({ content }) => content.map((part) => part.text)).join('')).toBe(text);
+  expect(frames.at(-1)).not.toHaveProperty('mode');
 });
