@@ -26,6 +26,24 @@ function differing(before: LiveTool[], after: LiveTool[]): string[] {
   );
 }
 
+/**
+ * The offer after a change. The tools of OVH stay as the call has them, except for what the search
+ * tool says is missing and whether mcp_call is needed. Those of connected servers are matched in
+ * full.
+ */
+function replaced(
+  current: LiveTool[],
+  declarations: LiveTool[],
+  connected: (tool: LiveTool) => boolean,
+): LiveTool[] {
+  const search = declarations.find(({ name }) => name === searchTool);
+  const own = current
+    .filter((tool) => !connected(tool) && tool.name !== callTool)
+    .map((tool) => (tool.name === searchTool && search ? search : tool));
+  const call = declarations.filter(({ name }) => name === callTool);
+  return [...own, ...call, ...declarations.filter(connected)];
+}
+
 interface OfferRules {
   /** Whether the startup instructions leave room for these tools. */
   fits?: (tools: LiveTool[]) => boolean;
@@ -49,20 +67,10 @@ export function mcpVoiceTools(
       !tools.some(connected) || fits(tools) ? tools : tools.filter((tool) => !connected(tool));
     return named(fitting, provider.current().updateTools !== undefined);
   }
-  /**
-   * The tools of OVH stay as the call has them, except for what the search tool says is missing and
-   * whether mcp_call is needed. Those of connected servers are matched in full.
-   */
   async function apply() {
     const current = active() ? provider.toolOffer() : undefined;
     if (!current) return 'unchanged' as const;
-    const declarations = planned();
-    const search = declarations.find(({ name }) => name === searchTool);
-    const own = current.tools
-      .filter((tool) => !connected(tool) && tool.name !== callTool)
-      .map((tool) => (tool.name === searchTool && search ? search : tool));
-    const call = declarations.filter(({ name }) => name === callTool);
-    const next = [...own, ...call, ...declarations.filter(connected)];
+    const next = replaced(current.tools, planned(), connected);
     const changed = differing(current.tools, next);
     for (const name of current.unconfirmed.keys())
       if (serverFor(name) !== undefined && !changed.includes(name)) changed.push(name);

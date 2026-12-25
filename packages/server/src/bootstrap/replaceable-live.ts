@@ -33,9 +33,12 @@ function replaceableToolOffer(observer?: ToolOfferObserver) {
   const admitted = (tools: LiveTool[]) =>
     tools.filter((tool) => !refused.has(JSON.stringify(tool)));
   return {
-    get: () => offer,
-    admitted,
-    onRefused: (listener: () => void) => void onRefused.add(listener),
+    /** What the owner of the offer reads. */
+    reads: {
+      toolOffer: () => offer,
+      admitted,
+      onRefused: (listener: () => void) => void onRefused.add(listener),
+    },
     set(tools?: LiveTool[]) {
       offer = tools ? { tools, unconfirmed: new Map() } : undefined;
       confirmed = tools ?? [];
@@ -135,7 +138,8 @@ export function replaceableLive(
     },
 
     connect(input, recording) {
-      const connection = input.tools ? { ...input, tools: offer.admitted(input.tools) } : input;
+      const tools = input.tools && offer.reads.admitted(input.tools);
+      const connection = tools ? { ...input, tools } : input;
       offer.set(connection.tools ?? []);
       observer?.opened(connection, current.adapterId);
       current.adapter.connect(connection, recording);
@@ -162,9 +166,7 @@ export function replaceableLive(
     adapterId: () => current.adapterId,
     resolved: () => current.resolved,
     profile: () => current.profile,
-    toolOffer: offer.get,
-    admitted: offer.admitted,
-    onRefused: offer.onRefused,
+    ...offer.reads,
     updateToolOffer: (tools: LiveTool[], changed: string[]) =>
       offer.update(current.adapter, tools, changed),
     refresh() {

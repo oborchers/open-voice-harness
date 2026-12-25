@@ -251,7 +251,7 @@ test('a provider that cannot change the offer keeps mcp_call for what arrives la
   await loaded(app, 'desk');
   await client(app.url, cleanup);
   await until(() => connects.length > 0);
-  expect(connects[0]).toEqual(expect.arrayContaining(['mcp_call', 'desk__ping']));
+  for (const name of ['mcp_call', 'desk__ping']) expect(connects[0]).toContain(name);
 });
 
 test('mcp_call joins the running call with a tool that needs it', async () => {
