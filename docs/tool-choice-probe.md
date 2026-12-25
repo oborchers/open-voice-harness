@@ -104,7 +104,8 @@ diagnosis and cannot be recorded as a release result.
 
 Per run the report says when the first words came (`spokeMs`) and when the first handoff began
 (`handoffMs`), both from the end of the request. The `handoff` column shows the time between the
-two. A call that did not succeed carries its shortened reason (`error`).
+two. A call that did not succeed carries its shortened reason (`error`) when the tool journal has
+one. Internal errors of OVH have none there.
 
 The report holds, per run, the calls, their outcomes, what reached the MCP servers, the answer, the
 time, the cost and every tool name that was offered.
