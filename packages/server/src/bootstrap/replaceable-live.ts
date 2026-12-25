@@ -113,7 +113,7 @@ export function replaceableLive(
       offer.set(input.tools ?? []);
       current.adapter.connect(input, recording);
     },
-    inject: (input, mode) => current.adapter.inject(input, mode),
+    inject: (input, mode, admit) => current.adapter.inject(input, mode, admit),
     sendAudio: (frame) => current.adapter.sendAudio(frame),
     reportPlayed: (progress) => current.adapter.reportPlayed(progress),
     submitToolResult: (id, envelope, generation) =>

@@ -1097,3 +1097,21 @@ test('calls of one step are requested together, so the server can order them', a
   s.time.advance(150);
   expect(s.ofType('toolRequested')).toHaveLength(2);
 });
+
+test('an announcement keeps the guard against a repeated call, only the user lifts it', async () => {
+  const s = geminiFixture();
+  await s.listen({ ...input, tools: [read] });
+  s.receive(google.call('one', 'read', { item: 1 }));
+  s.live.submitToolResult('one', envelope(s.time, 'result', 'result', '{"status":"succeeded"}'));
+  s.live.inject(profileText('A message arrived.'), 'spoken');
+  s.receive(google.status('idle'));
+  s.time.advance(0);
+  expect(s.commands()).toContainEqual(said(['A message arrived.'], 'queue'));
+  s.receive(google.call('two', 'read', { item: 1 }));
+  expect(s.ofType('toolRequested')).toHaveLength(1);
+  expect(s.commands().at(-1)).toMatchObject({ event_type: 'function_result', call_id: 'two' });
+  expect(s.live.sendText(envelope(s.time, 'typed', 'user', 'Read it again.'))).toBe(true);
+  s.receive(google.call('three', 'read', { item: 1 }));
+  expect(s.ofType('toolRequested')).toHaveLength(2);
+  s.live.close();
+});

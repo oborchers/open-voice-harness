@@ -59,7 +59,6 @@ export class GeminiLive implements LiveAdapter {
       scheduler,
       (frame) => this.link.send(frame),
       (ids, mode) => {
-        if (mode === 'spoken') this.tools.newInput();
         this.emit({ type: 'injectSent', providerGen: this.link.generation, ids, mode });
       },
     );

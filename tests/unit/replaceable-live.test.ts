@@ -2,6 +2,7 @@ import { resolvedLive } from '../live/configured-adapter';
 import { RelayLive } from '../fixtures/relay-live';
 import { harness } from './helpers';
 import { expect, test } from 'bun:test';
+import { geminiFixture, google } from './gemini-fixture';
 import { replaceableLive } from '../../packages/server/src/bootstrap/replaceable-live';
 import { mcpVoiceTools } from '../../packages/server/src/bootstrap/mcp-voice-tools';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
@@ -159,3 +160,22 @@ test.each([['new'], []])(
     owner.adapter.close();
   },
 );
+
+test('a notice withdrawn before the pause is not spoken through the wrapper', async () => {
+  const s = geminiFixture();
+  const profile = fakeConfig().values.profile;
+  const owned = replaceableLive(() => ({
+    adapter: s.live,
+    adapterId: 'gemini-live',
+    resolved: resolvedLive(profile),
+    profile,
+  }));
+  await s.listen();
+  let current = true;
+  owned.adapter.inject(profileText('Withdrawn notice.'), 'spoken', () => current);
+  current = false;
+  s.receive(google.status('idle'));
+  s.time.advance(0);
+  expect(s.commands()).toEqual([]);
+  s.live.close();
+});
