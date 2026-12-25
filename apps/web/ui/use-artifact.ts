@@ -38,14 +38,16 @@ export function useArtifact(
   const [closing, setClosing] = useState<string>();
   const [failed, setFailed] = useState<'open' | 'close' | 'undo' | 'delete'>();
   const [rendered, setRendered] = useState<string>();
+  const [paged, setPaged] = useState<{ id: string; sheet: boolean }>();
   const reported = held?.state === 'open' ? held : undefined;
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
   }, [closing, reported]);
-  // Opened again, a file counts as read only once it is drawn again.
+  // Opened again, a file counts as read only once it is drawn again, and runs no page unasked.
   const drawn = reported?.id === closing ? undefined : reported?.id;
   useEffect(() => {
     setRendered((value) => (value === drawn ? value : undefined));
+    setPaged((value) => (value && value.id === drawn ? value : undefined));
   }, [drawn]);
   const change = (id: string, action: 'open' | 'close') => {
     setFailed(undefined);
@@ -60,6 +62,8 @@ export function useArtifact(
     /** The file artifact whose content was drawn on this screen. */
     rendered,
     markRendered: setRendered,
+    paged,
+    setPaged,
     /** Opens a text of any conversation, before the view goes there. */
     reveal: (id: string) => {
       setFailed(undefined);

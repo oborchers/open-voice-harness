@@ -688,6 +688,19 @@ test('a removal wins over every older copy of its entry, in the history and from
   }
 });
 
+test('a deletion keeps its line when its card came after the history was read', () => {
+  const conversation = conversationId(1);
+  const read = [entry(1, 1, 'user', 'Write it down')];
+  const window = { id: conversation, entries: read, failed: false, target: undefined };
+  const rows = removed(opened(1)).map((row) => [row.sequence, row] as const);
+  const live = liveEntries(
+    { ...window, older: undefined, newer: undefined },
+    Object.fromEntries(rows),
+  );
+  const items = threadItems(read, live, conversation);
+  expect(items.map(({ toolEvent }) => toolEvent?.artifactDeleted)).toEqual([undefined, true]);
+});
+
 test('a window away from the end takes only the removals of its own entries', () => {
   const rows = opened(1);
   const later = entry(1, 9, 'assistant', 'Later');

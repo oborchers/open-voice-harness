@@ -26,7 +26,7 @@ export function ArtifactLayer({
   children: ReactNode;
 }) {
   const { artifact: control } = ws;
-  const shown = panels.narrow ? control.open : undefined;
+  const shown = panels.sheet ? control.open : undefined;
   const close = () => shown && control.close(shown.id);
   const uncovered = !hidden && !panels.drawer && !panels.area;
   // Whatever lies over the conversation takes Back first.
@@ -35,7 +35,7 @@ export function ArtifactLayer({
   // as read only once its content was on screen, never for its sheet alone.
   const readable = control.open?.data.file && control.rendered !== control.open.id;
   const read = readable ? undefined : control.open;
-  useTextRead(ports, read, panels.narrow ? uncovered : panels.textInFront && !hidden);
+  useTextRead(ports, read, panels.sheet ? uncovered : panels.textInFront && !hidden);
   const files = useMemo(
     () => new Map(ws.texts.list?.flatMap(({ id, file }) => (file ? [[file.id, id]] : []))),
     [ws.texts.list],

@@ -26,6 +26,7 @@ if (selected.length) {
   const browser = selected.filter((path) => path.startsWith('tests/browser/'));
   if (browser.length) {
     run(['bun', 'node_modules/.bin/playwright', 'install', 'chromium', '--only-shell']);
+    run(['bun', 'node_modules/.bin/playwright', 'install', 'webkit']);
     run(['bun', 'test', ...browser]);
   }
 }
