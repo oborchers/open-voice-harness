@@ -113,10 +113,10 @@ export class GeminiTools {
     if (!call) return [];
     const { text: payload, id: resultId, source, kind, time } = envelope;
     const output = { ...object(JSON.parse(payload)), id: resultId, source, kind, time };
-    const status = text(object(output)['status']);
+    const status = text((output as Record<string, unknown>)['status']);
     call.outcome = {
       is_error: status !== 'succeeded' && status !== 'pending',
-      result: output as GeminiFunctionResult['result'],
+      result: output,
     };
     return call.ids.map((callId) => answer(callId, call.name, call.outcome!));
   }

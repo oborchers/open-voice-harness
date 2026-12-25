@@ -62,16 +62,21 @@ async function liveEvent(
   observeLiveActivity(c, event);
   if (event.type === 'transportRenewed') transportReady(c, event.phase === 'completed');
   else if (event.type === 'rtc.offer_requested') await offer(c, token, event.channel);
-  else if (event.type === 'rtc.disconnected') {
-    c.providerReady = false;
-    c.working.interrupt();
-    c.device?.rtcProviderReady?.(false);
-  } else if (event.type === 'rtc.close_requested') {
-    c.rtcReady = false;
-    c.device?.disconnect?.();
-  } else if (event.type === 'paused') power(c, 'standby');
+  else if (event.type === 'rtc.disconnected' || event.type === 'rtc.close_requested')
+    peerGone(c, event.type);
+  else if (event.type === 'paused') power(c, 'standby');
   else if (event.type === 'resumed') power(c, 'active');
   else if (event.type === 'error') await c.finish('lost');
+}
+function peerGone(c: ClientContext, type: 'rtc.disconnected' | 'rtc.close_requested'): void {
+  if (type === 'rtc.close_requested') {
+    c.rtcReady = false;
+    c.device?.disconnect?.();
+    return;
+  }
+  c.providerReady = false;
+  c.working.interrupt();
+  c.device?.rtcProviderReady?.(false);
 }
 function transportReady(c: ClientContext, ready: boolean): void {
   c.providerReady = ready;

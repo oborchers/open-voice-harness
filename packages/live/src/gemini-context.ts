@@ -23,6 +23,20 @@ export function geminiInput(texts: string[], mode?: GeminiInput['mode']): Gemini
   };
 }
 
+/** What one queued entry puts into the input. */
+function words({ input, replyTo, reply, ownAnswer }: Entry): string[] {
+  if (!ownAnswer || typeof input === 'string')
+    return [typeof input === 'string' ? input : quoted(input)];
+  return [
+    ...(replyTo ? [quoted(replyTo)] : []),
+    // An input carries user content only, so the own answer is named inside it.
+    JSON.stringify({
+      assistantReply: { role: 'assistant', text: input.text, replyTo: replyTo?.id },
+    }),
+    ...(reply ? [reply] : []),
+  ];
+}
+
 export class GeminiContext {
   private idle = false;
   private speaking = false;
@@ -143,20 +157,7 @@ export class GeminiContext {
     const entries = queued.filter(({ admit }) => admit?.() !== false);
     if (!entries.length) return;
     const spoken = entries.some(({ mode }) => mode === 'spoken');
-    const parts: string[] = [];
-    const add = (text: string) => parts.push(text);
-    for (const { input, replyTo, reply, ownAnswer } of entries) {
-      if (ownAnswer && typeof input !== 'string') {
-        if (replyTo) add(quoted(replyTo));
-        // An input carries user content only, so the own answer is named inside it.
-        add(
-          JSON.stringify({
-            assistantReply: { role: 'assistant', text: input.text, replyTo: replyTo?.id },
-          }),
-        );
-        if (reply) add(reply);
-      } else add(typeof input === 'string' ? input : quoted(input));
-    }
+    const parts = entries.flatMap(words);
     const ids = entries.flatMap(({ input }) => (typeof input === 'string' ? [] : [input.id]));
     const revision = this.revision;
     if (spoken) this.busy();

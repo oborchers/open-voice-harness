@@ -24,7 +24,7 @@ export { FakeSummarizer } from './summary';
 export { liveAdapterDefinitions, registerLiveAdapter, liveStartupContextSize } from './registry';
 export { gptAuthorization, gptSocketOptions } from './gpt-transport';
 export { liveProviderHostedTools } from './responses-selection';
-export { removedGeminiModel } from './gemini-models';
+export { removedSettings } from './removed-settings';
 export { gptWebRtcProvider } from './gpt-webrtc-provider';
 
 export { geminiProviderKeys, gptProviderEvents } from './provider-events';

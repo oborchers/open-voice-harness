@@ -100,7 +100,7 @@ export function totals(
 type Response = { status: number; json(): Promise<unknown>; text?(): Promise<string> };
 export const ok = (body: object): Response => ({ status: 200, json: () => Promise.resolve(body) });
 
-export interface ControlSocket {
+interface ControlSocket {
   url: string;
   events: LiveSocketEvents;
   sent: Record<string, unknown>[];
