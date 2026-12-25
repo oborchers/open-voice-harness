@@ -1,7 +1,11 @@
-/** Count receiver samples and classify playout by the local stop window. */
+/**
+ * Count receiver samples and classify playout by the local stop window.
+ * Every count comes from receiver counters and local state. None shows that sound reached anyone.
+ */
 export class RtcOutput {
   received = 0;
-  rendered = 0;
+  /** Samples that left the jitter buffer while this page did not pause, silence or stop them. */
+  unblocked = 0;
   discarded = 0;
   concealed = 0;
   observed = false;
@@ -43,7 +47,7 @@ export class RtcOutput {
     const fraction = Math.min(1, this.stoppedMs / Math.max(1, now - this.sampledAt));
     const discarded = Math.round(emitted * fraction);
     this.discarded += discarded;
-    if (!paused && !this.silenced && !this.changed) this.rendered += emitted - discarded;
+    if (!paused && !this.silenced && !this.changed) this.unblocked += emitted - discarded;
     this.changed = false;
     this.stoppedMs = 0;
     this.sampledAt = now;

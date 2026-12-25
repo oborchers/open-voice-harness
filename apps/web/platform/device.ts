@@ -6,6 +6,8 @@ import { deviceState, observeContext } from './device-state';
 import { Earcons } from './earcons';
 import { assetURL } from './assets';
 import { RtcMedia, rtcEnvironment } from './rtc';
+import { MediaLog } from './media-log';
+import { MicrophoneLog } from './microphone-log';
 import { browserHearingPcm } from './hearing-capture';
 import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
@@ -37,6 +39,9 @@ export class BrowserDevice implements VoiceDevice {
   private voice: VoiceElement | undefined;
   detector: BargeInDetector | undefined;
   closed = false;
+  readonly media: MediaLog;
+  readonly microphoneLog: MicrophoneLog;
+  private relaySilenced = false;
   private dialing = false;
   rtc: RtcMedia | undefined;
   private setup: Promise<void> | undefined;
@@ -67,6 +72,11 @@ export class BrowserDevice implements VoiceDevice {
     readonly tapForCapture = false,
   ) {
     this.context = environment.context();
+    this.media = new MediaLog(
+      () => environment.rtc?.now() ?? performance.now(),
+      (state) => events.state(state),
+    );
+    this.microphoneLog = new MicrophoneLog(this.media);
     this.contextState = this.context.state;
     this.resumed = this.context.resume();
     this.earcons = new Earcons(this.context, environment.asset, environment.scheduler, (event) =>
@@ -78,7 +88,7 @@ export class BrowserDevice implements VoiceDevice {
       if (!this.closed) this.events.state(this.state());
       if (resumed) changeDevice(this, 'context_resumed');
       // The interruption held the voice back. It is over, so the next words are heard at once.
-      if (resumed && this.rtc?.stopped) this.rtc.release();
+      if (resumed && this.rtc?.stopped) this.rtc.release('audio_context_resumed');
     };
     this.reportContext = observeContext(this.context, events);
   }
@@ -169,8 +179,7 @@ export class BrowserDevice implements VoiceDevice {
               this.hearingWelcome ? (event) => this.hearingOutput(event) : undefined,
             ),
         },
-        this.tapForCapture,
-        this.environment.audioOutput,
+        { resumeOnTap: this.tapForCapture, sink: this.environment.audioOutput, log: this.media },
       );
       this.rtc.configure(welcome);
     } else if (this.tapForCapture && this.player && !this.voice) {
@@ -237,7 +246,12 @@ export class BrowserDevice implements VoiceDevice {
   }
   /** Nobody hears a paused element, so its samples count as little as with the sound off. */
   private silencePlayer(): void {
-    this.post({ type: 'sound', off: this.soundOff || this.voice?.paused === true });
+    const off = this.soundOff || this.voice?.paused === true;
+    this.post({ type: 'sound', off });
+    if (off === this.relaySilenced) return;
+    this.relaySilenced = off;
+    const reason = this.soundOff ? 'sound_off' : off ? 'element_paused' : 'sound_on';
+    this.media.intervention('output', off ? 'muted' : 'released', reason);
   }
   /** The server decides what counts as heard or read, so it learns the key while it is off, and when it ends. */
   private reportSound(): void {
@@ -247,18 +261,19 @@ export class BrowserDevice implements VoiceDevice {
   }
   mute(muted: boolean): void {
     this.muted = muted;
-    this.refreshCaptureMute();
+    this.refreshCaptureMute(muted ? 'user_mute' : 'user_unmute');
   }
-  rtcProviderReady(ready: boolean): void {
+  rtcProviderReady(ready: boolean, reason = ready ? 'provider_ready' : 'awaiting_provider'): void {
     const awaitingProvider = !ready;
     if (!this.rtc || this.awaitingProvider === awaitingProvider) return;
     this.awaitingProvider = awaitingProvider;
-    this.refreshCaptureMute();
+    this.refreshCaptureMute(reason);
   }
-  private refreshCaptureMute(): void {
+  private refreshCaptureMute(reason: string): void {
     // A replacement microphone may be on its way to the sender, so it is muted too.
     this.updateCaptureTracks(this.stream);
     this.updateCaptureTracks(this.pendingStream);
+    this.microphoneLog.enabled(!this.muted && !this.awaitingProvider, reason);
     this.events.state(this.state());
   }
   updateCaptureTracks(stream?: MediaStream): void {
@@ -272,7 +287,11 @@ export class BrowserDevice implements VoiceDevice {
   }
   disconnect(): void {
     this.rtc?.closePeer();
-    this.rtcProviderReady(true);
+    this.rtcProviderReady(true, 'connection_closed');
+  }
+  /** The provider's output start, as the page received it. */
+  announced(): void {
+    this.rtc?.reception?.announced();
   }
   receive(packet: AudioPacket): void {
     if (this.rtc) return;
@@ -347,7 +366,8 @@ export class BrowserDevice implements VoiceDevice {
   pauseCapture(): number {
     this.capturing = false;
     this.captureGeneration++;
-    this.mute(true);
+    this.muted = true;
+    this.refreshCaptureMute('capture_paused');
     return this.context.currentTime * 1000;
   }
   stopCapture(): number {
@@ -355,6 +375,7 @@ export class BrowserDevice implements VoiceDevice {
     this.captureGeneration++;
     this.unwatch?.();
     this.unwatch = undefined;
+    if (this.stream && !this.closed) this.microphoneLog.enabled(false, 'capture_stopped');
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = undefined;
     this.pendingStream?.getTracks().forEach((track) => track.stop());

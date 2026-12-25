@@ -63,5 +63,9 @@ function applySuspicion(c: DeviceContext): void {
   const time = c.context.currentTime * 1000;
   c.events.state({ time, ducking: speaking, duckProbability: c.duckProbability });
   if (c.rtc) c.rtc.suspect(speaking);
-  else c.post({ type: 'duck', speaking, time });
+  else {
+    c.post({ type: 'duck', speaking, time });
+    const reason = speaking ? 'speech_suspected' : 'suspicion_over';
+    c.media.intervention('output', speaking ? 'lowered' : 'released', reason);
+  }
 }

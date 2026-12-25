@@ -1,5 +1,6 @@
 import type { PlayerConfig, Scheduler } from '@ovh/core/contracts';
 import { Ducking } from '../audio/ducking';
+import type { Intervention } from './media-log';
 
 /** Keep playback on the RTC audio element, independent of the upstream PCM meter. */
 export class RtcVolume {
@@ -10,10 +11,13 @@ export class RtcVolume {
   private level = 1;
   private silenced = false;
   private halted = false;
+  private ducked = false;
+  private reported: Intervention['action'] = 'released';
   constructor(
     private readonly audio: HTMLAudioElement,
     private readonly clock: { scheduler: Scheduler; now(): number; hidden?(): boolean },
     config: PlayerConfig['ducking'],
+    private readonly changed?: (action: Intervention['action'], reason: string) => void,
   ) {
     this.ducking = new Ducking(config);
   }
@@ -31,6 +35,15 @@ export class RtcVolume {
   silence(off: boolean): void {
     this.silenced = off;
     this.apply(this.level);
+    this.note(off ? 'sound_off' : 'sound_on');
+  }
+  /** Reports what the element plays now. Fades are part of the release that starts them. */
+  private note(reason: string): void {
+    const action =
+      this.silenced || this.stopped ? 'muted' : this.ducked ? 'lowered' : ('released' as const);
+    if (action === this.reported) return;
+    this.reported = action;
+    this.changed?.(action, reason);
   }
   allowDucking(allowed: boolean): void {
     this.ducking.allow(allowed);
@@ -47,14 +60,18 @@ export class RtcVolume {
     this.cancel?.();
     this.cancel = this.clock.scheduler.after(10, () => {
       const now = this.clock.now();
-      this.apply(Math.min(this.ducking.gain(now), (now - this.fadeStarted) / 40));
+      const gain = this.ducking.gain(now);
+      this.apply(Math.min(gain, (now - this.fadeStarted) / 40));
+      this.ducked = gain < 1;
+      this.note(this.ducked ? 'speech_suspected' : 'suspicion_over');
       if (this.level !== 1) this.schedule();
     });
   }
   /** Background stops mute synchronously. Foreground fades use elapsed time, not timer counts. */
-  stop(): void {
+  stop(reason = 'manual'): void {
     this.cancel?.();
     this.stopped = true;
+    this.note(reason);
     const from = this.audio.volume;
     const started = this.clock.now();
     const step = () => {
@@ -72,9 +89,11 @@ export class RtcVolume {
     step();
   }
 
-  resume(): void {
+  resume(reason = 'quiet'): void {
     this.close();
     this.stopped = false;
+    this.ducked = false;
+    this.note(reason);
     const now = this.clock.now();
     this.halted = false;
     if (this.clock.hidden?.()) {
