@@ -45,8 +45,8 @@ differ: `tools` (tool schemas and descriptions), `instructions` (what the model 
 (the live provider code), `call` (what passes speech, typed text and results through a call) and
 `flows` (the probe itself). The web app, the documentation and the HTTP routes are not part of it.
 The files are listed in [`release-checksum.ts`](../scripts/release-checksum.ts). Every change of a
-listed file counts, also of a comment or a settings label in it. Records of the core store that fill
-a state brief and updated dependencies are not covered. Run the check again after such a change.
+listed file counts, also of a comment or a settings label in it. The list is explicit: records of
+the core store that fill a state brief, other server wiring and updated dependencies are not covered. Run the check again after such a change.
 
 ## Before a version
 

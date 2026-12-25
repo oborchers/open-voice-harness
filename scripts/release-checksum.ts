@@ -23,8 +23,13 @@ export const checksumFiles = {
   adapters: ['packages/live/src/**/*.{ts,js}', 'packages/server/src/platform/provider.ts'],
   /** What passes speech, typed text and results between a call and the model. */
   call: [
+    'packages/server/src/bootstrap/call/*.ts',
+    'packages/server/src/bootstrap/conversation-runtime.ts',
+    'packages/server/src/bootstrap/replaceable-live.ts',
+    'packages/server/src/ingress/attention-playback.ts',
     'packages/server/src/ingress/audio.ts',
     'packages/server/src/ingress/call/*.ts',
+    'packages/server/src/ingress/rtc-relay.ts',
     'packages/server/src/ingress/typed-*.ts',
     'packages/server/src/ingress/voice-*.ts',
   ],
