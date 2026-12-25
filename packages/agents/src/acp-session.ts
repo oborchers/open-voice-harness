@@ -82,12 +82,18 @@ export class AcpSettings {
     if (choice?.model !== undefined) await this.choose('model', choice.model);
     else if (settings?.model !== undefined) await this.selectCategory('model', settings.model);
     if (settings?.mode !== undefined) await this.selectCategory('mode', settings.mode);
-    for (const [id, value] of Object.entries(settings?.options ?? {})) {
-      if (choice?.effort !== undefined && id === this.settingOption('effort')?.['id']) continue;
+    await this.applyOptions(settings?.options, choice?.effort !== undefined);
+    if (choice?.effort !== undefined) await this.choose('effort', choice.effort);
+  }
+  private async applyOptions(
+    options: AcpSessionSettings['options'],
+    effortNamed: boolean,
+  ): Promise<void> {
+    for (const [id, value] of Object.entries(options ?? {})) {
+      if (effortNamed && id === this.settingOption('effort')?.['id']) continue;
       const option = this.config?.find((item) => item['id'] === id);
       await this.selectOption(option, value);
     }
-    if (choice?.effort !== undefined) await this.choose('effort', choice.effort);
   }
   /** What the agent reported last. */
   runSettings(): AgentRunSettings {
@@ -122,11 +128,15 @@ export class AcpSettings {
   }
   private async choose(setting: Setting, requested: string): Promise<void> {
     const reject = (
-      code: NonNullable<AgentResult['rejectionCode']>,
+      reason: AgentRejectionDetail['reason'],
       detail: Pick<AgentRejectionDetail, 'candidates' | 'total' | 'reported'>,
-    ) => new AcpStartupError(code, undefined, { setting, requested, ...detail });
+    ) => {
+      const code =
+        reason === 'unconfirmed' ? 'session_settings_failed' : 'session_settings_unavailable';
+      return new AcpStartupError(code, undefined, { setting, reason, requested, ...detail });
+    };
     let offered = this.offered(setting);
-    if (!offered.length) throw reject('choice_unsupported', { candidates: [], total: 0 });
+    if (!offered.length) throw reject('unsupported', { candidates: [], total: 0 });
     let match = matchChoice(requested, offered);
     const certain = 'value' in match && match.exact;
     if (setting === 'model' && !certain && offered.length <= shortList) {
@@ -136,14 +146,14 @@ export class AcpSettings {
     }
     if (!('value' in match)) {
       const { ambiguous, candidates, total } = match;
-      throw reject(ambiguous ? 'choice_ambiguous' : 'choice_unavailable', { candidates, total });
+      throw reject(ambiguous ? 'ambiguous' : 'unavailable', { candidates, total });
     }
     const option = this.settingOption(setting);
     if (option) await this.selectOption(option, match.value);
     else await this.selectAdvertised(this.models, 'Model', match.value);
     const reported = this.current(setting) ?? notReported;
     if (reported !== match.value)
-      throw reject('choice_unconfirmed', { candidates: [], total: offered.length, reported });
+      throw reject('unconfirmed', { candidates: [], total: offered.length, reported });
   }
   /** Waits for a fuller list. An agent that sends none returns it when its model is set again. */
   private async reloadModels(): Promise<void> {

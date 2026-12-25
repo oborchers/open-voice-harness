@@ -1734,11 +1734,12 @@ holds no such hit, OVH waits three seconds for a fuller one and then reads it
 again, because some agents load their list after the session opened.
 
 A task that cannot use a named value fails before its prompt, and the agent's
-effort or model is never replaced by another one. `rejectionCode` is
-`choice_unsupported`, `choice_unavailable`, `choice_ambiguous` or
-`choice_unconfirmed` (the agent reported another value after it was set).
-`rejectionDetail` names the setting, the request, up to five candidates and the
-total. `status` with `view: "acp"` shows the whole list.
+effort or model is never replaced by another one. `rejectionDetail` names the
+setting, the request, the reason, up to five candidates and the total. The
+reason is `unsupported`, `unavailable` or `ambiguous` with `rejectionCode`
+`session_settings_unavailable`, or `unconfirmed` (the agent reported another
+value after it was set) with `session_settings_failed`. `status` with
+`view: "acp"` shows the whole list.
 
 For an ACP task, `ran` holds the model and effort the agent reported last, or
 `not reported`. Continuing a task keeps its named values unless new ones are

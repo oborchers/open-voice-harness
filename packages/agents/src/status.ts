@@ -16,7 +16,7 @@ import { object } from './rpc';
 
 export type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
 /** A model and effort as the request named them. Blank means not named. */
-export type ModelSelection = { choice?: { model: string; effort: string } };
+type ModelSelection = { choice?: { model: string; effort: string } };
 
 /** Structural service port keeps adapters independent of core implementation. */
 export interface AgentToolService {

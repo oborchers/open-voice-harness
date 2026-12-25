@@ -21,6 +21,7 @@ import type {
 import { AcpRemoteError, AgentRpc, object, text } from './rpc';
 import { AcpRequests } from './requests';
 import { AcpActivity } from './acp-activity';
+import { promptContent } from './acp-prompt';
 import { AcpSettings, AcpStartupError, sessionSetup } from './acp-session';
 
 /** Historical Codex acceptance version, not a handshake requirement. */
@@ -238,22 +239,7 @@ export class AcpAgent implements AgentBackend {
         'session/prompt',
         {
           sessionId: this.session,
-          prompt: [
-            { type: 'text', text: input.prompt },
-            ...(input.attachments ?? []).flatMap(({ attachment, data, external }) => [
-              { type: 'text', text: JSON.stringify({ external }) },
-              attachment.kind === 'image'
-                ? { type: 'image', data, mimeType: attachment.mediaType }
-                : {
-                    type: 'resource',
-                    resource: {
-                      uri: `ovh:${attachment.id}`,
-                      mimeType: attachment.mediaType,
-                      blob: data,
-                    },
-                  },
-            ]),
-          ],
+          prompt: promptContent(input),
         },
         this.operationTimeout,
       )

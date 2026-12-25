@@ -80,6 +80,7 @@ export type AgentRunSettings = {model: string; effort: string; modelName?: strin
  */
 export type AgentRejectionDetail = {
   setting: "model" | "effort";
+  reason: "unsupported" | "unavailable" | "ambiguous" | "unconfirmed";
   requested: string;
   candidates: string[];
   total: number;
@@ -96,11 +97,7 @@ export type AgentRejectionCode =
   | "session_load_failed"
   | "session_expired"
   | "session_settings_unavailable"
-  | "session_settings_failed"
-  | "choice_unsupported"
-  | "choice_unavailable"
-  | "choice_ambiguous"
-  | "choice_unconfirmed";
+  | "session_settings_failed";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Record".
@@ -3481,6 +3478,10 @@ export interface AgentRunSettings1 {
  */
 export interface AgentRejectionDetail1 {
   setting: "model" | "effort";
+  /**
+   * unsupported: the agent offers no such choice. unconfirmed: it reported another value after it was set.
+   */
+  reason: "unsupported" | "unavailable" | "ambiguous" | "unconfirmed";
   requested: string;
   /**
    * Offered values to ask the user about.

@@ -16,7 +16,8 @@ const shown = 5;
 function words(text: string): string[] {
   const spoken = text
     .toLowerCase()
-    .replace(/chat[\s-]?gpt/g, 'gpt')
+    // The product name people say for the model family.
+    .replace(/chat[\s-]?(gpt)/g, '$1')
     .replace(/\b(?:extra|x)[\s-]?high\b/g, 'xhigh')
     .replace(/(\d),(\d)/g, '$1.$2')
     .replace(/(?<![\d.])(\d)-(\d)(?![\d.])/g, '$1.$2');

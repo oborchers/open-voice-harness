@@ -24696,7 +24696,7 @@
           },
           "rejectionDetail": {
             "$ref": "#/components/schemas/AgentRejectionDetail",
-            "tsType": "{ setting: 'model' | 'effort'; requested: string; candidates: string[]; total: number; reported?: string }"
+            "tsType": "{ setting: 'model' | 'effort'; reason: 'unsupported' | 'unavailable' | 'ambiguous' | 'unconfirmed'; requested: string; candidates: string[]; total: number; reported?: string }"
           },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
@@ -26179,11 +26179,7 @@
           "session_load_failed",
           "session_expired",
           "session_settings_unavailable",
-          "session_settings_failed",
-          "choice_unsupported",
-          "choice_unavailable",
-          "choice_ambiguous",
-          "choice_unconfirmed"
+          "session_settings_failed"
         ]
       },
       "AgentModelChoice": {
@@ -26235,6 +26231,15 @@
               "effort"
             ]
           },
+          "reason": {
+            "enum": [
+              "unsupported",
+              "unavailable",
+              "ambiguous",
+              "unconfirmed"
+            ],
+            "description": "unsupported: the agent offers no such choice. unconfirmed: it reported another value after it was set."
+          },
           "requested": {
             "type": "string"
           },
@@ -26259,6 +26264,7 @@
         },
         "required": [
           "setting",
+          "reason",
           "requested",
           "candidates",
           "total"

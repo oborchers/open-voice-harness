@@ -1,6 +1,10 @@
 import { InputError } from '../contracts';
-import type { AgentModelChoice, AgentRejectionDetail, AgentRunSettings } from '../contracts';
-import type { Target } from './target';
+import type {
+  AgentBackend,
+  AgentModelChoice,
+  AgentRejectionDetail,
+  AgentRunSettings,
+} from '../contracts';
 
 /** As a request carries it. Tools send null or an empty text for what the caller did not name. */
 export interface RequestedChoice {
@@ -26,7 +30,11 @@ export function taskChoice(
 /** Only ACP agents choose per task. Others may only be asked for what they run anyway. */
 export function assertChoice(
   name: string,
-  target: Pick<Target, 'backend' | 'runsChoice' | 'model'>,
+  target: {
+    backend: AgentBackend;
+    model?: string | undefined;
+    runsChoice?: (choice: AgentModelChoice) => boolean;
+  },
   choice: AgentModelChoice | undefined,
 ): void {
   if (!choice || target.backend.capabilities.protocolRevision === 'acp.v1') return;

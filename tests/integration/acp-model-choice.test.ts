@@ -6,6 +6,7 @@ import { taskText } from '@ovh/core';
 import type { ExternalAgentResult, TaskId } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import lists from '../fixtures/acp-model-options.json';
 import { waitAgentTask } from './agent-wait';
 import { rpc } from './mcp-helper';
 
@@ -73,6 +74,8 @@ async function run(app: App, key: string, choice?: object, resumeTaskId?: TaskId
 }
 
 const sol = 'openrouter/openai/gpt-6.2-sol';
+/** What the Pi peer runs before anything is set. */
+const current = lists.pi.models[0]!.value;
 
 for (const [agent, id] of [
   ['pi', sol],
@@ -82,10 +85,8 @@ for (const [agent, id] of [
   test(`${agent}: a spoken model and effort are set, model first, and reported`, async () => {
     const f = fixture(agent);
     const result = await run(f.app, 'named', { model: 'GPT 6.2 Sol', effort: 'High' });
-    expect(result).toMatchObject({
-      state: 'completed',
-      ran: { model: id, effort: 'high', modelName: expect.stringContaining('GPT-6.2 Sol') },
-    });
+    expect(result).toMatchObject({ state: 'completed', ran: { model: id, effort: 'high' } });
+    expect(result.ran?.modelName).toContain('GPT-6.2 Sol');
     expect(f.sets().slice(-2)).toEqual([
       ['model', id],
       ['thinking_effort', 'high'],
@@ -96,7 +97,7 @@ for (const [agent, id] of [
 test('without a choice nothing is set and the report names what the agent runs', async () => {
   const f = fixture();
   const result = await run(f.app, 'plain');
-  expect(result.ran).toMatchObject({ model: expect.any(String), effort: 'medium' });
+  expect(result.ran).toMatchObject({ model: current, effort: 'medium' });
   expect(f.sets()).toEqual([]);
 });
 
@@ -105,34 +106,34 @@ test('an unclear or unknown name ends the task before any prompt and offers cand
   const unclear = await run(f.app, 'unclear', { model: 'ChatGPT 6.2' });
   expect(unclear).toMatchObject({
     state: 'failed',
-    rejectionCode: 'choice_ambiguous',
-    rejectionDetail: { setting: 'model', requested: 'ChatGPT 6.2', total: 8 },
+    rejectionCode: 'session_settings_unavailable',
+    rejectionDetail: { reason: 'ambiguous', setting: 'model', requested: 'ChatGPT 6.2', total: 8 },
   });
   expect(unclear.rejectionDetail?.candidates).toHaveLength(5);
   expect(unclear.ran).toBeUndefined();
   const unknown = await run(f.app, 'unknown', { model: 'Nova 12' });
-  expect(unknown).toMatchObject({ state: 'failed', rejectionCode: 'choice_unavailable' });
+  expect(unknown).toMatchObject({ state: 'failed', rejectionDetail: { reason: 'unavailable' } });
   const effort = await run(f.app, 'effort', { effort: 'turbo' });
   expect(effort).toMatchObject({
     state: 'failed',
-    rejectionCode: 'choice_unavailable',
-    rejectionDetail: { setting: 'effort', total: 4 },
+    rejectionCode: 'session_settings_unavailable',
+    rejectionDetail: { setting: 'effort', reason: 'unavailable', total: 4 },
   });
   expect(f.sets()).toEqual([]);
   expect(f.prompts()).toBe(0);
 });
 
-for (const [quirk, code, choice, reported] of [
-  ['off', 'choice_unconfirmed', { effort: 'high' }, 'off'],
-  ['ignores', 'choice_unconfirmed', { model: 'GPT 6.2 Sol' }, expect.any(String)],
+for (const [quirk, choice, reported] of [
+  ['off', { effort: 'high' }, 'off'],
+  ['ignores', { model: 'GPT 6.2 Sol' }, current],
 ] as const) {
   test(`a value the agent does not confirm sends no prompt: ${quirk}`, async () => {
     const f = fixture('pi', quirk);
     const result = await run(f.app, quirk, choice);
     expect(result).toMatchObject({
       state: 'failed',
-      rejectionCode: code,
-      rejectionDetail: { reported },
+      rejectionCode: 'session_settings_failed',
+      rejectionDetail: { reason: 'unconfirmed', reported },
     });
     expect(f.prompts()).toBe(0);
   });
@@ -143,8 +144,7 @@ test('an agent without a choice says so and runs nothing else', async () => {
   const result = await run(f.app, 'none', { model: 'GPT 6.2 Sol' });
   expect(result).toMatchObject({
     state: 'failed',
-    rejectionCode: 'choice_unsupported',
-    rejectionDetail: { candidates: [], total: 0 },
+    rejectionDetail: { reason: 'unsupported', candidates: [], total: 0 },
   });
   expect(f.prompts()).toBe(0);
   expect(await run(f.app, 'plain')).toMatchObject({
