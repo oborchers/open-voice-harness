@@ -2,7 +2,10 @@ import type { Clock, DatabasePort, SessionId, Digest } from '../contracts';
 import { ConversationCalls } from './calls';
 
 interface VoiceData {
+  /** The resume token the browser has shown that it holds. */
   token: string;
+  /** The token of the last welcome, until the browser's next message proves it arrived. */
+  pending?: string | undefined;
   callId: string;
   previousCallId: string;
   awayAt: number | null;
@@ -122,11 +125,16 @@ export class VoiceState {
   }
   claim(id: SessionId, input: VoiceClaim, digest: Digest) {
     const data = this.read(id);
-    const resumed =
-      input.resumeToken !== undefined && digest.hash(input.resumeToken) === data.token;
+    const held = input.resumeToken === undefined ? undefined : digest.hash(input.resumeToken);
+    // A browser that presents the unconfirmed token has received it.
+    const confirms = held !== undefined && held === data.pending;
+    const resumed = confirms || (held !== undefined && held === data.token);
     if (input.resumeOnly && !resumed) return;
     const gap = data.awayAt === null ? 0 : this.now() - data.awayAt;
-    data.token = digest.hash(input.token);
+    if (confirms) data.token = held;
+    else if (!resumed) data.token = '';
+    // A welcome can be lost, so the confirmed token stays valid beside the new one.
+    data.pending = digest.hash(input.token);
     data.awayAt = null;
     if (!resumed || !data.transcriptStart) data.transcriptStart = this.transcriptBoundary(id);
     if (!resumed) {
@@ -142,6 +150,14 @@ export class VoiceState {
     this.write(id, data);
     return { gap, resumed };
   }
+  /** The browser has its welcome: only the token it names resumes the call from now on. */
+  confirmResume(id: SessionId): void {
+    const data = this.read(id);
+    if (!data.pending) return;
+    data.token = data.pending;
+    delete data.pending;
+    this.write(id, data);
+  }
   transcriptStart(id: SessionId): VoiceData['transcriptStart'] {
     return this.read(id).transcriptStart;
   }
@@ -154,8 +170,9 @@ export class VoiceState {
    * `betweenCalls` is true after hangup or connection loss: such messages may enter the next call.
    */
   callState(id: SessionId) {
-    const { callId, previousCallId, token, awayAt } = this.read(id);
-    return { callId, previousCallId, betweenCalls: callId !== '' && (!token || awayAt !== null) };
+    const { callId, previousCallId, token, pending, awayAt } = this.read(id);
+    const ended = !token && !pending;
+    return { callId, previousCallId, betweenCalls: callId !== '' && (ended || awayAt !== null) };
   }
   private transcriptBoundary(id: SessionId) {
     const { sequence } = this.db
@@ -167,6 +184,7 @@ export class VoiceState {
     this.resultsInContext.clear();
     const data = this.read(id);
     data.token = '';
+    delete data.pending;
     data.lastCallEnd = this.transcriptBoundary(id);
     this.write(id, data);
   }

@@ -296,7 +296,8 @@ function network(world: World, relay: VoiceRelay) {
         deliver(() => events.data(data));
         return true;
       },
-      close: () => cut(),
+      // A socket delivers what was sent before it closes, so the close waits its turn.
+      close: () => queueMicrotask(() => close()),
     };
     const close = () => {
       if (!open) return;

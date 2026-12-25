@@ -71,6 +71,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     expect(() =>
       second.store.claimVoice(id, 1, { token: 'loser', callId: 'call-loser' }, digest),
     ).toThrow('taken_over');
+    second.store.voice.confirmResume(id);
     const invalid = second.store.claimVoice(
       id,
       2,

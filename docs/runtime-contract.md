@@ -510,7 +510,17 @@ with `taken_over`.
 The browser requests resume-only recovery after a socket failure. When the
 previous connection cannot be restored, the browser stops capture and tells
 the user to start a call to continue. This also applies if the first
-`welcome` or the `welcome` carrying a rotated token was lost.
+`welcome` of a call was lost.
+
+Each `welcome` carries a new resume token. The previous one stays valid until
+the browser sends its next message, which shows that the new token arrived. A
+lost `welcome` therefore does not end the call, however often it happens.
+Hangup and a new call make both tokens invalid.
+
+A page that returns to the foreground keeps a socket that delivered data or
+opened within the last five seconds. A silent one is checked against
+`GET /v1/call` and replaced when that check fails or takes three seconds. Data
+that arrives during the check also proves the socket.
 
 The relay holds unplayed PCM during a disconnect and resumes at
 `hello.lastPlayed`. Playback receipts release acknowledged packets.
@@ -532,11 +542,15 @@ tab's session storage. A reload reads the token and resumes the same call with a
 `resume-only` hello and keeps the call ID and conversation. Over the relayed socket transport it
 keeps the provider session. A direct WebRTC peer cannot be resumed, so that transport replaces
 its provider session once, as after any client replacement. Closing the tab clears the
-storage. If the provider reports `remote_hangup` after the browser disconnects within an active
-leave or grace deadline, the relay
-closes that provider connection but retains the call and resume token. It opens no new
-provider session until the browser returns. Other terminal provider reasons still end
-the call. Without an active deadline, `remote_hangup` also ends the call.
+storage.
+
+A provider's `remote_hangup` means that it lost the browser's media connection. It does not
+end the call. Without an attached browser the relay closes that provider connection, keeps the
+call and resume token, and opens no new provider session until the browser returns. The grace
+deadline alone closes the provider connection and keeps the call. The leave window, the idle
+limit and the maximum call length can still end it. With an attached browser the
+relay negotiates a new provider session, within the idle window and `recovery.maxRenewals`.
+Other terminal provider reasons and a hangup by the user or the model still end the call.
 The relay keeps a call that signalled `leaving` recoverable for
 `recovery.leaveSeconds` (default 20) after the socket closes. When no browser returns in that
 window, the call ends with reason `tab_closed`. Zero turns the window off and `leaving`

@@ -85,7 +85,8 @@ export interface ClientPorts {
   ): () => void;
   /** Keeps the resume token where a reload of this tab can find it. */
   resume?: { write(token?: string): void };
-  scheduler: Scheduler;
+  /** `now` is wall time, which goes on while the device sleeps. */
+  scheduler: Scheduler & { now?(): number };
   startupClock?(this: void): number;
   health?(): void;
   /** Resolves once the call can be heard and can hear. */

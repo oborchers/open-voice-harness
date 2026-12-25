@@ -354,7 +354,7 @@ test('a call that the provider ends is titled', async () => {
   try {
     const voice = await client(f.app.url, cleanup);
     f.say('When does the library open?');
-    f.end('remote_hangup');
+    f.end('close_requested');
     await voice.closed;
     await eventually(() => f.title() === 'Library visit');
     expect(f.requests).toHaveLength(1);
