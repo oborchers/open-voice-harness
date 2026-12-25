@@ -40,6 +40,8 @@ function result(overrides: Partial<RunResult> = {}): RunResult {
     answer: '42',
     finished: true,
     answerMs: 1500,
+    spokeMs: null,
+    handoffMs: null,
     knownUsd: 0.03,
     costComplete: true,
     errors: [],
@@ -295,6 +297,8 @@ test('scores when the model took up the new tool and whether it kept the removed
     handoffs: 0,
     finished: true,
     answerMs: 1,
+    spokeMs: null,
+    handoffMs: null,
   });
   const search: [string] = ['search_tools'];
   const booked = (time: string, room = 'Birke'): [string, object] => ['book_room', { room, time }];
@@ -384,6 +388,29 @@ test('an announced handoff keeps a turn open, GPT-Live audio activity alone does
   expect([seen.handoffs.size, seen.responding.size]).toEqual([1, 0]);
   event('response.created');
   expect([seen.handoffs.size, seen.responding.size]).toEqual([1, 1]);
+});
+
+test('a turn notes the first words, the first handoff and why a call failed', async () => {
+  let emit!: (event: LiveEvent) => void;
+  let journal!: (event: object) => void;
+  const { seen } = record({
+    store: { subscribe: (listener: typeof journal) => ((journal = listener), () => {}) },
+    live: { subscribe: (listener: typeof emit) => ((emit = listener), () => {}) },
+  } as unknown as Runtime);
+  seen.listening = true;
+  const spoken = { type: 'transcript' as const, providerGen: 1, role: 'assistant' as const };
+  emit({ ...spoken, text: 'Sure. ' });
+  const first = seen.spokeAt;
+  await Bun.sleep(5);
+  emit({ ...spoken, text: 'Asking now.' });
+  expect([seen.spokeAt, seen.answeredAt > first]).toEqual([first, true]);
+  const handoff = { type: 'providerEvent' as const, providerGen: 1, delegationId: 'one' };
+  emit({ ...handoff, eventType: 'session.delegation.created' });
+  expect(seen.handedAt).toBeGreaterThan(first);
+  journal({ type: 'tool.requested', data: { id: 'call', name: 'mcp_call', input: {} } });
+  journal({ type: 'tool.unknown', data: { id: 'call', error: 'lost '.repeat(100) } });
+  expect(seen.calls.get('call')).toMatchObject({ status: 'unknown' });
+  expect(seen.calls.get('call')!.error).toBe('lost '.repeat(60));
 });
 
 test('an answer counts after quiet, and longer quiet when it came before the last tool', () => {

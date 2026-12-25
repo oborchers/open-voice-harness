@@ -173,6 +173,7 @@ export async function runSuite(suite: Suite) {
     ...(aborted ? { aborted } : {}),
     replacement: suite.replacement ?? null,
     input: suite.input,
+    quietMs: suite.timing.quietMs,
     summaries: summarize(suite.providers, suite.runs, results),
     offerSummaries: suite.offerRuns ? summarizeOffers(suite.providers, offers) : [],
     results,

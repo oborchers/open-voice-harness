@@ -67,13 +67,17 @@ function aligned(rows: string[][]): string[] {
 const handoff = (provider: ProviderId, count: number) =>
   provider === 'gemini-live' ? 'n/a' : count ? 'yes' : '-';
 
+/** How long after its first words the model handed off. */
+const delay = ({ spokeMs, handoffMs }: RunResult) =>
+  spokeMs === null || handoffMs === null ? '' : ` ${((handoffMs - spokeMs) / 1000).toFixed(1)}s`;
+
 export function table(results: RunResult[], summaries: Summary[]): string {
   const rows = results.map((result) => [
     result.provider,
     result.case,
     result.passed ? 'pass' : 'FAIL',
     result.firstCallRight ? 'right' : '-',
-    handoff(result.provider, result.handoffs),
+    handoff(result.provider, result.handoffs) + delay(result),
     String(result.rejected),
     String(result.steps),
     String(result.searches),

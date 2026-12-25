@@ -11,7 +11,7 @@ import { redactConsole, takeKeys } from './tool-choice/keys';
 import { probeProviders, providerIds, type ProviderId } from './tool-choice/providers';
 import { behaviours, type Behaviour } from './tool-choice/replacement';
 import { firstAnswerTable, offerTable, table } from './tool-choice/report';
-import { liveTiming, replacementTiming } from './tool-choice/session';
+import { liveTiming, replacementTiming, type Timing } from './tool-choice/session';
 import { inputModes, prepareRecordings, type InputMode } from './tool-choice/speech';
 import { runSuite } from './tool-choice/suite';
 import { checksum } from '../../scripts/release-checksum';
@@ -21,7 +21,7 @@ import { withoutGitEnvironment } from '../../scripts/environment';
 const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
   [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
   [--offer-runs 5] [--first-answer-runs 0] [--input ${inputModes.join('|')}] [--recordings <folder>]
-  [--replacement ${behaviours.join('|')}] [--record]
+  [--quiet <seconds>] [--replacement ${behaviours.join('|')}] [--record]
    or: bun tests/live/tool-choice-probe.ts --record-reports <report.json,...>`;
 
 // Before anything else: no key stays where a child process or a diagnostic could read it.
@@ -44,6 +44,7 @@ function options(argv: string[]) {
       replacement: { type: 'string' },
       input: { type: 'string', default: 'speech' },
       recordings: { type: 'string' },
+      quiet: { type: 'string' },
       record: { type: 'boolean', default: false },
     },
   });
@@ -53,6 +54,7 @@ function options(argv: string[]) {
   const answerRuns = Number(values['first-answer-runs']);
   const replacement = values.replacement as Behaviour | undefined;
   const input = values.input as InputMode;
+  const timing = waiting(replacement ? replacementTiming : liveTiming, values.quiet);
   if (
     !inputModes.includes(input) ||
     !values.report ||
@@ -62,7 +64,9 @@ function options(argv: string[]) {
     runs + offerRuns + answerRuns === 0 ||
     // The stand-in sends no audio to record, so a first answer needs the real provider.
     (replacement !== undefined &&
-      (!behaviours.includes(replacement) || values.record || answerRuns > 0))
+      (!behaviours.includes(replacement) || values.record || answerRuns > 0)) ||
+    // A longer wait is for diagnosis. Release results are all made with the same one.
+    (values.quiet !== undefined && values.record)
   )
     throw new Error(usage);
   return {
@@ -77,9 +81,17 @@ function options(argv: string[]) {
     maxUsd: Number(values['max-usd']),
     cases: selectCases(values.cases),
     connect: replacement ? socketClient : browserClient,
-    timing: replacement ? replacementTiming : liveTiming,
+    timing,
     ...(replacement ? { replacement } : {}),
   };
+}
+
+/** `--quiet` waits longer for a late handoff, and a turn may then last that much longer. */
+function waiting(timing: Timing, quiet: string | undefined): Timing {
+  if (quiet === undefined) return timing;
+  const quietMs = Number(quiet) * 1000;
+  if (!(quietMs > 0)) throw new Error(usage);
+  return { ...timing, quietMs, maxMs: timing.maxMs + Math.max(0, quietMs - timing.quietMs) };
 }
 
 /** What the runs of this invocation say. The replacement takes no audio, so it needs none. */

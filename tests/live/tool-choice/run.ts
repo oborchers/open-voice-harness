@@ -19,6 +19,8 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
   /** Handoffs to the reasoning model. */
   handoffs: number;
   answerMs: number | null;
+  spokeMs: number | null;
+  handoffMs: number | null;
   usage?: object[];
 }
 
@@ -30,7 +32,16 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
       await caller.say(request.probe);
     },
   });
-  const none = { calls: [], answer: '', heard: '', handoffs: 0, finished: false, answerMs: null };
+  const none = {
+    calls: [],
+    answer: '',
+    heard: '',
+    handoffs: 0,
+    finished: false,
+    answerMs: null,
+    spokeMs: null,
+    handoffMs: null,
+  };
   const spoken = turns[0] ?? none;
   const observation: Observation = {
     calls: spoken.calls,
@@ -50,5 +61,7 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
     ...evaluate(request.probe, observation, catalogNames),
     ...observation,
     answerMs: spoken.answerMs,
+    spokeMs: spoken.spokeMs,
+    handoffMs: spoken.handoffMs,
   };
 }

@@ -8,6 +8,7 @@ import type { Capture } from './capture';
 import type { ReplacementServer } from './catalog';
 import type { Utterance } from './cases';
 import type { Connect } from './client';
+import { releaseQuietMs } from './flows';
 import { startMcpServer, type Effect } from './mcp-server';
 import { collectCommandNames, probeProviders, providerPorts, type ProviderId } from './providers';
 import { replacementProvider, type Behaviour } from './replacement';
@@ -21,7 +22,7 @@ export const liveTiming: Timing = {
   readyMs: 20000,
   pauseMs: 1500,
   maxMs: 40000,
-  quietMs: 6000,
+  quietMs: releaseQuietMs,
   maxCalls: 8,
 };
 export const replacementTiming: Timing = {

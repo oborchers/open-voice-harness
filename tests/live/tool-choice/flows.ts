@@ -9,6 +9,9 @@ import type { ProviderId } from './providers';
 import type { RunResult } from './run';
 import { inputModes, type InputMode } from './speech';
 
+/** The silence that ends a turn of a live run. Release results are all made with it. */
+export const releaseQuietMs = 6000;
+
 export interface CoreFlow {
   id: string;
   title: string;
