@@ -53,7 +53,8 @@ export interface ToolExecutionContext {
   handOver?: (() => boolean) | undefined;
 }
 export interface ToolRegistration {
-  register(definition: LiveTool, handler: ToolHandler): void;
+  /** `accepts` is the schema for arguments when the model is offered a narrower one. */
+  register(definition: LiveTool, handler: ToolHandler, accepts?: LiveTool['parameters']): void;
 }
 export type SearchBackend = (registry: ToolRegistration) => HostedTool[];
 export interface ToolInvocation {

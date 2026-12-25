@@ -7,8 +7,12 @@ import { callCatalog } from '../call/catalog';
 
 export function agentAdapters(
   services: ReturnType<typeof toolServices>,
+  callTools: () => { name: string }[] | undefined,
   overrides?: AgentPorts,
 ): AgentPorts {
+  // A call keeps the tools that it started with, so the registry can hold more than the model has.
+  const offered = (spoken: boolean) =>
+    (spoken ? callTools() : undefined) ?? services.tools.definitions();
   return {
     registry: services.tools,
     sources: services.sources,
@@ -17,6 +21,11 @@ export function agentAdapters(
       open: (offset) => services.mcp.openTasks(offset),
       read: (id, offset) => services.mcp.read(id, offset),
     },
+    mcpSearch: (spoken) =>
+      (services.mcp.list() as { status: string }[]).some(({ status }) => status !== 'disabled') &&
+      ['mcp_list', 'mcp_discover'].every((tool) =>
+        offered(spoken).some(({ name }) => name === tool),
+      ),
     ...overrides,
   };
 }

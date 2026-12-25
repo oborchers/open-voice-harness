@@ -19,6 +19,9 @@ export type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
 /** Structural service port keeps adapters independent of core implementation. */
 export interface AgentToolService {
   list(): JsonValue;
+  /** The configured agents alone. Unlike list it reads no preference, so registration can use it. */
+  names(): string[];
+  assertConfigured(name: string): void;
   tasks(offset?: number, forModel?: boolean): Promise<AgentTaskPage>;
   requestCancel(taskId: TaskId): Promise<JsonValue>;
   start(name: string): Promise<JsonValue>;
