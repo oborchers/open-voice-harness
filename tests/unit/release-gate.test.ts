@@ -211,6 +211,7 @@ test('adds up parallel partial runs, replaces only what they hold and keeps no c
     expect(() => record([{ ...report([one]), replacement: 'faithful' }], path)).toThrow(
       'no live result',
     );
+    expect(() => record([{ ...report([one]), quietMs: 20000 }], path)).toThrow('another time');
     expect(() => record([{ replacement: null, runs: [one] } as unknown as Report], path)).toThrow(
       'without a checksum',
     );

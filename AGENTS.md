@@ -227,6 +227,10 @@ A change to tools, their schemas, the tool offer or the instructions of a live m
 the pull request why not, and records the result there. Paid runs need the owner's approval. An
 assumption about a provider counts only once it is documented or measured.
 
+Instructions to models are written once, in English. The model answers in the caller's language.
+Text that is spoken as written comes from the profile. Translate instructions only if the live probe
+shows a language doing worse.
+
 Give every own tool and each of its input fields a description that says what goes
 in and, when optional or nullable, when to omit it or pass null. The static check
 rejects a missing one. Declare tools in `schemas/runtime.json`; add a declaration

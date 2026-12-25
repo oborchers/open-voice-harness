@@ -99,8 +99,8 @@ provider offers a hard spending cap, so a run that costs more than it set aside 
 by that difference.
 
 `--quiet 20` waits 20 seconds of silence instead of 6 before a turn ends, to tell a late handoff
-from a missing one. A turn may then take that much longer and costs more. It does not go together
-with `--record`, so do not record such a report later either.
+from a missing one. A turn may then take that much longer and costs more. Such a report is for
+diagnosis and cannot be recorded as a release result.
 
 Per run the report says when the first words came (`spokeMs`) and when the first handoff began
 (`handoffMs`), both from the end of the request. The `handoff` column shows the time between the
@@ -303,3 +303,30 @@ GPT-Live 1.1:
   English answer ended after about 7 s instead of 10 s.
 
 The budget of 32 KiB for connected declarations stays for now.
+
+### 2026-12-25, GPT-Live 1.1, delegation policy for the voice model (DR-2022)
+
+Model `gpt-live-1.1` over WebRTC with the reasoning model `gpt-6-luna`, spoken requests.
+GPT-Live sometimes said that it was asking or showing something and handed nothing over. Each cell
+is right results of runs.
+
+| State                                    | own-en | session-en | own-de | none-de, none-en | Known cost |
+| ---------------------------------------- | ------ | ---------- | ------ | ---------------- | ---------- |
+| before, `166d0e39`, `--quiet 20`         | 4 of 6 | 8 of 9     | 3 of 3 | not run          | 0.47 USD   |
+| A, `a09a849d`: delegation policy         | 16/16  | 4/4        | 4/4    | 8/8              | 0.44 USD   |
+| B, `215b9c27`: A and a shorter tool list | 16/16  | 4/4        | 4/4    | 8/8              | 0.45 USD   |
+
+- **Late or never.** Before the change the handoff began within 0.12 s of the first words, before
+  or after them, or not at all. Waiting 20 s brought no late one. Both missed `own-en` runs claimed
+  that the list was shown. The one missed `session-en` run had a handoff and heard "codex" for
+  "codex-review".
+- **A and B.** Every run that needed a tool handed it over. No run without that need did. B showed
+  no gain and was dropped, so the change stays in the GPT-Live adapter.
+- **Not the same offer.** The run before the change did not yet offer the tools of connected servers
+  directly (DR-2006). Earlier runs of the same day that did, on commit `99db8103`, missed 3 of 16
+  English handoffs.
+- **Not measured:** typed requests, the large catalog, the offer change and Gemini Live, whose
+  instructions this change leaves as they are.
+
+About 1.36 USD of known cost was spent on these runs. The voice usage stayed unconfirmed, so this
+is a lower bound. The cost limits counted 5.77 USD.
