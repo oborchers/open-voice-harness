@@ -10,6 +10,8 @@ export interface ObservedCall {
   input: unknown;
   /** The outcome that the tool journal recorded, absent while the call runs. */
   status?: string;
+  /** The reason of a call that did not succeed, shortened. */
+  error?: string;
 }
 export interface Observation {
   calls: ObservedCall[];
