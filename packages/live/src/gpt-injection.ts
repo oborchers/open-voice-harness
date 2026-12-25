@@ -84,6 +84,8 @@ export interface PendingInjection {
 
 interface Receipt extends PendingInjection {
   parts: Set<string>;
+  /** Commands of the same message that get no acknowledgment, only errors. */
+  related: string[];
   cancel?: () => void;
 }
 
@@ -99,10 +101,10 @@ export class GptInjectionReceipts {
     return [...this.pending.values()].some((receipt) => receipt.typed);
   }
 
-  track(injection: PendingInjection, parts: string[]): () => void {
-    const receipt: Receipt = { ...injection, parts: new Set(parts) };
+  track(injection: PendingInjection, parts: string[], related: string[] = []): () => void {
+    const receipt: Receipt = { ...injection, parts: new Set(parts), related };
     const forget = () => this.forget(receipt);
-    for (const id of parts) this.pending.set(id, receipt);
+    for (const id of [...parts, ...related]) this.pending.set(id, receipt);
     if (injection.typed && this.scheduler)
       receipt.cancel = this.scheduler.after(typedReceiptMs, () => {
         forget();
@@ -117,7 +119,7 @@ export class GptInjectionReceipts {
 
   forget(receipt: Receipt): void {
     receipt.cancel?.();
-    for (const id of receipt.parts) this.pending.delete(id);
+    for (const id of [...receipt.parts, ...receipt.related]) this.pending.delete(id);
   }
 
   acknowledge(id: string, offset?: number): PendingInjection | undefined {
@@ -127,7 +129,7 @@ export class GptInjectionReceipts {
     receipt.parts.delete(id);
     if (offset !== undefined) receipt.offset = Math.max(offset, receipt.offset ?? offset);
     if (receipt.parts.size) return;
-    receipt.cancel?.();
+    this.forget(receipt);
     return receipt;
   }
 

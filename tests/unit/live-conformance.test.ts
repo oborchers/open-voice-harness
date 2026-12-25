@@ -23,7 +23,7 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
   const contextLimit = 2000;
   const f = liveFixture('gpt-live', {
     model: 'gpt-live-1.1',
-    responsesModel: 'gpt-6-luna',
+    delegation: 'client',
     contextLimit,
   });
   try {
