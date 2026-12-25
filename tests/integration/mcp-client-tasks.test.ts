@@ -99,7 +99,7 @@ url="${url}mcp"
 
 type App = ReturnType<typeof setup>;
 async function ask({ peer, runtime }: App) {
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.load('sessions');
   const connection = await client(runtime.url, cleanup);
   return { connection, receipt: await question(peer, 'question') };
 }
@@ -450,7 +450,7 @@ for (const [state, text] of [
 test('lost MCP receipt is recovered after restart with identical arguments and no transcript proof', async () => {
   const app = setup();
   app.server.loseReceipt();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   app.peer.receive({ type: 'session.input_transcript.delta', delta: 'Ask which build to use.' });
   const receipt = await question(app.peer, 'question');
@@ -503,7 +503,7 @@ test('Gemini receives a delayed MCP task reply as quoted text at an idle boundar
   const time = virtualTime();
   const runtime = start(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
   cleanup.push(() => runtime.close());
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.load('sessions');
   await client(runtime.url, cleanup);
   const id = runtime.messages.ports.sessionId;
   const receipt = peer.result('question');
@@ -732,7 +732,7 @@ test('a deselected server can finish its stored task across restart without taki
   await closed;
   app.close();
   const next = app.launch().runtime;
-  expect(await next.mcp.discover('sessions')).toEqual({ status: 'unavailable' });
+  expect(await next.mcp.load('sessions')).toEqual({ status: 'unavailable' });
   const done = delivered(next, id);
   app.server.set('completed');
   time.advance(250);
@@ -785,9 +785,9 @@ test('a saved address change under the same name never sends the old handle to t
   expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
   expect(app.server.calls).toHaveLength(1);
   expect(replacement.requests).toEqual([]);
-  expect(await runtime.mcp.discover('sessions')).toEqual({ status: 'unavailable' });
+  expect(await runtime.mcp.load('sessions')).toEqual({ status: 'unavailable' });
   await selectTaskServer(runtime);
-  expect(await runtime.mcp.discover('sessions')).toMatchObject({ status: 'ready' });
+  expect(await runtime.mcp.load('sessions')).toMatchObject({ status: 'ready' });
   expect(replacement.requests.map(({ method }) => method)).toContain('tools/list');
   expect(replacement.requests.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);
   expect(replacement.calls).toEqual([]);
@@ -932,7 +932,7 @@ function until(condition: () => boolean) {
 test(`diagnostic context reaches call, status and cancel requests`, async () => {
   const time = virtualTime();
   const app = setup({ distinctTasks: true }, 'http', time, 'diagnostic_context=true');
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const connection = await client(app.runtime.url, cleanup);
   const [first, second] = await Promise.all([
     question(app.peer, 'first'),
@@ -1030,7 +1030,7 @@ test('diagnostic context stays off unless the server enables it', async () => {
 test('a lost receipt repeats the call with the same operation ID and a new span', async () => {
   const app = setup({}, 'http', undefined, 'diagnostic_context=true');
   app.server.loseReceipt();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const receipt = await question(app.peer, 'question');
   expect(receipt.status).toBe('unknown');
@@ -1110,7 +1110,7 @@ test('a forwarded call names images shared during the call even after a spoken r
   const app = setup(undefined, 'http', undefined, 'diagnostic_context=true');
   const old = await upload(app, 0);
   send(app, [old]);
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const fresh = await Promise.all([1, 2].map((index) => upload(app, index)));
   const session = app.runtime.messages.ports.sessionId;
@@ -1153,7 +1153,7 @@ test('a forwarded call names images shared during the call even after a spoken r
 
 test('a forwarded call carries at most ten attachments, the newest ones', async () => {
   const app = setup(undefined, 'http', undefined, 'diagnostic_context=true');
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const files = await Promise.all(Array.from({ length: 12 }, (_, index) => upload(app, index)));
   send(app, files.slice(0, 7));
@@ -1171,7 +1171,7 @@ test('outside a voice call, a forwarded call only names images shared since the 
     undefined,
     'diagnostic_context=true',
   );
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   send(app, [await upload(app, 0)]);
   send(app, [], 'assistant');
   const fresh = await upload(app, 1);
@@ -1189,7 +1189,7 @@ test('a call without attachments or without the diagnostic switch carries no lis
   await ask(quiet);
   expect(callMeta(quiet)).not.toHaveProperty([attachmentsKey]);
   const off = setup();
-  await off.runtime.mcp.discover('sessions');
+  await off.runtime.mcp.load('sessions');
   await client(off.runtime.url, cleanup);
   send(off, [await upload(off, 0)]);
   await question(off.peer, 'forward-with-diagnostics-off');
@@ -1205,7 +1205,7 @@ test('a differently named tool recovers a lost receipt using its integration gua
     'idempotency_keys={enqueue_research="operation_key"}',
   );
   app.server.loseReceipt();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   expect((await question(app.peer, 'question', 'enqueue_research')).status).toBe('unknown');
   const id = app.runtime.messages.ports.sessionId;

@@ -664,7 +664,7 @@ test('rules stay pinned for running and queued text work when the folder reloads
     expect(turns[3]?.instructions).toContain('RELOADED_TEXT_RULE');
     expect(turns[3]?.tools.some(({ name }) => name === 'read_live_instructions')).toBe(false);
     const toolResults = JSON.stringify(turns[4]?.exchanges[0]?.results);
-    expect(toolResults).toContain('unavailable');
+    expect(toolResults).toContain('not_sent');
     expect(toolResults).not.toContain('ORIGINAL_TEXT_RULE');
   } finally {
     release.resolve();
@@ -794,7 +794,7 @@ test('typed models cannot answer pending requests even during a live call', asyn
       const message = await submit(f, 'Read the pending status');
       expect((await f.complete(message.id)).state).toBe('completed');
       expect(offered).toContain('answer');
-      expect(outcomes).toMatchObject([{ status: 'unavailable' }, { status: 'unavailable' }]);
+      expect(outcomes).toMatchObject([{ status: 'failed' }, { status: 'failed' }]);
       expect(inputs.list().map((input) => input.requestId)).toContain(requestId);
       expect(messages.get(messageId).message.state).not.toBe('answered');
     } finally {

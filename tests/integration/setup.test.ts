@@ -591,7 +591,7 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
       } else {
         expect(allowed).toEqual(restricted);
         const result = await runtime.tools.invoke('conversation_updates', args);
-        expect(result.text).toContain('Tool is unavailable');
+        expect(result.text).toContain('No tool with this name is available here');
       }
       await finishCall(returned);
     });

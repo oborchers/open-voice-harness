@@ -125,10 +125,10 @@ test('loopback status lists configured servers and signs in only with the initia
   });
   expect(settings.servers[1]!.expiresAt).toBeGreaterThan(Date.now());
   expect(JSON.stringify(settings)).not.toMatch(/fixture-access|fixture-refresh|must-not-start/);
-  expect(await app.app.mcp.discover('linear')).toMatchObject({ status: 'ready' });
+  expect(await app.app.mcp.load('linear')).toMatchObject({ status: 'ready' });
   expect(await (await write(app, 'sign-out', 'linear')).json()).toEqual({ signedOut: true });
   expect((await data(app)).servers[1]).toMatchObject({ status: 'needs auth', signedIn: false });
-  expect(await app.app.mcp.discover('linear')).toMatchObject({ status: 'needs auth' });
+  expect(await app.app.mcp.load('linear')).toMatchObject({ status: 'needs auth' });
 });
 
 async function oidcSession(app: Fixture) {

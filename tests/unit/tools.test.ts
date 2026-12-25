@@ -65,7 +65,10 @@ test('registry validates before effects and logs external outcomes including fai
   expect(h.tools.definitions()).toEqual([describe()]);
   expect(result(await h.tools.invoke('counter', { text: 'yes' })).status).toBe('succeeded');
   expect(result(await h.tools.invoke('counter', { text: 123 })).status).toBe('failed');
-  expect(result(await h.tools.invoke('absent', {})).status).toBe('unavailable');
+  expect(result(await h.tools.invoke('absent', {}))).toMatchObject({
+    status: 'failed',
+    result: { delivery: 'not_sent', next: 'Use only the tools that you were offered.' },
+  });
   expect(calls).toBe(1);
   expect(() => h.tools.register(describe(), () => Promise.resolve(null))).toThrow('Duplicate');
   h.tools.register(describe('broken'), () => {

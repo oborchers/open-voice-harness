@@ -108,7 +108,17 @@ export function mcpVoiceTools(
       () => {},
       () => {},
     );
-  return { update, sync, status };
+  /** Offers what a search found and returns the names that the running call can call. */
+  async function offerFound(names: string[]): Promise<ReadonlySet<string>> {
+    await sync();
+    const found = status(names.map((name) => ({ name, qualifiedName: name })));
+    return new Set(
+      found
+        .filter(({ direct }) => direct === 'current-call' || direct === 'sent')
+        .map(({ qualifiedName }) => qualifiedName),
+    );
+  }
+  return { update, sync, status, offerFound };
 }
 
 export function mcpVoiceSettings(
@@ -122,6 +132,7 @@ export function mcpVoiceSettings(
   const voice = mcpVoiceTools(provider, ready, available, serverFor, rules);
   return {
     sync: voice.sync,
+    offerFound: voice.offerFound,
     mcpStatus(name: string, enabled: boolean) {
       const tools = services.mcp.catalog(name);
       return {

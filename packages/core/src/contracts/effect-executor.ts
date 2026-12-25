@@ -20,4 +20,6 @@ export interface EffectExecutor {
     model?: boolean,
     task?: boolean,
   ): ToolEffect | undefined;
+  /** The answer to a name that no tool has: nothing was sent, why, and what to do next. */
+  unknownTool?(): JsonValue;
 }

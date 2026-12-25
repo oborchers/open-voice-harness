@@ -15,7 +15,7 @@ test('the tool offer is matched when a connection is ready or has been renewed',
   const services = {
     voiceTools: { named: (tools: unknown[]) => (matched++, tools), room: { exceeded: false } },
     mcpCatalogs: { onChanged() {}, loadMissing() {} },
-    mcp: { serverFor: () => undefined },
+    mcp: { serverFor: () => undefined, onFound() {} },
     tools: { definitions: () => [] },
   };
   voiceMcpReload(provider as never, services as never, {} as never, () => true);

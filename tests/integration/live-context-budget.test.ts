@@ -70,15 +70,11 @@ function hostedCall() {
 
 test('a catalog of 200 described tools reaches a long hosted call as a short list', async () => {
   const { step, steps } = hostedCall();
-  const list = await step('mcp_discover', { server: 'remote', cursor: null });
+  const list = await step('mcp_discover', { server: 'remote', query: '' });
   // The backend reads whatever the discovery hands out in pages.
   for (let page = list; typeof page.nextOffset === 'number';)
     page = await step('status', statusArgs(page.resultId!, { offset: page.nextOffset }));
-  await step('mcp_discover', {
-    server: 'remote',
-    cursor: null,
-    tools: ['remote__tool_1', 'remote__tool_2'],
-  });
+  await step('mcp_discover', { server: 'remote', query: '1 2' });
   for (let index = 0; index < 60; index++)
     await step('mcp_call', {
       name: `remote__tool_${1 + (index % 2)}`,
@@ -109,20 +105,25 @@ test('looked-up tools are declared newest first within the byte budget, others s
   // The whole catalog does not fit, so none of it is declared on its own.
   expect(declared()).toEqual([]);
   for (let index = 0; index < 30; index++)
-    await app.mcp.discover('remote', undefined, undefined, [`tool_${index}`, 'missing']);
+    await app.mcp.discover({ server: 'remote', query: `${index}` });
   expect(Buffer.byteLength(JSON.stringify(declarations()))).toBeLessThanOrEqual(33_000);
   expect(declared()).toContain('remote__tool_29');
-  expect(declared()).not.toContain('remote__tool_0');
-  const evicted = await app.tools.invoke('remote__tool_0', { query: '', limit: '1', cursor: '' });
+  const left = catalog.slice(0, 30).find(({ name }) => !declared().includes(`remote__${name}`))!;
+  expect(left).toBeDefined();
+  const evicted = await app.tools.invoke(`remote__${left.name}`, {
+    query: '',
+    limit: '1',
+    cursor: '',
+  });
   expect(outcome(evicted).status).toBe('succeeded');
   // A catalog that fits is declared whole.
   offered = catalog.slice(30, 35);
   await app.mcp.reload('remote', new AbortController().signal);
   expect(declared()).toHaveLength(5);
-  // Reading the pages again keeps what was looked up.
+  // Reading the catalog again keeps what was looked up.
   offered = catalog;
-  await app.mcp.discover('remote');
-  await app.mcp.discover('remote', undefined, undefined, ['tool_19']);
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
+  await app.mcp.discover({ server: 'remote', query: '19' });
+  await app.mcp.load('remote');
   expect(declared()).toContain('remote__tool_19');
 }, 60_000);

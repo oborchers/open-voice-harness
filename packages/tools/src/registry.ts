@@ -5,6 +5,7 @@ import type { JsonValue, LiveTool, ToolBoundary, ToolRegistration } from '@ovh/c
 
 import type { EffectExecutor, EffectPermit, ToolEffect } from '@ovh/core/effect-executor';
 import { omitNulls } from './optional-fields';
+import { unknownTool } from './unknown-tool';
 
 interface Entry extends ToolEffect {
   definition: LiveTool;
@@ -260,6 +261,14 @@ export class Tools implements ToolRegistration, EffectExecutor {
     return this.listed()
       .filter((entry) => task || !entry.taskOnly)
       .map(({ definition }) => definition);
+  }
+  unknownTool(): JsonValue {
+    return unknownTool(
+      'No tool with this name is available here. Nothing was sent.',
+      this.entries.has('mcp_discover')
+        ? 'Search with mcp_discover, then call the exact name that it shows. Do not guess another name.'
+        : 'Use only the tools that you were offered.',
+    );
   }
   validateArguments(name: string, input: JsonValue): boolean {
     return this.entries.get(name)?.validate(input) === true;

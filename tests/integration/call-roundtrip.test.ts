@@ -490,7 +490,7 @@ test('the same path works with the Gemini provider: the reply is silent context 
     remoteTaskTiming: time,
   });
   cleanup.push(() => runtime.close());
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.load('sessions');
   await client(runtime.url, cleanup);
   const receipt = peer.result('question');
   peer.call({

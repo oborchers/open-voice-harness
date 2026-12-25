@@ -85,9 +85,10 @@ oauth=true`,
   await loaded(app, 'remote');
   grant('fixture-access-renewed');
   await peer.expire(() => app.mcp.list());
-  expect(outcome(await app.tools.invoke('mcp_list', {})).result).toMatchObject([
-    { name: 'remote', status: 'idle' },
-  ]);
+  // A search of a loaded catalog does not reconnect.
+  expect(outcome(await app.tools.invoke('mcp_discover', { query: 'echo' })).result).toMatchObject({
+    servers: [{ name: 'remote', status: 'idle' }],
+  });
   expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('succeeded');
   expect(peer.counts).toMatchObject({ initialize: 2, call: 1 });
   const observations = app.store
@@ -102,13 +103,13 @@ test('a catalog read rejected by an expired session fails as repeatable, not as 
   const { peer, app } = fixture();
   await loaded(app, 'remote');
   peer.rejectList();
-  expect(await app.mcp.discover('remote')).toEqual({
+  expect(await app.mcp.load('remote')).toEqual({
     status: 'failed',
     reason: 'session_expired',
     retryable: true,
   });
   expect(app.mcp.list()).toMatchObject([{ name: 'remote', status: 'idle' }]);
-  expect(await app.mcp.discover('remote')).toMatchObject({ status: 'ready' });
+  expect(await app.mcp.load('remote')).toMatchObject({ status: 'ready' });
   expect(peer.counts.initialize).toBe(2);
 });
 
@@ -117,7 +118,7 @@ test('a catalog read cut off by an expired event stream fails as repeatable', as
   await loaded(app, 'remote');
   const released = Promise.withResolvers<void>();
   const started = peer.holdList(released.promise);
-  const pending = app.tools.invoke('mcp_discover', { server: 'remote', cursor: null });
+  const pending = app.tools.invoke('mcp_discover', { server: 'remote', query: '' });
   await started;
   await peer.expire(() => app.mcp.list());
   expect(outcome(await pending)).toMatchObject({

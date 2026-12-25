@@ -28,7 +28,7 @@ test('canonical-only task calls validate original arguments while Live and froze
       scope: 'builtin',
       providerCallId: 'correlation',
     };
-    expect(result(await h.gate.run(request)).status).toBe('unavailable');
+    expect(result(await h.gate.run(request)).status).toBe('failed');
     const task = { ...request, taskId: h.submission.taskId, step: 0, index: 0 };
     expect(
       result(
@@ -54,7 +54,7 @@ test('canonical-only task calls validate original arguments while Live and froze
           allowedTools: [],
         }),
       ).status,
-    ).toBe('unavailable');
+    ).toBe('failed');
     expect(effects).toBe(1);
     h.gate.close();
     expect(await h.gate.run(task)).toBeUndefined();

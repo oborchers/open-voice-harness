@@ -125,7 +125,7 @@ async function markUnread(runtime: Runtime) {
 
 async function sendTyped() {
   const app = setup();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const id = app.runtime.messages.ports.sessionId;
   await type(app.runtime, id, 'Ask research which build to use.');
   return { app, id };
@@ -187,16 +187,19 @@ test('deleting the conversation of a typed request drops its reply like a call',
   await request(app.runtime, '', 'POST');
   const path = `/${conversationId(id)}`;
   expect((await request(app.runtime, path, 'DELETE')).status).toBe(200);
+  // A short poll interval can ask once before the deletion.
+  const before = app.server.requests.length;
   app.server.set('completed');
   app.close();
   const { runtime } = app.launch();
   expect((await request(runtime, path, 'GET')).status).toBe(404);
-  expect(app.server.requests.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);
+  const later = app.server.requests.slice(before);
+  expect(later.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);
 });
 
 test('cancelling a typed request after it left still collects the reply', async () => {
   const app = setup();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const id = app.runtime.messages.ports.sessionId;
   const held = app.server.hold();
   const sent = await request(app.runtime, `/${conversationId(id)}/messages`, 'POST', {

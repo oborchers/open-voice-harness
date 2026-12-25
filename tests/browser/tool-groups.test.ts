@@ -17,9 +17,9 @@ const layouts = [
     device: 'desktop',
     width: 1440,
     height: 900,
-    failing: 'mcp_list',
+    failing: 'mcp_discover',
     unknown: 'missing_tool',
-    summary: 'Listing MCP servers, Listed skills …',
+    summary: 'Searching tools, Listed skills …',
   },
   {
     adapter: 'gemini-live',
@@ -32,6 +32,7 @@ const layouts = [
   },
 ] as const;
 const toolArgs: Record<string, object> = {
+  mcp_discover: { query: '' },
   skills_list: { offset: 0 },
   skill_load: { name: 'missing-skill' },
   status: statusArgs(`task_${'9'.repeat(26)}`),
@@ -139,7 +140,7 @@ for (const layout of layouts) {
       if (mobile) round('first', [failing, 'skills_list']);
       else {
         round('first-0', [failing]);
-        await page.getByText('Listing MCP servers', { exact: true }).waitFor();
+        await page.getByText('Searching tools', { exact: true }).waitFor();
         round('first-1', ['skills_list']);
       }
       const groups = page.locator('[data-tool-group]');

@@ -154,7 +154,7 @@ test('real voice websocket dispatches file/shell functions, logs envelopes befor
   expect(
     outcome(await invoke('bash', 'bash', { command: 'printf command-result' })).result,
   ).toMatchObject({ stdout: 'command-result' });
-  expect(outcome(await invoke('absent', 'absent', {})).status).toBe('unavailable');
+  expect(outcome(await invoke('absent', 'absent', {})).status).toBe('failed');
   const malformed = peer.result('malformed');
   peer.call('malformed', 'read', {}, 'not json');
   expect(outcome(await malformed).status).toBe('failed');
@@ -662,10 +662,10 @@ test('one live voice connection discovers and calls same-name MCP tools on disti
     return result;
   };
   expect(
-    envelope(await invoke('discover-local', 'mcp_discover', { server: 'local' })).text,
+    envelope(await invoke('discover-local', 'mcp_discover', { server: 'local', query: '' })).text,
   ).toContain('local__echo');
   expect(
-    envelope(await invoke('discover-remote', 'mcp_discover', { server: 'remote' })).text,
+    envelope(await invoke('discover-remote', 'mcp_discover', { server: 'remote', query: '' })).text,
   ).toContain('remote__echo');
   const local = envelope(
     await invoke('local-call', 'mcp_call', { name: 'local__echo', arguments: '{"text":"first"}' }),
@@ -716,7 +716,7 @@ for (const transition of ['active call', 'browser reconnect', 'provider reconnec
     const voice = await client(runtime.url, cleanup);
     await listed.promise;
     const discovered = peer.result('slow-discover');
-    peer.call('slow-discover', 'mcp_discover', { server: 'remote' });
+    peer.call('slow-discover', 'mcp_discover', { server: 'remote', query: '' });
     expect(envelope(await discovered).text).toContain('remote__echo');
     // Once when the conversation is prepared, once when the model discovers the server.
     expect(remote.counts.list).toBe(2);
