@@ -98,6 +98,14 @@ The limit holds before each run. Inside a run, a turn ends after 40 seconds or e
 provider offers a hard spending cap, so a run that costs more than it set aside can pass the limit
 by that difference.
 
+`--quiet 20` waits 20 seconds of silence instead of 6 before a turn ends, to tell a late handoff
+from a missing one. A turn may then take that much longer and costs more. It does not go together
+with `--record`, so do not record such a report later either.
+
+Per run the report says when the first words came (`spokeMs`) and when the first handoff began
+(`handoffMs`), both from the end of the request. The `handoff` column shows the time between the
+two. A call that did not succeed carries its shortened reason (`error`).
+
 The report holds, per run, the calls, their outcomes, what reached the MCP servers, the answer, the
 time, the cost and every tool name that was offered.
 

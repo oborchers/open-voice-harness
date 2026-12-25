@@ -31,7 +31,16 @@ export interface Turn {
   finished: boolean;
   /** From the end of the request to the last words of the answer. */
   answerMs: number | null;
+  /**
+   * From the end of the request to the first words and to the first handoff that began, so their
+   * difference tells how long an announced handoff took. Negative before the request ended.
+   */
+  spokeMs: number | null;
+  handoffMs: number | null;
 }
+
+/** Enough of an error to name its reason in a report. */
+const errorChars = 300;
 
 /** How the requests of a run reach the call. */
 export interface Caller {
@@ -49,6 +58,9 @@ interface Recording {
   answer: string;
   heard: string;
   listening: boolean;
+  /** The first words and the first handoff of the turn. */
+  spokeAt: number;
+  handedAt: number;
   answeredAt: number;
   workedAt: number;
   /** When answer audio last passed the server. A WebRTC call carries none through it. */
@@ -67,6 +79,8 @@ export function record(runtime: Runtime) {
     answer: '',
     heard: '',
     listening: false,
+    spokeAt: 0,
+    handedAt: 0,
     answeredAt: 0,
     workedAt: 0,
     heardAt: 0,
@@ -79,14 +93,17 @@ export function record(runtime: Runtime) {
   runtime.store.subscribe((event) => {
     seen.session = event.sessionId;
     if (!event.type.startsWith('tool.')) return;
-    const data = event.data as { id: string; name: string; input?: unknown };
+    const data = event.data as { id: string; name: string; input?: unknown; error?: string };
     seen.workedAt = performance.now();
     if (event.type === 'tool.requested') {
       seen.calls.set(data.id, { name: data.name, input: data.input });
       seen.open.add(data.id);
     } else if (event.type !== 'tool.running') {
       const call = seen.calls.get(data.id);
-      if (call) call.status = event.type.slice('tool.'.length);
+      if (call) {
+        call.status = event.type.slice('tool.'.length);
+        if (data.error !== undefined) call.error = data.error.slice(0, errorChars);
+      }
       seen.open.delete(data.id);
     }
   });
@@ -100,14 +117,16 @@ export function record(runtime: Runtime) {
       // Every step of a handoff restarts the quiet time.
       seen.workedAt = performance.now();
       seen.handoffs.add(event.delegationId);
-      if (event.eventType !== gptProviderEvents.delegationCreated)
-        seen.responding.add(event.delegationId);
+      if (event.eventType === gptProviderEvents.delegationCreated)
+        seen.handedAt ||= performance.now();
+      else seen.responding.add(event.delegationId);
     }
     if (event.type !== 'transcript' || !seen.listening) return;
     if (event.role === 'user') seen.heard += event.text;
     else {
       seen.answer += event.text;
       seen.answeredAt = performance.now();
+      seen.spokeAt ||= seen.answeredAt;
     }
   });
   return { seen, readiness };
@@ -190,6 +209,8 @@ export async function turn(
   const handed = seen.handoffs.size;
   seen.answer = '';
   seen.heard = '';
+  seen.spokeAt = 0;
+  seen.handedAt = 0;
   seen.answeredAt = 0;
   seen.listening = true;
   const id = await send(runtime, seen, caller, utterance);
@@ -197,7 +218,10 @@ export async function turn(
   const finished = await answered(runtime, seen, timing, known);
   const message = id && runtime.store.typed.get(id);
   if (message && message.error) seen.errors.push(message.error);
+  const since = (at: number) => (at ? Math.round(at - asked) : null);
   return {
+    spokeMs: since(seen.spokeAt),
+    handoffMs: since(seen.handedAt),
     calls: [...seen.calls.values()].slice(known),
     answer: seen.answer.trim(),
     heard: seen.heard.trim(),

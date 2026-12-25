@@ -94,6 +94,8 @@ test('waits for a handoff that starts after the announcement', async () => {
     heard: 'Wo ist die Sendung S H, 4 8 2 1, gerade?',
     answer: 'One moment, I will check. It waits at gate 17.',
   });
+  // The stand-in hands off right after its first words.
+  expect(result.handoffMs! - result.spokeMs!).toBeGreaterThanOrEqual(0);
 }, 30000);
 
 for (const provider of providerIds) {
