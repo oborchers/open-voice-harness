@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Every built-in tool says what each field takes.** Models filled some fields by guessing, for example the name and arguments of a call to a connected MCP server. All input fields of Open Voice Harness's own tools now carry a short description, also for outside MCP clients. Tools behave as before. The declarations are about a fifth larger.
 - **A call log that shows where an answer got lost.** The log now holds which tools the model was offered, when each step of a WebRTC answer arrived in the browser, and every time the page muted, lowered or restored the voice or paused or replaced the microphone, with the reason. Only tool names, sizes and digests are stored, no instructions or arguments. Calls behave as before. The WebRTC count named `rendered` is now documented as computed, not as proof that anyone heard it.
 
 - **Model and thinking per agent in Settings.** Open an agent under Settings, Agents, and pick its model from a searchable list and its thinking level. Both start on "Agent default", where Open Voice Harness sets nothing. A model named in a task wins over the setting, and the setting wins over `acpSession` in the profile. A saved model that the agent no longer offers fails the task instead of switching. A signed-in operator can change both from anywhere. Opening the page starts the agent once without a prompt to read what it offers. The other agent settings moved under **Advanced** on that page.

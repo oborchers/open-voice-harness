@@ -1,0 +1,88 @@
+{
+  "x-tools": {
+    "silent": {
+      "input": "SilentInput",
+      "description": " "
+    },
+    "lookup": {
+      "input": "LookupInput",
+      "description": "Looks something up."
+    }
+  },
+  "$defs": {
+    "SilentInput": {
+      "type": "object",
+      "properties": {}
+    },
+    "LookupInput": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "blank": {
+          "type": "string",
+          "description": ""
+        },
+        "filter": {
+          "type": "object",
+          "description": "A filter.",
+          "properties": {
+            "after": {
+              "type": "string"
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "description": "Items.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "cursor": {
+          "description": "A cursor.",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "option": {
+          "$ref": "#/$defs/Option"
+        }
+      }
+    },
+    "Option": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "rejected": [
+    "x-tools.silent",
+    "x-tools.lookup: query",
+    "x-tools.lookup: blank",
+    "x-tools.lookup: filter.after",
+    "x-tools.lookup: items[].id",
+    "x-tools.lookup: cursor.page",
+    "x-tools.lookup: option",
+    "x-tools.lookup: option.label"
+  ]
+}

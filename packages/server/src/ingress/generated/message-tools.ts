@@ -7,8 +7,16 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
-        task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
-        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        task_id: {
+          type: 'string',
+          pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'Your open task, to ask about its conversation. Omit without one.',
+        },
+        conversation_id: {
+          type: 'string',
+          pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'Conversation to check. Omit to use the one resolved for you.',
+        },
       },
     },
   },
@@ -19,41 +27,69 @@ export const messageTools = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: { action: { enum: ['hang_up', 'microphone_off', 'sound_off', 'sound_on'] } },
+      properties: {
+        action: {
+          enum: ['hang_up', 'microphone_off', 'sound_off', 'sound_on'],
+          description: 'What to do with the running call.',
+        },
+      },
       required: ['action'],
     },
   },
   {
     name: 'notify',
-    description:
-      'Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one. files shows files of the destination conversation with it: store them there with file_upload first.',
+    description: 'Queue an external notice.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        text: { type: 'string', minLength: 1 },
-        priority: { enum: ['now', 'pause', 'silent'] },
-        sender: { type: 'string', minLength: 1, maxLength: 200 },
-        key: { type: 'string', minLength: 1, maxLength: 200 },
-        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+        text: {
+          type: 'string',
+          minLength: 1,
+          description: 'The notice in plain words. It may be read aloud.',
+        },
+        priority: {
+          enum: ['now', 'pause', 'silent'],
+          description:
+            'silent is kept without speaking. pause waits for a pause in the call. now is for urgent task notices; without a task it also waits for a pause.',
+        },
+        sender: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description: 'Your name, shown with the notice. Omit to use the name of your credential.',
+        },
+        key: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            'A later notice with the same key replaces your earlier current one, such as build-status. Omit to keep both.',
+        },
+        idempotency_key: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            'Unique value of this notice. Repeat it only to retry the same notice. Omit without retries.',
+        },
         expires_in: {
           type: 'number',
           exclusiveMinimum: 0,
           maximum: 2592000,
-          description:
-            'Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.',
+          description: 'Notice validity in seconds from first acceptance. Omit for no time limit.',
         },
         shared_topic: {
           type: 'string',
           minLength: 1,
           maxLength: 160,
           description:
-            'Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable.',
+            'Topic tag for filtering notices in the working folder inbox, such as location. Only for a notice without a task ID. Omit for no tag.',
         },
         only_if_active: {
           type: 'boolean',
           description:
-            'Require an attached voice client in the destination conversation when accepting this message.',
+            'true rejects the notice unless a voice client is attached to the destination conversation. Omit or false to keep it either way.',
         },
         files: {
           type: 'array',
@@ -62,48 +98,97 @@ export const messageTools = [
           maxItems: 10,
           uniqueItems: true,
           description:
-            'Files of the destination conversation to show with the notice. text describes them.',
+            'upl_ IDs of files in the destination conversation to show with the notice, stored there with file_upload first. text describes them. Omit without files.',
         },
-        task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
-        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        task_id: {
+          type: 'string',
+          pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$',
+          description:
+            'ID of your open task that this belongs to. Omit to send as an authenticated sender without one.',
+        },
+        conversation_id: {
+          type: 'string',
+          pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
+          description:
+            'Destination conversation, as named in the request. Omit to use the one of your task or the default for you.',
+        },
       },
       required: ['text', 'priority'],
     },
   },
   {
     name: 'ask',
-    description:
-      'Ask through voice. Supply the ID of your open task, or send as an authenticated sender without one. Returns a durable handle; answers grant no permission.',
+    description: 'Ask through voice. Returns a durable handle; answers grant no permission.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        question: { type: 'string', minLength: 1 },
-        sender: { type: 'string', minLength: 1, maxLength: 200 },
-        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+        question: {
+          type: 'string',
+          minLength: 1,
+          description: 'The question in plain words. It may be read aloud.',
+        },
+        sender: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            'Your name, shown with the question. Omit to use the name of your credential.',
+        },
+        idempotency_key: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description: 'Unique value of this question. Repeat it only to retry the same question.',
+        },
         options: {
           type: 'array',
           items: {
             type: 'object',
             additionalProperties: false,
             properties: {
-              id: { type: 'string' },
-              label: { type: 'string' },
-              kind: { type: 'string' },
+              id: { type: 'string', description: 'Short ID of this choice, such as yes.' },
+              label: { type: 'string', description: 'Words shown for this choice.' },
+              kind: {
+                type: 'string',
+                description: 'Sort of choice, such as answer. An answer grants no permission.',
+              },
             },
             required: ['id', 'label'],
           },
           maxItems: 20,
+          description: 'Choices to offer. Omit for a free answer.',
         },
-        wait_seconds: { type: 'number', minimum: 0, maximum: 25 },
-        expires_in: { type: 'number', exclusiveMinimum: 0, maximum: 2592000 },
+        wait_seconds: {
+          type: 'number',
+          minimum: 0,
+          maximum: 25,
+          description:
+            'How long this call waits for the answer before it returns. Omit or set 0 to return at once.',
+        },
+        expires_in: {
+          type: 'number',
+          exclusiveMinimum: 0,
+          maximum: 2592000,
+          description: 'Seconds until the question expires. Omit for no time limit.',
+        },
         only_if_active: {
           type: 'boolean',
           description:
-            'Require an attached voice client in the destination conversation when accepting this message.',
+            'true rejects the question unless a voice client is attached to the destination conversation. Omit or false to keep it either way.',
         },
-        task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
-        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        task_id: {
+          type: 'string',
+          pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$',
+          description:
+            'ID of your open task that this belongs to. Omit to send as an authenticated sender without one.',
+        },
+        conversation_id: {
+          type: 'string',
+          pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
+          description:
+            'Destination conversation, as named in the request. Omit to use the one of your task or the default for you.',
+        },
       },
       required: ['question', 'idempotency_key'],
     },
@@ -114,7 +199,13 @@ export const messageTools = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: { message_id: { type: 'string', pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$' } },
+      properties: {
+        message_id: {
+          type: 'string',
+          pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'msg_ ID that notify or ask returned.',
+        },
+      },
       required: ['message_id'],
     },
   },
@@ -124,7 +215,13 @@ export const messageTools = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: { message_id: { type: 'string', pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$' } },
+      properties: {
+        message_id: {
+          type: 'string',
+          pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'msg_ ID that notify or ask returned.',
+        },
+      },
       required: ['message_id'],
     },
   },
@@ -136,7 +233,11 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
-        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        conversation_id: {
+          type: 'string',
+          pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'Conversation that gets the file, as named in the request.',
+        },
         name: { type: 'string', minLength: 1, maxLength: 255, description: 'File name to show.' },
         media_type: {
           type: 'string',
@@ -154,9 +255,15 @@ export const messageTools = [
           type: 'string',
           minLength: 1,
           maxLength: 200,
-          description: 'Your name, stored with the file. Without it, the name of your credential.',
+          description: 'Your name, stored with the file. Omit to use the name of your credential.',
         },
-        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+        idempotency_key: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            'Unique value of this upload. Repeat it only to retry the same upload. Omit without retries.',
+        },
       },
       required: ['conversation_id', 'name', 'media_type', 'size', 'sha256'],
     },
@@ -169,8 +276,16 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
-        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
-        file_id: { type: 'string', pattern: '^upl_[0-9A-HJKMNP-TV-Z]{26}$' },
+        conversation_id: {
+          type: 'string',
+          pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'Conversation that holds the file.',
+        },
+        file_id: {
+          type: 'string',
+          pattern: '^upl_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'upl_ ID of the file.',
+        },
       },
       required: ['conversation_id', 'file_id'],
     },
@@ -178,12 +293,16 @@ export const messageTools = [
   {
     name: 'artifact_create',
     description:
-      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. file_id shows a PDF or HTML file that file_upload stored there, with text as its summary; it does not open by itself and cannot be edited. HTML must work on its own: it loads no other file and nothing from the internet.',
+      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. A file shown with file_id does not open by itself and cannot be edited. HTML must work on its own: it loads no other file and nothing from the internet.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        conversation_id: {
+          type: 'string',
+          pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'Conversation to show it in, as named in the request.',
+        },
         title: {
           type: 'string',
           minLength: 1,
@@ -199,15 +318,20 @@ export const messageTools = [
           type: 'string',
           pattern: '^upl_[0-9A-HJKMNP-TV-Z]{26}$',
           description:
-            'A PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one.',
+            'upl_ ID of a PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one. Omit for a text.',
         },
         sender: {
           type: 'string',
           minLength: 1,
           maxLength: 200,
-          description: 'Your name, shown with the text. Without it, the name of your credential.',
+          description: 'Your name, shown with the text. Omit to use the name of your credential.',
         },
-        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+        idempotency_key: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description: 'Unique value of this text. Repeat it only to retry. Omit without retries.',
+        },
       },
       required: ['conversation_id', 'title'],
     },
@@ -220,12 +344,16 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
-        artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' },
+        artifact_id: {
+          type: 'string',
+          pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'art_ ID from the request.',
+        },
         offset: {
           type: 'integer',
           minimum: 0,
           description:
-            'For a file: where to continue its document text, the next_offset of the last page.',
+            'For a file: where to continue its document text, the next_offset of the last page. Omit for the first page.',
         },
       },
       required: ['artifact_id'],
@@ -234,12 +362,16 @@ export const messageTools = [
   {
     name: 'artifact_edit',
     description:
-      'Change a shown text in place: edits replace passages, text replaces all of it. A stale revision or a passage that does not match changes nothing and returns the current text. Changes are not announced.',
+      'Change a shown text in place. A stale revision or a passage that does not match changes nothing and returns the current text. Changes are not announced.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' },
+        artifact_id: {
+          type: 'string',
+          pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'art_ ID of the text to change.',
+        },
         revision: { type: 'integer', minimum: 1, description: 'The revision you read.' },
         edits: {
           type: 'array',
@@ -258,14 +390,20 @@ export const messageTools = [
           },
           description: 'Passages to replace, all or none. Give exactly one of edits and text.',
         },
-        text: { type: 'string', description: 'The whole new text.' },
+        text: { type: 'string', description: 'The whole new text. Omit when you give edits.' },
         sender: {
           type: 'string',
           minLength: 1,
           maxLength: 200,
-          description: 'Your name, shown with the text. Without it, the name of your credential.',
+          description: 'Your name, shown with the text. Omit to use the name of your credential.',
         },
-        idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+        idempotency_key: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            'Unique value of this change. Repeat it only to retry. Omit without retries.',
+        },
       },
       required: ['artifact_id', 'revision'],
     },
@@ -277,7 +415,13 @@ export const messageTools = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: { artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' } },
+      properties: {
+        artifact_id: {
+          type: 'string',
+          pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'art_ ID of the text or file to delete.',
+        },
+      },
       required: ['artifact_id'],
     },
   },

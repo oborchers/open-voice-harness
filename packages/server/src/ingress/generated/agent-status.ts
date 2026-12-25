@@ -5,7 +5,7 @@ export const agentStatusTool = {
   inputSchema: {
     type: 'object',
     additionalProperties: false,
-    properties: { task_id: { type: 'string' } },
+    properties: { task_id: { type: 'string', description: 'task_ ID of the task.' } },
     required: ['task_id'],
   },
 } as const;

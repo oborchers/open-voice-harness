@@ -10,7 +10,7 @@ import { conversationTextChoice } from '../conversation-text-choice';
 import { noTextModel, requireTextModel } from '../typed-model';
 import { workspaceSecrets } from '../secrets';
 import { toolInputs } from '../artifact-tool-input';
-import { instructionReader } from '../live-instructions';
+import { instructionReader } from '../instruction-reader';
 import { conversationTextRoute } from '../conversation-text-route';
 import { clock, identity } from '../../platform/runtime';
 
