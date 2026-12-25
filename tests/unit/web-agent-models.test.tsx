@@ -152,17 +152,54 @@ test('a model is searched and saved, and a level it lacks goes back to the defau
   expect(listed()).toEqual(['Model b']);
   await press(search, 'ArrowDown');
   await press(search, 'Enter');
-  expect(saves(app)).toEqual([
-    { agent: 'pi', preference: { model: 'b', modelName: 'Model b', effort: 'high' } },
-    { agent: 'pi', preference: { model: 'b', modelName: 'Model b' } },
-  ]);
+  expect(saves(app)).toEqual([{ agent: 'pi', preference: { model: 'b', modelName: 'Model b' } }]);
   expect(thinking().textContent).toBe('Agent default');
+  await fire(modelField());
+  await fire(document.querySelector('[role=option][data-value=a]')!);
+  expect(saves(app).at(-1)).toEqual({
+    agent: 'pi',
+    preference: { model: 'a', modelName: 'Model a' },
+  });
   await fire(modelField());
   await press(control('Search models'), 'Escape');
   expect(document.querySelector('[role=listbox]')).toBeNull();
   await fire(modelField());
   await fire(document.querySelector('[role=option]')!);
   expect(saves(app).at(-1)).toEqual({ agent: 'pi', preference: {} });
+});
+
+test('a level that the new model has comes back once its list is read', async () => {
+  const app = setup(agent('pi', { preference: { model: 'a', effort: 'high' } }));
+  const slow = Promise.withResolvers<AgentOptions>();
+  app.agentOptions = ({ model }) =>
+    model === 'b' ? slow.promise : Promise.resolve(offered(['a', 'b'], ['high']));
+  await render(app);
+  await open('Pi');
+  await fire(modelField());
+  await fire(document.querySelector('[role=option][data-value=b]')!);
+  // While the list loads, the saved choice holds no level that the model might lack.
+  expect(saves(app)).toEqual([{ agent: 'pi', preference: { model: 'b', modelName: 'Model b' } }]);
+  await act(async () => {
+    slow.resolve(offered(['a', 'b'], ['high']));
+    await slow.promise;
+  });
+  await settle();
+  expect(saves(app).at(-1)).toEqual({
+    agent: 'pi',
+    preference: { model: 'b', modelName: 'Model b', effort: 'high' },
+  });
+});
+
+test('saved choices that cannot be read offer another try', async () => {
+  const app = setup(agent('claude'));
+  app.ports.api.agentModels = () => Promise.reject(new Error('offline'));
+  await render(app);
+  await open('Claude Code');
+  await act(() => Bun.sleep(1100));
+  await settle();
+  app.ports.api.agentModels = () => Promise.resolve({ agents: app.agentModels });
+  await click('Try again');
+  expect(modelField().textContent).toBe('Agent default');
 });
 
 test('a failed or slow read keeps the saved choice, and leaving the page abandons it', async () => {

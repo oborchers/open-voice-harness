@@ -18,12 +18,15 @@ function AgentPage({
   api,
   name,
   models,
+  unread,
   back,
   advanced,
 }: {
   api: Api;
   name: string;
   models: AgentModelList['agents'] | undefined;
+  /** Shown while the saved choices are not here. */
+  unread: ReactNode;
   back: () => void;
   advanced?: ReactNode;
 }) {
@@ -37,10 +40,12 @@ function AgentPage({
       <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{agentLabel(name)}</h3>
       {entry ? (
         <AgentModelFields key={name} api={api} entry={entry} />
-      ) : (
+      ) : models ? (
         <p role="status" className="text-sm text-muted">
-          {models ? 'Apply the saved settings to choose a model.' : 'Loading…'}
+          Apply the saved settings to choose a model.
         </p>
+      ) : (
+        unread
       )}
       {advanced && (
         <details className="border-t border-line">
@@ -58,9 +63,22 @@ export function AgentsPage({ api, env, signIn }: { api: Api; env: BrowserEnv; si
   const [open, setOpen] = useState<string>();
   const back = () => setOpen(undefined);
   useLayer(back, open !== undefined);
-  const models = useQuery(settingsQueries.agentModels(api)).data?.agents;
+  const query = useQuery(settingsQueries.agentModels(api));
+  const models = query.data?.agents;
+  const unread = query.isError ? (
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-bad">
+        Couldn’t load the agent settings.
+      </p>
+      <Button onClick={() => void query.refetch()}>Try again</Button>
+    </div>
+  ) : (
+    <p role="status" className="text-sm text-muted">
+      Loading…
+    </p>
+  );
   const agent = (advanced?: ReactNode) => (
-    <AgentPage api={api} name={open!} models={models} back={back} advanced={advanced} />
+    <AgentPage {...{ api, models, unread, back, advanced }} name={open!} />
   );
   return (
     <>
@@ -75,7 +93,7 @@ export function AgentsPage({ api, env, signIn }: { api: Api; env: BrowserEnv; si
         readOnly={
           open === undefined ? (
             <>
-              <AgentRows models={models ?? []} open={setOpen} />
+              {models ? <AgentRows models={models} open={setOpen} /> : unread}
               <ReadOnlyCapabilities api={api} page="agents" signIn={signIn} />
             </>
           ) : (

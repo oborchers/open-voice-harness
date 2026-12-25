@@ -59,6 +59,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       }, 50);
   } else if (method === 'session/load') reply(settings());
   else if (method === 'session/set_config_option') {
+    // An agent that never answers, as one does that waits for a sign-in.
+    if (quirk === 'stalls') continue;
     if (quirk === 'refuses') {
       send({ id, error: { code: -32000, message: 'Refused' } });
       continue;

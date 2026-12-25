@@ -72,21 +72,29 @@ function useOptions(api: Api, { name, preference }: AgentModelEntry) {
   };
 }
 
-/** A new model may lack the saved level. It then goes back to the agent's default. */
+/**
+ * A model is saved without a level, so that no task ever meets a level its model lacks. The
+ * level comes back once the new model's list shows that it has it.
+ */
 function useKeptEffort(
   current: AgentOptions | undefined,
   preference: AgentModelPreference,
   save: (preference: AgentModelPreference) => void,
 ) {
-  const changed = useRef(false);
+  const wanted = useRef<string>(undefined);
   useEffect(() => {
-    if (!changed.current || !current) return;
-    changed.current = false;
-    const { effort, ...rest } = preference;
-    if (effort && !current.efforts.some(({ value }) => value === effort)) save(rest);
+    const effort = wanted.current;
+    if (!effort || !current) return;
+    wanted.current = undefined;
+    if (current.efforts.some(({ value }) => value === effort)) save({ ...preference, effort });
   }, [current]);
-  return () => {
-    changed.current = true;
+  return {
+    keep() {
+      wanted.current = preference.effort ?? wanted.current;
+    },
+    forget() {
+      wanted.current = undefined;
+    },
   };
 }
 
@@ -94,9 +102,8 @@ function Choice({ api, entry }: { api: Api; entry: AgentModelEntry }) {
   const { preference } = entry;
   const saved = useSavedChoice(api, entry.name);
   const options = useOptions(api, entry);
-  const modelChanged = useKeptEffort(options.current, preference, saved.save);
+  const level = useKeptEffort(options.current, preference, saved.save);
   const { model, modelName, effort } = preference;
-  const withEffort = effort ? { effort } : {};
   return (
     <div className="space-y-3">
       <ModelSearch
@@ -111,8 +118,8 @@ function Choice({ api, entry }: { api: Api; entry: AgentModelEntry }) {
         ]}
         change={({ value, name }) => {
           if (value === (model ?? '')) return;
-          modelChanged();
-          saved.save(value ? { model: value, modelName: name, ...withEffort } : withEffort);
+          level.keep();
+          saved.save(value ? { model: value, modelName: name } : {});
         }}
         loading={options.loading}
         disabled={saved.busy}
@@ -122,12 +129,13 @@ function Choice({ api, entry }: { api: Api; entry: AgentModelEntry }) {
         efforts={options.efforts.map(({ value }) => value)}
         loading={options.loading}
         disabled={saved.busy}
-        change={(next) =>
+        change={(next) => {
+          level.forget();
           saved.save({
             ...(model ? { model, ...(modelName ? { modelName } : {}) } : {}),
             ...(next ? { effort: next } : {}),
-          })
-        }
+          });
+        }}
       />
       <p className="text-sm text-muted">Applies to the next task.</p>
       <Notes preference={preference} current={options.current} problem={saved.problem} />
@@ -165,7 +173,8 @@ function Thinking({
         ...offered.map((value) => ({ value, label: effortLabel(value) })),
       ]}
       change={(next) => change(next === unset ? undefined : next)}
-      disabled={disabled || loading || !offered.length}
+      // A saved level can always be taken back, also while the list still loads.
+      disabled={disabled || (!effort && (loading || !offered.length))}
     />
   );
 }

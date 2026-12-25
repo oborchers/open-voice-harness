@@ -84,10 +84,13 @@ export function ModelSearch(props: Props) {
         aria-expanded={state.open}
         aria-labelledby={`${id}-label ${id}-value`}
         aria-busy={loading || undefined}
-        disabled={disabled}
+        // Not `disabled`: the focus stays on the field while its choice is saved.
+        aria-disabled={disabled || undefined}
         data-value={value}
-        onClick={() => state.toggle()}
-        className={`flex h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50 ${loading ? 'opacity-50' : ''}`}
+        onClick={() => {
+          if (!disabled) state.toggle();
+        }}
+        className={`flex h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset aria-disabled:opacity-50 ${loading ? 'opacity-50' : ''}`}
       >
         <span id={`${id}-value`} className="truncate">
           {valueLabel || <Skeleton />}

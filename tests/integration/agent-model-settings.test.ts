@@ -22,7 +22,7 @@ afterEach(() =>
     .forEach((close) => close()),
 );
 
-function fixture(agent = 'pi', quirk = '') {
+function fixture(agent = 'pi', quirk = '', session = '') {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-model-')));
   const home = join(cwd, 'home');
   const log = join(cwd, 'messages.ndjson');
@@ -39,6 +39,7 @@ agents=["worker"]
 backend="acp"
 command=${JSON.stringify(process.execPath)}
 args=${JSON.stringify([resolve('tests/fixtures/acp-model-peer.mjs'), log, agent, quirk])}
+${session}
 [profile.agents.fixed]
 backend="builtin"
 [profile.agents.fixed.model]
@@ -162,6 +163,37 @@ test('a read that the page abandons still deletes its session', async () => {
   await until(() => f.methods().includes('session/delete'));
   await until(() => f.alive() === 0);
   expect(f.methods()).not.toContain('session/prompt');
+});
+
+test('leaving ends a stalled read at once and lets the next one start', async () => {
+  const f = fixture('pi', 'stalls');
+  const page = new AbortController();
+  const read = api(
+    f.app,
+    '/v1/settings/agent-options',
+    'POST',
+    { agent: 'worker', model: sol },
+    page.signal,
+  );
+  await until(() => f.sets().length === 1);
+  const next = readOptions(f.app);
+  page.abort();
+  await read.catch(() => {});
+  expect((await next).status).toBe('listed');
+  expect(f.sets()).toHaveLength(1);
+  expect(f.methods().filter((method) => method === 'session/delete')).toHaveLength(2);
+  await until(() => f.alive() === 0);
+});
+
+test('the levels are read for the model of the profile when none is saved', async () => {
+  const f = fixture(
+    'pi',
+    '',
+    `[profile.agents.worker.acpSession]
+model="${sol}"`,
+  );
+  expect((await readOptions(f.app)).status).toBe('listed');
+  expect(f.sets()).toEqual([['model', sol]]);
 });
 
 test('a saved choice reaches the next task, and a task that names one wins', async () => {

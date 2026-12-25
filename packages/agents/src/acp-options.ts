@@ -5,6 +5,20 @@ import { AgentRpc, object, text } from './rpc';
 /** Stands in for a start limit that is turned off, so a silent agent cannot keep a process. */
 const fallbackTimeoutMs = 120_000;
 const deleteTimeoutMs = 10_000;
+/** How long an abandoned read still waits for its session ID, so that it can delete the session. */
+const lingerMs = 5000;
+
+/** Rejects once the reader has left, after the given time. */
+function left(abandoned: AbortSignal, scheduler: Scheduler, afterMs: number): Promise<never> {
+  const gone = new Promise<never>((_, reject) => {
+    const leave = () => scheduler.after(afterMs, () => reject(new Error('Read abandoned')));
+    if (abandoned.aborted) leave();
+    else abandoned.addEventListener('abort', leave, { once: true });
+  });
+  // Only the step that is waiting reports it.
+  gone.catch(() => {});
+  return gone;
+}
 
 /**
  * Reads what an agent offers: a process of its own, one session without a prompt, then the
@@ -19,9 +33,12 @@ export async function readAcpOptions(
 ): Promise<AcpOptions> {
   const timeout = input.startTimeoutMs || fallbackTimeoutMs;
   let session = '';
+  const gone = left(abandoned, ports.scheduler, 0);
   const settings = new AcpSettings(
-    (method, params, observe) =>
-      rpc.request(method, { sessionId: session, ...params }, timeout, observe),
+    (method, params, observe) => {
+      abandoned.throwIfAborted();
+      return rpc.request(method, { sessionId: session, ...params }, timeout, observe);
+    },
     () => {},
     (ms, run) => ports.scheduler.after(ms, run),
   );
@@ -45,23 +62,29 @@ export async function readAcpOptions(
   try {
     rpc.connect(channel);
     abandoned.throwIfAborted();
-    const init = object(await rpc.request('initialize', initializeParams, timeout));
+    const init = object(
+      await Promise.race([rpc.request('initialize', initializeParams, timeout), gone]),
+    );
     if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
     const capabilities = object(init['agentCapabilities']);
     removable = Boolean(object(capabilities['sessionCapabilities'])['delete']);
     abandoned.throwIfAborted();
     // No MCP server has to start to list models.
     const { method, params } = sessionSetup({ ...input, mcpServers: [] }, capabilities);
-    await rpc.request(method, params, timeout, (result: JsonValue) => {
+    const created = rpc.request(method, params, timeout, (result: JsonValue) => {
       session = text(object(result)['sessionId']);
       settings.ready(object(result));
     });
+    await Promise.race([created, removable ? left(abandoned, ports.scheduler, lingerMs) : gone]);
     abandoned.throwIfAborted();
-    return await settings.options(model);
+    // A task without a named or saved model runs the one of the profile: read its levels.
+    return await Promise.race([settings.options(model ?? input.acpSession?.model), gone]);
   } finally {
     if (session && removable)
       await rpc.request('session/delete', { sessionId: session }, deleteTimeoutMs).catch(() => {});
     rpc.close();
     channel.close();
+    // The next read may only start once this process has given up its place.
+    await channel.closed;
   }
 }
