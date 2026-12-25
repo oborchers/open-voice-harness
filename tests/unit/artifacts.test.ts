@@ -6,15 +6,7 @@ import { parseId } from '@ovh/core/contracts';
 import type { ArtifactInput, JsonValue, SessionId } from '@ovh/core/contracts';
 import { harness } from './helpers';
 
-const none = {
-  id: null,
-  title: null,
-  text: null,
-  edits: null,
-  revision: null,
-  result_id: null,
-  offset: null,
-};
+const none = {};
 const open = (fields: Partial<ArtifactInput> = {}): ArtifactInput => ({
   action: 'open',
   ...none,

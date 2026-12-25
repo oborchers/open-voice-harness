@@ -94,7 +94,12 @@ export class ToolFiles {
     return { path, written: true };
   }
   search(name: string, input: JsonValue): JsonValue {
-    const pattern = stringArgument(input, name === 'glob' ? 'pattern' : 'glob');
+    const pattern =
+      name === 'glob'
+        ? stringArgument(input, 'pattern')
+        : argumentsObject(input)['glob'] === undefined
+          ? '**/*'
+          : stringArgument(input, 'glob');
     const regex = name === 'grep' ? new RegExp(stringArgument(input, 'pattern'), 'u') : undefined;
     return searchFiles({
       cwd: this.cwd,

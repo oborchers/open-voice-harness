@@ -1,6 +1,7 @@
 import { gptConnectionOptions } from './adapter-settings';
 import { responsesProviderSettings } from './responses-selection';
 import { gptProviderEvents } from './provider-events';
+import { strictFunction } from './openai-strict';
 import type { ExternalEnvelope, LiveConnect, LiveEvent, ProfileText } from '@ovh/core/contracts';
 
 export function object(value: unknown): { [key: string]: unknown } {
@@ -78,8 +79,7 @@ export function gptDelegation(input: LiveConnect) {
       type: 'function',
       name,
       description,
-      parameters,
-      ...(functionStrict === undefined ? {} : { strict: functionStrict }),
+      ...strictFunction(parameters, functionStrict),
     })),
     ...(input.hostedTools ?? []),
     ...(hostedTools ?? []),

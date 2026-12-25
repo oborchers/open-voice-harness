@@ -78,18 +78,18 @@ export const agentJobTools = [
         offset: {
           type: ['integer', 'null'],
           minimum: 0,
-          description: 'Character position to start at. Omit or set null to start at 0.',
+          description: 'Character position to start at. Omit to start at 0.',
         },
         length: {
           type: ['integer', 'null'],
           minimum: 1,
-          description: 'Page length in characters. Omit or set null for 16000.',
+          description: 'Page length in characters. Omit for 16000.',
         },
         view: {
           type: ['string', 'null'],
           enum: ['text', 'acp', null],
           description:
-            'text reads the result text, acp the full ACP session stream as newline-delimited JSON. Offsets are independent for each view. Omit or set null for text.',
+            'text reads the result text, acp the full ACP session stream as newline-delimited JSON. Offsets are independent for each view. Omit for text.',
         },
       },
       required: ['task_id'],

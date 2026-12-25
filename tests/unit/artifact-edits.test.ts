@@ -66,13 +66,6 @@ function setup(initial = text) {
   const session = store.create('/work').id;
   const call = (fields: Partial<ArtifactInput> & Pick<ArtifactInput, 'action'>) =>
     artifactTool(artifactPorts(store, session), {
-      id: null,
-      title: null,
-      text: null,
-      edits: null,
-      revision: null,
-      result_id: null,
-      offset: null,
       ...fields,
     }) as Record<string, unknown>;
   const id = call({ action: 'open', title: 'Draft', text: initial }).artifactId as string;

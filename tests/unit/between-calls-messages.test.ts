@@ -20,10 +20,7 @@ for (const path of ['conversation', 'inbox'] as const) {
       const notice = f.messages.notify({ sender: 'worker', text: 'Ready.', priority: 'pause' });
       start(f, 'second');
       if (path === 'conversation') {
-        conversationUpdates(
-          f.messages,
-          f.inputs,
-        )({ view: 'notices', offset: null, id: notice.message.id });
+        conversationUpdates(f.messages, f.inputs)({ view: 'notices', id: notice.message.id });
       } else {
         new ProjectInbox({
           ports: { ...f.messages.ports, sessionId: f.store.create('/test').id },
@@ -71,8 +68,8 @@ test('retrieval preserves questions and delivery history while accepting a notic
       idempotency_key: 'read',
     });
     const read = conversationUpdates(f.messages, f.inputs);
-    read({ view: 'notice_history', id: null, offset: null });
-    read({ view: 'questions', id: null, offset: null });
+    read({ view: 'notice_history' });
+    read({ view: 'questions' });
     expect(f.messages.get(deferred.message.id).details.deferred).toBe(true);
     expect(f.messages.get(deferred.message.id).message.state).toBe('queued');
     expect(f.messages.get(heard.message.id).message.state).toBe('accepted');
@@ -107,10 +104,7 @@ for (const path of ['conversation', 'inbox'] as const) {
       });
       try {
         if (path === 'conversation') {
-          conversationUpdates(
-            f.messages,
-            f.inputs,
-          )({ view: 'notices', offset: null, id: notice.message.id });
+          conversationUpdates(f.messages, f.inputs)({ view: 'notices', id: notice.message.id });
         } else {
           new ProjectInbox(reader).read({
             view: 'shared_notices',
@@ -147,10 +141,7 @@ test('with between-call delivery disabled, a notice becomes accepted and read on
     const notice = f.messages.notify({ sender: 'worker', text: 'Ready.', priority: 'pause' });
     start(f, 'third');
     expect(f.delivery.take('pause')).toBeUndefined();
-    conversationUpdates(
-      f.messages,
-      f.inputs,
-    )({ view: 'notices', offset: null, id: notice.message.id });
+    conversationUpdates(f.messages, f.inputs)({ view: 'notices', id: notice.message.id });
     expect(f.messages.get(notice.message.id).message.state).toBe('accepted');
     expect(f.store.conversations.inbox.preferences.state(notice.message.id, 0)).toBe('read');
     expect(f.messages.get(notice.message.id).attempts).toHaveLength(0);

@@ -292,7 +292,7 @@ function skillGuide(tools: readonly LiveTool[], adapter: string, resolved: Resol
   const canUse = (tool: string) =>
     tools.some(({ name }) => name === tool) && liveCanReadInstructions(adapter, resolved, tool);
   const usage = canUse('skill_load')
-    ? 'A matching skill is a capability you can use. Call skill_load with the skill name and resource set to null, then follow its guidance within your permissions.'
+    ? 'A matching skill is a capability you can use. Call skill_load with the skill name and no resource, then follow its guidance within your permissions.'
     : canUse('read')
       ? 'A matching skill is a capability you can use. Run it by using the read tool through your tool interface or delegation to open the listed SKILL.md, then follow its guidance within your permissions.'
       : 'This call has no usable read tool. You can use skills only through a configured agent that can access them, when agent delegation is available.';

@@ -9,7 +9,7 @@ test('canonical-only task calls validate original arguments while Live and froze
   const h = builtinHarness();
   let effects = 0;
   try {
-    h.registry.register(
+    h.registry.registerExternal(
       {
         name: 'canonical',
         description: 'Optional constrained argument',
@@ -19,6 +19,7 @@ test('canonical-only task calls validate original arguments while Live and froze
         effects++;
         return Promise.resolve('ok');
       },
+      'mcp:fixture/canonical',
     );
     const request = {
       name: 'canonical',

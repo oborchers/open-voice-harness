@@ -47,10 +47,10 @@ function existing(
 function create(ports: ArtifactToolPorts, input: ArtifactInput): JsonValue {
   const { title, text, result_id: resultId } = input;
   if (!title?.trim()) return failed('invalid_arguments', 'Give a new artifact a title');
-  if ((text === null) === (resultId === null))
+  if ((text === undefined) === (resultId === undefined))
     return failed('invalid_arguments', 'Give exactly one of text and result_id');
-  const content = resultId === null ? text : ports.resultText(resultId);
-  if (content === undefined || content === null)
+  const content = resultId === undefined ? text : ports.resultText(resultId);
+  if (content === undefined)
     return failed('result_unavailable', `${resultId} has no finished result text`);
   const { id, data } = ports.create({ title, text: content });
   return { artifactId: id, revision: data.revision };
@@ -99,13 +99,13 @@ function report(ports: ArtifactToolPorts, { artifact, problem }: Changed): JsonV
 
 function edit(ports: ArtifactToolPorts, artifact: Artifact, input: ArtifactInput): JsonValue {
   const { revision, edits, text } = input;
-  if (revision === null)
+  if (revision === undefined)
     return failed('invalid_arguments', 'Give the revision that you are changing');
-  if ((edits === null) === (text === null) || edits?.length === 0)
+  if ((edits === undefined) === (text === undefined) || edits?.length === 0)
     return failed('invalid_arguments', 'Give exactly one of edits and text');
   return report(
     ports,
-    ports.change(artifact, edits === null ? { revision, text: text! } : { revision, edits }),
+    ports.change(artifact, edits === undefined ? { revision, text: text! } : { revision, edits }),
   );
 }
 
@@ -117,7 +117,7 @@ const actions: Record<
 > = {
   edit,
   undo: (ports, artifact, { revision }) =>
-    revision === null
+    revision === undefined
       ? failed('invalid_arguments', 'Give the revision that you are changing')
       : report(ports, ports.undo(artifact, revision)),
   close: (ports, artifact) => ({ artifactId: artifact.id, state: ports.close(artifact).state }),
@@ -135,11 +135,12 @@ export function artifactTool(
   if (context?.taskId)
     return failed('unavailable_in_task', 'Only the conversation can show an artifact');
   const { action, id } = input;
-  if (id !== null) parseId('art', id);
+  if (id !== undefined) parseId('art', id);
   if (action === 'open')
-    return id === null
+    return id === undefined
       ? create(ports, input)
       : existing(ports, id, (found) => show(ports, found, input.offset ?? 0));
-  if (id === null) return failed('invalid_arguments', `Name the artifact to ${action} by its id`);
+  if (id === undefined)
+    return failed('invalid_arguments', `Name the artifact to ${action} by its id`);
   return existing(ports, id, (found) => actions[action](ports, found, input));
 }

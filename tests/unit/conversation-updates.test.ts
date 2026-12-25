@@ -5,7 +5,7 @@ import type { JsonValue, MessageView, TaskId } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
 import { digest } from './helpers';
 
-const overview = { view: 'overview', offset: null, id: null } as const;
+const overview = { view: 'overview' } as const;
 
 test('unclassified outcomes and unknown execution remain readable in history', () => {
   const f = messagesFixture();

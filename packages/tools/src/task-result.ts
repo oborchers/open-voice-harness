@@ -12,10 +12,10 @@ export function registerTaskResult(
     (input, _signal, context) => {
       const taskId = context?.taskId;
       if (!taskId) throw new Error('Tool results can only be read by the originating task');
-      const { id, offset, length } = input as unknown as TaskToolResultInput;
+      const { id, offset = 0, length = 16_000 } = input as unknown as TaskToolResultInput;
       const entries = results(taskId);
       const content =
-        id === null
+        id === undefined
           ? entries
               .filter(({ name }) => name !== 'task_tool_result')
               .map(({ name, result }) => ({ name, id: result.id, length: result.text.length }))
