@@ -5,7 +5,7 @@ import { conversationId, taskText } from '@ovh/core';
 import type { AttachmentId, ConversationAttachment, JsonValue } from '@ovh/core/contracts';
 import { qualifiedMcpName } from '@ovh/tools';
 import { createHash } from 'node:crypto';
-import { cleanup, workspace, put, launch, httpPeer, outcome } from './mcp-helpers';
+import { cleanup, workspace, put, launch, httpPeer, outcome, loaded } from './mcp-helpers';
 
 afterEach(() => {
   cleanup.reverse().forEach((fn) => fn());
@@ -73,7 +73,8 @@ for (const server of ['sessions', 'sessions__extended_' + 's'.repeat(60)]) {
       attachments,
     );
     await sent;
-    expect(peer.counts.list).toBe(1);
+    // Once when the conversation is prepared, once when the agent discovers the server.
+    expect(peer.counts.list).toBe(2);
     if (withFile)
       expect(calls[0]).toMatchObject({
         attachments: [{ data: bytes, attachment: { id: attachments[0] } }],
@@ -81,7 +82,7 @@ for (const server of ['sessions', 'sessions__extended_' + 's'.repeat(60)]) {
     const status = await app.agents.status(accepted.taskId);
     expect(status.state).toBe('completed');
     expect((await app.agents.fetchResult(accepted.taskId)).output).toBe('MCP agent completed');
-    expect(peer.counts.list).toBe(1);
+    expect(peer.counts.list).toBe(2);
     expect(peer.counts.call).toBe(3);
     const envelopes = app.store.events(0).filter((event) => event.type === 'external.input');
     expect(JSON.stringify(envelopes)).toContain(`mcp:${server}/submit`);
@@ -136,8 +137,13 @@ test('McpCall works with only discover/call enabled and still honors the qualifi
     `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
   );
   const app = launch(opts);
-  await app.tools.invoke('mcp_discover', { server: 'remote' });
-  expect(app.tools.definitions().map((tool) => tool.name)).toEqual(['mcp_discover', 'mcp_call']);
+  await loaded(app, 'remote');
+  // The permission for mcp_call covers the direct tool. The unfit one stays behind mcp_call.
+  expect(app.tools.definitions().map((tool) => tool.name)).toEqual([
+    'mcp_discover',
+    'mcp_call',
+    'remote__echo',
+  ]);
   expect(await app.mcp.invoke('remote__echo', { text: 'agent port' })).toMatchObject({
     label: 'http',
     input: { text: 'agent port' },

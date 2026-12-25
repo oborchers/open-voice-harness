@@ -16,6 +16,7 @@ import { McpClient } from './mcp-client';
 import { McpRecovery, recoverMcpRoute } from './mcp-recovery';
 import { McpValidation } from './mcp-validation';
 import { McpRoutes } from './mcp-routes';
+import { McpUndeclared } from './mcp-undeclared';
 import { McpInvoke } from './mcp-invoke';
 import { McpOutages } from './mcp-outage';
 import { installMcpTools } from './mcp-install';
@@ -40,9 +41,11 @@ export class McpTools implements McpCall {
   private gate: ToolInvocation | undefined;
   private attachmentGate: ToolInvocation | undefined;
   private selected = new Set<string>();
+  private stale: ((server: string) => void) | undefined;
   private readonly validation = new McpValidation();
   private readonly idempotencyDiagnostics = new McpIdempotencyDiagnostics();
   private readonly routeCatalog: McpRoutes;
+  private readonly leftOut: McpUndeclared;
   private readonly invocation: McpInvoke;
   private readonly port: McpToolsPort;
   constructor(
@@ -52,6 +55,7 @@ export class McpTools implements McpCall {
   ) {
     this.port = this.toolsPort(this);
     this.routeCatalog = new McpRoutes(this.port);
+    this.leftOut = new McpUndeclared(this.port);
     this.invocation = new McpInvoke(this.port);
     this.results = new McpResults(() => runtime.nonce());
     this.recovery = new McpRecovery(this.discover.bind(this));
@@ -99,11 +103,13 @@ export class McpTools implements McpCall {
   }
   syncSources(sources: ResolvedSources['mcpServers'], enabled: (name: string) => boolean): void {
     this.selected = new Set(sources.map(({ name }) => name));
+    const added = new Set(sources.filter(({ name }) => !this.servers.has(name)));
     for (const source of sources) this.client(source);
     for (const [name, client] of this.servers) {
       if (this.selected.has(name) && enabled(name)) {
-        this.disabled.delete(name);
+        const returned = this.disabled.delete(name);
         this.disabledCatalogs.delete(client);
+        if (returned || [...added].some((source) => source.name === name)) this.stale?.(name);
       } else if (!this.disabled.has(name)) {
         const catalog = this.catalog(name);
         if (catalog) this.disabledCatalogs.set(client, catalog);
@@ -111,6 +117,7 @@ export class McpTools implements McpCall {
         this.outages.forget(name);
         client.changes.tools++;
         this.forget(client);
+        this.stale?.(name);
         // Keep the transport: calls and remote tasks accepted before disable still own it.
       }
     }
@@ -121,7 +128,10 @@ export class McpTools implements McpCall {
     const added: McpClient = new McpClient(
       { ...source },
       this.runtime,
-      () => this.forget(added, added.source.config.transport === 'http'),
+      () => {
+        this.forget(added, added.source.config.transport === 'http');
+        this.stale?.(source.name);
+      },
       this.outages,
     );
     this.servers.set(source.name, added);
@@ -150,17 +160,32 @@ export class McpTools implements McpCall {
   recordProbe(event: McpObservation): void {
     this.runtime.observe?.({ ...event, origin: 'probe' });
   }
-  warmCatalog(): void {
-    for (const server of this.servers.values()) {
-      // Executables start only through discovery, with its hooks and disclosure.
-      if (
-        this.disabled.has(server.source.name) ||
-        server.source.config.transport !== 'http' ||
-        this.published.has(server)
-      )
-        continue;
-      server.warmCatalog();
-    }
+  /** What an offer of these tool names leaves out, or nothing. */
+  undeclared(offered: ReadonlySet<string>): string | undefined {
+    return this.leftOut.note(offered);
+  }
+  /** Reports a server whose tools changed, appeared or disappeared. */
+  onStale(listener: (server: string) => void): void {
+    this.stale = listener;
+  }
+  /**
+   * Whether the server's catalog may be read without being asked. An imported executable starts only
+   * after a discovery call has named it.
+   */
+  loadable(name: string): boolean {
+    const server = this.available(name);
+    if (!server || !this.selected.has(name)) return false;
+    const { source, config } = server.source;
+    return !(source === 'codex' && config.transport === 'stdio') || server.status === 'ready';
+  }
+  /** The servers without a complete catalog. A changed sign-in makes a catalog stale. */
+  unloaded(): string[] {
+    return [...this.servers.values()].flatMap((server) => {
+      const { name } = server.source;
+      if (!this.loadable(name)) return [];
+      server.grantStatus();
+      return this.completeCatalogs.has(server) ? [] : [name];
+    });
   }
   list(): JsonValue {
     return [...this.servers.values()]

@@ -684,7 +684,9 @@ test('a different server configured under the same name cannot poll a saved task
   expect(next.runtime.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(
     'unknown',
   );
-  expect(replacement.requests).toEqual([]);
+  // The conversation reads the new server's catalog. The saved handle never reaches it.
+  expect(replacement.requests.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);
+  expect(replacement.requests.filter(({ method }) => method === 'tools/call')).toEqual([]);
 });
 
 async function saveTaskServer(runtime: App['runtime'], url: URL): Promise<unknown> {

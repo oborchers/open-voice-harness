@@ -12,6 +12,23 @@ const input: LiveConnect = {
   options: { backendModel: 'gpt-6-luna' },
 };
 
+test('a refusal reaches its own update, also after a later one was sent', async () => {
+  const frames: GptSessionUpdate[] = [];
+  const update = new GptToolUpdate(
+    (frame) => frames.push(frame) > 0,
+    virtualTime().scheduler,
+    () => {},
+  );
+  const refused: string[] = [];
+  const first = update.update(input, [], () => refused.push('first'), undefined);
+  const second = update.update(input, [], () => refused.push('second'), undefined);
+  update.event('error', { error: { client_event_id: frames[0]!.event_id, message: 'refused' } });
+  update.event('session.updated', { client_event_id: frames[1]!.event_id });
+  expect(await first).toBe('sent');
+  expect(await second).toBe('current-call');
+  expect(refused).toEqual(['first']);
+});
+
 test('GPT tool update distinguishes a send timeout, rejection, acknowledgment and close', async () => {
   const timer = virtualTime();
   const frames: GptSessionUpdate[] = [];

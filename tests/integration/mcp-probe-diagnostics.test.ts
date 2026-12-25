@@ -25,6 +25,13 @@ url="http://127.0.0.1:1/mcp"`,
   );
   const app = start(options);
   cleanup.push(() => app.close());
+  // The load at the start has its own evidence, which is not part of the status check.
+  const failed = () =>
+    app.store
+      .events(0)
+      .some(({ data }) => (data as { state?: string } | null)?.state === 'unavailable');
+  for (let tries = 0; !(failed() && app.mcp.catalog('reachable')) && tries < 500; tries++)
+    await Bun.sleep(5);
   const before = app.store.events(0).filter(({ type }) => type === 'mcp.observation').length;
 
   const response = await fetch(new URL('/v1/settings/mcp', app.url));
@@ -65,7 +72,8 @@ url="http://127.0.0.1:1/mcp"`,
   const result = report(options);
   expect(result.status).toBe('PASS');
   expect(result.findings).toEqual([]);
-  expect(result.information.map(({ check }) => check)).not.toContain('mcp_initial_state');
+  // Only the load at the start reports the refused server, not the status check.
+  expect(result.information.filter(({ check }) => check === 'mcp_initial_state')).toHaveLength(1);
   const stored = app.store
     .events(0)
     .filter(({ type }) => type === 'mcp.observation')
@@ -73,6 +81,8 @@ url="http://127.0.0.1:1/mcp"`,
   const shown = result.timeline.filter(({ type }) => type === 'mcp.observation');
   expect(shown.map(({ seq }) => seq)).toEqual(stored);
   expect(shown.length).toBeGreaterThan(seen.length);
-  expect(shown.every(({ observations }) => observations['origin'] === 'probe')).toBe(true);
+  expect(shown.filter(({ observations }) => observations['origin'] === 'probe')).toHaveLength(
+    seen.length + 1,
+  );
   expect(result.sessionId).toBe(sessionId);
 });

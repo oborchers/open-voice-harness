@@ -109,6 +109,24 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
   };
 }
 
+/** Connected tools never keep a call from starting: without room for them, it starts without. */
+export function planWithConnected(
+  input: ReturnType<typeof instructionCore>,
+  sources: Part[],
+  resolved: ResolvedLive,
+  catalog: Catalog,
+  connected: (name: string) => boolean,
+): Candidate {
+  try {
+    return planLiveInstructions(input, sources, resolved, catalog);
+  } catch (error) {
+    const tools = catalog.tools.filter(({ name }) => !connected(name));
+    if (!(error instanceof LiveInstructionsTooLong) || tools.length === catalog.tools.length)
+      throw error;
+    return planLiveInstructions(input, sources, resolved, { ...catalog, tools });
+  }
+}
+
 export function planLiveInstructions(
   input: ReturnType<typeof instructionCore>,
   sources: Part[],

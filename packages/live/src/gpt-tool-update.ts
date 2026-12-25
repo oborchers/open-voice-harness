@@ -9,7 +9,8 @@ const prefix = 'tool_catalog_';
 /** An update writes through the existing control channel and has no model turn. */
 export class GptToolUpdate {
   private sequence = 0;
-  private latest: { id: string; rejected: () => void } | undefined;
+  /** The refusal of each update of this connection, which can arrive after a later one. */
+  private readonly sent = new Map<string, () => void>();
   private pending: { id: string; finish: (status: LiveToolUpdate) => void } | undefined;
 
   constructor(
@@ -32,7 +33,7 @@ export class GptToolUpdate {
     const config = gptDelegation({ ...input, tools });
     if (config.type !== 'responses') return 'next-call';
     const id = prefix + ++this.sequence;
-    this.latest = { id, rejected };
+    this.sent.set(id, rejected);
     const { promise, resolve } = Promise.withResolvers<LiveToolUpdate>();
     this.pending?.finish('sent');
     let cancel: (() => void) | undefined;
@@ -78,7 +79,8 @@ export class GptToolUpdate {
     if (this.pending?.id === id)
       this.pending.finish(type === 'error' ? 'next-call' : 'current-call');
     if (type === 'error') {
-      if (this.latest?.id === id) this.latest.rejected();
+      this.sent.get(id)?.();
+      this.sent.delete(id);
       this.reportRejection(event['error']);
     }
     return true;
@@ -86,6 +88,6 @@ export class GptToolUpdate {
 
   close(): void {
     this.pending?.finish('next-call');
-    this.latest = undefined;
+    this.sent.clear();
   }
 }

@@ -11,6 +11,8 @@ interface Entry extends ToolEffect {
   taskOnly: boolean;
   /** Someone else wrote the schema, so voice declares only the form every provider takes. */
   external: boolean;
+  /** A tool of a connected server. Its schema was made fit for the providers before. */
+  connected?: true;
 }
 function objectSchema(schema: { [key: string]: unknown }): boolean {
   const props = schema['properties'];
@@ -131,6 +133,32 @@ export class Tools implements ToolRegistration, EffectExecutor {
     const external = true;
     this.add(definition, { handler, source, taskOnly: false, external, ...(target && { target }) });
   }
+  /**
+   * A tool of a connected MCP server. The permission for mcp_call covers it too, and the server
+   * integration checks its arguments, so that a wrong field is named.
+   */
+  registerConnected(
+    definition: LiveTool,
+    handler: Entry['handler'],
+    source: Entry['source'],
+    target?: Entry['target'],
+  ): void {
+    const flags = { taskOnly: false, external: true, connected: true as const };
+    this.add(definition, { handler, source, ...flags, ...(target && { target }) });
+  }
+  /** Whether the name is a tool of a connected server. */
+  connected(name: string): boolean {
+    return this.entries.get(name)?.connected === true;
+  }
+  /** How many tools of this runtime take room in an offer. */
+  ownCount(): number {
+    return this.listed().filter((entry) => !entry.connected && !entry.taskOnly).length;
+  }
+  /** The tools of this runtime come first, so that connected servers never displace them. */
+  private listed(): Entry[] {
+    const all = [...this.entries.values()];
+    return [...all.filter((entry) => !entry.connected), ...all.filter((entry) => entry.connected)];
+  }
   private omitting(
     schema: LiveTool['parameters'],
     validate: (input: JsonValue) => unknown,
@@ -142,14 +170,20 @@ export class Tools implements ToolRegistration, EffectExecutor {
     };
   }
   private add(definition: LiveTool, entry: Omit<Entry, 'definition' | 'validate'>): void {
-    const { taskOnly, external, handler } = entry;
-    if (!taskOnly && this.enabled && !this.enabled.includes(definition.name)) return;
+    const { taskOnly, external, handler, connected } = entry;
+    if (!taskOnly && !this.permitted(definition.name, connected)) return;
     if (this.entries.has(definition.name)) throw new Error('Duplicate tool name');
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(definition.name) || !canonicalSchema(definition.parameters)) {
       this.unavailable.push({
         name: definition.name,
         reason: 'Unsupported provider schema or name',
       });
+      return;
+    }
+    if (connected) {
+      const validate = (input: JsonValue) =>
+        !!input && typeof input === 'object' && !Array.isArray(input);
+      this.entries.set(definition.name, { ...entry, definition, validate });
       return;
     }
     try {
@@ -170,6 +204,14 @@ export class Tools implements ToolRegistration, EffectExecutor {
       this.unavailable.push({ name: definition.name, reason: 'Invalid input schema' });
     }
   }
+  /** Whether the profile's tool list takes a tool of this name. */
+  permits(name: string, connected: boolean): boolean {
+    return this.permitted(name, connected ? true : undefined);
+  }
+  private permitted(name: string, connected?: true): boolean {
+    if (!this.enabled || this.enabled.includes(name)) return true;
+    return connected === true && this.enabled.includes('mcp_call');
+  }
   externalDescription(source: string, text: string): string {
     return JSON.stringify(
       this.boundary.envelope({
@@ -186,7 +228,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
     const entry = this.entries.get(name);
     if (entry?.source !== source) return;
     this.entries.delete(name);
-    this.ajv.removeSchema(entry.definition.parameters as AnySchema);
+    if (!entry.connected) this.ajv.removeSchema(entry.definition.parameters as AnySchema);
   }
   /** Keep an old call's guarded handler reachable without advertising its stale declaration. */
   withdrawTool(name: string, source: string): void {
@@ -202,10 +244,10 @@ export class Tools implements ToolRegistration, EffectExecutor {
     target?: Entry['target'],
   ): void {
     this.removeTool(definition.name, source);
-    this.registerExternal(definition, handler, source, target);
+    this.registerConnected(definition, handler, source, target);
   }
   definitions(): LiveTool[] {
-    return [...this.entries.values()]
+    return this.listed()
       .filter((entry) => !entry.taskOnly)
       .flatMap(({ definition, external }) => {
         const offered = external ? strictProjection(definition) : definition;
@@ -215,7 +257,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
       });
   }
   modelDefinitions(task = false): LiveTool[] {
-    return [...this.entries.values()]
+    return this.listed()
       .filter((entry) => task || !entry.taskOnly)
       .map(({ definition }) => definition);
   }
@@ -226,7 +268,10 @@ export class Tools implements ToolRegistration, EffectExecutor {
     const entry = this.entries.get(name) ?? this.withdrawn.get(name);
     return entry &&
       (task || !entry.taskOnly) &&
-      (model || !entry.external || providerSchema(strictProjection(entry.definition).parameters))
+      (model ||
+        !entry.external ||
+        entry.connected ||
+        providerSchema(strictProjection(entry.definition).parameters))
       ? entry
       : undefined;
   }

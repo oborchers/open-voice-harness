@@ -6,7 +6,7 @@ import type { JsonValue, ToolBoundary } from '@ovh/core/contracts';
 import { McpTools, Tools } from '@ovh/tools';
 import { mcpRuntime } from '../../packages/server/src/platform/mcp-runtime';
 import { harness } from '../unit/helpers';
-import { classicDiscovery, cleanup, launch, outcome, put, workspace } from './mcp-helpers';
+import { classicDiscovery, cleanup, launch, outcome, put, workspace, loaded } from './mcp-helpers';
 
 afterEach(() => {
   cleanup.reverse().forEach((fn) => fn());
@@ -73,6 +73,8 @@ function configured(url: URL, timeout?: number) {
 test('MCP context sends negotiated list, template, resource, subscription and prompt requests', async () => {
   const peer = protocolPeer((call, respond) => {
     switch (call.method) {
+      case 'tools/list':
+        return respond({ tools: [] });
       case 'resources/list':
         return respond({ resources: [{ uri, name: 'document' }], nextCursor: 'more' });
       case 'resources/templates/list':
@@ -127,7 +129,8 @@ test('MCP context sends negotiated list, template, resource, subscription and pr
     status: 'failed',
     reason: 'MCP error -32602: MCP prompt arguments must be string values',
   });
-  expect(peer.requests.slice(3)).toMatchObject([
+  const asked = peer.requests.filter(({ method }) => /^(resources|prompts)\//.test(method));
+  expect(asked).toMatchObject([
     { method: 'resources/list', params: { cursor: 'prior' } },
     { method: 'resources/templates/list' },
     { method: 'resources/read', params: { uri } },
@@ -188,10 +191,11 @@ test('MCP collects three pages and can still reach a tool from any visited page'
         .result,
     ).toMatchObject({ content: [{ text: name }] });
   }
+  // A complete catalog stays callable while it is read again, so the offer has no gap.
   expect(await discover(null)).toMatchObject({ nextCursor: 'more' });
   expect(
     outcome(await app.tools.invoke('mcp_call', { name: 'remote__middle', arguments: '{}' })).status,
-  ).toBe('failed');
+  ).toBe('succeeded');
   expect(await app.mcp.accepts('remote__last', {})).toBe(true);
   expect(await app.mcp.accepts('remote__missing', {})).toBe(false);
   const signal = new AbortController().signal;
@@ -199,7 +203,7 @@ test('MCP collects three pages and can still reach a tool from any visited page'
   expect(app.mcp.search('remote', 'missing', {}, signal)).rejects.toThrow(
     'MCP search discovery unavailable',
   );
-  expect(peer.requests.filter(({ method }) => method === 'tools/call')).toHaveLength(4);
+  expect(peer.requests.filter(({ method }) => method === 'tools/call')).toHaveLength(5);
 });
 
 test('MCP validates modern and declared input schemas before sending a generic invocation', async () => {
@@ -249,7 +253,7 @@ test('MCP validates modern and declared input schemas before sending a generic i
   ).toEqual(['modern', 'draft07']);
 });
 
-test('MCP preserves nested schema annotations in the external catalog and omits them from native declarations', async () => {
+test('MCP preserves nested schema annotations in the external catalog and declares them with the tool', async () => {
   const nested = {
     type: 'object',
     required: ['description'],
@@ -278,7 +282,7 @@ test('MCP preserves nested schema annotations in the external catalog and omits 
     type: 'object',
     required: ['description'],
     additionalProperties: false,
-    properties: { description: { type: 'array', items: { anyOf: [{ type: 'string' }] } } },
+    properties: nested.properties,
   });
   expect(outcome(await app.tools.invoke('remote__echo', { description: ['example'] })).status).toBe(
     'succeeded',
@@ -458,14 +462,17 @@ test('MCP progress extends idle timeout across a stream larger than one message 
     });
   });
   const app = configured(peer.url, 300);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
+  const lists = () => peer.requests.filter(({ method }) => method === 'tools/list').length;
   const result = await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
   expect(outcome(result)).toMatchObject({
     status: 'succeeded',
     result: { content: [{ text: 'complete' }] },
   });
-  expect(app.mcp.list()).toMatchObject([{ changes: { tools: 1, resources: 2, prompts: 1 } }]);
-  expect(app.tools.definitions().some(({ name }) => name === 'remote__echo')).toBe(false);
+  expect(app.mcp.list()).toMatchObject([{ changes: { resources: 2, prompts: 1 } }]);
+  // The changed catalog is read again without being asked.
+  for (let tries = 0; lists() < 2 && tries < 500; tries++) await Bun.sleep(5);
+  expect(lists()).toBe(2);
 });
 
 test('MCP zero disables the SDK timer and preserves a slow server response', async () => {

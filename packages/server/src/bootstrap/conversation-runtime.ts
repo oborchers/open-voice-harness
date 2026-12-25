@@ -143,7 +143,7 @@ function assembleVoice(
     liveProvider: provider.current,
     liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
     liveResolved: provider.resolved,
-    ...voiceMcpReload(provider, services, () => owned.audio.callState.ready),
+    ...voiceMcpReload(provider, services, loaded, () => owned.audio.callState.ready),
     callModels: runtimeCallModels(loaded, ports, provider, owned),
     agentSettings: agentSettings(provider, services, agentControl),
   };

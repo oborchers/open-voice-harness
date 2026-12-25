@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { JsonValue } from '@ovh/core/contracts';
 import { countAppendTokens, preloadTokenizer } from '../../packages/live/src/gpt-injection';
 import { statusArgs } from '../fixtures/tool-args';
-import { cleanup, httpPeer, launch, outcome, put, workspace } from './mcp-helpers';
+import { cleanup, httpPeer, launch, outcome, put, workspace, loaded } from './mcp-helpers';
 
 afterEach(() => {
   cleanup.reverse().forEach((fn) => fn());
@@ -91,63 +91,38 @@ test('a catalog of 200 described tools reaches a long hosted call as a short lis
   expect(Math.max(...steps)).toBeLessThan(50_000);
 }, 60_000);
 
-test('only the last named tools keep a declaration and every other one stays callable', async () => {
+test('looked-up tools are declared newest first within the byte budget, others stay callable', async () => {
   preloadTokenizer();
   const opts = workspace();
   const catalog = tools.slice(0, 40);
-  let offered = catalog.slice(0, 20);
+  let offered = catalog.slice(0, 30);
   const peer = httpPeer({ listTools: () => ({ tools: offered }) });
   put(
     join(opts.home, 'mcp.toml'),
     `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
   );
   const app = launch(opts);
-  const declared = () =>
-    app.tools
-      .definitions()
-      .map(({ name }) => name)
-      .filter((name) => name.startsWith('remote__'));
-  await app.mcp.discover('remote');
+  const declarations = () =>
+    app.tools.definitions().filter(({ name }) => name.startsWith('remote__'));
+  const declared = () => declarations().map(({ name }) => name);
+  await loaded(app, 'remote');
+  // The whole catalog does not fit, so none of it is declared on its own.
   expect(declared()).toEqual([]);
-  for (let index = 0; index < 20; index++)
+  for (let index = 0; index < 30; index++)
     await app.mcp.discover('remote', undefined, undefined, [`tool_${index}`, 'missing']);
-  expect(declared().length).toBeLessThanOrEqual(16);
-  expect(declared()).toContain('remote__tool_19');
+  expect(Buffer.byteLength(JSON.stringify(declarations()))).toBeLessThanOrEqual(33_000);
+  expect(declared()).toContain('remote__tool_29');
   expect(declared()).not.toContain('remote__tool_0');
   const evicted = await app.tools.invoke('remote__tool_0', { query: '', limit: '1', cursor: '' });
   expect(outcome(evicted).status).toBe('succeeded');
-  // A catalog without the named tools frees their slots for a reload.
-  offered = catalog.slice(20, 40);
+  // A catalog that fits is declared whole.
+  offered = catalog.slice(30, 35);
   await app.mcp.reload('remote', new AbortController().signal);
-  expect(declared()).toContain('remote__tool_20');
-  // A fresh catalog page keeps what was named.
+  expect(declared()).toHaveLength(5);
+  // Reading the pages again keeps what was looked up.
   offered = catalog;
   await app.mcp.discover('remote');
   await app.mcp.discover('remote', undefined, undefined, ['tool_19']);
   await app.mcp.discover('remote');
   expect(declared()).toContain('remote__tool_19');
-}, 60_000);
-
-test('a catalog read in pages also frees the slots of removed tools', async () => {
-  const opts = workspace();
-  let pages = [tools.slice(0, 16)];
-  const peer = httpPeer({
-    listTools: (cursor) => {
-      const at = Number(cursor ?? 0);
-      return { tools: pages[at]!, ...(pages[at + 1] ? { nextCursor: String(at + 1) } : {}) };
-    },
-  });
-  put(
-    join(opts.home, 'mcp.toml'),
-    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
-  );
-  const app = launch(opts);
-  const named = tools.slice(0, 16).map(({ name }) => name);
-  await app.mcp.discover('remote', undefined, undefined, named);
-  pages = [tools.slice(16, 18), tools.slice(18, 20)];
-  await app.mcp.discover('remote');
-  await app.mcp.discover('remote', undefined, '1');
-  await app.mcp.reload('remote', new AbortController().signal);
-  const declared = app.tools.definitions().map(({ name }) => name);
-  expect(declared).toContain('remote__tool_19');
 }, 60_000);
