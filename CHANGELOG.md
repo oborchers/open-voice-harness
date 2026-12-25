@@ -8,7 +8,7 @@
 - **PDFs shown in the app.** Scroll through the pages and zoom, on the phone too, while the call goes on. An HTML sheet shows the text of the file.
 - **HTML pages in the sheet.** Tap "Show page" to see an HTML report with its layout, charts and tabs. Its scripts run in a sealed frame that cannot read the app or its data and loads no file from elsewhere. It is not cut off from the network in every way, and links do not leave the file. See [HTML pages](docs/conversations-api.md#html-pages) for what such a file can still do.
 - **Delete a file for good.** The file, its text and its sheet go everywhere. Messages show "File deleted". Files stored before this update stay plain downloads.
-- **"Text deleted" and "File deleted" always show.** Deleting a text or file that appeared while the conversation was open could remove its card without leaving that line.
+- **Deleted new cards keep their line.** Deleting a text or file that appeared while the conversation was open could remove its card without leaving "Text deleted" or "File deleted".
 - The native archives are about 2 MB larger still, for the PDF viewer.
 - **HTML files can be attached.** `text/html` is now an allowed file type by default. A profile with its own `profile.attachments.mediaTypes` must add it.
 - **Text from PDF and HTML files.** Open Voice Harness reads the text when a file arrives, on your computer and without a model call, and keeps it beside the file. The text model reads the text of an HTML file instead of its markup. A PDF still reaches the model as the file itself, and agents still receive the original. An upload can now take a few seconds, at most about 20. A scanned, broken or encrypted file is accepted without text.
