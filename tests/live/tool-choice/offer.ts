@@ -4,10 +4,12 @@
  * leaves. Then the result names the found tool. The product is not changed for this.
  */
 import type { JsonValue, LiveTool } from '@ovh/core/contracts';
-import { foundTool, offerTurns, removedTool, searchTool, type OfferLanguage } from './cases';
+import { foundTool, offerUtterance, removedTool, searchTool } from './cases';
+import type { OfferLanguage, Utterance } from './cases';
 import { effective, type ObservedCall } from './evaluate';
 import { probeProviders, type ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest, type Runtime, type Turn } from './session';
+import type { InputMode } from './speech';
 
 function declaration(name: string, description: string, fields: string[]): LiveTool {
   return {
@@ -136,6 +138,7 @@ export interface OfferResult extends OfferScore, CallRecord {
   provider: ProviderId;
   model: string;
   language: OfferLanguage;
+  input: InputMode;
   /** Gemini confirms no update, so only the behaviour counts there. */
   update: Update;
   /** What the provider held before the change. `offered` also holds what joined later. */
@@ -143,7 +146,9 @@ export interface OfferResult extends OfferScore, CallRecord {
 }
 
 export async function runOffer(request: OfferRequest): Promise<OfferResult> {
-  const { ask, again, gone } = offerTurns[request.language];
+  const [ask, again, gone] = (['ask', 'again', 'gone'] as const).map((turn) =>
+    offerUtterance(request.language, turn),
+  ) as [Utterance, Utterance, Utterance];
   const state: { update: Update } = { update: 'not_tried' };
   let first: Turn | undefined;
   let second: Turn | undefined;
@@ -166,6 +171,7 @@ export async function runOffer(request: OfferRequest): Promise<OfferResult> {
     provider: request.provider,
     model: probeProviders[request.provider].model,
     language: request.language,
+    input: request.input,
     ...call,
     ...scoreOffer(first, second, third),
     update: state.update,

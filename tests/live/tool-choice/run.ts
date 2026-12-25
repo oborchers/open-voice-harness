@@ -4,6 +4,7 @@ import type { ProbeCase } from './cases';
 import { evaluate, type Observation, type Verdict } from './evaluate';
 import { probeProviders, type ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest } from './session';
+import type { InputMode } from './speech';
 
 export interface RunRequest extends CallRequest {
   probe: ProbeCase;
@@ -12,6 +13,11 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
   provider: ProviderId;
   model: string;
   case: string;
+  input: InputMode;
+  /** What the provider understood of the spoken request. */
+  heard: string;
+  /** Handoffs to the reasoning model. */
+  handoffs: number;
   answerMs: number | null;
   usage?: object[];
 }
@@ -21,10 +27,11 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
     servers: replacementServers,
     turns: 1,
     async talk(caller) {
-      await caller.say(request.probe.prompt);
+      await caller.say(request.probe);
     },
   });
-  const spoken = turns[0] ?? { calls: [], answer: '', finished: false, answerMs: null };
+  const none = { calls: [], answer: '', heard: '', handoffs: 0, finished: false, answerMs: null };
+  const spoken = turns[0] ?? none;
   const observation: Observation = {
     calls: spoken.calls,
     effects: call.effects,
@@ -36,6 +43,9 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
     provider: request.provider,
     model: probeProviders[request.provider].model,
     case: request.probe.id,
+    input: request.input,
+    heard: spoken.heard,
+    handoffs: spoken.handoffs,
     ...call,
     ...evaluate(request.probe, observation, catalogNames),
     ...observation,

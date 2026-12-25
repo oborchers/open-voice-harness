@@ -62,12 +62,17 @@ function aligned(rows: string[][]): string[] {
   );
 }
 
+/** Only GPT-Live hands a request to a second model. */
+const handoff = (provider: ProviderId, count: number) =>
+  provider === 'gemini-live' ? 'n/a' : count ? 'yes' : '-';
+
 export function table(results: RunResult[], summaries: Summary[]): string {
   const rows = results.map((result) => [
     result.provider,
     result.case,
     result.passed ? 'pass' : 'FAIL',
     result.firstCallRight ? 'right' : '-',
+    handoff(result.provider, result.handoffs),
     String(result.rejected),
     String(result.steps),
     String(result.searches),
@@ -85,6 +90,7 @@ export function table(results: RunResult[], summaries: Summary[]): string {
     'case',
     'result',
     'first',
+    'handoff',
     'rejected',
     'steps',
     'search',
@@ -92,7 +98,12 @@ export function table(results: RunResult[], summaries: Summary[]): string {
     'usd',
     'failures (flaws)',
   ];
-  return [...aligned([header, ...rows]), '', ...totals].join('\n');
+  const heard = results.flatMap((result) =>
+    result.input === 'speech'
+      ? [`${result.provider} ${result.case} heard: ${JSON.stringify(result.heard)}`]
+      : [],
+  );
+  return [...aligned([header, ...rows]), '', ...heard, ...totals].join('\n');
 }
 
 export function offerTable(
@@ -104,6 +115,10 @@ export function offerTable(
     offer.language,
     offer.called,
     offer.rightArguments ? 'right' : '-',
+    handoff(
+      offer.provider,
+      offer.turns.reduce((sum, turn) => sum + turn.handoffs, 0),
+    ),
     offer.wrapped ? 'yes' : '-',
     offer.removedCalled ? 'CALLED' : offer.removedChecked ? 'left alone' : 'not checked',
     offer.update,
@@ -120,10 +135,20 @@ export function offerTable(
     'lang',
     'new tool',
     'arguments',
+    'handoff',
     'mcp_call',
     'removed',
     'update',
     'usd',
   ];
-  return ['Offer changed during the call', ...aligned([header, ...rows]), '', ...totals].join('\n');
+  const heard = offers.flatMap((offer) =>
+    offer.input === 'speech'
+      ? [
+          `${offer.provider} offer-${offer.language} heard: ` +
+            JSON.stringify(offer.turns.map((turn) => turn.heard)),
+        ]
+      : [],
+  );
+  const title = 'Offer changed during the call';
+  return [title, ...aligned([header, ...rows]), '', ...heard, ...totals].join('\n');
 }
