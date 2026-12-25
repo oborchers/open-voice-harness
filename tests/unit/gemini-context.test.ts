@@ -225,7 +225,11 @@ test('much context goes as several inputs, and only the last one asks for speech
   context.inject(large('b'), 'silent');
   context.inject(large('c'), 'spoken');
   time.advance(0);
-  expect(frames.map((frame) => (frame as { mode: string }).mode)).toEqual(['silent', 'queue']);
+  expect(frames.map((frame) => (frame as { mode: string }).mode)).toEqual([
+    'silent',
+    'silent',
+    'queue',
+  ]);
   expect(sent).toHaveLength(1);
 });
 
@@ -237,4 +241,13 @@ test('one very long text is split, and nothing of it is lost', () => {
     expect(new TextEncoder().encode(JSON.stringify(frame)).length).toBeLessThan(262_144);
   expect(frames.flatMap(({ content }) => content.map((part) => part.text)).join('')).toBe(text);
   expect(frames.at(-1)).not.toHaveProperty('mode');
+});
+
+test('a cut never separates the halves of a character, and a fitting text stays whole', () => {
+  const text = 'a' + '😀'.repeat(60_000);
+  const parts = geminiInputs([text]).flatMap(({ content }) => content.map((part) => part.text));
+  expect(parts.join('')).toBe(text);
+  for (const part of parts) expect(part.isWellFormed()).toBe(true);
+  const quoted = JSON.stringify({ external: { text: 'b'.repeat(100_000) } });
+  expect(geminiInputs([quoted]).map(({ content }) => content.length)).toEqual([1]);
 });

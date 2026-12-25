@@ -28,20 +28,40 @@ const INPUT_BYTES = 180_000;
 // One character needs at most six bytes in JSON.
 const PART_CHARS = INPUT_BYTES / 6;
 
+const jsonBytes = (text: string) => new TextEncoder().encode(JSON.stringify(text)).length;
+
+/** The first half of a character that takes two UTF-16 units. */
+function opensPair(unit: number): boolean {
+  return unit >= 0xd800 && unit <= 0xdbff;
+}
+
+/**
+ * A text stays whole, so that quoted content keeps its marker, unless it alone exceeds a message.
+ * No cut separates the two halves of one character.
+ */
+function pieces(text: string): string[] {
+  if (jsonBytes(text) <= INPUT_BYTES) return [text];
+  const parts: string[] = [];
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(start + PART_CHARS, text.length);
+    if (opensPair(text.charCodeAt(end - 1))) end--;
+    parts.push(text.slice(start, end));
+    start = end;
+  }
+  return parts;
+}
+
 function grouped(texts: string[]): string[][] {
   const groups: string[][] = [];
   let size = INPUT_BYTES;
-  for (const text of texts) {
-    for (let start = 0; start === 0 || start < text.length; start += PART_CHARS) {
-      const part = text.slice(start, start + PART_CHARS);
-      const bytes = new TextEncoder().encode(JSON.stringify(part)).length;
-      if (size + bytes > INPUT_BYTES) {
-        groups.push([]);
-        size = 0;
-      }
-      groups.at(-1)!.push(part);
-      size += bytes;
+  for (const part of texts.flatMap(pieces)) {
+    const bytes = jsonBytes(part);
+    if (size + bytes > INPUT_BYTES) {
+      groups.push([]);
+      size = 0;
     }
+    groups.at(-1)!.push(part);
+    size += bytes;
   }
   return groups;
 }
