@@ -14,6 +14,11 @@ import type { CallRuntime } from './state';
 
 export function event(call: CallRuntime, event: LiveEvent): void {
   if (event.providerGen !== call.state.session.providerGen) return;
+  // Traffic of the forwarded data channel is transport, not something that happened in the call.
+  if (event.type === 'rtc.command') {
+    call.channel.send(JSON.stringify(event));
+    return;
+  }
   if (!call.state.active) {
     if (event.type === 'rtc.close_requested') call.channel.send(JSON.stringify(event));
     recordInactiveProviderEvent(call.options.store, call.state.session.id, event);

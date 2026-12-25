@@ -24,9 +24,7 @@ const pcm24 = { encoding: 'pcm16le', sampleRate: 24000, channels: 1 } as const;
 
 type Option = NonNullable<Field['options']>[number];
 type Choice = string | Option;
-const websocket = { value: 'websocket', label: 'WebSocket' };
 const local = { value: 'local', label: 'Local detector' };
-const provider = { value: 'provider', label: 'Provider detection' };
 const geminiVoices = [
   'Zephyr',
   'Puck',
@@ -300,7 +298,7 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: geminiLiveCapabilities.protocolRevision,
-  transports: ['websocket'],
+  transports: ['webrtc'],
   audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'input-resample' },
   interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
@@ -316,11 +314,6 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
         'Choose a voice listed by Google or leave it unset for the provider default.',
       ),
     },
-    choice('transport', 'Transport', [websocket]),
-    {
-      ...choice('interruptionSource', 'Interruption source', [provider, local]),
-      group: 'detection',
-    },
     {
       ...optionalChoice('startSensitivity', 'Start sensitivity', sensitivityOptions),
       group: 'detection',
@@ -331,7 +324,6 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
     {
       ...optionalChoice('endSensitivity', 'End sensitivity', sensitivityOptions),
       group: 'detection',
-      visibleWhen: { key: 'interruptionSource', value: 'provider' },
     },
     duration('prefixPaddingMs', 'Prefix padding'),
     duration('silenceDurationMs', 'Silence duration'),
@@ -360,6 +352,5 @@ function duration(key: string, label: string): Field {
     maximum: 2000,
     unit: 'ms',
     group: 'detection',
-    visibleWhen: { key: 'interruptionSource', value: 'provider' },
   };
 }

@@ -307,6 +307,8 @@ export class VoiceRelay implements AudioRelay {
     }
     if (control.type === 'diagnostic' && control.microphoneState)
       this.guard.microphone(control.microphoneState);
+    if (control.type === 'call_start' && /^ready_tone_(ended|skipped)$/.test(control.mark.phase))
+      this.options.live.readyToneEnded?.();
     this.idle.playback(control);
     recordPlaybackControl(this.options.store, this.state.session.id, control, this.options.live);
   }

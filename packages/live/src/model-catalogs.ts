@@ -3,7 +3,7 @@ import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
 import { responsesModel } from './responses-models';
-import { geminiModels } from './gemini-models';
+import { geminiModels, removedGeminiModel } from './gemini-models';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
@@ -97,6 +97,7 @@ export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promis
         Array.isArray(methods) &&
         methods.includes('bidiGenerateContent') &&
         typeof name === 'string' &&
+        name !== `models/${removedGeminiModel}` &&
         /^models\/[a-zA-Z0-9._-]+$/.test(name) &&
         !/(?:^|[-_])(?:translat\w*|transcri\w*|robotics)(?:[-_]|$)/i.test(name)
       )

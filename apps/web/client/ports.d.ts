@@ -9,6 +9,7 @@ import type {
   ClientLink,
   Scheduler,
   PlaybackProgress,
+  RtcEventChannel,
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
@@ -34,7 +35,8 @@ export interface VoiceDevice {
   resumeAudio?(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
   receive(packet: AudioPacket): void;
-  offer?(): Promise<string | undefined>;
+  offer?(events?: RtcEventChannel): Promise<string | undefined>;
+  command?(data?: string): void;
   answer?(sdp: string): Promise<void>;
   rtcConnected?(): boolean;
   rtcProviderReady?(ready: boolean): void;

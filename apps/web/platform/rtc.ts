@@ -5,6 +5,7 @@ import { RtcRecovery } from './rtc-recovery';
 import { RtcConnection } from './rtc-connection';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
+import { RtcProviderChannel } from './rtc-provider-channel';
 import { candidateKinds } from './rtc-startup';
 import { receiverAudio, RtcOutput } from './rtc-output';
 import { SpeechConfirmation } from '../audio/speech-confirmation';
@@ -14,6 +15,7 @@ import type {
   AudioControl,
   AudioWelcome,
   PlaybackProgress,
+  RtcEventChannel,
   SpeechStopEvidence,
 } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
@@ -50,6 +52,7 @@ export class RtcMedia implements RtcContext {
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
   private connection: RtcConnection | undefined;
+  private provider: RtcProviderChannel | undefined;
   meter: RtcMeter | undefined;
   lastSound = 0;
   playing = false;
@@ -100,8 +103,8 @@ export class RtcMedia implements RtcContext {
     const { clientGen, providerGen, playbackEpoch } = this.welcome;
     return { clientGen, providerGen, playbackEpoch };
   }
-  async offer(stream: MediaStream): Promise<string | undefined> {
-    this.closePeer();
+  async offer(stream: MediaStream, events?: RtcEventChannel): Promise<string | undefined> {
+    this.closePeer(true);
     const peer = this.environment.peer();
     this.peer = peer;
     this.metrics = new RtcMetrics(this.environment.now());
@@ -126,7 +129,8 @@ export class RtcMedia implements RtcContext {
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
     preferRed(peer, this.environment.audioCodecs?.() ?? []);
-    peer.createDataChannel('oai-events');
+    if (events) this.provider = this.providerChannel(peer, events);
+    else peer.createDataChannel('oai-events');
     peer.onicecandidate = (event) => {
       if (this.peer === peer && event.candidate?.candidate)
         this.events.startup?.('ice_first_candidate');
@@ -165,6 +169,26 @@ export class RtcMedia implements RtcContext {
     const offer = await this.localOffer(peer);
     if (!offer || this.peer !== peer) return;
     return this.gatherOffer(peer, offer);
+  }
+  private providerChannel(peer: RTCPeerConnection, events: RtcEventChannel) {
+    return new RtcProviderChannel(peer, events, {
+      scheduler: this.environment.scheduler,
+      now: () => this.environment.now(),
+      forward: (data, more) =>
+        this.send({
+          type: 'provider_event',
+          ...this.generations(),
+          connection: events.connection,
+          data,
+          ...(more ? { more } : {}),
+        }),
+      mute: (muted) => this.volume?.interrupted(muted),
+      silent: () => this.failPeer(),
+    });
+  }
+  /** A message of the server for the forwarded data channel, or only its sign of life. */
+  command(data?: string): void {
+    this.provider?.command(data);
   }
   private async localOffer(
     peer: RTCPeerConnection,
@@ -245,6 +269,14 @@ export class RtcMedia implements RtcContext {
   private failPeer(): void {
     this.closePeer();
     this.send({ type: 'webrtc_failed', ...this.generations() });
+  }
+  private closeConnection(peer: RTCPeerConnection, replaced: boolean): void {
+    const provider = this.provider;
+    this.provider = undefined;
+    const close = () => peer.close();
+    if (!provider) close();
+    else if (replaced) provider.replaced(close);
+    else provider.hangUp(close);
   }
   schedule(peer: RTCPeerConnection): void {
     this.cancel?.();
@@ -335,7 +367,7 @@ export class RtcMedia implements RtcContext {
     if (this.playing) output(this, false);
     else receipt(this);
   }
-  closePeer(): void {
+  closePeer(replaced = false): void {
     this.connection?.close();
     this.connection = undefined;
     this.resetSpeech();
@@ -349,8 +381,8 @@ export class RtcMedia implements RtcContext {
     this.cancel = undefined;
     if (peer) {
       peer.ontrack = peer.onconnectionstatechange = peer.oniceconnectionstatechange = null;
-      peer.onicecandidate = null;
-      peer.close();
+      peer.onicecandidate = peer.ondatachannel = null;
+      this.closeConnection(peer, replaced);
     }
     this.volume?.close();
     this.volume = undefined;

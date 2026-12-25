@@ -1,5 +1,9 @@
 import type { ExternalEnvelope, InjectionMode, ProfileText, Scheduler } from '@ovh/core/contracts';
+import type { GeminiInput } from './generated/provider-contracts';
 import { quoted } from './protocol';
+
+// Without a word from the page, the ready tone counts as heard after this long.
+const READY_TONE_MS = 4000;
 
 interface Entry {
   input: ExternalEnvelope | ProfileText;
@@ -10,8 +14,13 @@ interface Entry {
   admit: (() => boolean) | undefined;
 }
 
-export function geminiContent(parts: { text: string }[], turnComplete: boolean) {
-  return { clientContent: { turns: [{ role: 'user', parts }], turnComplete } };
+/** Without a mode the input is a turn of its own. `queue` waits for the current answer. */
+export function geminiInput(texts: string[], mode?: GeminiInput['mode']): GeminiInput {
+  return {
+    event_type: 'input',
+    content: texts.map((text) => ({ type: 'text', text })),
+    ...(mode ? { mode } : {}),
+  };
 }
 
 export class GeminiContext {
@@ -19,6 +28,8 @@ export class GeminiContext {
   private speaking = false;
   private userTurn = false;
   private toolsPending = false;
+  private heard = false;
+  private cancelTone: (() => void) | undefined;
   private revision = 0;
   private queue: Entry[] = [];
   private scheduled: (() => void) | undefined;
@@ -34,7 +45,21 @@ export class GeminiContext {
   }
 
   get canSpeak(): boolean {
-    return this.idle && !this.speaking && !this.userTurn;
+    return this.heard && this.idle && !this.speaking && !this.userTurn;
+  }
+
+  /** A new peer: nothing is said before the caller has heard the ready tone. */
+  connected(): void {
+    this.heard = false;
+    this.cancelTone?.();
+    this.cancelTone = this.scheduler.after(READY_TONE_MS, () => this.readyToneEnded());
+  }
+
+  readyToneEnded(): void {
+    this.cancelTone?.();
+    this.cancelTone = undefined;
+    this.heard = true;
+    this.schedule();
   }
 
   busy(): void {
@@ -94,6 +119,9 @@ export class GeminiContext {
 
   close(): void {
     this.revision++;
+    this.cancelTone?.();
+    this.cancelTone = undefined;
+    this.heard = false;
     this.scheduled?.();
     this.scheduled = undefined;
     this.queue = [];
@@ -115,12 +143,12 @@ export class GeminiContext {
     const entries = queued.filter(({ admit }) => admit?.() !== false);
     if (!entries.length) return;
     const spoken = entries.some(({ mode }) => mode === 'spoken');
-    const parts: { text: string }[] = [];
-    const add = (text: string) => parts.push({ text });
+    const parts: string[] = [];
+    const add = (text: string) => parts.push(text);
     for (const { input, replyTo, reply, ownAnswer } of entries) {
       if (ownAnswer && typeof input !== 'string') {
         if (replyTo) add(quoted(replyTo));
-        // gemini-live-1 rejects role "model", so the own answer is named inside user content.
+        // An input carries user content only, so the own answer is named inside it.
         add(
           JSON.stringify({
             assistantReply: { role: 'assistant', text: input.text, replyTo: replyTo?.id },
@@ -132,7 +160,7 @@ export class GeminiContext {
     const ids = entries.flatMap(({ input }) => (typeof input === 'string' ? [] : [input.id]));
     const revision = this.revision;
     if (spoken) this.busy();
-    const accepted = this.send(geminiContent(parts, spoken));
+    const accepted = this.send(geminiInput(parts, spoken ? 'queue' : 'silent'));
     if (revision !== this.revision) return;
     if (accepted) this.sent(ids, spoken ? 'spoken' : 'silent');
     else {

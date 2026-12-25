@@ -6,6 +6,7 @@ import type {
   AudioSignal,
   AudioWork,
   LiveEvent,
+  RtcEventChannel,
 } from '@ovh/core/contracts';
 import { callWarning, terminalBeforeWelcome } from './reconnect';
 import { limitLine } from '../state/call';
@@ -57,9 +58,10 @@ async function liveEvent(
   token: number,
 ): Promise<void> {
   if (event.providerGen !== c.welcome?.providerGen) return;
+  if (event.type === 'rtc.command') return c.device?.command?.(event.data);
   observeLiveActivity(c, event);
   if (event.type === 'transportRenewed') transportReady(c, event.phase === 'completed');
-  else if (event.type === 'rtc.offer_requested') await offer(c, token);
+  else if (event.type === 'rtc.offer_requested') await offer(c, token, event.channel);
   else if (event.type === 'rtc.disconnected') {
     c.providerReady = false;
     c.working.interrupt();
@@ -86,9 +88,9 @@ function observeLiveActivity(c: ClientContext, event: LiveEvent | AudioContext):
   if (event.type === 'transcript' && event.role === 'user' && event.text.trim())
     c.device?.confirmUser?.();
 }
-async function offer(c: ClientContext, token: number): Promise<void> {
+async function offer(c: ClientContext, token: number, events?: RtcEventChannel): Promise<void> {
   const generation = c.welcome?.providerGen;
-  const sdp = await c.device?.offer?.();
+  const sdp = await c.device?.offer?.(events);
   if (sdp && token === c.token && generation === c.welcome?.providerGen) {
     c.startup.mark('offer_sent');
     c.send({ type: 'webrtc_offer', ...c.generations(), sdp });

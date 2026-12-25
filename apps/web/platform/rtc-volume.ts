@@ -10,6 +10,7 @@ export class RtcVolume {
   private level = 1;
   private silenced = false;
   private halted = false;
+  private cut = false;
   constructor(
     private readonly audio: HTMLAudioElement,
     private readonly clock: { scheduler: Scheduler; now(): number; hidden?(): boolean },
@@ -20,7 +21,12 @@ export class RtcVolume {
   private apply(level: number): void {
     this.level = level;
     this.audio.volume = this.silenced ? 0 : level;
-    this.audio.muted = this.silenced || this.halted;
+    this.audio.muted = this.silenced || this.halted || this.cut;
+  }
+  /** The provider dropped the current answer. Its remaining sound stays unheard. */
+  interrupted(cut: boolean): void {
+    this.cut = cut;
+    this.apply(this.level);
   }
   /**
    * Keep the remote stream on the audio element so browser echo cancellation retains its

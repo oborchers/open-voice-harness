@@ -1,4 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
+import { removedGeminiModel } from '@ovh/live';
 import type {
   AdapterProfile,
   AdapterSettingValue,
@@ -24,15 +25,30 @@ export function visibleField(field: Field, values: AdapterValues): boolean {
   return !condition || values[condition.key] === condition.value;
 }
 
+/** Settings of earlier versions are refused together, so one edit clears all of them. */
+function rejectRemoved(
+  descriptor: LiveAdapterDescriptor,
+  fields: ReadonlyMap<string, Field>,
+  values: AdapterValues,
+): void {
+  const removed = Object.entries(values).filter(
+    ([key, value]) =>
+      (!fields.has(key) && ['transport', 'audioFormat', 'interruptionSource'].includes(key)) ||
+      (key === 'model' && value === removedGeminiModel),
+  );
+  if (!removed.length) return;
+  const lines = removed.map(([key, value]) => `${key} = ${JSON.stringify(value)}`);
+  throw new InputError(
+    `Delete from [profile.live.adapters.${descriptor.id}]: ${lines.join(', ')}. ` +
+      'This adapter always uses WebRTC and the provider detects interruptions.',
+  );
+}
+
 export function adapterValues(descriptor: LiveAdapterDescriptor, values: AdapterValues) {
   const fields = new Map(descriptor.settings.map((field) => [field.key, field]));
+  rejectRemoved(descriptor, fields, values);
   for (const [key, value] of Object.entries(values)) {
     const field = fields.get(key);
-    if (!field && (key === 'transport' || key === 'audioFormat'))
-      throw new InputError(
-        `Delete the line "${key} = ..." from [profile.live.adapters.${descriptor.id}]. ` +
-          'This adapter always uses WebRTC.',
-      );
     if (!field || !validField(field, value))
       throw new InputError(`Invalid adapter setting: ${key}`);
   }

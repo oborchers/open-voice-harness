@@ -62,6 +62,10 @@ function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
   else delete adapter.sendText;
   if (current.toolProgress) adapter.toolProgress = current.toolProgress.bind(current);
   else delete adapter.toolProgress;
+  if (current.providerEvent) adapter.providerEvent = current.providerEvent.bind(current);
+  else delete adapter.providerEvent;
+  if (current.readyToneEnded) adapter.readyToneEnded = current.readyToneEnded.bind(current);
+  else delete adapter.readyToneEnded;
   if (current.power) adapter.power = current.power.bind(current);
   else delete adapter.power;
   if (current.steer) adapter.steer = current.steer.bind(current);

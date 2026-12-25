@@ -16,8 +16,7 @@ const liveModels = new Set([
 ]);
 const liveEvents = new Set<string>([
   ...Object.values(gptProviderEvents),
-  // toolCall also names an Agent Client Protocol session update.
-  ...Object.values(geminiProviderKeys).filter((key) => key !== 'toolCall'),
+  ...Object.values(geminiProviderKeys),
 ]);
 
 function providerPath(path: string): boolean {

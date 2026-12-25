@@ -1,4 +1,9 @@
-import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
+import type {
+  AudioPacket,
+  AudioWelcome,
+  PlaybackProgress,
+  RtcEventChannel,
+} from '@ovh/core/contracts';
 import type { BargeInDetector } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
 import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
@@ -197,13 +202,16 @@ export class BrowserDevice implements VoiceDevice {
         browserHearingPcm(event, this.hearingWelcome, this.context.currentTime),
       );
   }
-  async offer(): Promise<string | undefined> {
+  async offer(events?: RtcEventChannel): Promise<string | undefined> {
     await this.recovering;
     if (!this.stream || !this.rtc) return;
     this.rtcProviderReady(false);
-    const offer = await this.rtc.offer(this.stream);
+    const offer = await this.rtc.offer(this.stream, events);
     await updateDucking(this);
     return offer;
+  }
+  command(data?: string): void {
+    this.rtc?.command(data);
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();

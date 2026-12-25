@@ -92,27 +92,81 @@
       },
       "required": ["type", "event_id", "session"]
     },
+    "GeminiInteractionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "type": "string" },
+        "store": { "const": false },
+        "system_instruction": { "type": "string" },
+        "generation_config": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "speech_config": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": { "voice": { "type": "string" }, "language": { "type": "string" } }
+              }
+            },
+            "audio_config": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "start_of_speech_sensitivity": { "enum": ["low", "high"] },
+                "end_of_speech_sensitivity": { "enum": ["low", "high"] },
+                "prefix_padding_ms": { "type": "integer" },
+                "silence_duration_ms": { "type": "integer" }
+              }
+            }
+          }
+        },
+        "tools": { "type": "array", "items": { "$ref": "#/$defs/JsonValue" } },
+        "input": { "type": "array", "items": { "$ref": "#/$defs/JsonValue" } },
+        "input_mode": { "const": "silent" }
+      },
+      "required": ["model", "store"]
+    },
+    "GeminiInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event_type": { "const": "input" },
+        "content": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "type": { "const": "text" }, "text": { "type": "string" } },
+            "required": ["type", "text"]
+          }
+        },
+        "mode": { "enum": ["queue", "silent"] }
+      },
+      "required": ["event_type", "content"]
+    },
+    "GeminiFunctionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event_type": { "const": "function_result" },
+        "call_id": { "type": "string" },
+        "name": { "type": "string" },
+        "is_error": { "type": "boolean" },
+        "result": { "$ref": "#/$defs/JsonValue" }
+      },
+      "required": ["event_type", "call_id", "name", "is_error", "result"]
+    },
     "GeminiToolUpdate": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "contextUpdate": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "tools": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "tools": { "type": "array", "items": { "$ref": "#/$defs/JsonValue" } }
-              },
-              "required": ["tools"]
-            }
-          },
-          "required": ["tools"]
-        }
+        "event_type": { "const": "interaction.update" },
+        "tools": { "type": "array", "items": { "$ref": "#/$defs/JsonValue" } }
       },
-      "required": ["contextUpdate"]
+      "required": ["event_type", "tools"]
     },
     "GptLiveOptions": {
       "type": "object",
@@ -2891,6 +2945,29 @@
       },
       "required": ["kind"]
     },
+    "RtcEventChannel": {
+      "description": "A data channel whose messages the page passes to the server and back, unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "connection": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Separates the messages of an old peer from the current one."
+        },
+        "mute": {
+          "type": "string",
+          "description": "A message containing this silences the remote audio."
+        },
+        "unmute": { "type": "string", "description": "A message containing this restores it." },
+        "farewell": {
+          "type": "string",
+          "description": "The page sends this before it gives up the peer."
+        }
+      },
+      "required": ["label", "connection", "mute", "unmute", "farewell"]
+    },
     "CallStartMark": {
       "description": "Browser observation timed from the initial call gesture. Candidate metadata excludes addresses and credentials.",
       "type": "object",
@@ -2918,7 +2995,8 @@
             "ice_first_candidate",
             "provider_ready",
             "ready_tone_started",
-            "ready_tone_skipped"
+            "ready_tone_skipped",
+            "ready_tone_ended"
           ]
         },
         "atMs": { "type": "number", "minimum": 0, "maximum": 8640000000000000 },
@@ -2961,6 +3039,21 @@
             "type": { "const": "leaving" }
           },
           "required": ["type"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A message of the forwarded data channel. Parts with more set are joined in order.",
+          "properties": {
+            "type": { "const": "provider_event" },
+            "clientGen": { "type": "integer", "minimum": 0 },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "playbackEpoch": { "type": "integer", "minimum": 0 },
+            "connection": { "type": "integer", "minimum": 1 },
+            "data": { "type": "string" },
+            "more": { "type": "boolean" }
+          },
+          "required": ["type", "clientGen", "providerGen", "playbackEpoch", "connection", "data"]
         },
         {
           "type": "object",
@@ -4120,8 +4213,29 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "type": { "const": "rtc.offer_requested" },
+            "providerGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "channel": { "$ref": "#/$defs/RtcEventChannel" }
+          },
+          "required": ["type", "providerGen"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A message for the data channel of the peer. Without data it only shows that the server is there.",
+          "properties": {
+            "type": { "const": "rtc.command" },
+            "providerGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "data": { "type": "string" }
+          },
+          "required": ["type", "providerGen"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "type": {
-              "enum": ["rtc.offer_requested", "rtc.close_requested", "rtc.disconnected"]
+              "enum": ["rtc.close_requested", "rtc.disconnected"]
             },
             "providerGen": {
               "type": "integer",
