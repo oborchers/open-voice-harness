@@ -142,6 +142,7 @@ function agentHandlers(ports: AgentToolPorts): {
           attachmentIds(args['attachments']),
           {
             ...folderSelection(args),
+            choice: { model: text(args['model']), effort: text(args['effort']) },
             ...(context?.voiceCallId ? { voiceCallId: context.voiceCallId } : {}),
           },
         ),

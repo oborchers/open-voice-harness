@@ -13326,6 +13326,9 @@
             "type": "string",
             "description": "The original configured ACP session path when it aliases the recorded task working directory."
           },
+          "choice": {
+            "$ref": "#/components/schemas/AgentModelChoice"
+          },
           "resumeSessionId": {
             "type": "string",
             "minLength": 1
@@ -16851,6 +16854,12 @@
             "type": "integer",
             "minimum": 1
           },
+          "ran": {
+            "$ref": "#/components/schemas/AgentRunSettings"
+          },
+          "rejectionDetail": {
+            "$ref": "#/components/schemas/AgentRejectionDetail"
+          },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
           },
@@ -17014,6 +17023,12 @@
             "type": "string",
             "minLength": 1,
             "pattern": "\\S"
+          },
+          "ran": {
+            "$ref": "#/components/schemas/AgentRunSettings"
+          },
+          "rejectionDetail": {
+            "$ref": "#/components/schemas/AgentRejectionDetail"
           },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
@@ -17266,6 +17281,24 @@
             ],
             "minLength": 1,
             "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Model for this task, in the user's words. Null unless the user named one."
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Reasoning effort for this task, such as low, medium or high. Null unless the user named one."
           },
           "resume_task_id": {
             "type": [
@@ -22480,6 +22513,24 @@
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId"
           },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Model for this task, in the user's words. Omit to use the agent's own configuration."
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration."
+          },
           "resume_task_id": {
             "type": "string",
             "minLength": 1,
@@ -22540,6 +22591,12 @@
               "external"
             ]
           },
+          "ran": {
+            "$ref": "#/components/schemas/AgentRunSettings"
+          },
+          "rejectionDetail": {
+            "$ref": "#/components/schemas/AgentRejectionDetail"
+          },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
           },
@@ -22583,6 +22640,24 @@
           },
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Model for this task, in the user's words. Omit to use the agent's own configuration."
+          },
+          "effort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration."
           },
           "resume_task_id": {
             "type": "string",
@@ -24623,6 +24698,18 @@
             "type": "string",
             "format": "date-time"
           },
+          "choice": {
+            "$ref": "#/components/schemas/AgentModelChoice",
+            "tsType": "{ model?: string; effort?: string }"
+          },
+          "ran": {
+            "$ref": "#/components/schemas/AgentRunSettings",
+            "tsType": "{ model: string; effort: string; modelName?: string }"
+          },
+          "rejectionDetail": {
+            "$ref": "#/components/schemas/AgentRejectionDetail",
+            "tsType": "{ setting: 'model' | 'effort'; reason: 'unsupported' | 'unavailable' | 'ambiguous' | 'unconfirmed'; requested: string; candidates: string[]; total: number; reported?: string }"
+          },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
           },
@@ -26105,6 +26192,94 @@
           "session_expired",
           "session_settings_unavailable",
           "session_settings_failed"
+        ]
+      },
+      "AgentModelChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The model and reasoning effort that a task named, in the caller's words.",
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "effort": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      },
+      "AgentRunSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The model and reasoning effort that the agent reported last. 'not reported' when it reports none.",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string",
+            "description": "The label the agent's list gives the model, when it differs from the ID."
+          }
+        },
+        "required": [
+          "model",
+          "effort"
+        ]
+      },
+      "AgentRejectionDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Why a task could not use its named model or effort. Nothing was sent to the agent.",
+        "properties": {
+          "setting": {
+            "enum": [
+              "model",
+              "effort"
+            ]
+          },
+          "reason": {
+            "enum": [
+              "unsupported",
+              "unavailable",
+              "ambiguous",
+              "unconfirmed"
+            ],
+            "description": "unsupported: the agent offers no such choice. unconfirmed: it reported another value after it was set."
+          },
+          "requested": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string"
+            },
+            "tsType": "string[]",
+            "description": "Offered values to ask the user about."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of matching values when ambiguous, otherwise of offered values."
+          },
+          "reported": {
+            "type": "string",
+            "description": "The value the agent reported instead of the requested one."
+          }
+        },
+        "required": [
+          "setting",
+          "reason",
+          "requested",
+          "candidates",
+          "total"
         ]
       },
       "AcpSessionSettings": {

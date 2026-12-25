@@ -101,6 +101,7 @@ export class AcpPool implements AgentBackend {
       input.resumeSessionId,
       input.workingFolder,
       input.sessionCwd,
+      input.choice,
     ]);
     const prior = this.keys.get(input.idempotencyKey);
     if (prior) {
@@ -210,6 +211,7 @@ export class AcpPool implements AgentBackend {
               ...(sessionCwd ? { sessionCwd } : {}),
             },
         member.input.resumeSessionId,
+        member.input.choice,
       );
       if (member.phase !== 'starting') {
         backend.close();
@@ -229,7 +231,10 @@ export class AcpPool implements AgentBackend {
   }
   private failStart(member: Member, error: unknown): void {
     if (member.phase === 'settled') return;
-    if (error instanceof AcpStartupError) member.result.rejectionCode = error.code;
+    if (error instanceof AcpStartupError) {
+      member.result.rejectionCode = error.code;
+      if (error.detail) member.result.rejectionDetail = error.detail;
+    }
     this.settle(member, 'failed');
   }
   private receive(member: Member, event: AgentEvent): void {
@@ -264,9 +269,12 @@ export class AcpPool implements AgentBackend {
     member.backend?.close();
   }
   private emit(member: Member, event: Partial<AgentEvent> & Pick<AgentEvent, 'type'>): void {
+    const { ran, rejectionDetail } = member.result;
     this.listeners.forEach((listener) =>
       listener({
         ...event,
+        ...(ran ? { ran } : {}),
+        ...(rejectionDetail ? { rejectionDetail } : {}),
         agentId: this.ports.agentId,
         taskId: member.input.taskId,
         backendGen: member.epoch,

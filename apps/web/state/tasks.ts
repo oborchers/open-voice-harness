@@ -25,6 +25,8 @@ export interface TaskView {
   truncated: boolean;
   approvals: ApprovalView[];
   output?: string;
+  /** The model and effort the agent reported for this task. */
+  ran?: string;
 }
 const taskStates: Record<Task['state'], [string, Tone]> = {
   queued: ['Queued', 'idle'],
@@ -82,7 +84,18 @@ function observed(activity: Record<string, unknown>) {
     truncated: activity['truncated'] === true,
   };
 }
+function ranLabel(value: unknown): string {
+  const ran = fields(value);
+  const model = text(ran['modelName']) || text(ran['model']);
+  const effort = text(ran['effort']);
+  if (!model || !effort) return '';
+  return [
+    model === 'not reported' ? 'Model not reported' : model,
+    effort === 'not reported' ? 'effort not reported' : `${effort} effort`,
+  ].join(' · ');
+}
 function taskView(task: Task, approvals: ApprovalView[]): TaskView {
+  const ran = ranLabel(task.data['ran']);
   const output = task.state === 'running' ? text(task.data['output']) : '';
   const [status, tone] = approvals.length ? taskStates.waiting_input : taskStates[task.state];
   return {
@@ -94,6 +107,7 @@ function taskView(task: Task, approvals: ApprovalView[]): TaskView {
     tone,
     ...observed(fields(task.data['activity'])),
     ...(output ? { output } : {}),
+    ...(ran ? { ran } : {}),
     approvals,
   };
 }

@@ -17,7 +17,7 @@ import {
   noticeIsCurrent,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import { registerAgentTools, discoveringMcp } from '@ovh/agents';
+import { registerAgentTools, discoveringMcp, matchChoice } from '@ovh/agents';
 import type { DiscoverableMcp, AcpAdmission } from '@ovh/agents';
 import { parseId } from '@ovh/core/contracts';
 import type {
@@ -303,7 +303,18 @@ function registration(
     check: instance.check,
     executionRoute: instance.executionRoute ?? 'unknown',
     model: config.model?.model ?? config.acpSession?.model ?? config.harness_model,
+    runsChoice: fixedModel(config),
   };
+}
+
+/** The built-in agent runs the model of its profile: naming that same model is no other choice. */
+function fixedModel(config: import('@ovh/core/contracts').AgentProfile) {
+  const model = config.backend === 'builtin' ? config.model?.model : undefined;
+  if (!model) return;
+  return (choice: import('@ovh/core/contracts').AgentModelChoice) =>
+    !choice.effort &&
+    choice.model !== undefined &&
+    'value' in matchChoice(choice.model, [{ value: model, name: model }]);
 }
 
 function stateAttention(store: Store, sessionId: SessionId, betweenCalls?: () => boolean) {

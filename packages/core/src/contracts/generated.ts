@@ -68,6 +68,25 @@ export type ConversationId = string & {readonly __brand: "ConversationId"};
  */
 export type AgentExecutionRoute = "direct_model_api" | "agent_managed" | "unknown";
 /**
+ * The model and reasoning effort that a task named, in the caller's words.
+ */
+export type AgentModelChoice = {model?: string; effort?: string};
+/**
+ * The model and reasoning effort that the agent reported last. 'not reported' when it reports none.
+ */
+export type AgentRunSettings = {model: string; effort: string; modelName?: string};
+/**
+ * Why a task could not use its named model or effort. Nothing was sent to the agent.
+ */
+export type AgentRejectionDetail = {
+  setting: "model" | "effort";
+  reason: "unsupported" | "unavailable" | "ambiguous" | "unconfirmed";
+  requested: string;
+  candidates: string[];
+  total: number;
+  reported?: string;
+};
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AgentRejectionCode".
  */
@@ -989,12 +1008,24 @@ export interface TaskData {
    */
   workingFolder?: string;
   finishedAt?: string;
+  choice?: AgentModelChoice;
+  ran?: AgentRunSettings;
+  rejectionDetail?: AgentRejectionDetail;
   rejectionCode?: AgentRejectionCode;
   /**
    * Images returned by the agent during this task, as TranscriptAttachment entries.
    */
   resultAttachments?: JsonValue[];
-  [k: string]: JsonValue | string | AgentExecutionRoute | AgentRejectionCode | JsonValue[] | undefined;
+  [k: string]:
+    | JsonValue
+    | string
+    | AgentExecutionRoute
+    | AgentModelChoice
+    | AgentRunSettings
+    | AgentRejectionDetail
+    | AgentRejectionCode
+    | JsonValue[]
+    | undefined;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2883,6 +2914,7 @@ export interface AgentSubmission {
    * The original configured ACP session path when it aliases the recorded task working directory.
    */
   sessionCwd?: string;
+  choice?: AgentModelChoice1;
   resumeSessionId?: string;
 }
 /**
@@ -2911,6 +2943,16 @@ export interface ConversationAttachment {
    * Who uploaded the file, when a session did.
    */
   sender?: string;
+}
+/**
+ * The model and reasoning effort that a task named, in the caller's words.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelChoice".
+ */
+export interface AgentModelChoice1 {
+  model?: string;
+  effort?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3356,6 +3398,8 @@ export interface AgentResult {
    */
   silenceMs?: number;
   taskGeneration?: number;
+  ran?: AgentRunSettings1;
+  rejectionDetail?: AgentRejectionDetail1;
   rejectionCode?: AgentRejectionCode;
   statusNotice?: string;
   usage?: BuiltinUsage;
@@ -3411,6 +3455,48 @@ export interface AgentSubagentActivity {
   id: string;
   title: string;
   status: "pending" | "running" | "completed" | "failed" | "cancelled" | "unknown";
+}
+/**
+ * The model and reasoning effort that the agent reported last. 'not reported' when it reports none.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentRunSettings".
+ */
+export interface AgentRunSettings1 {
+  model: string;
+  effort: string;
+  /**
+   * The label the agent's list gives the model, when it differs from the ID.
+   */
+  modelName?: string;
+}
+/**
+ * Why a task could not use its named model or effort. Nothing was sent to the agent.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentRejectionDetail".
+ */
+export interface AgentRejectionDetail1 {
+  setting: "model" | "effort";
+  /**
+   * unsupported: the agent offers no such choice. unconfirmed: it reported another value after it was set.
+   */
+  reason: "unsupported" | "unavailable" | "ambiguous" | "unconfirmed";
+  requested: string;
+  /**
+   * Offered values to ask the user about.
+   *
+   * @maxItems 5
+   */
+  candidates: string[];
+  /**
+   * Number of matching values when ambiguous, otherwise of offered values.
+   */
+  total: number;
+  /**
+   * The value the agent reported instead of the requested one.
+   */
+  reported?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3495,6 +3581,8 @@ export interface AgentEvent {
   silenceMs?: number;
   taskGeneration?: number;
   backendSessionId?: string;
+  ran?: AgentRunSettings1;
+  rejectionDetail?: AgentRejectionDetail1;
   rejectionCode?: AgentRejectionCode;
   usage?: BuiltinUsage;
 }
@@ -3548,6 +3636,14 @@ export interface AgentSubmitInput {
    * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
    */
   working_folder?: string | null;
+  /**
+   * Model for this task, in the user's words. Null unless the user named one.
+   */
+  model?: string | null;
+  /**
+   * Reasoning effort for this task, such as low, medium or high. Null unless the user named one.
+   */
+  effort?: string | null;
   /**
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */
@@ -5750,6 +5846,14 @@ export interface ExternalAgentSubmitInput {
   idempotency_key: string;
   conversation_id?: ConversationId;
   /**
+   * Model for this task, in the user's words. Omit to use the agent's own configuration.
+   */
+  model?: string | null;
+  /**
+   * Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration.
+   */
+  effort?: string | null;
+  /**
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */
   resume_task_id?: string;
@@ -5771,6 +5875,8 @@ export interface ExternalAgentResult {
   createdAt: string;
   lastUpdatedAt: string;
   contentKind: "external";
+  ran?: AgentRunSettings1;
+  rejectionDetail?: AgentRejectionDetail1;
   rejectionCode?: AgentRejectionCode;
   /**
    * The output is a page of newline-delimited AcpOutputEntry records.
@@ -5786,6 +5892,14 @@ export interface ExternalAgentSubmitRequest {
   prompt: string;
   idempotency_key?: string;
   conversation_id?: ConversationId;
+  /**
+   * Model for this task, in the user's words. Omit to use the agent's own configuration.
+   */
+  model?: string | null;
+  /**
+   * Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration.
+   */
+  effort?: string | null;
   /**
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */

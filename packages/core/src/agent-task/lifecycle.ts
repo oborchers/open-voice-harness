@@ -12,6 +12,7 @@ import type {
 import { Conflict } from '../kernel-errors';
 import { parseAgentEvent } from '../validation';
 import { folderFromTask } from './folder';
+import { choiceFields } from './model-choice';
 import {
   eventState,
   freshness,
@@ -76,6 +77,7 @@ export abstract class TaskLifecycle {
         idempotencyKey: task.data['requester'] ? taskId : input.key,
         attachments: input.attachments,
         ...folderFromTask(task.data),
+        ...(task.data.choice ? { choice: task.data.choice } : {}),
         ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
       });
       if (this.closed || expired) return;
@@ -179,6 +181,7 @@ export abstract class TaskLifecycle {
         ? { backendSessionId: event.backendSessionId, startState: 'confirmed' }
         : {}),
       ...usageFields(event),
+      ...choiceFields(event),
       ...activityData(event),
       ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
       ...taskNotice(event, prior.agent, this.ports),

@@ -351,5 +351,8 @@ export function ModelCatalogStatus(data: unknown): data is import('../contracts/
 export function LiveAdapterSettings(data: unknown): data is import('../contracts/generated').LiveAdapterSettings;
 export function LiveSettingField(data: unknown): data is import('../contracts/generated').LiveSettingField;
 export function AgentRejectionCode(data: unknown): data is import('../contracts/generated').AgentRejectionCode;
+export function AgentModelChoice(data: unknown): data is import('../contracts/generated').AgentModelChoice;
+export function AgentRunSettings(data: unknown): data is import('../contracts/generated').AgentRunSettings;
+export function AgentRejectionDetail(data: unknown): data is import('../contracts/generated').AgentRejectionDetail;
 export function AcpSessionSettings(data: unknown): data is import('../contracts/generated').AcpSessionSettings;
 export function AcpOutputEntry(data: unknown): data is import('../contracts/generated').AcpOutputEntry;

@@ -96,6 +96,8 @@ function project(task: Task, page?: AgentResultInput): ExternalAgentResult {
     lastUpdatedAt: asText(data['updatedAt']),
     contentKind: 'external',
     ...(data.rejectionCode ? { rejectionCode: data.rejectionCode } : {}),
+    ...(data.rejectionDetail ? { rejectionDetail: data.rejectionDetail } : {}),
+    ...(data.ran ? { ran: data.ran } : {}),
   };
 }
 
@@ -149,6 +151,8 @@ async function submitJob(
       prompt: input.prompt,
       idempotency_key: input.idempotency_key,
       ...(input.resume_task_id ? { resume_task_id: input.resume_task_id } : {}),
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.effort ? { effort: input.effort } : {}),
     });
     requireCurrent(access);
     const owner = runtime.agentControl;
@@ -160,6 +164,7 @@ async function submitJob(
       {
         owner: access.owner,
         scope,
+        choice: { model: input.model, effort: input.effort },
         ...(previous ? { resumeTaskId: previous.id } : {}),
       },
     );
