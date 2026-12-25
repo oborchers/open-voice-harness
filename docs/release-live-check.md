@@ -16,16 +16,16 @@ missing, failed or out of date, and exits with 1.
 The list is data in [`flows.ts`](../tests/live/tool-choice/flows.ts) and is the same for every
 provider. Each probed flow runs spoken and typed, in German and English.
 
-| Flow         | Probe                                  | Each case and input needs |
-| ------------ | -------------------------------------- | ------------------------- |
-| session      | ask a named session                    | 2 hits of 3 runs          |
-| own          | use an own tool                        | 2 hits of 3 runs          |
-| catalog      | use a tool of a large catalog          | 2 hits of 3 runs          |
-| none         | answer without a tool                  | 2 hits of 3 runs          |
-| offer        | use a tool that joins during a call    | 1 hit of 2 runs           |
-| interrupt    | interrupt and go on                    | no probe yet              |
-| reconnect    | lose the connection                    | no probe yet              |
-| first-answer | complete start of the first answer     | no probe yet              |
+| Flow         | Probe                               | Each case and input needs |
+| ------------ | ----------------------------------- | ------------------------- |
+| session      | ask a named session                 | 2 hits of 3 runs          |
+| own          | use an own tool                     | 2 hits of 3 runs          |
+| catalog      | use a tool of a large catalog       | 2 hits of 3 runs          |
+| none         | answer without a tool               | 2 hits of 3 runs          |
+| offer        | use a tool that joins during a call | 1 hit of 2 runs           |
+| interrupt    | interrupt and go on                 | no probe yet              |
+| reconnect    | lose the connection                 | no probe yet              |
+| first-answer | complete start of the first answer  | no probe yet              |
 
 A flow without a probe is listed as not checked in every output. It never counts as passed, and it
 does not block a release. A provider of the adapter list without a result is not checked and blocks.
@@ -40,12 +40,13 @@ Each provider has one file, `tests/live/results/<provider>.json`. Per case and i
 date, commit, model, runs, hits, threshold, cost and a checksum. It holds no transcript, answer or
 key.
 
-The checksum covers what decides how a model behaves, in four parts that the gate names when they
+The checksum covers what decides how a model behaves, in five parts that the gate names when they
 differ: `tools` (tool schemas and descriptions), `instructions` (what the model is told), `adapters`
-(the live provider code) and `flows` (the probe itself). The web app, the documentation and the HTTP
-routes are not part of it. The files are listed in
-[`release-checksum.ts`](../scripts/release-checksum.ts). Records of the core store that fill a state
-brief and updated dependencies are not covered either. Run the check again after such a change.
+(the live provider code), `call` (what passes speech, typed text and results through a call) and
+`flows` (the probe itself). The web app, the documentation and the HTTP routes are not part of it.
+The files are listed in [`release-checksum.ts`](../scripts/release-checksum.ts). Every change of a
+listed file counts, also of a comment or a settings label in it. Records of the core store that fill
+a state brief and updated dependencies are not covered. Run the check again after such a change.
 
 ## Before a version
 
@@ -101,7 +102,17 @@ above its reservation. The expected cost is 2 to 4 USD, an estimate from list pr
 runs so far. The gate prints the cost of the recorded results. The monthly limit is not enforced.
 
 A run without complete usage counts as its reservation of 0.08 USD, or 0.15 USD for an offer run.
-Then a command can stop early. Run the named cases that are left with `--cases`.
+Then a command can stop early, after about 15 runs. Each new command has its own limit and knows
+nothing about earlier ones. Add up the `charged` lines, give a repeat only what is left of 5 USD as
+its `--max-usd`, and stop when the missing runs no longer fit. A repeat names the cases that are
+short and runs each in full:
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --cases own-de,none-en \
+  --runs 6 --offer-runs 0 --max-usd 0.5 --report repeat.json --record
+```
+
+For the offer change alone, use `--runs 0 --offer-runs 4`.
 
 ## What only a device shows
 

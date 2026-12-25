@@ -182,6 +182,7 @@ test('the command keeps the keys out of its output, its report and its child pro
       'tools',
       'instructions',
       'adapters',
+      'call',
       'flows',
     ]);
     expect(written.runs.map((run) => run.case)).toContain('offer-de');

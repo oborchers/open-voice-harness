@@ -16,7 +16,7 @@ import type { OfferResult } from '../live/tool-choice/offer';
 import { providerIds } from '../live/tool-choice/providers';
 import type { RunResult } from '../live/tool-choice/run';
 
-const current: Checksum = { tools: 't1', instructions: 'i1', adapters: 'a1', flows: 'f1' };
+const current: Checksum = { tools: 't1', instructions: 'i1', adapters: 'a1', call: 'c1', flows: 'f1' };
 const stamp = { date: '2030-01-02', commit: 'abc', checksum: current };
 
 /** Every run of every slot of one provider, all hits. */
@@ -167,6 +167,7 @@ test('counts an offer run as a hit only when the new tool is taken up at once', 
       removedCalled: false,
       knownUsd: 0.05,
       costComplete: false,
+      turns: [{ finished: true }],
       ...change,
     }) as OfferResult;
   const scored = { ...offer({}), case: 'none-en', passed: false } as unknown as RunResult;
@@ -177,9 +178,19 @@ test('counts an offer run as a hit only when the new tool is taken up at once', 
     offer({ wrapped: true }),
     offer({ removedChecked: false }),
     offer({ removedCalled: true }),
+    offer({ turns: [{ finished: true }, { finished: false }] as OfferResult['turns'] }),
   ];
   const runs = flowRuns([scored], offers);
-  expect(runs.map((run) => run.hit)).toEqual([false, true, false, false, false, false, false]);
+  expect(runs.map((run) => run.hit)).toEqual([
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+  ]);
   expect(runs[1]).toMatchObject({ case: 'offer-en', costUsd: 0.05, costComplete: false });
 });
 
@@ -205,6 +216,10 @@ function tree(root: string) {
   schema('Status.', 'one', 'A.');
   return { put, schema };
 }
+
+test('finds every part of the checksum in this repository', () => {
+  expect(Object.keys(checksum())).toEqual(['tools', 'instructions', 'adapters', 'call', 'flows']);
+});
 
 test('changes the checksum with behaviour, not with the web app, docs or HTTP routes', () => {
   folder((root) => {

@@ -116,9 +116,9 @@ async function main(): Promise<number> {
   const [first, files, ...rest] = process.argv.slice(2);
   if (first === '--record-reports') {
     if (!files || rest.length) throw new Error(usage);
-    recorded(
-      await Promise.all(files.split(',').map((path) => Bun.file(path).json() as Promise<Report>)),
-    );
+    // A path named twice would count its runs twice.
+    const paths = [...new Set(files.split(','))];
+    recorded(await Promise.all(paths.map((path) => Bun.file(path).json() as Promise<Report>)));
     return 0;
   }
   const { report, record: keep, ...suite } = options(process.argv.slice(2));

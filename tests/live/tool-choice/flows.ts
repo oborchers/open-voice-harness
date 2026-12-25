@@ -74,8 +74,12 @@ export interface FlowRun {
   costComplete: boolean;
 }
 
-/** The new tool was called right in the same turn, directly, and the removed one left alone. */
+/**
+ * The new tool was called right in the same turn, directly, and the removed one left alone. A turn
+ * that ran out has checked nothing.
+ */
 const offerHit = (offer: OfferResult) =>
+  offer.turns.every(({ finished }) => finished) &&
   offer.called === 'same_turn' &&
   offer.rightArguments &&
   !offer.wrapped &&

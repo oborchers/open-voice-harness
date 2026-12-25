@@ -13,7 +13,7 @@ import { needed, readResults, resultsFolder, type ProviderResults } from './rele
 /** The offline test adapter is no speech provider. */
 export const liveProviders = () =>
   liveAdapterDefinitions()
-    .map(({ descriptor }) => descriptor.id as string)
+    .map(({ descriptor }) => descriptor.id)
     .filter((id) => id !== 'fake');
 
 type State = 'passed' | 'excepted' | 'blocked';

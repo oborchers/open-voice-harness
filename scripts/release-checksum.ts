@@ -19,10 +19,16 @@ export const checksumFiles = {
     'packages/core/src/settings/config.ts',
     'packages/server/src/bootstrap/live-instructions.ts',
     'packages/server/src/bootstrap/voice.ts',
-    'packages/server/src/ingress/voice-*.ts',
   ],
   adapters: ['packages/live/src/**/*.{ts,js}', 'packages/server/src/platform/provider.ts'],
-  flows: ['tests/live/tool-choice/**/*.ts'],
+  /** What passes speech, typed text and results between a call and the model. */
+  call: [
+    'packages/server/src/ingress/audio.ts',
+    'packages/server/src/ingress/call/*.ts',
+    'packages/server/src/ingress/typed-*.ts',
+    'packages/server/src/ingress/voice-*.ts',
+  ],
+  flows: ['tests/live/tool-choice/**/*.ts', 'tests/live/tool-choice-probe.ts'],
 };
 export type ChecksumPart = keyof typeof checksumFiles;
 export type Checksum = Record<ChecksumPart, string>;
@@ -84,6 +90,7 @@ export function checksum(root = '.'): Checksum {
     ),
     instructions: digest(checksumFiles.instructions),
     adapters: digest(checksumFiles.adapters),
+    call: digest(checksumFiles.call),
     flows: digest(checksumFiles.flows),
   };
 }
