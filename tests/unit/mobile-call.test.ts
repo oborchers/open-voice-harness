@@ -151,6 +151,44 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   expect(controls).toHaveLength(5);
 });
 
+test('a lost connection leaves the microphone on, because Safari restores it only in a tap', async () => {
+  const f = phone();
+  // The granted capture starts switched on.
+  let on = true;
+  let tapping = false;
+  const tap = (action: () => void) => {
+    tapping = true;
+    action();
+    tapping = false;
+  };
+  // Safari switches the microphone off at any time, but on only in a tap on a visible page.
+  f.media.setMicrophoneActive = (active) => {
+    if (active && (!tapping || f.view.document.hidden))
+      return Promise.reject(new DOMException('No user gesture', 'InvalidStateError'));
+    on = active;
+    return Promise.resolve();
+  };
+  const mobile = new MobileCall(f.window, () => {}, undefined);
+  mobile.begin({ finish() {}, toggleMute() {} });
+  mobile.update(ready);
+  for (const visible of [true, false]) {
+    f.put(visible);
+    mobile.update({ phase: 'reconnecting', status: 'lost' });
+    expect(on).toBe(true);
+    mobile.update(ready);
+    await Bun.sleep(0);
+    expect(on).toBe(true);
+  }
+  f.put(true);
+  tap(() => mobile.mute(true));
+  expect(on).toBe(false);
+  mobile.update({ phase: 'reconnecting', status: 'lost' });
+  mobile.update(ready);
+  expect(on).toBe(false);
+  tap(() => mobile.mute(false));
+  expect(on).toBe(true);
+});
+
 test.each(['returns undefined', 'throws synchronously'])(
   'call cleanup completes when setMicrophoneActive %s',
   async (behavior) => {

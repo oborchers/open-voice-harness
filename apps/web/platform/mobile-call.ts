@@ -129,9 +129,9 @@ export class MobileCall {
     if (!media || !this.view.MediaMetadata) return;
     const label = this.mediaLabel();
     if (label !== this.label) this.setMetadata(media, label);
-    // The microphone follows the call and the mute button only. A paused output or a track the
-    // system has not yet restored must not switch it off again, or unmuting never completes.
-    const microphone = this.phase !== 'reconnecting' && !this.muted;
+    // The microphone follows the mute button only. Safari switches it back on only in a tap on a
+    // visible page, so nothing that happens by itself, such as a lost connection, may switch it off.
+    const microphone = !this.muted;
     if (microphone === this.microphone) return;
     this.microphone = microphone;
     void this.setMicrophoneActive(microphone);
