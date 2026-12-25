@@ -11,18 +11,34 @@ import {
 } from '../../packages/server/src/bootstrap/conversation/settings';
 import { resolvedLive } from '../live/configured-adapter';
 
-function search(unloaded: string[], read: (name: string) => Promise<JsonValue | undefined>) {
-  const servers = new Map(unloaded.map((name) => [name, { source: { name } }]));
+function search(
+  unloaded: string[],
+  read: (name: string) => Promise<JsonValue | undefined>,
+  elapsed = false,
+) {
+  const servers = new Map(
+    unloaded.map((name) => [name, { source: { name }, status: 'idle', grantStatus() {} }]),
+  );
   const port = {
     servers,
     unloaded: () => unloaded,
     available: (name: string) => servers.get(name),
     list: () => unloaded.map((name) => ({ name, status: 'idle' })),
-    runtime: { scheduler: { after: () => () => {} } },
+    runtime: {
+      scheduler: {
+        after: (_ms: number, work: () => void) => {
+          if (elapsed) work();
+          return () => {};
+        },
+      },
+    },
+    completeCatalogs: new Set(),
     results: { pack: (value: JsonValue) => value },
   } as unknown as McpToolsPort;
   const routes = {
     read: (server: { source: { name: string } }) => read(server.source.name),
+    disclose: () => undefined,
+    keep() {},
     serverRoutes: () => new Map(),
   } as unknown as McpRoutes;
   return new McpSearch(port, routes);
@@ -53,6 +69,23 @@ test('an unknown server is unavailable, and an interrupted search stops waiting'
   const pending = found.find({ query: 'note' }, stopped.signal);
   stopped.abort(new Error('interrupted'));
   expect(pending).rejects.toThrow('interrupted');
+});
+
+test('a catalog that arrives after the wait is still offered to the running call', async () => {
+  const catalog = Promise.withResolvers<undefined>();
+  const found = search(['desk'], () => catalog.promise, true);
+  const offered: string[][] = [];
+  found.onFound((names) => {
+    offered.push(names);
+    return Promise.resolve(new Set<string>());
+  });
+  expect(await found.find({ query: 'note', server: 'desk' })).toMatchObject({
+    servers: [{ name: 'desk', status: 'loading' }],
+  });
+  const before = offered.length;
+  catalog.resolve(undefined);
+  await Bun.sleep(0);
+  expect(offered.length).toBe(before + 1);
 });
 
 test('agents read MCP results and pages through the shared client', () => {

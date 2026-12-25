@@ -54,6 +54,8 @@ export class McpSearch {
     if (failure) return failure;
     const tools = this.candidates(server);
     const found = words ? await this.hits(tools, words, context) : this.names(tools);
+    // Without a match to offer, a catalog that was just read still reaches the running call.
+    if (!words || !found['total']) await this.offer?.([]);
     return {
       status: 'ready',
       ...(server === undefined ? {} : { server }),
@@ -81,7 +83,14 @@ export class McpSearch {
       return { loading };
     const read = this.routes.read(server, signal).then((failure) => ({ failure }));
     const settled = brief ? await this.wait(read, signal) : await read;
-    if (!settled) return { loading: loading.add(name) };
+    if (!settled) {
+      // The running call gets a catalog that arrives after the answer.
+      void read.then(
+        () => this.offer?.([]),
+        () => {},
+      );
+      return { loading: loading.add(name) };
+    }
     return settled.failure ? { loading, failure: settled.failure } : { loading };
   }
   /** Starts the catalogs that are not there yet and waits briefly for them. */
