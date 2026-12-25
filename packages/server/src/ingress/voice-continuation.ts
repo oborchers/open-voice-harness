@@ -113,6 +113,7 @@ export class VoiceContinuation {
     if (event.type === 'outputEnded' || event.type === 'outputInterrupted') {
       this.done = true;
       this.starved = false;
+      this.quietSince = -Infinity;
       return;
     }
     if (event.type === 'outputStarted') this.done = false;
