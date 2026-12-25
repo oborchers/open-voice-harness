@@ -1,6 +1,6 @@
 # Recovering a missing Live voice reply
 
-GPT-Live 1 and 1.1 on WebSocket and WebRTC can leave a spoken turn without
+GPT-Live 1 and 1.1 can leave a spoken turn without
 assistant output. OVH previously had no bounded recovery for that situation.
 A new typed input or instruction could restart speech, but waiting alone did
 not send a command.

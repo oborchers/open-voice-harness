@@ -1,5 +1,3 @@
-import { base64 } from './protocol';
-
 /** Streaming 3:2 area resampling. Retain partial groups across relay packets. */
 export class GeminiInput {
   private carry: number[] = [];
@@ -17,4 +15,12 @@ export class GeminiInput {
     this.carry = input.slice(groups * 3);
     return base64(output);
   }
+}
+
+function base64(samples: Int16Array): string {
+  let binary = '';
+  for (const sample of samples) {
+    binary += String.fromCharCode(sample & 255, (sample >> 8) & 255);
+  }
+  return btoa(binary);
 }

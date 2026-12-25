@@ -139,7 +139,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="webrtc"
 responsesModel="gpt-6-luna"
 `;
 

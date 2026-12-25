@@ -1,7 +1,8 @@
 import { expect } from 'bun:test';
+import { RelayLive } from '../fixtures/relay-live';
 import { MessageDelivery, Messages, PendingInputs, StateAttention } from '@ovh/core';
 import type { ProfileText } from '@ovh/core/contracts';
-import { FakeLive, gptLiveCapabilities } from '@ovh/live';
+import { gptLiveCapabilities } from '@ovh/live';
 import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { fixture } from '../unit/relay-fixture';
 import { harness } from '../unit/helpers';
@@ -81,7 +82,7 @@ export function repeatedResult(r: Replay): void {
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);
   const injected: unknown[] = [];
-  const live = new FakeLive();
+  const live = new RelayLive();
   live.inject = (text) => {
     injected.push(text);
   };

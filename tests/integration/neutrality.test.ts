@@ -19,7 +19,6 @@ import type {
   Call,
   HistoryItem,
 } from '@ovh/core/contracts';
-import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import { recoveryProcess, recoveryBrowser, invoke } from './recovery-helper';
 import type { RecoveryProcess } from './recovery-helper';
 import { rpc } from './mcp-helper';
@@ -28,7 +27,6 @@ import { createToken } from '@ovh/server';
 type State = {
   startup: LiveConnect;
   injected: (ExternalEnvelope | string)[];
-  audio: number[][];
   snapshot: Snapshot;
   calls: Call[];
   history: HistoryItem[];
@@ -122,6 +120,18 @@ async function backchannel(
     ),
   ).toHaveLength(0);
   await call(child, 'message_resume', {});
+  const output = (playing: boolean) =>
+    browser.ws.send(
+      JSON.stringify({
+        type: 'media_output',
+        clientGen: session.clientGen,
+        providerGen: session.providerGen,
+        playbackEpoch: session.playbackEpoch,
+        time: Date.now(),
+        playing,
+      }),
+    );
+  output(true);
   activity(browser, session, false);
   await child.command('flush');
   // Before the 500 ms pause no report may be injected.
@@ -138,23 +148,7 @@ async function backchannel(
       (value) => typeof value !== 'string' && value.kind === 'notify',
     ),
   ).toHaveLength(0);
-  await child.command('event', {
-    type: 'audio',
-    segment: 1,
-    position: 2,
-    audio: Buffer.from(new Int16Array([300, -100]).buffer).toString('base64'),
-    attribution: 'unknown',
-  });
-  browser.ws.send(
-    JSON.stringify({
-      type: 'diagnostic',
-      clientGen: session.clientGen,
-      providerGen: session.providerGen,
-      playbackEpoch: session.playbackEpoch,
-      time: Date.now(),
-      queueSamples: 0,
-    }),
-  );
+  output(false);
   await child.command('flush');
   await Bun.sleep(150);
   expect(
@@ -173,17 +167,7 @@ async function backchannel(
   // Acceptance alone leaves the output running.
   expect(notification.result['status']).toBe('working');
   // Acceptance completes the notice once the device output has ended; no playback proof is needed.
-  for (const playing of [true, false])
-    browser.ws.send(
-      JSON.stringify({
-        type: 'media_output',
-        clientGen: session.clientGen,
-        providerGen: session.providerGen,
-        playbackEpoch: session.playbackEpoch,
-        time: Date.now(),
-        playing,
-      }),
-    );
+  for (const playing of [true, false]) output(playing);
   await child.command('flush');
   expect((await request('tasks/get', { taskId: noticeId })).result['status']).toBe('completed');
   const ask = await request('tools/call', {
@@ -227,13 +211,7 @@ test('example profile proves every core seam in a real process with empty HOME a
   cleanup.push(() => child.kill());
   const browser = recoveryBrowser(child.url);
   cleanup.push(() => browser.ws.close());
-  browser.ws.binaryType = 'arraybuffer';
-  const output = new Promise<Uint8Array>((receive) =>
-    browser.ws.addEventListener('message', ({ data }) => {
-      if (data instanceof ArrayBuffer) receive(new Uint8Array(data));
-    }),
-  );
-  const welcome = await browser.hello();
+  await browser.hello();
   const initial = await state(child);
   expect(initial.isolation.emptyXdgConfiguration).toBe(true);
   expect(initial.isolation.path).toBe(options.env['PATH']!);
@@ -251,37 +229,12 @@ test('example profile proves every core seam in a real process with empty HOME a
   expect(initial.startup.instructions).toContain('greeting');
   expect(initial.startup.instructions).not.toContain('Say hello and explain');
   expect((await fetch(child.url)).status).toBe(200);
-  browser.ws.send(
-    encodeAudio({
-      header: {
-        version: 1,
-        sampleRate: 24000,
-        clientGen: welcome.clientGen,
-        providerGen: welcome.providerGen,
-        playbackEpoch: welcome.playbackEpoch,
-        segment: 1,
-        position: 0,
-        samples: 3,
-      },
-      samples: new Int16Array([100, -200, 300]),
-    }),
-  );
-  await child.command('flush');
-  expect((await state(child)).audio).toEqual([[100, -200, 300]]);
   await child.command('event', { type: 'transcript', role: 'user', text: 'Hello offline' });
   await child.command('event', {
     type: 'transcript',
     role: 'assistant',
     text: 'Hello from the fake adapter',
   });
-  await child.command('event', {
-    type: 'audio',
-    segment: 1,
-    position: 0,
-    audio: Buffer.from(new Int16Array([300, -100]).buffer).toString('base64'),
-    attribution: 'unknown',
-  });
-  expect([...decodeAudio(await output).samples]).toEqual([300, -100]);
   expect((await state(child)).history).toMatchObject([
     { role: 'user', text: 'Hello offline' },
     {

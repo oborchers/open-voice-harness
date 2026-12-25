@@ -66,7 +66,7 @@ prompt="Help the caller with stored conversation updates."
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-transport="${google ? 'websocket' : 'webrtc'}"
+${google ? 'transport = "websocket"' : ''}
 betweenCallMessagesSpoken=${betweenCalls}
 ${model}
 [profile.agents.worker]
@@ -400,9 +400,11 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       });
 
       const recap = 'The tests finished, and one question is still open.';
-      const chunks = runtime.store.eventCount(a, 'playback.received');
+      // Relayed audio is recorded per packet, reflected WebRTC output as activity only.
+      const output = adapter === 'gemini-live' ? 'playback.received' : 'live.outputActivity';
+      const chunks = runtime.store.eventCount(a, output);
       app.playRecap(recap);
-      await until(() => runtime.store.eventCount(a, 'playback.received') === chunks + 1);
+      await until(() => runtime.store.eventCount(a, output) === chunks + 1);
       const { clientGen, providerGen, playbackEpoch } = runtime.store.session(a);
       const interruptCount = runtime.store.eventCount(a, 'playback.interrupted');
       back.ws.send(

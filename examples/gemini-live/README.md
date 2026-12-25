@@ -82,7 +82,7 @@ Pricing and protocol were checked on 2026-12-24:
 
 ## Listen and inspect
 
-Use the same German prompts, device, room and volume for GPT-Live over WebSocket.
+Use the same German prompts, device, room and volume for GPT-Live.
 Start with headphones, then try speakers. Keep one call going for at least 12
 minutes. Introduce a name or number early and ask for it again after a transport
 renewal. Check whether the model follows its original instructions and whether

@@ -140,7 +140,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
-transport="webrtc"
 `);
   const callbacks: (() => void)[] = [];
   const connections: import('@ovh/core/contracts').LiveSocketEvents[] = [];

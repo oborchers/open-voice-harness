@@ -58,7 +58,7 @@ prompt = "Synthetic context usage probe"
 adapter = "${layout.adapter}"
 [profile.live.adapters.${layout.adapter}]
 model = "${layout.model}"
-transport = "${layout.adapter === 'gpt-live' ? 'webrtc' : 'websocket'}"
+${layout.adapter === 'gpt-live' ? '' : 'transport = "websocket"'}
 ${layout.settings}
 [profile.summary]
 adapter = "none"

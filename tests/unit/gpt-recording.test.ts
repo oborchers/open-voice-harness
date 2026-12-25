@@ -13,7 +13,7 @@ const input: LiveConnect = {
 };
 
 test('a fork can change Responses overrides, while voice, delegation and wake rules are inherited', () => {
-  const { inherited, overrides } = recordingConfiguration('webrtc', {
+  const { inherited, overrides } = recordingConfiguration({
     ...input,
     options: {
       ...input.options,
@@ -43,7 +43,7 @@ test('a fork can change Responses overrides, while voice, delegation and wake ru
     'acknowledgement_delay_ms',
   ]);
 
-  const client = recordingConfiguration('webrtc', {
+  const client = recordingConfiguration({
     ...input,
     options: { delegation: 'client', provider: { acknowledgement_delay_ms: 100 } },
     idle: { policy: 'standby' },

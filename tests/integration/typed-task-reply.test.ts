@@ -29,7 +29,6 @@ adapter="gpt-live"
 model="test"
 voice="nuri"
 responsesModel="test"
-transport="webrtc"
 `);
   const server = taskServer();
   put(

@@ -348,7 +348,8 @@ export function recordLiveEvent(
   else store.recordEvent(id, `live.${event.type}`, reportedLiveEvent(event));
   if (event.type === 'paused' && transport === 'webrtc')
     store.usage.voiceGap(id, event.providerGen, 'standby_usage_unavailable');
-  return event.type !== 'rtc.startup';
+  // Startup phases and reflected output activity are observations for the server only.
+  return event.type !== 'rtc.startup' && event.type !== 'outputActivity';
 }
 
 function recordLiveError(

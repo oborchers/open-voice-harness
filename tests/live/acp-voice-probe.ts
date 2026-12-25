@@ -4,12 +4,11 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
-import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
-import { gptSockets } from './transport';
+import { gptSignaling } from './transport';
+import { browserVoice, type BrowserVoice } from './browser-voice';
 import { observeProviderClose } from './provider-close';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
-import type { AgentProcess, JsonValue } from '@ovh/core/contracts';
-import type { AudioWelcome, LiveEvent } from '@ovh/core/contracts';
+import type { AgentProcess, JsonValue, LiveSocketFactory } from '@ovh/core/contracts';
 
 async function wave(path: string): Promise<Int16Array> {
   const bytes = await Bun.file(path).bytes();
@@ -59,7 +58,6 @@ const profile = (await Bun.file('examples/german/profile.toml').text())
     '[profile.live.adapters.gpt-live]',
     '[profile.live.adapters.gpt-live]\nmaxSessionSeconds = 60',
   )
-  .replace('transport = "webrtc"', 'transport = "websocket"')
   .replace(
     'backend_prompt = "',
     'backend_prompt = "Nutze für Dateiaufträge ausschließlich agent_submit mit agent claude. Der Auftrag betrifft probe.txt. Frage nach dem Ergebnis mit status und fasse es vorlesbar zusammen. ',
@@ -125,14 +123,20 @@ const constrained: AgentProcess = {
     };
   },
 };
-const providerClose = observeProviderClose(gptSockets('OPENAI_API_KEY'));
+let sideband!: LiveSocketFactory;
+const providerClose = observeProviderClose({ open: (events) => sideband.open(events) });
+const signaling = gptSignaling('OPENAI_API_KEY', undefined, (factory) => {
+  sideband = factory;
+  return providerClose.sockets;
+});
 const runtime = start(
   { cwd, home, port: 0 },
-  { agents: { processes: constrained }, liveSockets: providerClose.sockets },
+  { agents: { processes: constrained }, webRtc: signaling },
 );
 let taskCompleted = false;
 let agentOutput = '';
-let completionAudioBaseline = 0;
+let completionTranscriptBaseline = 0;
+let completionEnergy: Promise<number> | undefined;
 const stopRecords = runtime.store.subscribe((event) => {
   if (event.type !== 'record.changed') return;
   const record = event.data as { id?: string; state?: string; data?: { output?: string } };
@@ -140,7 +144,9 @@ const stopRecords = runtime.store.subscribe((event) => {
   if (record.id?.startsWith('task_') && record.state === 'completed') {
     taskCompleted = true;
     agentOutput = record.data?.output ?? '';
-    completionAudioBaseline = voicedSamples;
+    completionTranscriptBaseline = transcript.length;
+    completionEnergy = voice?.received();
+    completionEnergy?.catch(() => finish('client_error'));
   }
 });
 const stopPermissions = runtime.attention.subscribe(() => {
@@ -163,13 +169,32 @@ let billedSeconds: number | null = null;
 let readyAt: number | null = null;
 let transcript = '';
 let userTranscript = '';
-let samplesReceived = 0;
-let voicedSamples = 0;
-let firstOutputAt: number | null = null;
-let lastVoicedInputAt: number | null = null;
+let voice: BrowserVoice | undefined;
+const acceptanceComplete = () =>
+  taskCompleted &&
+  readObserved &&
+  agentOutput.includes('731') &&
+  /731|sieben/i.test(transcript.slice(completionTranscriptBaseline));
+let spoken: Promise<unknown> | undefined;
+let checking = false;
+/** A matching transcript counts only with audio received after the agent result. */
+async function confirmAnswer() {
+  if (checking) return;
+  checking = true;
+  await spoken;
+  await voice?.audible(await completionEnergy);
+  finish('answer_observed');
+}
 const errors: string[] = [];
 const unsubscribe = runtime.live.subscribe((event) => {
-  if (event.type === 'ready') readyAt = performance.now() - baseline;
+  if (event.type === 'ready') {
+    readyAt = performance.now() - baseline;
+    // The browser unmutes its microphone once its own media connection is up.
+    setTimeout(() => {
+      spoken = voice?.speak();
+      spoken?.catch(() => finish('client_error'));
+    }, 1500);
+  }
   if (event.type === 'usage') {
     usageObserved = true;
     billedSeconds = event.seconds ?? null;
@@ -177,129 +202,22 @@ const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'transcript') {
     if (event.role === 'assistant') transcript += event.text;
     else userTranscript += event.text;
+    if (acceptanceComplete()) void confirmAnswer().catch(() => finish('client_error'));
   }
   if (event.type === 'error') {
     errors.push(event.code);
     finish('provider_error');
   }
 });
-const socket = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
-socket.binaryType = 'arraybuffer';
-let welcome: AudioWelcome | undefined;
-let interval: ReturnType<typeof setInterval> | undefined;
-let inputPosition = 0;
-let sentPosition = 0;
-let segment = 0;
-let inputSpeaking = false;
-const acceptanceComplete = () =>
-  taskCompleted &&
-  readObserved &&
-  agentOutput.includes('731') &&
-  /731|sieben/i.test(transcript) &&
-  voicedSamples > completionAudioBaseline &&
-  inputPosition >= input.length;
-socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
-socket.onerror = () => finish('client_error');
-socket.onclose = () => finish('client_closed');
-socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-  try {
-    if (typeof data === 'string') {
-      const event = JSON.parse(data) as AudioWelcome | LiveEvent;
-      if (event.type === 'welcome') welcome = event;
-      if (event.type === 'error') {
-        errors.push(event.code);
-        finish('relay_error');
-      }
-      if (event.type === 'ready' && !interval)
-        interval = setInterval(() => {
-          if (!welcome || reason || socket.readyState !== WebSocket.OPEN) return;
-          const samples = new Int16Array(480);
-          const source = input.subarray(inputPosition, inputPosition + 480);
-          samples.set(source);
-          inputPosition += source.length;
-          if (samples.some((sample) => Math.abs(sample) > 327))
-            lastVoicedInputAt = performance.now() - baseline;
-          const speaking =
-            lastVoicedInputAt !== null && performance.now() - baseline - lastVoicedInputAt < 300;
-          if (speaking !== inputSpeaking) {
-            inputSpeaking = speaking;
-            socket.send(
-              JSON.stringify({
-                type: 'activity',
-                clientGen: welcome.clientGen,
-                providerGen: welcome.providerGen,
-                playbackEpoch: welcome.playbackEpoch,
-                speaking,
-                probability: speaking ? 1 : 0,
-                time: performance.now(),
-              }),
-            );
-          }
-          socket.send(
-            encodeAudio({
-              header: {
-                version: 1,
-                clientGen: welcome.clientGen,
-                providerGen: welcome.providerGen,
-                playbackEpoch: welcome.playbackEpoch,
-                segment: segment++,
-                position: sentPosition,
-                sampleRate: 24000,
-                samples: 480,
-              },
-              samples,
-            }),
-          );
-          sentPosition += samples.length;
-          if (acceptanceComplete()) finish('answer_observed');
-        }, 20);
-    } else if (welcome) {
-      const packet = decodeAudio(new Uint8Array(data));
-      samplesReceived += packet.samples.length;
-      const audible = packet.samples.filter((sample) => Math.abs(sample) > 327).length;
-      voicedSamples += audible;
-      if (audible && firstOutputAt === null) firstOutputAt = performance.now() - baseline;
-      // This driver has no player. It reports no rendered content and never claims heard.
-      socket.send(
-        JSON.stringify({
-          type: 'receipt',
-          progress: {
-            clientGen: welcome.clientGen,
-            providerGen: welcome.providerGen,
-            playbackEpoch: welcome.playbackEpoch,
-            segment: packet.header.segment,
-            received: samplesReceived,
-            rendered: 0,
-            discarded: 0,
-            missing: 0,
-            concealed: 0,
-            state: 'suspended',
-            status: 'uncertain',
-            evidence: {
-              attribution: 'unknown',
-              endConfirmed: false,
-              deviceKnown: false,
-              uninterrupted: false,
-            },
-          },
-        }),
-      );
-      if (acceptanceComplete()) finish('answer_observed');
-    }
-  } catch {
-    finish('invalid_probe_event');
-  }
-};
 const deadline = setTimeout(() => finish('deadline'), 60000);
 const interrupt = () => finish('signal');
 process.once('SIGINT', interrupt);
 process.once('SIGTERM', interrupt);
 try {
+  voice = await browserVoice(input, runtime.url);
   await finished;
-  clearInterval(interval);
   clearTimeout(deadline);
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'finish' }));
-  socket.close();
+  await voice.end().catch(() => {});
   let releaseWait: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     providerClose.done,
@@ -314,22 +232,12 @@ try {
     reason,
     model: 'gpt-live-1.1',
     voice: 'nuri',
-    transport: 'websocket',
+    transport: 'webrtc',
     nativeAgent: '@agentclientprotocol/claude-agent-acp@0.117.1',
     elapsedMs: performance.now() - baseline,
     readyAtMs: readyAt,
     userTranscript,
     assistantTranscript: transcript,
-    samplesReceived,
-    voicedSamples,
-    samplesRendered: 0,
-    receiptStatus: 'uncertain',
-    firstNonSilentOutputMs: firstOutputAt,
-    lastNonSilentInputMs: lastVoicedInputAt,
-    serverPathLatencyMs:
-      firstOutputAt !== null && lastVoicedInputAt !== null
-        ? firstOutputAt - lastVoicedInputAt
-        : null,
     providerClosedAcknowledged: providerClose.acknowledged,
     usageObserved,
     billedLiveSeconds: billedSeconds,
@@ -351,12 +259,11 @@ try {
   console.log(JSON.stringify(report));
   process.exitCode = success ? 0 : 1;
 } finally {
-  clearInterval(interval);
   clearTimeout(deadline);
   unsubscribe();
   stopRecords();
   stopPermissions();
-  socket.close();
+  await voice?.close();
   runtime.close();
   native.close();
   process.removeListener('SIGINT', interrupt);

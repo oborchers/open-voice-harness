@@ -1,3 +1,4 @@
+import { answerOffers, syntheticOffer } from '../fixtures/voice-offer';
 import { answerArgs } from '../fixtures/tool-args';
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
@@ -720,7 +721,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
-transport="webrtc"
 `,
   );
   let providerClosed = false;
@@ -1287,7 +1287,10 @@ test('only the browser call owner or a direct local bearer can end a hosted call
   const authorization = { Authorization: `Bearer ${local}` };
   const audio = socket(app, owner.cookie);
   await audio.opened;
-  audio.ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  answerOffers(audio.ws);
+  audio.ws.send(
+    JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+  );
   expect(await audio.next()).toMatchObject({ type: 'welcome' });
 
   const end = (headers?: Record<string, string>) =>
@@ -1308,7 +1311,10 @@ test('only the browser call owner or a direct local bearer can end a hosted call
 
   const another = socket(app, owner.cookie);
   await another.opened;
-  another.ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  answerOffers(another.ws);
+  another.ws.send(
+    JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+  );
   expect(await another.next()).toMatchObject({ type: 'welcome' });
   expect(await endRunningCall(s.options.home, local)).toEqual({ ended: true });
   await another.closed;
@@ -1317,10 +1323,12 @@ test('only the browser call owner or a direct local bearer can end a hosted call
 async function operatorAudio(app: ReturnType<typeof launch>, cookie: string, resumeToken?: string) {
   const audio = socket(app, cookie, undefined, 'Mozilla/5.0 (iPhone)');
   await audio.opened;
+  answerOffers(audio.ws);
   audio.ws.send(
     JSON.stringify({
       type: 'hello',
       version: 1,
+      capabilities: ['rtc'],
       ...(resumeToken === undefined ? { newStart: true } : { resumeToken }),
     }),
   );
@@ -1429,6 +1437,8 @@ function browserController(connect: () => ReturnType<typeof socket>) {
     },
     device: () => ({
       prepare: () => Promise.resolve(),
+      offer: () => Promise.resolve(syntheticOffer),
+      answer: () => Promise.resolve(),
       configure: () => Promise.resolve(),
       receive() {},
       stop() {},
@@ -1521,7 +1531,7 @@ for (const scenario of ['resume', 'ended', 'same conversation', 'other conversat
         id: original.id,
         conversationId: original.conversationId,
       });
-      expect(phone.hellos[1]?.capabilities).toEqual(['resume-only']);
+      expect(phone.hellos[1]?.capabilities).toEqual(['rtc', 'resume-only']);
       expect(typeof phone.hellos[1]?.resumeToken).toBe('string');
       expect(phone.hellos[1]).not.toHaveProperty('newStart');
       expect(phone.device.captureStopped).toBe(0);

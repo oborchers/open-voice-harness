@@ -15,7 +15,7 @@ const home = join(root, 'global');
 mkdirSync(home);
 writeFileSync(
   join(home, 'config.toml'),
-  `config_version=1\n[profile]\nprompt="Synthetic browser probe"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\ntransport = "websocket"\nresponsesModel = "fake"\nmaxSessionSeconds = 300\n[profile.dispatcher]\nadapter = "openai"\nmodel = "fake"\napi_key = "env:OPENAI_API_KEY"\n[profile.player]\ntrimBacklogSilence = ${trim}\n`,
+  `config_version=1\n[profile]\nprompt="Synthetic browser probe"\n[profile.live]\nadapter="gemini-live"\n[profile.live.adapters.gemini-live]\ntransport = "websocket"\nmaxSessionSeconds = 300\n[profile.dispatcher]\nadapter = "openai"\nmodel = "fake"\napi_key = "env:OPENAI_API_KEY"\n[profile.player]\ntrimBacklogSilence = ${trim}\n`,
 );
 const sockets: LiveSocketFactory = {
   open(events) {
@@ -27,14 +27,12 @@ const sockets: LiveSocketFactory = {
     queueMicrotask(() => events.open());
     return {
       send(raw) {
-        const event = JSON.parse(raw) as { type: string; audio?: string };
-        if (event.type === 'session.start') {
-          events.message(
-            JSON.stringify({
-              type: 'session.started',
-              session: { expires_at: Math.floor(Date.now() / 1000) + 3600 },
-            }),
-          );
+        const frame = JSON.parse(raw) as {
+          setup?: object;
+          realtimeInput?: { audio?: { data?: string } };
+        };
+        if (frame.setup) {
+          events.message(JSON.stringify({ setupComplete: {} }));
           if (burst) {
             queueMicrotask(() => emitBurst((message) => events.message(message)));
             return true;
@@ -49,16 +47,12 @@ const sockets: LiveSocketFactory = {
               now < quietUntil ? 0 : Math.sin(((position + i) * 2 * Math.PI * 220) / 24000) * 8000,
             );
             position += samples.length;
-            events.message(
-              JSON.stringify({
-                type: 'session.output_audio.delta',
-                delta: Buffer.from(samples.buffer).toString('base64'),
-              }),
-            );
+            events.message(audioFrame(samples));
           }, 100);
         }
-        if (event.type === 'session.input_audio.append' && event.audio) {
-          const bytes = Buffer.from(event.audio, 'base64');
+        const input = frame.realtimeInput?.audio?.data;
+        if (input) {
+          const bytes = Buffer.from(input, 'base64');
           let peak = 0;
           for (let i = 0; i < bytes.length; i += 2)
             peak = Math.max(peak, Math.abs(bytes.readInt16LE(i)));
@@ -67,19 +61,11 @@ const sockets: LiveSocketFactory = {
             needsQuiet = true;
           }
         }
-        if (event.type === 'session.close')
-          events.message(
-            JSON.stringify({
-              type: 'session.closed',
-              usage: { seconds: 0 },
-              reason: 'close_requested',
-            }),
-          );
         return true;
       },
       close() {
         clearInterval(interval);
-        events.closed();
+        events.closed(1000);
       },
     };
   },
@@ -131,11 +117,14 @@ function emitBurst(send: (message: string) => void): void {
       const amplitude = i >= 24_000 && i < 48_000 ? 28 : 8000;
       return Math.sin((i * 2 * Math.PI * 220) / 24000) * amplitude;
     });
-    send(
-      JSON.stringify({
-        type: 'session.output_audio.delta',
-        delta: Buffer.from(samples.buffer).toString('base64'),
-      }),
-    );
+    send(audioFrame(samples));
   }
+}
+
+function audioFrame(samples: Int16Array): string {
+  const inlineData = {
+    mimeType: 'audio/pcm;rate=24000',
+    data: Buffer.from(samples.buffer).toString('base64'),
+  };
+  return JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
 }

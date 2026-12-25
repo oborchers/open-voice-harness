@@ -43,7 +43,6 @@ adapter="gpt-live"
 model="test"
 voice="nuri"
 responsesModel="test"
-transport="webrtc"
 `,
     async call(id, name, input) {
       const output = peer.result(id);

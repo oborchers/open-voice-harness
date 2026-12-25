@@ -17,7 +17,6 @@ prompt="Summary enablement fixture"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-transport="webrtc"
 responsesModel="gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
 api_key="env:SHARED"

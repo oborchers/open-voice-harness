@@ -1,4 +1,5 @@
 import { resolvedLive } from '../live/configured-adapter';
+import { RelayLive } from '../fixtures/relay-live';
 import { expect } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { effectiveConfig, profileText } from '@ovh/core';
@@ -12,7 +13,6 @@ import type {
   ConversationSummarizer,
 } from '@ovh/core/contracts';
 import type { AttentionSignal } from '@ovh/core/contracts';
-import { FakeLive } from '@ovh/live';
 import { ConversationSummaryWorker } from '../../packages/server/src/ingress/conversation-summary';
 import type { SummaryPricing } from '../../packages/server/src/ingress/conversation-summary';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
@@ -32,7 +32,7 @@ export function fixture(
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
   const session = store.resume('/test');
-  const live = new FakeLive();
+  const live = new RelayLive();
   if (capabilities) Object.defineProperty(live, 'capabilities', { value: capabilities });
   let emit!: (event: LiveEvent) => void;
   const subscribe = live.subscribe.bind(live);

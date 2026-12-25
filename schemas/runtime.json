@@ -3,9 +3,6 @@
   "$id": "https://example.org/ovh/runtime.json",
   "title": "Runtime contracts",
   "x-live-provider-defs": {
-    "GptAudioFormat": {
-      "enum": ["pcm24", "pcm16", "pcmu", "pcma"]
-    },
     "GptConnectionOptions": {
       "type": "object",
       "additionalProperties": false,
@@ -15,9 +12,6 @@
         },
         "backendEffort": {
           "enum": ["provider-default", "none", "low", "medium", "high", "xhigh", "max"]
-        },
-        "audioFormat": {
-          "$ref": "#/$defs/GptAudioFormat"
         },
         "speechEagerness": {
           "enum": ["low", "medium", "high"]
@@ -234,63 +228,6 @@
         }
       },
       "required": ["type", "responses"]
-    },
-    "GptForkWebSocketStart": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "type": {
-          "type": "string",
-          "minLength": 1
-        },
-        "session": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "store": {
-              "type": "boolean"
-            },
-            "delegation": {
-              "$ref": "#/$defs/GptForkDelegation"
-            },
-            "audio": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "format": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "type": {
-                          "const": "audio/pcm"
-                        },
-                        "rate": {
-                          "enum": [16000, 24000]
-                        }
-                      },
-                      "required": ["type", "rate"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "type": {
-                          "enum": ["audio/pcmu", "audio/pcma"]
-                        }
-                      },
-                      "required": ["type"]
-                    }
-                  ]
-                }
-              },
-              "required": ["format"]
-            }
-          }
-        }
-      },
-      "required": ["type", "session"]
     },
     "GptForkWebRtcRequest": {
       "type": "object",
@@ -4134,6 +4071,7 @@
                 "outputStarted",
                 "outputEnded",
                 "userActivity",
+                "outputActivity",
                 "rollover",
                 "paused",
                 "resumed"

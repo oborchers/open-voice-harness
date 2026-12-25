@@ -1,6 +1,4 @@
-import { encodeAudio, type AudioWelcome, type LiveSocketFactory } from '@ovh/core/contracts';
-import { gptAuthorization, gptSocketOptions } from '@ovh/live';
-import { liveSockets } from '../../packages/server/src/platform/provider';
+import type { LiveSocketFactory } from '@ovh/core/contracts';
 
 const targetBackend = 'gpt-6.1-terra';
 
@@ -94,13 +92,10 @@ export function evidence() {
   };
 }
 
-export function connectOnce(observe: (data: string) => void): LiveSocketFactory {
-  const factory = liveSockets({
-    ...gptSocketOptions,
-    authorization: gptAuthorization(() => process.env['OPENAI_API_KEY']!),
-  });
+/** Wraps the sideband of a probe and lets it connect once. */
+export function connectOnce(observe: (data: string) => void) {
   let opened = false;
-  return {
+  return (factory: LiveSocketFactory): LiveSocketFactory => ({
     open(events) {
       if (opened) throw new Error('The reasoning probe allows a single provider connection');
       opened = true;
@@ -112,7 +107,7 @@ export function connectOnce(observe: (data: string) => void): LiveSocketFactory 
         },
       });
     },
-  };
+  });
 }
 
 export function beforeDeadline<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -123,37 +118,4 @@ export function beforeDeadline<T>(promise: Promise<T>, signal: AbortSignal): Pro
   return Promise.race([promise, timeout.promise]).finally(() =>
     signal.removeEventListener('abort', abort),
   );
-}
-
-export async function sendQuestion(
-  socket: WebSocket,
-  welcome: AudioWelcome,
-  samples: Int16Array,
-  signal: AbortSignal,
-) {
-  const size = 480;
-  const silence = 24000;
-  for (let position = 0; position < samples.length + silence; position += size) {
-    signal.throwIfAborted();
-    if (socket.readyState !== WebSocket.OPEN)
-      throw new Error('Audio relay closed during the question');
-    const frame = new Int16Array(size);
-    frame.set(samples.subarray(position, position + size));
-    socket.send(
-      encodeAudio({
-        header: {
-          version: 1,
-          clientGen: welcome.clientGen,
-          providerGen: welcome.providerGen,
-          playbackEpoch: welcome.playbackEpoch,
-          segment: position / size,
-          position,
-          sampleRate: 24000,
-          samples: size,
-        },
-        samples: frame,
-      }),
-    );
-    await Bun.sleep(20);
-  }
 }

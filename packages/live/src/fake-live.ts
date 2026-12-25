@@ -1,11 +1,12 @@
+import { offlineSdpAnswer } from '@ovh/core/contracts';
 import type {
+  AudioPacket,
   ExternalEnvelope,
   HistoryItem,
   LiveAdapter,
   LiveConnect,
   InjectionMode,
   ProfileText,
-  AudioPacket,
   LiveEvent,
   PlaybackProgress,
 } from '@ovh/core/contracts';
@@ -24,26 +25,23 @@ export class FakeLive implements LiveAdapter {
   private connected = false;
   readonly received: ExternalEnvelope[] = [];
   private readonly listeners = new Set<(event: LiveEvent) => void>();
-  readonly audio: AudioPacket[] = [];
   readonly progress: PlaybackProgress[] = [];
   history: HistoryItem[] = [];
-  declare negotiate?: NonNullable<LiveAdapter['negotiate']>;
-  /** With a scripted SDP answer the adapter takes the WebRTC path and is ready once negotiated. */
-  constructor(answer?: string) {
-    if (answer === undefined) return;
-    this.negotiate = (_offer, answerReady) => {
-      answerReady?.(answer);
-      this.listeners.forEach((listener) =>
-        listener({ type: 'ready', providerGen: this.generation }),
-      );
-      return Promise.resolve(answer);
-    };
-  }
+  /** A test with a local media peer scripts its own SDP answer. */
+  constructor(private readonly answer: string = offlineSdpAnswer) {}
   connect(input: LiveConnect): void {
     this.generation = input.providerGen;
     this.history = structuredClone(input.history);
     this.connected = true;
-    const type = this.negotiate ? 'rtc.offer_requested' : 'ready';
+    this.announce('rtc.offer_requested');
+  }
+  /** No media peer exists. The call is ready once the browser has its offline answer. */
+  negotiate(_offer: string, answerReady?: (sdp: string) => void): Promise<string> {
+    answerReady?.(this.answer);
+    this.announce('ready');
+    return Promise.resolve(this.answer);
+  }
+  private announce(type: 'ready' | 'rtc.offer_requested'): void {
     this.listeners.forEach((listener) => listener({ type, providerGen: this.generation }));
   }
   inject(envelope: ExternalEnvelope | ProfileText, _mode: InjectionMode): void {
@@ -54,10 +52,8 @@ export class FakeLive implements LiveAdapter {
     this.inject(answer, 'silent');
     return true;
   }
-  sendAudio(frame: AudioPacket): boolean {
-    if (!this.accepts(frame.header.providerGen)) return false;
-    this.audio.push(frame);
-    return true;
+  sendAudio(_frame: AudioPacket): boolean {
+    return false;
   }
   subscribe(listener: (event: LiveEvent) => void): () => void {
     this.listeners.add(listener);

@@ -1,7 +1,7 @@
 import { resolvedLive } from '../live/configured-adapter';
+import { RelayLive } from '../fixtures/relay-live';
 import { harness } from './helpers';
 import { expect, test } from 'bun:test';
-import { FakeLive } from '@ovh/live';
 import { replaceableLive } from '../../packages/server/src/bootstrap/replaceable-live';
 import { mcpVoiceTools } from '../../packages/server/src/bootstrap/mcp-voice-tools';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
@@ -13,8 +13,8 @@ const fakeConfig = () =>
 import type { LiveAdapter, LiveEvent, LiveTool } from '@ovh/core/contracts';
 
 test('provider replacement retains subscriptions and forwards optional and required ports', async () => {
-  const first = new FakeLive();
-  const second: LiveAdapter = new FakeLive();
+  const first = new RelayLive();
+  const second: LiveAdapter = new RelayLive();
   second.negotiate = (offer) => Promise.resolve(offer + '-answer');
   second.power = () => true;
   second.steer = () => true;
@@ -99,7 +99,7 @@ test('provider replacement retains subscriptions and forwards optional and requi
 test.each([['new'], []])(
   'retries an unconfirmed replacement from an explicit reload (%j)',
   async (...names) => {
-    const adapter: LiveAdapter = new FakeLive();
+    const adapter: LiveAdapter = new RelayLive();
     const requests: string[][] = [];
     let reject!: () => void;
     adapter.updateTools = (tools, rejected) => {

@@ -1,6 +1,7 @@
 import { expect } from 'bun:test';
+import { offlineSdpAnswer } from '@ovh/core/contracts';
 import { FakeLive } from '../../../packages/live/src/fake-live';
-import { longMaterial, type LiveCase } from '../live';
+import { longMaterial, sdpOffer, type LiveCase } from '../live';
 
 export const fakeCases: LiveCase[] = [
   {
@@ -12,10 +13,8 @@ export const fakeCases: LiveCase[] = [
     },
     async exercise({ live, peer }, probe) {
       expect(live).toBeInstanceOf(FakeLive);
-      const fake = live as FakeLive;
-      await probe('audio', () => {
-        expect(fake.audio).toHaveLength(1);
-        expect(fake.audio[0]?.samples).toEqual(new Int16Array(6).fill(0x1234));
+      await probe('audio', async () => {
+        expect(await live.negotiate!(sdpOffer)).toBe(offlineSdpAnswer);
       });
       await probe('tools:none', () => {
         expect(live.capabilities.toolMode).toBe('none');

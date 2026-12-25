@@ -31,7 +31,7 @@ prompt=${JSON.stringify(prompt)}
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="${adapter === gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
-transport="${adapter === gpt ? 'webrtc' : 'websocket'}"
+${adapter === gpt ? '' : 'transport = "websocket"'}
 ${adapter === gpt ? 'responsesModel="fixture"' : ''}
 ${extra}`);
 }
@@ -177,9 +177,7 @@ for (const language of ['English', 'German'] as const) {
       language === 'English'
         ? options(gpt)
         : workspace(
-            readFileSync('examples/german/profile.toml', 'utf8')
-              .replace('config_version = 1', '')
-              .replace('transport = "webrtc"', 'transport = "webrtc"'),
+            readFileSync('examples/german/profile.toml', 'utf8').replace('config_version = 1', ''),
           );
     const app = start(opts, { liveSockets: peer.factory });
     close.push(() => app.close());

@@ -1,3 +1,4 @@
+import { answerOffers } from '../fixtures/voice-offer';
 import { version } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
@@ -276,6 +277,7 @@ function publicAudioRejected(app: App, token: string): Promise<boolean> {
       protocols: ['ovh.audio.v1'],
       headers: { ...mcpAuth(token), Origin: origin },
     });
+    answerOffers(socket);
     socket.onerror = () => resolve(true);
     socket.onopen = () => {
       socket.close();
@@ -455,6 +457,7 @@ test('a remote OAuth client controls the running call over MCP and REST', async 
       'x-forwarded-proto': 'https',
     },
   });
+  answerOffers(socket);
   cleanup.push(() => socket.close());
   const received: { type: string; action?: string; reason?: string }[] = [];
   const ready = Promise.withResolvers<void>();
@@ -466,7 +469,10 @@ test('a remote OAuth client controls the running call over MCP and REST', async 
     if (message.type === 'ready') ready.resolve();
     if (message.reason === 'call_ended') hungUp.resolve();
   };
-  socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  socket.onopen = () =>
+    socket.send(
+      JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+    );
   await ready.promise;
   expect(await control('microphone_off')).toEqual({ status: 200, body: { accepted: true } });
   expect((await tool('sound_off')).result['structuredContent']).toEqual({ accepted: true });

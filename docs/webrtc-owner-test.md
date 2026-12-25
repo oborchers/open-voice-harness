@@ -1,119 +1,20 @@
-# Eigentümertest: WebSocket und WebRTC hören
+# WebRTC-Anbieterproben
 
-Dieser Ablauf gehört zu DR-1126 (WebRTC-Gerät im Browser, Standby-Anbindung und
-Hörvergleich für den Sprach-Client des Open Voice Harness bauen). Fake-Tests
-belegen den Softwareablauf. Nur der Eigentümer bewertet den Klang am echten Gerät.
+Fake-Tests belegen den Softwareablauf. Diese Proben halten fest, was beim
+Anbieter selbst gemessen wurde. Sie gehören zu DR-1126 (WebRTC-Gerät im Browser,
+Standby-Anbindung und Hörvergleich für den Sprach-Client des Open Voice Harness
+bauen).
 
-## Gleiche Bedingungen
-
-Die koordinierende Session baut den Client mit `bun run build` und startet zwei
-getrennte Loopback-Server über den vorhandenen Secret-Provider. Als Vorlage dient
-`examples/german/profile.toml`. Für beide gelten dieselbe Stimme `nuri`, derselbe
-Prompt, dasselbe Modell, dieselben Silero-Schwellen und dieselben Hörsignale.
-Nur `profile.live.adapters.gpt-live.transport` unterscheidet sich: `websocket` und `webrtc`.
-WebRTC ist ohne diese Auswahl der Standard. Es gibt keinen Transportwechsel
-innerhalb einer Sitzung.
-
-Für diesen Test in beiden Profilen `maxSessionSeconds = 90` im jeweiligen Adapterblock,
-`standbyAfterSeconds = 5` und `closeAfterSeconds = 60` setzen. Die 90 Sekunden
-begrenzen die gesamte offene Anbieterzeit, einschließlich Wiederverbindungen.
-Server nach der Probe beenden. Ohne Start-Tipp entsteht keine Anbietersitzung.
-Keine automatische Wiederholung eines fehlgeschlagenen bezahlten Laufs.
-
-Beide Server mit einem Befehl aus dem Repository starten. Der Prozess braucht
-`OPENAI_API_KEY` in seiner Umgebung.
-
-```sh
-bun run test:webrtc-owner
-```
-
-Der Befehl baut den Browser, legt zwei isolierte Profile an und druckt beide
-Loopback-Adressen. Jeder neue Start verwendet freie Ports. Die Server laufen
-höchstens 20 Minuten. Strg+C beendet sie früher. Sie erlauben keine automatische
-Anbieter-Erneuerung nach Fehlern. Der ausgegebene Testordner enthält
-`vergleich.txt` mit „Kieselstein 731“, beide Zustandsdatenbanken und je ein
-JSONL-Ereignisprotokoll. Die produktive Konfiguration bleibt unberührt.
-
-Die kostenfreie native Browserprobe startet separat mit `bun run test:rtc-browser`.
+Die kostenfreie native Browserprobe startet mit `bun run test:rtc-browser`.
 Die gedruckte Loopback-Adresse öffnen und einmal **Run local RTC probe** tippen.
 Sie verbindet zwei echte lokale Browser-Peers mit synthetischen Tönen und beendet
 das Audio nach höchstens 14,5 Sekunden. In Chromium bestanden alle 15 Prüfpunkte.
 Dieser Lauf benötigt keine Zugangsdaten und bewertet keinen Klang.
 
-## Hörvergleich ohne Bildschirm während des Gesprächs
-
-Chrome im Vordergrund lassen. Eingebautes Mikrofon und Laptop-Lautsprecher
-verwenden. Lautstärke, Sitzposition, Raum und Netzwerk zwischen A und B gleich
-lassen. Pro Transport genau eine kurze Sitzung starten und wieder beenden.
-
-1. Die genannte Adresse öffnen. **Start conversation** tippen und Freigabe bestätigen.
-2. Nach dem Bereitschaftssignal sagen: „Wie viel ist zwei plus zwei?“
-3. Sagen: „Erkläre in mehreren Sätzen, wie ein Leuchtturm funktioniert.“
-4. Zweimal während einer Antwort reinrufen: „Stopp. Bitte nur einen Satz.“
-   Die Ausgabe muss lokal verstummen. Eine passende neue Antwort muss hörbar werden.
-5. Eine Antwort still anhören. Unbeabsichtigte Stopps, Aussetzer und Echo zählen.
-6. Sagen: „Lies vergleich.txt und nenne den Inhalt.“ Das Werkzeug muss die echte
-   Datei lesen. Keine erfundene Ausführung akzeptieren.
-7. Während einer Antwort eine `pause`-Meldung nach dem Rezept in
-   [backchannel.md](backchannel.md#sprachrezept-für-den-eigentümertest) einliefern.
-   Sie muss in einer Pause hörbar werden. Unterbrechen und einmal aussprechen lassen.
-   Der Versuch endet als angenommen, sobald das Modell sie bestätigt hat und die Ausgabe zu Ende ist.
-8. Nach der Antwort schweigen. WebRTC meldet Anbieter-Standby durch den Standby-Ton.
-   Der Mikrofon-Track bleibt für Sprach-Wake offen. Der WebSocket-Vergleich schließt
-   bei 60 Sekunden den Anbieter statt WebRTC-Standby zu behaupten.
-9. Aus WebRTC-Standby sagen: „Nenne drei Farben.“ Wake-Ton, erstes Wort und Antwort
-   beobachten. Einen leisen kurzen Befehl gesondert prüfen. Nach geschlossenem
-   Anbieter ist der erste Befehl eventuell verloren. RTC kann den lokalen PCM-Prefix
-   nicht an den frischen Sender zurückspielen.
-10. **End conversation** tippen. Stille, beendeten Mikrofon-Track, geschlossenen Peer
-    und AudioContext sowie Anbieter-Verbrauch prüfen. Server beenden.
-
-## Messung und Protokoll
-
-Gemeinsam aufgenommene Sprache und Lautsprecher erlauben akustische Messungen.
-`wake.ready` misst serverseitig vom empfangenen lokalen Wake-Signal bis
-`session.resumed` oder neuem Anbieter-Ready. `wake.first_output` endet beim ersten
-empfangenen positiven `media_output`. Das ist eine Softwarebeobachtung mit
-100-ms-Abtastung, keine akustische Millisekundenmessung. Trifft `session.resumed`
-vor dem lokalen Wake-Signal ein, wird kein erfundener Nullwert erzeugt.
-
-Das Gerät bildet die Differenz von `getStats().totalAudioEnergy` und
-`totalSamplesDuration`. Die Profilwerte
-`player.outputSilenceRms` (Standard 0,001) und `player.outputSilenceMs`
-(Standard 600 ms) steuern `media_output.playing=false`.
-Die Pausenregel verwendet diese Beobachtung. Ein gestoppter Player bleibt stumm,
-bis der alte Strom die konfigurierte Stillezeit erreicht. Neue Ausgabe ohne diese Pause
-kann deshalb stumm bleiben. Fehlende Energiezähler führen zu einem sichtbaren
-Fehler statt einer unbelegten Standby-Meldung. Empfangsenergie belegt weder
-Lautsprecherhörbarkeit noch die Zuordnung zu einer Meldung.
-Siehe [MDN zu Empfangsenergie](https://developer.mozilla.org/en-US/docs/Web/API/RTCInboundRtpStreamStats/totalAudioEnergy).
-
-`playback.diagnostic` enthält `rtcCodec` (aus dem referenzierten Codec-Bericht),
-`rtcJitterMs`, `rtcConcealedSamples`, `rtcConcealmentEvents` und `rtcPacketsLost`,
-sofern der Browser diese Werte liefert. Statistiken werden höchstens einmal pro
-Sekunde und zusätzlich bei jedem Ausgabestatuswechsel gesendet. Zähler sind kumulativ pro Peer. Anfang,
-Ende und Differenz festhalten. Verdeckte Samples ersetzen fehlendes Audio im
-Empfang. Sie sind keine gerenderten OVH-Quellsamples. RTC-Quittungen enthalten
-keine erfundene Quellposition und keine aus Laufzeit hochgerechneten Samples.
-
-| Feld | Ergebnis |
-| --- | --- |
-| Betriebssystem, Browser, Gerät, Lautstärke, Netzwerk | offen |
-| A/B-Stimme, Prompt und Modell identisch | offen |
-| Klangpräferenz und Grund | offen |
-| Zwei automatische Stopps und passende Folgeantwort | offen |
-| Fehlstopps pro Minute reiner Assistentenausgabe | offen |
-| Werkzeug und Meldung erfolgreich | offen |
-| Standby-Ton und Wake-Ton | offen |
-| Wake bis erstes hörbares Wort, erster Befehl erhalten | offen |
-| `wake.ready` / `wake.first_output`, Anzahl gültiger Proben | offen |
-| Codec, Jitter, Verdeckungs- und Verlustzähler | offen |
-| Anbieter-Nutzungsquittung, aktive/Standby-Sekunden | offen |
-
 ## Peer allein schließen, ohne Seitenkanal
 
-Diesen getrennten bezahlten Lauf erst nach ausdrücklicher Freigabe starten.
-Er ist unabhängig vom Hörvergleich und öffnet höchstens eine Anbietersitzung:
+Diesen bezahlten Lauf erst nach ausdrücklicher Freigabe starten.
+Er öffnet höchstens eine Anbietersitzung:
 
 ```sh
 bun run test:webrtc-billing
@@ -188,7 +89,7 @@ expliziten Schließbefehl beobachtet. Daraus folgt keine allgemeine Garantie fü
 alle Verbindungsabbrüche. Die Kosten folgen aus dem gemeldeten Verbrauch und dem
 hinterlegten aktiven Minutenpreis, nicht aus einer Rechnung. Backend-Aufrufe
 waren nicht vorgesehen. Die Probe belegt weder Klangpräferenz noch akustische
-Latenz oder den Eigentümer-Hörvergleich.
+Latenz.
 
 Die [neutralen Ereignisauszüge](webrtc-billing-evidence.json) enthalten relative
 Zeitpunkte und den Verbrauch. Schlüssel, SDP und Anbieter-Sitzungskennung fehlen.
@@ -231,7 +132,7 @@ und Verlust. Die Probe belegt die Erfassung und Berichtsauswertung echter
 Statistikwerte. Sie bewertet keinen Klang. Es gab keinen zweiten Lauf.
 Die Schließung wurde bestätigt, Browser und Testserver wurden beendet.
 
-Für den Funktionstest mit Sprache den obigen Hörvergleich verwenden, die
-RTC-Sitzung beenden und ihren Bericht prüfen. Beim ersten gesprochenen
+Für den Funktionstest mit Sprache eine normale Sitzung führen, sie beenden
+und ihren Bericht prüfen. Beim ersten gesprochenen
 Anbieteroutput muss `firstAudioMs` erscheinen. Echowerte erscheinen nur,
 wenn der verwendete Browser sie bereitstellt.

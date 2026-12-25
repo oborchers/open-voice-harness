@@ -1,3 +1,4 @@
+import { answerOffers } from '../fixtures/voice-offer';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
 import { invalidSavedSettings } from '../fixtures/browser-settings';
 import { earconWav } from '../fixtures/earcons';
@@ -53,7 +54,6 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "fake"
-transport = "webrtc"
 [profile.dispatcher]
 adapter = "openai"
 model = "fake"
@@ -114,7 +114,6 @@ test('Live choices persist per folder and profile, including custom provider val
     expect(previous.values).toMatchObject({
       model: 'gpt-live-1.1',
       voice: 'nuri',
-      transport: 'webrtc',
       interruptionSource: 'local',
       startSensitivity: 'high',
     });
@@ -151,20 +150,15 @@ test('Live choices persist per folder and profile, including custom provider val
     expect((await f.request(patch({ voice: 'juni' }), { Forwarded: 'for=127.0.0.1' })).status).toBe(
       403,
     );
-    const saved = state(
-      (await (
-        await f.request(patch({ voice: 'juni', transport: 'webrtc' }))
-      ).json()) as LiveSettings,
-    );
+    const saved = state((await (await f.request(patch({ voice: 'juni' }))).json()) as LiveSettings);
     expect(saved.values.voice).toBe('juni');
     expect(saved.origins.voice).toBe('browser-settings');
     expect(saved.defaults.voice).toBe('nuri');
     expect(f.runtime.config.origins['profile.live.adapters.gpt-live.voice']).toBe(
       'browser-settings',
     );
-    expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']?.transport).toBe('webrtc');
     f.restart();
-    expect(state(await f.read()).overrides).toEqual({ voice: 'juni', transport: 'webrtc' });
+    expect(state(await f.read()).overrides).toEqual({ voice: 'juni' });
     expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']?.voice).toBe('juni');
     expect((await f.request({ adapter: 'fake' })).status).toBe(200);
     expect((await f.read()).selected).toBe('fake');
@@ -204,12 +198,16 @@ test('voice and language update on the next call in the same conversation', asyn
       new URL('/v1/audio', f.runtime.url).href.replace('http:', 'ws:'),
       'ovh.audio.v1',
     );
+    answerOffers(ws);
     const welcome = new Promise<{
       earconAssets: Record<string, string>;
       earcons: boolean;
       transport: string;
     }>((resolve, reject) => {
-      ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+      ws.onopen = () =>
+        ws.send(
+          JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+        );
       ws.onmessage = (event) => {
         if (typeof event.data === 'string') {
           const data = JSON.parse(event.data) as {
@@ -276,12 +274,12 @@ test('settings support an explicitly selected offline test profile', async () =>
     expect(initial.selected).toBe('fake');
     expect(initial.selectedOrigin).toBe('global');
     expect(state(initial).values).toEqual({
-      transport: 'websocket',
       betweenCallMessagesSpoken: true,
     });
     expect(state(initial, 'gpt-live').selectable).toBe(false);
-    expect((await f.request(patch({ transport: 'websocket' }, 'fake'))).status).toBe(200);
-    expect(state(await f.read()).origins.transport).toBe('browser-settings');
+    expect((await f.request(patch({ transport: 'websocket' }, 'fake'))).status).toBe(400);
+    expect((await f.request(patch({ betweenCallMessagesSpoken: false }, 'fake'))).status).toBe(200);
+    expect(state(await f.read()).origins.betweenCallMessagesSpoken).toBe('browser-settings');
     expect((await f.request({ adapter: 'gpt-live' })).status).toBe(400);
     expect((await f.request(patch({}, 'fake'))).status).toBe(200);
     expect(state(await f.read()).values).toEqual(state(initial).values);
@@ -318,7 +316,6 @@ prompt="Local settings fixture"
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 responsesModel="fake"
-transport="webrtc"
 [profile.earcon_assets]
 ready=${JSON.stringify(join(f.home, 'earcons', 'custom.wav'))}
 ended=""
@@ -515,7 +512,6 @@ adapter="gpt-live"
 model = "future-profile-model"
 voice = "future-profile-voice"
 responsesModel = "fake"
-transport = "webrtc"
 [profile.dispatcher]
 adapter = "openai"
 model = "fake"

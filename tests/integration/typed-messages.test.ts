@@ -1,3 +1,4 @@
+import { answerOffers } from '../fixtures/voice-offer';
 import { answerArgs } from '../fixtures/tool-args';
 import { expect, spyOn, test } from 'bun:test';
 import {
@@ -244,9 +245,12 @@ async function voice(f: ReturnType<typeof fixture>) {
     new URL('/v1/audio', f.runtime.url.replace(/^http/, 'ws')),
     'ovh.audio.v1',
   );
+  answerOffers(socket);
   await new Promise<void>((resolve, reject) => {
     socket.onopen = () =>
-      socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+      socket.send(
+        JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+      );
     socket.onerror = () => reject(new Error('Audio socket failed'));
     socket.onmessage = (event) => {
       if (

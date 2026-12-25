@@ -113,7 +113,6 @@ api_key="env:${keyName}"
           'gpt-live': {
             configVersion: 1,
             values: {
-              transport: 'websocket',
               responsesModel: 'gpt-6-luna',
               responsesEffort: 'high',
             },
@@ -125,8 +124,8 @@ api_key="env:${keyName}"
     const effective = await get();
     expect(effective.voice.transport).toEqual({
       label: 'Transport',
-      value: 'WebSocket',
-      source: 'browser-settings',
+      value: 'WebRTC',
+      source: 'defaults',
     });
     const effectiveRows = effective.sections.flatMap(({ settings }) => settings);
     expect(effectiveRows).toContainEqual({
@@ -147,7 +146,6 @@ api_key="env:${keyName}"
           'gpt-live': {
             configVersion: 1,
             values: {
-              transport: 'websocket',
               responsesEffort: 'provider-default',
               responsesModel: 'gpt-6-luna',
             },
@@ -161,7 +159,7 @@ api_key="env:${keyName}"
       value: 'Medium (provider default)',
       source: 'browser-settings',
     });
-    expect((await select('second-config-call')).audio.transport).toBe('websocket');
+    expect((await select('second-config-call')).audio.transport).toBe('webrtc');
     expect((await fetch(endpoint, { headers: { Authorization: `Bearer ${agent}` } })).status).toBe(
       403,
     );

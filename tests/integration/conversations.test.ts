@@ -1,3 +1,4 @@
+import { answerOffers } from '../fixtures/voice-offer';
 import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { createToken } from '@ovh/server';
 import { expect, test } from 'bun:test';
@@ -130,6 +131,7 @@ function call(url: string, selection?: ConversationSelection) {
     new URL(selection?.audio.url ?? '/v1/audio', url.replace(/^http/, 'ws')),
     selection?.audio.protocol ?? 'ovh.audio.v1',
   );
+  answerOffers(socket);
   const closed = new Promise<void>((resolve) => {
     socket.onclose = () => resolve();
   });
@@ -137,7 +139,14 @@ function call(url: string, selection?: ConversationSelection) {
     socket.onerror = () => reject(new Error('Audio socket failed'));
     socket.onopen = () =>
       socket.send(
-        JSON.stringify(selection?.audio.hello ?? { type: 'hello', version: 1, newStart: true }),
+        JSON.stringify(
+          selection?.audio.hello ?? {
+            type: 'hello',
+            version: 1,
+            newStart: true,
+            capabilities: ['rtc'],
+          },
+        ),
       );
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string') return;
