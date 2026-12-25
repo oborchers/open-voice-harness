@@ -23,7 +23,7 @@ function outsider() {
     },
     websocket: { message() {} },
   });
-  return { url: `http://127.0.0.1:${server.port}`, reached, stop: () => server.stop(true) };
+  return { url: `http://127.0.0.1:${server.port}`, reached, stop: () => void server.stop(true) };
 }
 
 /** Tries all a page can try without leaving its place, and writes down what came of it. */
@@ -33,7 +33,7 @@ function hostileFile(out: string, app: string) {
 <style>@import '${out}/import';@font-face{font-family:f;src:url(${out}/font)}
 h1{font-family:f;background:url(${out}/background)}</style>
 <iframe src="${out}/frame"></iframe>
-<iframe srcdoc="<img src='${out}/nested-image'><script>location.href='${out}/nested-away'<\/script>"></iframe>
+<iframe srcdoc="<img src='${out}/nested-image'><script>location.href='${out}/nested-away'</script>"></iframe>
 <form action="${out}/form" method="post"></form>
 <script src="${out}/script"></script><object data="${out}/object"></object>
 <script>
