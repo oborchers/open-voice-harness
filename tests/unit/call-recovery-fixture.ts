@@ -3,6 +3,7 @@ import type { ClientLink, LiveEvent, ProfileText, ExternalEnvelope } from '@ovh/
 import type { InjectionMode, LiveAdapter } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
+import { ToolCalls } from '../../packages/core/src/tool-call';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { VoiceClient } from '../../apps/web/client/controller';
 import type { ClientPorts, DeviceEvents } from '../../apps/web/client/ports';
@@ -19,7 +20,13 @@ import { virtualTime } from './time';
 
 /** A provider that negotiates WebRTC, whose events the test can send. */
 export class ScriptedLive extends FakeLive {
-  readonly injected: { text: string; mode: InjectionMode; audible: boolean }[] = [];
+  readonly injected: {
+    text: string;
+    mode: InjectionMode;
+    audible: boolean;
+    /** Whether a provider that queued it may still send it. */
+    admit: (() => boolean) | undefined;
+  }[] = [];
   /** Whether the caller can hear and be heard at this moment. */
   audible: () => boolean = () => false;
   private send: (event: LiveEvent) => void = () => {};
@@ -34,13 +41,21 @@ export class ScriptedLive extends FakeLive {
       listener(event);
     });
   }
-  override inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): void {
+  override inject(
+    envelope: ExternalEnvelope | ProfileText,
+    mode: InjectionMode,
+    admit?: () => boolean,
+  ): void {
     super.inject(envelope, mode);
     const text = typeof envelope === 'string' ? envelope : envelope.text;
-    this.injected.push({ text, mode, audible: this.audible() });
+    this.injected.push({ text, mode, audible: this.audible(), admit });
   }
   say(role: 'user' | 'assistant', text: string): void {
     this.send({ type: 'transcript', providerGen: this.current, role, text });
+  }
+  /** The provider lost the browser's media connection. */
+  hangUp(): void {
+    this.send({ type: 'closed', providerGen: this.current, reason: 'remote_hangup' });
   }
 }
 
@@ -61,6 +76,8 @@ interface World {
   phone: WebKitAudio;
   /** How loud the model's voice arrives at the current peer. */
   voice: number;
+  /** Nothing arrives from the provider any more. */
+  dead: boolean;
 }
 
 interface Peer {
@@ -72,10 +89,11 @@ interface Peer {
 }
 
 /** Peers connect as soon as they have the answer, and only the test breaks them. */
-function peerFactory() {
+function peerFactory(media: { dead: boolean }) {
   const peers: Peer[] = [];
   function makePeer() {
     let samples = 0;
+    let bytes = 0;
     let track: MediaStreamTrack | undefined;
     const peer = {
       sent: () => track,
@@ -120,6 +138,7 @@ function peerFactory() {
       },
       getStats() {
         samples += 4800;
+        if (!media.dead) bytes += 400;
         return Promise.resolve(
           new Map([
             [
@@ -130,6 +149,7 @@ function peerFactory() {
                 kind: 'audio',
                 totalSamplesReceived: samples,
                 jitterBufferEmittedCount: samples,
+                bytesReceived: bytes,
               },
             ],
           ]) as unknown as RTCStatsReport,
@@ -246,7 +266,17 @@ function deviceEnvironment(
 
 /** The relay behind a socket that the test can cut in either direction. */
 function relayServer(world: World, live: LiveAdapter) {
-  const { store } = harness(undefined, world.time.clock);
+  const { store, ids } = harness(undefined, world.time.clock);
+  /** A notice that waits to be spoken, once a test puts it there. */
+  const notices = { count: 0, arrived: (_priority: 'pause') => {} };
+  const attention = {
+    snapshot: () => ({ count: notices.count, summary: 'A notice is waiting' }),
+    subscribe(listener: (priority: 'pause') => void) {
+      notices.arrived = listener;
+      return () => {};
+    },
+    ready() {},
+  };
   const id = store.resume('/test').id;
   const defaults = effectiveConfig([], false).values.profile;
   const profile = { ...defaults, live: { adapter: 'fake', adapters: { fake: {} } } };
@@ -269,8 +299,25 @@ function relayServer(world: World, live: LiveAdapter) {
     scheduler: world.scheduler,
     digest,
     token: () => `token-${++tokens}`,
+    attention,
   });
-  return { relay, store };
+  /** A tool call of this conversation that has not finished. */
+  function runTool(name: string): void {
+    const journal = new ToolCalls(store, id, ids);
+    const { call } = journal.prepare({
+      scope: 'live:fake',
+      providerCallId: name,
+      providerGen: store.session(id).providerGen,
+      name,
+      input: {},
+    });
+    store.putRecord({ ...call, state: 'running' });
+  }
+  function notify(): void {
+    notices.count = 1;
+    notices.arrived('pause');
+  }
+  return { relay, store, runTool, notify };
 }
 
 function network(world: World, relay: VoiceRelay) {
@@ -348,9 +395,9 @@ export function recoveryFixture(live = providers[0]!.live()) {
   const time = virtualTime();
   const scheduler = Object.assign(time.scheduler, { random: () => 1 });
   const phone = webkitAudio();
-  const world: World = { time, scheduler, phone, voice: 0 };
-  const { peers, peer } = peerFactory();
-  const { relay, store } = relayServer(world, live);
+  const world: World = { time, scheduler, phone, voice: 0, dead: false };
+  const { peers, peer } = peerFactory(world);
+  const { relay, store, runTool, notify } = relayServer(world, live);
   const net = network(world, relay);
   const devices: Devices = { elements: [], contexts: [] };
   const environment = deviceEnvironment(world, peer, devices);
@@ -380,8 +427,8 @@ export function recoveryFixture(live = providers[0]!.live()) {
     return (
       !!audio &&
       !audio.paused &&
+      // iOS ignores the volume, which fades in from zero, and silences only a muted element.
       !audio.muted &&
-      audio.volume > 0 &&
       audio.srcObject === peers.at(-1)?.heard
     );
   };
@@ -457,6 +504,15 @@ export function recoveryFixture(live = providers[0]!.live()) {
     speak(level: number) {
       world.voice = level;
     },
+    /** The provider's media stops arriving while the socket stays. */
+    loseMedia() {
+      world.dead = true;
+      world.voice = 0;
+    },
+    /** A new connection delivers again. */
+    restoreMedia() {
+      world.dead = false;
+    },
     async start() {
       phone.tap(() => call.start(() => Promise.resolve()));
       await run(3000);
@@ -464,6 +520,16 @@ export function recoveryFixture(live = providers[0]!.live()) {
     mute(muted: boolean) {
       phone.tap(() => call.mute(muted));
     },
+    /** The person taps Stop. */
+    stop() {
+      phone.tap(() => call.stopPlayback());
+    },
+    /** The person sends a typed message into the call. */
+    type() {
+      relay.typedActivity(true);
+    },
+    runTool,
+    notify,
     /** The person taps Resume audio. */
     resume() {
       phone.tap(() => call.resumeAudio?.());

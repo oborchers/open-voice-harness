@@ -533,7 +533,28 @@ reports `playback.replay_gap`. The available history is also restored when the
 upstream session has expired. On a gap, `profile.strings.resume_gap` is used
 before `recovery.briefAfterSeconds` (default 60). A longer gap uses
 `resume_brief`. Both support `{seconds}`, `{tasks}`, `{requests}` and
-`{messages}`. A positive `recovery.graceSeconds` closes the provider after
+`{messages}`.
+
+Direct WebRTC media cannot be replayed, and the new provider session says nothing
+by itself. After a lost connection the relay therefore asks the model to go on,
+when the loss cut something off: the voice was speaking, the caller's last words
+had no answer yet, or a tool call was still running. A drop in a quiet moment
+prompts nothing. The request is one of the two strings above, chosen by the same
+threshold. It waits for the page's `audio_running` report, so a tap that the
+browser asks for comes first. It is sent once, also when the connection drops
+again on the way. New words or a typed message from the caller, Stop and the end
+of the call drop it. A request that the provider does not take stays owed and holds no
+message back. Waiting messages wait for it, at most eight seconds after the
+request. The relay records `playback.continuation`. A voice that falls silent
+while the page reports that nothing arrives any more counts as cut off. The
+page clears its player with reason `device` after an audio disturbance, so only
+`manual` is the caller's Stop. After a provider reports
+`outputEnded` or `outputInterrupted`, silence cuts nothing until the next output,
+so a provider that sends no packets in its pauses is not taken for a lost one. When the caller spoke while the request waited, it
+waits another 1.5 seconds for their words, which then replace it. A transcript of
+the model replaces it only once the caller could hear it.
+
+A positive `recovery.graceSeconds` closes the provider after
 that many seconds without a browser. The default of zero leaves this relay
 deadline off.
 

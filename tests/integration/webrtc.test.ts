@@ -1250,6 +1250,15 @@ test('WebRTC reconnects with a slow tool and an approval still pending', async (
   });
   await b.until('connection', 'webrtc_answer');
   expect(await b.until('ready')).toMatchObject({ providerGen: 2 });
+  // The page reports running audio, then plays the model going on. The question comes after that.
+  const generation = {
+    clientGen: welcome['clientGen'],
+    providerGen: generations['providerGen'],
+    playbackEpoch: generations['playbackEpoch'],
+  };
+  b.send({ type: 'audio_running', ...generation });
+  for (const playing of [true, false])
+    b.send({ type: 'media_output', ...generation, playing, time: Date.now() });
   expect(p.requests).toHaveLength(2);
   expect(app.store.record(approval.requestId)?.state).toBe('open');
   expect(app.inputs.list()).toContainEqual(approval);
