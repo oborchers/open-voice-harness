@@ -7,7 +7,9 @@ Voice Harness. It is never part of `bun run check`.
 
 It starts the real runtime with a fresh home and the profile that `ovh setup` writes, with all
 tools of OVH, two agents that do nothing and two local MCP servers without effect: `desk` with 19
-tools and `warehouse`, too large for a start offer. It opens the web app in a headless browser with
+tools and `warehouse`, too large for a start offer. Like real servers, `desk` has optional fields
+(also on `ask_session`) and one schema without `additionalProperties`, which OVH does not declare
+directly today. It opens the web app in a headless browser with
 a microphone that delivers silence and types one request into the running voice call. The silence
 matters: GPT-Live's session time runs only while input audio arrives, and without it a typed request
 is never answered. Approvals stay at their
@@ -77,6 +79,8 @@ probe must fail. `late` and `stale` play the two ways the offer change can go wr
 Append new runs below. Keep the earlier ones.
 
 ### 2026-12-25, Gemini Live 1 and GPT-Live 1.1, before DR-2006
+
+The `desk` server of these runs had only strict schemas with every field required.
 
 Commit `d55258bf` (the probe on top of `4044f4cc`), model `gemini-live-1` over WebSocket. Scored by the
 result rules above, recomputed from the recorded calls of these runs. The recording is

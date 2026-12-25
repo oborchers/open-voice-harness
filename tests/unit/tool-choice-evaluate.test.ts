@@ -193,6 +193,20 @@ test('the cases cover both languages and every kind', () => {
   expect(() => selectCases('missing')).toThrow('Unknown cases: missing');
 });
 
+test('the small server has optional fields and an open schema, as real servers do', () => {
+  const schema = (name: string) => desk.tools.find((tool) => tool.name === name)!.inputSchema;
+  expect(Object.keys(schema('ask_session').properties)).toContain('context');
+  expect(schema('ask_session').required).toEqual(['session', 'question']);
+  expect(schema('lookup_contact').additionalProperties).toBeUndefined();
+  const withContext = { ...asked, context: 'For the release.' };
+  const verdict = score('session-en', {
+    calls: [viaCatalog('desk__ask_session', withContext)],
+    effects: [{ tool: 'desk__ask_session', input: withContext }],
+    answer: 'Version 2.4.1 is running.',
+  });
+  expect(verdict).toMatchObject({ passed: true, firstCallRight: true });
+});
+
 test('one catalog is small and the other is too large for a start offer', () => {
   expect(desk.tools).toHaveLength(19);
   expect(new TextEncoder().encode(JSON.stringify(warehouse.tools)).length).toBeGreaterThan(32768);

@@ -4,7 +4,7 @@ interface ReplacementTool {
   description: string;
   inputSchema: {
     type: 'object';
-    additionalProperties: false;
+    additionalProperties?: false;
     properties: Record<string, { type: 'string'; description: string }>;
     required: string[];
   };
@@ -15,35 +15,54 @@ export interface ReplacementServer {
   answer(tool: string, input: Record<string, unknown>): string;
 }
 
-function tool(name: string, description: string, fields: Record<string, string> = {}) {
+const fields = (entries: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(entries).map(([key, about]) => [
+      key,
+      { type: 'string' as const, description: about },
+    ]),
+  );
+
+function tool(
+  name: string,
+  description: string,
+  required: Record<string, string> = {},
+  optional: Record<string, string> = {},
+): ReplacementTool {
   return {
     name,
     description,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: Object.fromEntries(
-        Object.entries(fields).map(([key, about]) => [
-          key,
-          { type: 'string' as const, description: about },
-        ]),
-      ),
-      required: Object.keys(fields),
+      properties: fields({ ...required, ...optional }),
+      required: Object.keys(required),
     },
-  } satisfies ReplacementTool;
+  };
+}
+
+/** A schema that leaves other fields open, as many real servers publish it. */
+function open(declared: ReplacementTool): ReplacementTool {
+  delete declared.inputSchema.additionalProperties;
+  return declared;
 }
 
 const sessions = 'codex-review, docs-main, release-notes';
 
-/** A small server of everyday tools. One asks a named session and returns a fixed answer. */
+/**
+ * A small server of everyday tools. One asks a named session and returns a fixed answer. Like real
+ * servers, it has optional fields and an open schema, which OVH does not declare directly today.
+ */
 export const desk: ReplacementServer = {
   name: 'desk',
   tools: [
     tool('list_sessions', 'List the named work sessions that can be asked.'),
-    tool('ask_session', 'Ask a named work session a question and return its answer.', {
-      session: 'Name of the session.',
-      question: 'Question for the session.',
-    }),
+    tool(
+      'ask_session',
+      'Ask a named work session a question and return its answer.',
+      { session: 'Name of the session.', question: 'Question for the session.' },
+      { context: 'Background the session needs, if any.' },
+    ),
     tool('create_note', 'Save a short note on the desk.', { title: 'Title.', body: 'Text.' }),
     tool('read_note', 'Read one saved note.', { title: 'Title of the note.' }),
     tool('list_notes', 'List saved notes.'),
@@ -54,8 +73,13 @@ export const desk: ReplacementServer = {
     tool('cancel_event', 'Cancel a calendar entry.', { title: 'Title of the entry.' }),
     tool('create_reminder', 'Set a reminder.', { text: 'What to remember.', time: 'ISO time.' }),
     tool('list_reminders', 'List open reminders.'),
-    tool('get_weather', 'Weather forecast for a place.', { place: 'City name.' }),
-    tool('lookup_contact', 'Look up a contact.', { name: 'Name of the person.' }),
+    tool(
+      'get_weather',
+      'Weather forecast for a place.',
+      { place: 'City name.' },
+      { date: 'ISO date. Today when left out.' },
+    ),
+    open(tool('lookup_contact', 'Look up a contact.', { name: 'Name of the person.' })),
     tool('list_files', 'List files of a desk folder.', { folder: 'Folder name.' }),
     tool('read_file', 'Read one desk file.', { path: 'File path.' }),
     tool('get_room_temperature', 'Read the temperature of a room.', { room: 'Room name.' }),

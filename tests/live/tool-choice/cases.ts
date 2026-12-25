@@ -22,8 +22,9 @@ const mentions = (value: unknown, words: RegExp[]) =>
 
 const session = {
   tool: 'desk__ask_session',
+  // `context` is optional on the server, so filling it is no mistake.
   matches: (input: Input) =>
-    onlySet(input, ['session', 'question']) &&
+    onlySet({ ...input, context: null }, ['session', 'question']) &&
     input['session'] === 'codex-review' &&
     mentions(input['question'], [/version|release|running|läuft/i]),
 };
