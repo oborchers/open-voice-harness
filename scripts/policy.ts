@@ -26,15 +26,18 @@ function providerPath(path: string): boolean {
   );
 }
 
-// The update check reads the official release for this distribution.
-const projectRelease = 'https://api.github.com/repos/oborchers/open-voice-harness/releases/latest';
+// The update check reads the official release for this distribution and links its notes.
+const projectReleases = [
+  'https://api.github.com/repos/oborchers/open-voice-harness/releases/latest',
+  'https://github.com/oborchers/open-voice-harness/releases/tag/v',
+];
 
 function isProjectRelease(path: string, text: string, index: number): boolean {
   const quote = text[index - 1];
   return (
     path === 'packages/server/src/platform/release-settings.ts' &&
     (quote === "'" || quote === '"') &&
-    text.startsWith(`${projectRelease}${quote}`, index)
+    projectReleases.some((url) => text.startsWith(`${url}${quote}`, index))
   );
 }
 

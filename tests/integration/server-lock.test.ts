@@ -8,6 +8,7 @@ import {
   symlinkSync,
   existsSync,
 } from 'node:fs';
+import { lookedToday } from '../fixtures/releases';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { start, launch } from '@ovh/server';
@@ -105,6 +106,7 @@ test('reused PID with foreign service is recovered without accepting its respons
   }
 });
 async function childStart(home: string) {
+  lookedToday(home);
   const child = Bun.spawn(
     [process.execPath, resolve('apps/cli/index.ts'), '--home', home, '--port', '0'],
     { stdout: 'pipe', stderr: 'pipe' },

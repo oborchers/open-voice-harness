@@ -306,6 +306,7 @@ export function CostWarningPeriod(data: unknown): data is import('../contracts/g
 export function CostWarnings(data: unknown): data is import('../contracts/generated').CostWarnings;
 export function UpdateCheckPreference(data: unknown): data is import('../contracts/generated').UpdateCheckPreference;
 export function UpdateSettings(data: unknown): data is import('../contracts/generated').UpdateSettings;
+export function UpdateNotice(data: unknown): data is import('../contracts/generated').UpdateNotice;
 export function CallLimitsInput(data: unknown): data is import('../contracts/generated').CallLimitsInput;
 export function CallLimitValue(data: unknown): data is import('../contracts/generated').CallLimitValue;
 export function CallLimits(data: unknown): data is import('../contracts/generated').CallLimits;

@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { distribution, nativeTarget } from '../../scripts/distribution';
 import { smokeArchive, smokeExecutable } from '../../scripts/distribution-smoke';
+import { lookedToday } from '../fixtures/releases';
 import { migrations } from '../../packages/core/src/migrations';
 import { migrationBackups } from '../fixtures/runtime-database';
 import { client } from './live-tool-helper';
@@ -104,6 +105,7 @@ async function withInstalledServer<T>(
   root: string,
   use: (url: string) => Promise<T>,
 ): Promise<T> {
+  lookedToday(join(root, 'home'));
   const process = Bun.spawn([command, '--home', join(root, 'home'), '--port', '0', '--no-open'], {
     cwd: root,
     env: { HOME: root, PATH: '/nonexistent' },

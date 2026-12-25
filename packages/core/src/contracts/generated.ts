@@ -6433,7 +6433,7 @@ export interface CostWarnings {
   periods: CostWarningPeriod[];
 }
 /**
- * Whether this server checks for a newer release when the Updates page is open.
+ * Whether this server checks for a newer release, once a day and when the Updates page is open.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "UpdateCheckPreference".
@@ -6453,6 +6453,20 @@ export interface UpdateSettings {
   status: "disabled" | "checking" | "unavailable" | "current" | "available";
   availableVersion?: string;
   instructions?: string;
+}
+/**
+ * A newer release this server already knows about. Empty without one and while update checks are off. Reading it contacts nothing.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UpdateNotice".
+ */
+export interface UpdateNotice {
+  availableVersion?: string;
+  releaseNotesUrl?: string;
+  /**
+   * Updates the server when run on its computer. Absent when the installation method is unknown.
+   */
+  command?: string;
 }
 /**
  * Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.

@@ -10597,7 +10597,7 @@
       "required": ["preferences", "preferencesAvailable", "coverageSince", "periods"]
     },
     "UpdateCheckPreference": {
-      "description": "Whether this server checks for a newer release when the Updates page is open.",
+      "description": "Whether this server checks for a newer release, once a day and when the Updates page is open.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -10617,6 +10617,20 @@
         "instructions": { "type": "string" }
       },
       "required": ["enabled", "runningVersion", "status"]
+    },
+    "UpdateNotice": {
+      "description": "A newer release this server already knows about. Empty without one and while update checks are off. Reading it contacts nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "availableVersion": { "type": "string" },
+        "releaseNotesUrl": { "type": "string" },
+        "command": {
+          "type": "string",
+          "description": "Updates the server when run on its computer. Absent when the installation method is unknown."
+        }
+      },
+      "required": []
     },
     "CallLimitsInput": {
       "type": "object",
@@ -12712,6 +12726,11 @@
       "put": {
         "request": "UpdateCheckPreference",
         "response": "UpdateSettings"
+      }
+    },
+    "/v1/settings/updates/notice": {
+      "get": {
+        "response": "UpdateNotice"
       }
     },
     "/v1/settings/call-limits": {

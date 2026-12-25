@@ -22,6 +22,7 @@ import { settingsPath } from '../../packages/server/src/bootstrap/live-settings'
 import { closeOnTermination } from '../../packages/server/src/platform/listener';
 import { runningServer } from '../../packages/server/src/platform/server-lock';
 import { secretStore } from '../../packages/server/src/platform/secrets';
+import { lookedToday } from '../fixtures/releases';
 
 const cleanup: Array<() => void> = [];
 const cli = resolve('apps/cli/index.ts');
@@ -118,6 +119,7 @@ function catalogMock(respond: (url: string, headers: Headers) => Response) {
 }
 
 function commands(path: string, command: string[] = []) {
+  if (!command.length) lookedToday(path);
   return [process.execPath, cli, ...command, '--home', path, '--port', '0'];
 }
 
@@ -197,6 +199,7 @@ test('interactive startup path prints the setup URL before launching the browser
   Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
   ttyChoice('', '');
   try {
+    lookedToday(path);
     await main(['--home', path, '--port', '0']);
     const opened = readFileSync(marker, 'utf8').trim();
     expect(output()).toBe(`Setup needed, opening ${opened}`);

@@ -27,6 +27,7 @@ import type {
   CostWarningPreferences,
   CostWarnings,
   UpdateCheckPreference,
+  UpdateNotice,
   UpdateSettings,
   CallStatus,
   BrowserEffectiveConfig,
@@ -91,6 +92,7 @@ export interface Api {
   costWarnings(includeDisabled: boolean, signal?: AbortSignal): Promise<CostWarnings>;
   saveCostWarnings(value: CostWarningPreferences): Promise<CostWarnings>;
   updateSettings(): Promise<UpdateSettings>;
+  updateNotice(): Promise<UpdateNotice>;
   saveUpdateSettings(value: UpdateCheckPreference): Promise<UpdateSettings>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(

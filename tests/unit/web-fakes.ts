@@ -591,6 +591,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     updateSettings: () =>
       Promise.resolve({ enabled: true, runningVersion: '0.9.0', status: 'current' }),
     saveUpdateSettings: () => Promise.reject(new Error('Unexpected update settings save')),
+    updateNotice: () => Promise.resolve({}),
     earconSettings: () => Promise.resolve(sounds),
     saveEarconSettings: (overrides) => {
       const values = {

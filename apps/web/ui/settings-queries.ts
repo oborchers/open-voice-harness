@@ -30,6 +30,7 @@ export const settingsQueries = {
   clientAccess: (api: Api) => setting(['server', 'client-access'], () => api.clientAccess()),
   secrets: (api: Api) => setting(['server', 'secrets'], () => api.secrets()),
   updates: (api: Api) => setting(['server', 'updates'], () => api.updateSettings()),
+  updateNotice: (api: Api) => setting(['server', 'update-notice'], () => api.updateNotice()),
   textModel: (api: Api, id: string | undefined) =>
     setting(['conversation', id, 'text-model'], () => api.conversationTextModel(id!)),
 };
