@@ -100,6 +100,9 @@ export class AgentTasks extends TaskLifecycle {
       ...(name === preferred ? { preferred: true } : {}),
     }));
   }
+  names(): string[] {
+    return [...this.targets.keys()];
+  }
   preferredAgent(): string | null {
     return this.ports.preferredAgent?.() ?? null;
   }

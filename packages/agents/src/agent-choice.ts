@@ -5,17 +5,13 @@ import type { AgentToolService } from './status';
 const elsewhere =
   'Nothing was sent. The name can also be a session or service of an MCP server: search with mcp_list and mcp_discover before you say that it cannot be reached.';
 
-function configured(agents: AgentToolService): string[] {
-  return (agents.list() as { name: string }[]).map(({ name }) => name);
-}
-
 /**
  * Offers the configured agents as the only choices. Agents are registered once per runtime, so the
  * list holds as long as the tool does. Arguments are still checked against the wider schema, which
  * lets a wrong name reach the error that names the next step.
  */
 export function offeringAgents(definition: LiveTool, agents: AgentToolService): LiveTool {
-  const names = configured(agents);
+  const names = agents.names();
   if (definition.name !== 'agent_submit' || !names.length) return definition;
   const schema = definition.parameters as { properties: { agent: { description: string } } };
   return {
@@ -43,11 +39,7 @@ export async function namingAgent(
   try {
     return await run();
   } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !ports.mcpSearch?.() ||
-      configured(ports.agents).includes(name)
-    )
+    if (!(error instanceof Error) || !ports.mcpSearch?.() || ports.agents.names().includes(name))
       throw error;
     throw new InputError(`${error.message}. ${elsewhere}`);
   }
