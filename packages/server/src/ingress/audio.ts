@@ -170,7 +170,9 @@ export class VoiceRelay implements AudioRelay {
       mayRecover: (kind) => this.guard.mayRecover(kind),
       declined: (path, failure) => this.endCall('provider_ended', 'error', path, failure),
       diagnose: (error, path, attempt) =>
-        this.channel.diagnose('provider.retry', path, error, this.options.lease.current, attempt),
+        this.channel.diagnose('provider.retry', path, error, this.options.lease.current, {
+          count: attempt,
+        }),
       prepare: () => prepareRetry(this.call),
       open: () => openProvider(this.call, true),
       expired: () => this.recovery.failure('provider_expired', 'provider.expiry'),

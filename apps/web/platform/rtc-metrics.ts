@@ -108,11 +108,13 @@ export class RtcMetrics {
       'jitterBufferTargetMs',
       ratio(delta(row, old, 'jitterBufferTargetDelay'), emitted, 1000),
     );
-    put(
-      result,
-      'concealmentRatio',
-      ratio(delta(row, old, 'concealedSamples'), delta(row, old, 'totalSamplesReceived')),
+    // A stream without packets is filled in. Safari then counts more filled than received samples,
+    // and a share above one would fail the whole measurement.
+    const concealed = ratio(
+      delta(row, old, 'concealedSamples'),
+      delta(row, old, 'totalSamplesReceived'),
     );
+    put(result, 'concealmentRatio', concealed === undefined ? undefined : Math.min(1, concealed));
     const lost = delta(row, old, 'packetsLost'),
       received = delta(row, old, 'packetsReceived');
     put(

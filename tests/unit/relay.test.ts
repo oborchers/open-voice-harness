@@ -387,6 +387,21 @@ test('repeated bad frames drop the socket and the browser can resume the same ca
   f.done();
 });
 
+test('a rejected control message is named by its kind, without its content', () => {
+  const f = fixture();
+  const a = f.client();
+  f.hello(a);
+  f.relay.receive(a.link, '{"type":"webrtc_stats","time":"private value"}');
+  f.relay.receive(a.link, '{"type":"private words here"}');
+  const discarded = f.store.events(0).filter((event) => event.type === 'audio.frame_discarded');
+  expect(discarded.map((event) => event.data)).toMatchObject([
+    { control: 'webrtc_stats', count: 1 },
+    { control: 'unknown', count: 2 },
+  ]);
+  expect(JSON.stringify(discarded)).not.toContain('private');
+  f.done();
+});
+
 test('a permanently broken browser stops after three reconnects even when a second tab starts', () => {
   const f = fixture();
   let client = f.client();
