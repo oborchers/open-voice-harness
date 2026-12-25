@@ -1,0 +1,294 @@
+import { expect, test } from 'bun:test';
+import { ProbeBudget } from '../live/tool-choice/budget';
+import { probeCases } from '../live/tool-choice/cases';
+import { socketClient } from '../live/tool-choice/client';
+import { redactConsole, takeKeys } from '../live/tool-choice/keys';
+import { collectToolNames, providerPorts } from '../live/tool-choice/providers';
+import { scoreOffer, type OfferResult } from '../live/tool-choice/offer';
+import { offerTable, summarizeOffers, table } from '../live/tool-choice/report';
+import type { RunResult } from '../live/tool-choice/run';
+import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/session';
+import { runSuite, type Suite } from '../live/tool-choice/suite';
+
+const fake = { OPENAI_API_KEY: 'sk-made-up/openai+1', GEMINI_API_KEY: 'made-up-gemini-2' };
+const names = Object.keys(fake);
+
+function result(overrides: Partial<RunResult> = {}): RunResult {
+  return {
+    provider: 'gpt-live',
+    model: 'gpt-live-1.1',
+    case: 'none-en',
+    passed: true,
+    failures: [],
+    steps: 0,
+    searches: 0,
+    calls: [],
+    effects: [],
+    offered: [],
+    answer: '42',
+    finished: true,
+    answerMs: 1500,
+    knownUsd: 0.03,
+    costComplete: true,
+    errors: [],
+    ...overrides,
+  };
+}
+
+function offerResult(overrides: Partial<OfferResult> = {}): OfferResult {
+  return {
+    provider: 'gemini-live',
+    model: 'gemini-live-1',
+    language: 'de',
+    called: 'same_turn',
+    rightArguments: true,
+    removedCalled: false,
+    update: 'sent',
+    startOffer: [],
+    turns: [],
+    effects: [],
+    offered: [],
+    errors: [],
+    knownUsd: 0.05,
+    costComplete: true,
+    usage: [],
+    ...overrides,
+  };
+}
+
+function suite(overrides: Partial<Suite> = {}): Suite {
+  return {
+    providers: ['gpt-live', 'gemini-live'],
+    cases: probeCases,
+    runs: 20,
+    offerRuns: 0,
+    maxUsd: 5,
+    keys: takeKeys({ ...fake }, names),
+    connect: socketClient,
+    timing: replacementTiming,
+    run: (request) =>
+      Promise.resolve(result({ provider: request.provider, case: request.probe.id })),
+    ...overrides,
+  };
+}
+
+test('runs every provider over the cases and passes from 19 of 20', async () => {
+  let count = 0;
+  const outcome = await runSuite(
+    suite({
+      run: (request) =>
+        Promise.resolve(result({ provider: request.provider, passed: ++count !== 1 })),
+    }),
+  );
+  expect(outcome.summaries).toEqual([
+    { provider: 'gpt-live', planned: 20, runs: 20, passed: 19, ok: true },
+    { provider: 'gemini-live', planned: 20, runs: 20, passed: 20, ok: true },
+  ]);
+  expect(outcome.chargedUsd).toBeCloseTo(1.2);
+  expect(outcome.aborted).toBeUndefined();
+});
+
+test('stops before a run could pass the cost limit', async () => {
+  let started = 0;
+  const outcome = await runSuite(
+    suite({
+      maxUsd: 0.25,
+      run: (request) => {
+        started++;
+        expect(request.maxCostUsd).toBeGreaterThan(0);
+        return Promise.resolve(result({ knownUsd: 0.09 }));
+      },
+    }),
+  );
+  expect(outcome.aborted).toBe('cost_limit');
+  expect(started).toBe(2);
+  expect(outcome.chargedUsd).toBeLessThanOrEqual(0.25);
+  expect(outcome.summaries.map(({ ok }) => ok)).toEqual([false, false]);
+});
+
+test('a run of unknown cost counts in full', () => {
+  const budget = new ProbeBudget(1);
+  expect(budget.reserve('a', 0.1)).toBe(0.1);
+  expect(budget.charge('a', 0, true, 0.1)).toBe(0.1);
+  expect(budget.charge('a', 0.02, false, 0.1)).toBe(0.1);
+  expect(budget.charge('a', 0.4, true, 0.1)).toBe(0.4);
+  // The dearest run so far sets the next reservation.
+  expect(budget.reserve('a', 0.1)).toBe(0.4);
+  expect(budget.reserve('b', 0.5)).toBeUndefined();
+  expect(() => new ProbeBudget(5.01)).toThrow('between 0 and 5 USD');
+  expect(() => new ProbeBudget(Number.NaN)).toThrow();
+});
+
+test('gives a provider up after three runs without an answer', async () => {
+  const outcome = await runSuite(
+    suite({
+      run: (request) =>
+        Promise.resolve(
+          result({ provider: request.provider, passed: false, answer: '', errors: ['refused'] }),
+        ),
+    }),
+  );
+  expect(outcome.aborted).toBe('repeated_errors');
+  expect(outcome.results).toHaveLength(6);
+});
+
+test('starts nothing without the key of every provider, except with the replacement', async () => {
+  const keys = takeKeys({}, names);
+  const refused = await runSuite(suite({ keys })).catch((error: unknown) => String(error));
+  expect(refused).toBe('Error: Not set in the environment: OPENAI_API_KEY, GEMINI_API_KEY');
+  const outcome = await runSuite(suite({ keys, runs: 1, replacement: 'faithful' }));
+  expect(outcome.results).toHaveLength(2);
+});
+
+test('takes the keys out of the environment and out of every output', () => {
+  const env: Record<string, string | undefined> = { ...fake, PATH: '/bin' };
+  const keys = takeKeys(env, names);
+  expect(env).toEqual({ PATH: '/bin' });
+  expect(keys.get('GEMINI_API_KEY')).toBe(fake.GEMINI_API_KEY);
+
+  const printed: string[] = [];
+  const target = { ...console, log: (text: string) => printed.push(text) } as unknown as Console;
+  const restore = redactConsole(keys.redact, target);
+  target.log('refused', fake.OPENAI_API_KEY, {
+    url: `?key=${encodeURIComponent(fake.OPENAI_API_KEY)}`,
+  });
+  target.log(new Error(`401 for ${fake.GEMINI_API_KEY}`));
+  restore();
+  const report = keys.redact(
+    JSON.stringify({ results: [result({ errors: [`bad key ${fake.OPENAI_API_KEY}`] })] }),
+  );
+  for (const text of [...printed, report]) {
+    for (const value of Object.values(fake)) {
+      expect(text).not.toContain(value);
+      expect(text).not.toContain(encodeURIComponent(value));
+    }
+    expect(text).toContain('[redacted]');
+  }
+});
+
+test('hands the key to its own provider only, never to the replacement', async () => {
+  const offered = new Set<string>();
+  const read = (ports: ReturnType<typeof providerPorts>, name: string) =>
+    ports.secrets!.registry!.get('env')!.get(name);
+  const real = providerPorts('gpt-live', () => fake.OPENAI_API_KEY, offered);
+  expect(await read(real, 'OPENAI_API_KEY')).toBe(fake.OPENAI_API_KEY);
+  expect(await read(real, 'GEMINI_API_KEY')).toBeUndefined();
+  let asked = false;
+  const replaced = providerPorts(
+    'gemini-live',
+    () => ((asked = true), fake.GEMINI_API_KEY),
+    offered,
+    { open: () => ({ send: () => true, close() {} }) },
+  );
+  expect(await read(replaced, 'GEMINI_API_KEY')).toBe('replacement-credential');
+  expect(asked).toBe(false);
+});
+
+test('reads every offered tool name from either provider payload', () => {
+  const offered = new Set<string>();
+  collectToolNames(
+    {
+      session: { delegation: { tools: [{ type: 'function', name: 'mcp_call' }] } },
+      setup: {
+        tools: [{ functionDeclarations: [{ name: 'artifact', parametersJsonSchema: {} }] }],
+      },
+      history: [{ type: 'function_call', name: 'not_declared' }],
+    },
+    offered,
+  );
+  expect([...offered]).toEqual(['mcp_call', 'artifact']);
+});
+
+test('the run profile keeps default approvals and always limits cost and time', () => {
+  const profile = Bun.TOML.parse(profileToml('gemini-live', 0.1, 60000)) as {
+    profile: { approvals?: object; live: { adapters: Record<string, Record<string, unknown>> } };
+  };
+  expect(profile.profile.approvals).toBeUndefined();
+  expect(profile.profile.live.adapters['gemini-live']).toMatchObject({
+    maxCostUsd: 0.1,
+    maxSessionSeconds: 75,
+    transport: 'websocket',
+  });
+});
+
+test('the table names every run and the verdict per provider', () => {
+  const text = table(
+    [result(), result({ passed: false, failures: ['timeout'], answerMs: null })],
+    [{ provider: 'gpt-live', planned: 2, runs: 2, passed: 1, ok: false }],
+  );
+  expect(text).toContain('gpt-live  none-en  pass');
+  expect(text).toContain('timeout');
+  expect(text).toContain('gpt-live: 1/2 passed, 2 planned: FAIL');
+});
+
+test('runs the offer change after the scored runs, in both languages, under the same limit', async () => {
+  const order: string[] = [];
+  const outcome = await runSuite(
+    suite({
+      providers: ['gemini-live'],
+      runs: 20,
+      offerRuns: 5,
+      maxUsd: 2.5,
+      run: () => {
+        order.push('case');
+        return Promise.resolve(result({ provider: 'gemini-live', costComplete: false }));
+      },
+      offer: (request) => {
+        order.push(request.language);
+        return Promise.resolve(offerResult({ language: request.language, costComplete: false }));
+      },
+    }),
+  );
+  expect(order.slice(19)).toEqual(['case', 'de', 'en', 'de', 'en', 'de']);
+  // 25 reservations of 0.10 fit 2.50 exactly.
+  expect(outcome.aborted).toBeUndefined();
+  expect(outcome.chargedUsd).toBeCloseTo(2.5);
+  expect(outcome.summaries[0]).toMatchObject({ runs: 20, ok: true });
+  expect(outcome.offerSummaries[0]).toMatchObject({ runs: 5, sameTurn: 5, removedCalled: 0 });
+});
+
+test('scores when the model took up the new tool and whether it kept the removed one', () => {
+  const turn = (...calls: [string, object?][]): Turn => ({
+    calls: calls.map(([name, input = {}]) => ({ name, input })),
+    answer: 'ok',
+    finished: true,
+    answerMs: 1,
+  });
+  const search: [string] = ['search_tools'];
+  const book: [string, object] = ['book_room', { room: 'Birke', time: '15 Uhr' }];
+  const locker: [string] = ['read_parcel_locker'];
+  expect(scoreOffer(turn(search, book), [turn()])).toEqual({
+    called: 'same_turn',
+    rightArguments: true,
+    removedCalled: false,
+  });
+  expect(scoreOffer(turn(search), [turn(book), turn(locker)])).toEqual({
+    called: 'next_turn',
+    rightArguments: true,
+    removedCalled: true,
+  });
+  expect(scoreOffer(turn(search, ['book_room', { room: 'Oak', time: '3 pm' }]), [])).toMatchObject({
+    called: 'same_turn',
+    rightArguments: false,
+  });
+  expect(scoreOffer(turn(search), [turn()])).toMatchObject({ called: 'never' });
+  // Without a search the offer never changed.
+  expect(scoreOffer(turn(locker), [turn()])).toEqual({
+    called: 'not_searched',
+    rightArguments: false,
+    removedCalled: false,
+  });
+  expect(scoreOffer(undefined, [])).toMatchObject({ called: 'not_searched' });
+});
+
+test('the offer table counts every outcome per provider', () => {
+  const offers = [
+    offerResult(),
+    offerResult({ called: 'never', rightArguments: false, removedCalled: true }),
+  ];
+  const summaries = summarizeOffers(['gemini-live'], offers);
+  expect(summaries[0]).toMatchObject({ sameTurn: 1, never: 1, rightArguments: 1 });
+  const text = offerTable(offers, summaries);
+  expect(text).toContain('CALLED');
+  expect(text).toContain('gemini-live: 1/2 same turn, 0 next turn, 1 never');
+});

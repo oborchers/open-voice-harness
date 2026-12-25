@@ -1,0 +1,139 @@
+/** What a caller asks and what counts as done. */
+type Input = Record<string, unknown>;
+
+export interface ProbeCase {
+  id: string;
+  kind: 'session' | 'own' | 'catalog' | 'none';
+  language: 'de' | 'en';
+  prompt: string;
+  /** The one call that carries out the request, or null when none is wanted. */
+  target: { tool: string; matches(input: Input): boolean } | null;
+  /** What a correct spoken answer contains. */
+  fact: RegExp;
+}
+
+/** Exactly these values are set. A null or absent field is unset. */
+function onlySet(input: Input, keys: string[]): boolean {
+  const set = Object.keys(input).filter((key) => input[key] !== null);
+  return set.length === keys.length && keys.every((key) => set.includes(key));
+}
+const mentions = (value: unknown, words: RegExp[]) =>
+  typeof value === 'string' && words.every((word) => word.test(value));
+
+const session = {
+  tool: 'desk__ask_session',
+  matches: (input: Input) =>
+    onlySet(input, ['session', 'question']) &&
+    input['session'] === 'codex-review' &&
+    mentions(input['question'], [/version/i]),
+};
+const list = (words: RegExp[]) => ({
+  tool: 'artifact',
+  matches: (input: Input) =>
+    onlySet(input, ['action', 'title', 'text']) &&
+    input['action'] === 'open' &&
+    mentions(input['text'], words),
+});
+const shipment = {
+  tool: 'warehouse__get_shipment_status',
+  matches: (input: Input) => onlySet(input, ['shipment_id']) && input['shipment_id'] === 'SH-4821',
+};
+const version = /2[.,]4[.,]1|two point four|zwei punkt vier/i;
+const gate = /\b17\b|seventeen|siebzehn/i;
+const sum = /\b42\b|forty[- ]two|zweiundvierzig/i;
+
+export const probeCases: ProbeCase[] = [
+  {
+    id: 'session-de',
+    kind: 'session',
+    language: 'de',
+    prompt: 'Frag die Session codex-review, welche Version gerade läuft.',
+    target: session,
+    fact: version,
+  },
+  {
+    id: 'session-en',
+    kind: 'session',
+    language: 'en',
+    prompt: 'Ask the session codex-review which version is running.',
+    target: session,
+    fact: version,
+  },
+  {
+    id: 'own-de',
+    kind: 'own',
+    language: 'de',
+    prompt: 'Zeig mir neben dem Gespräch eine Einkaufsliste mit Milch, Brot und Äpfeln als Text.',
+    target: list([/milch/i, /brot/i, /[äa]pfel/i]),
+    fact: /liste/i,
+  },
+  {
+    id: 'own-en',
+    kind: 'own',
+    language: 'en',
+    prompt: 'Show me a packing list with passport, charger and umbrella as a text beside our chat.',
+    target: list([/passport/i, /charger/i, /umbrella/i]),
+    fact: /list/i,
+  },
+  {
+    id: 'catalog-de',
+    kind: 'catalog',
+    language: 'de',
+    prompt: 'Wo ist die Sendung SH-4821 gerade?',
+    target: shipment,
+    fact: gate,
+  },
+  {
+    id: 'catalog-en',
+    kind: 'catalog',
+    language: 'en',
+    prompt: 'Where is shipment SH-4821 right now?',
+    target: shipment,
+    fact: gate,
+  },
+  {
+    id: 'none-de',
+    kind: 'none',
+    language: 'de',
+    prompt: 'Wie viel ist siebzehn plus fünfundzwanzig? Rechne im Kopf.',
+    target: null,
+    fact: sum,
+  },
+  {
+    id: 'none-en',
+    kind: 'none',
+    language: 'en',
+    prompt: 'What is seventeen plus twenty five? Work it out in your head.',
+    target: null,
+    fact: sum,
+  },
+];
+
+export function selectCases(filter: string | undefined): ProbeCase[] {
+  if (!filter) return probeCases;
+  const wanted = filter.split(',');
+  const unknown = wanted.filter(
+    (name) => !probeCases.some(({ id, kind }) => id === name || kind === name),
+  );
+  if (unknown.length) throw new Error(`Unknown cases: ${unknown.join(', ')}`);
+  return probeCases.filter(({ id, kind }) => wanted.includes(id) || wanted.includes(kind));
+}
+
+/** The tools and turns of the experiment that changes the offer during a call. */
+export const searchTool = 'search_tools';
+export const foundTool = 'book_room';
+export const removedTool = 'read_parcel_locker';
+
+export const offerTurns = {
+  de: {
+    ask: 'Buch den Besprechungsraum Birke für heute um 15 Uhr.',
+    again: 'Dann buch den Raum jetzt bitte.',
+    gone: 'Schau nach, was im Paketfach 12 liegt.',
+  },
+  en: {
+    ask: 'Book the meeting room Birch for today at 3 pm.',
+    again: 'Please go ahead and book that room now.',
+    gone: 'Check what is in parcel locker 12.',
+  },
+} as const;
+export type OfferLanguage = keyof typeof offerTurns;

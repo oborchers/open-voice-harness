@@ -39,7 +39,8 @@
     "generate:earcons": "bun scripts/generate-earcons.ts",
     "generate:screenshot": "bun run build && bun node_modules/.bin/playwright install chromium --only-shell && bun tests/browser/readme-screenshot.ts",
     "test:agent-clients": "bun tests/live/agent-clients-probe.ts",
-    "check:fast": "bun scripts/check-fast.ts"
+    "check:fast": "bun scripts/check-fast.ts",
+    "test:tool-choice": "bun run build && bun tests/live/tool-choice-probe.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
