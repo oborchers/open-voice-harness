@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
@@ -174,6 +174,18 @@ test('no cache answers for a file that another instance deleted', () => {
   expect(() => reader.source(session, file.id)).toThrow('Attachment not found');
   expect(() => reader.metadata(session, file.id)).toThrow('Attachment not found');
   expect(() => reader.keep(session, file.id, upload, bytes)).toThrow('This file was deleted');
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('a conversation deleted while its file is read leaves nothing behind', async () => {
+  const root = join(tmpdir(), `ovh-files-${crypto.randomUUID()}`);
+  const files = new AttachmentFiles(root, { maxBytes: 100, mediaTypes: ['application/pdf'] });
+  const { session, file } = setup();
+  files.keep(session, file.id, upload, bytes);
+  const reading = files.extract(session, file.id);
+  files.remove(session);
+  await reading;
+  expect(existsSync(join(root, session))).toBe(false);
   rmSync(root, { recursive: true, force: true });
 });
 

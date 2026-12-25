@@ -242,9 +242,9 @@ test('a result file of an agent gets the same sheet and the same deletion', asyn
     },
   });
   const writer = store.acpOutput.writer(task, { after: () => () => undefined });
-  const chunk = (content: JsonValue) =>
+  const chunk = (content: JsonValue, phase: 'turn' | 'history' = 'turn') =>
     writer.write({
-      phase: 'turn',
+      phase,
       update: { sessionUpdate: 'agent_message_chunk', content },
     });
   const blob = Buffer.from(report).toString('base64');
@@ -253,6 +253,15 @@ test('a result file of an agent gets the same sheet and the same deletion', asyn
     resource: { uri: 'file:///out/result.pdf', mimeType: 'application/pdf', blob },
   });
   chunk({ type: 'text', text: 'Written.' });
+  // A resumed agent session repeats the answer, the file with it.
+  chunk(
+    {
+      type: 'resource',
+      resource: { uri: 'file:///out/result.pdf', mimeType: 'application/pdf', blob },
+    },
+    'history',
+  );
+  chunk({ type: 'text', text: 'Earlier words.' }, 'history');
   writer.flush();
   store.transcript(session, {
     role: 'agent',
@@ -280,6 +289,9 @@ test('a result file of an agent gets the same sheet and the same deletion', asyn
   expect(output.total).toBe(length);
   expect(output.output).not.toContain(blob.slice(0, 40));
   expect(output.output).toContain('Written.');
+  const rest = store.acpOutput.page(task, output.nextOffset!).output;
+  expect(rest).not.toContain(blob.slice(0, 40));
+  expect(rest).toContain('Earlier words.');
   const entry = (await s.view()).entries.find(({ taskId }) => taskId === task)!;
   expect(entry.attachments).toMatchObject([{ problem: 'File deleted' }]);
   await Bun.sleep(20);

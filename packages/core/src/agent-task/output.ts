@@ -30,6 +30,17 @@ type PendingOutput = {
   file?: Pick<ReturnedFile, 'name' | 'mediaType'>;
 };
 
+const contentOf = (file: ReturnedFile) => ('text' in file ? file.text : file.base64);
+
+/** Whether this line replays a file of that content. A blanked line holds nothing. */
+function replayOf(line: string, content: string): boolean {
+  if (!line.trim()) return false;
+  const entry = JSON.parse(line) as AcpOutputEntry;
+  if (entry.phase !== 'history') return false;
+  const file = acpReturnedFile({ ...entry, phase: 'turn' });
+  return !!file && contentOf(file) === content;
+}
+
 /** Separate from the event feed, which only receives the task's short status projection. */
 export class AcpOutput {
   constructor(private readonly db: DatabasePort) {}
@@ -112,45 +123,67 @@ export class AcpOutput {
     });
   }
   /**
-   * Blanks the frame that holds a result file. The offsets of the output stay as they were, so
-   * its pages keep their places. True when there was such a file.
+   * Blanks the frame that holds a result file, and every replay of the same content as history
+   * in an output of this conversation. The offsets stay as they were, so the pages keep their
+   * places. True when there was such a file.
    */
   removeFile(session: SessionId, id: AttachmentId): boolean {
     return this.db.transaction(() => {
       const frame = this.frame(session, id);
       if (!frame) return false;
-      const { taskId, start, end } = frame;
-      const chunks = this.db
-        .query(
-          `SELECT p.start, t.value FROM acp_output AS p JOIN acp_output_text AS t ON t.id=p.text_id
-         WHERE p.task_id=? AND p.start>=? AND p.start<? ORDER BY p.start`,
-        )
-        .all(taskId, start, end) as Chunk[];
-      const written = this.db
-        .query(
-          'SELECT DISTINCT text_id AS id FROM acp_output WHERE task_id=? AND start>=? AND start<?',
-        )
-        .all(taskId, start, end) as { id: number }[];
-      for (const chunk of chunks) {
-        const blank = chunk.value.replace(/[^\n]/g, ' ');
-        const found = this.db.query('SELECT id FROM acp_output_text WHERE value=?').get(blank);
-        const { id: text } = (found ??
-          this.db
-            .query('INSERT INTO acp_output_text(value) VALUES(?) RETURNING id')
-            .get(blank)) as { id: number };
-        this.db
-          .query('UPDATE acp_output SET text_id=? WHERE task_id=? AND start=?')
-          .run(text, taskId, chunk.start);
-      }
-      // Chunks are shared between outputs; only those that nothing uses any more go.
-      const drop = this.db.query(
-        `DELETE FROM acp_output_text WHERE id=?1
-          AND NOT EXISTS (SELECT 1 FROM acp_output WHERE text_id=?1)`,
-      );
-      for (const { id: text } of written) drop.run(text);
+      const file = acpReturnedFile(readAcpFrame(this.db, frame))!;
+      for (const found of [frame, ...this.replays(session, contentOf(file))]) this.blank(found);
       this.db.query("UPDATE acp_result_files SET name='',media_type='' WHERE id=?").run(id);
       return true;
     });
+  }
+  /** A resumed agent session repeats earlier answers. Such a frame is no file of its own. */
+  private replays(session: SessionId, content: string): AcpFrame[] {
+    const rows = this.db
+      .query(
+        `SELECT p.task_id AS taskId, p.start, p.end, t.value FROM acp_output AS p
+         JOIN acp_output_text AS t ON t.id=p.text_id JOIN records AS r ON r.id=p.task_id
+         WHERE r.session_id=? ORDER BY p.task_id, p.start`,
+      )
+      .all(session) as (AcpFrame & { value: string })[];
+    const found: AcpFrame[] = [];
+    let line = '';
+    let start = 0;
+    for (const row of rows) {
+      if (!line) start = row.start;
+      line += row.value;
+      // Every entry ends its line, and JSON holds no other line break.
+      if (!line.endsWith('\n')) continue;
+      if (replayOf(line, content)) found.push({ taskId: row.taskId, start, end: row.end });
+      line = '';
+    }
+    return found;
+  }
+  private blank({ taskId, start, end }: AcpFrame): void {
+    const chunks = this.db
+      .query(
+        `SELECT p.start, p.text_id AS id, t.value FROM acp_output AS p
+         JOIN acp_output_text AS t ON t.id=p.text_id
+         WHERE p.task_id=? AND p.start>=? AND p.start<? ORDER BY p.start`,
+      )
+      .all(taskId, start, end) as (Chunk & { id: number })[];
+    for (const chunk of chunks) {
+      const blank = chunk.value.replace(/[^\n]/g, ' ');
+      const known = this.db.query('SELECT id FROM acp_output_text WHERE value=?').get(blank);
+      const { id } = (known ??
+        this.db.query('INSERT INTO acp_output_text(value) VALUES(?) RETURNING id').get(blank)) as {
+        id: number;
+      };
+      this.db
+        .query('UPDATE acp_output SET text_id=? WHERE task_id=? AND start=?')
+        .run(id, taskId, chunk.start);
+    }
+    // Chunks are shared between outputs; only those that nothing uses any more go.
+    const drop = this.db.query(
+      `DELETE FROM acp_output_text WHERE id=?1
+        AND NOT EXISTS (SELECT 1 FROM acp_output WHERE text_id=?1)`,
+    );
+    for (const { id } of chunks) drop.run(id);
   }
   private frame(session: SessionId, id: AttachmentId): AcpFrame | undefined {
     const frame = this.db
