@@ -180,7 +180,12 @@ export class Tools implements ToolRegistration, EffectExecutor {
     return this.modelDefinitions()
       .map(strictProjection)
       .filter((definition) => providerSchema(definition.parameters))
-      .map(({ name, description, parameters }) => ({ name, description, parameters }));
+      .map(({ name, description, parameters, effect }) => ({
+        name,
+        description,
+        parameters,
+        ...(effect ? { effect } : {}),
+      }));
   }
   modelDefinitions(task = false): LiveTool[] {
     return [...this.entries.values()]

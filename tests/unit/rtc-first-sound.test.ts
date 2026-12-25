@@ -48,6 +48,35 @@ test('the microphone is held until the first answer has been heard for a moment'
   expect(f.sender.track).toBe(microphone);
 });
 
+test('pauses in the first answer do not start the time again', () => {
+  const f = fixture();
+  f.first.starts();
+  f.time.advance(600);
+  f.first.sound(true);
+  for (let i = 0; i < 3; i++) {
+    f.time.advance(300);
+    f.first.sound(false);
+    f.time.advance(100);
+    f.first.sound(true);
+    f.first.starts();
+  }
+  f.time.advance(299);
+  expect(f.sender.track).toBeNull();
+  f.time.advance(1);
+  expect(f.sender.track).toBe(microphone);
+  // The same when the sound is already heard as the hold begins.
+  const late = fixture();
+  late.first.voice(true);
+  late.first.starts();
+  late.first.voice(false);
+  late.first.sound(true);
+  late.time.advance(1000);
+  late.first.sound(false);
+  late.first.sound(true);
+  late.time.advance(500);
+  expect(late.sender.track).toBe(microphone);
+});
+
 test('a voice that the page hears gets through at once', () => {
   const f = fixture();
   f.first.starts();

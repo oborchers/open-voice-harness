@@ -41,11 +41,13 @@ function answer(id: string, name: string, outcome: Outcome): GeminiFunctionResul
 
 /**
  * Gemini repeats a call under a new ID, with the same name and arguments. While the first runs, or
- * after its result without new input, the repeat gets the stored state and never runs again.
+ * after its result without new input, the repeat gets the stored state and never runs again. An
+ * announcement of our own reports a change, so what a read returned before it is read again.
  */
 export class GeminiTools {
   private scope = '';
   private readonly offered = new Set<string>();
+  private readonly reads = new Set<string>();
   private readonly seen = new Set<string>();
   private readonly calls = new Map<string, Call>();
   private round = '';
@@ -57,12 +59,18 @@ export class GeminiTools {
   open(input: LiveConnect): void {
     this.clear();
     this.offered.clear();
+    this.reads.clear();
     this.offer(input.tools);
     this.scope = `gemini-live:${input.providerGen}:${++nextSession}`;
   }
   /** A declaration that was replaced during the call may still be called. */
   offer(tools: readonly LiveTool[] = []): void {
-    for (const { name } of tools) this.offered.add(name);
+    for (const { name, effect } of tools) {
+      this.offered.add(name);
+      // Only a tool that is known to read may run again on the same request.
+      if (effect === 'read') this.reads.add(name);
+      else this.reads.delete(name);
+    }
   }
   clear(): void {
     this.calls.clear();
@@ -71,6 +79,11 @@ export class GeminiTools {
   /** After new input the same request means a new call. */
   newInput(): void {
     for (const [key, call] of this.calls) if (call.outcome) this.calls.delete(key);
+  }
+  /** After an announcement a read is stale. A call with an effect stays guarded. */
+  announced(): void {
+    for (const [key, call] of this.calls)
+      if (call.outcome && this.reads.has(call.name)) this.calls.delete(key);
   }
 
   request(

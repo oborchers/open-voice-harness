@@ -1098,20 +1098,38 @@ test('calls of one step are requested together, so the server can order them', a
   expect(s.ofType('toolRequested')).toHaveLength(2);
 });
 
-test('an announcement keeps the guard against a repeated call, only the user lifts it', async () => {
+test('an announcement makes a read stale, a call with an effect stays guarded', async () => {
   const s = geminiFixture();
-  await s.listen({ ...input, tools: [read] });
-  s.receive(google.call('one', 'read', { item: 1 }));
-  s.live.submitToolResult('one', envelope(s.time, 'result', 'result', '{"status":"succeeded"}'));
-  s.live.inject(profileText('A message arrived.'), 'spoken');
+  const tools = [
+    { ...read, name: 'status', effect: 'read' as const },
+    { ...read, name: 'agent_submit', effect: 'write' as const },
+  ];
+  await s.listen({ ...input, tools });
+  const answered = (id: string, name: string, state: string) => {
+    s.receive(google.call(id, name, { item: 1 }));
+    const outcome = `{"status":"succeeded","result":"${state}"}`;
+    s.live.submitToolResult(id, envelope(s.time, state, 'result', outcome));
+  };
+  const requested = () => s.ofType('toolRequested').map(({ callId }) => callId);
+  answered('submit', 'agent_submit', 'started');
+  answered('before', 'status', 'running');
+  // Without news, the repeat of both gets the stored state.
+  s.receive(google.call('early', 'status', { item: 1 }));
+  expect(requested()).toEqual(['submit', 'before']);
+  s.live.inject(profileText('The job is done.'), 'spoken');
   s.receive(google.status('idle'));
   s.time.advance(0);
-  expect(s.commands()).toContainEqual(said(['A message arrived.'], 'queue'));
-  s.receive(google.call('two', 'read', { item: 1 }));
-  expect(s.ofType('toolRequested')).toHaveLength(1);
-  expect(s.commands().at(-1)).toMatchObject({ event_type: 'function_result', call_id: 'two' });
-  expect(s.live.sendText(envelope(s.time, 'typed', 'user', 'Read it again.'))).toBe(true);
-  s.receive(google.call('three', 'read', { item: 1 }));
-  expect(s.ofType('toolRequested')).toHaveLength(2);
+  expect(s.commands()).toContainEqual(said(['The job is done.'], 'queue'));
+  answered('after', 'status', 'done');
+  expect(requested()).toEqual(['submit', 'before', 'after']);
+  expect(s.commands().at(-1)).toMatchObject({ call_id: 'after' });
+  expect(JSON.stringify(s.commands().at(-1))).toContain('done');
+  s.receive(google.call('again', 'agent_submit', { item: 1 }));
+  expect(requested()).toEqual(['submit', 'before', 'after']);
+  expect(s.commands().at(-1)).toMatchObject({ call_id: 'again', name: 'agent_submit' });
+  // What the user says or types lifts the guard for both.
+  expect(s.live.sendText(envelope(s.time, 'typed', 'user', 'Send it again.'))).toBe(true);
+  s.receive(google.call('typed', 'agent_submit', { item: 1 }));
+  expect(requested()).toEqual(['submit', 'before', 'after', 'typed']);
   s.live.close();
 });

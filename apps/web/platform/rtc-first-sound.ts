@@ -20,6 +20,7 @@ export class RtcFirstSound {
   private announced = false;
   private done = false;
   private audible = false;
+  private timed = false;
   private replacing = 0;
   private restore: (() => Promise<void>) | undefined;
   private restoring = Promise.resolve();
@@ -40,8 +41,11 @@ export class RtcFirstSound {
     const began = playing && !this.audible;
     this.audible = playing;
     if (!began || !this.announced) return;
-    if (this.restore) this.wait(AFTER_SOUND_MS);
-    else if (this.speaking) this.done = true;
+    // The time counts from the first sound. A pause within the answer does not start it again.
+    if (this.restore) {
+      if (!this.timed) this.wait(AFTER_SOUND_MS);
+      this.timed = true;
+    } else if (this.speaking) this.done = true;
     else this.hold();
   }
   voice(speaking: boolean): void {
@@ -79,6 +83,7 @@ export class RtcFirstSound {
     if (!sender || !track) return;
     this.restore = () => sender.replaceTrack(track);
     void sender.replaceTrack(null).catch(() => this.ports.failed());
+    this.timed = this.audible;
     this.wait(this.audible ? AFTER_SOUND_MS : NO_SOUND_MS);
   }
   private wait(ms: number): void {
