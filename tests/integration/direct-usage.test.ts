@@ -48,15 +48,8 @@ model="${model}"
       expect(typed.status).toBe(200);
       const sent = () =>
         peer.inputs().some(({ texts }) => texts.join().includes('Count this text once'));
-      await new Promise<void>((resolve) => {
-        if (sent()) return resolve();
-        const stop = runtime.store.subscribe((event) => {
-          if (sent() && event.type === 'conversation.message') {
-            stop();
-            resolve();
-          }
-        });
-      });
+      // The page takes the command a moment after the server stored the message.
+      while (!sent()) await Bun.sleep(5);
       const text = readUsage(options, range).evidence.find(({ source }) => source === 'text');
       expect(text).toMatchObject({ reference: id, requests: 1, payer: 'operator' });
       expect(text?.includedIn).toBeDefined();
