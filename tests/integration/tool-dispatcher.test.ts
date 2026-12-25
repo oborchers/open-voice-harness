@@ -683,7 +683,8 @@ for (const transition of ['active call', 'browser reconnect', 'provider reconnec
     const discovered = peer.result('slow-discover');
     peer.call('slow-discover', 'mcp_discover', { server: 'remote' });
     expect(envelope(await discovered).text).toContain('remote__echo');
-    expect(remote.counts.list).toBe(1);
+    // Once when the conversation is prepared, once when the model discovers the server.
+    expect(remote.counts.list).toBe(2);
     expect(peer.requests[0]?.['session']).not.toHaveProperty('delegation.acknowledgement_delay_ms');
 
     const pending = peer.result('slow-call');

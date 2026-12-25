@@ -26,7 +26,7 @@ import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { clientToolAllowed } from './client-policy';
-import { instructionCore, planLiveInstructions } from './live-instructions';
+import { instructionCore, planWithConnected } from './live-instructions';
 import type { instructionSources } from './live-instructions';
 
 export function liveAdapter(
@@ -64,6 +64,7 @@ export function voiceRelay(
     language?: string | undefined;
     definitions(): LiveTool[];
     hostedTools: HostedTool[];
+    connected?(name: string): boolean;
     instructions(): ReturnType<typeof instructionSources>;
     startCall(): void;
     finishCall?(): void;
@@ -118,11 +119,12 @@ export function voiceRelay(
       const timestamp = resolved.summary
         ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
         : undefined;
-      const { connection } = planLiveInstructions(
+      const { connection } = planWithConnected(
         instructionCore(loaded, timestamp),
         tools.instructions(),
         resolved,
         available,
+        (name) => tools.connected?.(name) === true,
       );
       return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
     },
@@ -160,7 +162,12 @@ function recordingProfile(profile: RuntimeConfig['profile'], parts: { text: stri
 
 export function voiceToolCatalog(
   profile: RuntimeConfig['profile'],
-  tools: { resolved: ResolvedLive; definitions(): LiveTool[]; hostedTools: HostedTool[] },
+  tools: {
+    resolved: ResolvedLive;
+    definitions(): LiveTool[];
+    hostedTools: HostedTool[];
+    connected?(name: string): boolean;
+  },
 ) {
   const { offerTools, needsDispatcher, hostedTools } = tools.resolved;
   if (!offerTools) return { tools: [], hostedTools: [] };
@@ -170,7 +177,14 @@ export function voiceToolCatalog(
       .definitions()
       .filter(
         (tool) =>
-          !needsDispatcher || clientToolAllowed(profile, tool, tools.resolved.readOnlyTools),
+          !needsDispatcher ||
+          clientToolAllowed(
+            profile,
+            tool,
+            tools.resolved.readOnlyTools,
+            undefined,
+            tools.connected?.(tool.name),
+          ),
       ),
     hostedTools: hosted,
   };

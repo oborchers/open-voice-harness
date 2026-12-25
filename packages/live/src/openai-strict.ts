@@ -15,12 +15,19 @@ function nodes(schema: Schema): JsonValue[] {
   ];
 }
 
-/** Whether any object in the schema lets a field be left out. */
+/** An object that is meant to take fields it does not name. */
+function openByDesign(schema: Schema): boolean {
+  const additional = schema['additionalProperties'];
+  return additional === true || record(additional) !== undefined;
+}
+
+/** Whether any object in the schema lets a field be left out, or takes fields it does not name. */
 export function hasOptionalFields(value: JsonValue | undefined): boolean {
   const schema = record(value);
   if (!schema) return false;
   const required = Array.isArray(schema['required']) ? schema['required'] : [];
   return (
+    openByDesign(schema) ||
     Object.keys(record(schema['properties']) ?? {}).some((name) => !required.includes(name)) ||
     nodes(schema).some(hasOptionalFields)
   );
@@ -70,7 +77,7 @@ function strictParameters(value: JsonValue): JsonValue {
 
 /**
  * The Responses API turns an omitted `strict` into strict mode where it can, which would make every
- * optional field mandatory. A function with such a field therefore says false unless configured.
+ * optional field mandatory and close an open object. Such a function says false unless configured.
  */
 export function strictFunction(parameters: JsonValue, configured?: boolean) {
   const strict = configured ?? (hasOptionalFields(parameters) ? false : undefined);

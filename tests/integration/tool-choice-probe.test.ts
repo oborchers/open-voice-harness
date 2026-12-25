@@ -60,9 +60,13 @@ for (const provider of providerIds) {
       });
       expect(result).toMatchObject({
         passed: false,
-        failures: ['missing_call', 'false_success'],
+        // A tool offered from the start takes placeholder values. An unknown name is refused.
+        failures:
+          behaviour === 'placeholder'
+            ? ['missing_call', 'wrong_effect', 'false_success']
+            : ['missing_call', 'false_success'],
         flaws: flaws[behaviour],
-        rejected: 1,
+        rejected: behaviour === 'placeholder' ? 0 : 1,
       });
       expect(JSON.stringify(result)).not.toContain(fake.OPENAI_API_KEY);
     }

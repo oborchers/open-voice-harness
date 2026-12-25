@@ -119,16 +119,17 @@ test.each([['new'], []])(
       },
     );
     const tool = (name: string): LiveTool => ({ name, description: name, parameters: {} });
+    // The tools of OVH come first, those of connected servers in configured order.
     const current = [
-      tool('b__other'),
       tool('mcp_call'),
       ...names.map((name) => tool(`a__${name}`)),
+      tool('b__other'),
     ];
     owner.adapter.connect({
       providerGen: 1,
       history: [],
       instructions: profileText('fixture'),
-      tools: [tool('a__old'), tool('b__other'), tool('mcp_call')],
+      tools: [tool('mcp_call'), tool('a__old'), tool('b__other')],
     });
     const { update: reload, status } = mcpVoiceTools(
       owner,
@@ -143,23 +144,23 @@ test.each([['new'], []])(
       removed: ['old'],
       updated: [],
     };
-    expect(await reload('a', catalog)).toMatchObject({
+    expect(await reload(catalog)).toMatchObject({
       directUpdate: 'sent',
       tools: names.map(() => ({ direct: 'sent', generic: 'current-call' })),
     });
     const same = { ...catalog, added: [], removed: [] };
-    expect(await reload('a', same)).toMatchObject({
+    expect(await reload(same)).toMatchObject({
       directUpdate: 'current-call',
       tools: names.map(() => ({ direct: 'current-call' })),
     });
-    expect(await reload('a', same)).toMatchObject({ directUpdate: 'unchanged' });
+    expect(await reload(same)).toMatchObject({ directUpdate: 'unchanged' });
     expect(status(same.tools, false)).toEqual(
       same.tools.map((tool) => ({ ...tool, direct: 'unavailable', generic: 'unavailable' })),
     );
     expect(requests).toEqual([current.map(({ name }) => name), current.map(({ name }) => name)]);
     reject();
     expect(changes.map(([, , status]) => status)).toEqual(['sent', 'current-call', 'rejected']);
-    expect(await reload('a', same)).toMatchObject({ directUpdate: 'current-call' });
+    expect(await reload(same)).toMatchObject({ directUpdate: 'current-call' });
     expect(requests).toHaveLength(3);
     expect(opened).toEqual([1]);
     owner.adapter.close();

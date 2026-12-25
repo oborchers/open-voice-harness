@@ -54,7 +54,7 @@ export class McpClient {
   constructor(
     readonly source: McpSource,
     private readonly runtime: McpRuntime,
-    onToolsChanged?: () => void,
+    private readonly onToolsChanged?: () => void,
     private readonly outages = new McpOutages(runtime),
   ) {
     this.timeout = source.config.timeout_ms ?? 1800000;
@@ -141,6 +141,7 @@ export class McpClient {
     if (!this.oauth) {
       this.oauth = this.authorization();
     } else if (!this.oauth.isCurrent()) {
+      const account = this.oauth.taskAccount();
       this.disconnect();
       this.oauth = this.authorization();
       const previousState = this.status;
@@ -148,6 +149,8 @@ export class McpClient {
       this.observation('authorization', { reason: 'grant_changed' }, previousState);
       this.retryAt = 0;
       this.failures = 0;
+      // Another account may see other tools. A renewed token of the same account does not.
+      if (this.oauth.taskAccount() !== account) this.onToolsChanged?.();
     }
   }
   async probe(signal: AbortSignal): Promise<'ok' | 'needs auth' | 'error'> {
@@ -172,7 +175,6 @@ export class McpClient {
     client.onerror = (error) => {
       if (this.client === client && sessionExpired(error, transport)) {
         this.expired.add(client);
-        this.catalog.clear();
         const previousState = this.status;
         // Not an outage: the next request opens a new session without waiting.
         this.status = 'idle';
@@ -315,9 +317,6 @@ export class McpClient {
   context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
     return this.catalog.context(input, signal);
   }
-  warmCatalog(): void {
-    this.catalog.warmCatalog();
-  }
   discover(cursor?: string, signal?: AbortSignal) {
     return this.catalog.discover(cursor, signal);
   }
@@ -364,7 +363,6 @@ export class McpClient {
     return this.loginFlow.login(signal, browserRedirect, waitMs);
   }
   private disconnect(): void {
-    this.catalog.clear();
     this.epoch++;
     this.transportFactory.flush();
     const transport = this.transport;

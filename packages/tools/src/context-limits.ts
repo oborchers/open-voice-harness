@@ -2,6 +2,7 @@
 
 /** One line per tool in a catalog list. */
 export const toolSummaryChars = 100;
-/** The last named tools keep a direct declaration, which reaches the model with every request. */
-export const declaredTools = 16;
+/** Connected tools that are declared directly reach the model with every request. */
 export const declaredToolBytes = 32768;
+/** Vertex documents 128 function declarations and OpenAI reports the same limit. Beyond it a session may not start. */
+export const declaredToolsTotal = 128;

@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { EffectGate } from '@ovh/core';
-import { cleanup, httpPeer, launch, outcome, put, workspace } from './mcp-helpers';
+import { cleanup, httpPeer, launch, outcome, put, workspace, loaded } from './mcp-helpers';
 import { recoveryPeer, tool } from './mcp-recovery-helper';
 import { client, provider } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -46,8 +46,7 @@ test.each(['generic', 'direct', 'port'])(
   async (route) => {
     const f = fixture();
     const app = launch(f.options);
-    await app.mcp.discover('remote');
-    await app.mcp.discover('healthy');
+    await loaded(app, 'remote', 'healthy');
     await f.peer.expire(() => app.mcp.list());
     for (let count = 0; count < 3; count++) await app.tools.invoke('mcp_list', {});
     expect(f.peer.counts.initialize).toBe(1);
@@ -74,7 +73,7 @@ test.each(['generic', 'direct', 'port'])(
 test('simultaneous authorized accesses share one paginated recovery without sharing actions', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   await f.peer.expire(() => app.mcp.list());
   f.peer.catalog([tool('other'), tool('echo')]);
   const listed = Promise.withResolvers<void>();
@@ -94,7 +93,7 @@ test.each(['changed', 'removed'])(
   async (change) => {
     const f = fixture();
     const app = launch(f.options);
-    await app.mcp.discover('remote');
+    await loaded(app, 'remote');
     await f.peer.expire(() => app.mcp.list());
     f.peer.catalog([tool(change === 'removed' ? 'replacement' : 'echo', 'Changed action')]);
     const old = outcome(await app.tools.invoke('remote__echo', {}));
@@ -120,7 +119,9 @@ test.each(['action', 'discovery', 'disabled-discovery'])(
 process.exit(call.qualifiedName === ${JSON.stringify(denied === 'action' ? 'remote__echo' : 'mcp_discover')} ? 1 : 0);`,
     );
     const app = launch(f.options);
-    await app.mcp.discover('remote');
+    // A denied discovery also keeps the startup load from reading the catalog.
+    if (denied === 'action') await loaded(app, 'remote');
+    else await app.mcp.discover('remote');
     await f.peer.expire(() => app.mcp.list());
     const result = outcome(
       await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' }),
@@ -135,7 +136,7 @@ test.each(['offline', 'auth'])(
   async (failure) => {
     const f = fixture();
     const app = launch(f.options);
-    await app.mcp.discover('remote');
+    await loaded(app, 'remote');
     await f.peer.expire(() => app.mcp.list());
     if (failure === 'offline') f.peer.break();
     else f.peer.requireAuth();
@@ -167,7 +168,7 @@ test.each(['offline', 'auth'])(
 test('a remote action accepted before loss stays unknown and is never replayed by discovery', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   f.peer.dropReply();
   const result = outcome(
     await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' }),
@@ -201,8 +202,7 @@ responsesModel="fixture"`,
   const live = provider();
   const app = start(f.options, { liveSockets: live.factory });
   cleanup.push(() => app.close());
-  await app.mcp.discover('remote');
-  await app.mcp.discover('healthy');
+  await loaded(app, 'remote', 'healthy');
   const audio = await client(app.url, cleanup);
   const sessionId = app.store.conversations.selected(f.options.cwd)!;
   const pending = app.tools.invoke('mcp_call', {
@@ -231,7 +231,7 @@ responsesModel="fixture"`,
 test('a direct call joining on page two keeps its handler and its own permission check', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote', undefined, undefined, ['echo']);
+  await loaded(app, 'remote');
   await f.peer.expire(() => app.mcp.list());
   expect(app.tools.definitions().map(({ name }) => name)).toContain('remote__echo');
   f.peer.catalog([tool('first'), tool('echo')]);
@@ -266,7 +266,7 @@ test('a direct call joining on page two keeps its handler and its own permission
 test('cancelling the first caller does not cancel another authorized recovery waiter', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   await f.peer.expire(() => app.mcp.list());
   const release = Promise.withResolvers<void>();
   const started = f.peer.holdList(release.promise);
@@ -307,7 +307,7 @@ test.each(['arguments', 'schema'])(
       });
       f.peer.catalog([descriptor]);
     }
-    await app.mcp.discover('remote');
+    await loaded(app, 'remote');
     await f.peer.expire(() => app.mcp.list());
     const result = outcome(
       await app.tools.invoke('mcp_call', {
@@ -338,6 +338,9 @@ oauth=true`,
     const login = (await app.mcp.login('remote')) as { authorizationUrl: string };
     await fetch(login.authorizationUrl);
     await app.mcp.discover('remote');
+    // The new sign-in makes the conversation read the catalog on its own as well.
+    for (let tries = 0; peer.counts.list < 2 && tries < 500; tries++) await Bun.sleep(5);
+    await loaded(app, 'remote');
     const { mcpRuntime } = await import('../../packages/server/src/platform/mcp-runtime');
     const runtime = mcpRuntime(options.cwd, join(options.home, 'state'));
     const grant = runtime.readGrant('remote') as Record<
@@ -352,8 +355,9 @@ oauth=true`,
         : { expiresAt: 1 }),
     });
     const result = outcome(await app.tools.invoke('remote__echo', {}));
-    expect(peer.counts.list).toBe(2);
     if (account === 'same account') {
+      // A renewed token reads the expired session's catalog once and nothing else.
+      expect(peer.counts.list).toBe(3);
       expect(result.status).toBe('succeeded');
       expect(peer.counts.call).toBe(1);
     } else {
@@ -392,7 +396,7 @@ test('standalone execution port recovers a lost session without a voice registry
 test('cancelling every recovery waiter prevents dispatch and allows a later fresh access', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   await f.peer.expire(() => app.mcp.list());
   const release = Promise.withResolvers<void>();
   const started = f.peer.holdList(release.promise);
@@ -423,7 +427,7 @@ test('cancelling every recovery waiter prevents dispatch and allows a later fres
 test('a local recovery exception reports not_sent without exposing the internal error', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   await f.peer.expire(() => app.mcp.list());
   const broken = spyOn(app.mcp.taskClient('remote')!, 'grantStatus').mockImplementation(() => {
     throw new Error('Synthetic internal diagnostic, never model-facing');
@@ -444,7 +448,7 @@ test('a local recovery exception reports not_sent without exposing the internal 
 test('an asynchronously rejected discovery gate is explicitly not sent', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   await f.peer.expire(() => app.mcp.list());
   const broken = spyOn(EffectGate.prototype, 'invoke').mockRejectedValue(
     new Error('Synthetic rejected gate detail'),
@@ -465,7 +469,7 @@ test('an asynchronously rejected discovery gate is explicitly not sent', async (
 test('a cyclic recovery catalog stops without dispatching the authorized action', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   await f.peer.expire(() => app.mcp.list());
   f.peer.cyclePages();
   const result = outcome(

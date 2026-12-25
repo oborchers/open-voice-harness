@@ -28,7 +28,9 @@ export function callPolicy(
   const catalog = services.tools.modelDefinitions();
   return (name: string, input?: JsonValue) =>
     catalog.some(
-      (tool) => tool.name === name && clientToolAllowed(profile, tool, readOnlyTools, input),
+      (tool) =>
+        tool.name === name &&
+        clientToolAllowed(profile, tool, readOnlyTools, input, services.tools.connected(name)),
     );
 }
 
@@ -57,10 +59,8 @@ export function voiceDispatcher(
       scheduler: options.timers ?? scheduler,
       profile: provider.profile,
       result: (name, result) => options.messages.toolResult(name, result),
-      warmCatalog: () => {
-        const { enabled } = provider.profile().tools ?? {};
-        if (provider.resolved().offerTools && (!enabled || enabled.includes('mcp_discover')))
-          services.mcp.warmCatalog();
+      loadCatalogs: () => {
+        if (provider.resolved().offerTools) services.mcpCatalogs.loadMissing();
       },
     },
     allowed: (name, input) => callPolicy(provider, services)(name, input),
@@ -105,7 +105,11 @@ export function callAudio(
       summaryTransport: ports.summaryTransport,
       attention: agentControl.attention,
       backgroundWork: () => dispatcher.hasDeferred,
-      watchServers: (returned) => services.mcp.watchOutages(returned),
+      watchServers: (returned) =>
+        services.mcp.watchOutages((server) => {
+          services.mcpCatalogs.refresh(server);
+          returned(server);
+        }),
       endSession: () => {
         dispatcher.endCall();
         agentControl.inputs.endSession();

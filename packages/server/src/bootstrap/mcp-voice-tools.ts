@@ -14,53 +14,57 @@ function sameTool(left: LiveTool | undefined, right: LiveTool | undefined): bool
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** Names whose declaration differs between the two offers. */
+function differing(before: LiveTool[], after: LiveTool[]): string[] {
+  return [...new Set([...before, ...after].map(({ name }) => name))].filter(
+    (name) =>
+      !sameTool(
+        before.find((tool) => tool.name === name),
+        after.find((tool) => tool.name === name),
+      ),
+  );
+}
+
+/** Owns the tool offer of the running call: nothing else replaces it. */
 export function mcpVoiceTools(
   provider: Provider,
   active: () => boolean,
   available: () => LiveTool[],
   serverFor: (tool: string) => string | undefined,
+  fits: (tools: LiveTool[]) => boolean = () => true,
 ) {
-  // Two operators can reload different servers. Build each replacement from
-  // the declarations left by the preceding update on this call.
-  let pending = Promise.resolve();
-  async function apply(server: string, catalog: Catalog): Promise<Ready> {
-    const planned = available();
+  const connected = ({ name }: LiveTool) => name.includes('__') && serverFor(name) !== undefined;
+  /** What the call should offer: nothing the provider refused, nothing that leaves no room. */
+  function planned(): LiveTool[] {
+    const tools = provider.admitted(available());
+    if (!tools.some(connected) || fits(tools)) return tools;
+    return tools.filter((tool) => !connected(tool));
+  }
+  /** The tools of OVH stay as the call has them. Those of connected servers are matched in full. */
+  async function apply() {
     const current = active() ? provider.toolOffer() : undefined;
-    const belongsToServer = ({ name }: LiveTool) => serverFor(name) === server;
-    const candidate = planned.filter(belongsToServer);
-    const previous = current?.tools.filter(belongsToServer) ?? [];
-    const changed = [...new Set([...previous, ...candidate].map(({ name }) => name))].filter(
-      (name) =>
-        !sameTool(
-          previous.find((tool) => tool.name === name),
-          candidate.find((tool) => tool.name === name),
-        ),
-    );
-    for (const name of current?.unconfirmed.keys() ?? []) {
-      if (serverFor(name) === server && !changed.includes(name)) changed.push(name);
-    }
-    const directUpdate =
-      current && changed.length
-        ? await provider.updateToolOffer(
-            [...current.tools.filter((tool) => !belongsToServer(tool)), ...candidate],
-            changed,
-          )
-        : 'unchanged';
-    return { ...catalog, directUpdate, tools: status(catalog.tools) };
+    if (!current) return 'unchanged' as const;
+    const next = planned().filter(connected);
+    const changed = differing(current.tools.filter(connected), next);
+    for (const name of current.unconfirmed.keys())
+      if (serverFor(name) !== undefined && !changed.includes(name)) changed.push(name);
+    if (!changed.length) return 'unchanged' as const;
+    const own = current.tools.filter((tool) => !connected(tool));
+    return provider.updateToolOffer([...own, ...next], changed);
   }
   function status(tools: CatalogTools, enabled = true): Ready['tools'] {
     const offer = active() ? provider.toolOffer() : undefined;
-    const planned = available();
+    const declarations = planned();
     const generic = !enabled
       ? 'unavailable'
       : offer?.tools.some(({ name }) => name === 'mcp_call')
         ? 'current-call'
-        : planned.some(({ name }) => name === 'mcp_call')
+        : declarations.some(({ name }) => name === 'mcp_call')
           ? 'next-call'
           : 'unavailable';
     return tools.map((tool) => {
       const declaration = enabled
-        ? planned.find(({ name }) => name === tool.qualifiedName)
+        ? declarations.find(({ name }) => name === tool.qualifiedName)
         : undefined;
       const actual = offer?.tools.find(({ name }) => name === tool.qualifiedName);
       const direct = !declaration
@@ -71,15 +75,25 @@ export function mcpVoiceTools(
       return { ...tool, direct, generic };
     });
   }
-  function update(server: string, catalog: Catalog) {
-    const work = pending.then(() => apply(server, catalog));
-    pending = work.then(
+  // Each replacement builds on the declarations left by the one before it.
+  let pending: Promise<unknown> = Promise.resolve();
+  function queued<T>(work: () => Promise<T>): Promise<T> {
+    const next = pending.then(work);
+    pending = next.catch(() => {});
+    return next;
+  }
+  const update = (catalog: Catalog) =>
+    queued(async () => {
+      const directUpdate = await apply();
+      return { ...catalog, directUpdate, tools: status(catalog.tools) };
+    });
+  /** A failed replacement leaves the offer as it was. The next change tries again. */
+  const sync = () =>
+    queued(apply).then(
       () => {},
       () => {},
     );
-    return work;
-  }
-  return { update, status };
+  return { update, sync, status };
 }
 
 export function mcpVoiceSettings(
@@ -87,9 +101,12 @@ export function mcpVoiceSettings(
   services: Pick<ReturnType<typeof toolServices>, 'mcp' | 'reloadMcpTools'>,
   ready: () => boolean,
   available: () => LiveTool[],
+  fits: (tools: LiveTool[]) => boolean,
 ) {
-  const voice = mcpVoiceTools(provider, ready, available, (name) => services.mcp.serverFor(name));
+  const serverFor = (name: string) => services.mcp.serverFor(name);
+  const voice = mcpVoiceTools(provider, ready, available, serverFor, fits);
   return {
+    sync: voice.sync,
     mcpStatus(name: string, enabled: boolean) {
       const tools = services.mcp.catalog(name);
       return {
@@ -99,10 +116,10 @@ export function mcpVoiceSettings(
     },
     async reloadMcpTools(name: string, signal: AbortSignal) {
       const catalog = await services.reloadMcpTools(name, signal);
-      return catalog?.status === 'ready' ? voice.update(name, catalog) : catalog;
+      return catalog?.status === 'ready' ? voice.update(catalog) : catalog;
     },
     recordMcpProbe: (event: McpObservation) => services.mcp.recordProbe(event),
-    withdrawMcpTools: (name: string) =>
-      voice.update(name, { status: 'ready', tools: [], added: [], updated: [], removed: [] }),
+    withdrawMcpTools: () =>
+      voice.update({ status: 'ready', tools: [], added: [], updated: [], removed: [] }),
   };
 }

@@ -128,7 +128,8 @@ type Frame = {
   clientContent?: { turns: { parts: { text: string }[] }[]; turnComplete: boolean };
 };
 
-export function geminiPeer() {
+/** A held setup stays open until the test completes it with `emit`. */
+export function geminiPeer(held: () => boolean = () => false) {
   let socket!: LiveSocketEvents;
   const frames: Frame[] = [];
   const outputs = new Map<string, (response: FunctionResponse) => void>();
@@ -146,7 +147,8 @@ export function geminiPeer() {
             // gemini-live-1 rejects both, so no frame may carry them.
             if (/"role":"model"|"historyConfig"/.test(raw))
               queueMicrotask(() => events.closed(1007));
-            if (frame.setup) queueMicrotask(() => events.message('{"setupComplete":{}}'));
+            if (frame.setup && !held())
+              queueMicrotask(() => events.message('{"setupComplete":{}}'));
             for (const response of frame.toolResponse?.functionResponses ?? [])
               outputs.get(response.id)?.(response);
             return true;

@@ -2,7 +2,16 @@ import { afterEach, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { JsonValue, McpSettings } from '@ovh/core/contracts';
-import { cleanup, httpPeer, launch, outcome, put, stdioFixture, workspace } from './mcp-helpers';
+import {
+  cleanup,
+  httpPeer,
+  launch,
+  outcome,
+  put,
+  stdioFixture,
+  workspace,
+  loaded,
+} from './mcp-helpers';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
 
@@ -96,15 +105,15 @@ test('operator reload uses the configured server and publishes its catalog', asy
   const { app, a, b } = f;
   expect((await f.reload('a', 'https://other.invalid')).status).toBe(403);
   expect((await f.reload('missing')).status).toBe(404);
-  expect(a.counts.list).toBe(0);
+  await loaded(app, 'a', 'b');
   const response = await f.reload('a');
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({
     status: 'ready',
     tools: [{ name: 'old', qualifiedName: 'a__old', direct: 'next-call', generic: 'next-call' }],
   });
-  expect(a.counts.list).toBe(1);
-  expect(b.counts.list).toBe(0);
+  expect(a.counts.list).toBe(2);
+  expect(b.counts.list).toBe(1);
   await f.reload('b');
   const task = app.tools.invoke('mcp_call', { name: 'a__old', arguments: '{}' });
   await f.running;
@@ -128,8 +137,8 @@ test('operator reload uses the configured server and publishes its catalog', asy
   });
   expect(await app.mcp.invoke('a__new', {})).toEqual({ tool: 'new' });
   expect(f.calls).toEqual(['old', 'new']);
-  expect(f.cursors).toEqual([undefined, undefined, 'second', undefined, 'second']);
-  expect(b.counts.list).toBe(1);
+  expect(f.cursors).toEqual([undefined, undefined, undefined, 'second', undefined, 'second']);
+  expect(b.counts.list).toBe(2);
 });
 
 const gpt = `[profile]
@@ -269,7 +278,8 @@ base_url="http://127.0.0.1:1/v1"
     directUpdate: 'current-call',
     tools: [
       { name: 'new', direct: 'current-call', generic: 'current-call' },
-      { name: 'last', direct: 'unavailable', generic: 'current-call' },
+      // The permission for mcp_call covers it without its own name in the list.
+      { name: 'last', direct: 'current-call', generic: 'current-call' },
     ],
   });
   expect(modelCatalogs).toEqual([]);
