@@ -82,7 +82,8 @@ Append new runs below. Keep the earlier ones.
 
 The `desk` server of these runs had only strict schemas with every field required.
 
-Commit `d55258bf` (the probe on top of `4044f4cc`), model `gemini-live-1` over WebSocket. Scored by the
+Commit `d55258bf` (the probe on top of `4044f4cc`, before DR-2011 gave every own tool field
+descriptions), model `gemini-live-1` over WebSocket. Scored by the
 result rules above, recomputed from the recorded calls of these runs. The recording is
 [the test data of the scoring](../tests/fixtures/tool-choice-gemini.json).
 

@@ -1,8 +1,10 @@
 import { run, runAsync } from './run';
 import { checkSizeRatchet } from './size-ratchet';
+import { checkToolDescriptions } from './tool-descriptions';
 
 export async function checkQuality(parallel = false): Promise<void> {
   await checkSizeRatchet();
+  await checkToolDescriptions();
   const commands: string[][] = [
     [
       'bun',

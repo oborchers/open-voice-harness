@@ -48,7 +48,16 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
 const check = process.argv.includes('--check');
 const output = (path: string, value: string) => artifact(path, value, check);
 await providerContracts(privateDefinitions, schema.$defs, output);
-const types = await compile(schema, 'RuntimeContracts', {
+/** A description beside a reference must not turn the named type into an inline copy. */
+const typed = JSON.parse(JSON.stringify(schema), (_, value: unknown) => {
+  if (!value || typeof value !== 'object') return value;
+  const { $ref, ...rest } = value as JSONSchema4;
+  const name = /^#\/\$defs\/([^/]+)$/.exec($ref ?? '')?.[1];
+  // Only scalar targets: composed types keep their generated shape.
+  const scalar = name && !schema.$defs[name]?.properties;
+  return scalar && rest.description ? { ...rest, tsType: name } : value;
+}) as typeof schema;
+const types = await compile(typed, 'RuntimeContracts', {
   bannerComment: '/* Generated from schemas/runtime.json. Do not edit. */',
   unreachableDefinitions: true,
 });

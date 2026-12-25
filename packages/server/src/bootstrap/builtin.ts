@@ -13,7 +13,7 @@ import type {
 } from '@ovh/core/contracts';
 import { modelAccess } from '../platform/model';
 import { modelUsage } from './usage';
-import { instructionReader } from './live-instructions';
+import { instructionReader } from './instruction-reader';
 import type { SecretOptions } from '../platform/secrets';
 
 export interface BuiltinPorts {
