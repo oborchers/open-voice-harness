@@ -153,8 +153,14 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
 
 test('a lost connection leaves the microphone on, because Safari restores it only in a tap', async () => {
   const f = phone();
+  // The granted capture starts switched on.
   let on = true;
   let tapping = false;
+  const tap = (action: () => void) => {
+    tapping = true;
+    action();
+    tapping = false;
+  };
   // Safari switches the microphone off at any time, but on only in a tap on a visible page.
   f.media.setMicrophoneActive = (active) => {
     if (active && (!tapping || f.view.document.hidden))
@@ -174,13 +180,12 @@ test('a lost connection leaves the microphone on, because Safari restores it onl
     expect(on).toBe(true);
   }
   f.put(true);
-  tapping = true;
-  mobile.mute(true);
+  tap(() => mobile.mute(true));
   expect(on).toBe(false);
   mobile.update({ phase: 'reconnecting', status: 'lost' });
   mobile.update(ready);
   expect(on).toBe(false);
-  mobile.mute(false);
+  tap(() => mobile.mute(false));
   expect(on).toBe(true);
 });
 
