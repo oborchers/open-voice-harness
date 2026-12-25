@@ -80,12 +80,19 @@ export class VoiceRefresh {
       (this.ratio !== undefined && (rejected.ratio === undefined || this.ratio < rejected.ratio))
     );
   }
-  reentry(line: string | undefined, gap: number, admit?: () => boolean): string | undefined {
+  /** Asks the model to go on after a lost connection. False when nothing took the request. */
+  resume(line: string, gap: number, admit: () => boolean): boolean {
+    const { live, store, sessionId: id } = this.options;
+    if (this.holdAttention() || live.capabilities.contextInjection === 'unsupported') return false;
+    this.refresh();
+    return live.inject(resumeLine(store, id, line, gap), 'spoken', admit) !== false;
+  }
+  reentry(line: string | undefined, gap: number): string | undefined {
     if (!line || this.holdAttention()) return;
     this.refresh();
     const { live, store, sessionId: id } = this.options;
     if (live.capabilities.contextInjection === 'unsupported') return line;
-    live.inject(resumeLine(store, id, line, gap), 'spoken', admit);
+    live.inject(resumeLine(store, id, line, gap), 'spoken');
   }
   bridge(): void {
     if (this.holdAttention()) return;

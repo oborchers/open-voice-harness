@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
-import type { AudioControl } from '@ovh/core/contracts';
+import type { AudioControl, LiveEvent } from '@ovh/core/contracts';
 import { VoiceContinuation } from '../../packages/server/src/ingress/voice-continuation';
 import { harness } from './helpers';
 import { virtualTime } from './time';
@@ -10,7 +10,7 @@ function fixture() {
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
   const id = store.create('/test').id;
-  const state = { ready: true };
+  const state = { ready: true, takes: true };
   const asked: (() => boolean)[] = [];
   const continuation = new VoiceContinuation({
     store,
@@ -19,7 +19,7 @@ function fixture() {
     profile: effectiveConfig([], false).values.profile,
     scheduler: time.scheduler,
     ready: () => state.ready,
-    ask: (_line, _gap, admit) => asked.push(admit),
+    ask: (_line, _gap, admit) => state.takes && asked.push(admit) > 0,
   });
   const generation = () => store.session(id).providerGen;
   const control = (value: object) =>
@@ -44,6 +44,9 @@ function fixture() {
     control,
     say,
     speaking: () => control({ type: 'media_output', playing: true, time: 0 }),
+    /** What the provider says about its own answer. */
+    report: (type: 'outputStarted' | 'outputEnded' | 'outputInterrupted') =>
+      continuation.event({ type, providerGen: generation() } as LiveEvent),
     /** The connection is lost and a new provider session takes its place. */
     drop() {
       continuation.lost();
@@ -146,4 +149,48 @@ test('a request that was never heard is owed again after the next drop', () => {
   expect(f.asked).toHaveLength(2);
   expect(f.asked[0]!()).toBe(false);
   expect(f.asked[1]!()).toBe(true);
+});
+
+test('a request that the provider does not take is owed and holds nothing back', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.state.takes = false;
+  f.heard();
+  expect(f.continuation.holding()).toBe(false);
+  f.state.takes = true;
+  f.continuation.askWhenHeard();
+  expect(f.asked).toHaveLength(1);
+  expect(f.continuation.holding()).toBe(true);
+});
+
+/** Gemini sends nothing in its pauses, so only its report tells an ended answer from a lost one. */
+test.each([
+  ['outputEnded', 0],
+  ['outputInterrupted', 0],
+  [undefined, 1],
+] as const)('silence after %s asks %d times', (type, times) => {
+  const f = fixture();
+  f.speaking();
+  if (type) f.report(type);
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.time.advance(5000);
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.drop();
+  f.heard();
+  expect(f.asked).toHaveLength(times);
+});
+
+test('the next answer after a reported end can be cut off again', () => {
+  const f = fixture();
+  f.report('outputEnded');
+  f.report('outputStarted');
+  f.speaking();
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.time.advance(5000);
+  f.drop();
+  f.heard();
+  expect(f.asked).toHaveLength(1);
 });

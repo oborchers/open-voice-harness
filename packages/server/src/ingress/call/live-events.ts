@@ -48,8 +48,8 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
     rememberTranscript(call.options.store, call.state.session.id, event);
     call.options.summary?.refresh(event.role === 'user' && Boolean(event.text.trim()));
     call.idle.activity();
-    call.continuation.event(event);
   }
+  call.continuation.event(event);
   call.guard.observe(event);
   call.turnPlayback.event(event);
   call.limits.usage(event);

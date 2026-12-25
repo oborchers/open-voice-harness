@@ -33,12 +33,16 @@ export class VoiceContinuation {
   private unanswered = false;
   /** The voice fell silent because nothing arrived any more, not because it was done. */
   private starved = false;
+  /** The provider reported the end of its answer, so the silence that follows cuts nothing. */
+  private done = false;
   /** When the connection was lost, while a continuation waits for the audio. */
   private lostAt: number | undefined;
   /** Events of a later provider session than this one come from after the loss. */
   private lostGen = 0;
   private audibleGen: number | undefined;
   private askedAt: number | undefined;
+  /** The provider took no request. It is tried again, but nothing else waits for it. */
+  private refused = false;
   private revision = 0;
 
   constructor(
@@ -49,13 +53,14 @@ export class VoiceContinuation {
       profile: RuntimeConfig['profile'];
       scheduler: Scheduler;
       ready: () => boolean;
-      ask(line: string, gapMs: number, admit: () => boolean): void;
+      /** False when the provider did not take the request. */
+      ask(line: string, gapMs: number, admit: () => boolean): boolean;
     },
   ) {}
 
   /** Other messages wait, so that they are not spoken over the continuation. */
   holding(): boolean {
-    if (this.lostAt !== undefined) return true;
+    if (this.lostAt !== undefined) return !this.refused;
     return this.askedAt !== undefined && this.options.store.voice.now() - this.askedAt < replyMs;
   }
 
@@ -74,10 +79,11 @@ export class VoiceContinuation {
       this.askedAt !== undefined ||
       store.toolCallQueries.hasLiveCalls(id);
     this.revision++;
-    this.playing = this.speaking = this.starved = this.halted = false;
+    this.playing = this.speaking = this.starved = this.halted = this.done = false;
     this.stopWaiting();
     this.quietSince = -Infinity;
     this.askedAt = this.audibleGen = undefined;
+    this.refused = false;
     if (cutOff) this.lostAt ??= now - gapMs;
     this.lostGen = store.session(id).providerGen;
   }
@@ -85,7 +91,7 @@ export class VoiceContinuation {
   /** The caller said or typed something new, or stopped the answer. Nothing older is taken up. */
   superseded(): void {
     this.revision++;
-    this.halted = false;
+    this.halted = this.refused = false;
     this.lostAt = this.askedAt = undefined;
     this.stopWaiting();
   }
@@ -97,11 +103,19 @@ export class VoiceContinuation {
 
   reset(): void {
     this.superseded();
+    this.done = false;
     this.playing = this.speaking = this.unanswered = this.starved = false;
     this.quietSince = -Infinity;
   }
 
   event(event: LiveEvent): void {
+    // A provider that sends nothing in its pauses reports where an answer ends.
+    if (event.type === 'outputEnded' || event.type === 'outputInterrupted') {
+      this.done = true;
+      this.starved = false;
+      return;
+    }
+    if (event.type === 'outputStarted') this.done = false;
     if (event.type !== 'transcript' || !event.text.trim()) return;
     this.unanswered = event.role === 'user';
     // The old session still hears and answers while only the page's connection is gone.
@@ -122,8 +136,8 @@ export class VoiceContinuation {
     if (control.type === 'media_output') {
       if (control.playing) {
         this.askedAt = undefined;
-        this.halted = false;
-      } else if (this.playing) this.quietSince = this.options.store.voice.now();
+        this.halted = this.done = false;
+      } else if (this.playing && !this.done) this.quietSince = this.options.store.voice.now();
       this.playing = control.playing;
     } else if (control.type === 'clear') {
       const speaking =
@@ -149,7 +163,7 @@ export class VoiceContinuation {
   private received(bitrate: number | undefined): void {
     if (bitrate === undefined) return;
     const recent = this.playing || this.options.store.voice.now() - this.quietSince < statsMs;
-    this.starved = bitrate === 0 && (this.starved || recent);
+    this.starved = !this.done && bitrate === 0 && (this.starved || recent);
   }
 
   /** A transcript supersedes the continuation. A noise brings none, so it is asked after all. */
@@ -169,12 +183,15 @@ export class VoiceContinuation {
     if (!ready() || !this.heard()) return;
     const now = store.voice.now();
     const gapMs = now - this.lostAt;
-    this.lostAt = undefined;
     const line = connectionNotice(profile, gapMs);
+    const revision = this.revision;
+    if (line && !this.options.ask(line, gapMs, () => revision === this.revision)) {
+      this.refused = true;
+      return;
+    }
+    this.lostAt = undefined;
     if (!line) return;
     this.askedAt = now;
-    const revision = this.revision;
     store.recordEvent(id, 'playback.continuation', { gapMs });
-    this.options.ask(line, gapMs, () => revision === this.revision);
   }
 }

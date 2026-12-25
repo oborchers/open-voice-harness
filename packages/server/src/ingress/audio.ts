@@ -150,7 +150,7 @@ export class VoiceRelay implements AudioRelay {
       profile,
       scheduler: this.options.scheduler,
       ready: () => this.state.ready,
-      ask: (line, gap, admit) => void this.context.reentry(line, gap, admit),
+      ask: (line, gap, admit) => this.context.resume(line, gap, admit),
     });
   }
   private voiceIdle(): VoiceIdle {
