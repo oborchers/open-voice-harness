@@ -95,6 +95,8 @@ function releaseLookup(home: string, runningVersion: string, ports: ReleasePorts
       result = compare(found, runningVersion);
       refreshAt = now() + refreshMs;
       pending = undefined;
+      // An open start page reads the notice again without anyone asking GitHub twice.
+      if (found && found !== latest && isNewer(found, runningVersion)) ports.changed?.();
     });
   }
 

@@ -387,6 +387,7 @@ test('CLI starts in the working folder and releases the listener on shutdown', a
   const exit = spyOn(process, 'exit').mockImplementation(() => {
     throw new Error('test exit');
   });
+  lookedToday(config.home);
   try {
     await main(['--port', '0', '--home', config.home]);
     expect(String(output.mock.calls[0]?.[0])).toContain('http://127.0.0.1:');
@@ -557,6 +558,7 @@ test('CLI prints the local API address separately and shuts down both listeners'
   const exit = spyOn(process, 'exit').mockImplementation(() => {
     throw new Error('test exit');
   });
+  lookedToday(config.home);
   try {
     await main(['--port', '0', '--home', config.home]);
     const browser = String(output.mock.calls[0]?.[0]);

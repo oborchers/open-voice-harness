@@ -211,8 +211,18 @@ test('update guidance reuses installation receipts without modifying files', () 
 function daily(home: string, request: ReleaseFetch, running = '0.9.0') {
   const clock = { time: 1_800_000_000_000 };
   let next: { delay: number; work: () => void } | undefined;
+  const lookups: Promise<unknown>[] = [];
+  const found: (string | undefined)[] = [];
   const settings = releaseSettings(home, running, {
-    request,
+    // The answer is buffered first, so that one turn of the event loop finishes the lookup.
+    request: (url, init) => {
+      const answer = request(url, init).then(
+        async (response) => new Response(await response.text(), response),
+      );
+      lookups.push(answer.catch(() => {}));
+      return answer;
+    },
+    changed: () => found.push(settings.notice().availableVersion),
     wall: () => clock.time,
     timer: {
       after(delay, work) {
@@ -228,6 +238,8 @@ function daily(home: string, request: ReleaseFetch, running = '0.9.0') {
   return {
     settings,
     clock,
+    /** What an open page was told to read again. */
+    found,
     armed: () => next?.delay,
     /** Runs the pending timer and lets its lookup finish. */
     async run() {
@@ -235,7 +247,8 @@ function daily(home: string, request: ReleaseFetch, running = '0.9.0') {
       next = undefined;
       clock.time += due?.delay ?? 0;
       due?.work();
-      await Bun.sleep(30);
+      await Promise.all(lookups.splice(0));
+      await Bun.sleep(0);
     },
   };
 }
@@ -251,6 +264,7 @@ test('looks at start without waiting, then once a day, also across restarts', as
   expect(peer.outbound).toHaveLength(0);
   expect(first.settings.notice()).toEqual({});
   await first.run();
+  expect(first.found).toEqual(['0.10.0']);
   expect(first.settings.notice()).toEqual({
     availableVersion: '0.10.0',
     releaseNotesUrl: 'https://github.com/oborchers/open-voice-harness/releases/tag/v0.10.0',
@@ -270,6 +284,8 @@ test('looks at start without waiting, then once a day, also across restarts', as
   for (let hours = 0; hours < 3; hours++) await second.run();
   expect(peer.outbound).toHaveLength(2);
   expect(second.settings.notice().availableVersion).toBe('0.11.0');
+  // Told once per new release, never for a look that found nothing new.
+  expect(second.found).toEqual(['0.11.0']);
   // The updated server has nothing left to say about the release it now runs.
   expect(daily(home, peer.releaseFetch, '0.11.0').settings.notice()).toEqual({});
 });
@@ -338,8 +354,16 @@ test('the browser reads the notice without making the server ask', async () => {
   expect(await read()).toEqual({});
   expect(peer.outbound).toHaveLength(0);
   app.releases.watch();
-  await Bun.sleep(100);
-  expect((await read()).availableVersion).toBe('999.0.0');
+  let known: string | undefined;
+  for (let attempt = 0; attempt < 200 && !known; attempt++) {
+    await Bun.sleep(10);
+    known = (await read()).availableVersion;
+  }
+  expect(known).toBe('999.0.0');
+  // An open page hears of the find through the event stream.
+  expect(app.store.events(0)).toContainEqual(
+    expect.objectContaining({ type: 'config.changed', data: { fields: ['updates'] } }),
+  );
   expect(peer.outbound).toHaveLength(1);
 });
 
