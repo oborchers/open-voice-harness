@@ -3,7 +3,7 @@
  * WebKit, the server relay and a simulated clock. A case that is still broken is an expected
  * failure that names its ticket. It turns red once the ticket fixes it; make it a plain test then.
  */
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { providers, recoveryFixture } from './call-recovery-fixture';
 
 type Fixture = ReturnType<typeof recoveryFixture>;
@@ -28,62 +28,55 @@ async function changeNetwork(f: Fixture): Promise<void> {
 }
 
 describe.each(providers)('$name', (provider) => {
-  async function call(): Promise<Fixture> {
-    const f = recoveryFixture(provider.live());
+  let f: Fixture;
+  // A hook's failure is never an expected failure, so a broken setup cannot pass for a known gap.
+  beforeEach(async () => {
+    f = recoveryFixture(provider.live());
     await f.start();
     expect(f.conversation()).toEqual(talking);
-    return f;
-  }
+  });
+  afterEach(() => f.done());
   const spoken = (f: Fixture) => f.live.injected.filter(({ mode }) => mode === 'spoken');
 
   test('the socket goes first: the call continues without a tap', async () => {
-    const f = await call();
     await changeNetwork(f);
     expect(f.peers).toBe(2);
     expect(f.conversation()).toEqual(talking);
     expect(f.sounds.at(-1)).toEqual({ name: 'restored', audible: true });
-    await f.done();
   });
 
   test('the media connection goes first: the call continues without a tap', async () => {
-    const f = await call();
     f.peer.change('disconnected');
     // The page gives a silent media connection ten seconds before it reconnects.
     await f.run(12_000);
     expect(f.peers).toBe(2);
     expect(f.conversation()).toEqual(talking);
     expect(f.sounds.at(-1)).toEqual({ name: 'restored', audible: true });
-    await f.done();
   });
 
   test.each([
     ['before the new media offer', 'rtc.offer_requested'],
     ['before the new media answer', 'webrtc_answer'],
   ])('a second drop %s still ends in a running call', async (_moment, message) => {
-    const f = await call();
     f.net.state.lose = [message];
     await changeNetwork(f);
     await f.run(10_000);
     expect(f.net.state).toMatchObject({ lose: [], connections: 3 });
     expect(f.conversation()).toEqual(talking);
-    await f.done();
   });
 
   // DR-1985: every welcome replaces the resume token, so the browser's token is stale after one
   // lost welcome and the call never comes back.
   test.failing('DR-1985: a welcome that is lost twice does not end the call', async () => {
-    const f = await call();
     f.net.state.lose = ['"type":"welcome"', '"type":"welcome"'];
     await changeNetwork(f);
     await f.run(20_000);
     expect(f.net.state.lose).toEqual([]);
     expect(f.conversation()).toEqual(talking);
-    await f.done();
   });
 
   // DR-1985: the check after a return to the page ignores that the socket has just connected.
   test.failing('DR-1985: a connection that just returned is not replaced', async () => {
-    const f = await call();
     f.phone.visible(false);
     await f.run(6000);
     f.net.state.stalledChecks = true;
@@ -94,12 +87,10 @@ describe.each(providers)('$name', (provider) => {
     f.phone.visible(true);
     await f.run(10_000);
     expect(f.net.state.connections).toBe(connections);
-    await f.done();
   });
 
   // DR-1986: a play() that the phone refused is not repeated once the audio is free again.
   test.failing('DR-1986: audio that the phone frees late resumes without a tap', async () => {
-    const f = await call();
     f.net.online(false);
     await f.run(500);
     f.phone.interrupt();
@@ -111,12 +102,20 @@ describe.each(providers)('$name', (provider) => {
     await f.run(10_000);
     expect(f.conversation()).toEqual(talking);
     expect(f.sounds.at(-1)).toEqual({ name: 'restored', audible: true });
-    await f.done();
+  });
+
+  // DR-1986: on the phone nothing replaces a microphone that the system ended.
+  test.failing('DR-1986: a microphone that ended during a drop returns without a tap', async () => {
+    f.net.online(false);
+    await f.run(500);
+    f.phone.endCapture();
+    f.net.online(true);
+    await f.run(10_000);
+    expect(f.conversation()).toEqual(talking);
   });
 
   // DR-1987: a resumed WebRTC call counts as gapless, so the model is told nothing.
   test.failing('DR-1987: an answer cut off by a drop is continued', async () => {
-    const f = await call();
     f.live.say('assistant', 'Once upon a time');
     f.speak(0.2);
     await f.run(1000);
@@ -128,21 +127,35 @@ describe.each(providers)('$name', (provider) => {
     await f.run(5000);
     expect(f.conversation()).toEqual(talking);
     expect(spoken(f)).toHaveLength(before + 1);
-    await f.done();
+  });
+
+  // DR-1987: what the model is told waits until the caller can hear it (it needs DR-1986 first).
+  test.failing('DR-1987: the continuation waits for the audio', async () => {
+    f.live.say('assistant', 'Once upon a time');
+    f.speak(0.2);
+    await f.run(1000);
+    const before = spoken(f).length;
+    f.net.online(false);
+    f.speak(0);
+    await f.run(500);
+    f.phone.interrupt();
+    f.net.online(true);
+    await f.run(3000);
+    expect(spoken(f)).toHaveLength(before);
+    f.phone.endInterruption();
+    await f.run(10_000);
+    expect(spoken(f)).toHaveLength(before + 1);
   });
 
   test('a drop in a quiet moment prompts no speech', async () => {
-    const f = await call();
     const before = spoken(f).length;
     await changeNetwork(f);
     await f.run(10_000);
     expect(f.conversation()).toEqual(talking);
     expect(spoken(f)).toHaveLength(before);
-    await f.done();
   });
 
   test('a muted caller stays muted through two drops and is heard after unmuting', async () => {
-    const f = await call();
     f.mute(true);
     const muted = { ...talking, microphone: 'muted', sending: false } as const;
     for (let drop = 0; drop < 2; drop++) {
@@ -152,15 +165,12 @@ describe.each(providers)('$name', (provider) => {
     f.mute(false);
     await f.run(5000);
     expect(f.conversation()).toEqual(talking);
-    await f.done();
   });
 
   test('a hidden page reconnects and keeps talking', async () => {
-    const f = await call();
     f.phone.visible(false);
     await changeNetwork(f);
     expect(f.peers).toBe(2);
     expect(f.conversation()).toEqual(talking);
-    await f.done();
   });
 });

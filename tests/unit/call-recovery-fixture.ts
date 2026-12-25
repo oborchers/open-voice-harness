@@ -62,6 +62,10 @@ interface World {
 
 interface Peer {
   change(state: RTCPeerConnectionState): void;
+  /** The microphone track that goes to the provider. */
+  sent(): MediaStreamTrack | undefined;
+  /** The provider's voice that arrives here. */
+  heard: MediaStream | undefined;
 }
 
 /** Peers connect as soon as they have the answer, and only the test breaks them. */
@@ -71,6 +75,8 @@ function peerFactory() {
     let samples = 0;
     let track: MediaStreamTrack | undefined;
     const peer = {
+      sent: () => track,
+      heard: undefined as MediaStream | undefined,
       connectionState: 'new' as RTCPeerConnectionState,
       iceConnectionState: 'new' as RTCIceConnectionState,
       iceGatheringState: 'complete' as RTCIceGatheringState,
@@ -83,13 +89,22 @@ function peerFactory() {
       addTrack(added: MediaStreamTrack) {
         track = added;
       },
-      getSenders: () => [{ track, replaceTrack: () => Promise.resolve() }],
+      getSenders: () => [
+        {
+          track,
+          replaceTrack(next: MediaStreamTrack) {
+            track = next;
+            return Promise.resolve();
+          },
+        },
+      ],
       createDataChannel() {},
       createOffer: () => Promise.resolve({ type: 'offer' as const, sdp: 'offer' }),
       setLocalDescription: () => Promise.resolve(),
       setRemoteDescription() {
         const remote = { kind: 'audio' } as MediaStreamTrack;
         const stream = { getAudioTracks: () => [remote] } as unknown as MediaStream;
+        peer.heard = stream;
         peer.ontrack?.({ track: remote, streams: [stream], receiver: {} });
         peer.iceConnectionState = 'connected';
         peer.oniceconnectionstatechange?.();
@@ -127,15 +142,20 @@ function peerFactory() {
   return { peers, peer: () => makePeer() as unknown as RTCPeerConnection };
 }
 
-/** The audio graph around the phone's context. It renders in step with the simulated clock. */
-function audioContext(world: World): AudioContext {
+/** The audio graph around the phone's context. Its clock advances only while it renders. */
+function audioContext(world: World): AudioContext & { render(ms: number): void } {
+  let rendered = 0;
   const node = () => ({
     connect() {},
     disconnect() {},
     gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} },
   });
+  const context = world.phone.context();
   return Object.defineProperties(
-    Object.assign(world.phone.context(), {
+    Object.assign(context, {
+      render(ms: number) {
+        if (context.state === 'running') rendered += ms / 1000;
+      },
       sampleRate: 48000,
       baseLatency: 0.01,
       outputLatency: 0.02,
@@ -163,16 +183,15 @@ function audioContext(world: World): AudioContext {
       },
     }),
     {
-      currentTime: { get: () => world.scheduler.now() / 1000 },
+      currentTime: { get: () => rendered },
     },
-  ) as unknown as AudioContext;
+  ) as unknown as AudioContext & { render(ms: number): void };
 }
 
 /** What the phone plays, renders and captures for the call. */
 interface Devices {
-  elements: { paused: boolean }[];
-  contexts: { state: AudioContextState }[];
-  tracks: MediaStreamTrack[];
+  elements: HTMLAudioElement[];
+  contexts: { state: AudioContextState; render(ms: number): void }[];
 }
 
 function deviceEnvironment(
@@ -195,11 +214,7 @@ function deviceEnvironment(
       devices.contexts.push(context);
       return context;
     },
-    async microphone() {
-      const stream = await world.phone.mediaDevices.getUserMedia();
-      devices.tracks = stream.getAudioTracks();
-      return stream;
-    },
+    microphone: () => world.phone.mediaDevices.getUserMedia(),
     node: () => ({ port, connect() {}, disconnect() {} }) as unknown as AudioWorkletNode,
     element,
     model: () =>
@@ -332,7 +347,7 @@ export function recoveryFixture(live = providers[0]!.live()) {
   const { peers, peer } = peerFactory();
   const { relay, store } = relayServer(world, live);
   const net = network(world, relay);
-  const devices: Devices = { elements: [], contexts: [], tracks: [] };
+  const devices: Devices = { elements: [], contexts: [] };
   const environment = deviceEnvironment(world, peer, devices);
   const view = Object.assign(new EventTarget(), {
     document: phone.document,
@@ -354,10 +369,26 @@ export function recoveryFixture(live = providers[0]!.live()) {
   /** Call sounds that started, each with what the phone did at that moment. */
   const sounds: { name: string; audible: boolean }[] = [];
   const states: CallState[] = [];
+  /** The current media connection carries a live, switched on microphone to the provider. */
+  const sending = () => {
+    const track = peers.at(-1)?.sent();
+    return track?.readyState === 'live' && track.enabled;
+  };
+  /** The current media connection's voice plays aloud. */
+  const hearing = () => {
+    const audio = devices.elements.at(-1);
+    return (
+      !!audio &&
+      !audio.paused &&
+      !audio.muted &&
+      audio.volume > 0 &&
+      audio.srcObject === peers.at(-1)?.heard
+    );
+  };
   const audible = () =>
     client.phase === 'active' &&
     phone.capture() === 'active' &&
-    devices.elements.at(-1)?.paused === false &&
+    hearing() &&
     devices.contexts.every((context) => context.state === 'running');
   let client!: VoiceClient;
   const call = createCall(
@@ -401,6 +432,7 @@ export function recoveryFixture(live = providers[0]!.live()) {
   async function run(ms = 0): Promise<void> {
     await settle();
     for (let passed = 0; passed < ms; passed += 100) {
+      for (const context of devices.contexts) context.render(100);
       time.advance(100);
       await settle();
     }
@@ -436,8 +468,8 @@ export function recoveryFixture(live = providers[0]!.live()) {
         phase: states.at(-1)!.phase,
         resumeButton: states.at(-1)!.audioInterrupted === true,
         microphone: phone.capture(),
-        sending: devices.tracks.every((track) => track.enabled),
-        hearing: devices.elements.at(-1)?.paused === false,
+        sending: sending(),
+        hearing: hearing(),
         provider: relay.callState.ready,
       };
     },

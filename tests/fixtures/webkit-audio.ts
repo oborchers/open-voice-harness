@@ -27,10 +27,11 @@ export function webkitAudio() {
   const session = Object.assign(new EventTarget(), { type: 'auto', state: 'inactive' });
 
   // W/WebCore/page/MediaProducer.h#L133: capture counts while active or muted, not interrupted.
+  // W/WebCore/Modules/mediastream/MediaStreamTrack.cpp#L453-L456: muted wins over interrupted.
   function capture(): Capture {
     if (![...tracks].some((track) => track.readyState === 'live')) return 'none';
-    if (interrupted) return 'interrupted';
-    return switchedOff ? 'muted' : 'active';
+    if (switchedOff) return 'muted';
+    return interrupted ? 'interrupted' : 'active';
   }
   const capturing = () => capture() === 'active' || capture() === 'muted';
 
@@ -120,7 +121,10 @@ export function webkitAudio() {
         // W/WebCore/html/MediaElementSession.cpp#L509-L513: a media stream plays without a tap
         // while the page captures or already plays audio. #L565: otherwise only muted.
         const stream = element.srcObject !== null;
-        const playing = [...elements].some((other) => other !== element && !other.paused);
+        // Only an element that is heard counts: HTMLMediaElement.cpp#L9950-L9963.
+        const playing = [...elements].some(
+          (other) => other !== element && !other.paused && !other.muted && other.volume > 0,
+        );
         const silent = element.muted || !element.volume;
         if (!(tapping || unlocked || silent || (stream && (capturing() || playing))))
           return denied('NotAllowedError', 'A user gesture is required');
@@ -141,14 +145,22 @@ export function webkitAudio() {
 
   function makeContext() {
     const resumes: (() => void)[] = [];
+    // W/WebCore/Modules/webaudio/AudioContext.cpp#L98-L105, #L784-L790: audio starts only with
+    // a tap or while the page captures, and the permission then stays with the context.
+    let allowed = tapping || capturing();
+    const initial = () => {
+      if (interrupted) return 'interrupted';
+      return allowed ? 'running' : 'suspended';
+    };
     const context = {
-      state: (interrupted ? 'interrupted' : 'running') as AudioContextState,
+      state: initial() as AudioContextState,
       onstatechange: null as (() => void) | null,
       resumes,
       // W/WebCore/Modules/webaudio/AudioContext.cpp#L337-L340: while playback may not begin the
       // promise stays open. It does not reject.
       resume(): Promise<void> {
-        if (interrupted) return new Promise((resolve) => resumes.push(resolve));
+        allowed ||= tapping || capturing();
+        if (interrupted || !allowed) return new Promise((resolve) => resumes.push(resolve));
         context.change('running');
         return Promise.resolve();
       },
@@ -160,6 +172,15 @@ export function webkitAudio() {
     };
     contexts.add(context);
     return context;
+  }
+
+  /** The system ends the capture for good, for example when the input disappears. */
+  function endCapture(): void {
+    for (const track of tracks) {
+      if (track.readyState !== 'live') continue;
+      track.readyState = 'ended';
+      track.onended?.();
+    }
   }
 
   function sessionState(state: string): void {
@@ -176,6 +197,7 @@ export function webkitAudio() {
     element: makeElement,
     context: makeContext,
     capture,
+    endCapture,
     get tapping() {
       return tapping;
     },
