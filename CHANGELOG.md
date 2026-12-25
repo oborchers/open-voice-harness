@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The microphone stays on while a call reconnects.** On the iPhone, a lost connection such as a switch from Wi-Fi to cellular turned the microphone off until a tap on **Resume audio**. Other audio interruptions can still ask for that tap.
 - **GPT-Live speaks over WebRTC only.** The WebSocket option and the provider audio format are gone. Delete `transport` and `audioFormat` from `[profile.live.adapters.gpt-live]`. A profile that still names them does not start, and the message names the line. Delete them from saved browser settings too: a saved GPT-Live block with either value is ignored as a whole. A network that blocks WebRTC gets no voice. Gemini Live keeps `transport = "websocket"`.
 - The offline `fake` adapter runs over WebRTC with a silent browser session. Delete `transport` from `[profile.live.adapters.fake]`.
 - **PDF and HTML files as sheets.** Every such file in a conversation gets one sheet, listed under Files: files you send, files that come with a notice, result files of agents, and files another agent shows with `artifact_create` and `file_id`. The model reads them page by page. During a call it gets only the title, sender, type and a short summary.
