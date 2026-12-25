@@ -545,11 +545,16 @@ async function skipAgents(page: Page, name: string, app: SetupRuntime) {
   await screenshot(page, name, '09-skipped');
   await openAgentSettings(page);
   await addAgent(page, 'Pi').click();
+  const row = page.getByRole('button', { name: /^Pi / });
+  await row.waitFor();
+  expect(app.agent.launches).toEqual([]);
+  // The agent's own page reads its options and holds the other settings under Advanced.
+  await row.click();
+  await page.locator('details summary', { hasText: 'Advanced' }).click();
   await page.getByRole('button', { name: 'Remove agent Pi' }).waitFor();
   const settings = await agentSettings(page);
   expect(settings.agentTargets?.map(({ name }) => name)).toEqual(['pi']);
   expect(settings.tokens).toEqual([]);
-  expect(app.agent.launches).toEqual([]);
   await expectNoAgentWork(app);
 }
 

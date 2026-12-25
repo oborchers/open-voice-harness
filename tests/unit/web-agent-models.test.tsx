@@ -168,6 +168,64 @@ test('a model is searched and saved, and a level it lacks goes back to the defau
   expect(saves(app).at(-1)).toEqual({ agent: 'pi', preference: {} });
 });
 
+test('thinking is chosen on its own, and a refused save says why', async () => {
+  const app = setup(agent('claude', { quirk: 'own-mode', preference: { effort: 'gone' } }));
+  app.agentOptions = () => Promise.resolve(offered([], ['low']));
+  await render(app);
+  await open('Claude Code');
+  expect(page()).toContain('This agent lists no models.');
+  expect(page()).toContain('This thinking level is no longer offered.');
+  expect(page()).toContain('asks for permission only if its own settings say so');
+  const choose = async (label: string) => {
+    await press(thinking(), 'Enter');
+    await press(
+      [...document.querySelectorAll('[role=option]')].find((node) => node.textContent === label)!,
+      'Enter',
+    );
+  };
+  await choose('Low');
+  expect(saves(app).at(-1)).toEqual({ agent: 'claude', preference: { effort: 'low' } });
+  await choose('Agent default');
+  expect(saves(app).at(-1)).toEqual({ agent: 'claude', preference: {} });
+  app.ports.api.saveAgentModel = () => Promise.reject(new ApiError(409, 'Not for this agent.'));
+  await choose('Low');
+  expect(page()).toContain('Not for this agent.');
+  app.ports.api.saveAgentModel = () => Promise.reject(new Error('offline'));
+  await choose('Low');
+  expect(page()).toContain('Could not save. Check that OVH is running and try again.');
+});
+
+test('the search moves by keyboard and says when nothing matches', async () => {
+  const app = setup(agent('claude', { preference: { model: 'a', effort: 'low' } }));
+  app.agentOptions = () => Promise.resolve(offered(['a', 'b'], ['low']));
+  await render(app);
+  await open('Claude Code');
+  await fire(modelField());
+  const search = control('Search models') as HTMLInputElement;
+  await press(search, 'ArrowDown');
+  await press(search, 'ArrowDown');
+  await press(search, 'ArrowUp');
+  await press(search, 'a');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'zzz');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await Promise.resolve();
+  });
+  expect(page()).toContain('No model matches.');
+  await press(search, 'Enter');
+  await fire(modelField());
+  expect(document.querySelector('[role=listbox]')).toBeNull();
+  await fire(modelField());
+  await fire(document.querySelector('[role=option][data-value=a]')!);
+  expect(saves(app)).toEqual([]);
+  app.ports.api.saveAgentModel = () => new Promise(() => {});
+  await fire(modelField());
+  await fire(document.querySelector('[role=option][data-value=b]')!);
+  await fire(modelField());
+  expect(modelField().getAttribute('aria-disabled')).toBe('true');
+  expect(document.querySelector('[role=listbox]')).toBeNull();
+});
+
 test('a level that the new model has comes back once its list is read', async () => {
   const app = setup(agent('pi', { preference: { model: 'a', effort: 'high' } }));
   const slow = Promise.withResolvers<AgentOptions>();
