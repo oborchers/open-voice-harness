@@ -11,6 +11,7 @@ import type { Behaviour } from '../live/tool-choice/replacement';
 import { foundTool, removedTool, searchTool } from '../live/tool-choice/cases';
 import { runOffer } from '../live/tool-choice/offer';
 import { runOnce } from '../live/tool-choice/run';
+import type { Report } from '../../scripts/release-results';
 import { replacementTiming } from '../live/tool-choice/session';
 
 // Spoken input is the default. The replacement takes no audio, so no recording is needed.
@@ -175,6 +176,21 @@ test('the command keeps the keys out of its output, its report and its child pro
     const errors = await new Response(probe.stderr).text();
     expect(await probe.exited).toBe(1);
     expect(output).toContain('gpt-live: 0/2 passed');
+    // The report says what it ran on, and a replacement run never becomes a live result.
+    const written = JSON.parse(readFileSync(report, 'utf8')) as Report;
+    expect(Object.keys(written.stamp.checksum)).toEqual([
+      'tools',
+      'instructions',
+      'adapters',
+      'flows',
+    ]);
+    expect(written.runs.map((run) => run.case)).toContain('offer-de');
+    const recording = Bun.spawnSync(
+      [process.execPath, 'tests/live/tool-choice-probe.ts', '--record-reports', report],
+      { env, stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(recording.exitCode).toBe(2);
+    expect(recording.stderr.toString()).toContain('no live result');
     for (const text of [output, errors, readFileSync(report, 'utf8')])
       for (const value of Object.values(fake)) expect(text).not.toContain(value);
 

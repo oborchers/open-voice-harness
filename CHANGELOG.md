@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A release needs the core flows with live models.** The release workflow now stops unless every live provider has a passed result for the current code. `bun scripts/release-gate.ts` names what is missing, stale or failed and costs nothing. See [Release check with live models](docs/release-live-check.md).
 - **Tools ask only for what they need.** Every built-in tool field was mandatory, and models made up values for the ones they did not use, such as an ID for a text that did not exist yet. Unused fields are now left out, and `null` means the same. Gemini Live gets every schema as written. GPT-Live's Responses backend gets `strict: false` for a function with optional fields, because OpenAI would otherwise make them mandatory again. `functionStrict = true` still works. Connected MCP servers keep their own schemas.
 - **A check for tool choice with live models.** `bun tests/live/tool-choice-probe.ts` speaks requests into a real GPT-Live or Gemini Live call, or types them with `--input typed`, and scores whether the right tool got the right values, under a cost limit you set. It runs only when you start it. See [Tool choice with live models](docs/tool-choice-probe.md).
 - **Every built-in tool says what each field takes.** Models filled some fields by guessing, for example the name and arguments of a call to a connected MCP server. All input fields of Open Voice Harness's own tools now carry a short description, also for outside MCP clients. Tools behave as before. The declarations are about a fifth larger.

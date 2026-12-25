@@ -1,0 +1,231 @@
+/** The release check against stale, missing and failed results. Nothing is sent or paid. */
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import {
+  changedParts,
+  checksum,
+  checksumFiles,
+  type Checksum,
+} from '../../scripts/release-checksum';
+import { gate, liveProviders } from '../../scripts/release-gate';
+import { record, type Report, type SlotResult } from '../../scripts/release-results';
+import { coreFlows, coreSlots, flowRuns, type FlowRun } from '../live/tool-choice/flows';
+import type { OfferResult } from '../live/tool-choice/offer';
+import { providerIds } from '../live/tool-choice/providers';
+import type { RunResult } from '../live/tool-choice/run';
+
+const current: Checksum = { tools: 't1', instructions: 'i1', adapters: 'a1', flows: 'f1' };
+const stamp = { date: '2030-01-02', commit: 'abc', checksum: current };
+
+/** Every run of every slot of one provider, all hits. */
+const passing = (provider: FlowRun['provider'] = 'gpt-live'): FlowRun[] =>
+  coreSlots().flatMap((slot) =>
+    Array.from({ length: slot.runs }, () => ({
+      provider,
+      model: 'model',
+      case: slot.case,
+      input: slot.input,
+      hit: true,
+      costUsd: 0.01,
+      costComplete: true,
+    })),
+  );
+const report = (runs: FlowRun[], made = stamp): Report => ({
+  stamp: made,
+  replacement: null,
+  runs,
+});
+
+function folder<T>(use: (path: string) => T): T {
+  const path = mkdtempSync(join(tmpdir(), 'ovh-release-'));
+  try {
+    return use(path);
+  } finally {
+    rmSync(path, { recursive: true, force: true });
+  }
+}
+const check = (path: string, now = current) =>
+  gate({ providers: ['gpt-live'], folder: path, checksum: now });
+const stored = (path: string) =>
+  JSON.parse(readFileSync(join(path, 'gpt-live.json'), 'utf8')) as { results: SlotResult[] };
+
+test('every live provider of the product has a probe and needs a result', () => {
+  expect(liveProviders()).toEqual([...providerIds]);
+  folder((path) => {
+    const outcome = gate({ providers: ['gpt-live', 'new-live'], folder: path, checksum: current });
+    expect(outcome.open).toEqual(['gpt-live', 'new-live']);
+    expect(outcome.lines).toContain(
+      `new-live: NOT CHECKED, no result recorded for any of ${coreSlots().length} checks`,
+    );
+  });
+});
+
+test('passes with every probed flow, spoken and typed, and names the flows without a probe', () => {
+  folder((path) => {
+    record([report(passing())], path);
+    const outcome = check(path);
+    expect(outcome.open).toEqual([]);
+    expect(outcome.lines[1]).toStartWith(`gpt-live: ${coreSlots().length} of `);
+    expect(outcome.lines.join()).toContain('not checked for any provider: Interrupt and go on');
+  });
+  for (const flow of coreFlows.filter((entry) => entry.probe))
+    for (const input of ['speech', 'typed'])
+      expect(coreSlots().some((slot) => slot.flow === flow.id && slot.input === input)).toBe(true);
+});
+
+test('stops on a stale, a missing, a short and a failed result and names each', () => {
+  folder((path) => {
+    const runs = passing().flatMap((run) => {
+      if (run.case === 'own-de') return [];
+      return run.case === 'session-de' && run.input === 'typed' ? { ...run, hit: false } : run;
+    });
+    const once = runs.findIndex((run) => run.case === 'none-en' && run.input === 'speech');
+    runs.splice(once, 1);
+    record([report(runs)], path);
+    const lines = check(path).lines;
+    expect(check(path).open).toEqual(['gpt-live']);
+    expect(lines).toContain('  own-de speech: not checked, no result');
+    expect(lines).toContain('  session-de typed: failed, 0 of 3 runs hit, 2 needed');
+    expect(lines).toContain('  none-en speech: not checked, only 2 of 3 runs');
+    const stale = check(path, { ...current, adapters: 'a2', tools: 't2' }).lines;
+    expect(stale).toContain(
+      '  catalog-de speech: stale, changed since the run of 2030-01-02: tools, adapters',
+    );
+  });
+});
+
+test('an exception with a reason lets one case through and stays visible', () => {
+  folder((path) => {
+    const file = join(path, 'gpt-live.json');
+    const exceptions = [{ case: 'session-de', input: 'typed', reason: 'Known open bug.' }];
+    writeFileSync(file, JSON.stringify({ provider: 'gpt-live', exceptions }));
+    record([report(passing().filter((run) => run.case !== 'session-de'))], path);
+    let lines = check(path).lines;
+    expect(lines).toContain(
+      '  session-de typed: EXCEPTION, not counted as passed: Known open bug.',
+    );
+    expect(lines).toContain('  session-de speech: not checked, no result');
+    record([report(passing())], path);
+    lines = check(path).lines;
+    expect(check(path).open).toEqual([]);
+    expect(lines[1]).toContain('1 excepted');
+
+    for (const [wrong, message] of [
+      [{ case: 'session-fr', reason: 'x' }, 'unknown case'],
+      [{ case: 'session-de', input: 'sung', reason: 'x' }, 'unknown input'],
+      [{ case: 'session-de', reason: ' ' }, 'needs a reason'],
+    ] as const) {
+      writeFileSync(file, JSON.stringify({ exceptions: [wrong] }));
+      expect(() => check(path)).toThrow(message);
+    }
+  });
+});
+
+test('adds up parallel partial runs, replaces only what they hold and keeps no content', () => {
+  folder((path) => {
+    record([report(passing())], path);
+    const one = passing().find((run) => run.case === 'none-de' && run.input === 'typed')!;
+    record([report([{ ...one, hit: false }]), report([one, one, one])], path);
+    const results = stored(path).results;
+    expect(results).toHaveLength(coreSlots().length);
+    expect(results.find((entry) => entry.case === 'none-de' && entry.input === 'typed')).toEqual({
+      flow: 'none',
+      case: 'none-de',
+      input: 'typed',
+      model: 'model',
+      ...stamp,
+      runs: 4,
+      hits: 3,
+      threshold: 3,
+      costUsd: 0.04,
+      costComplete: true,
+    });
+    const other = { ...stamp, checksum: { ...current, flows: 'f2' } };
+    expect(() => record([report([one]), report([one], other)], path)).toThrow('different states');
+    expect(() => record([{ ...report([one]), replacement: 'faithful' }], path)).toThrow(
+      'no live result',
+    );
+    expect(() => record([{ replacement: null, runs: [one] } as unknown as Report], path)).toThrow(
+      'without a checksum',
+    );
+  });
+});
+
+test('counts an offer run as a hit only when the new tool is taken up at once', () => {
+  const offer = (change: Partial<OfferResult>) =>
+    ({
+      provider: 'gemini-live',
+      model: 'model',
+      language: 'en',
+      input: 'typed',
+      called: 'same_turn',
+      rightArguments: true,
+      wrapped: false,
+      removedChecked: true,
+      removedCalled: false,
+      knownUsd: 0.05,
+      costComplete: false,
+      ...change,
+    }) as OfferResult;
+  const scored = { ...offer({}), case: 'none-en', passed: false } as unknown as RunResult;
+  const offers = [
+    offer({}),
+    offer({ called: 'next_turn' }),
+    offer({ rightArguments: false }),
+    offer({ wrapped: true }),
+    offer({ removedChecked: false }),
+    offer({ removedCalled: true }),
+  ];
+  const runs = flowRuns([scored], offers);
+  expect(runs.map((run) => run.hit)).toEqual([false, true, false, false, false, false, false]);
+  expect(runs[1]).toMatchObject({ case: 'offer-en', costUsd: 0.05, costComplete: false });
+});
+
+/** A tree with one file for every pattern of the checksum and a small runtime schema. */
+function tree(root: string) {
+  const put = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  for (const pattern of Object.values(checksumFiles).flat())
+    put(pattern.replace('{ts,js}', 'ts').replace('**/', '').replaceAll('*', 'x'), pattern);
+  const schema = (description: string, route: string, field: string) =>
+    put(
+      'schemas/runtime.json',
+      JSON.stringify({
+        $defs: { Input: { properties: { a: { description: field } } }, Body: { route } },
+        'x-agent-tools': { status: { input: 'Input', description } },
+        'x-builtins': {},
+        'x-mcp': {},
+        'x-routes': { '/v1': { body: { $ref: '#/$defs/Body' } } },
+      }),
+    );
+  schema('Status.', 'one', 'A.');
+  return { put, schema };
+}
+
+test('changes the checksum with behaviour, not with the web app, docs or HTTP routes', () => {
+  folder((root) => {
+    const { put, schema } = tree(root);
+    const before = checksum(root);
+    const changed = () => changedParts(before, checksum(root));
+    put('apps/web/view.tsx', 'changed');
+    put('docs/live-capabilities.md', 'changed');
+    put('tests/live/tool-choice/report.ts', 'changed');
+    schema('Status.', 'two', 'A.');
+    expect(changed()).toEqual([]);
+    schema('Status of a task.', 'two', 'A.');
+    expect(changed()).toEqual(['tools']);
+    schema('Status.', 'two', 'B.');
+    expect(changed()).toEqual(['tools']);
+    schema('Status.', 'one', 'A.');
+    put('packages/live/src/extra.ts', 'new adapter file');
+    put('packages/core/src/settings/config.ts', 'new instructions');
+    put('tests/live/tool-choice/x.ts', 'new flow');
+    expect(changed()).toEqual(['instructions', 'adapters', 'flows']);
+    rmSync(join(root, 'packages/core/src/envelope.ts'));
+    expect(() => checksum(root)).toThrow('No file matches');
+  });
+});
