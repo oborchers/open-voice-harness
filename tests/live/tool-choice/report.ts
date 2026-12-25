@@ -159,8 +159,12 @@ const start = ({ text, missing, firstSoundMs }: Heard) => {
   const sound = firstSoundMs === null ? 'no sound' : `sound after ${firstSoundMs} ms`;
   return `${missing.length ? `MISSING "${missing.join(' ')}"` : 'complete'}, ${sound}`;
 };
+const verdict = ({ complete }: Answer) => {
+  if (complete === null) return 'NOT CHECKED';
+  return complete ? 'start complete' : 'START NOT COMPLETE';
+};
 const answerLines = (answer: Answer, turn: number) => [
-  `  answer ${turn + 1}: ${answer.complete ? 'start complete' : 'START NOT COMPLETE'}`,
+  `  answer ${turn + 1}: ${verdict(answer)}`,
   `    played:    ${start(answer.played)}: "${answer.played.text ?? ''}"`,
   `    delivered: ${start(answer.delivered)}: "${answer.delivered.text ?? ''}"`,
   `    provider:  "${answer.said}"`,

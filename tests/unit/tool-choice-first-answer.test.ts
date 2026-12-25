@@ -88,6 +88,10 @@ test('counts the start of the first answer as the hit of a run and prints both s
     ['first-answer-de', true],
     ['first-answer-en', false],
   ]);
+  const unknown = answered('de', true);
+  unknown.answers[0]!.complete = null;
+  expect(flowRuns([], [], [unknown])).toEqual([]);
+  expect(firstAnswerTable([unknown])).toContain('answer 1: NOT CHECKED');
   const table = firstAnswerTable(results);
   expect(table).toContain('answer 1: start complete');
   expect(table).toContain('answer 1: START NOT COMPLETE');

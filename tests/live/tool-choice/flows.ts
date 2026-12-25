@@ -111,8 +111,11 @@ const offerHit = (offer: OfferResult) =>
   offer.removedChecked &&
   !offer.removedCalled;
 
-/** The first answer of the call was there from its first word. The second one only compares. */
-const firstAnswerHit = ({ answers }: FirstAnswerResult) => answers[0]?.complete === true;
+/**
+ * The first answer of the call was there from its first word, the second one only compares. A run
+ * that could not tell, as after a failed transcription, is no run of the flow.
+ */
+const measured = ({ answers }: FirstAnswerResult) => typeof answers[0]?.complete === 'boolean';
 
 export function flowRuns(
   results: RunResult[],
@@ -135,8 +138,10 @@ export function flowRuns(
   return [
     ...results.map((result) => run(result, result.case, result.passed)),
     ...offers.map((offer) => run(offer, `offer-${offer.language}`, offerHit(offer))),
-    ...firstAnswers.map((answer) =>
-      run(answer, `first-answer-${answer.language}`, firstAnswerHit(answer)),
-    ),
+    ...firstAnswers
+      .filter(measured)
+      .map((result) =>
+        run(result, `first-answer-${result.language}`, result.answers[0]!.complete!),
+      ),
   ];
 }

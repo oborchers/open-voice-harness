@@ -96,7 +96,9 @@ bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 0 --offer-runs
 ```
 
 A process with two runs takes about a minute, an estimate and not a measurement. Listen to a
-recording before you believe a missing word: the transcription can mishear.
+recording before you believe a missing word: the transcription can mishear. A run without a
+transcription, or whose call replaced its connection, counts as not checked. The release checksum
+does not cover the web app, so measure again after a change of how the page receives or plays audio.
 
 The check runs in Chromium. In Playwright's WebKit the web app reports a blocked microphone with the
 probe's stand-in microphone, so a WebKit run needs its own stand-in first.

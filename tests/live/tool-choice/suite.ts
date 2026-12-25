@@ -113,7 +113,8 @@ function answerJobs(suite: Suite, results: FirstAnswerResult[]): Job[] {
         transcribe: firstAnswer!.transcribe,
       });
       results.push(result);
-      const verdict = result.answers[0]?.complete ? 'complete' : 'NOT COMPLETE';
+      const complete = result.answers[0]?.complete;
+      const verdict = complete ? 'complete' : complete === false ? 'NOT COMPLETE' : 'NOT CHECKED';
       suite.progress?.(`${result.provider} first-answer-${language} ${verdict}`);
       return { ...result, answered: result.answers.some(({ said }) => said !== '') };
     },

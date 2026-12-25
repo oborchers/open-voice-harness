@@ -17,6 +17,8 @@ export interface Capture {
   played: CapturedAudio | null;
   delivered: CapturedAudio | null;
   codec: string;
+  /** The call replaced its connection, and only the first one is recorded. */
+  replaced: boolean;
   errors: string[];
 }
 
@@ -34,6 +36,7 @@ interface PageCapture {
   played: PageAudio | null;
   delivered: PageAudio | null;
   codec: string;
+  replaced: boolean;
   errors: string[];
 }
 type CaptureWindow = typeof window & { captured?(): Promise<PageCapture> };
@@ -75,8 +78,9 @@ function tapPeers() {
   worker.onmessage = ({ data }: MessageEvent<Encoded>) => frames.push(data);
 
   function tap({ track, receiver }: RTCTrackEvent): void {
+    if (track.kind !== 'audio') return;
     // A second connection would mix its audio into the first.
-    if (track.kind !== 'audio' || tracks++) return;
+    if (tracks++) return void errors.push('A replaced connection was not recorded');
     try {
       receiver.transform = new RTCRtpScriptTransform(worker, {});
     } catch (error) {
@@ -116,13 +120,40 @@ function tapPeers() {
     return btoa(text);
   }
 
-  /** The newest frame of a redundant packet (RFC 2198), which follows its older copies. */
-  function primary(bytes: Uint8Array): Uint8Array {
-    let header = 0;
-    let older = 0;
-    for (; bytes[header]! & 0x80; header += 4)
-      older += ((bytes[header + 2]! & 3) << 8) | bytes[header + 3]!;
-    return bytes.subarray(header + 1 + older);
+  /** The blocks of a redundant packet (RFC 2198): older copies, then the newest frame. */
+  function split(bytes: Uint8Array): { offset: number; data: Uint8Array }[] {
+    const older: { offset: number; length: number }[] = [];
+    let at = 0;
+    for (; bytes[at]! & 0x80; at += 4)
+      older.push({
+        offset: (bytes[at + 1]! << 6) | (bytes[at + 2]! >> 2),
+        length: ((bytes[at + 2]! & 3) << 8) | bytes[at + 3]!,
+      });
+    at += 1;
+    const found = older.map(({ offset, length }) => ({
+      offset,
+      data: bytes.subarray(at, (at += length)),
+    }));
+    return [...found, { offset: 0, data: bytes.subarray(at) }];
+  }
+
+  /**
+   * One Opus frame per RTP time, in that order. A copy in a later packet fills the place of a lost
+   * one. A packet without audio, as for padding, leaves its place silent.
+   */
+  function received() {
+    const byTime = new Map<number, { rtp: number; at: number; data: Uint8Array }>();
+    for (const { rtp, at, mime, data: packet } of frames) {
+      const bytes = new Uint8Array(packet);
+      const parts = /red/i.test(mime) ? split(bytes) : [{ offset: 0, data: bytes }];
+      for (const { offset, data } of parts) {
+        const time = (rtp - offset) >>> 0;
+        if (data.length && (!offset || !byTime.has(time)))
+          byTime.set(time, { rtp: time, at, data });
+      }
+    }
+    const first = frames[0]!.rtp;
+    return [...byTime.values()].sort((a, b) => ((a.rtp - first) | 0) - ((b.rtp - first) | 0));
   }
 
   /**
@@ -143,29 +174,24 @@ function tapPeers() {
     });
     decoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 2 });
     const places: number[] = [];
-    let previous = frames[0]!.rtp;
+    const ordered = received();
+    let previous = ordered[0]?.rtp ?? 0;
     let position = 0;
-    for (const frame of frames) {
-      const bytes = new Uint8Array(frame.data);
-      const data = /red/i.test(frame.mime) ? primary(bytes) : bytes;
-      // A packet without audio, as for padding, has nothing to decode and leaves its place silent.
-      if (!data.length) continue;
-      // The decoder returns one output per chunk, in order.
-      position += (frame.rtp - previous) | 0;
-      previous = frame.rtp;
-      const arrived = (frame.at - frames[0]!.at) * 48;
+    for (const { rtp, at, data } of ordered) {
+      position += (rtp - previous) | 0;
+      previous = rtp;
+      const arrived = (at - frames[0]!.at) * 48;
       if (arrived - position > 24000) position = Math.round(arrived);
+      // The decoder returns one output per chunk, in order.
       places.push(position);
-      const timestamp = Math.max(0, Math.round((position / 48000) * 1e6));
+      const timestamp = Math.round((position / 48000) * 1e6);
       decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp, data }));
     }
     await decoder.flush();
     decoder.close();
     const length = Math.max(0, ...decoded.map((samples, i) => places[i]! + samples.length));
     const whole = new Float32Array(length);
-    decoded.forEach((samples, i) => {
-      if (places[i]! >= 0) whole.set(samples, places[i]);
-    });
+    decoded.forEach((samples, i) => whole.set(samples, places[i]));
     return whole;
   }
 
@@ -187,6 +213,7 @@ function tapPeers() {
       played: blocks.length ? { startMs: playedAt, pcm: encode(whole) } : null,
       delivered,
       codec: frames[0]?.mime ?? '',
+      replaced: tracks > 1,
       errors,
     };
   };
@@ -206,6 +233,6 @@ const audio = (source: PageAudio | null): CapturedAudio | null => {
 export async function readCapture(page: Page): Promise<Capture | undefined> {
   const captured = await page.evaluate(() => (window as CaptureWindow).captured?.());
   if (!captured) return undefined;
-  const { played, delivered, codec, errors } = captured;
-  return { played: audio(played), delivered: audio(delivered), codec, errors };
+  const { played, delivered, ...rest } = captured;
+  return { ...rest, played: audio(played), delivered: audio(delivered) };
 }
