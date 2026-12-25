@@ -8,6 +8,7 @@ import {
 import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
 import { GptLive, FakeLive, gptLiveCapabilities } from '@ovh/live';
+import { RelayLive } from '../fixtures/relay-live';
 import type {
   LiveAdapter,
   LiveConnect,
@@ -93,35 +94,6 @@ function scripted() {
       backpressure = true;
     },
   };
-}
-for (const [format, bytes, decoded, wire] of [
-  [
-    'pcm24',
-    '4\u00124\u00124\u00124\u00124\u00124\u0012',
-    0x1234,
-    { type: 'audio/pcm', rate: 24000 },
-  ],
-  ['pcm16', '4\u00124\u00124\u00124\u0012', 0x1234, { type: 'audio/pcm', rate: 16000 }],
-  ['pcmu', '\u00ad\u00ad', 4604, { type: 'audio/pcmu', rate: 8000 }],
-  ['pcma', '\u0087\u0087', 4736, { type: 'audio/pcma', rate: 8000 }],
-] as const) {
-  test(`GPT-Live ${format} converts audio on both sides of the WebSocket`, () => {
-    const t = scripted();
-    t.start({ options: { ...input.options, audioFormat: format }, voice: 'voice_fixture' });
-    const sent = t.connections[0]!.sent;
-    expect(sent[0]).toMatchObject({
-      session: { audio: { format: wire, output: { voice: { id: 'voice_fixture' } } } },
-    });
-    for (let i = 0; i < 6; i++)
-      expect(t.live.sendAudio({ ...packet, samples: Int16Array.of(0x1234) })).toBe(true);
-    const payload = (sent.slice(1) as { audio: string }[]).map(({ audio }) => atob(audio)).join('');
-    expect(payload).toBe(bytes);
-    t.receive({ type: 'session.output_audio.delta', delta: btoa(bytes) });
-    const out = t.events.at(-1);
-    expect(out).toMatchObject({ type: 'audio', position: 0 });
-    if (out?.type !== 'audio') throw new Error('Missing relay audio');
-    expect(atob(out.audio)).toBe(String.fromCharCode(decoded & 255, decoded >> 8).repeat(6));
-  });
 }
 function envelope() {
   const { store } = harness();
@@ -333,10 +305,12 @@ for (const ending of ['assistant', 'user'] as const) {
     }
   });
 }
-for (const kind of ['fake', 'gpt-live']) {
+for (const kind of ['relay', 'gpt-live']) {
   test(`shared LiveAdapter port contract: ${kind} waits for ready and fences audio`, () => {
     const script = scripted();
-    const live: LiveAdapter = kind === 'fake' ? new FakeLive() : script.live;
+    const live: LiveAdapter = kind === 'relay' ? new RelayLive() : script.live;
+    // Only a relay provider takes audio through the server.
+    const relayed = kind === 'relay';
     const events: LiveEvent[] = [];
     const stop = live.subscribe((event) => events.push(event));
     expect(live.sendAudio(packet)).toBe(false);
@@ -347,7 +321,7 @@ for (const kind of ['fake', 'gpt-live']) {
       script.receive({ type: 'session.started', session: {} });
     }
     expect(events[0]?.type).toBe('ready');
-    expect(live.sendAudio(packet)).toBe(true);
+    expect(live.sendAudio(packet)).toBe(relayed);
     expect(live.sendAudio({ ...packet, header: { ...packet.header, providerGen: 0 } })).toBe(false);
     live.inject(profileText('trusted context'), 'silent');
     const count = script.connections[0]?.sent.length;
@@ -420,17 +394,14 @@ test('empty startup history adds no resumption boundary', () => {
   expect(s.connections[0]!.sent[0]).toMatchObject({ session: { input: [] } });
   s.live.close();
 });
-test('audio and transcript observations retain uncertainty, reject malformed audio and stale sockets', () => {
+test('output and transcript observations retain uncertainty, reject malformed events and stale sockets', () => {
   const s = scripted();
   s.start();
   const old = s.connections[0]!;
   s.receive({ type: 'session.output_audio.delta', delta: 'AQACAA==' });
-  s.receive({ type: 'session.output_audio.delta', delta: 'AwAEAA==' });
-  expect(
-    s.events.filter((e) => e.type === 'audio').map((e) => [e.position, e.segment, e.attribution]),
-  ).toEqual([
-    [0, 0, 'unknown'],
-    [2, 1, 'unknown'],
+  s.receive({ type: 'session.output_audio.delta', delta: '' });
+  expect(s.events.filter(({ type }) => type === 'outputActivity')).toEqual([
+    { type: 'outputActivity', providerGen: 1, observation: 'observed' },
   ]);
   s.receive({ type: 'session.input_transcript.delta', delta: 'question' });
   s.receive({ type: 'session.output_transcript.delta', delta: 'answer' });
@@ -438,9 +409,8 @@ test('audio and transcript observations retain uncertainty, reject malformed aud
     'user',
     'assistant',
   ]);
-  for (const delta of ['', 'AQ==', '!']) s.receive({ type: 'session.output_audio.delta', delta });
   old.events.message('{');
-  expect(s.events.filter((e) => e.type === 'error')).toHaveLength(4);
+  expect(s.events.filter((e) => e.type === 'error')).toHaveLength(1);
   s.live.connect({ ...input, providerGen: 2 });
   const count = s.events.length;
   old.events.message(JSON.stringify({ type: 'session.started' }));
@@ -450,7 +420,7 @@ test('audio and transcript observations retain uncertainty, reject malformed aud
   expect(s.events).toHaveLength(count);
   s.live.close();
 });
-test('a local stop leaves GPT-Live WebSocket transcript fragments uncertain', () => {
+test('a local stop leaves GPT-Live transcript fragments uncertain', () => {
   const script = scripted();
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
@@ -464,7 +434,7 @@ test('a local stop leaves GPT-Live WebSocket transcript fragments uncertain', ()
           profile: {
             live: {
               adapter: 'gpt-live',
-              adapters: { 'gpt-live': { transport: 'websocket', responsesModel: 'test-backend' } },
+              adapters: { 'gpt-live': { responsesModel: 'test-backend' } },
             },
           },
         },
@@ -541,8 +511,8 @@ test('injections acknowledge acceptance only, no command is invented for playbac
   expect(gptLiveCapabilities.cancel).toBe('unsupported');
   expect(gptLiveCapabilities.outputSpan).toBe('unknown');
   expect(gptLiveCapabilities.idleCapabilities).toMatchObject({
-    standby: 'unverified',
-    speechWake: 'unverified',
+    standby: 'supported',
+    speechWake: 'supported',
     messageWake: 'unverified',
     restoration: 'history',
   });
@@ -586,7 +556,7 @@ test('Responses deduplicates call IDs and waits for every result and completion 
   ).toHaveLength(1);
   s.live.close();
 });
-test('a WebSocket without a provider session ID still scopes repeated provider call IDs', () => {
+test('a session without a provider session ID still scopes repeated provider call IDs', () => {
   const s = scripted();
   for (let connection = 0; connection < 2; connection++) {
     s.start({ providerGen: connection + 1 });
@@ -614,7 +584,6 @@ test('send failures stay generic and provider error details are available for th
   const s = scripted();
   s.start();
   s.congest();
-  expect(s.live.sendAudio(packet)).toBe(false);
   s.live.inject(profileText('context'), 'silent');
   s.connections[0]!.events.error();
   s.receive({
@@ -629,7 +598,6 @@ test('send failures stay generic and provider error details are available for th
     providerMessage: 'Provider unavailable',
   });
   expect(s.events.filter((e) => e.type === 'error').map((e) => e.code)).toEqual([
-    'transport_error',
     'provider_backpressure',
     'transport_error',
     'provider_error',

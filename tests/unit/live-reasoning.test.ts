@@ -7,24 +7,17 @@ import { responsesModels } from '../../packages/live/src/responses-models';
 
 const luna = { model: 'gpt-6-luna', reasoningEffort: 'low' } as const;
 const terra = { model: 'gpt-6.1-terra', reasoningEffort: 'high' } as const;
-const configure = (transport: 'webrtc' | 'websocket', effort = 'low') =>
+const configure = (effort = 'low') =>
   liveFixture('gpt-live', {
     model: 'gpt-live-1.1',
-    transport,
     responsesModel: luna.model,
     responsesEffort: effort,
     options: { responses: { reasoning: { effort: 'medium', summary: 'concise' } } },
   });
 
-async function ready(fixture: LiveFixture, fork = false) {
-  if (fixture.live.negotiate) {
-    await fixture.live.negotiate(sdpOffer);
-    return fixture.peer.requests.at(-1)!.body;
-  }
-  await Promise.resolve();
-  const startup = JSON.parse(fixture.peer.sent.at(-1)!) as object;
-  fixture.peer.receive({ type: 'session.started', session: { id: fork ? 'child' : 'live' } });
-  return startup;
+async function ready(fixture: LiveFixture) {
+  await fixture.live.negotiate!(sdpOffer);
+  return fixture.peer.requests.at(-1)!.body;
 }
 
 function expectSelection(payload: object, model: string, effort?: string) {
@@ -34,93 +27,88 @@ function expectSelection(payload: object, model: string, effort?: string) {
   else expect(payload).not.toHaveProperty(field);
 }
 
-for (const transport of ['websocket', 'webrtc'] as const) {
-  test(`${transport} defers while unavailable, updates the Live session, and carries the choice through rollover and fork`, async () => {
-    const f = configure(transport);
-    try {
-      f.connect(1);
-      const change = update(f, terra, 'opening');
-      expect(f.peer.sent).toEqual([]);
-      f.peer.advance(3000);
-      expect(await change.status).toBe('pending');
-      expectSelection(await ready(f), luna.model, luna.reasoningEffort);
-      expect(outgoing(f, 'opening').session.delegation.responses).toEqual({
-        model: terra.model,
-        reasoning: { effort: terra.reasoningEffort, summary: 'concise' },
-      });
-      accept(f, 'opening');
-      expect(change.reported.at(-1)?.status).toBe('applied');
-      f.live.close('renewal');
-      f.connect(2);
-      expectSelection(await ready(f), terra.model, terra.reasoningEffort);
+test('a choice defers while unavailable, updates the Live session, and carries through rollover and fork', async () => {
+  const f = configure();
+  try {
+    f.connect(1);
+    const change = update(f, terra, 'opening');
+    expect(f.peer.sent).toEqual([]);
+    f.peer.advance(3000);
+    expect(await change.status).toBe('pending');
+    expectSelection(await ready(f), luna.model, luna.reasoningEffort);
+    expect(outgoing(f, 'opening').session.delegation.responses).toEqual({
+      model: terra.model,
+      reasoning: { effort: terra.reasoningEffort, summary: 'concise' },
+    });
+    accept(f, 'opening');
+    expect(change.reported.at(-1)?.status).toBe('applied');
+    f.live.close('renewal');
+    f.connect(2);
+    expectSelection(await ready(f), terra.model, terra.reasoningEffort);
 
-      const rejected = update(f, luna, 'rejected');
-      reject(f, 'rejected');
-      expect(await rejected.status).toBe('rejected');
-      expect(rejected.reported.at(-1)).toMatchObject({
-        previousModel: terra.model,
-        message: 'Fixture rejected the backend settings.',
-      });
-      const late = update(f, luna, 'late');
-      accept(f, 'late');
-      expect(await late.status).toBe('applied');
-      reject(f, 'late', true);
-      expect(late.reported.at(-1)?.status).toBe('rejected');
-      expect(late.reported.at(-1)).not.toHaveProperty('previousModel');
-      expect(f.events.filter(({ type }) => type === 'error')).toEqual([]);
+    const rejected = update(f, luna, 'rejected');
+    reject(f, 'rejected');
+    expect(await rejected.status).toBe('rejected');
+    expect(rejected.reported.at(-1)).toMatchObject({
+      previousModel: terra.model,
+      message: 'Fixture rejected the backend settings.',
+    });
+    const late = update(f, luna, 'late');
+    accept(f, 'late');
+    expect(await late.status).toBe('applied');
+    reject(f, 'late', true);
+    expect(late.reported.at(-1)?.status).toBe('rejected');
+    expect(late.reported.at(-1)).not.toHaveProperty('previousModel');
+    expect(f.events.filter(({ type }) => type === 'error')).toEqual([]);
 
-      f.live.close('renewal');
-      f.connect(3, {
-        source: { id: 'stored-id', context: f.envelope('Restore the call.'), contextTokens: 10 },
-        started() {},
-        acknowledged() {},
-        finished() {},
-      });
-      expectSelection(await ready(f, true), terra.model, terra.reasoningEffort);
-      expect(
-        f.peer.urls.some((url) => url.includes('/stored-id/fork')) ||
-          f.peer.requests.some(({ url }) => url.includes('/stored-id/fork')),
-      ).toBe(true);
-    } finally {
-      f.close();
-    }
-  });
+    f.live.close('renewal');
+    f.connect(3, {
+      source: { id: 'stored-id', context: f.envelope('Restore the call.'), contextTokens: 10 },
+      started() {},
+      acknowledged() {},
+      finished() {},
+    });
+    expectSelection(await ready(f), terra.model, terra.reasoningEffort);
+    expect(f.peer.requests.at(-1)!.url).toContain('/stored-id/fork');
+  } finally {
+    f.close();
+  }
+});
 
-  test(`${transport} uses the provider default at startup and updates a known default explicitly`, async () => {
-    const f = configure(transport, 'provider-default');
-    try {
-      f.connect(1);
-      const startup = await ready(f);
-      expectSelection(startup, luna.model);
-      expect(startup).toHaveProperty('session.delegation.responses.reasoning.summary', 'concise');
-      const unknown = update(f, { model: 'custom-responses' }, 'no_explicit_effort');
-      expect(outgoing(f, 'no_explicit_effort').session.delegation.responses).toEqual({
-        model: 'custom-responses',
-        reasoning: { summary: 'concise' },
-      });
-      accept(f, 'no_explicit_effort');
-      expect(await unknown.status).toBe('applied');
-      const known = update(f, { model: terra.model }, 'known_default');
-      expect(outgoing(f, 'known_default').session.delegation.responses.reasoning?.effort).toBe(
-        'medium',
-      );
-      accept(f, 'known_default');
-      expect(await known.status).toBe('applied');
-      const sent = f.peer.sent.length;
-      const deferred = update(f, { model: 'gpt-6.2-sol' }, 'unknown_default');
-      expect(await deferred.status).toBe('next-call');
-      expect(f.peer.sent).toHaveLength(sent);
-      f.live.close('renewal');
-      f.connect(2);
-      expectSelection(await ready(f), terra.model);
-    } finally {
-      f.close();
-    }
-  });
-}
+test('the provider default applies at startup and a known default is sent explicitly', async () => {
+  const f = configure('provider-default');
+  try {
+    f.connect(1);
+    const startup = await ready(f);
+    expectSelection(startup, luna.model);
+    expect(startup).toHaveProperty('session.delegation.responses.reasoning.summary', 'concise');
+    const unknown = update(f, { model: 'custom-responses' }, 'no_explicit_effort');
+    expect(outgoing(f, 'no_explicit_effort').session.delegation.responses).toEqual({
+      model: 'custom-responses',
+      reasoning: { summary: 'concise' },
+    });
+    accept(f, 'no_explicit_effort');
+    expect(await unknown.status).toBe('applied');
+    const known = update(f, { model: terra.model }, 'known_default');
+    expect(outgoing(f, 'known_default').session.delegation.responses.reasoning?.effort).toBe(
+      'medium',
+    );
+    accept(f, 'known_default');
+    expect(await known.status).toBe('applied');
+    const sent = f.peer.sent.length;
+    const deferred = update(f, { model: 'gpt-6.2-sol' }, 'unknown_default');
+    expect(await deferred.status).toBe('next-call');
+    expect(f.peer.sent).toHaveLength(sent);
+    f.live.close('renewal');
+    f.connect(2);
+    expectSelection(await ready(f), terra.model);
+  } finally {
+    f.close();
+  }
+});
 
 test('WebRTC sends the pending update over the reattached sideband without restarting media', async () => {
-  const f = configure('webrtc');
+  const f = configure();
   try {
     f.connect(1);
     await ready(f);

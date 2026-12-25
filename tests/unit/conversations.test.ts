@@ -131,7 +131,12 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   const id = conversationId(f.first.id);
   const created = (await (await f.request('', 'POST', 'new')).json()) as ConversationSelection;
   expect(await (await f.request('', 'POST', 'new')).json()).toEqual(created);
-  expect(created.audio.hello).toEqual({ type: 'hello', version: 1, newStart: true });
+  expect(created.audio.hello).toEqual({
+    type: 'hello',
+    version: 1,
+    newStart: true,
+    capabilities: ['rtc'],
+  });
   expect((await f.request(`/${id}/resume`, 'POST', 'resume')).status).toBe(200);
   expect(f.store.resume('/project').id).toBe(f.first.id);
   const taskId = parseId('task', 'task_' + '1'.repeat(26));
@@ -227,12 +232,10 @@ test('voice selection includes the transport-specific initial handshake', async 
   const rtc = (await (await f.request('', 'POST', 'rtc')).json()) as ConversationSelection;
   expect(rtc.audio.transport).toBe('webrtc');
   expect(rtc.audio.hello.capabilities).toEqual(['rtc']);
-  const other = fixture({
-    adapter: 'gpt-live',
-    adapters: { 'gpt-live': { transport: 'websocket' } },
-  });
+  const other = fixture({ adapter: 'gemini-live' });
   const pcm = (await (await other.request('', 'POST', 'pcm')).json()) as ConversationSelection;
   expect(pcm.audio.transport).toBe('websocket');
+  expect(pcm.audio.hello.capabilities).toBeUndefined();
   f.store.close();
   other.store.close();
 });

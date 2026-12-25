@@ -11,7 +11,7 @@ import {
 import { dispatcherAccess } from '../../packages/server/src/platform/model';
 import { summaryTransport } from '../../packages/server/src/platform/summary';
 import { searchWeb } from '@ovh/live';
-import { livePeer, recordSlots } from '../conformance/live';
+import { livePeer, sdpOffer, recordSlots } from '../conformance/live';
 import { foreignSlot } from '../fixtures/live-guardrails/foreign-slot';
 import invalidField from '../fixtures/live-guardrails/bad-descriptor.json';
 import missingAppendLimits from '../fixtures/live-guardrails/missing-append-limits.json';
@@ -55,9 +55,9 @@ test('every registry entry binds actual connection calls to its own slots', asyn
         adapter: id,
         adapters: {
           [id]: {
-            transport: descriptor.transports.includes('websocket')
-              ? 'websocket'
-              : descriptor.transports[0],
+            ...(descriptor.settings.some(({ key }) => key === 'transport')
+              ? { transport: 'websocket' }
+              : {}),
             ...(descriptor.settings.some(({ key }) => key === 'responsesModel')
               ? { responsesModel: 'fixture' }
               : {}),
@@ -85,9 +85,13 @@ test('every registry entry binds actual connection calls to its own slots', asyn
           history: [],
           providerGen: 1,
         });
+        await adapter.negotiate?.(sdpOffer);
         expect(guard.slots).toEqual(secrets.map(({ slot }) => slot));
         await Promise.all(peer.credentials);
-        expect(reads.slice(offset)).toEqual(secrets.map(({ slot }) => id + '-' + slot));
+        // Session creation and the sideband each read the key.
+        expect([...new Set(reads.slice(offset))]).toEqual(
+          secrets.map(({ slot }) => id + '-' + slot),
+        );
         expect(() => bound.resolve('summary.api_key')).toThrow('Unknown secret slot');
       } finally {
         adapter.close();

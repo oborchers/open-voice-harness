@@ -19,7 +19,6 @@ import type {
   LiveDetection,
   LiveCapabilities,
   LiveConnect,
-  LiveTransport,
   RegisteredLiveAdapter,
   ResolvedLive,
 } from '@ovh/core/contracts';
@@ -27,14 +26,17 @@ import { fakeDescriptor, geminiDescriptor, gptDescriptor } from './adapter-descr
 import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
-import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { gptDelegationUpdateSupported, gptLiveModels, gptModelMetadata } from './gpt-capabilities';
+import {
+  gptDelegationUpdateSupported,
+  gptLiveCapabilities,
+  gptModelMetadata,
+} from './gpt-capabilities';
 import { gptStartupSize } from './gpt-context';
 import { observeDelegation } from './gpt-accounting';
-import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
+import { gptAuthorization } from './gpt-transport';
 import { gptWebRtcProvider } from './gpt-webrtc-provider';
-import { forkUrl, recordingConfiguration } from './gpt-recording';
-import { GptWebRtc, webRtcCapabilities, webRtcIdleTimeout } from './webrtc';
+import { recordingConfiguration } from './gpt-recording';
+import { GptWebRtc, webRtcIdleTimeout } from './webrtc';
 
 export function liveStartupContextSize(adapter: string, input: LiveConnect, window?: number) {
   if (adapter === gptDescriptor.id && window !== undefined) return gptStartupSize(input, window);
@@ -90,7 +92,7 @@ const fakeDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   resolve: (input) => ({
     ...resolveDetection(input, detectionSettings(input), 'local'),
     connection: modelAndVoice(input),
-    transport: 'websocket',
+    transport: 'webrtc',
     capabilities: fakeLiveCapabilities,
     offerTools: true,
     hostedTools: [],
@@ -101,7 +103,6 @@ const fakeDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
 };
 
 type GptConfig = LiveAdapterInput & {
-  transport: LiveTransport;
   connection: LiveConnectionConfig;
   optionsResolved: ReturnType<typeof gptConnectionOptions>;
   detection: LiveDetection;
@@ -121,28 +122,21 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   validate(input) {
     const detection = detectionSettings(input);
     validateDetection(detection, gptLiveCapabilities);
-    const transport = input.settings['transport'] ?? 'webrtc';
-    if (transport !== 'websocket' && transport !== 'webrtc')
-      throw new Error('Unknown audio transport');
     const connection = gptConnection(input);
     const { model } = connection;
     const optionsResolved = gptConnectionOptions(connection.options);
     const { delegation, backendModel } = optionsResolved;
     if (!model) throw new Error('GPT-Live requires a model');
-    const documented = gptLiveModels.find((row) => row.value === model);
-    if (documented && !documented.transports.includes(transport))
-      throw new InputError('This GPT-Live model does not support the selected transport');
     if (delegation !== 'client' && !backendModel)
       throw new InputError(
         'Set responsesModel in [profile.live.adapters.gpt-live] to use Responses delegation.',
       );
     const selection = responsesSelection(optionsResolved);
     if (selection) validateResponsesEffort(selection.model, selection.reasoningEffort);
-    if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
+    webRtcIdleTimeout(input.idle);
     const contextLimit = input.settings['contextLimit'];
     return {
       ...input,
-      transport,
       connection,
       detection,
       optionsResolved,
@@ -158,7 +152,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
       ...(delegationSelection
         ? {
             delegationSelection,
-            ...(gptDelegationUpdateSupported(input.connection.model, input.transport)
+            ...(gptDelegationUpdateSupported(input.connection.model)
               ? { delegationUpdate: true }
               : {}),
             delegationCredentialSlot: 'api_key',
@@ -176,7 +170,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
             },
           }
         : {}),
-      transport: input.transport,
+      transport: 'webrtc',
       capabilities: gptCapabilities(input),
       offerTools: true,
       hostedTools: client ? [] : gptDescriptor.tools.hostedTools,
@@ -187,7 +181,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
         ? {
             recording: {
               maxAgeMs: 30 * 24 * 60 * 60 * 1000,
-              configuration: (settings) => recordingConfiguration(input.transport, settings),
+              configuration: recordingConfiguration,
             },
           }
         : {}),
@@ -199,7 +193,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
 
 function gptCapabilities(config: GptConfig): LiveCapabilities {
   return {
-    ...(config.transport === 'webrtc' ? webRtcCapabilities : gptLiveCapabilities),
+    ...gptLiveCapabilities,
     ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
     ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
     ...(config.optionsResolved.delegation === 'client' ? { toolMode: 'client' } : {}),
@@ -208,35 +202,17 @@ function gptCapabilities(config: GptConfig): LiveCapabilities {
 
 function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
   const authorization = gptAuthorization(ports.secret('api_key'));
-  const socketOptions = {
-    ...gptSocketOptions,
-    authorization,
-    ...(config.optionsResolved.provider?.store === true
-      ? { closeGraceMs: gptStoredCloseGraceMs }
-      : {}),
-  };
-  const adapter =
-    config.transport === 'webrtc'
-      ? new GptWebRtc(
-          ports.webRtc ?? gptWebRtcProvider(ports, authorization),
-          ports.scheduler,
-          ports.digest,
-          250,
-          {
-            ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
-            ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
-            ...(config.settings?.['typedInput'] === 'text-model'
-              ? { typedInput: 'text-model' }
-              : {}),
-          },
-        )
-      : new GptLive(
-          ports.socket(socketOptions),
-          ports.scheduler,
-          gptCapabilities(config),
-          ports.dispatcher,
-          (id) => ports.socket({ ...socketOptions, url: forkUrl(socketOptions.url, id) }),
-        );
+  const adapter = new GptWebRtc(
+    ports.webRtc ?? gptWebRtcProvider(ports, authorization),
+    ports.scheduler,
+    ports.digest,
+    250,
+    {
+      ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
+      ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
+      ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
+    },
+  );
   if (ports.delegatedUsage && config.optionsResolved.delegation !== 'client')
     adapter.delegatedUsage = observeDelegation(ports.delegatedUsage);
   if (ports.lateVoiceUsage) adapter.lateVoiceUsage = ports.lateVoiceUsage;

@@ -36,7 +36,6 @@ interface GptEventPort {
   error(code: string, diagnostic?: ProviderDiagnostic): void;
   ended(reason: string): void;
   started(event: Record<string, unknown>): void;
-  audio(audio: string): void;
   ack(id: string, offset?: number): void;
   setContextUsed(tokens: number): void;
   observeSpeech(): void;
@@ -75,7 +74,7 @@ export class GptEvents {
     this.port.client()?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;
-    else if (type === gptProviderEvents.outputAudioDelta) this.port.audio(text(event['delta']));
+    else if (type === gptProviderEvents.outputAudioDelta) this.outputActivity(event);
     else if (transcriptEvents.includes(type)) this.transcript(type, event);
     else if (gptAppendAcknowledgments.includes(type))
       this.port.ack(text(event['client_event_id']), number(event['end_ms']));
@@ -126,6 +125,16 @@ export class GptEvents {
       message: append?.typed ? 'Provider rejected typed input' : 'Provider command rejected',
       ...(append?.typed ? { injectionId: append.id } : {}),
       ...diagnostic,
+    });
+  }
+  /** The sideband reflects the output audio. Only the fact that there is output counts. */
+  private outputActivity(event: Record<string, unknown>): void {
+    if (!text(event['delta'])) return;
+    this.port.observeSpeech();
+    this.port.emit({
+      type: 'outputActivity',
+      providerGen: this.port.generation(),
+      observation: 'observed',
     });
   }
   private transcript(type: string, event: Record<string, unknown>): void {

@@ -27,7 +27,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.1"
 voice = "nuri"
-transport = "webrtc"
 responsesModel = "demo"
 [profile.dispatcher]
 adapter = "openai"

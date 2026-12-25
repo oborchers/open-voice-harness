@@ -8,7 +8,6 @@ import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
   ClientDispatcherPorts,
-  AudioPacket,
   ExternalEnvelope,
   InjectionMode,
   LiveAdapter,
@@ -32,8 +31,7 @@ import { GptEvents } from './gpt-events';
 import { startupAppends, startupContext } from './gpt-context';
 import { gptLiveCapabilities, gptCallRejectedMessage } from './gpt-capabilities';
 import { ClientDispatcher } from './client-dispatcher';
-import { GptAudioStream } from './gpt-audio-stream';
-import { GptRecording, socketForkStart } from './gpt-recording';
+import { GptRecording } from './gpt-recording';
 
 export { gptPriceVersion, gptActiveUsdPerMinute, gptLiveCapabilities } from './gpt-capabilities';
 
@@ -57,7 +55,6 @@ export class GptLive implements LiveAdapter {
   private token = 0;
   private generation = 0;
   private connectionId = '';
-  private readonly audioStream: GptAudioStream;
   private expiresAt: number | undefined;
   protected startupInput: LiveConnect | undefined;
   protected startupFrame: ReturnType<typeof startupContext>['event'] | undefined;
@@ -78,12 +75,12 @@ export class GptLive implements LiveAdapter {
   protected lateAccounting() {
     return lateAccounting(this.generation, this.delegatedUsage, this.lateVoiceUsage);
   }
+  /** The factory opens the control channel. Audio never passes through it. */
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
     capabilities = gptLiveCapabilities,
     private readonly clientPorts?: ClientDispatcherPorts,
-    private readonly forkSocket?: (id: string) => LiveSocketFactory,
   ) {
     this.capabilities = clientPorts ? { ...capabilities, toolMode: 'client' } : capabilities;
     this.textInput = new GptInput(
@@ -107,13 +104,6 @@ export class GptLive implements LiveAdapter {
       },
       scheduler,
     );
-    this.audioStream = new GptAudioStream({
-      generation: () => this.generation,
-      send: (payload) => this.socket?.send(payload),
-      emit: (event) => this.emit(event),
-      observeSpeech: () => this.textInput.observeSpeech(),
-      error: () => this.error('transport_error'),
-    });
     this.events = this.createEvents();
     this.delegationUpdate = new GptDelegationUpdate(
       (event) => this.ready && (this.socket?.send(JSON.stringify(event)) ?? false),
@@ -146,7 +136,6 @@ export class GptLive implements LiveAdapter {
       error: (code, diagnostic) => this.error(code, diagnostic),
       ended: (reason) => this.ended(reason),
       started: (event) => this.started(event),
-      audio: (audio) => this.audioStream.receive(audio),
       ack: (id, offset) => this.textInput.ack(id, offset),
       setContextUsed: (tokens) => this.textInput.setContextUsed(tokens),
       observeSpeech: () => this.textInput.observeSpeech(),
@@ -188,7 +177,7 @@ export class GptLive implements LiveAdapter {
     input = this.delegationUpdate.connect(input);
     const connection = gptConnectionOptions(input.options);
     this.validate(input, connection);
-    const { delegation, audioFormat } = connection;
+    const { delegation } = connection;
     const overflow = startupAppends(input);
     const context = startupContext(input, this.capabilities.contextLimit!, overflow);
 
@@ -199,7 +188,6 @@ export class GptLive implements LiveAdapter {
     this.textInput.resetContextUsed(context.used);
     this.generation = input.providerGen;
     this.connectionId = 'connection-' + ++connectionSequence;
-    this.audioStream.reset(audioFormat);
     this.expiresAt = undefined;
     this.active = true;
     this.ready = false;
@@ -232,26 +220,23 @@ export class GptLive implements LiveAdapter {
             send: (event) => this.send(event),
           })
         : undefined;
-    this.startTransport(input, context, recording, token);
+    this.startControl(context, recording, token);
   }
-  private startTransport(
-    input: LiveConnect,
+  private startControl(
     context: ReturnType<typeof startupContext>,
     recording: LiveRecording | undefined,
     token: number,
   ): void {
     this.recording = recording ? new GptRecording(recording, context.used) : undefined;
-    const source = this.forkSocket ? recording?.source : undefined;
-    this.forked = source !== undefined;
+    this.forked = false;
     this.omittedOnFallback = recording?.source ? context.omitted : 0;
     if (context.omitted && !recording?.source) this.textInput.omitted('startup', context.omitted);
-    if (source) this.openSocket(this.forkSocket!(source.id), socketForkStart(input), token);
-    else this.openSocket(this.factory, context.event, token);
+    this.openSocket(context.event, token);
   }
-  private openSocket(factory: LiveSocketFactory, startup: object, token: number): void {
+  private openSocket(startup: object, token: number): void {
     const recording = this.recording;
     const late = this.lateAccounting();
-    this.socket = factory.open({
+    this.socket = this.factory.open({
       open: () => {
         if (token === this.token && this.active) this.send(startup, true);
       },
@@ -352,9 +337,9 @@ export class GptLive implements LiveAdapter {
     this.omittedOnFallback = 0;
     this.recording?.started(session, this.forked, this.admitted);
   }
-  sendAudio(frame: AudioPacket): boolean {
-    if (!this.ready || !this.active || frame.header.providerGen !== this.generation) return false;
-    return this.audioStream.send(frame.samples);
+  /** Media travels between the browser and the provider. */
+  sendAudio(): boolean {
+    return false;
   }
   inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean {
     return this.textInput.inject(input, mode);

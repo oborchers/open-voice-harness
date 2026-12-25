@@ -33,7 +33,6 @@ voice="nuri"
 responsesModel="test-backend"
 ${legacySetting}
 typedInput="${typedInput}"
-transport="webrtc"
 delegation="${mode}"
 [profile.dispatcher]
 adapter="openai-compatible"

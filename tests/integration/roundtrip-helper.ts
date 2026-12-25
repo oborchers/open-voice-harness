@@ -21,7 +21,6 @@ adapter="gpt-live"
 model="test"
 voice="nuri"
 responsesModel="test"
-transport="webrtc"
 [profile.dispatcher]
 adapter="openai"
 model="test"

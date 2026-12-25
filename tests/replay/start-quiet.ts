@@ -1,7 +1,7 @@
 import { conversationId } from '@ovh/core';
+import { RelayLive } from '../fixtures/relay-live';
 import { expect } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
-import { FakeLive } from '@ovh/live';
 import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { messagesFixture } from '../unit/messages-fixture';
 import type { Replay } from './format';
@@ -32,7 +32,7 @@ export function startQuiet(r: Replay): void {
         output: 'Full synthetic result remains available',
       },
     });
-    const live = new FakeLive();
+    const live = new RelayLive();
     const spoken: unknown[] = [];
     live.inject = (text, mode) => {
       if (mode === 'spoken') spoken.push(text);

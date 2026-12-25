@@ -75,7 +75,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
-transport="webrtc"
 [profile.dispatcher]
 adapter="openai"
 model="test-backend"

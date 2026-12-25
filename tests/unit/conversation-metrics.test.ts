@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
+import { RelayLive } from '../fixtures/relay-live';
 import { conversationId, effectiveConfig, usageReport } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import { FakeLive } from '@ovh/live';
 import { parseId } from '@ovh/core/contracts';
 import type { ConversationUsage } from '@ovh/core/contracts';
 import { conversationApi } from '../../packages/server/src/ingress/conversation-api';
@@ -166,7 +166,7 @@ test('a valid resume after process loss retains call identity and excludes the u
           profile,
           sessionId: id,
           scheduler: timeline.scheduler,
-          live: new FakeLive(),
+          live: new RelayLive(),
           token: () => token,
         },
         { signal() {}, end() {} },

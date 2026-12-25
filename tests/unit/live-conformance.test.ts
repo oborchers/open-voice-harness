@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { profileText } from '@ovh/core';
 import { countAppendTokens } from '../../packages/live/src/gpt-injection';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
-import { conformLive, liveFixture } from '../conformance/live';
+import { conformLive, liveFixture, sdpOffer } from '../conformance/live';
 import { requireLiveCapabilities } from '../conformance/live-capability-coverage';
 import { matrixRows, verifyLiveMatrix } from '../conformance/live-matrix';
 import { requireLiveConformance, suite } from '../conformance/live-suite';
@@ -23,15 +23,15 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
   const contextLimit = 2000;
   const f = liveFixture('gpt-live', {
     model: 'gpt-live-1.1',
-    transport: 'websocket',
     responsesModel: 'gpt-6-luna',
     contextLimit,
   });
   try {
     f.connect(7);
-    await Promise.resolve();
-    f.peer.receive({ type: 'session.started' });
-    const startupTokens = countAppendTokens(f.peer.sent[0]!);
+    await f.live.negotiate!(sdpOffer);
+    const { session } = f.peer.requests[0]!.body as { session: { [key: string]: unknown } };
+    delete session['client'];
+    const startupTokens = countAppendTokens(JSON.stringify({ type: 'session.start', session }));
     const input = f.envelope('What is the next step?');
     const reply = profileText('Answer clearly. '.repeat(30));
     let accepted = 0;
@@ -51,7 +51,7 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
         client_event_id: instruction!.event_id,
       });
     }
-    const text = JSON.parse(f.peer.sent[1]!) as { content: string };
+    const text = JSON.parse(f.peer.sent[0]!) as { content: string };
     const textTokens = countAppendTokens(text.content);
     expect(accepted).toBeGreaterThan(10);
     expect(accepted).toBe(

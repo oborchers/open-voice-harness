@@ -194,7 +194,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="webrtc"
 responsesModel="fixture"`,
     '',
     { callGate: held.promise, onCall: () => accepted.resolve() },

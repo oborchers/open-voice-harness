@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { FakeLive, gptLiveCapabilities } from '@ovh/live';
+import { RelayLive } from '../fixtures/relay-live';
+import { gptLiveCapabilities } from '@ovh/live';
 import { effectiveConfig } from '@ovh/core';
 import { encodeAudio, parseId } from '@ovh/core/contracts';
 import type { AudioControl, AttentionSignal, Call, RemoteMcpTask } from '@ovh/core/contracts';
@@ -259,7 +260,7 @@ test('a new call starts a fresh user idle window even when the previous call hel
       store,
       sessionId,
       scheduler: time.scheduler,
-      live: new FakeLive(),
+      live: new RelayLive(),
       token: () => identity.next('call'),
       backgroundWork: () => true,
     },
@@ -296,7 +297,7 @@ test('the maximum timer rechecks wall time before ending the call', () => {
       store,
       sessionId: store.resume('/test').id,
       scheduler: time.scheduler,
-      live: new FakeLive(),
+      live: new RelayLive(),
       token: () => 'call-control-fixture',
     },
     {

@@ -125,7 +125,6 @@ test('GPT-Live blocks an oversized direct startup and respects delegation tool r
               adapter: 'gpt-live',
               adapters: {
                 'gpt-live': {
-                  transport: 'websocket',
                   model: 'gpt-live-1',
                   responsesModel: 'fixture',
                 },

@@ -45,7 +45,6 @@ const emptyXdgConfiguration = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HO
 );
 const runtime = start({ ...argumentsFor(['--profile', 'offline', '--port', '0'], options.cwd) });
 if (!(runtime.live instanceof FakeLive)) throw new Error('Offline profile must select fake live');
-const live = runtime.live;
 const sessionId = runtime.store.events(0)[0]!.sessionId;
 function emit(value: object) {
   const event = {
@@ -73,7 +72,6 @@ function command(op: string, args: Record<string, unknown>) {
       return {
         startup,
         injected,
-        audio: live.audio.map((packet) => [...packet.samples]),
         history: runtime.store.conversations.history(sessionId),
         snapshot: runtime.store.snapshot(sessionId),
         events: runtime.store.events(0),

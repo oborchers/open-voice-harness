@@ -39,7 +39,7 @@ function config(modelUrl?: string, stream = false, credentialed = false) {
   mkdirSync(home);
   writeFileSync(
     join(home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test-live"\nvoice = "nuri"\nresponsesModel = "gpt-5.4"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.agents.worker]\nbackend="acp"\nharness="codex"\nharness_model="gpt-5.4"\ncommand="scripted-acp"\n',
+    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test-live"\nvoice = "nuri"\nresponsesModel = "gpt-5.4"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.agents.worker]\nbackend="acp"\nharness="codex"\nharness_model="gpt-5.4"\ncommand="scripted-acp"\n',
   );
   if (modelUrl) {
     appendFileSync(

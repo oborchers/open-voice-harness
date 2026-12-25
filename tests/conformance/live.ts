@@ -1,3 +1,4 @@
+import { offlineSdpAnswer } from '@ovh/core/contracts';
 import { countAppendTokens } from '../../packages/live/src/gpt-injection';
 import { expect } from 'bun:test';
 import { effectiveConfig, externalEnvelope, profileText, readLiveUsage, taskText } from '@ovh/core';
@@ -189,7 +190,6 @@ export function liveFixture(id: string, settings: LiveCase['settings']) {
                 options: {
                   ...selection.resolved.connection.options,
                   provider: { store: true },
-                  ...(resolved.transport === 'websocket' ? { audioFormat: 'pcmu' } : {}),
                 },
               }
             : {}),
@@ -219,7 +219,8 @@ export const sdpOffer =
 async function connectFixture(fixture: LiveFixture, scenario: LiveCase, providerGen: number) {
   fixture.connect(providerGen);
   if (fixture.live.negotiate) {
-    expect(await fixture.live.negotiate(sdpOffer)).toBe('answer');
+    const answer = fixture.selection.descriptor.id === 'fake' ? offlineSdpAnswer : 'answer';
+    expect(await fixture.live.negotiate(sdpOffer)).toBe(answer);
   } else {
     await Promise.resolve();
     scenario.ready(fixture.peer);

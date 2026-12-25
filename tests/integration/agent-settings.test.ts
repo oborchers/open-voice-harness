@@ -31,7 +31,6 @@ function fixture(root: string, delegation: 'client' | 'responses' = 'client') {
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
-transport="webrtc"
 delegation=${JSON.stringify(delegation)}
 ${delegation === 'responses' ? 'responsesModel="test-backend"' : ''}
 [profile.dispatcher]

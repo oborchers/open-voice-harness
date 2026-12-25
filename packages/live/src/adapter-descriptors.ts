@@ -4,14 +4,17 @@ import { responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
-import { gptLiveModels, gptLiveTransports } from './gpt-capabilities';
-import { gptActiveUsdPerMinute, gptLiveCapabilities, gptPriceVersion } from './gpt-live';
+import {
+  gptActiveUsdPerMinute,
+  gptLiveCapabilities,
+  gptLiveModels,
+  gptPriceVersion,
+  webRtcStandbyUsdPerMinute,
+} from './gpt-capabilities';
 import { geminiLiveCapabilities } from './gemini-live';
 import { fakeLiveCapabilities } from './fake-live';
 import { geminiPricing } from './gemini-usage';
 import { geminiModels } from './gemini-models';
-import { webRtcStandbyUsdPerMinute } from './webrtc';
-
 type Field = LiveAdapterDescriptor['settings'][number];
 const sensitivityOptions = [
   { value: 'low', label: 'Low' },
@@ -22,7 +25,6 @@ const pcm24 = { encoding: 'pcm16le', sampleRate: 24000, channels: 1 } as const;
 type Option = NonNullable<Field['options']>[number];
 type Choice = string | Option;
 const websocket = { value: 'websocket', label: 'WebSocket' };
-const webrtc = { value: 'webrtc', label: 'WebRTC' };
 const local = { value: 'local', label: 'Local detector' };
 const provider = { value: 'provider', label: 'Provider detection' };
 const geminiVoices = [
@@ -123,11 +125,10 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: fakeLiveCapabilities.protocolRevision,
-  transports: ['websocket'],
+  transports: ['webrtc'],
   audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: [], manualStop: 'unsupported' },
   settings: [
-    choice('transport', 'Transport', [websocket]),
     choice('delegation', 'Delegation', ['none', 'client'], 'none', 'profile'),
     betweenCallMessagesSpoken,
     sessionTime,
@@ -188,8 +189,8 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: gptLiveCapabilities.protocolRevision,
-  transports: [...gptLiveTransports],
-  audio: { input: pcm24, output: pcm24, conversion: 'bidirectional' },
+  transports: ['webrtc'],
+  audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: gptLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
     {
@@ -209,17 +210,6 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       description:
         'Controls when speech starts during pauses. Blank uses medium. Applies to the next call.',
     },
-    choice('transport', 'Transport', [webrtc, websocket]),
-    {
-      ...choice('audioFormat', 'Provider audio format', [
-        { value: 'default', label: 'Provider default' },
-        { value: 'pcm24', label: 'PCM at 24 kHz' },
-        { value: 'pcm16', label: 'PCM at 16 kHz' },
-        { value: 'pcmu', label: 'G.711 μ-law' },
-        { value: 'pcma', label: 'G.711 A-law' },
-      ]),
-      visibleWhen: { key: 'transport', value: 'websocket' },
-    },
     {
       key: 'wakeThreshold',
       label: 'Speech wake threshold',
@@ -230,7 +220,6 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       maximum: 1,
       description:
         'Set how much speech starts or wakes WebRTC inference. Blank uses provider defaults.',
-      visibleWhen: { key: 'transport', value: 'webrtc' },
     },
     choice('typedInput', 'Typed messages during a call', [
       { value: 'live', label: 'GPT-Live' },

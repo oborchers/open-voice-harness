@@ -216,7 +216,7 @@ test('hanging up clears standalone offers even when an older audio client omits 
   const runtime = startTestRuntime(options, { live: () => peer });
   cleanup.push(runtime.close);
   const target = runtime.messages.ports.sessionId;
-  const hello = { type: 'hello', version: 1 } as const;
+  const hello = { type: 'hello', version: 1, capabilities: ['rtc'] as ['rtc'] } as const;
   const addNotice = async (label: string) => {
     const response = await rest(runtime.url, 'notify', bearer, { ...notice, text: label });
     expect(response.status).toBe(200);

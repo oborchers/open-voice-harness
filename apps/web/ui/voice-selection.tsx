@@ -33,10 +33,9 @@ function restoreVoice(
   save: Props['changes']['save'],
 ) {
   const overrides = { ...adapter.overrides };
-  for (const [key, value] of Object.entries({ model: voice.model, transport: voice.transport })) {
-    if (value === undefined || value === adapter.defaults[key]) delete overrides[key];
-    else overrides[key] = value;
-  }
+  if (voice.model === undefined || voice.model === adapter.defaults['model'])
+    delete overrides['model'];
+  else overrides['model'] = voice.model;
   save({
     adapter: voice.adapter,
     adapters: {
@@ -51,11 +50,7 @@ function CurrentVoice({ settings, current, changes }: Omit<Props, 'navigate'>) {
   const voice = displayedCall?.voice;
   if (!voice) return null;
   const activeAdapter = settings.adapters.find(({ descriptor }) => descriptor.id === voice.adapter);
-  const { model, transport } = current.values;
-  const pending =
-    voice.adapter !== current.descriptor.id ||
-    voice.model !== model ||
-    voice.transport !== transport;
+  const pending = voice.adapter !== current.descriptor.id || voice.model !== current.values['model'];
   const reasoning = settings.callReasoning;
   return (
     <section

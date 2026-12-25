@@ -6,7 +6,7 @@ export { ClientFormation } from './client-formation';
 export type { ClientFragment, ClientOrder } from './client-formation';
 
 export { FakeLive } from './fake-live';
-export { GptWebRtc, webRtcCapabilities, webRtcSession, webRtcIdleTimeout } from './webrtc';
+export { GptWebRtc, webRtcSession, webRtcIdleTimeout } from './webrtc';
 export {
   ResponsesSummarizer,
   summaryInstructions,

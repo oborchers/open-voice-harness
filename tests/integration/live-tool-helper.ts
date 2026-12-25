@@ -74,7 +74,12 @@ export async function restarted(requests: { [key: string]: unknown }[], count = 
 export async function client(
   url: string,
   cleanup: (() => void)[],
-  hello: Extract<AudioControl, { type: 'hello' }> = { type: 'hello', version: 1, newStart: true },
+  hello: Extract<AudioControl, { type: 'hello' }> = {
+    type: 'hello',
+    version: 1,
+    newStart: true,
+    capabilities: ['rtc'],
+  },
 ) {
   const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
   cleanup.push(() => ws.close());

@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
+import { GptWebRtc, webRtcSession } from '@ovh/live';
 import { definition } from '@ovh/tools';
 import { conversationId, effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import { LiveConnectionRejected, parseId } from '@ovh/core/contracts';
@@ -48,7 +48,7 @@ function options(extra = '', profile?: string) {
   writeFileSync(
     join(home, 'config.toml'),
     profile ??
-      `config_version=1\n[profile]\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n`,
+      `config_version=1\n[profile]\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n`,
   );
   return { cwd: root, home, port: 0 };
 }
@@ -323,7 +323,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 responsesModel="test-backend"
-transport="webrtc"
 [profile.dispatcher]
 adapter="openai-compatible"
 api="chat-completions"
@@ -418,7 +417,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 responsesModel="test-backend"
-transport="webrtc"
 `,
       ),
       { webRtc: rtc.provider },
@@ -659,7 +657,7 @@ test('real signaling sends the answer before sideband readiness and keeps SDP ou
     '6APoAw==',
   ])
     expect(log).not.toContain(secret);
-  expect(app.store.events(0).some((e) => e.type === 'playback.received')).toBe(true);
+  expect(app.store.events(0).some((e) => e.type === 'live.outputActivity')).toBe(true);
   b.send({
     type: 'hearing_pcm',
     ...generations,
@@ -727,7 +725,7 @@ test('voice-only quickstart sends no tools in the WebRTC provider payload', asyn
   await p.finalized;
 });
 
-test('fresh example profile signals over WebRTC and one profile line selects WebSocket', async () => {
+test('fresh example profile signals over WebRTC', async () => {
   const config = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(example) }], false);
   expect(configuredLive(config.values)).toBeInstanceOf(GptWebRtc);
   expect(config.values.profile.idle?.policy).toBe('active');
@@ -815,94 +813,49 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;
-  const second = example.replace('transport = "webrtc"', 'transport = "websocket"');
-  const explicit = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(second) }], false);
-  expect(configuredLive(explicit.values)).toBeInstanceOf(GptLive);
-  const implicit = effectiveConfig(
-    [{ name: 'example', value: Bun.TOML.parse(example.replace('transport = "webrtc"', '')) }],
-    false,
-  );
-  expect(configuredLive(implicit.values)).toBeInstanceOf(GptWebRtc);
+  const parsed = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(example) }], false);
+  expect(configuredLive(parsed.values)).toBeInstanceOf(GptWebRtc);
 });
-test('profile transport defaults to WebRTC and an explicit WebSocket selection is preserved', () => {
-  const config = effectiveConfig(
+test('a profile that still names a transport or audio format is told which line to delete', () => {
+  const { values } = effectiveConfig(
     [
       {
         name: 'test',
         value: {
           config_version: 1,
-          server: { host: '127.0.0.1', port: 7878 },
           profile: {
-            strings: {},
-            live: { adapter: 'gpt-live', adapters: { 'gpt-live': { responsesModel: 'test' } } },
             prompt: 'prompt',
-          },
-        },
-      },
-    ],
-    false,
-  ).values;
-  const primary = configuredLive(config);
-  expect(primary).toBeInstanceOf(GptWebRtc);
-  primary.close();
-  const websocket = effectiveConfig(
-    [
-      {
-        name: 'profile',
-        value: {
-          config_version: 1,
-          profile: {
-            ...config.profile,
-            live: {
-              adapter: 'gpt-live',
-              adapters: { 'gpt-live': { responsesModel: 'test', transport: 'websocket' } },
-            },
+            live: { adapter: 'gpt-live', adapters: { 'gpt-live': { responsesModel: 'test' } } },
           },
         },
       },
     ],
     false,
   );
-  expect(websocket.values.profile.live.adapters?.['gpt-live']?.transport).toBe('websocket');
-  expect(websocket.origins['profile.live.adapters.gpt-live.transport']).toBe('profile');
-  expect(configuredLive(websocket.values)).toBeInstanceOf(GptLive);
-  const rtc = configuredLive({
-    ...config,
-    profile: {
-      ...config.profile,
-      live: {
-        adapter: 'gpt-live',
-        adapters: { 'gpt-live': { responsesModel: 'test', transport: 'webrtc' } },
-      },
-    },
-  });
-  expect(rtc).toBeInstanceOf(GptWebRtc);
-  rtc.close();
-  expect(() =>
+  const select = (extra: { [key: string]: string }, idle?: { standbyAfterSeconds: number }) =>
     configuredLive({
-      ...config,
+      ...values,
       profile: {
-        ...config.profile,
+        ...values.profile,
+        ...(idle ? { idle } : {}),
         live: {
           adapter: 'gpt-live',
-          adapters: { 'gpt-live': { responsesModel: 'test', transport: 'webrtc' } },
-        },
-        idle: { standbyAfterSeconds: 4 },
-      },
-    }),
-  ).toThrow('timeout');
-  expect(() =>
-    configuredLive({
-      ...config,
-      profile: {
-        ...config.profile,
-        live: {
-          adapter: 'gpt-live',
-          adapters: { 'gpt-live': { responsesModel: 'test', transport: 'unknown' } },
+          adapters: { 'gpt-live': { responsesModel: 'test', ...extra } },
         },
       },
-    }),
-  ).toThrow('Invalid adapter setting: transport');
+    });
+  const live = select({});
+  expect(live).toBeInstanceOf(GptWebRtc);
+  live.close();
+  for (const [key, value] of [
+    ['transport', 'webrtc'],
+    ['transport', 'websocket'],
+    ['audioFormat', 'pcm24'],
+  ] as const)
+    expect(() => select({ [key]: value })).toThrow(
+      `Delete the line "${key} = ..." from [profile.live.adapters.gpt-live]`,
+    );
+  expect(() => select({}, { standbyAfterSeconds: 4 })).toThrow('timeout');
 });
 test('unclaimed, stale and duplicate offers cannot create extra provider sessions', async () => {
   const p = peer();

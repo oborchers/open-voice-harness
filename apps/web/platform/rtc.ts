@@ -9,6 +9,7 @@ import { candidateKinds } from './rtc-startup';
 import { receiverAudio, RtcOutput } from './rtc-output';
 import { SpeechConfirmation } from '../audio/speech-confirmation';
 import type { RtcMeter } from './rtc-meter';
+import { offlineSdpAnswer } from '@ovh/core/contracts';
 import type {
   AudioControl,
   AudioWelcome,
@@ -58,6 +59,8 @@ export class RtcMedia implements RtcContext {
   resumeArmed = false;
   mutedSoundSince: number | undefined;
   private soundOff = false;
+  /** The offline test adapter has no media peer: the call stays connected and silent. */
+  private offline = false;
   silenceRms = 0.001;
   silenceMs = 600;
   diagnosticState: DeviceState | undefined;
@@ -226,6 +229,8 @@ export class RtcMedia implements RtcContext {
   async answer(sdp: string): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
+    this.offline = sdp === offlineSdpAnswer;
+    if (this.offline) return;
     this.connection?.wait();
     await peer.setRemoteDescription({ type: 'answer', sdp });
     if (this.peer === peer) {
@@ -235,7 +240,7 @@ export class RtcMedia implements RtcContext {
     }
   }
   connected(): boolean {
-    return this.peer?.connectionState === 'connected';
+    return this.offline || this.peer?.connectionState === 'connected';
   }
   private failPeer(): void {
     this.closePeer();
@@ -338,6 +343,7 @@ export class RtcMedia implements RtcContext {
     const peer = this.peer;
     if (peer) finalReceipt(this);
     this.peer = undefined;
+    this.offline = false;
     this.cancelIce?.();
     this.cancel?.();
     this.cancel = undefined;

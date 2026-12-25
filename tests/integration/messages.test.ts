@@ -1,4 +1,5 @@
 import { answerArgs } from '../fixtures/tool-args';
+import { RelayLive } from '../fixtures/relay-live';
 import type { JsonValue } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { afterEach, expect, spyOn, test } from 'bun:test';
@@ -6,7 +7,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
-import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
+import { liveAdapterDefinitions } from '@ovh/live';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
 import { client, provider } from './live-tool-helper';
@@ -83,7 +84,7 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\ntransport="webrtc"\n[profile.dispatcher]\nadapter="openai"\nmodel="test"\napi_key="env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\n[profile.dispatcher]\nadapter="openai"\nmodel="test"\napi_key="env:OPENAI_API_KEY"\n',
   );
   const peer = provider();
   const runtime = launch(options, { liveSockets: peer.factory });
@@ -234,7 +235,7 @@ test('conditional notifications reach a connecting call with summary disabled', 
   );
   const fake = liveAdapterDefinitions()[0]!;
   let connect!: () => void;
-  const live = new (class extends FakeLive {
+  const live = new (class extends RelayLive {
     override connect(input: LiveConnect) {
       connect = () => super.connect(input);
     }
@@ -549,7 +550,7 @@ test('one Live dispatcher exposes answer, returns the spoken answer and does not
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test"\nvoice = "nuri"\nresponsesModel = "test"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile]\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test"\nvoice = "nuri"\nresponsesModel = "test"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
   );
   let provider!: LiveSocketEvents;
   let ready!: () => void, answered!: (value: ExternalInput) => void;

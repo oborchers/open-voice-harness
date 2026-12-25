@@ -3,9 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
-import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
-import type { AudioWelcome, LiveEvent } from '@ovh/core/contracts';
-
+import { browserVoice, type BrowserVoice } from './browser-voice';
 import { pcmWave } from './pcm-wave';
 
 const [inputPath, reportPath, questionPath] = process.argv.slice(2);
@@ -47,13 +45,15 @@ let billedSeconds: number | null = null;
 let readyAt: number | null = null;
 let transcript = '';
 let userTranscript = '';
-let samplesReceived = 0;
-let voicedSamples = 0;
-let firstOutputAt: number | null = null;
-let lastVoicedInputAt: number | null = null;
+let voice: BrowserVoice | undefined;
+const arithmetic = () => /vier|\b4\b/i.test(transcript);
 const errors: string[] = [];
 const unsubscribe = runtime.live.subscribe((event) => {
-  if (event.type === 'ready') readyAt = performance.now() - baseline;
+  if (event.type === 'ready') {
+    readyAt = performance.now() - baseline;
+    // The browser unmutes its microphone once its own media connection is up.
+    setTimeout(() => void voice?.speak().catch(() => finish('client_error')), 1500);
+  }
   if (event.type === 'usage') {
     usageObserved = true;
     billedSeconds = event.seconds ?? null;
@@ -62,107 +62,22 @@ const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'transcript') {
     if (event.role === 'assistant') transcript += event.text;
     else userTranscript += event.text;
+    if (arithmetic()) finish('answer_observed');
   }
   if (event.type === 'error') {
     errors.push(event.code);
     finish('provider_error');
   }
 });
-const socket = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
-socket.binaryType = 'arraybuffer';
-let welcome: AudioWelcome | undefined;
-let interval: ReturnType<typeof setInterval> | undefined;
-let inputPosition = 0;
-let sentPosition = 0;
-let segment = 0;
-const arithmetic = () =>
-  /vier|\b4\b/i.test(transcript) && voicedSamples > 0 && inputPosition >= input.length;
-socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
-socket.onerror = () => finish('client_error');
-socket.onclose = () => finish('client_closed');
-socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
-  try {
-    if (typeof data === 'string') {
-      const event = JSON.parse(data) as AudioWelcome | LiveEvent;
-      if (event.type === 'welcome') welcome = event;
-      if (event.type === 'error') {
-        errors.push(event.code);
-        finish('relay_error');
-      }
-      if (event.type === 'ready' && !interval)
-        interval = setInterval(() => {
-          if (!welcome || reason || socket.readyState !== WebSocket.OPEN) return;
-          const samples = new Int16Array(480);
-          const source = input.subarray(inputPosition, inputPosition + 480);
-          samples.set(source);
-          inputPosition += source.length;
-          if (samples.some((sample) => Math.abs(sample) > 327))
-            lastVoicedInputAt = performance.now() - baseline;
-          socket.send(
-            encodeAudio({
-              header: {
-                version: 1,
-                clientGen: welcome.clientGen,
-                providerGen: welcome.providerGen,
-                playbackEpoch: welcome.playbackEpoch,
-                segment: segment++,
-                position: sentPosition,
-                sampleRate: 24000,
-                samples: 480,
-              },
-              samples,
-            }),
-          );
-          sentPosition += samples.length;
-          if (arithmetic()) finish('answer_observed');
-        }, 20);
-    } else if (welcome) {
-      const packet = decodeAudio(new Uint8Array(data));
-      samplesReceived += packet.samples.length;
-      const audible = packet.samples.filter((sample) => Math.abs(sample) > 327).length;
-      voicedSamples += audible;
-      if (audible && firstOutputAt === null) firstOutputAt = performance.now() - baseline;
-      // This driver has no player. It reports no rendered content and never claims heard.
-      socket.send(
-        JSON.stringify({
-          type: 'receipt',
-          progress: {
-            clientGen: welcome.clientGen,
-            providerGen: welcome.providerGen,
-            playbackEpoch: welcome.playbackEpoch,
-            segment: packet.header.segment,
-            received: samplesReceived,
-            rendered: 0,
-            discarded: 0,
-            missing: 0,
-            concealed: 0,
-            state: 'suspended',
-            status: 'uncertain',
-            evidence: {
-              attribution: 'unknown',
-              endConfirmed: false,
-              deviceKnown: false,
-              uninterrupted: false,
-            },
-          },
-        }),
-      );
-      if (arithmetic()) finish('answer_observed');
-    }
-  } catch {
-    finish('invalid_probe_event');
-  }
-};
 const deadline = setTimeout(() => finish('deadline'), 30000);
 const interrupt = () => finish('signal');
 process.once('SIGINT', interrupt);
 process.once('SIGTERM', interrupt);
 try {
+  voice = await browserVoice(input, runtime.url);
   await finished;
-  clearInterval(interval);
   clearTimeout(deadline);
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'finish' }));
-  socket.close();
+  await voice.end().catch(() => {});
   let releaseWait: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     usageDone,
@@ -177,21 +92,11 @@ try {
     reason,
     model: 'gpt-live-1.1',
     voice: 'nuri',
-    transport: 'websocket',
+    transport: 'webrtc',
     elapsedMs: performance.now() - baseline,
     readyAtMs: readyAt,
     userTranscript,
     assistantTranscript: transcript,
-    samplesReceived,
-    voicedSamples,
-    samplesRendered: 0,
-    receiptStatus: 'uncertain',
-    firstNonSilentOutputMs: firstOutputAt,
-    lastNonSilentInputMs: lastVoicedInputAt,
-    serverPathLatencyMs:
-      firstOutputAt !== null && lastVoicedInputAt !== null
-        ? firstOutputAt - lastVoicedInputAt
-        : null,
     providerClosedAcknowledged: usageObserved,
     billedLiveSeconds: billedSeconds,
     estimatedLiveUsd: billedSeconds === null ? null : (billedSeconds * 0.05) / 60,
@@ -203,10 +108,9 @@ try {
   console.log(JSON.stringify(report));
   process.exitCode = success ? 0 : 1;
 } finally {
-  clearInterval(interval);
   clearTimeout(deadline);
   unsubscribe();
-  socket.close();
+  await voice?.close();
   runtime.close();
   process.removeListener('SIGINT', interrupt);
   process.removeListener('SIGTERM', interrupt);

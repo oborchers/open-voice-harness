@@ -623,7 +623,9 @@ test('abrupt browser loss releases held work after recovery grace without sessio
         return;
       }
       sent = true;
-      const hello = Buffer.from(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+      const hello = Buffer.from(
+        JSON.stringify({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] }),
+      );
       socket.write(Buffer.concat([Buffer.from([0x81, 0x80 | hello.length, 0, 0, 0, 0]), hello]));
     });
   });

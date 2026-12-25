@@ -18,16 +18,12 @@ import { GptLive } from './gpt-live';
 import { object, text } from './protocol';
 import { startupInstructionEvent } from './gpt-injection';
 import { mediaForkConfig } from './gpt-recording';
-import { webRtcCapabilities, webRtcIdleTimeout, webRtcSession } from './webrtc-session';
+import { webRtcIdleTimeout, webRtcSession } from './webrtc-session';
+import { gptLiveCapabilities } from './gpt-capabilities';
 
 type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
 
-export {
-  webRtcCapabilities,
-  webRtcIdleTimeout,
-  webRtcSession,
-  webRtcStandbyUsdPerMinute,
-} from './webrtc-session';
+export { webRtcIdleTimeout, webRtcSession } from './webrtc-session';
 
 /** Server-only control path. Media travels between the browser and the provider. */
 export class GptWebRtc extends GptLive {
@@ -90,7 +86,7 @@ export class GptWebRtc extends GptLive {
       },
       timers,
       {
-        ...webRtcCapabilities,
+        ...gptLiveCapabilities,
         ...(options.typedInput ? { typedInput: options.typedInput } : {}),
         ...(options.contextLimit === undefined ? {} : { contextLimit: options.contextLimit }),
       },
@@ -350,9 +346,6 @@ export class GptWebRtc extends GptLive {
   power(state: string): boolean {
     // Timeout is configured at creation. Only session.paused confirms actual standby.
     return state === 'standby' && this.attachment !== undefined;
-  }
-  override sendAudio(): boolean {
-    return false;
   }
   override submitToolResult(
     callId: string,

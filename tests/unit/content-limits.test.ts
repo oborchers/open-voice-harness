@@ -178,7 +178,7 @@ test('live appends preserve Unicode and refuse the whole update if the remaining
   live.close();
 });
 
-test('profile accepts larger deliberate limits and configures both live transports', () => {
+test('profile accepts larger deliberate limits and configures the live adapter', () => {
   const config = effectiveConfig(
     [
       {
@@ -197,27 +197,21 @@ test('profile accepts larger deliberate limits and configures both live transpor
     false,
   ).values;
   expect(config.profile.live.adapters?.['gpt-live']?.maxSessionSeconds).toBe(90000);
-  for (const transport of ['webrtc', 'websocket'] as const) {
-    const live = configuredLive({
-      ...config,
-      profile: {
-        ...config.profile,
-        prompt: 'test',
-        live: {
-          adapter: 'gpt-live',
-          adapters: {
-            'gpt-live': {
-              ...config.profile.live.adapters?.['gpt-live'],
-              responsesModel: 'test',
-              transport,
-            },
-          },
+  const live = configuredLive({
+    ...config,
+    profile: {
+      ...config.profile,
+      prompt: 'test',
+      live: {
+        adapter: 'gpt-live',
+        adapters: {
+          'gpt-live': { ...config.profile.live.adapters?.['gpt-live'], responsesModel: 'test' },
         },
       },
-    });
-    expect(live.capabilities.contextLimit).toBe(256000);
-    live.close();
-  }
+    },
+  });
+  expect(live.capabilities.contextLimit).toBe(256000);
+  live.close();
 });
 
 test('usage can derive context pressure from configured context capacity', () => {

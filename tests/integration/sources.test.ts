@@ -78,7 +78,7 @@ prompt="Test assistant"
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="${gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
-transport="${gpt ? 'webrtc' : 'websocket'}"
+${gpt ? '' : 'transport = "websocket"'}
 ${gpt ? 'responsesModel="fixture"' : ''}`,
     );
     const oldRule = join(opts.cwd, 'CLAUDE.md');
@@ -823,7 +823,7 @@ prompt="Test voice"
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="${gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
-transport="${gpt ? 'webrtc' : 'websocket'}"
+${gpt ? '' : 'transport = "websocket"'}
 ${gpt ? 'responsesModel="fixture"' : ''}`);
     const root = join(opts.cwd, '.agents/skills');
     const original = skill(

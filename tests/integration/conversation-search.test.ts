@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
+import { RelayLive } from '../fixtures/relay-live';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { conversationId } from '@ovh/core';
 import { encodeAudio } from '@ovh/core/contracts';
-import { FakeLive } from '@ovh/live';
 import type {
   AudioPacket,
   ConversationSearchPage,
@@ -248,7 +248,7 @@ test('the server forwards call audio while a large conversation search is waitin
   const received = Promise.withResolvers<AudioPacket>();
   let resume = () => {};
   let arm = false;
-  const live = new (class extends FakeLive {
+  const live = new (class extends RelayLive {
     override sendAudio(packet: AudioPacket) {
       const accepted = super.sendAudio(packet);
       if (accepted) received.resolve(packet);

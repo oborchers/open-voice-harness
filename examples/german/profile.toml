@@ -14,8 +14,6 @@ adapter = "gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "gpt-6-luna"
-# Set transport to "websocket" to use the WebSocket relay.
-transport = "webrtc"
 [profile.live.adapters.gpt-live.options]
 # Nur mit store = true kann OVH beim Zurückwechseln eine fertige Aufnahme bei OpenAI verzweigen.
 # Fehlt store oder ist store = false, startet OVH mit lokalem Verlauf.
