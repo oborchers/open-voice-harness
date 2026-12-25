@@ -8,7 +8,9 @@ import type { runtimeState } from './state';
 import type { activateRuntime } from './assembly';
 import type { BrowserResources } from './runtime-api';
 import { activeRuntime } from '../active-runtime';
-import { announcedCapabilities } from '../capabilities-announced';
+import { announcedAgentModels, announcedCapabilities } from '../capabilities-announced';
+import { agentModelControl } from '../agent-model-settings';
+import { agentModelStore } from '../agent-model-store';
 import { settingsEvents } from '../config-audit';
 import { runtimeCapabilities } from '../capabilities';
 import { setupControl } from '../setup';
@@ -131,6 +133,13 @@ function attachSettings(
     changed: events.updated,
   });
   initialApi.capabilities = announcedCapabilities(capabilities, events.announced);
+  initialApi.agentModels = announcedAgentModels(
+    agentModelControl(
+      agentModelStore(loaded.home),
+      () => holder.active()?.runtimes.current().agentSettings().choices,
+    ),
+    events.announced,
+  );
   initialApi.mcpSettings = mcp.route;
   initialApi.updateSettings = updates;
   initialApi.costWarnings = costWarningSettings(loaded, usage);

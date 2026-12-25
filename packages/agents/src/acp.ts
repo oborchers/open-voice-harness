@@ -22,7 +22,7 @@ import { AcpRemoteError, AgentRpc, object, text } from './rpc';
 import { AcpRequests } from './requests';
 import { AcpActivity } from './acp-activity';
 import { promptContent } from './acp-prompt';
-import { AcpSettings, AcpStartupError, sessionSetup } from './acp-session';
+import { AcpSettings, AcpStartupError, initializeParams, sessionSetup } from './acp-session';
 
 /** Historical Codex acceptance version, not a handshake requirement. */
 export const codexAcpVersion = '2.13.0';
@@ -64,6 +64,8 @@ export class AcpAgent implements AgentBackend {
       ids: Identity;
       scheduler: Scheduler;
       capture?: (entry: AcpOutputEntry) => void;
+      /** The model and effort saved for this agent, read when a session opens. */
+      saved?: () => AgentModelChoice | undefined;
     },
   ) {
     this.rpc = new AgentRpc(
@@ -143,17 +145,7 @@ export class AcpAgent implements AgentBackend {
     }
   }
   private async initialize() {
-    const init = object(
-      await this.rpc.request(
-        'initialize',
-        {
-          protocolVersion: 1,
-          clientCapabilities: { elicitation: { form: {} } },
-          clientInfo: { name: 'ovh', version: '0.1' },
-        },
-        this.startTimeout,
-      ),
-    );
+    const init = object(await this.rpc.request('initialize', initializeParams, this.startTimeout));
     if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
     const capabilities = object(init['agentCapabilities']);
     this.ports.capture?.({ phase: 'setup', capabilities });
@@ -190,7 +182,7 @@ export class AcpAgent implements AgentBackend {
         throw error;
       });
     if (!this.session.trim()) throw new Error('ACP session missing');
-    await settings.apply(input.acpSession, choice);
+    await settings.apply(input.acpSession, choice, this.ports.saved?.());
   }
   attach(_agentId: AgentId, _reference: string): Promise<void> {
     return Promise.reject(new Error('ACP reattachment unavailable'));

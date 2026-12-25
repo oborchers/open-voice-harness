@@ -162,6 +162,12 @@ export const parseAgentCheck = (value: unknown) =>
   assertValid(validators.AgentCheckInput, value, 'agent check');
 export const parseAgentSelection = (value: unknown) =>
   assertValid(validators.AgentSelection, value, 'agent selection');
+export const parseAgentModelChange = (value: unknown) =>
+  assertValid(validators.AgentModelChange, value, 'agent model change');
+export const parseAgentOptionsInput = (value: unknown) =>
+  assertValid(validators.AgentOptionsInput, value, 'agent options request');
+export const parseAgentModelPreferences = (value: unknown) =>
+  assertValid(validators.AgentModelPreferences, value, 'saved agent models');
 export const parseCodingAgentTokenChange = (value: unknown) =>
   assertValid(validators.CodingAgentTokenChange, value, 'coding agent token change');
 

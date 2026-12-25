@@ -18,6 +18,13 @@ interface Chosen {
   setting: Setting;
   requested: string;
   value: string;
+  /** Saved in the settings rather than named by the task. */
+  saved?: boolean;
+}
+/** What an agent offers, read from a session that gets no prompt. */
+export interface AcpOptions {
+  models: Offered[];
+  efforts: Offered[];
 }
 
 /** Where adapters without the thought_level category keep their reasoning effort. */
@@ -36,6 +43,12 @@ export class AcpStartupError extends Error {
     super(code, options);
   }
 }
+
+export const initializeParams = {
+  protocolVersion: 1,
+  clientCapabilities: { elicitation: { form: {} } },
+  clientInfo: { name: 'ovh', version: '0.1' },
+};
 
 export function sessionSetup(input: AgentLaunch, capabilities: Fields, reference?: string) {
   const params = {
@@ -82,16 +95,73 @@ export class AcpSettings {
     this.models = object(created['models']);
     this.report();
   }
-  /** The task's choice wins over the profile. The model comes first: effort levels depend on it. */
-  async apply(settings: AcpSessionSettings | undefined, choice?: AgentModelChoice): Promise<void> {
-    const named: Chosen[] = [];
-    if (choice?.model !== undefined) named.push(await this.choose('model', choice.model));
-    else if (settings?.model !== undefined) await this.selectCategory('model', settings.model);
+  /**
+   * The task's choice wins over the saved one, and that over the profile. The model comes first:
+   * effort levels depend on it.
+   */
+  async apply(
+    settings: AcpSessionSettings | undefined,
+    choice?: AgentModelChoice,
+    saved?: AgentModelChoice,
+  ): Promise<void> {
+    const model = await this.applyModel(settings?.model, choice, saved);
     if (settings?.mode !== undefined) await this.selectCategory('mode', settings.mode);
-    await this.applyOptions(settings?.options, choice);
-    if (choice?.effort !== undefined) named.push(await this.choose('effort', choice.effort));
+    await this.applyOptions(settings?.options, { ...saved, ...choice });
+    const effort = await this.applyEffort(choice, saved);
     // Another setting can reset a named one, as a provider does with its model.
-    for (const chosen of named) this.confirm(chosen);
+    for (const chosen of [model, effort]) if (chosen) this.confirm(chosen);
+  }
+  private async applyModel(
+    configured: string | undefined,
+    choice: AgentModelChoice | undefined,
+    saved: AgentModelChoice | undefined,
+  ): Promise<Chosen | undefined> {
+    if (choice?.model !== undefined) return this.choose('model', choice.model);
+    if (saved?.model !== undefined) return this.keep('model', saved.model);
+    if (configured !== undefined) await this.selectCategory('model', configured);
+  }
+  private async applyEffort(
+    choice: AgentModelChoice | undefined,
+    saved: AgentModelChoice | undefined,
+  ): Promise<Chosen | undefined> {
+    if (choice?.effort !== undefined) return this.choose('effort', choice.effort);
+    // A task that names another model keeps the saved level only where that model has it.
+    if (saved?.effort !== undefined)
+      return this.keep('effort', saved.effort, choice?.model !== undefined);
+  }
+  /** The offered models, and the thinking levels of the given model or else of the current one. */
+  async options(model?: string): Promise<AcpOptions> {
+    if (this.offered('model').length <= shortList) await this.reloadModels();
+    if (model !== undefined && this.offers('model', model)) await this.set('model', model);
+    return { models: this.offered('model'), efforts: this.offered('effort') };
+  }
+  private offers(setting: Setting, value: string): boolean {
+    return this.offered(setting).some((offered) => offered.value === value);
+  }
+  /** A saved value is an ID from the agent's list: it is used as it is, or the task fails. */
+  private async keep(
+    setting: Setting,
+    value: string,
+    optional = false,
+  ): Promise<Chosen | undefined> {
+    if (setting === 'model' && !this.offers(setting, value)) {
+      if (this.offered(setting).length <= shortList) await this.reloadModels();
+    }
+    if (!this.offers(setting, value)) {
+      if (optional) return;
+      const total = this.offered(setting).length;
+      const reason = total ? 'unavailable' : 'unsupported';
+      throw rejected(setting, value, reason, { candidates: [], total, saved: true });
+    }
+    await this.set(setting, value);
+    const chosen = { setting, requested: value, value, saved: true };
+    this.confirm(chosen);
+    return chosen;
+  }
+  private async set(setting: Setting, value: string): Promise<void> {
+    const option = this.settingOption(setting);
+    if (option) await this.selectOption(option, value);
+    else await this.selectAdvertised(this.models, 'Model', value);
   }
   private async applyOptions(
     options: AcpSessionSettings['options'],
@@ -106,13 +176,14 @@ export class AcpSettings {
       await this.selectOption(option, value);
     }
   }
-  private confirm({ setting, requested, value }: Chosen): void {
+  private confirm({ setting, requested, value, saved }: Chosen): void {
     const reported = this.current(setting) ?? notReported;
     if (reported !== value)
       throw rejected(setting, requested, 'unconfirmed', {
         candidates: [],
         total: this.offered(setting).length,
         reported,
+        ...(saved ? { saved } : {}),
       });
   }
   /** What the agent reported last. */
@@ -164,9 +235,7 @@ export class AcpSettings {
       const reason = ambiguous ? 'ambiguous' : 'unavailable';
       throw rejected(setting, requested, reason, { candidates, total });
     }
-    const option = this.settingOption(setting);
-    if (option) await this.selectOption(option, match.value);
-    else await this.selectAdvertised(this.models, 'Model', match.value);
+    await this.set(setting, match.value);
     const chosen = { setting, requested, value: match.value };
     this.confirm(chosen);
     return chosen;
@@ -273,7 +342,7 @@ function rejected(
   setting: Setting,
   requested: string,
   reason: AgentRejectionDetail['reason'],
-  detail: Pick<AgentRejectionDetail, 'candidates' | 'total' | 'reported'>,
+  detail: Pick<AgentRejectionDetail, 'candidates' | 'total' | 'reported' | 'saved'>,
 ): AcpStartupError {
   const code =
     reason === 'unconfirmed' ? 'session_settings_failed' : 'session_settings_unavailable';

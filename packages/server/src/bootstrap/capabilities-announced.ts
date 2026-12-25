@@ -1,6 +1,23 @@
 import type { CapabilitySettings } from '@ovh/core/contracts';
-import type { CapabilityControl } from '../ingress/capabilities';
+import type { AgentModelControl, CapabilityControl } from '../ingress/capabilities';
 import type { Announced } from './config-audit';
+
+/** A saved model changes the agent pages on every device. */
+export function announcedAgentModels(
+  control: AgentModelControl,
+  announced: Announced,
+): AgentModelControl {
+  return {
+    list: () => control.list(),
+    options: (input, abandoned) => control.options(input, abandoned),
+    set: (change) =>
+      announced(
+        'agent-models',
+        () => JSON.stringify(control.list()),
+        () => control.set(change),
+      ),
+  };
+}
 
 /** Saved choices, the preferred agent and tokens change the pages without a new configuration. */
 export function announcedCapabilities(

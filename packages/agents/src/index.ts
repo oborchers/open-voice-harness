@@ -80,6 +80,8 @@ export type { DiscoverableMcp } from './discovery';
 export { BuiltinAgent } from './builtin';
 
 export { AcpPool } from './acp-pool';
+export { readAcpOptions } from './acp-options';
+export type { AcpOptions } from './acp-session';
 export { AcpAdmission } from './acp-admission';
 export { matchChoice } from './model-match';
 

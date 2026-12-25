@@ -60,7 +60,8 @@ export function ReasoningPanel({ preferences }: { preferences: LivePreferences }
     <div className="space-y-3">
       <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
       <CatalogStatus
-        preferences={preferences}
+        loading={preferences.catalog === 'loading'}
+        retry={() => void preferences.refreshCatalog()}
         unavailable={unavailable}
         empty={
           reasoning.model.options?.length ? undefined : 'This connection lists no suitable models.'

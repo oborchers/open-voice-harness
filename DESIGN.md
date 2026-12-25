@@ -33,6 +33,12 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - Attaching a file switches the mark to "T". There is no sentence that explains it.
 - The call bar keeps its own buttons and does not hold model choices.
 
+### Agent page
+
+- Settings > Agents lists each added agent with one line: its saved model and thinking level, or "Default model". A tap opens its page in the same area.
+- The page has "Model" (with a search) and "Thinking", both on "Agent default", then one quiet line for a trait of the agent that changes the choice. Everything else is under "Advanced".
+- The saved choice stays visible while the list loads and when it fails. "Agent default" can always be chosen.
+
 ### Call bar
 
 - Keys never change position: Mute, Sound, Interrupt, End. Interrupt is always there and is inactive while nothing plays. Resume audio is the only key that appears for a fault.
