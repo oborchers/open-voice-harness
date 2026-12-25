@@ -1,0 +1,174 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FakeAgent } from '@ovh/agents';
+import type { ExternalInput, JsonValue } from '@ovh/core/contracts';
+import { startTestRuntime as start } from '../fixtures/runtime';
+import { client, geminiPeer, provider as gptPeer } from './live-tool-helper';
+import { classicDiscovery } from './mcp-helpers';
+
+type Adapter = 'gpt-live' | 'gemini-live';
+type Outcome = { status: string; result: JsonValue };
+type Declared = { name: string; description: string } & Record<string, unknown>;
+type Request = { id?: number; method: string; params: Record<string, JsonValue> };
+
+function sessionServer() {
+  const calls: JsonValue[] = [];
+  const tool = {
+    name: 'ask_session',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { session: { type: 'string' } },
+      required: ['session'],
+    },
+  };
+  const app = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(input) {
+      if (input.method !== 'POST') return new Response(null, { status: 405 });
+      const call = (await input.json()) as Request;
+      if (call.id === undefined) return new Response(null, { status: 202 });
+      const respond = (result: unknown) => Response.json({ jsonrpc: '2.0', id: call.id, result });
+      if (call.method === 'server/discover') return classicDiscovery(call.id);
+      if (call.method === 'initialize')
+        return respond({
+          protocolVersion: call.params['protocolVersion'],
+          capabilities: { tools: {} },
+          serverInfo: { name: 'fixture', version: '1' },
+        });
+      if (call.method === 'tools/list') return respond({ tools: [tool] });
+      calls.push(call.params['arguments']!);
+      return respond({ content: [{ type: 'text', text: 'Version 2 is running.' }] });
+    },
+  });
+  return { url: app.url, calls, stop: () => void app.stop(true) };
+}
+
+function voice(adapter: Adapter, mcpUrl?: URL) {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-agent-names-'));
+  const gemini = adapter === 'gemini-live' ? geminiPeer() : undefined;
+  const gpt = gemini ? undefined : gptPeer();
+  const example = gemini ? 'gemini-live' : 'german';
+  writeFileSync(
+    join(root, 'config.toml'),
+    readFileSync(`examples/${example}/profile.toml`, 'utf8') +
+      '\n[profile.approvals]\nmode="auto"\n[profile.agents.worker]\nbackend="scripted"\n',
+  );
+  if (mcpUrl)
+    writeFileSync(
+      join(root, 'mcp.toml'),
+      `config_version=1\n[servers.desk]\ntransport="http"\nurl="${mcpUrl}"\n`,
+    );
+  const runtime = start(
+    { cwd: root, home: root, port: 0 },
+    {
+      liveSockets: gemini?.factory ?? gpt!.factory,
+      agents: {
+        backends: new Map([
+          [
+            'scripted',
+            ({ id }) => ({ backend: new FakeAgent(id), connect: () => Promise.resolve() }),
+          ],
+        ]),
+      },
+    },
+  );
+  const cleanup: (() => void)[] = [];
+  let calls = 0;
+  async function call(name: string, args: JsonValue): Promise<Outcome> {
+    const id = `call_${++calls}`;
+    if (gemini) {
+      const result = gemini.result(id);
+      gemini.call({ id, name, args });
+      return (await result).response.output;
+    }
+    const result = gpt!.result(id);
+    gpt!.call(id, name, args);
+    const { external } = JSON.parse((await result).item.output) as { external: ExternalInput };
+    return JSON.parse(external.text) as Outcome;
+  }
+  /** The declaration of a tool as the provider received it. */
+  function declared(name: string): Declared {
+    const frames = (gemini?.frames ?? gpt!.requests) as unknown[];
+    const find = (value: unknown): Declared | undefined => {
+      if (!value || typeof value !== 'object') return;
+      if ((value as Declared).name === name && 'description' in value) return value as Declared;
+      for (const child of Object.values(value)) {
+        const found = find(child);
+        if (found) return found;
+      }
+    };
+    return find(frames)!;
+  }
+  return {
+    call,
+    declared,
+    audio: () => client(runtime.url, cleanup),
+    close() {
+      cleanup.forEach((close) => close());
+      runtime.close();
+      rmSync(root, { force: true, recursive: true });
+    },
+  };
+}
+
+const submit = (agent: string) => ({
+  agent,
+  prompt: 'Ask for the version',
+  idempotency_key: agent,
+});
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} is told to search MCP after naming a session as an agent and then reaches it`, async () => {
+    const server = sessionServer();
+    const s = voice(adapter, server.url);
+    try {
+      await s.audio();
+      const offered = s.declared('agent_submit');
+      expect(offered.description).toContain('not a configured agent');
+      const schema = (offered['parameters'] ?? offered['parametersJsonSchema']) as {
+        properties: { agent: object };
+      };
+      expect(schema.properties.agent).toMatchObject({
+        anyOf: [{ type: 'string', enum: ['worker'] }, { type: 'null' }],
+      });
+      expect(schema.properties.agent).not.toHaveProperty('type');
+
+      const refused = await s.call('agent_submit', submit('team-main'));
+      expect(refused.status).toBe('failed');
+      expect(refused.result).toMatchObject({
+        error:
+          'Unknown agent: team-main. Configured agents: worker. Nothing was sent. The name can also be a session or service of an MCP server: search with mcp_list and mcp_discover before you say that it cannot be reached.',
+      });
+
+      await s.call('mcp_discover', { server: 'desk', cursor: null, tools: ['ask_session'] });
+      const sent = await s.call('mcp_call', {
+        name: 'desk__ask_session',
+        arguments: '{"session":"team-main"}',
+      });
+      expect(JSON.stringify(sent)).toContain('Version 2 is running.');
+      expect(server.calls).toEqual([{ session: 'team-main' }]);
+
+      expect((await s.call('agent_submit', submit('worker'))).status).toBe('succeeded');
+    } finally {
+      s.close();
+      server.stop();
+    }
+  });
+
+  test(`${adapter} names no MCP search without an MCP server`, async () => {
+    const s = voice(adapter);
+    try {
+      await s.audio();
+      expect(await s.call('agent_submit', submit('team-main'))).toMatchObject({
+        status: 'failed',
+        result: { error: 'Unknown agent: team-main. Configured agents: worker' },
+      });
+    } finally {
+      s.close();
+    }
+  });
+}

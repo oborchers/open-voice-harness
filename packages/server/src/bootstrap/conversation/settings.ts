@@ -17,6 +17,9 @@ export function agentAdapters(
       open: (offset) => services.mcp.openTasks(offset),
       read: (id, offset) => services.mcp.read(id, offset),
     },
+    mcpSearch: () =>
+      (services.mcp.list() as { status: string }[]).some(({ status }) => status !== 'disabled') &&
+      services.tools.definitions().some(({ name }) => name === 'mcp_discover'),
     ...overrides,
   };
 }

@@ -18,6 +18,7 @@ import type {
 import { object, text } from './rpc';
 import { agentDefinitions } from './generated/tools';
 import { answer } from './answer';
+import { namingAgent, offeringAgents } from './agent-choice';
 import { artifactTool, type ArtifactToolPorts } from './artifact';
 import { status, type StatusPorts } from './status';
 
@@ -75,6 +76,8 @@ interface AgentToolPorts {
   updates?: (input: ConversationUpdatesInput) => JsonValue;
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: NonNullable<StatusPorts['mcp']>;
+  /** Whether the model has MCP servers to search, for a name that is no configured agent. */
+  mcpSearch?: () => boolean;
   artifacts?: ArtifactToolPorts;
   /** `spoken` marks a request of the voice model, whose hang-up waits for its last words. */
   controlCall?: (action: CallControlInput['action'], spoken: boolean) => boolean;
@@ -102,15 +105,22 @@ function agentHandlers(ports: AgentToolPorts): {
       });
     },
     agent_list: () => Promise.resolve(ports.agents.list()),
-    agent_start: (args) => ports.agents.start(text(args['agent'])),
+    agent_start: (args) => {
+      const agent = text(args['agent']);
+      return namingAgent(ports, agent, () => ports.agents.start(agent));
+    },
     agent_working_folder: (args) => {
       const agent = target(args);
-      return Promise.resolve({ agent, ...ports.workingFolder!(agent, folderSelection(args)) });
+      return namingAgent(ports, agent, () => ({
+        agent,
+        ...ports.workingFolder!(agent, folderSelection(args)),
+      }));
     },
-    agent_submit: (args, context) =>
-      Promise.resolve({
+    agent_submit: (args, context) => {
+      const agent = target(args);
+      return namingAgent(ports, agent, () => ({
         ...ports.agents.submit(
-          target(args),
+          agent,
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
           attachmentIds(args['attachments']),
@@ -119,7 +129,8 @@ function agentHandlers(ports: AgentToolPorts): {
             ...(context?.voiceCallId ? { voiceCallId: context.voiceCallId } : {}),
           },
         ),
-      }),
+      }));
+    },
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
     answer: (args, context) => answer(ports, args as unknown as AnswerInput, context),
     status: (args, context) => status(ports, args as unknown as StatusInput, context),
@@ -143,16 +154,20 @@ export function registerAgentTools(ports: AgentToolPorts): void {
     artifacts: Boolean(ports.artifacts),
     calls: Boolean(ports.controlCall),
   }))
-    ports.registry.register(definition, (input, _signal, context) => {
-      const args = object(input);
-      if (
-        context?.taskId &&
-        (definition.name === 'agent_working_folder' ||
-          (definition.name === 'agent_submit' && typeof args['working_folder'] === 'string'))
-      )
-        throw new InputError('Working folder selection requires the user conversation');
-      return handlers[definition.name]!(args, context);
-    });
+    ports.registry.register(
+      offeringAgents(definition, ports.agents),
+      (input, _signal, context) => {
+        const args = object(input);
+        if (
+          context?.taskId &&
+          (definition.name === 'agent_working_folder' ||
+            (definition.name === 'agent_submit' && typeof args['working_folder'] === 'string'))
+        )
+          throw new InputError('Working folder selection requires the user conversation');
+        return handlers[definition.name]!(args, context);
+      },
+      definition.parameters,
+    );
 }
 function attachmentIds(value: JsonValue | undefined) {
   const ids = (value ?? []) as string[];

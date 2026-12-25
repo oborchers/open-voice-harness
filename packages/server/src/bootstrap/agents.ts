@@ -50,6 +50,7 @@ export interface AgentPorts {
   mcp?: DiscoverableMcp;
   /** Open MCP tasks and saved MCP results for the status tool. */
   mcpStatus?: { open(offset: number): JsonValue; read(id: string, offset: number): JsonValue };
+  mcpSearch?: () => boolean;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
 }
@@ -230,6 +231,7 @@ function installAgentTools(
       updates: conversationUpdates(messages, inputs),
       inbox,
       ...(ports.adapters.mcpStatus ? { mcp: ports.adapters.mcpStatus } : {}),
+      ...(ports.adapters.mcpSearch ? { mcpSearch: ports.adapters.mcpSearch } : {}),
     });
 }
 function data(value: unknown): { [key: string]: unknown } {
