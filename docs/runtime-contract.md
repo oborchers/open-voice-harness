@@ -4098,8 +4098,9 @@ function call must name an offered tool and carry an object as arguments, and it
 passes the same validation, hooks and approvals as any other call.
 At the first resumed answer of a connection the page sends no microphone signal
 (`replaceTrack(null)`) until that answer has been audible for 1.5 seconds, or for
-4 seconds without audible sound. Speech that the page detects ends this at once.
-Capture runs on.
+4 seconds without audible sound. Speech that the page detects ends this at once,
+and so does a new microphone. Capture runs on. A page with manual detection cannot
+hear the user itself and holds nothing.
 
 The server answers with `rtc.command`, whose `data` the page sends unchanged.
 Without `data` it only shows that the server is there, every three seconds. A

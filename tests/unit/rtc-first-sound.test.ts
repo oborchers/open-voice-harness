@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { RtcFirstSound } from '../../apps/web/platform/rtc-first-sound';
 import type { RtcEventChannel } from '@ovh/core/contracts';
-import { rtcFixture, settleRtc } from './rtc-fixture';
+import { rtcFixture, rtcWelcome, settleRtc } from './rtc-fixture';
 import { virtualTime } from './time';
 
 const microphone = { kind: 'audio' } as MediaStreamTrack;
@@ -101,24 +101,81 @@ test('a sender that refuses ends the connection, and a closed peer leaves no tim
   expect(closed.time.pending).toBe(0);
 });
 
-test('only a forwarded call holds the microphone, and a new microphone replaces a held one', async () => {
-  const config: RtcEventChannel = {
-    label: 'events',
-    connection: 1,
-    mute: '"output.interrupted"',
-    unmute: '"output.audio.start"',
-    farewell: '{}',
-  };
+test('a new microphone waits for a running restore and is not held meanwhile', async () => {
+  const f = fixture();
+  let finish = () => {};
+  f.first.starts();
+  f.sender.replaceTrack = (track) =>
+    new Promise<void>((resolve) => {
+      finish = () => {
+        f.sender.track = track;
+        resolve();
+      };
+    });
+  f.time.advance(4000);
+  let replaced = false;
+  const replacing = f.first.whileReleased(() => {
+    expect(f.sender.track).toBe(microphone);
+    replaced = true;
+    return Promise.resolve();
+  });
+  await settleRtc();
+  expect(replaced).toBe(false);
+  finish();
+  await replacing;
+  expect(replaced).toBe(true);
+  const idle = fixture();
+  await idle.first.whileReleased(() => {
+    idle.first.starts();
+    expect(idle.sender.track).toBe(microphone);
+    return Promise.resolve();
+  });
+});
+
+const config: RtcEventChannel = {
+  label: 'events',
+  connection: 1,
+  mute: '"output.interrupted"',
+  unmute: '"output.audio.start"',
+  farewell: '{}',
+};
+const announced = '{"event_type":"output.audio.start"}';
+
+/** A call whose page hears the user itself. */
+function listening() {
   const f = rtcFixture();
+  f.rtc.configure({
+    ...rtcWelcome,
+    detector: { ...rtcWelcome.detector, implementation: 'silero' },
+  });
+  return f;
+}
+
+test('only a forwarded call holds the microphone, and a new microphone replaces a held one', async () => {
+  const f = listening();
   await f.rtc.offer(f.stream, config);
   const peer = f.peers[0]!;
   const track = peer.sender.track;
-  peer.channel!.receive('{"event_type":"output.audio.start"}');
+  peer.channel!.receive(announced);
   expect(peer.sender.track).toBeNull();
   await f.rtc.replaceMicrophone(f.stream);
-  await settleRtc();
   expect(peer.sender.track).toBe(track);
   await f.rtc.offer(f.stream);
-  f.peers[1]!.channel!.receive('{"event_type":"output.audio.start"}');
+  f.peers[1]!.channel!.receive(announced);
   expect(f.peers[1]!.sender.track).toBe(track);
+});
+
+test('a user who speaks while a new peer starts is not held', async () => {
+  const f = listening();
+  f.rtc.forwarded.heard(true);
+  await f.rtc.offer(f.stream, config);
+  f.peers[0]!.channel!.receive(announced);
+  expect(f.peers[0]!.sender.track).not.toBeNull();
+});
+
+test('a page without its own speech detection never holds the microphone', async () => {
+  const f = rtcFixture();
+  await f.rtc.offer(f.stream, config);
+  f.peers[0]!.channel!.receive(announced);
+  expect(f.peers[0]!.sender.track).not.toBeNull();
 });

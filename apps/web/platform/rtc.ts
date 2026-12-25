@@ -5,9 +5,7 @@ import { RtcRecovery } from './rtc-recovery';
 import { RtcConnection } from './rtc-connection';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
-import { forwardedCall } from './rtc-forwarded';
-import type { RtcProviderChannel } from './rtc-provider-channel';
-import type { RtcFirstSound } from './rtc-first-sound';
+import { RtcForwarded } from './rtc-forwarded';
 import { candidateKinds } from './rtc-startup';
 import { receiverAudio, RtcOutput } from './rtc-output';
 import { SpeechConfirmation } from '../audio/speech-confirmation';
@@ -54,8 +52,7 @@ export class RtcMedia implements RtcContext {
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
   private connection: RtcConnection | undefined;
-  private provider: RtcProviderChannel | undefined;
-  firstSound: RtcFirstSound | undefined;
+  readonly forwarded: RtcForwarded;
   meter: RtcMeter | undefined;
   lastSound = 0;
   playing = false;
@@ -84,6 +81,14 @@ export class RtcMedia implements RtcContext {
       environment.scheduler,
       () => this.release(),
     );
+    this.forwarded = new RtcForwarded({
+      scheduler: environment.scheduler,
+      now: () => environment.now(),
+      send: (control) => this.send(control),
+      generations: () => this.generations(),
+      mute: (muted) => this.volume?.interrupted(muted),
+      failed: () => this.failPeer(),
+    });
     this.configure(welcome);
   }
   configure(welcome: AudioWelcome): void {
@@ -132,7 +137,8 @@ export class RtcMedia implements RtcContext {
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
     preferRed(peer, this.environment.audioCodecs?.() ?? []);
-    if (events) this.forwarded(peer, events);
+    if (events)
+      this.forwarded.open(peer, events, this.welcome.detector.implementation !== 'manual');
     else peer.createDataChannel('oai-events');
     peer.onicecandidate = (event) => {
       if (this.peer === peer && event.candidate?.candidate)
@@ -173,23 +179,9 @@ export class RtcMedia implements RtcContext {
     if (!offer || this.peer !== peer) return;
     return this.gatherOffer(peer, offer);
   }
-  private forwarded(peer: RTCPeerConnection, events: RtcEventChannel) {
-    const call = forwardedCall(peer, events, {
-      scheduler: this.environment.scheduler,
-      now: () => this.environment.now(),
-      send: (control) => this.send(control),
-      generations: () => this.generations(),
-      mute: (muted) => this.volume?.interrupted(muted),
-      failed: () => {
-        if (this.peer === peer) this.failPeer();
-      },
-    });
-    this.provider = call.provider;
-    this.firstSound = call.firstSound;
-  }
   /** A message of the server for the forwarded data channel, or only its sign of life. */
   command(data?: string): void {
-    this.provider?.command(data);
+    this.forwarded.command(data);
   }
   private async localOffer(
     peer: RTCPeerConnection,
@@ -210,15 +202,16 @@ export class RtcMedia implements RtcContext {
   async replaceMicrophone(stream: MediaStream): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
-    await this.firstSound?.release();
-    const track = stream.getAudioTracks()[0];
-    const sender = peer.getSenders().find((candidate) => candidate.track?.kind === 'audio');
-    if (!track || !sender) throw new Error('Missing RTC microphone sender');
-    await sender.replaceTrack(track);
-    if (this.peer === peer) {
-      this.speech(false);
-      this.resetSpeech();
-    }
+    await this.forwarded.replaceMicrophone(async () => {
+      const track = stream.getAudioTracks()[0];
+      const sender = peer.getSenders().find((candidate) => candidate.track?.kind === 'audio');
+      if (!track || !sender) throw new Error('Missing RTC microphone sender');
+      await sender.replaceTrack(track);
+      if (this.peer === peer) {
+        this.speech(false);
+        this.resetSpeech();
+      }
+    });
   }
   playbackPaused(): boolean {
     return !!this.audio?.srcObject && this.audio.paused;
@@ -271,14 +264,6 @@ export class RtcMedia implements RtcContext {
   private failPeer(): void {
     this.closePeer();
     this.send({ type: 'webrtc_failed', ...this.generations() });
-  }
-  private closeConnection(peer: RTCPeerConnection, replaced: boolean): void {
-    const provider = this.provider;
-    this.provider = undefined;
-    const close = () => peer.close();
-    if (!provider) close();
-    else if (replaced) provider.replaced(close);
-    else provider.hangUp(close);
   }
   schedule(peer: RTCPeerConnection): void {
     this.cancel?.();
@@ -377,8 +362,6 @@ export class RtcMedia implements RtcContext {
     const peer = this.peer;
     if (peer) finalReceipt(this);
     this.peer = undefined;
-    this.firstSound?.close();
-    this.firstSound = undefined;
     this.offline = false;
     this.cancelIce?.();
     this.cancel?.();
@@ -386,7 +369,7 @@ export class RtcMedia implements RtcContext {
     if (peer) {
       peer.ontrack = peer.onconnectionstatechange = peer.oniceconnectionstatechange = null;
       peer.onicecandidate = peer.ondatachannel = null;
-      this.closeConnection(peer, replaced);
+      this.forwarded.close(peer, replaced);
     }
     this.volume?.close();
     this.volume = undefined;

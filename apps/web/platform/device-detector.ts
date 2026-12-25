@@ -26,7 +26,7 @@ export async function configureDetector(
       // Record the cause before RTC emits clear, so reports can correlate the stop.
       c.events.speech(event);
       if (c.rtc) {
-        c.rtc.firstSound?.voice(event.speaking);
+        c.rtc.forwarded.heard(event.speaking);
         c.rtc.speech(event.speaking && event.mode === 'barge-in');
       } else c.post({ type: 'speech', event });
     },

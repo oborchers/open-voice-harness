@@ -20,11 +20,15 @@ export class RtcFirstSound {
   private announced = false;
   private done = false;
   private audible = false;
-  private speaking = false;
+  private replacing = 0;
   private restore: (() => Promise<void>) | undefined;
+  private restoring = Promise.resolve();
   private cancel: (() => void) | undefined;
 
-  constructor(private readonly ports: FirstSoundPorts) {}
+  constructor(
+    private readonly ports: FirstSoundPorts,
+    private speaking = false,
+  ) {}
 
   /** The provider announces its sound, which is heard a moment later. */
   starts(): void {
@@ -44,11 +48,22 @@ export class RtcFirstSound {
     this.speaking = speaking;
     if (speaking && this.restore) void this.release();
   }
-  /** Gives the microphone back. */
+  /** Gives the microphone back. Settles once the sender has its track again. */
   release(): Promise<void> {
     const restore = this.restore;
     this.close();
-    return restore ? restore().catch(() => this.ports.failed()) : Promise.resolve();
+    if (restore) this.restoring = restore().catch(() => this.ports.failed());
+    return this.restoring;
+  }
+  /** A new microphone takes the sender over, so nothing is held meanwhile. */
+  async whileReleased(replace: () => Promise<void>): Promise<void> {
+    this.replacing++;
+    try {
+      await this.release();
+      await replace();
+    } finally {
+      this.replacing--;
+    }
   }
   /** The peer ends, so nothing is left to restore. */
   close(): void {
@@ -58,7 +73,7 @@ export class RtcFirstSound {
     this.cancel = undefined;
   }
   private hold(): void {
-    if (this.done || this.restore) return;
+    if (this.done || this.restore || this.replacing) return;
     const sender = this.ports.sender();
     const track = sender?.track;
     if (!sender || !track) return;

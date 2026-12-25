@@ -1,7 +1,7 @@
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
 import { RtcOutput } from './rtc-output';
-import type { RtcFirstSound } from './rtc-first-sound';
+import type { RtcForwarded } from './rtc-forwarded';
 import type { RtcMeter } from './rtc-meter';
 import type { AudioControl, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
@@ -24,7 +24,7 @@ export interface RtcContext {
   segment: number;
   volume: RtcVolume | undefined;
   peer: RTCPeerConnection | undefined;
-  firstSound: RtcFirstSound | undefined;
+  forwarded: RtcForwarded;
   audio: HTMLAudioElement | undefined;
   meter: RtcMeter | undefined;
   lastSound: number;

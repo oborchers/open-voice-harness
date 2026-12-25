@@ -12,33 +12,74 @@ export interface ForwardedPorts {
   failed(): void;
 }
 
-/** What a peer needs when the server operates the provider's data channel through the page. */
-export function forwardedCall(
-  peer: RTCPeerConnection,
-  events: RtcEventChannel,
-  ports: ForwardedPorts,
-) {
-  const firstSound = new RtcFirstSound({
-    scheduler: ports.scheduler,
-    sender: () => peer.getSenders().find((sender) => sender.track?.kind === 'audio'),
-    failed: () => ports.failed(),
-  });
-  const provider = new RtcProviderChannel(peer, events, {
-    scheduler: ports.scheduler,
-    now: ports.now,
-    forward: (data, more) =>
-      ports.send({
-        type: 'provider_event',
-        ...ports.generations(),
-        connection: events.connection,
-        data,
-        ...(more ? { more } : {}),
-      }),
-    mute: (muted) => {
-      ports.mute(muted);
-      if (!muted) firstSound.starts();
-    },
-    silent: () => ports.failed(),
-  });
-  return { provider, firstSound };
+/**
+ * What a call needs beyond its media when the server operates the provider's data channel through
+ * the page. It lasts over several peers; one without such a channel only gets closed.
+ */
+export class RtcForwarded {
+  private provider: RtcProviderChannel | undefined;
+  private first: RtcFirstSound | undefined;
+  private speaking = false;
+
+  constructor(private readonly ports: ForwardedPorts) {}
+
+  /** `interruptible`: the page can hear the user itself, so it may hold the microphone back. */
+  open(peer: RTCPeerConnection, events: RtcEventChannel, interruptible: boolean): void {
+    const failed = () => {
+      if (this.provider === provider) this.ports.failed();
+    };
+    const first = interruptible
+      ? new RtcFirstSound(
+          {
+            scheduler: this.ports.scheduler,
+            sender: () => peer.getSenders().find((sender) => sender.track?.kind === 'audio'),
+            failed,
+          },
+          this.speaking,
+        )
+      : undefined;
+    const provider = new RtcProviderChannel(peer, events, {
+      scheduler: this.ports.scheduler,
+      now: this.ports.now,
+      forward: (data, more) =>
+        this.ports.send({
+          type: 'provider_event',
+          ...this.ports.generations(),
+          connection: events.connection,
+          data,
+          ...(more ? { more } : {}),
+        }),
+      mute: (muted) => {
+        this.ports.mute(muted);
+        if (!muted) first?.starts();
+      },
+      silent: failed,
+    });
+    this.first = first;
+    this.provider = provider;
+  }
+  command(data?: string): void {
+    this.provider?.command(data);
+  }
+  /** What the page's own speech detection hears. */
+  heard(speaking: boolean): void {
+    this.speaking = speaking;
+    this.first?.voice(speaking);
+  }
+  sound(playing: boolean): void {
+    this.first?.sound(playing);
+  }
+  replaceMicrophone(replace: () => Promise<void>): Promise<void> {
+    return this.first ? this.first.whileReleased(replace) : replace();
+  }
+  close(peer: RTCPeerConnection, replaced: boolean): void {
+    const provider = this.provider;
+    this.provider = undefined;
+    this.first?.close();
+    this.first = undefined;
+    const close = () => peer.close();
+    if (!provider) close();
+    else if (replaced) provider.replaced(close);
+    else provider.hangUp(close);
+  }
 }
