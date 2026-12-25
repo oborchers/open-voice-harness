@@ -1,5 +1,5 @@
 /** A headless browser supplies the WebRTC media of a paid probe. Its microphone plays a recording. */
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 
 type ProbeWindow = typeof window & {
   microphone: MediaStream;
@@ -11,10 +11,20 @@ type ProbeWindow = typeof window & {
 /** Digital silence adds nothing; a spoken word adds far more than this. */
 const audibleEnergy = 0.001;
 
-/** Runs inside the page: the microphone is silent until `speak` plays 24 kHz mono samples. */
-function installMicrophone() {
-  const context = new AudioContext({ sampleRate: 24000 });
+/**
+ * Runs inside the page: the microphone is silent until `speak` plays 24 kHz mono samples. Like a
+ * real one it keeps delivering silence. GPT-Live's session time runs only while input audio arrives,
+ * and Chromium sends no packet for a destination that nothing plays into, nor for a silent 24 kHz
+ * one.
+ */
+export function installMicrophone() {
+  const context = new AudioContext({ sampleRate: 48000 });
   const destination = context.createMediaStreamDestination();
+  const silence = context.createBufferSource();
+  silence.buffer = context.createBuffer(1, 48000, 48000);
+  silence.loop = true;
+  silence.connect(destination);
+  silence.start();
   const view = window as ProbeWindow;
   view.microphone = destination.stream;
   view.speak = async (samples) => {
@@ -75,14 +85,26 @@ async function createOffer() {
 }
 
 /** With a `url` the page opens the web app there and starts a conversation. */
-export async function browserVoice(samples: Int16Array, url?: string) {
+export async function browserVoice(
+  samples: Int16Array,
+  url?: string,
+  prepare?: (page: Page) => Promise<void>,
+) {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage();
-  if (url) {
-    await page.addInitScript(installMicrophone);
-    await page.goto(url);
-    await page.getByRole('button', { name: 'Start conversation' }).click();
-  } else await page.evaluate(installMicrophone);
+  const open = async () => {
+    const page = await browser.newPage();
+    if (url) {
+      await page.addInitScript(installMicrophone);
+      await prepare?.(page);
+      await page.goto(url);
+      await page.getByRole('button', { name: 'Start conversation' }).click();
+    } else await page.evaluate(installMicrophone);
+    return page;
+  };
+  const page = await open().catch(async (error: unknown) => {
+    await browser.close();
+    throw error;
+  });
   const received = () => page.evaluate(receivedEnergy);
   return {
     received,
@@ -91,7 +113,8 @@ export async function browserVoice(samples: Int16Array, url?: string) {
       while ((await received()) <= after + audibleEnergy) await page.waitForTimeout(100);
     },
     /** Resolves when the recording has been played into the microphone completely. */
-    speak: () => page.evaluate((pcm) => (window as ProbeWindow).speak(pcm), Array.from(samples)),
+    speak: (recording = samples) =>
+      page.evaluate((pcm) => (window as ProbeWindow).speak(pcm), Array.from(recording)),
     offer: () => page.evaluate(createOffer),
     answer: (sdp: string) =>
       page.evaluate(

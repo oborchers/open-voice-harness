@@ -9,7 +9,6 @@ import type { Ports } from '../hooks';
 import type { LivePreferences } from '../live-preferences';
 import { LiveOptions } from '../live-settings';
 import { UnlockPanel } from '../unlock';
-import { UnlockAgents } from '../unlock-agents';
 import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
 import { CallLimitOptions } from './call-limits';
@@ -23,7 +22,7 @@ import { settingsQueries } from '../settings-queries';
 import { pathOf, type PageId } from './pages';
 import { ReadOnlyCapabilities } from './read-only-capabilities';
 import { Updates } from './updates';
-import { Button } from '../button';
+import { AgentsPage } from './agents-page';
 import type { Theme } from '../setup';
 import { ThemeSetting } from './theme-setting';
 
@@ -123,19 +122,7 @@ export function PageContent({
         </Loaded>
       );
     case 'agents':
-      return (
-        <>
-          <Button onClick={() => env.route.replace(pathOf('client-access'))}>
-            Access to this server
-          </Button>
-          <UnlockPanel
-            api={api}
-            readOnly={<ReadOnlyCapabilities api={api} page={page} signIn={signIn} />}
-          >
-            {(settings, unlock) => <UnlockAgents settings={settings} unlock={unlock} />}
-          </UnlockPanel>
-        </>
-      );
+      return <AgentsPage api={api} env={env} signIn={signIn} />;
     case 'client-access':
       return <ClientAccess api={api} env={env} signIn={signIn} />;
     case 'tools':

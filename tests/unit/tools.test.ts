@@ -30,6 +30,7 @@ function setup(
   const tools = Object.assign(registry, {
     register: registry.register.bind(registry),
     registerTool: registry.registerTool.bind(registry),
+    registerExternal: registry.registerExternal.bind(registry),
     definitions: registry.definitions.bind(registry),
     unavailable: registry.unavailable,
     invoke: gate.invoke.bind(gate),
@@ -287,7 +288,7 @@ test('pure source resolution excludes untrusted layers, filters selections and p
 
 test('nullable optional arguments retain canonical omission and have a strict provider projection', async () => {
   const h = setup();
-  h.tools.register(
+  h.tools.registerExternal(
     {
       name: 'paged',
       description: 'Read page',
@@ -302,6 +303,7 @@ test('nullable optional arguments retain canonical omission and have a strict pr
       },
     },
     (input) => Promise.resolve(input),
+    'mcp:fixture/paged',
   );
   expect(h.tools.unavailable).toEqual([]);
   expect(providerSchema(h.tools.definitions()[0]!.parameters)).toBe(true);
@@ -313,7 +315,7 @@ test('nullable optional arguments retain canonical omission and have a strict pr
   expect(result(await h.tools.invoke('paged', { task_id: 'one', offset: -1 })).status).toBe(
     'failed',
   );
-  h.tools.register(
+  h.tools.registerExternal(
     {
       name: 'not_nullable',
       description: 'Optional boolean',
@@ -325,6 +327,7 @@ test('nullable optional arguments retain canonical omission and have a strict pr
       },
     },
     () => Promise.resolve(null),
+    'mcp:fixture/not_nullable',
   );
   expect(h.tools.definitions().map((entry) => entry.name)).toEqual(['paged']);
   h.store.close();

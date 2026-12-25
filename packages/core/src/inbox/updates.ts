@@ -15,8 +15,9 @@ export function conversationUpdates(
   inputs: PendingInputs,
 ) {
   const { sessionId, store, clock } = messages.ports;
-  return ({ view, offset, id }: ConversationUpdatesInput) => {
+  return ({ view, offset, id: named }: ConversationUpdatesInput) => {
     const start = offset ?? 0;
+    const id = named ?? null;
     if (view === 'results' || view === 'history') return outcomes(messages, view, start, id);
     if (view === 'notices' || view === 'notice_history')
       return notices(messages, { start, id, history: view === 'notice_history' });

@@ -33,6 +33,9 @@ import type {
 import { AgentProcesses } from '../platform/agent-process';
 import { clock, identity } from '../platform/runtime';
 import { agentBackends } from './agent-backends';
+import { agentQuirk } from './coding-agents';
+import type { AgentChoiceSource } from './agent-model-settings';
+import type { AgentModelStore } from './agent-model-store';
 import { artifactPorts } from './artifacts';
 import { capturingImages } from './agent-result-images';
 import type { AgentBackendFactory, AgentBackendInstance } from './agent-backends';
@@ -53,6 +56,7 @@ export interface AgentPorts {
   mcpSearch?: (spoken: boolean) => boolean;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
+  savedModels?: AgentModelStore;
 }
 interface AgentRuntimePorts {
   store: Store;
@@ -96,20 +100,27 @@ export function agentRuntime(ports: AgentRuntimePorts) {
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);
   const agents = taskService(ports, inputs, attention);
-  const processes = runtimeProcesses(ports, () => closed);
+  const processes = runtimeProcesses(ports, () => closed, ports.config.profile.agent_process_limit);
+  // A look at the options never takes a place that a task needs.
+  const probes = runtimeProcesses(ports, () => closed, 1);
+  const choices = new Map<string, AgentChoiceSource>();
+  const closeProcesses = () => {
+    for (const owned of [processes, probes]) if (owned instanceof AgentProcesses) owned.close();
+  };
   const externals = new Map<string, AgentBackendInstance>();
   try {
-    registerBackends({ ports, agents, processes, externals });
+    registerBackends({ ports, agents, processes, probes, choices, externals });
     installAgentTools(ports, { agents, inputs, messages, delivery });
   } catch (error) {
     unsubscribeMode();
     agents.close();
     inputs.close();
-    if (processes instanceof AgentProcesses) processes.close();
+    closeProcesses();
     throw error;
   }
   return {
     agents,
+    choices,
     inputs,
     attention,
     messages,
@@ -134,7 +145,7 @@ export function agentRuntime(ports: AgentRuntimePorts) {
       messages.close(deleted);
       agents.close();
       inputs.close(deleted);
-      if (processes instanceof AgentProcesses) processes.close();
+      closeProcesses();
     },
   };
 }
@@ -142,7 +153,11 @@ export type MessageRouting = Pick<
   Messages['ports'],
   'owner' | 'route' | 'voiceTarget' | 'readVoiceStatus'
 >;
-function runtimeProcesses(ports: Parameters<typeof agentRuntime>[0], closed: () => boolean) {
+function runtimeProcesses(
+  ports: Parameters<typeof agentRuntime>[0],
+  closed: () => boolean,
+  limit = 4,
+) {
   const { store, sessionId } = ports;
   return (
     ports.adapters.processes ??
@@ -156,7 +171,7 @@ function runtimeProcesses(ports: Parameters<typeof agentRuntime>[0], closed: () 
           ports.trustedAgentFolders?.has(launch.cwd) ?? false,
         ),
       {
-        limit: ports.config.profile.agent_process_limit ?? 4,
+        limit,
         onProcess: (pid, event, { stderr, ...exit }) => {
           if (closed()) return;
           if (event === 'started') store.recordEvent(sessionId, 'agent.process.started', { pid });
@@ -244,16 +259,24 @@ function registerBackends({
   ports,
   agents,
   processes,
+  probes,
+  choices,
   externals,
 }: {
   ports: Parameters<typeof agentRuntime>[0];
   agents: AgentTasks;
   processes: AgentProcess;
+  probes: AgentProcess;
+  choices: Map<string, AgentChoiceSource>;
   externals: Map<string, AgentBackendInstance>;
 }): void {
   const registry = agentBackends({
     ...(ports.adapters.builtin ? { builtin: ports.adapters.builtin } : {}),
     processes,
+    probes,
+    ...(ports.adapters.savedModels
+      ? { saved: (name: string) => ports.adapters.savedModels!.choice(name) }
+      : {}),
     ...admissionPorts(ports.adapters),
     processLimit: ports.config.profile.agent_process_limit ?? 4,
     captureAcp: (taskId) =>
@@ -290,7 +313,18 @@ function registerBackends({
     );
     if (instance.receive) externals.set(name, instance);
     agents.register(name, id, instance.backend, instance.connect, registration(instance, config));
+    choices.set(name, choiceSource(instance, config));
   }
+}
+
+function choiceSource(
+  { options }: AgentBackendInstance,
+  config: import('@ovh/core/contracts').AgentProfile,
+): AgentChoiceSource {
+  const quirk = agentQuirk(config);
+  if (options) return { kind: 'choice', options, ...(quirk ? { quirk } : {}) };
+  const model = config.backend === 'builtin' ? config.model?.model : undefined;
+  return model ? { kind: 'fixed', fixedModel: model } : { kind: 'none' };
 }
 
 function registration(

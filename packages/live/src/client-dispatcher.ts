@@ -16,7 +16,7 @@ import { folderLabels, folderPreview, requestedFolder } from './client-folder-ch
 import type { ClientFragment, ClientOrder } from './client-formation';
 import { number, object, text } from './protocol';
 
-const clarifyTool: LiveTool = {
+export const clarifyTool: LiveTool = {
   name: 'client_clarify',
   description: 'The current user request is ambiguous. Ask for clarification.',
   parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },

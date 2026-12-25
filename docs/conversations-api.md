@@ -617,12 +617,13 @@ restart, and starts no model turn and no call. The next typed message includes i
 as external context with its server, tool and call ID. A completed model turn
 marks that inbox result read.
 
-During a GPT-Live call, OVH appends the typed input as external context to the current
-voice session. The text backend produces the answer. OVH stores it as
-`role: assistant`, `origin: typed`, then submits it to the existing durable
-backchannel with priority `now`. This works for Responses and client delegation.
-Voice connection changes do not cancel typed tool work. The next call restores
-the shared transcript and summary, including the typed portion.
+During a GPT-Live call with Responses delegation, OVH queues the typed text as a
+user message for the backend model and runs it, so it can use tools as for a spoken
+request. A running response and open tool results come first. The voice model gets the
+text as context and speaks the backend's answer. With client delegation the voice model
+answers or delegates the typed text. Messages with attachments, and every message with
+`typedInput = "text-model"`, go to the separate text model. Its answer joins the voice
+session as the assistant's own context.
 
 During a Gemini Live call, OVH sends plain typed messages directly as live
 text. It waits up to five seconds for the provider during setup or reconnection.

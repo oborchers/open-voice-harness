@@ -66,6 +66,7 @@ export async function replaceCapture(
     c.stream = next;
     c.pendingStream = undefined;
     attach(c, next);
+    c.log.microphone.replaced(reason);
     previous?.getTracks().forEach((track) => track.stop());
     await Promise.all([c.routeContext(), c.rtc?.routeOutput()]);
     await updateDucking(c);

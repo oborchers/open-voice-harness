@@ -12,15 +12,7 @@ import { artifactBrief, briefRead } from '../../packages/server/src/ingress/voic
 import { AttachmentFiles } from '../../packages/server/src/platform/attachments';
 import { harness } from './helpers';
 
-const none = {
-  id: null,
-  title: null,
-  text: null,
-  edits: null,
-  revision: null,
-  result_id: null,
-  offset: null,
-};
+const none = {};
 const document = `[Page 1]\n${'gravel '.repeat(3000)}\n\n[Page 2]\nThe budget is 42.`;
 
 function setup(text: string | undefined = document) {
@@ -50,7 +42,7 @@ function setup(text: string | undefined = document) {
   return { store, ids, session, artifact, file, tool, unread };
 }
 
-const open = (id: string, offset: number | null = null) =>
+const open = (id: string, offset?: number) =>
   ({ action: 'open', ...none, id, offset }) as ArtifactInput;
 
 test('the model reads the document page by page, and only the whole of it counts as read', () => {

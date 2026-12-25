@@ -155,10 +155,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       const schema = (offered['parameters'] ?? offered['parametersJsonSchema']) as {
         properties: { agent: object };
       };
-      expect(schema.properties.agent).toMatchObject({
-        anyOf: [{ type: 'string', enum: ['worker'] }, { type: 'null' }],
-      });
-      expect(schema.properties.agent).not.toHaveProperty('type');
+      expect(schema.properties.agent).toMatchObject({ type: 'string', enum: ['worker'] });
 
       const refused = await s.call('agent_submit', submit('team-main'));
       expect(refused.status).toBe('failed');
@@ -243,7 +240,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         ).toMatchObject({
           result: {
             error:
-              'Invalid resume_task_id. Nothing was sent. Pass null for a new task, or the ID of the task to continue.',
+              'Invalid resume_task_id. Nothing was sent. Omit resume_task_id for a new task, or pass the ID of the task to continue.',
           },
         });
     } finally {

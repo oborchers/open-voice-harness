@@ -87,11 +87,12 @@ function transportReady(c: ClientContext, ready: boolean): void {
 function observeLiveActivity(c: ClientContext, event: LiveEvent | AudioContext): void {
   if (event.type === 'context') return c.ports.context?.(event);
   c.notices.observe(event, c.phase);
-  if (event.type === 'transcript' && c.everReady) c.exchange?.observe(event);
-  if (event.type === 'transcript' && event.role === 'user')
-    c.ports.record?.('received words', event.text);
-  if (event.type === 'transcript' && event.role === 'user' && event.text.trim())
-    c.device?.confirmUser?.();
+  if (event.type === 'outputStarted') c.device?.announced?.();
+  if (event.type !== 'transcript') return;
+  if (c.everReady) c.exchange?.observe(event);
+  if (event.role !== 'user') return;
+  c.ports.record?.('received words', event.text);
+  if (event.text.trim()) c.device?.confirmUser?.();
 }
 async function offer(c: ClientContext, token: number, events?: RtcEventChannel): Promise<void> {
   const generation = c.welcome?.providerGen;

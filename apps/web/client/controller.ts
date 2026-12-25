@@ -307,6 +307,8 @@ export class VoiceClient implements ClientContext {
   }
   async finish(reason = 'ended', message?: string): Promise<void> {
     if (this.phase === 'idle' || this.phase === 'ending') return;
+    // The device's reports are dropped once the call ends, so the open one leaves first.
+    this.device?.reportReception?.();
     this.token++;
     this.notices.reset();
     this.working.reset();

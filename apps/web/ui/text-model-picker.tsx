@@ -163,7 +163,8 @@ export function TextModelPanel({
   return (
     <div className="space-y-3" aria-busy={choice.loading || choice.busy || undefined}>
       <CatalogStatus
-        preferences={preferences}
+        loading={preferences.catalog === 'loading'}
+        retry={() => void preferences.refreshCatalog()}
         unavailable={textCatalogProblem(preferences)}
         empty={selection.options.length ? undefined : 'No alternative text models are available.'}
       />

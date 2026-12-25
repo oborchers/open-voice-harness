@@ -92,7 +92,7 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Video input | [GPT-Live 1.2 WebRTC video][openai-model-12] | Audio only | Gap: Video negotiation and video delegation are outside this integration. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
-| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | OVH sends attributed caller text and a separate instruction to yield and answer. Receipt confirms both appends. The provider does not correlate a spoken output turn to those appends. |
+| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | Responses delegation: the backend gets a user message and a run, after a running response and open tool results. Client delegation: the voice model gets the text. Receipt covers the voice appends only. |
 | Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1, 1.1 and 1.2 send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript triggers the local stop. Local detector activity without one only ducks. Profiles can disable the confirmation wait. Browser suspicion ducks the received audio. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no general speech cancellation command. `session.output_audio.fixture.play` interrupts speech to play an external recording and mutes incoming audio during playback. OVH does not implement fixture playback. The button stops local playback. |
@@ -100,7 +100,7 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On GPT-Live 1, 1.1 and 1.2, the Responses model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. A custom Live model ID can start a call if accepted by the provider. Its Responses changes apply from the next call because in-call updates are unverified. |
 | Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
-| Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
+| Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Without `functionStrict`, a function with optional fields says `strict: false`, because the API [turns an omitted `strict` into strict mode][openai-strict], which makes every field mandatory. `functionStrict = true` requires every field and lets optional ones be `null`. All calls still use the local argument validator. |
 | Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
 | Reload MCP tools | [Live tool list replacement][openai-tools] | Responses declarations are replaced through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another explicit reload can retry an unconfirmed update. |
 | Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1, 1.1 and 1.2 receive `assistantReply` context, separate from external notices. A short spoken response in the model’s own words is always requested. | There is no mid-call assistant-role item command on this endpoint. Commentary plus a profile instruction requests a short response without reading the answer verbatim. The provider may repeat any appended context. Checked 2026-12-19. |
@@ -273,6 +273,19 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Keep the same provider session | [Reconnect to the same interaction][gemini-interactions] | Supported | When Google drains a server (`interaction.requires_reconnection`), a new peer takes over the same interaction. A lost network starts a new interaction with restored history and cancels the old one, because Google holds the lost peer for about 43 seconds. |
 | Context compression | [Automatic on the server][gemini-interactions] | Automatic on the server | Google sets the trigger and target. Google documentation checked 2026-12-24. |
 | Usage | [Running totals in status updates][gemini-interactions] | Delta tokens | Each report is priced as the step since the last one, with the recorded Gemini Live tariff, thinking as text output and [cached input rates][gemini-pricing] on `gemini-live-1`. The tokens of an aborted answer can be missing. OVH keeps unavailable prices and unclassified usage visible. Checked 2026-12-24. |
+
+### Measured Gemini Live behaviour
+
+Measured with the [tool choice probe](tool-choice-probe.md), not taken from provider
+documentation. Model `gemini-live-1` over WebSocket, 2026-12-25. A few runs show what the model did,
+not what it always does.
+
+- **Tool added during a call:** called in the same turn, directly and with the
+  right values, in 4 of 4 runs.
+- **Unused required fields of a schema** (measured before DR-2012, when OVH's own tools
+  required every field): filled with invented values. OVH refused such calls and the model
+  corrected them. [With optional fields](tool-choice-probe.md#observed-results), no own tool call
+  was refused in 8 runs.
 
 ### Context of the Responses backend
 
@@ -526,6 +539,7 @@ and uses a short quiet interval to form the candidate request for client
 delegation.
 
 [openai-wire]: https://developers.openai.com/api/reference/resources/live/primary-websocket#client-events
+[openai-strict]: https://developers.openai.com/api/docs/guides/function-calling#strict-mode
 [openai-create]: https://developers.openai.com/api/reference/resources/live/methods/create
 [openai-audio]: https://developers.openai.com/api/docs/guides/voice-websockets#choose-the-audio-format
 [openai-live]: https://developers.openai.com/api/docs/guides/live

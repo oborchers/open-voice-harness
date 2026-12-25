@@ -1,6 +1,9 @@
 import type {
   AudioContext,
   CapabilitySettings,
+  AgentModelEntry,
+  AgentOptions,
+  AgentOptionsInput,
   Artifact,
   AttachmentId,
   AttachmentPolicy,
@@ -363,6 +366,9 @@ export interface Fakes {
   auth: 'none' | 'signed-in' | 'signed-out';
   mode: 'ask' | 'auto';
   capabilities: CapabilitySettings;
+  /** The agents whose model the settings can show, and what a look at their options returns. */
+  agentModels: AgentModelEntry[];
+  agentOptions: (input: AgentOptionsInput, signal?: AbortSignal) => Promise<AgentOptions>;
 }
 
 const capabilitySettings = (): CapabilitySettings => ({
@@ -401,6 +407,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   let selected = 1;
   const value: Fakes = {
     capabilities: capabilitySettings(),
+    agentModels: [],
+    agentOptions: () => Promise.resolve({ status: 'listed', models: [], efforts: [] }),
     env: fakeEnv(motion ? queries : [...queries, '(prefers-reduced-motion: reduce)']),
     log: [],
     answers: [],
@@ -763,6 +771,18 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       ),
     checkAgent: (agent) =>
       run(`check agent ${agent}`, () => ({ status: 'passed', detail: 'Fixture handshake' })),
+    agentModels: () => run('agent models', () => ({ agents: value.agentModels })),
+    saveAgentModel: (change) =>
+      run(`save model ${JSON.stringify(change)}`, () => {
+        value.agentModels = value.agentModels.map((entry) =>
+          entry.name === change.agent ? { ...entry, preference: change.preference } : entry,
+        );
+        return { agents: value.agentModels };
+      }),
+    agentOptions: (input, signal) => {
+      value.log.push(`agent options ${JSON.stringify(input)}`);
+      return value.agentOptions(input, signal);
+    },
     codingAgentToken: (change) =>
       run(`token ${JSON.stringify(change)}`, () => ({
         settings: value.capabilities,

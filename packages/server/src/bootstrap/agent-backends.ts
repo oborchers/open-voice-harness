@@ -7,6 +7,8 @@ import {
   ExternalAgent,
   BuiltinAgent,
   admittedAgent,
+  readAcpOptions,
+  type AcpOptions,
 } from '@ovh/agents';
 import type {
   AgentBackend,
@@ -16,6 +18,7 @@ import type {
   AgentId,
   AgentProcess,
   AgentLaunch,
+  AgentModelChoice,
   AgentProfile,
   AgentSubmission,
   AgentFolderResolver,
@@ -37,6 +40,8 @@ export interface AgentBackendInstance {
   executionRoute?: AgentExecutionRoute;
   /** The backend enforces process capacity, queueing and startup deadlines itself. */
   managesLifecycle?: true;
+  /** Reads what the agent offers from a session of its own, without a prompt. */
+  options?: (model: string | undefined, abandoned: AbortSignal) => Promise<AcpOptions>;
   workingFolders?: AgentFolderResolver;
   receive?: (event: AgentEvent) => void;
 }
@@ -86,6 +91,9 @@ export function agentBackends(ports: {
   captureAcp?: (taskId: TaskId) => AcpOutputWriter;
   approvalPrograms?: readonly string[];
   builtin?: BuiltinPorts;
+  /** Starts the processes that only read options, apart from those of running tasks. */
+  probes?: AgentProcess;
+  saved?: (name: string) => AgentModelChoice | undefined;
   mcp?: McpCall;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
 }): ReadonlyMap<string, AgentBackendFactory> {
@@ -179,6 +187,7 @@ function acpBackend(
     admission,
     ...(name ? { admissionOwner: name } : {}),
     ...(ports.ready ? { ready: ports.ready } : {}),
+    ...(name && ports.saved ? { saved: () => ports.saved!(name) } : {}),
     maxConcurrentTasks: config.maxConcurrentTasks ?? 2,
     ...(config.queueLimit === undefined ? {} : { queueLimit: config.queueLimit }),
     ...(ports.captureAcp ? { capture: ports.captureAcp } : {}),
@@ -189,6 +198,13 @@ function acpBackend(
     managesLifecycle: true,
     workingFolders: agentWorkingFolders(configuredCwd, cwd, trustedAgentFolders),
     connect: () => backend.startAgent(launch),
+    options: (model, abandoned) =>
+      readAcpOptions(
+        { process: ports.probes ?? ports.processes, scheduler },
+        launch,
+        model,
+        abandoned,
+      ),
     check: async () => {
       const peer = new AcpAgent(transport);
       const timeout = launch.startTimeoutMs || 10_000;

@@ -355,5 +355,13 @@ export function AgentRejectionCode(data: unknown): data is import('../contracts/
 export function AgentModelChoice(data: unknown): data is import('../contracts/generated').AgentModelChoice;
 export function AgentRunSettings(data: unknown): data is import('../contracts/generated').AgentRunSettings;
 export function AgentRejectionDetail(data: unknown): data is import('../contracts/generated').AgentRejectionDetail;
+export function AgentModelPreference(data: unknown): data is import('../contracts/generated').AgentModelPreference;
+export function AgentModelPreferences(data: unknown): data is import('../contracts/generated').AgentModelPreferences;
+export function AgentModelChange(data: unknown): data is import('../contracts/generated').AgentModelChange;
+export function AgentModelEntry(data: unknown): data is import('../contracts/generated').AgentModelEntry;
+export function AgentModelList(data: unknown): data is import('../contracts/generated').AgentModelList;
+export function AgentOfferedValue(data: unknown): data is import('../contracts/generated').AgentOfferedValue;
+export function AgentOptionsInput(data: unknown): data is import('../contracts/generated').AgentOptionsInput;
+export function AgentOptions(data: unknown): data is import('../contracts/generated').AgentOptions;
 export function AcpSessionSettings(data: unknown): data is import('../contracts/generated').AcpSessionSettings;
 export function AcpOutputEntry(data: unknown): data is import('../contracts/generated').AcpOutputEntry;

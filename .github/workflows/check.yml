@@ -48,6 +48,8 @@ jobs:
           go install github.com/oasdiff/oasdiff@v1.42.0
       - run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: bun run check static
+      # A hint only: a release stops on this, a pull request does not.
+      - run: bun scripts/release-gate.ts --notice
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -152,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

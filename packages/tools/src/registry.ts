@@ -4,10 +4,13 @@ import type { AnySchema } from 'ajv';
 import type { JsonValue, LiveTool, ToolBoundary, ToolRegistration } from '@ovh/core/contracts';
 
 import type { EffectExecutor, EffectPermit, ToolEffect } from '@ovh/core/effect-executor';
+import { omitNulls } from './optional-fields';
 
 interface Entry extends ToolEffect {
   definition: LiveTool;
   taskOnly: boolean;
+  /** Someone else wrote the schema, so voice declares only the form every provider takes. */
+  external: boolean;
 }
 function objectSchema(schema: { [key: string]: unknown }): boolean {
   const props = schema['properties'];
@@ -62,7 +65,7 @@ export function canonicalSchema(value: unknown): boolean {
     value.type === 'object'
   );
 }
-/** Nullable optional arguments have an explicit strict-provider representation.
+/** Nullable optional arguments of an external tool have an explicit strict representation.
  * Canonical validation still accepts omission, so existing direct callers keep working. */
 function strictProjection(definition: LiveTool): LiveTool {
   const schema = definition.parameters;
@@ -105,8 +108,10 @@ export class Tools implements ToolRegistration, EffectExecutor {
   ): void {
     this.registerTool(definition, handler, `tool:${definition.name}`);
     const entry = this.entries.get(definition.name);
-    if (entry && accepts) entry.validate = this.ajv.compile(accepts as AnySchema);
+    if (entry && accepts)
+      Object.assign(entry, this.omitting(accepts, this.ajv.compile(accepts as AnySchema), handler));
   }
+  /** A tool of this runtime. Each of its optional fields may be left out or sent as null. */
   registerTool(
     definition: LiveTool,
     handler: Entry['handler'],
@@ -114,6 +119,30 @@ export class Tools implements ToolRegistration, EffectExecutor {
     target?: Entry['target'],
     taskOnly = false,
   ): void {
+    this.add(definition, { handler, source, taskOnly, external: false, ...(target && { target }) });
+  }
+  /** A tool whose schema someone else wrote, such as a connected server. It stays as written. */
+  registerExternal(
+    definition: LiveTool,
+    handler: Entry['handler'],
+    source: Entry['source'],
+    target?: Entry['target'],
+  ): void {
+    const external = true;
+    this.add(definition, { handler, source, taskOnly: false, external, ...(target && { target }) });
+  }
+  private omitting(
+    schema: LiveTool['parameters'],
+    validate: (input: JsonValue) => unknown,
+    handler: Entry['handler'],
+  ): Pick<Entry, 'validate' | 'handler'> {
+    return {
+      validate: (input) => validate(omitNulls(schema, input)) === true,
+      handler: (input, signal, context) => handler(omitNulls(schema, input), signal, context),
+    };
+  }
+  private add(definition: LiveTool, entry: Omit<Entry, 'definition' | 'validate'>): void {
+    const { taskOnly, external, handler } = entry;
     if (!taskOnly && this.enabled && !this.enabled.includes(definition.name)) return;
     if (this.entries.has(definition.name)) throw new Error('Duplicate tool name');
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(definition.name) || !canonicalSchema(definition.parameters)) {
@@ -125,18 +154,17 @@ export class Tools implements ToolRegistration, EffectExecutor {
     }
     try {
       const validate = this.ajv.compile(definition.parameters as AnySchema);
-      if (!providerSchema(strictProjection(definition).parameters))
+      if (external && !providerSchema(strictProjection(definition).parameters))
         this.unavailable.push({
           name: definition.name,
           reason: 'Unsupported provider schema or name',
         });
       this.entries.set(definition.name, {
+        ...entry,
         definition,
-        handler,
-        source,
-        validate,
-        taskOnly,
-        ...(target ? { target } : {}),
+        ...(external
+          ? { validate: (input: JsonValue) => validate(input) === true }
+          : this.omitting(definition.parameters, validate, handler)),
       });
     } catch {
       this.unavailable.push({ name: definition.name, reason: 'Invalid input schema' });
@@ -174,18 +202,17 @@ export class Tools implements ToolRegistration, EffectExecutor {
     target?: Entry['target'],
   ): void {
     this.removeTool(definition.name, source);
-    this.registerTool(definition, handler, source, target);
+    this.registerExternal(definition, handler, source, target);
   }
   definitions(): LiveTool[] {
-    return this.modelDefinitions()
-      .map(strictProjection)
-      .filter((definition) => providerSchema(definition.parameters))
-      .map(({ name, description, parameters, effect }) => ({
-        name,
-        description,
-        parameters,
-        ...(effect ? { effect } : {}),
-      }));
+    return [...this.entries.values()]
+      .filter((entry) => !entry.taskOnly)
+      .flatMap(({ definition, external }) => {
+        const offered = external ? strictProjection(definition) : definition;
+        if (external && !providerSchema(offered.parameters)) return [];
+        const { name, description, parameters, effect } = offered;
+        return [{ name, description, parameters, ...(effect ? { effect } : {}) }];
+      });
   }
   modelDefinitions(task = false): LiveTool[] {
     return [...this.entries.values()]
@@ -199,7 +226,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
     const entry = this.entries.get(name) ?? this.withdrawn.get(name);
     return entry &&
       (task || !entry.taskOnly) &&
-      (model || providerSchema(strictProjection(entry.definition).parameters))
+      (model || !entry.external || providerSchema(strictProjection(entry.definition).parameters))
       ? entry
       : undefined;
   }

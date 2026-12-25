@@ -31,6 +31,21 @@ export const settingsQueries = {
   secrets: (api: Api) => setting(['server', 'secrets'], () => api.secrets()),
   updates: (api: Api) => setting(['server', 'updates'], () => api.updateSettings()),
   updateNotice: (api: Api) => setting(['server', 'update-notice'], () => api.updateNotice()),
+  agentModels: (api: Api) => setting(['folder', 'agent-models'], () => api.agentModels()),
+  /**
+   * Reading options starts the agent, so this runs only while its page is open: never again on
+   * focus, on reconnect or when a saved setting changes elsewhere.
+   */
+  agentOptions: (api: Api, agent: string, model: string | undefined) =>
+    queryOptions({
+      queryKey: ['agent-options', agent, model ?? ''],
+      queryFn: ({ signal }) => api.agentOptions({ agent, ...(model ? { model } : {}) }, signal),
+      gcTime: 0,
+      staleTime: Infinity,
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    }),
   textModel: (api: Api, id: string | undefined) =>
     setting(['conversation', id, 'text-model'], () => api.conversationTextModel(id!)),
 };

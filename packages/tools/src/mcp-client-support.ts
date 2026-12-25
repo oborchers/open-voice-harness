@@ -136,13 +136,13 @@ export function sessionExpired(error: unknown, transport: Transport): boolean {
 function promptRequest(client: Client, input: McpContextInput, options: RequestOptions) {
   if (!client.getServerCapabilities()?.prompts) return { status: 'unsupported' };
   if (input.action === 'prompts')
-    return client.listPrompts(input.cursor === null ? {} : { cursor: input.cursor }, options);
+    return client.listPrompts(input.cursor === undefined ? {} : { cursor: input.cursor }, options);
   if (!input.target) throw new McpError(ErrorCode.InvalidParams, 'MCP prompt name required');
   return client.getPrompt({ name: input.target, ...promptArguments(input.arguments) }, options);
 }
 
-function promptArguments(value: string | null): { arguments?: Record<string, string> } {
-  if (value === null) return {};
+function promptArguments(value: string | undefined): { arguments?: Record<string, string> } {
+  if (value === undefined) return {};
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
@@ -165,7 +165,7 @@ export async function contextRequest(
   options: RequestOptions,
 ): Promise<unknown> {
   const capabilities = client.getServerCapabilities();
-  const cursor = input.cursor === null ? {} : { cursor: input.cursor };
+  const cursor = input.cursor === undefined ? {} : { cursor: input.cursor };
   const target = input.target;
   if (input.action === 'prompts' || input.action === 'prompt')
     return promptRequest(client, input, options);

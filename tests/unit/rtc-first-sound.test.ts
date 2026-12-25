@@ -9,6 +9,7 @@ const microphone = { kind: 'audio' } as MediaStreamTrack;
 function fixture(refuse = false) {
   const time = virtualTime();
   let failures = 0;
+  const changes: string[] = [];
   const sender = {
     track: microphone as MediaStreamTrack | null,
     replaceTrack(track: MediaStreamTrack | null) {
@@ -20,11 +21,13 @@ function fixture(refuse = false) {
     scheduler: time.scheduler,
     sender: () => sender as unknown as RTCRtpSender,
     failed: () => failures++,
+    changed: (action, reason) => changes.push(`${action}:${reason}`),
   });
   return {
     time,
     first,
     sender,
+    changes,
     get failures() {
       return failures;
     },
@@ -41,6 +44,7 @@ test('the microphone is held until the first answer has been heard for a moment'
   expect(f.sender.track).toBeNull();
   f.time.advance(1);
   expect(f.sender.track).toBe(microphone);
+  expect(f.changes).toEqual(['paused:first_sound', 'released:first_sound_over']);
   // Only the first answer of a connection.
   f.first.sound(false);
   f.first.starts();

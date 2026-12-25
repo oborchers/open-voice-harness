@@ -3,6 +3,7 @@ import { RtcMetrics } from './rtc-metrics';
 import { RtcOutput } from './rtc-output';
 import type { RtcForwarded } from './rtc-forwarded';
 import type { RtcMeter } from './rtc-meter';
+import type { RtcReception } from './rtc-reception';
 import type { AudioControl, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
 import type { Scheduler } from '@ovh/core/contracts';
@@ -20,6 +21,7 @@ export interface RtcEnvironment {
 
 export interface RtcContext {
   metrics: RtcMetrics | undefined;
+  reception: RtcReception | undefined;
   counts: RtcOutput | undefined;
   segment: number;
   volume: RtcVolume | undefined;
@@ -44,7 +46,7 @@ export interface RtcContext {
   send(control: AudioControl): void;
   generations(): { clientGen: number; providerGen: number; playbackEpoch: number };
   schedule(peer: RTCPeerConnection): void;
-  release(): void;
+  release(reason: string): void;
   position(): PlaybackProgress;
   resetSpeech(): void;
   freshPosition(): Promise<PlaybackProgress>;

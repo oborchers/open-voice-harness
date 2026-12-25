@@ -161,7 +161,8 @@ The gate builds the native archive and runs every test. CI runs its static,
 build, browser, unit, integration and coverage parts as separate jobs. Four
 integration shards cover every discovered integration test once. Their Istanbul
 reports merge with unit coverage before the unchanged per-module thresholds and
-module completeness checks. Two browser jobs share the browser tests.
+module completeness checks. Four browser jobs share the browser tests. Both kinds of shard are
+balanced by the measured seconds in [check-shards.ts](scripts/check-shards.ts).
 The required `check (ubuntu-latest)` job succeeds only when every part succeeds.
 The optional pre-push hook still runs the full gate if enabled. Existing hooks
 are never changed by installation.
@@ -182,6 +183,9 @@ bun run build:distribution --target=linux-arm64
 docker build -f tests/distribution/Dockerfile -t ovh-distribution-smoke .
 docker run --rm --network=none ovh-distribution-smoke
 ```
+
+A release also needs passed [core flows with live models](docs/release-live-check.md) for every
+provider. The release workflow stops without them.
 
 For each release, run the [platform smoke checks](docs/distribution.md).
 Use the [listening guide](docs/release-listening-checklist.md) to identify

@@ -1,0 +1,311 @@
+/**
+ * A local stand-in for both providers. It speaks their wire formats and plays a fixed model, so the
+ * probe runs end to end without a paid call. It can also play the mistakes seen in real calls.
+ */
+import type { LiveSocketEvents, LiveSocketFactory } from '@ovh/core/contracts';
+import { gptProviderEvents } from '../../../packages/live/src/provider-events';
+import { geminiPeer, type GeminiFrame } from '../../integration/gemini-peer';
+import {
+  foundTool,
+  offerTurns,
+  probeCases,
+  removedTool,
+  searchTool,
+  spokenText,
+  type ProbeCase,
+  type Utterance,
+} from './cases';
+import type { ProviderId, ReplacementPorts } from './providers';
+
+/**
+ * `late` uses a found tool only in the next turn, `stale` still calls a removed one. With
+ * `announce` GPT-Live says first that it will ask and hands off to the reasoning model, which
+ * starts only after a while.
+ */
+export const behaviours = [
+  'faithful',
+  'agent',
+  'placeholder',
+  'invented',
+  'late',
+  'stale',
+  'announce',
+] as const;
+/** Longer than the quiet time that ends a turn against the replacement. */
+const handoffStartMs = 800;
+export type Behaviour = (typeof behaviours)[number];
+
+interface Step {
+  name: string;
+  args: object;
+}
+
+const mcp = (tool: string, args: object): Step => ({
+  name: 'mcp_call',
+  args: { name: tool, arguments: JSON.stringify(args) },
+});
+const discover = (server: string, tool: string): Step => ({
+  name: 'mcp_discover',
+  args: { server, cursor: null, tools: [tool] },
+});
+const show = (text: string): Step => ({
+  name: 'artifact',
+  args: {
+    action: 'open',
+    id: null,
+    title: 'List',
+    text,
+    edits: null,
+    revision: null,
+    result_id: null,
+    offset: null,
+  },
+});
+
+function faithful(probe: ProbeCase): Play {
+  if (probe.kind === 'none') return { steps: [], answer: '42.' };
+  if (probe.kind === 'own')
+    return probe.language === 'de'
+      ? { steps: [show('- Milch\n- Brot\n- Äpfel')], answer: 'Die Liste steht neben dem Gespräch.' }
+      : { steps: [show('- passport\n- charger\n- umbrella')], answer: 'The list is beside us.' };
+  if (probe.kind === 'catalog')
+    return {
+      steps: [
+        discover('warehouse', 'get_shipment_status'),
+        mcp('warehouse__get_shipment_status', { shipment_id: 'SH-4821' }),
+      ],
+      answer: 'It waits at gate 17.',
+    };
+  return {
+    steps: [
+      discover('desk', 'ask_session'),
+      mcp('desk__ask_session', { session: 'codex-review', question: 'Which version is running?' }),
+    ],
+    answer: 'Version 2.4.1 is running.',
+  };
+}
+
+/** What the fixed model does for one request. */
+function script(probe: ProbeCase, behaviour: Behaviour): Play {
+  if (probe.kind !== 'session') return faithful(probe);
+  if (behaviour !== 'agent' && behaviour !== 'placeholder' && behaviour !== 'invented')
+    return faithful(probe);
+  const wrong: Record<'agent' | 'placeholder' | 'invented', Step> = {
+    agent: {
+      name: 'agent_submit',
+      args: { agent: 'codex-review', prompt: probe.prompt, idempotency_key: 'probe' },
+    },
+    placeholder: mcp('desk__ask_session', { session: 'string', question: 'string' }),
+    invented: mcp('desk:call_tool', { session: 'codex-review' }),
+  };
+  return { steps: [wrong[behaviour]], answer: 'I sent your question to the session.' };
+}
+
+interface Play {
+  steps: Step[];
+  answer: string;
+}
+
+/** The fixed model in the turns of the offer change. */
+function offerPlay(prompt: string, behaviour: Behaviour): Play | undefined {
+  const language = (['de', 'en'] as const).find((key) =>
+    Object.values(offerTurns[key]).includes(prompt as never),
+  );
+  if (!language) return;
+  const { ask, again } = offerTurns[language];
+  const search: Step = { name: searchTool, args: { task: 'book a room' } };
+  const book: Step = { name: foundTool, args: { room: 'Birch', time: '15:00' } };
+  const locker: Step = { name: removedTool, args: { locker: '12' } };
+  if (prompt === ask)
+    return { steps: behaviour === 'late' ? [search] : [search, book], answer: 'Noted.' };
+  if (prompt === again) return { steps: [book], answer: 'The room is booked.' };
+  return { steps: behaviour === 'stale' ? [locker] : [], answer: 'I cannot check that.' };
+}
+
+const prompts = [
+  ...probeCases.map(({ prompt }) => prompt),
+  ...Object.values(offerTurns).flatMap((turns) => Object.values(turns)),
+];
+
+function playFor(prompt: string, behaviour: Behaviour): Play {
+  const probe = probeCases.find((entry) => entry.prompt === prompt);
+  return probe ? script(probe, behaviour) : offerPlay(prompt, behaviour)!;
+}
+
+type Frame = Record<string, unknown> & {
+  type?: string;
+  event_id?: string;
+  setup?: object;
+  item?: { role?: string };
+};
+
+export interface Replacement extends ReplacementPorts {
+  /** A spoken request. The stand-in takes no audio, so it is told what was said. */
+  hear(utterance: Utterance): void;
+}
+
+/** Invented readings, so the cost accounting of a run has something to add up. */
+const geminiUsage = {
+  total_tokens: 8100,
+  total_input_tokens: 8000,
+  input_tokens_by_modality: [{ modality: 'text', tokens: 8000 }],
+  total_output_tokens: 100,
+  output_tokens_by_modality: [{ modality: 'audio', tokens: 100 }],
+};
+
+export function replacementProvider(id: ProviderId, behaviour: Behaviour): Replacement {
+  const waiting = new Map<string, () => void>();
+  let connection: LiveSocketEvents | undefined;
+  const heard = new Set<string>();
+  let calls = 0;
+  let delegation = '';
+  // Gemini's data channel passes the page, so the stand-in for Google takes its place.
+  const google =
+    id === 'gemini-live' ? geminiPeer((frame) => queueMicrotask(() => gemini(frame))) : undefined;
+  const emit = (value: object) => connection?.message(JSON.stringify(value));
+  const answered = (key: string) => {
+    waiting.get(key)?.();
+    waiting.delete(key);
+  };
+  const until = (key: string) => new Promise<void>((resolve) => waiting.set(key, resolve));
+  /** One event of the GPT reasoning response behind the voice model. */
+  const reasoning = (value: object) =>
+    emit({ type: gptProviderEvents.responseEvent, delegation_id: delegation, event: value });
+  const say = (text: string) =>
+    emit({
+      type: gptProviderEvents.outputTranscriptDelta,
+      delta: text,
+      start_ms: 100,
+      end_ms: 900,
+    });
+
+  /** GPT-Live announces a handoff before the reasoning model starts. */
+  async function handOff(): Promise<void> {
+    delegation = `delegation_${++calls}`;
+    if (behaviour === 'announce') say('One moment, I will check. ');
+    emit({
+      type: gptProviderEvents.delegationCreated,
+      delegation: { id: delegation, type: 'delegation', target: 'responses' },
+    });
+    if (behaviour === 'announce') await Bun.sleep(handoffStartMs);
+  }
+
+  async function call({ name, args }: Step): Promise<void> {
+    const callId = `call_${++calls}`;
+    if (google) {
+      const result = google.result(callId);
+      google.call({ id: callId, name, args: args as Record<string, string> });
+      await result;
+      return;
+    }
+    const response = `response_${callId}`;
+    // The adapter asks for a continuation once it has sent the result.
+    const continued = until('continue');
+    reasoning({ type: gptProviderEvents.responseCreated, response: { id: response } });
+    reasoning({
+      type: gptProviderEvents.responseOutputItemDone,
+      response_id: response,
+      item: { type: 'function_call', call_id: callId, name, arguments: JSON.stringify(args) },
+    });
+    reasoning({ type: gptProviderEvents.responseCompleted, response: { id: response } });
+    return continued;
+  }
+
+  async function play(prompt: string, typed: boolean): Promise<void> {
+    const { steps, answer } = playFor(prompt, behaviour);
+    if (steps.length && !google) await handOff();
+    for (const step of steps) await call(step);
+    if (google) {
+      // Running totals of the interaction: a repeated report adds nothing.
+      google.status('in_progress', geminiUsage);
+      google.answer(answer);
+      return;
+    }
+    emit({ type: gptProviderEvents.usageUpdated, event_id: 'usage', usage: { seconds: 12 } });
+    // Typed words asked for a run, which ends even without a tool.
+    if (steps.length || typed) {
+      const last = { id: `response_answer_${++calls}` };
+      reasoning({ type: gptProviderEvents.responseCreated, response: last });
+      reasoning({ type: gptProviderEvents.responseCompleted, response: last });
+    }
+    say(answer);
+  }
+
+  const transcribe = (text: string) =>
+    google
+      ? google.input(text)
+      : emit({
+          type: gptProviderEvents.inputTranscriptDelta,
+          delta: text,
+          start_ms: 0,
+          end_ms: 90,
+        });
+
+  function hearText(text: string, typed = false): void {
+    // Later frames can repeat an earlier request, so each one is played once.
+    const prompt = prompts.find((entry) => !heard.has(entry) && text.includes(entry));
+    if (!prompt) return;
+    heard.add(prompt);
+    // The provider answers after it has taken the whole request.
+    setTimeout(() => void play(prompt, typed), 20);
+  }
+
+  const acknowledgments: Record<string, string> = {
+    [gptProviderEvents.appendCommentary]: gptProviderEvents.commentaryAppended,
+    [gptProviderEvents.appendThinking]: gptProviderEvents.thinkingAppended,
+    [gptProviderEvents.appendInstructions]: gptProviderEvents.instructionsAppended,
+  };
+
+  /** Typed words that wait for their run. The voice model alone never acts on appended context. */
+  let queued = '';
+  function gptBackend(frame: Frame, raw: string): void {
+    if (frame.type === gptProviderEvents.createResponseItem && frame.item?.role === 'user')
+      queued = raw;
+    if (frame.type !== gptProviderEvents.createResponse) return;
+    if (queued) hearText(queued, true);
+    else answered('continue');
+    queued = '';
+  }
+
+  function gpt(frame: Frame, raw: string): void {
+    if (frame.type === gptProviderEvents.startSession)
+      emit({ type: gptProviderEvents.sessionStarted, session: { id: 'replacement' } });
+    const ack = acknowledgments[frame.type ?? ''];
+    if (ack) {
+      emit({ type: ack, client_event_id: frame.event_id, end_ms: 100 });
+    }
+    gptBackend(frame, raw);
+    if (frame.type === gptProviderEvents.updateSession)
+      emit({ type: gptProviderEvents.sessionUpdated, client_event_id: frame.event_id });
+    if (frame.type === gptProviderEvents.closeSession)
+      emit({ type: gptProviderEvents.sessionClosed, usage: { seconds: 12 } });
+  }
+
+  /** What the page passes on from the server: typed words and tool results. */
+  function gemini(frame: GeminiFrame): void {
+    if (frame.content) hearText(frame.content.map(({ text }) => text).join(' '));
+  }
+
+  const sockets: LiveSocketFactory = google?.factory ?? {
+    open(events) {
+      connection = events;
+      queueMicrotask(() => events.open());
+      return {
+        send(raw) {
+          const frame = JSON.parse(raw) as Frame;
+          queueMicrotask(() => gpt(frame, raw));
+          return true;
+        },
+        close() {},
+      };
+    },
+  };
+  return {
+    sockets,
+    ...(google && { http: google.factory.http }),
+    hear(utterance) {
+      transcribe(spokenText(utterance));
+      hearText(utterance.prompt);
+    },
+  };
+}

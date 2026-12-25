@@ -1770,6 +1770,25 @@ model or an effort. External agents offer no choice. An agent may keep a model
 beyond the task: OpenCode without a configured `model` uses it for later
 sessions too.
 
+### Model and thinking per agent
+
+Settings holds a model and a thinking level per ACP agent, saved in
+`state/preferences/agent-models.toml` and read when a task starts, so a change
+needs no Apply. The order is the task's value, then the saved one, then
+`acpSession`, then the agent's own default. A saved value is an ID from the
+agent's list and is never matched by name. A saved model that is not offered
+fails the task before its prompt, with `rejectionDetail.saved`. So does a saved
+level that the model in use lacks, unless the task named another model: then
+the level stays at the agent's default.
+
+`GET` and `PUT /v1/settings/agent-models` read and replace the choices.
+`POST /v1/settings/agent-options` reads what one agent offers: a process of its
+own, a session without a prompt, then `session/delete` where the agent has it,
+and the process ends, also after a failure or when the request is dropped. One
+such process runs at a time, outside `agent_process_limit`. Nothing is stored.
+All three need a signed-in operator, from any address. Connected agents and the
+voice model have no access. Commands and environment variables stay local.
+
 ```toml
 [profile.agents.codex]
 backend = "acp"
@@ -3676,6 +3695,52 @@ report unknown output counts. Silence or peer closure does not confirm the end o
 an individual answer. These receipts therefore retain unknown attribution and
 uncertain hearing, even when receiver counts are available. See the
 [WebRTC statistics specification](https://www.w3.org/TR/webrtc-stats/#inboundrtpstats-dict*).
+
+Over WebRTC, the field name `rendered` in receipts and in the `clear` control promises
+more than the browser knows. It counts samples that left the jitter buffer while the
+audio element was not paused and this page had neither switched sound off nor stopped
+the answer. It is computed, and it is no evidence that anyone heard the audio. The
+name stays because it is part of the wire contract, where the WebSocket player fills
+it with samples its worklet actually rendered.
+
+### Call evidence
+
+A call's log shows what the model was offered, how an answer arrived and what the
+page changed about its own audio. Recording changes no behavior.
+
+The server records `provider.tools`. When a provider connection opens, it holds the
+offered tool names, the size of their declarations in bytes and SHA-256 digests of
+the instructions. Descriptions, schemas, instruction text and arguments stay out. The
+names are what Open Voice Harness hands to the provider adapter, plus the hosted
+tools from the provider settings. With client delegation the names belong to the
+delegated model. When the offer changes during a call, the
+event holds only the `added` and `removed` names and a `status`: `current-call` (the
+provider confirmed), `sent` (no confirmation), `next-call` (not applied) or
+`rejected` (refused after it was sent). A resumed Gemini transport repeats the same
+offer and records no new event.
+
+The browser adds two fields to the `diagnostic` control, stored as
+`playback.diagnostic`. Their times are milliseconds on the page clock, which the
+session report exports as `observations.time`.
+
+- `intervention` names each change to the output (`muted`, `lowered`, `released`) or
+  the microphone (`paused`, `replaced`, `released`) with its reason. A page that
+  uses the WebSocket player reports ducking as its worklet renders it, the sound key
+  and the microphone pause of a closed standby. Its stops appear as `playback.clear`.
+- `reception` exists for WebRTC only, with one report per answer. It holds
+  the first time since the previous report of the provider's output start (where the
+  provider sends one, as Gemini does), the remote track, the first packets after a
+  pause, track mute and unmute, the element's `playing`, `pause` and `waiting`, and
+  the first measured sound, plus the packets the receiver discarded. The browser has
+  no answer identifiers, so an answer here is one stretch of received sound that ends
+  once it stayed quiet (`outputSilenceMs`). A long pause inside an answer yields a
+  second report, and answers without such a pause share one. An announced answer
+  without sound is reported at the next announcement, at hangup or when the
+  connection closes.
+
+Both are lost when the control channel is down, for example while reconnecting. The
+output and microphone changes of the hangup itself are not reported. The browser sends at most 60 of these reports per minute. Packet times
+are sampled every 100 ms.
 
 ## ACP task activity
 

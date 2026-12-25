@@ -47,6 +47,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const began = Date.parse(time.clock.now());
   const now = () => Date.parse(time.clock.now()) - began + 100;
   let energy = 0;
+  let discardedPackets = 0;
   let duration = 0;
   let level = 0;
   let erle: number | undefined;
@@ -81,6 +82,8 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
           concealedSamples: 123,
           concealmentEvents: 2,
           packetsLost: 1,
+          packetsReceived: Math.round(duration * 50),
+          packetsDiscarded: discardedPackets,
         },
       ],
       ['codec', { type: 'codec', mimeType: 'audio/opus' }],
@@ -209,7 +212,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
       errors++;
     },
   };
-  const rtc = new RtcMedia(rtcWelcome, events, environment, resumeOnTap);
+  const rtc = new RtcMedia(rtcWelcome, events, environment, { resumeOnTap });
   return {
     startup,
     phone,
@@ -224,6 +227,9 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
     track,
     environment,
     events,
+    discardPackets(count: number) {
+      discardedPackets += count;
+    },
     addReceiverAudio(ms: number) {
       duration += ms / 1000;
     },

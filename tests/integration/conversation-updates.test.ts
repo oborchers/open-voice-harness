@@ -1208,7 +1208,7 @@ test('a typed request discovers untagged inbox notices without storing the tool 
   );
   expect(turns).toHaveLength(2);
   expect(turns[0]!.tools.map(({ name }) => name)).toContain('status');
-  expect(turns[0]!.instructions).toContain('topic null');
+  expect(turns[0]!.instructions).toContain('no topic');
   expect(turns[0]!.instructions).toContain(
     'do not use agent_submit, another session or your own search as a substitute',
   );
@@ -1258,7 +1258,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     }
     await client(app.runtime.url, cleanup);
     expect(JSON.stringify(app.frames())).not.toContain('Mainz');
-    expect(JSON.stringify(app.frames())).toContain('topic null');
+    expect(JSON.stringify(app.frames())).toContain('no topic');
     app.user('What would be a good plan for today?');
     const result = await app.tool(
       'context-for-plan',

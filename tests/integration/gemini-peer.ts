@@ -13,7 +13,7 @@ type FunctionResponse = {
   is_error: boolean;
   response: { output: { status: string; result: JsonValue } };
 };
-type GeminiFrame = {
+export type GeminiFrame = {
   /** The body that created the interaction. */
   setup?: {
     model: string;
@@ -35,7 +35,7 @@ type GeminiFrame = {
  * A stand-in for Google's Live Interactions API, shaped after recorded conversations: the two HTTP
  * requests, the data channel messages and the control socket that cancels an interaction.
  */
-export function geminiPeer() {
+export function geminiPeer(observe?: (frame: GeminiFrame) => void) {
   const frames: GeminiFrame[] = [];
   /** The interaction of every SDP exchange, one for each peer. */
   const exchanges: string[] = [];
@@ -57,6 +57,7 @@ export function geminiPeer() {
     command(data) {
       const frame = JSON.parse(data) as GeminiFrame;
       frames.push(frame);
+      observe?.(frame);
       if (frame.event_type === 'interaction.cancel') emit({ event_type: 'interaction.cancelled' });
       if (frame.event_type === 'function_result')
         outputs.get(frame.call_id!)?.({

@@ -224,6 +224,51 @@ test('the sound key keeps the working tone silent', async () => {
   expect(device.workingTone()).toBeUndefined();
 });
 
+test('microphone and relay output changes are reported with their reason', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  const reported = () =>
+    f.states.flatMap(({ intervention }) =>
+      intervention ? [`${intervention.target} ${intervention.action} ${intervention.reason}`] : [],
+    );
+  await device.prepare();
+  try {
+    await device.configure(welcome);
+    device.mute(true);
+    device.mute(false);
+    // The worklet reports when its ducking really lowers and releases the voice.
+    f.emit({ type: 'ducked', ducked: true });
+    // Sound off outranks ducking, and ducking that ends meanwhile releases nothing.
+    device.setSound(true);
+    f.emit({ type: 'ducked', ducked: false });
+    f.emit({ type: 'ducked', ducked: true });
+    device.setSound(false);
+    f.emit({ type: 'ducked', ducked: false });
+    // A closed standby stops sending, and waking a muted caller releases nothing.
+    device.power('closed');
+    device.mute(true);
+    device.power('active');
+    device.mute(false);
+    device.pauseCapture();
+    device.stopCapture();
+  } finally {
+    await device.close();
+  }
+  expect(reported()).toEqual([
+    'microphone paused user_mute',
+    'microphone released user_unmute',
+    'output lowered speech_suspected',
+    'output muted sound_off',
+    'output lowered sound_on',
+    'output released suspicion_over',
+    'microphone paused standby',
+    'microphone paused user_mute',
+    'microphone released user_unmute',
+    'microphone paused capture_paused',
+    'microphone paused capture_stopped',
+  ]);
+});
+
 test('worklet output is sent only after the local hearing-test opt-in', async () => {
   const f = fixture();
   const controls: AudioControl[] = [];

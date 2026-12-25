@@ -85,6 +85,7 @@ export type AgentRejectionDetail = {
   candidates: string[];
   total: number;
   reported?: string;
+  saved?: boolean;
 };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -346,7 +347,7 @@ export type AudioControl =
       /**
        * Evidence that triggered this local speech clear.
        */
-      speechEvidence?: "transcript" | "local";
+      speechEvidence?: SpeechStopEvidence;
     }
   | {
       type: "receipt";
@@ -427,6 +428,63 @@ export type AudioControl =
       duckingDevices?: "everywhere" | "same_group" | "nowhere";
       duckingAllowed?: boolean;
       duckingDeviceReason?: "same_group" | "different_group" | "unknown";
+      /**
+       * A change this page made to the call audio. `time` is the page clock in milliseconds.
+       */
+      intervention?: {
+        target: "output" | "microphone";
+        action: "muted" | "lowered" | "paused" | "replaced" | "released";
+        reason: string;
+      };
+      /**
+       * How one stretch of received sound, usually one answer, arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.
+       */
+      reception?: {
+        /**
+         * Number of the media connection in this call.
+         */
+        connection: number;
+        /**
+         * The page received the provider's output start.
+         */
+        announcedMs?: number;
+        /**
+         * The remote audio track arrived.
+         */
+        streamMs?: number;
+        /**
+         * Audio packets arrived after none for at least 600 ms, sampled every 100 ms.
+         */
+        packetMs?: number;
+        /**
+         * The remote track reported unmute.
+         */
+        unmutedMs?: number;
+        /**
+         * The remote track reported mute.
+         */
+        mutedMs?: number;
+        /**
+         * The audio element reported playing.
+         */
+        playingMs?: number;
+        /**
+         * The audio element reported pause.
+         */
+        pausedMs?: number;
+        /**
+         * The audio element reported waiting.
+         */
+        waitingMs?: number;
+        /**
+         * The page first measured sound in the received audio, ahead of local muting.
+         */
+        soundMs?: number;
+        /**
+         * Packets the receiver discarded since the previous report.
+         */
+        packetsDiscarded?: number;
+      };
     }
   | {
       type: "power";
@@ -3002,27 +3060,42 @@ export interface AgentAcceptance {
  * via the `definition` "SkillsListInput".
  */
 export interface SkillsListInput {
-  offset: number;
+  /**
+   * How many skills to skip. Omit to start at the first one.
+   */
+  offset?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SkillLoadInput".
  */
 export interface SkillLoadInput {
+  /**
+   * Skill name exactly as the skill list shows it.
+   */
   name: string;
   /**
-   * null loads SKILL.md; otherwise a relative resource path
+   * Relative resource path inside the skill, such as references/example.md. Omit to load SKILL.md.
    */
-  resource: string | null;
+  resource?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TaskToolResultInput".
  */
 export interface TaskToolResultInput {
-  id: string | null;
-  offset: number;
-  length: number;
+  /**
+   * Reference of one earlier result. Omit to list the result references.
+   */
+  id?: string;
+  /**
+   * Where to start, such as nextOffset. Counts characters, or result references without id. Omit to start at 0.
+   */
+  offset?: number;
+  /**
+   * Most characters to return, or most result references without id. Omit for 16000.
+   */
+  length?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3043,7 +3116,7 @@ export interface AudioHeader {
   samples: number;
 }
 /**
- * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception.
+ * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception. Over WebRTC, rendered is computed from jitter buffer counts and the page's pause, sound and stop state.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "PlaybackProgress".
@@ -3299,6 +3372,9 @@ export interface ToolCallData {
  * via the `definition` "BashInput".
  */
 export interface BashInput {
+  /**
+   * Shell command to run with bash in the server working folder, such as ls -la.
+   */
   command: string;
 }
 /**
@@ -3306,16 +3382,31 @@ export interface BashInput {
  * via the `definition` "ReadInput".
  */
 export interface ReadInput {
+  /**
+   * File to read, relative to the working folder or absolute, such as notes/todo.md.
+   */
   path: string;
-  offset: number;
-  limit: number;
+  /**
+   * Byte position to start at, such as nextOffset. Omit to start at 0.
+   */
+  offset?: number;
+  /**
+   * Most bytes to return. Omit for the largest page.
+   */
+  limit?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "WriteInput".
  */
 export interface WriteInput {
+  /**
+   * File to write, relative to the working folder or absolute.
+   */
   path: string;
+  /**
+   * The whole new content of the file.
+   */
   text: string;
 }
 /**
@@ -3323,8 +3414,17 @@ export interface WriteInput {
  * via the `definition` "EditInput".
  */
 export interface EditInput {
+  /**
+   * File to change, relative to the working folder or absolute.
+   */
   path: string;
+  /**
+   * Exact text to replace. It must occur exactly once in the file.
+   */
   old: string;
+  /**
+   * Text that takes its place. An empty string removes the old text.
+   */
   replacement: string;
 }
 /**
@@ -3332,6 +3432,9 @@ export interface EditInput {
  * via the `definition` "GlobInput".
  */
 export interface GlobInput {
+  /**
+   * Glob relative to the working folder, such as src/** /*.ts.
+   */
   pattern: string;
 }
 /**
@@ -3339,14 +3442,23 @@ export interface GlobInput {
  * via the `definition` "GrepInput".
  */
 export interface GrepInput {
+  /**
+   * JavaScript regular expression, matched line by line.
+   */
   pattern: string;
-  glob: string;
+  /**
+   * Which files to search, as a glob relative to the working folder, such as ** /*.md. Omit to search every file.
+   */
+  glob?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "WebFetchInput".
  */
 export interface WebFetchInput {
+  /**
+   * Full address of a public page, such as https://example.com/page.
+   */
   url: string;
 }
 /**
@@ -3372,8 +3484,17 @@ export interface PreToolInput {
  * via the `definition` "AgentOption".
  */
 export interface AgentOption {
+  /**
+   * Short ID of this choice, such as yes.
+   */
   id: string;
+  /**
+   * Words shown for this choice.
+   */
   label: string;
+  /**
+   * Sort of choice, such as answer. An answer grants no permission.
+   */
   kind?: string;
 }
 /**
@@ -3542,6 +3663,10 @@ export interface AgentRejectionDetail1 {
    * The value the agent reported instead of the requested one.
    */
   reported?: string;
+  /**
+   * The value is the one saved in the settings for this agent. The task named none.
+   */
+  saved?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3574,11 +3699,11 @@ export interface PendingInput {
   /**
    * The task waiting for this input. Ending the task closes the input.
    */
-  taskId?: string & {readonly __brand: "TaskId"};
+  taskId?: TaskId;
   /**
    * The verified task reference of an accepted back-channel question with its own reply lifetime.
    */
-  relatedTaskId?: string & {readonly __brand: "TaskId"};
+  relatedTaskId?: TaskId;
   backendGen?: number;
   /**
    * The working directory of the ACP task requesting permission.
@@ -3660,6 +3785,9 @@ export interface AgentListInput {}
  * via the `definition` "AgentStartInput".
  */
 export interface AgentStartInput {
+  /**
+   * Name of a configured agent, as agent_list shows it.
+   */
   agent: string;
 }
 /**
@@ -3668,31 +3796,37 @@ export interface AgentStartInput {
  */
 export interface AgentSubmitInput {
   /**
-   * Use the named agent, or null for the agent selected in Settings.
+   * Use the named agent. Omit for the agent selected in Settings.
    */
-  agent: string | null;
+  agent?: string;
+  /**
+   * The work itself, complete and with the context the agent needs to do it.
+   */
   prompt: string;
+  /**
+   * A new unique value for each new task, such as summarize-notes-1. Repeat it only to replay the same submission.
+   */
   idempotency_key: string;
   /**
-   * Uploaded attachment IDs from this conversation. At most 20 unique IDs.
+   * Uploaded attachment IDs from this conversation. At most 20 unique IDs. Omit to send none.
    */
-  attachments?: string[] | null;
+  attachments?: string[];
   /**
-   * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
+   * A directory name from the known local folders or a specific path. Omit to use the configured ACP folder, or inherit the folder of the task being continued.
    */
-  working_folder?: string | null;
+  working_folder?: string;
   /**
-   * Model for this task, in the user's words. Null unless the user named one.
+   * Model for this task, in the user's words. Omit unless the user named one.
    */
-  model?: string | null;
+  model?: string;
   /**
-   * Reasoning effort for this task, such as low, medium or high. Null unless the user named one.
+   * Reasoning effort for this task, such as low, medium or high. Omit unless the user named one.
    */
-  effort?: string | null;
+  effort?: string;
   /**
-   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task.
    */
-  resume_task_id?: string | null;
+  resume_task_id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3700,23 +3834,26 @@ export interface AgentSubmitInput {
  */
 export interface AgentWorkingFolderInput {
   /**
-   * Use the named agent, or null for the agent selected in Settings.
+   * Use the named agent. Omit for the agent selected in Settings.
    */
-  agent: string | null;
+  agent?: string;
   /**
-   * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
+   * A directory name from the known local folders or a specific path. Omit to use the configured ACP folder, or inherit the folder of the task being continued.
    */
-  working_folder?: string | null;
+  working_folder?: string;
   /**
-   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task.
    */
-  resume_task_id?: string | null;
+  resume_task_id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AgentTaskInput".
  */
 export interface AgentTaskInput {
+  /**
+   * task_ ID of the task.
+   */
   task_id: string;
 }
 /**
@@ -3729,25 +3866,25 @@ export interface AnswerInput {
    */
   id: string;
   /**
-   * The caller's actual words for msg_ or req_, or the follow-up for task_.
+   * The caller's actual words for msg_ or req_, or the follow-up for task_. Omit when option_id or decline alone answers a req_.
    */
-  text: string | null;
+  text?: string;
   /**
-   * req_ only: the exact option ID the caller chose.
+   * req_ only: the exact option ID the caller chose. Omit unless req_ offers options.
    */
-  option_id: string | null;
+  option_id?: string;
   /**
-   * req_ approval only: the scope the caller chose after hearing the concrete action and target. Null means once.
+   * req_ approval only: the scope the caller chose after hearing the concrete action and target. Omit to mean once.
    */
-  scope: "once" | "task" | "session" | null;
+  scope?: "once" | "task" | "session";
   /**
-   * req_ only: true declines the request. Null means false.
+   * req_ only: true declines the request with its genuine single-use rejection. Omit unless declining.
    */
-  decline: boolean | null;
+  decline?: boolean;
   /**
-   * req_ only: JSON object matching the pending form schema, or null.
+   * req_ only: JSON object matching the pending form schema, written as text, such as {"name":"Ada"}. Omit unless req_ asks for a form.
    */
-  content_json: string | null;
+  content_json?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3755,31 +3892,43 @@ export interface AnswerInput {
  */
 export interface StatusInput {
   /**
-   * task_, call_, msg_ or a resultId. Null lists what is open.
+   * task_, call_, msg_ or a resultId. Omit to list what is open.
    */
-  id: string | null;
+  id?: string;
   /**
-   * Without id: null lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream.
+   * Without id: omit to list everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream as newline-delimited JSON. Omit otherwise.
    */
-  view: "unread" | "history" | "notices" | "notice_history" | "acp" | null;
+  view?: "unread" | "history" | "notices" | "notice_history" | "acp";
   /**
-   * Start of the page: list position without id, character position of the text with id. Null starts at zero.
+   * Start of the page: list position without id, character position of the text with id. Omit to start at zero.
    */
-  offset: number | null;
+  offset?: number;
   /**
-   * Optional notice topic filter for notices, such as location. Null discovers all notices.
+   * Notice topic to filter by, such as location. Omit to discover all notices and for every other view.
    */
-  topic: string | null;
+  topic?: string;
   /**
-   * Pass nextCursor of the previous unread page unchanged for the next page. Null for the first page.
+   * Pass nextCursor of the previous unread page unchanged for the next page. Omit for the first page.
    */
-  cursor: {
+  cursor?: {
+    /**
+     * resultsBefore of nextCursor, unchanged.
+     */
     resultsBefore: number | null;
+    /**
+     * questionsBefore of nextCursor, unchanged.
+     */
     questionsBefore: {
+      /**
+       * time from that questionsBefore.
+       */
       time: string;
+      /**
+       * id from that questionsBefore.
+       */
       id: string;
     } | null;
-  } | null;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3834,6 +3983,9 @@ export interface LiveVoiceSelection1 {
  * via the `definition` "CallControlInput".
  */
 export interface CallControlInput {
+  /**
+   * What to do with the running call.
+   */
   action: "hang_up" | "microphone_off" | "sound_off" | "sound_on";
 }
 /**
@@ -3875,7 +4027,13 @@ export interface VoiceStatus {
  * via the `definition` "VoiceStatusInput".
  */
 export interface VoiceStatusInput {
+  /**
+   * Your open task, to ask about its conversation. Omit without one.
+   */
   task_id?: TaskId;
+  /**
+   * Conversation to check. Omit to use the one resolved for you.
+   */
   conversation_id?: ConversationId;
 }
 /**
@@ -3908,7 +4066,7 @@ export interface WebhookNoticeReceipt {
   /**
    * The stored notice. This receipt only confirms storage.
    */
-  message_id: string & {readonly __brand: "MessageId"};
+  message_id: MessageId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4231,7 +4389,7 @@ export interface MessageData {
   /**
    * The last attempt before the caller asked to hear deferred items. Earlier attempts no longer count.
    */
-  resumedAfter?: string & {readonly __brand: "AttemptId"};
+  resumedAfter?: AttemptId;
   /**
    * The files of a notice, as their conversation held them on acceptance.
    */
@@ -4255,7 +4413,7 @@ export interface MessageData {
   /**
    * The task whose ownership was verified when accepting the message.
    */
-  taskId?: string & {readonly __brand: "TaskId"};
+  taskId?: TaskId;
   answer?: RequestAnswer;
   originId?: string;
   /**
@@ -4292,6 +4450,9 @@ export interface MessageView {
  * via the `definition` "MessageLookup".
  */
 export interface MessageLookup {
+  /**
+   * msg_ ID that notify or ask returned.
+   */
   message_id: MessageId;
 }
 /**
@@ -4341,15 +4502,27 @@ export interface McpListInput {}
  * via the `definition` "McpDiscoverInput".
  */
 export interface McpDiscoverInput {
+  /**
+   * Server name exactly as mcp_list shows it.
+   */
   server: string;
-  cursor?: string | null;
-  tools?: string[] | null;
+  /**
+   * nextCursor of the last catalog page. Omit to start at the first page.
+   */
+  cursor?: string;
+  /**
+   * Names of the tools to describe in full, copied from the catalog. Omit to list a catalog page instead.
+   */
+  tools?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpTaskCancelInput".
  */
 export interface McpTaskCancelInput {
+  /**
+   * call_ ID of the open MCP task.
+   */
   call_id: string;
 }
 /**
@@ -4357,6 +4530,9 @@ export interface McpTaskCancelInput {
  * via the `definition` "McpServerInput".
  */
 export interface McpServerInput {
+  /**
+   * Server name exactly as mcp_list shows it.
+   */
   server: string;
 }
 /**
@@ -4364,11 +4540,26 @@ export interface McpServerInput {
  * via the `definition` "McpContextInput".
  */
 export interface McpContextInput {
+  /**
+   * Server name exactly as mcp_list shows it.
+   */
   server: string;
+  /**
+   * resources, templates or prompts list them. resource reads one resource and prompt reads one prompt. subscribe and unsubscribe watch a resource.
+   */
   action: "resources" | "templates" | "resource" | "prompts" | "prompt" | "subscribe" | "unsubscribe";
-  cursor: string | null;
-  target: string | null;
-  arguments: string | null;
+  /**
+   * For a list: nextCursor of the last page. Omit for the first page and for other actions.
+   */
+  cursor?: string;
+  /**
+   * Resource URI for resource, subscribe and unsubscribe, or prompt name for prompt. Omit for lists.
+   */
+  target?: string;
+  /**
+   * For prompt: its arguments as one JSON object with string values, written as text, such as {"language":"en"}. Omit otherwise.
+   */
+  arguments?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4385,7 +4576,13 @@ export interface McpResultPage {
  * via the `definition` "McpCallInput".
  */
 export interface McpCallInput {
+  /**
+   * Qualified tool name exactly as mcp_discover shows it, such as notes__save. Never invent or shorten a name.
+   */
   name: string;
+  /**
+   * The arguments of that tool as one JSON object written as text, such as {"title":"Groceries"}, or {} when it takes none. Do not wrap it in another object or encode it twice.
+   */
   arguments: string;
 }
 /**
@@ -4700,12 +4897,18 @@ export interface InboxReadInput {
  * via the `definition` "ConversationUpdatesInput".
  */
 export interface ConversationUpdatesInput {
-  view: "overview" | "results" | "history" | "questions" | "notices" | "notice_history";
-  offset: number | null;
   /**
-   * A question or notice ID for its full text. Use null to list.
+   * Which list to read.
    */
-  id: string | null;
+  view: "overview" | "results" | "history" | "questions" | "notices" | "notice_history";
+  /**
+   * Start of the list page: 0 first, then nextOffset. Omit to start at 0.
+   */
+  offset?: number;
+  /**
+   * A question or notice ID for its full text. Omit to list.
+   */
+  id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4757,17 +4960,20 @@ export interface AgentTaskPage {
  * via the `definition` "AgentResultInput".
  */
 export interface AgentResultInput {
+  /**
+   * task_ ID of the task.
+   */
   task_id: string;
   /**
-   * Character offset, null starts at zero.
+   * Character position to start at. Omit to start at 0.
    */
   offset?: number | null;
   /**
-   * Page length in characters, null uses 16000.
+   * Page length in characters. Omit for 16000.
    */
   length?: number | null;
   /**
-   * Read the text projection or the full ACP session stream as newline-delimited JSON. Offsets are independent for each view.
+   * text reads the result text, acp the full ACP session stream as newline-delimited JSON. Offsets are independent for each view. Omit for text.
    */
   view?: "text" | "acp" | null;
 }
@@ -4787,17 +4993,32 @@ export interface ModelCapabilities {
  * via the `definition` "HttpResultInput".
  */
 export interface HttpResultInput {
+  /**
+   * resultId of the saved HTTP response.
+   */
   result_id: string;
-  offset?: number | null;
-  length?: number | null;
+  /**
+   * Character position to start at, such as nextOffset. Omit to start at 0.
+   */
+  offset?: number;
+  /**
+   * Most characters to return. Omit for a full page.
+   */
+  length?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "WebSearchInput".
  */
 export interface WebSearchInput {
+  /**
+   * Search words, such as bun release notes.
+   */
   query: string;
-  count?: number | null;
+  /**
+   * Number of results. Omit for the default.
+   */
+  count?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4849,7 +5070,7 @@ export interface TranscriptToolEvent {
   /**
    * The artifact this call opened.
    */
-  artifactId?: string & {readonly __brand: "ArtifactId"};
+  artifactId?: ArtifactId;
   /**
    * The text of this entry was deleted. Nothing opens it.
    */
@@ -5409,25 +5630,40 @@ export interface ConversationBusy {
  * via the `definition` "McpNotifyInput".
  */
 export interface McpNotifyInput {
+  /**
+   * The notice in plain words. It may be read aloud.
+   */
   text: string;
+  /**
+   * silent is kept without speaking. pause waits for a pause in the call. now is for urgent task notices; without a task it also waits for a pause.
+   */
   priority: MessagePriority;
+  /**
+   * Your name, shown with the notice. Omit to use the name of your credential.
+   */
   sender?: string;
+  /**
+   * A later notice with the same key replaces your earlier current one, such as build-status. Omit to keep both.
+   */
   key?: string;
+  /**
+   * Unique value of this notice. Repeat it only to retry the same notice. Omit without retries.
+   */
   idempotency_key?: string;
   /**
-   * Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.
+   * Notice validity in seconds from first acceptance. Omit for no time limit.
    */
   expires_in?: number;
   /**
-   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable.
+   * Topic tag for filtering notices in the working folder inbox, such as location. Only for a notice without a task ID. Omit for no tag.
    */
   shared_topic?: string;
   /**
-   * Require an attached voice client in the destination conversation when accepting this message.
+   * true rejects the notice unless a voice client is attached to the destination conversation. Omit or false to keep it either way.
    */
   only_if_active?: boolean;
   /**
-   * Files of the destination conversation to show with the notice. text describes them.
+   * upl_ IDs of files in the destination conversation to show with the notice, stored there with file_upload first. text describes them. Omit without files.
    *
    * @minItems 1
    * @maxItems 10
@@ -5464,7 +5700,13 @@ export interface McpNotifyInput {
         AttachmentId,
         AttachmentId
       ];
+  /**
+   * ID of your open task that this belongs to. Omit to send as an authenticated sender without one.
+   */
   task_id?: TaskId;
+  /**
+   * Destination conversation, as named in the request. Omit to use the one of your task or the default for you.
+   */
   conversation_id?: ConversationId;
 }
 /**
@@ -5472,10 +5714,21 @@ export interface McpNotifyInput {
  * via the `definition` "McpAskInput".
  */
 export interface McpAskInput {
+  /**
+   * The question in plain words. It may be read aloud.
+   */
   question: string;
+  /**
+   * Your name, shown with the question. Omit to use the name of your credential.
+   */
   sender?: string;
+  /**
+   * Unique value of this question. Repeat it only to retry the same question.
+   */
   idempotency_key: string;
   /**
+   * Choices to offer. Omit for a free answer.
+   *
    * @maxItems 20
    */
   options?:
@@ -5686,13 +5939,25 @@ export interface McpAskInput {
         AgentOption,
         AgentOption
       ];
+  /**
+   * How long this call waits for the answer before it returns. Omit or set 0 to return at once.
+   */
   wait_seconds?: number;
+  /**
+   * Seconds until the question expires. Omit for no time limit.
+   */
   expires_in?: number;
   /**
-   * Require an attached voice client in the destination conversation when accepting this message.
+   * true rejects the question unless a voice client is attached to the destination conversation. Omit or false to keep it either way.
    */
   only_if_active?: boolean;
+  /**
+   * ID of your open task that this belongs to. Omit to send as an authenticated sender without one.
+   */
   task_id?: TaskId;
+  /**
+   * Destination conversation, as named in the request. Omit to use the one of your task or the default for you.
+   */
   conversation_id?: ConversationId;
 }
 /**
@@ -5879,6 +6144,9 @@ export interface ApprovalModeChanged {
  * via the `definition` "ApprovalModeToolInput".
  */
 export interface ApprovalModeToolInput {
+  /**
+   * get reads the current mode. ask or auto changes it.
+   */
   mode: "get" | "ask" | "auto";
 }
 /**
@@ -5886,9 +6154,21 @@ export interface ApprovalModeToolInput {
  * via the `definition` "ExternalAgentSubmitInput".
  */
 export interface ExternalAgentSubmitInput {
+  /**
+   * Name of an agent you are allowed to use.
+   */
   agent: string;
+  /**
+   * The work itself, complete and with the context the agent needs to do it.
+   */
   prompt: string;
+  /**
+   * A new unique value for each new task, such as summarize-notes-1. The same value returns the same task.
+   */
   idempotency_key: string;
+  /**
+   * Conversation that gets the task. Omit for the default one.
+   */
   conversation_id?: ConversationId;
   /**
    * Model for this task, in the user's words. Omit to use the agent's own configuration.
@@ -5899,7 +6179,7 @@ export interface ExternalAgentSubmitInput {
    */
   effort?: string | null;
   /**
-   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task.
    */
   resume_task_id?: string;
 }
@@ -6018,6 +6298,9 @@ export interface ArtifactEdit {
  * via the `definition` "ArtifactCreate".
  */
 export interface ArtifactCreate {
+  /**
+   * Conversation to show it in, as named in the request.
+   */
   conversation_id: ConversationId;
   /**
    * Short heading of the text.
@@ -6028,13 +6311,16 @@ export interface ArtifactCreate {
    */
   text?: string;
   /**
-   * A PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one.
+   * upl_ ID of a PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one. Omit for a text.
    */
-  file_id?: string & {readonly __brand: "AttachmentId"};
+  file_id?: AttachmentId;
   /**
-   * Your name, shown with the text. Without it, the name of your credential.
+   * Your name, shown with the text. Omit to use the name of your credential.
    */
   sender?: string;
+  /**
+   * Unique value of this text. Repeat it only to retry. Omit without retries.
+   */
   idempotency_key?: string;
 }
 /**
@@ -6085,6 +6371,9 @@ export interface ArtifactRefusal {
  * via the `definition` "McpArtifactLookup".
  */
 export interface McpArtifactLookup {
+  /**
+   * art_ ID of the text or file to delete.
+   */
   artifact_id: ArtifactId;
 }
 /**
@@ -6092,9 +6381,12 @@ export interface McpArtifactLookup {
  * via the `definition` "McpArtifactRead".
  */
 export interface McpArtifactRead {
+  /**
+   * art_ ID from the request.
+   */
   artifact_id: ArtifactId;
   /**
-   * For a file: where to continue its document text, the next_offset of the last page.
+   * For a file: where to continue its document text, the next_offset of the last page. Omit for the first page.
    */
   offset?: number;
 }
@@ -6103,6 +6395,9 @@ export interface McpArtifactRead {
  * via the `definition` "McpArtifactChange".
  */
 export interface McpArtifactChange {
+  /**
+   * art_ ID of the text to change.
+   */
   artifact_id: ArtifactId;
   /**
    * The revision you read.
@@ -6115,13 +6410,16 @@ export interface McpArtifactChange {
    */
   edits?: [ArtifactEdit, ...ArtifactEdit[]];
   /**
-   * The whole new text.
+   * The whole new text. Omit when you give edits.
    */
   text?: string;
   /**
-   * Your name, shown with the text. Without it, the name of your credential.
+   * Your name, shown with the text. Omit to use the name of your credential.
    */
   sender?: string;
+  /**
+   * Unique value of this change. Repeat it only to retry. Omit without retries.
+   */
   idempotency_key?: string;
 }
 /**
@@ -6147,46 +6445,47 @@ export interface ArtifactAction {
  * via the `definition` "ArtifactInput".
  */
 export interface ArtifactInput {
+  /**
+   * What to do with a text.
+   */
   action: "open" | "close" | "edit" | "undo" | "delete";
   /**
-   * art_ ID of an existing artifact.
+   * art_ ID of an existing artifact. Omit when open creates a new one.
    */
-  id: string | null;
+  id?: string;
   /**
-   * Short heading of a new artifact.
+   * Short heading of a new artifact. Omit unless open creates one.
    */
-  title: string | null;
+  title?: string;
   /**
-   * Markdown text of a new artifact, or for edit the whole new text.
+   * Markdown text of a new artifact, or for edit the whole new text. Omit unless open creates a text without result_id or edit replaces the whole text.
    */
-  text: string | null;
+  text?: string;
   /**
-   * Passages to replace. Each old must occur exactly once and no two may overlap.
+   * For edit: passages to replace. Each old must occur exactly once and no two may overlap. Omit unless edit replaces passages instead of the whole text.
    */
-  edits:
-    | {
-        /**
-         * Exact passage of the current text.
-         */
-        old: string;
-        /**
-         * What takes its place.
-         */
-        new: string;
-      }[]
-    | null;
+  edits?: {
+    /**
+     * Exact passage of the current text.
+     */
+    old: string;
+    /**
+     * What takes its place.
+     */
+    new: string;
+  }[];
   /**
-   * Revision that edit or undo changes.
+   * Revision that edit or undo changes. Omit for other actions.
    */
-  revision: number | null;
+  revision?: number;
   /**
-   * call_ or task_ ID whose finished result becomes the text.
+   * For open with a title: call_ or task_ ID whose finished result becomes the text. Omit unless open copies a result.
    */
-  result_id: string | null;
+  result_id?: string;
   /**
-   * Where to continue reading a long text: the nextOffset of the last page.
+   * For open with an id: where to continue a long text, the nextOffset of the last page. Omit to start at the beginning.
    */
-  offset: number | null;
+  offset?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -6202,6 +6501,9 @@ export interface AttachmentUpload {
  * via the `definition` "FileUpload".
  */
 export interface FileUpload {
+  /**
+   * Conversation that gets the file, as named in the request.
+   */
   conversation_id: ConversationId;
   /**
    * File name to show.
@@ -6220,9 +6522,12 @@ export interface FileUpload {
    */
   sha256: string;
   /**
-   * Your name, stored with the file. Without it, the name of your credential.
+   * Your name, stored with the file. Omit to use the name of your credential.
    */
   sender?: string;
+  /**
+   * Unique value of this upload. Repeat it only to retry the same upload. Omit without retries.
+   */
   idempotency_key?: string;
 }
 /**
@@ -6241,7 +6546,13 @@ export interface FileUploadTicket {
  * via the `definition` "FileLookup".
  */
 export interface FileLookup {
+  /**
+   * Conversation that holds the file.
+   */
   conversation_id: ConversationId;
+  /**
+   * upl_ ID of the file.
+   */
   file_id: AttachmentId;
 }
 /**
@@ -6830,7 +7141,7 @@ export interface McpServerStatus {
   /**
    * Revision of the loaded connection available for explicit selection.
    */
-  selectionRevision?: string;
+  selectionRevision?: McpConnectionRevision;
   selectedAfterRestart?: boolean;
   enabled?: boolean;
   editable?: McpConnectionInput;
@@ -7049,6 +7360,90 @@ export interface PublicConfig {
     name: string;
     origin: string;
   };
+}
+/**
+ * The model and thinking level saved for one agent. A missing value means the agent's default.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelPreference".
+ */
+export interface AgentModelPreference {
+  model?: string;
+  modelName?: string;
+  effort?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelPreferences".
+ */
+export interface AgentModelPreferences {
+  agents: {
+    [k: string]: AgentModelPreference;
+  };
+}
+/**
+ * Replaces what is saved for one agent. Leave a value out to use the agent's default.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelChange".
+ */
+export interface AgentModelChange {
+  agent: string;
+  preference: AgentModelPreference;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelEntry".
+ */
+export interface AgentModelEntry {
+  name: string;
+  /**
+   * choice: model and thinking can be saved. fixed: the configuration sets the model. none: the agent offers no choice.
+   */
+  kind: "choice" | "fixed" | "none";
+  preference: AgentModelPreference;
+  fixedModel?: string;
+  /**
+   * A trait of the agent that the user should know before choosing.
+   */
+  quirk?: "never-asks" | "own-mode" | "changes-own-default";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelList".
+ */
+export interface AgentModelList {
+  agents: AgentModelEntry[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOfferedValue".
+ */
+export interface AgentOfferedValue {
+  value: string;
+  name: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOptionsInput".
+ */
+export interface AgentOptionsInput {
+  agent: string;
+  /**
+   * Read the thinking levels of this model. Without it, those of the agent's default.
+   */
+  model?: string;
+}
+/**
+ * What the agent offered just now, read from a session without a prompt.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOptions".
+ */
+export interface AgentOptions {
+  status: "listed" | "failed";
+  models: AgentOfferedValue[];
+  efforts: AgentOfferedValue[];
 }
 /**
  * One newline-delimited record in the durable Agent Client Protocol session stream.

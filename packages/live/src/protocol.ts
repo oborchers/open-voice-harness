@@ -1,6 +1,7 @@
 import { gptConnectionOptions } from './adapter-settings';
 import { responsesProviderSettings } from './responses-selection';
 import { gptProviderEvents } from './provider-events';
+import { strictFunction } from './openai-strict';
 import type { ExternalEnvelope, LiveConnect, LiveEvent, ProfileText } from '@ovh/core/contracts';
 
 export function object(value: unknown): { [key: string]: unknown } {
@@ -48,7 +49,12 @@ function voiceOutput(voice: string | undefined) {
  * models follow the same rules, so silence needs a result that says the request is settled.
  */
 const settled = 'Done, nothing to say.';
+/** The backend gets typed words as this quote. Without the note it could take them for data. */
+const typedNote = `A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request.`;
 const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: ${settled}`;
+/** For the voice model after typed words that went to the backend, so only one of them answers. */
+export const typedHandoffNote =
+  'The caller typed the newest message in your context. The backend already has it and works on it. Do not delegate it and do not answer it yourself. Say its answer when it arrives.';
 export const voiceNote = `When a delegation returns only "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
 
 /**
@@ -72,14 +78,16 @@ export function gptDelegation(input: LiveConnect) {
   const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
   if (delegation === 'client') return { ...settings, type: 'client' as const };
   const { hostedTools, options } = responsesProviderSettings(connection);
-  const instructions = withNote(input.backendInstructions ?? input.instructions, backendNote);
+  const instructions = withNote(
+    input.backendInstructions ?? input.instructions,
+    `${typedNote} ${backendNote}`,
+  );
   const tools = [
     ...(input.tools ?? []).map(({ name, description, parameters }) => ({
       type: 'function',
       name,
       description,
-      parameters,
-      ...(functionStrict === undefined ? {} : { strict: functionStrict }),
+      ...strictFunction(parameters, functionStrict),
     })),
     ...(input.hostedTools ?? []),
     ...(hostedTools ?? []),

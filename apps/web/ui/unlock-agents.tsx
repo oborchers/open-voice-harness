@@ -1,6 +1,13 @@
-import type { AgentSettingsTarget, CapabilityAgent, CapabilitySettings } from '@ovh/core/contracts';
+import type {
+  AgentModelEntry,
+  AgentSettingsTarget,
+  CapabilityAgent,
+  CapabilitySettings,
+} from '@ovh/core/contracts';
+import { ChevronRight } from 'lucide-react';
 import { useId } from 'react';
 import { Button } from './button';
+import { effortLabel } from './effort-label';
 import { AgentDetails } from './unlock-agent-details';
 import { field, Section, SwitchRow } from './unlock-kit';
 import type { Unlock } from './unlock-kit';
@@ -55,6 +62,55 @@ function SetupAgent({
   );
 }
 
+/** What the list says about an agent: what it runs with, or why it cannot yet. */
+function summary(entry: AgentModelEntry | undefined, agent: CapabilityAgent | undefined): string {
+  if (entry?.kind === 'choice') {
+    const { model, modelName, effort } = entry.preference;
+    const name = model ? (modelName ?? model) : 'Default model';
+    return effort ? `${name} · ${effortLabel(effort)}` : name;
+  }
+  if (entry?.kind === 'fixed') return entry.fixedModel!;
+  if (entry) return 'No model choice';
+  return agent ? state(agent) : 'Configured in a settings file';
+}
+
+function Row({ name, line, open }: { name: string; line: string; open: (name: string) => void }) {
+  return (
+    <li className="border-b border-line last:border-b-0">
+      <button
+        type="button"
+        className="flex min-h-16 w-full cursor-pointer items-center justify-between gap-3 py-2 text-left"
+        onClick={() => open(name)}
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold [overflow-wrap:anywhere]">
+            {agentLabel(name)}
+          </span>
+          <span className="block truncate text-sm text-muted">{line}</span>
+        </span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
+      </button>
+    </li>
+  );
+}
+
+/** The agents of a server whose other settings this browser may only read. */
+export function AgentRows({
+  models,
+  open,
+}: {
+  models: AgentModelEntry[];
+  open: (name: string) => void;
+}) {
+  return (
+    <ul>
+      {models.map((entry) => (
+        <Row key={entry.name} name={entry.name} line={summary(entry, undefined)} open={open} />
+      ))}
+    </ul>
+  );
+}
+
 function status(
   agent: CapabilityAgent | undefined,
   target: AgentSettingsTarget | undefined,
@@ -64,21 +120,17 @@ function status(
   return 'Configured in a settings file';
 }
 
-function Agent({
-  name,
-  agent,
-  target,
-  locked,
-  unlock,
-  onboarding,
-}: {
+interface AgentProps {
   name: string;
   agent?: CapabilityAgent | undefined;
   target?: AgentSettingsTarget | undefined;
   locked: CapabilitySettings['locked'];
   unlock: Unlock;
   onboarding: boolean;
-}) {
+}
+
+function Agent(props: AgentProps) {
+  const { name, agent, target, locked, unlock, onboarding } = props;
   const label = agentLabel(name);
   return (
     <li className="space-y-3 border-b border-line py-4 last:border-b-0">
@@ -93,8 +145,21 @@ function Agent({
         </div>
         {agent && <SetupAgent {...{ agent, locked, unlock, onboarding }} />}
       </div>
+      <AgentControls {...props} />
+    </li>
+  );
+}
+
+function AgentControls({ name, agent, target, locked, unlock, onboarding }: AgentProps) {
+  return (
+    <>
       {target && (
-        <AgentDetails target={target} label={label} unlock={unlock} compact={onboarding} />
+        <AgentDetails
+          target={target}
+          label={agentLabel(name)}
+          unlock={unlock}
+          compact={onboarding}
+        />
       )}
       {agent?.configured && (
         <IncomingHandoffs
@@ -111,7 +176,7 @@ function Agent({
           this agent. This permission comes from configuration.
         </p>
       )}
-    </li>
+    </>
   );
 }
 
@@ -148,6 +213,34 @@ function IncomingHandoffs({
       disabled={unlock.busy || locked}
       change={(on) => unlock.change({ handWork: { [agent.name]: on } })}
     />
+  );
+}
+
+/** Everything about one agent apart from its model. */
+export function AgentAdvanced({
+  name,
+  settings,
+  unlock,
+}: {
+  name: string;
+  settings: CapabilitySettings;
+  unlock: Unlock;
+}) {
+  const agent = settings.agents.find((item) => item.name === name);
+  const target = settings.agentTargets?.find((item) => item.name === name);
+  return (
+    <>
+      <p className="text-sm text-muted">{status(agent, target)}</p>
+      <AgentControls
+        name={name}
+        agent={agent}
+        target={target}
+        locked={settings.locked}
+        unlock={unlock}
+        onboarding={false}
+      />
+      {agent && <SetupAgent {...{ agent, locked: settings.locked, unlock, onboarding: false }} />}
+    </>
   );
 }
 
@@ -188,10 +281,15 @@ export function UnlockAgents({
   settings,
   unlock,
   onboarding = false,
+  models,
+  open,
 }: {
   settings: CapabilitySettings;
   unlock: Unlock;
   onboarding?: boolean;
+  models?: AgentModelEntry[] | undefined;
+  /** Opens the page of one agent. */
+  open?: (name: string) => void;
 }) {
   const installed = new Map(settings.agents.map((agent) => [agent.name as string, agent]));
   const targets = new Map(settings.agentTargets?.map((target) => [target.name, target]));
@@ -200,21 +298,27 @@ export function UnlockAgents({
         .filter((agent) => addable(agent) || agent.configured === 'unlock')
         .map(({ name }) => name)
     : [...new Set([...installed.keys(), ...targets.keys(), ...settings.otherAgents])];
-  const list = (
-    <ul className="mt-2">
-      {entries.map((name) => (
-        <Agent
+  const entry = (name: string) => {
+    const agent = installed.get(name);
+    const target = targets.get(name);
+    const added = agent ? agent.configured !== undefined : true;
+    if (!onboarding && open && added)
+      return (
+        <Row
           key={name}
           name={name}
-          agent={installed.get(name)}
-          target={targets.get(name)}
-          locked={settings.locked}
-          unlock={unlock}
-          onboarding={onboarding}
+          line={summary(
+            models?.find((item) => item.name === name),
+            agent,
+          )}
+          open={open}
         />
-      ))}
-    </ul>
-  );
+      );
+    return (
+      <Agent key={name} {...{ name, agent, target, locked: settings.locked, unlock, onboarding }} />
+    );
+  };
+  const list = <ul className="mt-2">{entries.map(entry)}</ul>;
   if (onboarding)
     return (
       <>

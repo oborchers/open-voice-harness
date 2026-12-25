@@ -6,6 +6,7 @@ import { geminiFixture, google } from './gemini-fixture';
 import { replaceableLive } from '../../packages/server/src/bootstrap/replaceable-live';
 import { mcpVoiceTools } from '../../packages/server/src/bootstrap/mcp-voice-tools';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+import type { ToolOfferObserver } from '../../packages/server/src/bootstrap/tool-offer-record';
 const fakeConfig = () =>
   effectiveConfig(
     [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
@@ -109,12 +110,15 @@ test.each([['new'], []])(
       return requests.length === 1 ? 'sent' : 'current-call';
     };
     const profile = fakeConfig().values.profile;
-    const owner = replaceableLive(() => ({
-      adapter,
-      adapterId: 'fixture',
-      resolved: resolvedLive(profile),
-      profile,
-    }));
+    const opened: number[] = [];
+    const changes: Parameters<ToolOfferObserver['changed']>[] = [];
+    const owner = replaceableLive(
+      () => ({ adapter, adapterId: 'fixture', resolved: resolvedLive(profile), profile }),
+      {
+        opened: ({ providerGen }) => opened.push(providerGen),
+        changed: (...change) => changes.push(change),
+      },
+    );
     const tool = (name: string): LiveTool => ({ name, description: name, parameters: {} });
     const current = [
       tool('b__other'),
@@ -155,8 +159,10 @@ test.each([['new'], []])(
     );
     expect(requests).toEqual([current.map(({ name }) => name), current.map(({ name }) => name)]);
     reject();
+    expect(changes.map(([, , status]) => status)).toEqual(['sent', 'current-call', 'rejected']);
     expect(await reload('a', same)).toMatchObject({ directUpdate: 'current-call' });
     expect(requests).toHaveLength(3);
+    expect(opened).toEqual([1]);
     owner.adapter.close();
   },
 );

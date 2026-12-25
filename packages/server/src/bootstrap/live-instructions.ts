@@ -6,7 +6,6 @@ import type {
   LiveTool,
   ResolvedLive,
   ResolvedSources,
-  RuntimeConfig,
 } from '@ovh/core/contracts';
 import {
   liveCanReadInstructions,
@@ -15,9 +14,9 @@ import {
   liveStartupContextSize,
   startupInstructionBudget,
 } from '@ovh/live';
-import { definition, sourceMetadata } from '@ovh/tools';
-import type { Tools } from '@ovh/tools';
+import { sourceMetadata } from '@ovh/tools';
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
+import { instructionReader } from './instruction-reader';
 
 type Workspace = {
   config: EffectiveConfig;
@@ -34,13 +33,7 @@ type Candidate = {
   deferredSources: (Part & { index: number })[];
   delivery: Delivery;
 };
-export const instructionReader = 'read_live_instructions';
 const catalogSource = 'skill and agent catalog';
-
-function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
-  const allow = profile.tools?.enabled;
-  return !allow || allow.includes(instructionReader);
-}
 
 function setting(loaded: Workspace, key: string, text: string): Part {
   const origin = loaded.config.origins[key] ?? 'defaults';
@@ -299,7 +292,7 @@ function skillGuide(tools: readonly LiveTool[], adapter: string, resolved: Resol
   const canUse = (tool: string) =>
     tools.some(({ name }) => name === tool) && liveCanReadInstructions(adapter, resolved, tool);
   const usage = canUse('skill_load')
-    ? 'A matching skill is a capability you can use. Call skill_load with the skill name and resource set to null, then follow its guidance within your permissions.'
+    ? 'A matching skill is a capability you can use. Call skill_load with the skill name and no resource, then follow its guidance within your permissions.'
     : canUse('read')
       ? 'A matching skill is a capability you can use. Run it by using the read tool through your tool interface or delegation to open the listed SKILL.md, then follow its guidance within your permissions.'
       : 'This call has no usable read tool. You can use skills only through a configured agent that can access them, when agent delegation is available.';
@@ -372,50 +365,4 @@ export function sourceSizes(parts: Part[], adapter: string): string {
       .map(({ source, text }) => `${source}: ${size(text)} ${unit}`)
       .join('; ') + '.'
   );
-}
-
-export function registerInstructionReader(
-  tools: Tools,
-  sources: Part[],
-  profile: RuntimeConfig['profile'],
-): void {
-  if (!sources.length || !instructionReaderEnabled(profile)) return;
-  const bytes = Math.min(16384, profile.tools?.output_bytes ?? 65536);
-  tools.registerTool(
-    {
-      ...definition(instructionReader, 'Read a page of a referenced Live instruction source.', {
-        source: { type: 'integer', minimum: 1, maximum: sources.length },
-        offset: { type: 'integer', minimum: 0 },
-      }),
-      effect: 'read',
-    },
-    (input) => {
-      const { source, offset } = input as { source: number; offset: number };
-      const part = sources[source - 1]!;
-      return Promise.resolve(readPage(part, offset, bytes));
-    },
-    `tool:${instructionReader}`,
-  );
-}
-
-function readPage(part: Part, offset: number, bytes: number) {
-  if (offset > part.text.length) throw new Error('Invalid instruction offset');
-  const encoder = new TextEncoder();
-  const length = Math.min(part.text.length - offset, bytes);
-  let low = 0;
-  let high = length + 1;
-  while (low + 1 < high) {
-    const middle = Math.floor((low + high) / 2);
-    const text = part.text.slice(offset, offset + middle);
-    if (encoder.encode(JSON.stringify(text)).length <= bytes) low = middle;
-    else high = middle;
-  }
-  let end = offset + low;
-  // Do not separate the two code units of a supplementary character.
-  if (end < part.text.length && /[\uDC00-\uDFFF]/u.test(part.text.charAt(end))) end--;
-  return {
-    source: part.source,
-    text: part.text.slice(offset, end),
-    nextOffset: end < part.text.length ? end : null,
-  };
 }

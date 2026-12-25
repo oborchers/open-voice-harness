@@ -2,6 +2,14 @@ import type { RuntimeConfig } from '@ovh/core/contracts';
 
 type AgentProfile = NonNullable<RuntimeConfig['profile']['agents']>[string];
 
+/** Traits of an agent that no list reports, recognised by what its profile starts. */
+export function agentQuirk({ command, args }: Pick<AgentProfile, 'command' | 'args'>) {
+  const started = [command ?? '', ...(args ?? [])].map((part) => part.split(/[\\/]/).at(-1)!);
+  if (started.some((part) => part.startsWith('pi-acp'))) return 'never-asks';
+  if (started[0] === 'goose') return 'own-mode';
+  if (started[0] === 'opencode') return 'changes-own-default';
+}
+
 /** The startup-verified ACP entries of examples/acp. A test keeps both identical. */
 export const codingAgents = {
   claude: {

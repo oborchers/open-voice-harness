@@ -33,9 +33,10 @@ export function agentAdapters(
 export function agentSettings(
   provider: ReturnType<typeof runtimeLive>,
   services: ReturnType<typeof toolServices>,
-  agents: ReturnType<typeof agentRuntime>['agents'],
+  { agents, choices }: Pick<ReturnType<typeof agentRuntime>, 'agents' | 'choices'>,
 ) {
   return () => ({
+    choices,
     profile: provider.profile(),
     catalog: callCatalog(provider.resolved(), services),
     agents,

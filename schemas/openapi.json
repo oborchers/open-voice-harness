@@ -9242,6 +9242,315 @@
         }
       }
     },
+    "/v1/settings/agent-models": {
+      "get": {
+        "operationId": "get__v1_settings_agent-models",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentModelList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put__v1_settings_agent-models",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentModelChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentModelList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/settings/agent-options": {
+      "post": {
+        "operationId": "post__v1_settings_agent-options",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentOptionsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/coding-agents": {
       "post": {
         "operationId": "post__v1_settings_coding-agents",
@@ -13563,31 +13872,27 @@
         "properties": {
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How many skills to skip. Omit to start at the first one."
           }
         },
-        "required": [
-          "offset"
-        ]
+        "required": []
       },
       "SkillLoadInput": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Skill name exactly as the skill list shows it."
           },
           "resource": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "null loads SKILL.md; otherwise a relative resource path"
+            "type": "string",
+            "description": "Relative resource path inside the skill, such as references/example.md. Omit to load SKILL.md."
           }
         },
         "required": [
-          "name",
-          "resource"
+          "name"
         ]
       },
       "TaskToolResultInput": {
@@ -13595,25 +13900,21 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "description": "Reference of one earlier result. Omit to list the result references."
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Where to start, such as nextOffset. Counts characters, or result references without id. Omit to start at 0."
           },
           "length": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Most characters to return, or most result references without id. Omit for 16000."
           }
         },
-        "required": [
-          "id",
-          "offset",
-          "length"
-        ]
+        "required": []
       },
       "LiveTool": {
         "type": "object",
@@ -13958,7 +14259,7 @@
           "state",
           "status"
         ],
-        "description": "PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception."
+        "description": "PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception. Over WebRTC, rendered is computed from jitter buffer counts and the page's pause, sound and stop state."
       },
       "IceCandidateKind": {
         "enum": [
@@ -14755,6 +15056,102 @@
                   "same_group",
                   "different_group",
                   "unknown"
+                ]
+              },
+              "intervention": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "A change this page made to the call audio. `time` is the page clock in milliseconds.",
+                "properties": {
+                  "target": {
+                    "enum": [
+                      "output",
+                      "microphone"
+                    ]
+                  },
+                  "action": {
+                    "enum": [
+                      "muted",
+                      "lowered",
+                      "paused",
+                      "replaced",
+                      "released"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "target",
+                  "action",
+                  "reason"
+                ]
+              },
+              "reception": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "How one stretch of received sound, usually one answer, arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.",
+                "properties": {
+                  "connection": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Number of the media connection in this call."
+                  },
+                  "announcedMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The page received the provider's output start."
+                  },
+                  "streamMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The remote audio track arrived."
+                  },
+                  "packetMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Audio packets arrived after none for at least 600 ms, sampled every 100 ms."
+                  },
+                  "unmutedMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The remote track reported unmute."
+                  },
+                  "mutedMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The remote track reported mute."
+                  },
+                  "playingMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The audio element reported playing."
+                  },
+                  "pausedMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The audio element reported pause."
+                  },
+                  "waitingMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The audio element reported waiting."
+                  },
+                  "soundMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The page first measured sound in the received audio, ahead of local muting."
+                  },
+                  "packetsDiscarded": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Packets the receiver discarded since the previous report."
+                  }
+                },
+                "required": [
+                  "connection"
                 ]
               }
             },
@@ -16543,7 +16940,8 @@
         "additionalProperties": false,
         "properties": {
           "command": {
-            "type": "string"
+            "type": "string",
+            "description": "Shell command to run with bash in the server working folder, such as ls -la."
           }
         },
         "required": [
@@ -16555,22 +16953,23 @@
         "additionalProperties": false,
         "properties": {
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "File to read, relative to the working folder or absolute, such as notes/todo.md."
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Byte position to start at, such as nextOffset. Omit to start at 0."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1048576
+            "maximum": 1048576,
+            "description": "Most bytes to return. Omit for the largest page."
           }
         },
         "required": [
-          "path",
-          "offset",
-          "limit"
+          "path"
         ]
       },
       "WriteInput": {
@@ -16578,10 +16977,12 @@
         "additionalProperties": false,
         "properties": {
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "File to write, relative to the working folder or absolute."
           },
           "text": {
-            "type": "string"
+            "type": "string",
+            "description": "The whole new content of the file."
           }
         },
         "required": [
@@ -16594,13 +16995,16 @@
         "additionalProperties": false,
         "properties": {
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "File to change, relative to the working folder or absolute."
           },
           "old": {
-            "type": "string"
+            "type": "string",
+            "description": "Exact text to replace. It must occur exactly once in the file."
           },
           "replacement": {
-            "type": "string"
+            "type": "string",
+            "description": "Text that takes its place. An empty string removes the old text."
           }
         },
         "required": [
@@ -16614,7 +17018,8 @@
         "additionalProperties": false,
         "properties": {
           "pattern": {
-            "type": "string"
+            "type": "string",
+            "description": "Glob relative to the working folder, such as src/**/*.ts."
           }
         },
         "required": [
@@ -16626,15 +17031,16 @@
         "additionalProperties": false,
         "properties": {
           "pattern": {
-            "type": "string"
+            "type": "string",
+            "description": "JavaScript regular expression, matched line by line."
           },
           "glob": {
-            "type": "string"
+            "type": "string",
+            "description": "Which files to search, as a glob relative to the working folder, such as **/*.md. Omit to search every file."
           }
         },
         "required": [
-          "pattern",
-          "glob"
+          "pattern"
         ]
       },
       "WebFetchInput": {
@@ -16642,7 +17048,8 @@
         "additionalProperties": false,
         "properties": {
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "Full address of a public page, such as https://example.com/page."
           }
         },
         "required": [
@@ -16798,13 +17205,16 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "Short ID of this choice, such as yes."
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "description": "Words shown for this choice."
           },
           "kind": {
-            "type": "string"
+            "type": "string",
+            "description": "Sort of choice, such as answer. An answer grants no permission."
           }
         },
         "required": [
@@ -17358,7 +17768,8 @@
         "additionalProperties": false,
         "properties": {
           "agent": {
-            "type": "string"
+            "type": "string",
+            "description": "Name of a configured agent, as agent_list shows it."
           }
         },
         "required": [
@@ -17370,66 +17781,49 @@
         "additionalProperties": false,
         "properties": {
           "agent": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Use the named agent, or null for the agent selected in Settings."
+            "type": "string",
+            "description": "Use the named agent. Omit for the agent selected in Settings."
           },
           "prompt": {
-            "type": "string"
+            "type": "string",
+            "description": "The work itself, complete and with the context the agent needs to do it."
           },
           "idempotency_key": {
-            "type": "string"
+            "type": "string",
+            "description": "A new unique value for each new task, such as summarize-notes-1. Repeat it only to replay the same submission."
           },
           "attachments": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "description": "Uploaded attachment IDs from this conversation. At most 20 unique IDs.",
+            "type": "array",
+            "description": "Uploaded attachment IDs from this conversation. At most 20 unique IDs. Omit to send none.",
             "items": {
               "type": "string",
               "minLength": 1
             }
           },
           "working_folder": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
-            "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+            "description": "A directory name from the known local folders or a specific path. Omit to use the configured ACP folder, or inherit the folder of the task being continued."
           },
           "model": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Model for this task, in the user's words. Null unless the user named one."
+            "description": "Model for this task, in the user's words. Omit unless the user named one."
           },
           "effort": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
             "maxLength": 40,
-            "description": "Reasoning effort for this task, such as low, medium or high. Null unless the user named one."
+            "description": "Reasoning effort for this task, such as low, medium or high. Omit unless the user named one."
           },
           "resume_task_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
-            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task."
           }
         },
         "required": [
-          "agent",
           "prompt",
           "idempotency_key"
         ]
@@ -17439,32 +17833,21 @@
         "additionalProperties": false,
         "properties": {
           "agent": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Use the named agent, or null for the agent selected in Settings."
+            "type": "string",
+            "description": "Use the named agent. Omit for the agent selected in Settings."
           },
           "working_folder": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
-            "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+            "description": "A directory name from the known local folders or a specific path. Omit to use the configured ACP folder, or inherit the folder of the task being continued."
           },
           "resume_task_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
-            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task."
           }
         },
-        "required": [
-          "agent"
-        ]
+        "required": []
       },
       "AgentWorkingFolder": {
         "oneOf": [
@@ -17511,7 +17894,8 @@
         "additionalProperties": false,
         "properties": {
           "task_id": {
-            "type": "string"
+            "type": "string",
+            "description": "task_ ID of the task."
           }
         },
         "required": [
@@ -17528,50 +17912,32 @@
             "description": "req_ for an agent question, permission or confirmation. msg_ for a back-channel or inbox question. task_ for a follow-up to a running task."
           },
           "text": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The caller's actual words for msg_ or req_, or the follow-up for task_."
+            "type": "string",
+            "description": "The caller's actual words for msg_ or req_, or the follow-up for task_. Omit when option_id or decline alone answers a req_."
           },
           "option_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "req_ only: the exact option ID the caller chose."
+            "type": "string",
+            "description": "req_ only: the exact option ID the caller chose. Omit unless req_ offers options."
           },
           "scope": {
             "enum": [
               "once",
               "task",
-              "session",
-              null
+              "session"
             ],
-            "description": "req_ approval only: the scope the caller chose after hearing the concrete action and target. Null means once."
+            "description": "req_ approval only: the scope the caller chose after hearing the concrete action and target. Omit to mean once."
           },
           "decline": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "req_ only: true declines the request. Null means false."
+            "type": "boolean",
+            "description": "req_ only: true declines the request with its genuine single-use rejection. Omit unless declining."
           },
           "content_json": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "req_ only: JSON object matching the pending form schema, or null."
+            "type": "string",
+            "description": "req_ only: JSON object matching the pending form schema, written as text, such as {\"name\":\"Ada\"}. Omit unless req_ asks for a form."
           }
         },
         "required": [
-          "id",
-          "text",
-          "option_id",
-          "scope",
-          "decline",
-          "content_json"
+          "id"
         ]
       },
       "StatusInput": {
@@ -17579,12 +17945,9 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
-            "description": "task_, call_, msg_ or a resultId. Null lists what is open."
+            "description": "task_, call_, msg_ or a resultId. Omit to list what is open."
           },
           "view": {
             "enum": [
@@ -17592,34 +17955,24 @@
               "history",
               "notices",
               "notice_history",
-              "acp",
-              null
+              "acp"
             ],
-            "description": "Without id: null lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream."
+            "description": "Without id: omit to list everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream as newline-delimited JSON. Omit otherwise."
           },
           "offset": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Start of the page: list position without id, character position of the text with id. Null starts at zero."
+            "description": "Start of the page: list position without id, character position of the text with id. Omit to start at zero."
           },
           "topic": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "minLength": 1,
             "maxLength": 160,
-            "description": "Optional notice topic filter for notices, such as location. Null discovers all notices."
+            "description": "Notice topic to filter by, such as location. Omit to discover all notices and for every other view."
           },
           "cursor": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": "object",
             "additionalProperties": false,
             "properties": {
               "resultsBefore": {
@@ -17628,7 +17981,8 @@
                   "null"
                 ],
                 "minimum": 1,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "resultsBefore of nextCursor, unchanged."
               },
               "questionsBefore": {
                 "type": [
@@ -17640,34 +17994,31 @@
                   "time": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 40
+                    "maxLength": 40,
+                    "description": "time from that questionsBefore."
                   },
                   "id": {
                     "type": "string",
                     "minLength": 30,
-                    "maxLength": 30
+                    "maxLength": 30,
+                    "description": "id from that questionsBefore."
                   }
                 },
                 "required": [
                   "time",
                   "id"
-                ]
+                ],
+                "description": "questionsBefore of nextCursor, unchanged."
               }
             },
             "required": [
               "resultsBefore",
               "questionsBefore"
             ],
-            "description": "Pass nextCursor of the previous unread page unchanged for the next page. Null for the first page."
+            "description": "Pass nextCursor of the previous unread page unchanged for the next page. Omit for the first page."
           }
         },
-        "required": [
-          "id",
-          "view",
-          "offset",
-          "topic",
-          "cursor"
-        ]
+        "required": []
       },
       "MessagePriority": {
         "enum": [
@@ -17784,7 +18135,8 @@
               "microphone_off",
               "sound_off",
               "sound_on"
-            ]
+            ],
+            "description": "What to do with the running call."
           }
         },
         "required": [
@@ -17849,10 +18201,12 @@
         "additionalProperties": false,
         "properties": {
           "task_id": {
-            "$ref": "#/components/schemas/TaskId"
+            "$ref": "#/components/schemas/TaskId",
+            "description": "Your open task, to ask about its conversation. Omit without one."
           },
           "conversation_id": {
-            "$ref": "#/components/schemas/ConversationId"
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Conversation to check. Omit to use the one resolved for you."
           }
         }
       },
@@ -18264,7 +18618,8 @@
         "additionalProperties": false,
         "properties": {
           "message_id": {
-            "$ref": "#/components/schemas/MessageId"
+            "$ref": "#/components/schemas/MessageId",
+            "description": "msg_ ID that notify or ask returned."
           }
         },
         "required": [
@@ -18349,22 +18704,19 @@
         "additionalProperties": false,
         "properties": {
           "server": {
-            "type": "string"
+            "type": "string",
+            "description": "Server name exactly as mcp_list shows it."
           },
           "cursor": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "description": "nextCursor of the last catalog page. Omit to start at the first page."
           },
           "tools": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Names of the tools to describe in full, copied from the catalog. Omit to list a catalog page instead."
           }
         },
         "required": [
@@ -18377,7 +18729,8 @@
         "properties": {
           "call_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "call_ ID of the open MCP task."
           }
         },
         "required": [
@@ -18389,7 +18742,8 @@
         "additionalProperties": false,
         "properties": {
           "server": {
-            "type": "string"
+            "type": "string",
+            "description": "Server name exactly as mcp_list shows it."
           }
         },
         "required": [
@@ -18401,7 +18755,8 @@
         "additionalProperties": false,
         "properties": {
           "server": {
-            "type": "string"
+            "type": "string",
+            "description": "Server name exactly as mcp_list shows it."
           },
           "action": {
             "type": "string",
@@ -18413,33 +18768,25 @@
               "prompt",
               "subscribe",
               "unsubscribe"
-            ]
+            ],
+            "description": "resources, templates or prompts list them. resource reads one resource and prompt reads one prompt. subscribe and unsubscribe watch a resource."
           },
           "cursor": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "description": "For a list: nextCursor of the last page. Omit for the first page and for other actions."
           },
           "target": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "description": "Resource URI for resource, subscribe and unsubscribe, or prompt name for prompt. Omit for lists."
           },
           "arguments": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "description": "For prompt: its arguments as one JSON object with string values, written as text, such as {\"language\":\"en\"}. Omit otherwise."
           }
         },
         "required": [
           "server",
-          "action",
-          "cursor",
-          "target",
-          "arguments"
+          "action"
         ]
       },
       "McpResultPage": {
@@ -18476,10 +18823,12 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Qualified tool name exactly as mcp_discover shows it, such as notes__save. Never invent or shorten a name."
           },
           "arguments": {
-            "type": "string"
+            "type": "string",
+            "description": "The arguments of that tool as one JSON object written as text, such as {\"title\":\"Groceries\"}, or {} when it takes none. Do not wrap it in another object or encode it twice."
           }
         },
         "required": [
@@ -20082,28 +20431,22 @@
               "questions",
               "notices",
               "notice_history"
-            ]
+            ],
+            "description": "Which list to read."
           },
           "offset": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Start of the list page: 0 first, then nextOffset. Omit to start at 0."
           },
           "id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A question or notice ID for its full text. Use null to list."
+            "type": "string",
+            "description": "A question or notice ID for its full text. Omit to list."
           }
         },
         "required": [
-          "view",
-          "offset",
-          "id"
+          "view"
         ]
       },
       "AgentTaskPage": {
@@ -20145,7 +20488,8 @@
         "additionalProperties": false,
         "properties": {
           "task_id": {
-            "type": "string"
+            "type": "string",
+            "description": "task_ ID of the task."
           },
           "offset": {
             "type": [
@@ -20153,7 +20497,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "Character offset, null starts at zero."
+            "description": "Character position to start at. Omit to start at 0."
           },
           "length": {
             "type": [
@@ -20161,7 +20505,7 @@
               "null"
             ],
             "minimum": 1,
-            "description": "Page length in characters, null uses 16000."
+            "description": "Page length in characters. Omit for 16000."
           },
           "view": {
             "type": [
@@ -20173,7 +20517,7 @@
               "acp",
               null
             ],
-            "description": "Read the text projection or the full ACP session stream as newline-delimited JSON. Offsets are independent for each view."
+            "description": "text reads the result text, acp the full ACP session stream as newline-delimited JSON. Offsets are independent for each view. Omit for text."
           }
         },
         "required": [
@@ -20366,21 +20710,18 @@
         "additionalProperties": false,
         "properties": {
           "result_id": {
-            "type": "string"
+            "type": "string",
+            "description": "resultId of the saved HTTP response."
           },
           "offset": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
+            "type": "integer",
+            "minimum": 0,
+            "description": "Character position to start at, such as nextOffset. Omit to start at 0."
           },
           "length": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 1
+            "type": "integer",
+            "minimum": 1,
+            "description": "Most characters to return. Omit for a full page."
           }
         },
         "required": [
@@ -20393,15 +20734,14 @@
         "properties": {
           "query": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Search words, such as bun release notes."
           },
           "count": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 1,
-            "maximum": 20
+            "maximum": 20,
+            "description": "Number of results. Omit for the default."
           }
         },
         "required": [
@@ -21829,41 +22169,46 @@
         "properties": {
           "text": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "The notice in plain words. It may be read aloud."
           },
           "priority": {
-            "$ref": "#/components/schemas/MessagePriority"
+            "$ref": "#/components/schemas/MessagePriority",
+            "description": "silent is kept without speaking. pause waits for a pause in the call. now is for urgent task notices; without a task it also waits for a pause."
           },
           "sender": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Your name, shown with the notice. Omit to use the name of your credential."
           },
           "key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "A later notice with the same key replaces your earlier current one, such as build-status. Omit to keep both."
           },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Unique value of this notice. Repeat it only to retry the same notice. Omit without retries."
           },
           "expires_in": {
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 2592000,
-            "description": "Notice validity in seconds from first acceptance. If omitted, the notice has no time limit."
+            "description": "Notice validity in seconds from first acceptance. Omit for no time limit."
           },
           "shared_topic": {
             "type": "string",
             "minLength": 1,
             "maxLength": 160,
-            "description": "Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable."
+            "description": "Topic tag for filtering notices in the working folder inbox, such as location. Only for a notice without a task ID. Omit for no tag."
           },
           "only_if_active": {
             "type": "boolean",
-            "description": "Require an attached voice client in the destination conversation when accepting this message."
+            "description": "true rejects the notice unless a voice client is attached to the destination conversation. Omit or false to keep it either way."
           },
           "files": {
             "type": "array",
@@ -21873,13 +22218,15 @@
             "minItems": 1,
             "maxItems": 10,
             "uniqueItems": true,
-            "description": "Files of the destination conversation to show with the notice. text describes them."
+            "description": "upl_ IDs of files in the destination conversation to show with the notice, stored there with file_upload first. text describes them. Omit without files."
           },
           "task_id": {
-            "$ref": "#/components/schemas/TaskId"
+            "$ref": "#/components/schemas/TaskId",
+            "description": "ID of your open task that this belongs to. Omit to send as an authenticated sender without one."
           },
           "conversation_id": {
-            "$ref": "#/components/schemas/ConversationId"
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Destination conversation, as named in the request. Omit to use the one of your task or the default for you."
           }
         },
         "required": [
@@ -21893,44 +22240,52 @@
         "properties": {
           "question": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "The question in plain words. It may be read aloud."
           },
           "sender": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Your name, shown with the question. Omit to use the name of your credential."
           },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Unique value of this question. Repeat it only to retry the same question."
           },
           "options": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AgentOption"
             },
-            "maxItems": 20
+            "maxItems": 20,
+            "description": "Choices to offer. Omit for a free answer."
           },
           "wait_seconds": {
             "type": "number",
             "minimum": 0,
-            "maximum": 25
+            "maximum": 25,
+            "description": "How long this call waits for the answer before it returns. Omit or set 0 to return at once."
           },
           "expires_in": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "maximum": 2592000
+            "maximum": 2592000,
+            "description": "Seconds until the question expires. Omit for no time limit."
           },
           "only_if_active": {
             "type": "boolean",
-            "description": "Require an attached voice client in the destination conversation when accepting this message."
+            "description": "true rejects the question unless a voice client is attached to the destination conversation. Omit or false to keep it either way."
           },
           "task_id": {
-            "$ref": "#/components/schemas/TaskId"
+            "$ref": "#/components/schemas/TaskId",
+            "description": "ID of your open task that this belongs to. Omit to send as an authenticated sender without one."
           },
           "conversation_id": {
-            "$ref": "#/components/schemas/ConversationId"
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Destination conversation, as named in the request. Omit to use the one of your task or the default for you."
           }
         },
         "required": [
@@ -22603,7 +22958,8 @@
               "get",
               "ask",
               "auto"
-            ]
+            ],
+            "description": "get reads the current mode. ask or auto changes it."
           }
         },
         "required": [
@@ -22617,20 +22973,24 @@
           "agent": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 240
+            "maxLength": 240,
+            "description": "Name of an agent you are allowed to use."
           },
           "prompt": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100000
+            "maxLength": 100000,
+            "description": "The work itself, complete and with the context the agent needs to do it."
           },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 240
+            "maxLength": 240,
+            "description": "A new unique value for each new task, such as summarize-notes-1. The same value returns the same task."
           },
           "conversation_id": {
-            "$ref": "#/components/schemas/ConversationId"
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Conversation that gets the task. Omit for the default one."
           },
           "model": {
             "type": [
@@ -22653,7 +23013,7 @@
           "resume_task_id": {
             "type": "string",
             "minLength": 1,
-            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent. Omit for a new task."
           }
         },
         "required": [
@@ -23053,7 +23413,8 @@
         "additionalProperties": false,
         "properties": {
           "conversation_id": {
-            "$ref": "#/components/schemas/ConversationId"
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Conversation to show it in, as named in the request."
           },
           "title": {
             "type": "string",
@@ -23067,18 +23428,19 @@
           },
           "file_id": {
             "$ref": "#/components/schemas/AttachmentId",
-            "description": "A PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one."
+            "description": "upl_ ID of a PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one. Omit for a text."
           },
           "sender": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Your name, shown with the text. Without it, the name of your credential."
+            "description": "Your name, shown with the text. Omit to use the name of your credential."
           },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Unique value of this text. Repeat it only to retry. Omit without retries."
           }
         },
         "required": [
@@ -23177,7 +23539,8 @@
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "$ref": "#/components/schemas/ArtifactId"
+            "$ref": "#/components/schemas/ArtifactId",
+            "description": "art_ ID of the text or file to delete."
           }
         },
         "required": [
@@ -23189,12 +23552,13 @@
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "$ref": "#/components/schemas/ArtifactId"
+            "$ref": "#/components/schemas/ArtifactId",
+            "description": "art_ ID from the request."
           },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "For a file: where to continue its document text, the next_offset of the last page."
+            "description": "For a file: where to continue its document text, the next_offset of the last page. Omit for the first page."
           }
         },
         "required": [
@@ -23206,7 +23570,8 @@
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "$ref": "#/components/schemas/ArtifactId"
+            "$ref": "#/components/schemas/ArtifactId",
+            "description": "art_ ID of the text to change."
           },
           "revision": {
             "type": "integer",
@@ -23223,18 +23588,19 @@
           },
           "text": {
             "type": "string",
-            "description": "The whole new text."
+            "description": "The whole new text. Omit when you give edits."
           },
           "sender": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Your name, shown with the text. Without it, the name of your credential."
+            "description": "Your name, shown with the text. Omit to use the name of your credential."
           },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Unique value of this change. Repeat it only to retry. Omit without retries."
           }
         },
         "required": [
@@ -23287,35 +23653,24 @@
               "edit",
               "undo",
               "delete"
-            ]
+            ],
+            "description": "What to do with a text."
           },
           "id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "art_ ID of an existing artifact."
+            "type": "string",
+            "description": "art_ ID of an existing artifact. Omit when open creates a new one."
           },
           "title": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Short heading of a new artifact."
+            "type": "string",
+            "description": "Short heading of a new artifact. Omit unless open creates one."
           },
           "text": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Markdown text of a new artifact, or for edit the whole new text."
+            "type": "string",
+            "description": "Markdown text of a new artifact, or for edit the whole new text. Omit unless open creates a text without result_id or edit replaces the whole text."
           },
           "edits": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "description": "Passages to replace. Each old must occur exactly once and no two may overlap.",
+            "type": "array",
+            "description": "For edit: passages to replace. Each old must occur exactly once and no two may overlap. Omit unless edit replaces passages instead of the whole text.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -23336,38 +23691,22 @@
             }
           },
           "revision": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 1,
-            "description": "Revision that edit or undo changes."
+            "description": "Revision that edit or undo changes. Omit for other actions."
           },
           "result_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "call_ or task_ ID whose finished result becomes the text."
+            "type": "string",
+            "description": "For open with a title: call_ or task_ ID whose finished result becomes the text. Omit unless open copies a result."
           },
           "offset": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 0,
-            "description": "Where to continue reading a long text: the nextOffset of the last page."
+            "description": "For open with an id: where to continue a long text, the nextOffset of the last page. Omit to start at the beginning."
           }
         },
         "required": [
-          "action",
-          "id",
-          "title",
-          "text",
-          "edits",
-          "revision",
-          "result_id",
-          "offset"
+          "action"
         ]
       },
       "AttachmentPolicy": {
@@ -23469,7 +23808,8 @@
         "additionalProperties": false,
         "properties": {
           "conversation_id": {
-            "$ref": "#/components/schemas/ConversationId"
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Conversation that gets the file, as named in the request."
           },
           "name": {
             "type": "string",
@@ -23497,12 +23837,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Your name, stored with the file. Without it, the name of your credential."
+            "description": "Your name, stored with the file. Omit to use the name of your credential."
           },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Unique value of this upload. Repeat it only to retry the same upload. Omit without retries."
           }
         },
         "required": [
@@ -23563,10 +23904,12 @@
         "additionalProperties": false,
         "properties": {
           "conversation_id": {
-            "$ref": "#/components/schemas/ConversationId"
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Conversation that holds the file."
           },
           "file_id": {
-            "$ref": "#/components/schemas/AttachmentId"
+            "$ref": "#/components/schemas/AttachmentId",
+            "description": "upl_ ID of the file."
           }
         },
         "required": [
@@ -24827,7 +25170,7 @@
           },
           "rejectionDetail": {
             "$ref": "#/components/schemas/AgentRejectionDetail",
-            "tsType": "{ setting: 'model' | 'effort'; reason: 'unsupported' | 'unavailable' | 'ambiguous' | 'unconfirmed'; requested: string; candidates: string[]; total: number; reported?: string }"
+            "tsType": "{ setting: 'model' | 'effort'; reason: 'unsupported' | 'unavailable' | 'ambiguous' | 'unconfirmed'; requested: string; candidates: string[]; total: number; reported?: string; saved?: boolean }"
           },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
@@ -26391,6 +26734,10 @@
           "reported": {
             "type": "string",
             "description": "The value the agent reported instead of the requested one."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "The value is the one saved in the settings for this agent. The task named none."
           }
         },
         "required": [
@@ -26399,6 +26746,176 @@
           "requested",
           "candidates",
           "total"
+        ]
+      },
+      "AgentModelPreference": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The model and thinking level saved for one agent. A missing value means the agent's default.",
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "modelName": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "effort": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      },
+      "AgentModelPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AgentModelPreference"
+            }
+          }
+        },
+        "required": [
+          "agents"
+        ]
+      },
+      "AgentModelChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Replaces what is saved for one agent. Leave a value out to use the agent's default.",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "minLength": 1
+          },
+          "preference": {
+            "$ref": "#/components/schemas/AgentModelPreference"
+          }
+        },
+        "required": [
+          "agent",
+          "preference"
+        ]
+      },
+      "AgentModelEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "choice",
+              "fixed",
+              "none"
+            ],
+            "description": "choice: model and thinking can be saved. fixed: the configuration sets the model. none: the agent offers no choice."
+          },
+          "preference": {
+            "$ref": "#/components/schemas/AgentModelPreference"
+          },
+          "fixedModel": {
+            "type": "string"
+          },
+          "quirk": {
+            "enum": [
+              "never-asks",
+              "own-mode",
+              "changes-own-default"
+            ],
+            "description": "A trait of the agent that the user should know before choosing."
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "preference"
+        ]
+      },
+      "AgentModelList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentModelEntry"
+            }
+          }
+        },
+        "required": [
+          "agents"
+        ]
+      },
+      "AgentOfferedValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "name"
+        ]
+      },
+      "AgentOptionsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Read the thinking levels of this model. Without it, those of the agent's default."
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "AgentOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What the agent offered just now, read from a session without a prompt.",
+        "properties": {
+          "status": {
+            "enum": [
+              "listed",
+              "failed"
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentOfferedValue"
+            }
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentOfferedValue"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "models",
+          "efforts"
         ]
       },
       "AcpSessionSettings": {

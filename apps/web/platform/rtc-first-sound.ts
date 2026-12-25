@@ -9,6 +9,8 @@ export interface FirstSoundPorts {
   scheduler: Scheduler;
   sender(): RTCRtpSender | undefined;
   failed(): void;
+  /** The microphone signal is held back from the sender, or given back to it. */
+  changed(action: 'paused' | 'released', reason: string): void;
 }
 
 /**
@@ -50,12 +52,12 @@ export class RtcFirstSound {
   }
   voice(speaking: boolean): void {
     this.speaking = speaking;
-    if (speaking && this.restore) void this.release();
+    if (speaking && this.restore) void this.release('own_speech');
   }
   /** Gives the microphone back. Settles once the sender has its track again. */
-  release(): Promise<void> {
+  release(reason = 'first_sound_over'): Promise<void> {
     const restore = this.restore;
-    this.close();
+    this.end(reason);
     if (restore) this.restoring = restore().catch(() => this.ports.failed());
     return this.restoring;
   }
@@ -63,7 +65,7 @@ export class RtcFirstSound {
   async whileReleased(replace: () => Promise<void>): Promise<void> {
     this.replacing++;
     try {
-      await this.release();
+      await this.release('microphone_replaced');
       await replace();
     } finally {
       this.replacing--;
@@ -71,7 +73,13 @@ export class RtcFirstSound {
   }
   /** The peer ends, so nothing is left to restore. */
   close(): void {
-    if (this.restore) this.done = true;
+    this.end('connection_closed');
+  }
+  private end(reason: string): void {
+    if (this.restore) {
+      this.done = true;
+      this.ports.changed('released', reason);
+    }
     this.restore = undefined;
     this.cancel?.();
     this.cancel = undefined;
@@ -82,6 +90,7 @@ export class RtcFirstSound {
     const track = sender?.track;
     if (!sender || !track) return;
     this.restore = () => sender.replaceTrack(track);
+    this.ports.changed('paused', 'first_sound');
     void sender.replaceTrack(null).catch(() => this.ports.failed());
     this.timed = this.audible;
     this.wait(this.audible ? AFTER_SOUND_MS : NO_SOUND_MS);

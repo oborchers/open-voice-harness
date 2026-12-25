@@ -3,6 +3,7 @@ import type { AgentCheck, AgentSettingsTarget } from '@ovh/core/contracts';
 import type { configuration } from './configuration';
 import { voiceAgentTargetAllowed } from './client-policy';
 import { voiceToolCatalog } from './voice';
+import type { AgentChoiceSource } from './agent-model-settings';
 
 type Loaded = ReturnType<typeof configuration>;
 type Route = {
@@ -11,6 +12,7 @@ type Route = {
 };
 export interface AgentSettingsRuntime extends Route {
   agents: Pick<AgentTasks, 'inspect'>;
+  choices: ReadonlyMap<string, AgentChoiceSource>;
   preferredAgent(): string | null;
 }
 

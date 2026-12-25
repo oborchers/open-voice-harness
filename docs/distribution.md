@@ -193,8 +193,10 @@ enable the [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook).
 The workflow caches Bun, lockfile-keyed workspace dependencies and the two gate
 tools separately for each operating system and architecture. It cancels older
 runs on the same ref. Each part has its own timeout, including seven minutes
-for each integration shard and twelve for each of the two browser shards. A run with empty caches
-also downloads and builds the gate tools.
+for each integration shard and twelve for each of the four browser shards. A run with empty caches
+also downloads and builds the gate tools. Both kinds of shard are filled by measured seconds per
+test file, listed in [check-shards.ts](../scripts/check-shards.ts). A file without an entry still
+runs. Update the list from the job logs when one shard runs clearly longer than the others.
 
 [Platform builds and release](../.github/workflows/platform-builds.yml) starts
 when the maintainer pushes a stable `vMAJOR.MINOR.PATCH` tag on a commit in

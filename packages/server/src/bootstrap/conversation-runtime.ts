@@ -14,6 +14,7 @@ import { runtimeLive } from './replaceable-live';
 import { liveVoice } from './live-selection-changes';
 import { toolServices } from './tools';
 import { agentRuntime } from './agents';
+import { agentModelStore } from './agent-model-store';
 import { toolInputs } from './artifact-tool-input';
 import { builtinPorts } from './builtin';
 import { activeCallModels } from './voice';
@@ -144,7 +145,7 @@ function assembleVoice(
     liveResolved: provider.resolved,
     ...voiceMcpReload(provider, services, () => owned.audio.callState.ready),
     callModels: runtimeCallModels(loaded, ports, provider, owned),
-    agentSettings: agentSettings(provider, services, agentControl.agents),
+    agentSettings: agentSettings(provider, services, agentControl),
   };
 }
 
@@ -160,6 +161,7 @@ function runtimeAdapters(
 ) {
   const { services, gate, provider } = parts;
   const adapters = agentAdapters(services, () => provider.toolOffer()?.tools, ports.agents);
+  adapters.savedModels ??= agentModelStore(loaded.home);
   adapters.builtin ??= builtinPorts(
     { ...services, usageStore: store },
     gate,

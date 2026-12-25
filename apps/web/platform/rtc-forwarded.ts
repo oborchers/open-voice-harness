@@ -9,6 +9,9 @@ export interface ForwardedPorts {
   send(control: AudioControl): void;
   generations(): { clientGen: number; providerGen: number; playbackEpoch: number };
   mute(muted: boolean): void;
+  microphone(action: 'paused' | 'released', reason: string): void;
+  /** The provider's output start, as the data channel delivers it. */
+  announced(): void;
   delayEstimate(stats: RTCStatsReport): number | undefined;
   /** The connection to the provider cannot go on. */
   failed(): void;
@@ -26,6 +29,11 @@ export class RtcForwarded {
 
   constructor(private readonly ports: ForwardedPorts) {}
 
+  /** Whether the current peer forwards the provider's data channel. */
+  get active(): boolean {
+    return this.provider !== undefined;
+  }
+
   /** `interruptible`: the page can hear the user itself, so it may hold the microphone back. */
   open(peer: RTCPeerConnection, events: RtcEventChannel, interruptible: boolean): void {
     const failed = () => {
@@ -37,6 +45,7 @@ export class RtcForwarded {
             scheduler: this.ports.scheduler,
             sender: () => peer.getSenders().find((sender) => sender.track?.kind === 'audio'),
             failed,
+            changed: this.ports.microphone.bind(this.ports),
           },
           this.speaking,
         )
@@ -60,6 +69,7 @@ export class RtcForwarded {
         }),
       mute: (muted) => {
         if (muted) return cut.interrupted();
+        this.ports.announced();
         cut.resumed();
         first?.starts();
       },

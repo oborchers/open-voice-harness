@@ -16,8 +16,8 @@ export interface AnswerPorts {
   message?: (id: string, text: string, context?: ToolExecutionContext) => Promise<RequestAnswer>;
 }
 
-function required(value: string | null, id: string): string {
-  if (value === null || value === '') throw new InputError(`Answer ${id} with text`);
+function required(value: string | undefined, id: string): string {
+  if (value === undefined || value === '') throw new InputError(`Answer ${id} with text`);
   return value;
 }
 
@@ -47,8 +47,9 @@ function requestAnswer(input: AnswerInput): RequestAnswer {
     outcome: input.decline ? 'declined' : 'answered',
   };
   if (input.scope) result.scope = input.scope;
-  if (input.option_id !== null) result.optionId = input.option_id;
-  if (input.text !== null) result.text = input.text;
-  if (input.content_json !== null) result.content = JSON.parse(input.content_json) as JsonValue;
+  if (input.option_id !== undefined) result.optionId = input.option_id;
+  if (input.text !== undefined) result.text = input.text;
+  if (input.content_json !== undefined)
+    result.content = JSON.parse(input.content_json) as JsonValue;
   return result;
 }

@@ -8,7 +8,8 @@ and executable path references. Pass extra integration/browser test paths when a
 runtime dependency is not expressed in imports or source paths. Broad runtime or
 schema changes can select many tests and take longer than the two-minute target.
 GitHub Actions runs the full `bun run check` in parts on Linux for pull requests
-and pushes to main. Four integration jobs produce separate Istanbul reports.
+and pushes to main. Four integration and four browser jobs split their tests by the measured
+seconds in `scripts/check-shards.ts`. The integration jobs produce separate Istanbul reports.
 The coverage job merges all four with unit coverage before checking the existing
 per-module floors and requiring every production module. The final required job
 keeps the name `check (ubuntu-latest)` and requires every part to succeed.
@@ -220,6 +221,16 @@ because `toMatchObject` with an asymmetric matcher can replace elements in
 nested arrays.
 
 ## Changes
+
+A change to tools, their schemas, the tool offer or the instructions of a live model runs the
+[tool choice probe](docs/tool-choice-probe.md) against both providers before the merge, or says in
+the pull request why not, and records the result there. Paid runs need the owner's approval. An
+assumption about a provider counts only once it is documented or measured.
+
+Give every own tool and each of its input fields a description that says what goes
+in and, when optional or nullable, when to omit it or pass null. The static check
+rejects a missing one. Declare tools in `schemas/runtime.json`; add a declaration
+written in code to `scripts/tool-descriptions.ts`.
 
 Keep TypeScript strict. Production files fail above 400 executable lines. Extract into a
 sibling module of the same domain before a file reaches the limit.

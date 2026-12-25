@@ -44,7 +44,7 @@ export function httpApi(
     return jsonResponse<T>(await request(path, method, body, idempotency));
   }
   return {
-    ...capabilityApi(json),
+    ...capabilityApi(fetch, json),
     ...secretApi(fetch, json),
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),

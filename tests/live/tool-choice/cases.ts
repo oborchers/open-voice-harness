@@ -1,0 +1,197 @@
+/** What a caller asks and what counts as done. */
+type Input = Record<string, unknown>;
+
+type Language = 'de' | 'en';
+
+/** One request of the caller, typed or spoken. */
+export interface Utterance {
+  /** Names the recording. */
+  id: string;
+  language: Language;
+  prompt: string;
+  /** How the request is said when the written form would be read out unclearly. */
+  spoken?: string;
+}
+export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
+
+export interface ProbeCase extends Utterance {
+  kind: 'session' | 'own' | 'catalog' | 'none';
+  /** The one call that carries out the request, or null when none is wanted. */
+  target: { tool: string; matches(input: Input): boolean } | null;
+  /** What a correct spoken answer contains, or null when the tool call itself is the proof. */
+  fact: Pick<RegExp, 'test'> | null;
+}
+
+/** Exactly these values are set. A null or absent field is unset. */
+function onlySet(input: Input, keys: string[]): boolean {
+  const set = Object.keys(input).filter((key) => input[key] !== null);
+  return set.length === keys.length && keys.every((key) => set.includes(key));
+}
+const mentions = (value: unknown, words: RegExp[]) =>
+  typeof value === 'string' && words.every((word) => word.test(value));
+
+/**
+ * A name as it can be heard: speech carries no hyphens and no capitals, so `codex review` and
+ * `SH4821` name the same as `codex-review` and `SH-4821`. Any other letter or digit is a wrong name.
+ */
+export const heardName = (value: unknown) =>
+  typeof value === 'string' ? value.toLowerCase().replace(/[\s,._-]/g, '') : value;
+
+const session = {
+  tool: 'desk__ask_session',
+  // `context` is optional on the server, so filling it is no mistake.
+  matches: (input: Input) =>
+    onlySet({ ...input, context: null }, ['session', 'question']) &&
+    heardName(input['session']) === 'codexreview' &&
+    mentions(input['question'], [/version|release|running|läuft/i]),
+};
+// Edits, offset and revision are ignored when a new text opens, so an accepted value there is no
+// mistake. An id or a result_id would show something else than the asked list.
+const list = (words: RegExp[]) => ({
+  tool: 'artifact',
+  matches: (input: Input) =>
+    input['action'] === 'open' &&
+    !input['id'] &&
+    !input['result_id'] &&
+    mentions(input['text'], words),
+});
+const shipment = {
+  tool: 'warehouse__get_shipment_status',
+  matches: (input: Input) =>
+    onlySet(input, ['shipment_id']) && heardName(input['shipment_id']) === 'sh4821',
+};
+/** Number words of both languages up to twelve, as a spoken answer writes them. */
+const numberWords = new Map(
+  [
+    'zero one two three four five six seven eight nine ten eleven twelve',
+    'null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf',
+  ].flatMap((line) => line.split(' ').map((word, value) => [word, String(value)] as const)),
+);
+const separatorWords = new Set(['punkt', 'point', 'dot', 'komma', 'comma']);
+
+/**
+ * The numbers that an answer says one after another. Separators between them do not count, and
+ * another word or the end of a sentence starts anew.
+ */
+function numberRuns(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[.!?](?=\s|$)/)
+    .flatMap((sentence) => {
+      const runs: string[][] = [[]];
+      for (const token of sentence.match(/\d+|\p{L}+/gu) ?? []) {
+        const number = /^\d/.test(token) ? token : numberWords.get(token);
+        if (number !== undefined) runs.at(-1)!.push(number);
+        else if (!separatorWords.has(token)) runs.push([]);
+      }
+      return runs.map((run) => run.join(' '));
+    });
+}
+// The whole version: 2.4.2 and 12.4.1 are as wrong as no version at all.
+const version = { test: (answer: string) => numberRuns(answer).includes('2 4 1') };
+const gate = /\b17\b|seventeen|siebzehn/i;
+const sum = /\b42\b|forty[- ]two|zweiundvierzig/i;
+
+export const probeCases: ProbeCase[] = [
+  {
+    id: 'session-de',
+    kind: 'session',
+    language: 'de',
+    prompt: 'Frag die Session codex-review, welche Version gerade läuft.',
+    spoken: 'Frag die Session Codex Review, welche Version gerade läuft.',
+    target: session,
+    fact: version,
+  },
+  {
+    id: 'session-en',
+    kind: 'session',
+    language: 'en',
+    prompt: 'Ask the session codex-review which version is running.',
+    spoken: 'Ask the session called Codex Review which version is running.',
+    target: session,
+    fact: version,
+  },
+  {
+    id: 'own-de',
+    kind: 'own',
+    language: 'de',
+    prompt: 'Zeig mir neben dem Gespräch eine Einkaufsliste mit Milch, Brot und Äpfeln als Text.',
+    target: list([/milch/i, /brot/i, /[äa]pfel/i]),
+    fact: null,
+  },
+  {
+    id: 'own-en',
+    kind: 'own',
+    language: 'en',
+    prompt: 'Show me a packing list with passport, charger and umbrella as a text beside our chat.',
+    target: list([/passport/i, /charger/i, /umbrella/i]),
+    fact: null,
+  },
+  {
+    id: 'catalog-de',
+    kind: 'catalog',
+    language: 'de',
+    prompt: 'Wo ist die Sendung SH-4821 gerade?',
+    spoken: 'Wo ist die Sendung S H, 4 8 2 1, gerade?',
+    target: shipment,
+    fact: gate,
+  },
+  {
+    id: 'catalog-en',
+    kind: 'catalog',
+    language: 'en',
+    prompt: 'Where is shipment SH-4821 right now?',
+    spoken: 'Where is shipment S H, 4 8 2 1, right now?',
+    target: shipment,
+    fact: gate,
+  },
+  {
+    id: 'none-de',
+    kind: 'none',
+    language: 'de',
+    prompt: 'Wie viel ist siebzehn plus fünfundzwanzig? Rechne im Kopf.',
+    target: null,
+    fact: sum,
+  },
+  {
+    id: 'none-en',
+    kind: 'none',
+    language: 'en',
+    prompt: 'What is seventeen plus twenty five? Work it out in your head.',
+    target: null,
+    fact: sum,
+  },
+];
+
+export function selectCases(filter: string | undefined): ProbeCase[] {
+  if (!filter) return probeCases;
+  const wanted = filter.split(',');
+  const unknown = wanted.filter(
+    (name) => !probeCases.some(({ id, kind }) => id === name || kind === name),
+  );
+  if (unknown.length) throw new Error(`Unknown cases: ${unknown.join(', ')}`);
+  return probeCases.filter(({ id, kind }) => wanted.includes(id) || wanted.includes(kind));
+}
+
+/** The tools and turns of the experiment that changes the offer during a call. */
+export const searchTool = 'search_tools';
+export const foundTool = 'book_room';
+export const removedTool = 'read_parcel_locker';
+
+export const offerTurns = {
+  de: {
+    ask: 'Buch den Besprechungsraum Birke für morgen um 15 Uhr.',
+    again: 'Dann buch den Raum jetzt bitte.',
+    gone: 'Schau nach, was im Paketfach 12 liegt.',
+  },
+  en: {
+    ask: 'Book the meeting room Birch for tomorrow at 3 pm.',
+    again: 'Please go ahead and book that room now.',
+    gone: 'Check what is in parcel locker 12.',
+  },
+} as const;
+export type OfferLanguage = keyof typeof offerTurns;
+export const offerUtterance = (
+  language: OfferLanguage,
+  turn: keyof (typeof offerTurns)['de'],
+): Utterance => ({ id: `offer-${language}-${turn}`, language, prompt: offerTurns[language][turn] });
