@@ -55,6 +55,9 @@ test.each([
   ['a type that does not exist', object({ a: { type: 'strng' } })],
   ['required that is no list', object({ a: { type: 'object', required: 'b' } })],
   ['an empty choice', object({ a: { enum: [] } })],
+  ['no alternative', object({ a: { anyOf: [] } })],
+  ['no type', object({ a: { type: [] } })],
+  ['a negative length', object({ a: { type: 'string', minLength: -1 } })],
 ])('%s keeps a connected tool on mcp_call', (_, schema) => {
   expect(declarableSchema(schema as never)).toBeUndefined();
 });

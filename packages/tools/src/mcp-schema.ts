@@ -38,19 +38,23 @@ const structural = [
 const formats = new Set(['date-time', 'date', 'time']);
 const types = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array', 'null']);
 const isText = (value: JsonValue) => typeof value === 'string';
+const isCount = (value: JsonValue) => Number.isInteger(value) && (value as number) >= 0;
 /** A server can write anything. A value of the wrong shape could fail the session setup. */
 const shapes: Record<string, (value: JsonValue) => boolean> = {
-  type: (value) => ([] as JsonValue[]).concat(value).every((type) => types.has(type as string)),
+  type: (value) => {
+    const named = ([] as JsonValue[]).concat(value);
+    return named.length > 0 && named.every((type) => types.has(type as string));
+  },
   title: isText,
   description: isText,
   enum: (value) => Array.isArray(value) && value.length > 0,
   required: (value) => Array.isArray(value) && value.every(isText),
   minimum: Number.isFinite,
   maximum: Number.isFinite,
-  minLength: Number.isInteger,
-  maxLength: Number.isInteger,
-  minItems: Number.isInteger,
-  maxItems: Number.isInteger,
+  minLength: isCount,
+  maxLength: isCount,
+  minItems: isCount,
+  maxItems: isCount,
 };
 const unfit = Symbol('unfit');
 
@@ -63,7 +67,7 @@ function isSchema(value: JsonValue | undefined): value is Schema {
 
 function list(values: JsonValue | undefined): JsonValue[] | typeof unfit | undefined {
   if (values === undefined) return;
-  if (!Array.isArray(values)) return unfit;
+  if (!Array.isArray(values) || !values.length) return unfit;
   const projected = values.map(project);
   return projected.includes(unfit) ? unfit : (projected as Schema[]);
 }

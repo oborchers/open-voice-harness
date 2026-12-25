@@ -76,7 +76,7 @@ export class McpRoutes {
         entry,
       };
       this.port.routes.set(name, route);
-      tools.push({ name, ...(entry.summary ? { summary: entry.summary } : {}) });
+      tools.push(this.line(name, entry.summary));
     }
     server.source.qualifiedNames = [...this.serverRoutes(server)].flatMap(([name, route]) =>
       this.unfit(route) ? [] : [name],
@@ -137,13 +137,14 @@ export class McpRoutes {
     if (!server) return { status: 'unavailable' };
     const announcement = this.disclose(server);
     if (announcement) return announcement;
-    const current = this.revision(server);
-    const complete = this.completeness(server);
+    const outdated = this.outdated(server);
+    // A complete catalog stays in place while its pages are read again, so the offer has no gap.
+    const keep = server.status === 'ready' && this.port.completeCatalogs.has(server);
     const page = await server.discover(cursor, signal);
     if (!('tools' in page)) return page;
     if (this.port.available(name) !== server) return { status: 'unavailable' };
-    if (current !== this.revision(server)) return { status: 'catalog changed', nextCursor: null };
-    const keep = complete();
+    const newer = outdated();
+    if (newer) return newer;
     const nextCursor = page.nextCursor;
     if (cursor !== undefined && nextCursor === cursor)
       return { status: 'failed', reason: 'MCP repeated cursor' };
@@ -170,15 +171,29 @@ export class McpRoutes {
     }
     return this.catalogResult(server, { tools }, server.changes.tools, nextCursor ?? null);
   }
-  /**
-   * Whether a complete catalog stays in place while a page is read, so that the offer has no gap.
-   * A load of the whole catalog may also land during the read.
-   */
-  private completeness(server: McpClient): () => boolean {
-    const complete = () => server.status === 'ready' && this.port.completeCatalogs.has(server);
-    const before = complete();
-    const loaded = this.port.completeCatalogs.has(server);
-    return () => before || (!loaded && complete());
+  /** Answers in place of a page that became outdated while it was read. */
+  private outdated(server: McpClient): () => JsonValue | undefined {
+    const current = this.revision(server);
+    const loads = this.loads.get(server);
+    return () => {
+      if (current !== this.revision(server)) return { status: 'catalog changed', nextCursor: null };
+      // A load of the whole catalog landed meanwhile, which is newer than the page.
+      if (loads !== this.loads.get(server))
+        return this.catalogResult(
+          server,
+          { tools: this.lines(server) },
+          server.changes.tools,
+          null,
+        );
+    };
+  }
+  private lines(server: McpClient): JsonValue[] {
+    return [...this.serverRoutes(server)].map(([name, { entry }]) =>
+      this.line(name, entry.summary),
+    );
+  }
+  private line(name: string, summary: string): JsonValue {
+    return { name, ...(summary ? { summary } : {}) };
   }
   /** Removes what the pages just read no longer offer. */
   private prune(server: McpClient): void {
