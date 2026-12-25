@@ -3,6 +3,7 @@ import type {
   ApprovalTargetResolver,
   AgentId,
   AgentLaunch,
+  AgentModelChoice,
   AgentSubmission,
   AgentAcceptance,
   AgentResult,
@@ -57,6 +58,7 @@ export class AcpPool implements AgentBackend {
       maxConcurrentTasks?: number;
       queueLimit?: number;
       capture?: (taskId: TaskId) => AcpOutputWriter;
+      saved?: () => AgentModelChoice | undefined;
     },
   ) {
     this.capabilities = {

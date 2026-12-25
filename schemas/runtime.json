@@ -10860,7 +10860,7 @@
         },
         "rejectionDetail": {
           "$ref": "#/$defs/AgentRejectionDetail",
-          "tsType": "{ setting: 'model' | 'effort'; reason: 'unsupported' | 'unavailable' | 'ambiguous' | 'unconfirmed'; requested: string; candidates: string[]; total: number; reported?: string }"
+          "tsType": "{ setting: 'model' | 'effort'; reason: 'unsupported' | 'unavailable' | 'ambiguous' | 'unconfirmed'; requested: string; candidates: string[]; total: number; reported?: string; saved?: boolean }"
         },
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
@@ -11784,9 +11784,104 @@
         "reported": {
           "type": "string",
           "description": "The value the agent reported instead of the requested one."
+        },
+        "saved": {
+          "type": "boolean",
+          "description": "The value is the one saved in the settings for this agent. The task named none."
         }
       },
       "required": ["setting", "reason", "requested", "candidates", "total"]
+    },
+    "AgentModelPreference": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The model and thinking level saved for one agent. A missing value means the agent's default.",
+      "properties": {
+        "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "modelName": { "type": "string", "maxLength": 300 },
+        "effort": { "type": "string", "minLength": 1, "maxLength": 40 }
+      }
+    },
+    "AgentModelPreferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agents": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/AgentModelPreference" }
+        }
+      },
+      "required": ["agents"]
+    },
+    "AgentModelChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Replaces what is saved for one agent. Leave a value out to use the agent's default.",
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 },
+        "preference": { "$ref": "#/$defs/AgentModelPreference" }
+      },
+      "required": ["agent", "preference"]
+    },
+    "AgentModelEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "kind": {
+          "enum": ["choice", "fixed", "none"],
+          "description": "choice: model and thinking can be saved. fixed: the configuration sets the model. none: the agent offers no choice."
+        },
+        "preference": { "$ref": "#/$defs/AgentModelPreference" },
+        "fixedModel": { "type": "string" },
+        "quirk": {
+          "enum": ["never-asks", "own-mode", "changes-own-default"],
+          "description": "A trait of the agent that the user should know before choosing."
+        }
+      },
+      "required": ["name", "kind", "preference"]
+    },
+    "AgentModelList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agents": { "type": "array", "items": { "$ref": "#/$defs/AgentModelEntry" } }
+      },
+      "required": ["agents"]
+    },
+    "AgentOfferedValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": "string" },
+        "name": { "type": "string" }
+      },
+      "required": ["value", "name"]
+    },
+    "AgentOptionsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Read the thinking levels of this model. Without it, those of the agent's default."
+        }
+      },
+      "required": ["agent"]
+    },
+    "AgentOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the agent offered just now, read from a session without a prompt.",
+      "properties": {
+        "status": { "enum": ["listed", "failed"] },
+        "models": { "type": "array", "items": { "$ref": "#/$defs/AgentOfferedValue" } },
+        "efforts": { "type": "array", "items": { "$ref": "#/$defs/AgentOfferedValue" } }
+      },
+      "required": ["status", "models", "efforts"]
     },
     "AcpSessionSettings": {
       "type": "object",
@@ -12774,6 +12869,21 @@
       "put": {
         "request": "AgentSelection",
         "response": "CapabilitySettings"
+      }
+    },
+    "/v1/settings/agent-models": {
+      "get": {
+        "response": "AgentModelList"
+      },
+      "put": {
+        "request": "AgentModelChange",
+        "response": "AgentModelList"
+      }
+    },
+    "/v1/settings/agent-options": {
+      "post": {
+        "request": "AgentOptionsInput",
+        "response": "AgentOptions"
       }
     },
     "/v1/settings/coding-agents": {

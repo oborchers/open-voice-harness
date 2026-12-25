@@ -19,7 +19,7 @@ import type { ClientFiles } from './file-client';
 import type { RemoteOAuth } from './credentials';
 import type { ListenerAccess } from './access';
 import type { SetupControl } from './setup';
-import type { CapabilityControl } from './capabilities';
+import type { AgentModelControl, CapabilityControl } from './capabilities';
 import type { ControlCall, DisplayedCallControl } from './call-api';
 import type { SourceSettingsControl } from './source-settings';
 import type { BrowserPreferences } from './browser-preferences';
@@ -33,6 +33,7 @@ export interface ApiOptions extends BrowserPreferences {
   access?: ListenerAccess;
   setup?: SetupControl;
   capabilities?: CapabilityControl;
+  agentModels?: AgentModelControl;
   mcpSettings?: (request: Request, identity: RequestIdentity, peer?: string) => Promise<Response>;
   setupOnly?: boolean;
   store: Store;

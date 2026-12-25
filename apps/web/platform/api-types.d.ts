@@ -53,6 +53,10 @@ import type {
   SetupInput,
   SetupResult,
   SecretSlotList,
+  AgentModelChange,
+  AgentModelList,
+  AgentOptions,
+  AgentOptionsInput,
   ProviderCredentialCheck,
   SetupStatus,
   TranscriptEntry,
@@ -65,6 +69,10 @@ export interface Api {
   applyCapabilities(): Promise<CapabilitySettings>;
   selectAgent(agent: string | null): Promise<CapabilitySettings>;
   checkAgent(agent: string): Promise<AgentCheck>;
+  /** What is saved per agent. A signed-in operator may change it from anywhere. */
+  agentModels(): Promise<AgentModelList>;
+  saveAgentModel(change: AgentModelChange): Promise<AgentModelList>;
+  agentOptions(input: AgentOptionsInput, signal?: AbortSignal): Promise<AgentOptions>;
   codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
   /** Provider uses and credential sources. Stored values are never returned. */

@@ -1770,6 +1770,25 @@ model or an effort. External agents offer no choice. An agent may keep a model
 beyond the task: OpenCode without a configured `model` uses it for later
 sessions too.
 
+### Model and thinking per agent
+
+Settings holds a model and a thinking level per ACP agent, saved in
+`state/preferences/agent-models.toml` and read when a task starts, so a change
+needs no Apply. The order is the task's value, then the saved one, then
+`acpSession`, then the agent's own default. A saved value is an ID from the
+agent's list and is never matched by name. A saved model that is not offered
+fails the task before its prompt, with `rejectionDetail.saved`. So does a saved
+level that the model in use lacks, unless the task named another model: then
+the level stays at the agent's default.
+
+`GET` and `PUT /v1/settings/agent-models` read and replace the choices.
+`POST /v1/settings/agent-options` reads what one agent offers: a process of its
+own, a session without a prompt, then `session/delete` where the agent has it,
+and the process ends, also after a failure or when the request is dropped. One
+such process runs at a time, outside `agent_process_limit`. Nothing is stored.
+All three need a signed-in operator, from any address. Connected agents and the
+voice model have no access. Commands and environment variables stay local.
+
 ```toml
 [profile.agents.codex]
 backend = "acp"

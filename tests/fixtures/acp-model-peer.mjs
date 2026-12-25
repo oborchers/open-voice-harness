@@ -42,8 +42,14 @@ for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   appendFileSync(log, JSON.stringify({ method, params }) + '\n');
   const reply = (result) => send({ id, result });
-  if (method === 'initialize') reply({ protocolVersion: 1, agentCapabilities: { loadSession: true } });
+  if (method === 'initialize') {
+    appendFileSync(log, JSON.stringify({ method: 'process', params: { pid: process.pid } }) + '\n');
+    const agentCapabilities = { loadSession: true, sessionCapabilities: { delete: {} } };
+    reply({ protocolVersion: 1, agentCapabilities });
+  } else if (method === 'session/delete') reply({});
   else if (method === 'session/new') {
+    // Some agents take their time, long enough for a user to leave again.
+    if (quirk === 'slow') await new Promise((resume) => setTimeout(resume, 400));
     reply({ sessionId, ...settings() });
     // Some agents push their full list on their own.
     if (quirk === 'pushes')
@@ -53,6 +59,12 @@ for await (const line of createInterface({ input: process.stdin })) {
       }, 50);
   } else if (method === 'session/load') reply(settings());
   else if (method === 'session/set_config_option') {
+    // An agent that never answers, as one does that waits for a sign-in.
+    if (quirk === 'stalls') continue;
+    if (quirk === 'refuses') {
+      send({ id, error: { code: -32000, message: 'Refused' } });
+      continue;
+    }
     set(params);
     reply({ configOptions: options() });
   } else if (method === 'session/prompt' && quirk !== 'hold') turn(reply);

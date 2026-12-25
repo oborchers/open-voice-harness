@@ -1,4 +1,4 @@
-import type { ProviderCredentialCheck } from '@ovh/core/contracts';
+import type { AgentOptions, ProviderCredentialCheck } from '@ovh/core/contracts';
 import { ApiError, jsonResponse, mcpSettings } from './api-http';
 import type { Api, Json } from './api-types';
 
@@ -16,18 +16,21 @@ function secretForm(fetch: typeof globalThis.fetch, path: string, fields: Record
   });
 }
 export function capabilityApi(
+  fetch: typeof globalThis.fetch,
   json: Json,
-): Pick<
-  Api,
-  | 'capabilities'
-  | 'clientAccess'
-  | 'changeCapabilities'
-  | 'applyCapabilities'
-  | 'codingAgentToken'
-  | 'selectAgent'
-  | 'checkAgent'
-> {
+): Pick<Api, 'agentModels' | 'saveAgentModel' | 'agentOptions'> &
+  Pick<
+    Api,
+    | 'capabilities'
+    | 'clientAccess'
+    | 'changeCapabilities'
+    | 'applyCapabilities'
+    | 'codingAgentToken'
+    | 'selectAgent'
+    | 'checkAgent'
+  > {
   return {
+    ...agentModelApi(fetch, json),
     capabilities: () => json('/v1/settings/capabilities'),
     clientAccess: () => json('/v1/settings/client-access'),
     changeCapabilities: (change) => json('/v1/settings/capabilities', 'PUT', change),
@@ -35,6 +38,27 @@ export function capabilityApi(
     selectAgent: (agent) => json('/v1/settings/agent-target', 'PUT', { agent }),
     checkAgent: (agent) => json('/v1/settings/agent-check', 'POST', { agent }),
     codingAgentToken: (change) => json('/v1/settings/coding-agents', 'POST', change),
+  };
+}
+
+function agentModelApi(
+  fetch: typeof globalThis.fetch,
+  json: Json,
+): Pick<Api, 'agentModels' | 'saveAgentModel' | 'agentOptions'> {
+  return {
+    agentModels: () => json('/v1/settings/agent-models'),
+    saveAgentModel: (change) => json('/v1/settings/agent-models', 'PUT', change),
+    async agentOptions(input, signal) {
+      return jsonResponse<AgentOptions>(
+        await fetch('/v1/settings/agent-options', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+          ...(signal ? { signal } : {}),
+        }),
+      );
+    },
   };
 }
 

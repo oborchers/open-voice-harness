@@ -6,6 +6,10 @@ import {
 } from '@ovh/core';
 import type {
   AgentCheck,
+  AgentModelChange,
+  AgentModelList,
+  AgentOptions,
+  AgentOptionsInput,
   CapabilityChange,
   CapabilitySettings,
   CodingAgentTokenChange,
@@ -20,6 +24,13 @@ export interface CapabilityControl {
   token(change: CodingAgentTokenChange): CodingAgentTokenResult;
   check(name: string): Promise<AgentCheck>;
   select(name: string | null): CapabilitySettings;
+}
+
+/** The model and thinking level per agent. A signed-in operator may use these from anywhere. */
+export interface AgentModelControl {
+  list(): AgentModelList;
+  set(change: AgentModelChange): AgentModelList;
+  options(input: AgentOptionsInput, abandoned: AbortSignal): Promise<AgentOptions>;
 }
 
 /** A refused change with an explanation the local operator can act on. */

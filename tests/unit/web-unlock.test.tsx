@@ -51,6 +51,18 @@ function control(name: string): HTMLElement {
   if (!found) throw new Error(`No control named ${name}: ${page()}`);
   return found;
 }
+/** A row of the agent list: its name, and the line under it. */
+async function openAgent(label: string) {
+  const row = [...document.querySelectorAll<HTMLElement>('li > button')].find(
+    (node) => node.querySelector('span span')?.textContent === label,
+  );
+  if (!row) throw new Error(`No agent row ${label}: ${page()}`);
+  await act(async () => {
+    row.click();
+    await Promise.resolve();
+  });
+  await settle();
+}
 async function click(name: string) {
   await act(async () => {
     control(name).click();
@@ -121,6 +133,7 @@ test('agents are added, allowed to receive work and removed', async () => {
   await click('Add agent Claude Code');
   expect(page()).toContain('local');
   expect(page()).toContain('Configured in a settings file');
+  await openAgent('Claude Code');
   await click('Let connected agents hand work to Claude Code');
   await click('Remove agent Claude Code');
   expect(changes(app).slice(-2)).toEqual([
@@ -189,14 +202,19 @@ test('agent actions, checks and default choices reflect the active route', async
     return check.promise;
   };
   await render(app, 'Agents');
-  expect(page()).toContain('/fixture/usual');
-  expect(page()).toContain('Restart: OVH cannot reconnect');
-  expect(page()).toContain('the adapter can attempt to reconnect');
-  expect(page()).toContain('no check that can run without sending work');
-  expect(page()).toContain('Enable voice handoffs to check and use this agent');
-  expect(page()).toContain('The active voice configuration cannot send work');
   expect(page()).toContain('Install Node.js for npx');
+  const details = async (name: string, ...texts: string[]) => {
+    await openAgent(name);
+    for (const text of texts) expect(page()).toContain(text);
+  };
+  await details('relay', 'the adapter can attempt to reconnect', 'no check that can run without');
+  await click('All agents');
+  await details('paused', 'Enable voice handoffs to check and use this agent');
   expect(control('Allow voice handoffs to paused').hasAttribute('disabled')).toBe(true);
+  await click('All agents');
+  await details('offline', 'The active voice configuration cannot send work');
+  await click('All agents');
+  await details('Codex', '/fixture/usual', 'Restart: OVH cannot reconnect');
   await click('Check connection for codex');
   expect(page()).toContain('Checking the adapter');
   await click('Check connection for codex');
@@ -210,6 +228,7 @@ test('agent actions, checks and default choices reflect the active route', async
   app.ports.api.checkAgent = () => Promise.reject(new Error('offline'));
   await click('Check connection for codex');
   expect(page()).toContain('Check that it is running and try again');
+  await click('All agents');
 
   const picker = document.querySelector('select')!;
   expect(Array.from(picker.options).map(({ value }) => value)).toEqual(['', 'codex', 'relay']);
@@ -220,6 +239,7 @@ test('agent actions, checks and default choices reflect the active route', async
   });
   await settle();
   expect(app.log).toContain('select agent codex');
+  await openAgent('Codex');
   await click('Allow voice handoffs to Codex');
   expect(changes(app).at(-1)).toEqual({ voiceWork: { codex: false } });
 });

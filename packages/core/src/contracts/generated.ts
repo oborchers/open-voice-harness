@@ -85,6 +85,7 @@ export type AgentRejectionDetail = {
   candidates: string[];
   total: number;
   reported?: string;
+  saved?: boolean;
 };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3497,6 +3498,10 @@ export interface AgentRejectionDetail1 {
    * The value the agent reported instead of the requested one.
    */
   reported?: string;
+  /**
+   * The value is the one saved in the settings for this agent. The task named none.
+   */
+  saved?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -7004,6 +7009,90 @@ export interface PublicConfig {
     name: string;
     origin: string;
   };
+}
+/**
+ * The model and thinking level saved for one agent. A missing value means the agent's default.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelPreference".
+ */
+export interface AgentModelPreference {
+  model?: string;
+  modelName?: string;
+  effort?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelPreferences".
+ */
+export interface AgentModelPreferences {
+  agents: {
+    [k: string]: AgentModelPreference;
+  };
+}
+/**
+ * Replaces what is saved for one agent. Leave a value out to use the agent's default.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelChange".
+ */
+export interface AgentModelChange {
+  agent: string;
+  preference: AgentModelPreference;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelEntry".
+ */
+export interface AgentModelEntry {
+  name: string;
+  /**
+   * choice: model and thinking can be saved. fixed: the configuration sets the model. none: the agent offers no choice.
+   */
+  kind: "choice" | "fixed" | "none";
+  preference: AgentModelPreference;
+  fixedModel?: string;
+  /**
+   * A trait of the agent that the user should know before choosing.
+   */
+  quirk?: "never-asks" | "own-mode" | "changes-own-default";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentModelList".
+ */
+export interface AgentModelList {
+  agents: AgentModelEntry[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOfferedValue".
+ */
+export interface AgentOfferedValue {
+  value: string;
+  name: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOptionsInput".
+ */
+export interface AgentOptionsInput {
+  agent: string;
+  /**
+   * Read the thinking levels of this model. Without it, those of the agent's default.
+   */
+  model?: string;
+}
+/**
+ * What the agent offered just now, read from a session without a prompt.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOptions".
+ */
+export interface AgentOptions {
+  status: "listed" | "failed";
+  models: AgentOfferedValue[];
+  efforts: AgentOfferedValue[];
 }
 /**
  * One newline-delimited record in the durable Agent Client Protocol session stream.

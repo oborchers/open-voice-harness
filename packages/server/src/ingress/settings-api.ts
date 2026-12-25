@@ -6,6 +6,7 @@ import { localOperatorRequest } from './security';
 import { validIdentity, type RequestIdentity } from './credentials';
 import { operationFor } from './access';
 import { capabilityRoute } from './capabilities';
+import { agentModelRoute } from './agent-model-routes';
 import { clientAccess } from './client-access';
 import { readJson } from './request-json';
 
@@ -37,6 +38,8 @@ export async function capabilitySettingsRoute(
 ): Promise<Response | undefined> {
   if (new URL(request.url).pathname === '/v1/settings/client-access')
     return clientAccess(request, options, identity, peer);
+  const models = await agentModelRoute(request, options, identity);
+  if (models) return models;
   if (operationFor(request) !== 'unlock') return;
   if (!options.capabilities) throw new ServiceUnavailable('Capability settings unavailable');
   if (!localOperatorRequest(request, options.config.values.server, peer, identity.kind))
