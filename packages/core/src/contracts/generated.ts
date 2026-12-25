@@ -191,6 +191,12 @@ export type AudioControl =
       playbackEpoch: number;
     }
   | {
+      type: "audio_running";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+    }
+  | {
       type: "leaving";
     }
   | {

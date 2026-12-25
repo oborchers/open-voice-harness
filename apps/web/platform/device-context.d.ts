@@ -29,7 +29,6 @@ export interface DeviceContext {
   state(): DeviceState;
   updateCaptureTracks(stream?: MediaStream): void;
   routeContext(): Promise<void>;
-  settling(): boolean;
   post(control: WorkletControl): void;
   readonly environment: DeviceEnvironment;
   readonly tapForCapture: boolean;

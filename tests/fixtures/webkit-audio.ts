@@ -19,6 +19,10 @@ export function webkitAudio() {
   const contexts = new Set<ReturnType<typeof makeContext>>();
   const elements = new Set<ReturnType<typeof makeElement>>();
   const waiting: (() => void)[] = [];
+  /** Playback that only a tap starts again, as after some calls or Siri. */
+  let tapDemand: 'none' | 'play' | 'resume' = 'none';
+  let captureRequests = 0;
+  let held: Promise<void> | undefined;
   let paused: ReturnType<typeof makeElement>[] = [];
   const page = Object.defineProperties(new EventTarget(), {
     hidden: { get: () => hidden },
@@ -61,6 +65,7 @@ export function webkitAudio() {
     return track;
   }
 
+  /** A capture that a tap granted earlier. */
   function capturedStream(): MediaStream {
     const track = makeTrack();
     return {
@@ -73,14 +78,18 @@ export function webkitAudio() {
     // W/WebCore/Modules/mediastream/MediaDevices.cpp#L212: a request of a hidden page starts when
     // the page becomes visible.
     getUserMedia(_constraints?: MediaStreamConstraints): Promise<MediaStream> {
+      captureRequests++;
       // W/WebKit/UIProcess/UserMediaPermissionRequestManagerProxy.cpp#L501: a capture that the
       // page switched off is not granted again without the permission prompt. No test answers it.
       if (switchedOff) return new Promise(() => {});
-      return new Promise((resolve) => {
-        const start = () => resolve(capturedStream());
-        if (hidden) waiting.push(start);
-        else start();
-      });
+      // Nothing is captured before the grant, so the page gets no right to play from it.
+      const grant = () =>
+        new Promise<MediaStream>((resolve) => {
+          const start = () => resolve(capturedStream());
+          if (hidden) waiting.push(start);
+          else start();
+        });
+      return held ? held.then(grant) : grant();
     },
   };
 
@@ -126,10 +135,13 @@ export function webkitAudio() {
           (other) => other !== element && !other.paused && !other.muted && other.volume > 0,
         );
         const silent = element.muted || !element.volume;
+        if (tapDemand === 'play' && !tapping)
+          return denied('NotAllowedError', 'A user gesture is required');
         if (!(tapping || unlocked || silent || (stream && (capturing() || playing))))
           return denied('NotAllowedError', 'A user gesture is required');
         unlocked ||= tapping;
         element.paused = false;
+        if (tapping) tapDemand = 'none';
         queueMicrotask(() => element.onplaying?.());
         return Promise.resolve();
       },
@@ -159,7 +171,8 @@ export function webkitAudio() {
       // W/WebCore/Modules/webaudio/AudioContext.cpp#L337-L340: while playback may not begin the
       // promise stays open. It does not reject.
       /** Also used when an interruption ends: AudioContext.cpp#L753-L757 checks again. */
-      mayRun: () => (allowed ||= tapping || capturing()),
+      mayRun: () =>
+        tapDemand === 'resume' ? tapping : (allowed ||= tapping || capturing()),
       resume(): Promise<void> {
         if (!context.mayRun() || interrupted) return new Promise((resolve) => resumes.push(resolve));
         context.change('running');
@@ -201,6 +214,37 @@ export function webkitAudio() {
     context: makeContext,
     capture,
     endCapture,
+    grant: capturedStream,
+    /** A test's own track is the page's capture: ending or muting it counts here. */
+    adopt: (track: MediaStreamTrack) => {
+      tracks.add(track as unknown as ReturnType<typeof makeTrack>);
+    },
+    get captureRequests() {
+      return captureRequests;
+    },
+    /** New captures take until the returned function is called. */
+    delayCapture(): () => void {
+      let grant!: () => void;
+      held = new Promise<void>((resolve) => (grant = resolve));
+      return () => {
+        held = undefined;
+        grant();
+      };
+    },
+    /** The phone stops playing and refuses to start again without a tap. */
+    refusePlayback(): void {
+      tapDemand = 'play';
+      for (const element of elements) element.pause();
+    },
+    /** The audio context stops, and resume() stays open until a tap. */
+    stallPlayback(): void {
+      tapDemand = 'resume';
+      for (const context of contexts) context.change('suspended');
+    },
+    /** Something pauses the voice, which the phone lets resume by itself. */
+    pausePlayback(): void {
+      for (const element of elements) element.pause();
+    },
     get tapping() {
       return tapping;
     },

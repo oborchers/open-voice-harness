@@ -2921,6 +2921,16 @@ the local and remote choices when browser statistics identify a selected pair.
 candidate, and `relay` a relayed candidate. Relay protocol appears when the
 browser exposes it. The report omits addresses, SDP and credentials.
 
+A browser sends `audio_running` once per browser and provider generation, as soon as it can
+play the call and, unless the caller is muted, capture their voice. The server records it as
+`playback.audio_running`. A connected call without it is not yet one the caller can hear.
+
+On an iPhone or iPad the page restarts stopped audio by itself, first the microphone and then
+playback, once per disturbance, also while the page is hidden. Only a new microphone waits for a
+visible page. It shows **Resume audio** when the phone refuses the attempt, or when audio has
+neither started nor been refused for ten seconds. Until then a connected call without audio
+still reads **Restoring connection**, and the connection sound waits.
+
 Provider session creation includes an inline instruction and context payload.
 The report records credential resolution, session creation, the provider's
 `session.started` event when observed on the sideband, and any instruction

@@ -365,12 +365,7 @@ export function recoveryFixture(live = providers[0]!.live()) {
     },
     MediaMetadata: class {},
   });
-  const mobile = new MobileCall(
-    view as unknown as Window & typeof globalThis,
-    () => {},
-    false,
-    () => scheduler.now(),
-  );
+  const mobile = new MobileCall(view as unknown as Window & typeof globalThis, () => {}, false);
   /** Call sounds that started, each with what the phone did at that moment. */
   const sounds: { name: string; audible: boolean }[] = [];
   const states: CallState[] = [];
@@ -406,6 +401,7 @@ export function recoveryFixture(live = providers[0]!.live()) {
         networkEvents: net.watch,
         checkConnection: net.check,
         health: effects.health,
+        audioRunning: effects.running,
         output: effects.output,
         context: effects.context,
         device(events: DeviceEvents) {
@@ -431,8 +427,7 @@ export function recoveryFixture(live = providers[0]!.live()) {
       });
       return client;
     },
-    // The check after unmuting runs on a real timer, which a test lets fire with a short sleep.
-    { mobile, settleMs: 1 },
+    { mobile, scheduler },
   );
   live.audible = audible;
   call.watch!();
@@ -469,6 +464,12 @@ export function recoveryFixture(live = providers[0]!.live()) {
     mute(muted: boolean) {
       phone.tap(() => call.mute(muted));
     },
+    /** The person taps Resume audio. */
+    resume() {
+      phone.tap(() => call.resumeAudio?.());
+    },
+    /** How often the server was told that the caller can hear and be heard. */
+    reports: () => store.events(0).filter(({ type }) => type === 'playback.audio_running').length,
     /** What the caller has without touching the phone: OVH hears them and they hear OVH. */
     conversation() {
       return {

@@ -7,12 +7,10 @@ export interface KeyClient {
 }
 type RecordEvent = (event: string, detail: string) => void;
 
-/** The microphone key and the sound key of a call, and whether audio needs the person's tap. */
+/** The microphone key and the sound key of a call. */
 export class CallKeys {
   muted = false;
   soundOff = false;
-  /** Audio is paused or lost until the person resumes it. */
-  interrupted = false;
   private readonly client: () => KeyClient;
   private readonly mobile: MobileCall | undefined;
   private readonly record: RecordEvent | undefined;
@@ -32,7 +30,7 @@ export class CallKeys {
   }
   /** The keys never change each other: the sound key leaves the microphone alone, and vice versa. */
   reset(): void {
-    this.muted = this.soundOff = this.interrupted = false;
+    this.muted = this.soundOff = false;
   }
   mute(muted: boolean): void {
     this.muted = muted;

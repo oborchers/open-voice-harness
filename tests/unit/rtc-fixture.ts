@@ -23,8 +23,6 @@ export const rtcWelcome: AudioWelcome = {
 export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const time = virtualTime();
   const phone = webkitAudio();
-  // The page captures before a call connects, which lets it play without a tap.
-  void phone.mediaDevices.getUserMedia();
   const order: string[] = [];
   const controls: AudioControl[] = [];
   const states: DeviceState[] = [];
@@ -46,8 +44,10 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   let fixedElementVolume = false;
   const peers: ReturnType<typeof makePeer>[] = [];
   const audios: ReturnType<typeof makeAudio>[] = [];
-  const track = source?.getAudioTracks()[0] ?? ({ kind: 'audio' } as MediaStreamTrack);
-  const stream = source ?? ({ getAudioTracks: () => [track] } as unknown as MediaStream);
+  // The page captures before a call connects, which lets it play without a tap.
+  const stream = source ?? phone.grant();
+  const track = stream.getAudioTracks()[0]!;
+  if (source) phone.adopt(track);
   function stats() {
     return new Map<string, object>([
       [
