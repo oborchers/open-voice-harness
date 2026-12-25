@@ -16,7 +16,13 @@ import type { OfferResult } from '../live/tool-choice/offer';
 import { providerIds } from '../live/tool-choice/providers';
 import type { RunResult } from '../live/tool-choice/run';
 
-const current: Checksum = { tools: 't1', instructions: 'i1', adapters: 'a1', call: 'c1', flows: 'f1' };
+const current: Checksum = {
+  tools: 't1',
+  instructions: 'i1',
+  adapters: 'a1',
+  call: 'c1',
+  flows: 'f1',
+};
 const stamp = { date: '2030-01-02', commit: 'abc', checksum: current };
 
 /** Every run of every slot of one provider, all hits. */
