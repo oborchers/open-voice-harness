@@ -125,7 +125,10 @@ export class Responses {
         : (responseId ?? this.delegations.get(delegationId!));
     if (id && this.active.has(id)) this.settle(id, false);
     // A continuation that failed before it was created is not waited for either.
-    else if (!this.active.size) this.stopAwaiting();
+    else if (!this.active.size) {
+      this.stopAwaiting();
+      this.runTyped();
+    }
   }
   /** The backend connection closed, so no active response gets a final event. */
   disconnected(): void {

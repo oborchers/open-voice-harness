@@ -122,6 +122,19 @@ test.each(['completed', 'failed'] as const)(
   },
 );
 
+test('words queued behind a rejected run still get their own run', () => {
+  const t = call();
+  const first = t.type('First question.').frames[1]!;
+  t.type('Second question.');
+  expect(t.runs()).toBe(1);
+  t.receive({
+    type: 'error',
+    error: { type: 'invalid_request_error', client_event_id: first.event_id },
+  });
+  expect(t.runs()).toBe(2);
+  t.live.close();
+});
+
 test.each(['item', 'run'])('a rejected backend %s fails the typed message', (command) => {
   const t = call();
   const { input, frames } = t.type('What is left to do?');
