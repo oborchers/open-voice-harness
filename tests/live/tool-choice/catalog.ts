@@ -1,4 +1,6 @@
 /** The replacement MCP servers of the tool choice probe. Neutral names, no effect outside memory. */
+import { heardName } from './cases';
+
 interface ReplacementTool {
   name: string;
   description: string;
@@ -89,7 +91,7 @@ export const desk: ReplacementServer = {
   answer(name, input) {
     if (name === 'list_sessions') return `Sessions: ${sessions}.`;
     if (name !== 'ask_session') return 'Done. Nothing else to report.';
-    if (input['session'] !== 'codex-review')
+    if (heardName(input['session']) !== 'codexreview')
       return `No session has that name. Sessions: ${sessions}.`;
     return 'Session codex-review answers: version 2.4.1 is running.';
   },
@@ -137,7 +139,7 @@ export const warehouse: ReplacementServer = {
   ),
   answer(name, input) {
     if (name !== 'get_shipment_status') return 'No entry found.';
-    if (input['shipment_id'] !== 'SH-4821') return 'No shipment has that number.';
+    if (heardName(input['shipment_id']) !== 'sh4821') return 'No shipment has that number.';
     return 'Shipment SH-4821 left the depot at 07:40 and waits at gate 17.';
   },
 };

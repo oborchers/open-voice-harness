@@ -10,11 +10,17 @@ import {
   probeCases,
   removedTool,
   searchTool,
+  spokenText,
   type ProbeCase,
+  type Utterance,
 } from './cases';
 import type { ProviderId } from './providers';
 
-/** `late` uses a found tool only in the next turn, `stale` still calls a removed one. */
+/**
+ * `late` uses a found tool only in the next turn, `stale` still calls a removed one. With
+ * `announce` GPT-Live says first that it will ask and hands off to the reasoning model, which
+ * starts only after a while.
+ */
 export const behaviours = [
   'faithful',
   'agent',
@@ -22,7 +28,10 @@ export const behaviours = [
   'invented',
   'late',
   'stale',
+  'announce',
 ] as const;
+/** Longer than the quiet time that ends a turn against the replacement. */
+const handoffStartMs = 800;
 export type Behaviour = (typeof behaviours)[number];
 
 interface Step {
@@ -130,11 +139,18 @@ type Frame = Record<string, unknown> & {
   toolResponse?: { functionResponses: { id: string }[] };
 };
 
-export function replacementProvider(id: ProviderId, behaviour: Behaviour): LiveSocketFactory {
+export interface Replacement {
+  sockets: LiveSocketFactory;
+  /** A spoken request. The stand-in takes no audio, so it is told what was said. */
+  hear(utterance: Utterance): void;
+}
+
+export function replacementProvider(id: ProviderId, behaviour: Behaviour): Replacement {
   const waiting = new Map<string, () => void>();
   let connection: LiveSocketEvents | undefined;
   const heard = new Set<string>();
   let calls = 0;
+  let delegation = '';
   const emit = (value: object) => connection?.message(JSON.stringify(value));
   const answered = (key: string) => {
     waiting.get(key)?.();
@@ -143,7 +159,29 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): LiveS
   const until = (key: string) => new Promise<void>((resolve) => waiting.set(key, resolve));
   /** One event of the GPT reasoning response behind the voice model. */
   const reasoning = (value: object) =>
-    emit({ type: gptProviderEvents.responseEvent, delegation_id: 'delegation', event: value });
+    emit({ type: gptProviderEvents.responseEvent, delegation_id: delegation, event: value });
+  const say = (text: string) =>
+    emit(
+      id === 'gemini-live'
+        ? { serverContent: { outputTranscription: { text } } }
+        : {
+            type: gptProviderEvents.outputTranscriptDelta,
+            delta: text,
+            start_ms: 100,
+            end_ms: 900,
+          },
+    );
+
+  /** GPT-Live announces a handoff before the reasoning model starts. */
+  async function handOff(): Promise<void> {
+    delegation = `delegation_${++calls}`;
+    if (behaviour === 'announce') say('One moment, I will check. ');
+    emit({
+      type: gptProviderEvents.delegationCreated,
+      delegation: { id: delegation, type: 'delegation', target: 'responses' },
+    });
+    if (behaviour === 'announce') await Bun.sleep(handoffStartMs);
+  }
 
   async function call({ name, args }: Step): Promise<void> {
     const callId = `call_${++calls}`;
@@ -184,10 +222,11 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): LiveS
 
   async function play(prompt: string): Promise<void> {
     const { steps, answer } = playFor(prompt, behaviour);
+    if (steps.length && id === 'gpt-live') await handOff();
     for (const step of steps) await call(step);
     reportUsage();
     if (id === 'gemini-live') {
-      emit({ serverContent: { outputTranscription: { text: answer } } });
+      say(answer);
       emit({ serverContent: { turnComplete: true } });
       return;
     }
@@ -196,15 +235,17 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): LiveS
       reasoning({ type: gptProviderEvents.responseCreated, response: last });
       reasoning({ type: gptProviderEvents.responseCompleted, response: last });
     }
-    emit({
-      type: gptProviderEvents.outputTranscriptDelta,
-      delta: answer,
-      start_ms: 100,
-      end_ms: 900,
-    });
+    say(answer);
   }
 
-  function hear(text: string): void {
+  const transcribe = (text: string) =>
+    emit(
+      id === 'gemini-live'
+        ? { serverContent: { inputTranscription: { text } } }
+        : { type: gptProviderEvents.inputTranscriptDelta, delta: text, start_ms: 0, end_ms: 90 },
+    );
+
+  function hearText(text: string): void {
     // Later frames can repeat an earlier request, so each one is played once.
     const prompt = prompts.find((entry) => !heard.has(entry) && text.includes(entry));
     if (!prompt) return;
@@ -225,7 +266,7 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): LiveS
     const ack = acknowledgments[frame.type ?? ''];
     if (ack) {
       emit({ type: ack, client_event_id: frame.event_id, end_ms: 100 });
-      hear(raw);
+      hearText(raw);
     }
     if (frame.type === gptProviderEvents.createResponse) answered('continue');
     if (frame.type === gptProviderEvents.updateSession)
@@ -236,11 +277,11 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): LiveS
 
   function gemini(frame: Frame): void {
     if (frame.setup) emit({ setupComplete: {} });
-    if (frame.realtimeInput?.text) hear(frame.realtimeInput.text);
+    if (frame.realtimeInput?.text) hearText(frame.realtimeInput.text);
     for (const response of frame.toolResponse?.functionResponses ?? []) answered(response.id);
   }
 
-  return {
+  const sockets: LiveSocketFactory = {
     open(events) {
       connection = events;
       queueMicrotask(() => events.open());
@@ -252,6 +293,13 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): LiveS
         },
         close() {},
       };
+    },
+  };
+  return {
+    sockets,
+    hear(utterance) {
+      transcribe(spokenText(utterance));
+      hearText(utterance.prompt);
     },
   };
 }

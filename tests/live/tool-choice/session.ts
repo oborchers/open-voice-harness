@@ -1,28 +1,20 @@
-/** A fresh runtime with a live call, into which the probe types one turn after another. */
+/** A fresh runtime with a live call, into which the probe speaks or types one turn after another. */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
-import { conversationId } from '@ovh/core';
-import type { SessionId, TypedMessage } from '@ovh/core/contracts';
 import { readUsage, start } from '@ovh/server';
 import type { ReplacementServer } from './catalog';
+import type { Utterance } from './cases';
 import type { Connect } from './client';
-import type { ObservedCall } from './evaluate';
 import { startMcpServer, type Effect } from './mcp-server';
 import { probeProviders, providerPorts, type ProviderId } from './providers';
 import { replacementProvider, type Behaviour } from './replacement';
+import type { InputMode } from './speech';
+import { record, turn, type Runtime, type Timing, type Turn } from './turn';
 
-export interface Timing {
-  readyMs: number;
-  /** Settling after readiness, so the request does not talk over the call start. */
-  pauseMs: number;
-  maxMs: number;
-  /** Silence without open work after which the answer counts as complete. */
-  quietMs: number;
-  /** Tool calls after which a turn is given up, so a looping model costs little. */
-  maxCalls: number;
-}
+export type { Runtime, Timing, Turn } from './turn';
+
 // Time and calls bound what one turn can cost.
 export const liveTiming: Timing = {
   readyMs: 20000,
@@ -44,18 +36,13 @@ export interface CallRequest {
   secret(): string | undefined;
   connect: Connect;
   timing: Timing;
+  input: InputMode;
+  /** The recording of a request, for spoken input. */
+  recording(utterance: Utterance): Int16Array;
   maxCostUsd: number;
   replacement?: Behaviour;
   /** Receives every request that reaches a replacement MCP server. */
   requests?: string[];
-}
-export type Runtime = ReturnType<typeof start>;
-
-export interface Turn {
-  calls: ObservedCall[];
-  answer: string;
-  finished: boolean;
-  answerMs: number | null;
 }
 export interface CallRecord {
   turns: Turn[];
@@ -104,59 +91,6 @@ backend="scripted"
 `;
 }
 
-interface Recording {
-  calls: Map<string, ObservedCall>;
-  open: Set<string>;
-  errors: string[];
-  answer: string;
-  listening: boolean;
-  answeredAt: number;
-  workedAt: number;
-  /** When answer audio last passed the server. A WebRTC call carries none through it. */
-  heardAt: number;
-  session: SessionId | undefined;
-}
-
-function record(runtime: Runtime) {
-  const seen: Recording = {
-    calls: new Map(),
-    open: new Set(),
-    errors: [],
-    answer: '',
-    listening: false,
-    answeredAt: 0,
-    workedAt: 0,
-    heardAt: 0,
-    session: undefined,
-  };
-  let ready!: () => void;
-  const readiness = new Promise<void>((resolve) => (ready = resolve));
-  runtime.store.subscribe((event) => {
-    seen.session = event.sessionId;
-    if (!event.type.startsWith('tool.')) return;
-    const data = event.data as { id: string; name: string; input?: unknown };
-    seen.workedAt = performance.now();
-    if (event.type === 'tool.requested') {
-      seen.calls.set(data.id, { name: data.name, input: data.input });
-      seen.open.add(data.id);
-    } else if (event.type !== 'tool.running') {
-      const call = seen.calls.get(data.id);
-      if (call) call.status = event.type.slice('tool.'.length);
-      seen.open.delete(data.id);
-    }
-  });
-  runtime.live.subscribe((event) => {
-    if (event.type === 'ready') ready();
-    if (event.type === 'error') seen.errors.push(event.providerMessage ?? event.message);
-    if (event.type === 'audio') seen.heardAt = performance.now();
-    if (event.type === 'transcript' && event.role === 'assistant' && seen.listening) {
-      seen.answer += event.text;
-      seen.answeredAt = performance.now();
-    }
-  });
-  return { seen, readiness };
-}
-
 async function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -169,75 +103,8 @@ async function within<T>(work: Promise<T>, ms: number, what: string): Promise<T>
   }
 }
 
-async function type(runtime: Runtime, session: SessionId, text: string) {
-  const path = `/v1/conversations/${conversationId(session)}/messages`;
-  const response = await fetch(new URL(path, runtime.url), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-    body: JSON.stringify({ text }),
-  });
-  if (!response.ok) throw new Error(`The request was refused with HTTP ${response.status}`);
-  return ((await response.json()) as TypedMessage).id;
-}
-
-/**
- * Nothing is left to do, the assistant has spoken and it has been quiet. A model can give its whole
- * answer while the tool still runs, so speech from before the last tool counts after a longer quiet.
- */
-export function settled(
-  state: {
-    spoken: boolean;
-    busy: boolean;
-    answeredAt: number;
-    workedAt: number;
-    heardAt: number;
-  },
-  now: number,
-  quietMs: number,
-): boolean {
-  if (!state.spoken || state.busy) return false;
-  const quiet = now - Math.max(state.answeredAt, state.workedAt, state.heardAt);
-  return quiet >= (state.answeredAt >= state.workedAt ? quietMs : 2 * quietMs);
-}
-
-async function answered(runtime: Runtime, seen: Recording, timing: Timing, known: number) {
-  const deadline = performance.now() + timing.maxMs;
-  for (;;) {
-    if (seen.calls.size - known > timing.maxCalls) return false;
-    const state = {
-      spoken: seen.answer !== '',
-      busy: Boolean(seen.open.size || runtime.live.delegatedWork || runtime.live.immediateWork),
-      answeredAt: seen.answeredAt,
-      workedAt: seen.workedAt,
-      heardAt: seen.heardAt,
-    };
-    if (settled(state, performance.now(), timing.quietMs)) return true;
-    // An answer that is there at the deadline is scored for what it says.
-    if (performance.now() >= deadline) return state.spoken && !state.busy;
-    await Bun.sleep(25);
-  }
-}
-
-async function turn(runtime: Runtime, seen: Recording, text: string, timing: Timing) {
-  const known = seen.calls.size;
-  seen.answer = '';
-  seen.answeredAt = 0;
-  seen.listening = true;
-  const asked = performance.now();
-  const id = await type(runtime, seen.session!, text);
-  const finished = await answered(runtime, seen, timing, known);
-  const message = runtime.store.typed.get(id);
-  if (message?.error) seen.errors.push(message.error);
-  return {
-    calls: [...seen.calls.values()].slice(known),
-    answer: seen.answer.trim(),
-    finished,
-    answerMs: seen.answeredAt ? Math.round(seen.answeredAt - asked) : null,
-  };
-}
-
-interface Caller {
-  say(text: string): Promise<Turn>;
+interface Talk {
+  say(utterance: Utterance): Promise<Turn>;
   /** The tool names that the provider was offered so far. */
   offered(): string[];
 }
@@ -247,7 +114,7 @@ export interface CallPlan {
   turns: number;
   /** Runs before the call, when the offer can still be extended. */
   prepare?(runtime: Runtime): void;
-  talk(caller: Caller): Promise<void>;
+  talk(caller: Talk): Promise<void>;
 }
 
 async function converse(
@@ -255,6 +122,7 @@ async function converse(
   runtime: Runtime,
   plan: CallPlan,
   offered: Set<string>,
+  hear: ((utterance: Utterance) => void) | undefined,
 ) {
   const { seen, readiness } = record(runtime);
   const turns: Turn[] = [];
@@ -271,10 +139,16 @@ async function converse(
     await Bun.sleep(request.timing.pauseMs);
     await plan.talk({
       offered: () => [...offered].sort(),
-      async say(text) {
+      async say(utterance) {
         // A turn that did not finish may still be working, so no further one is paid for.
         if (turns.at(-1)?.finished === false) throw new Error('The last turn did not finish');
-        const spoken = await turn(runtime, seen, text, request.timing);
+        const caller = {
+          mode: request.input,
+          client: client!,
+          recording: request.recording.bind(request),
+          ...(hear ? { hear } : {}),
+        };
+        const spoken = await turn(runtime, seen, caller, utterance, request.timing);
         turns.push(spoken);
         return spoken;
       },
@@ -314,7 +188,12 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
       request.replacement && replacementProvider(request.provider, request.replacement);
     const launch = { cwd, home, port: 0 };
     const runtime = start(launch, {
-      ...providerPorts(request.provider, request.secret.bind(request), offered, replacement),
+      ...providerPorts(
+        request.provider,
+        request.secret.bind(request),
+        offered,
+        replacement?.sockets,
+      ),
       // No program of this machine joins the run.
       hasProgram: () => false,
       agents: {
@@ -330,7 +209,8 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     const from = new Date().toISOString();
     let outcome: Awaited<ReturnType<typeof converse>>;
     try {
-      outcome = await converse(request, runtime, plan, offered);
+      const hear = replacement?.hear.bind(replacement);
+      outcome = await converse(request, runtime, plan, offered, hear);
     } finally {
       runtime.close();
     }

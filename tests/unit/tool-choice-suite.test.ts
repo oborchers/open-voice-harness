@@ -7,7 +7,8 @@ import { collectToolNames, providerPorts } from '../live/tool-choice/providers';
 import { scoreOffer, type OfferResult } from '../live/tool-choice/offer';
 import { offerTable, summarizeOffers, table } from '../live/tool-choice/report';
 import type { RunResult } from '../live/tool-choice/run';
-import { profileToml, replacementTiming, settled, type Turn } from '../live/tool-choice/session';
+import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/session';
+import { settled } from '../live/tool-choice/turn';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 
 const fake = { OPENAI_API_KEY: 'sk-made-up/openai+1', GEMINI_API_KEY: 'made-up-gemini-2' };
@@ -18,6 +19,9 @@ function result(overrides: Partial<RunResult> = {}): RunResult {
     provider: 'gpt-live',
     model: 'gpt-live-1.1',
     case: 'none-en',
+    input: 'speech',
+    heard: 'What is seventeen plus twenty five?',
+    handoffs: 0,
     passed: true,
     failures: [],
     firstCallRight: true,
@@ -43,6 +47,7 @@ function offerResult(overrides: Partial<OfferResult> = {}): OfferResult {
     provider: 'gemini-live',
     model: 'gemini-live-1',
     language: 'de',
+    input: 'speech',
     called: 'same_turn',
     rightArguments: true,
     wrapped: false,
@@ -71,6 +76,8 @@ function suite(overrides: Partial<Suite> = {}): Suite {
     keys: takeKeys({ ...fake }, names),
     connect: socketClient,
     timing: replacementTiming,
+    input: 'speech',
+    recording: () => new Int16Array(),
     run: (request) =>
       Promise.resolve(result({ provider: request.provider, case: request.probe.id })),
     ...overrides,
@@ -235,6 +242,8 @@ test('the table names every run and the verdict per provider', () => {
   expect(text).toContain('First call right 1/2, rejected calls 3.');
   expect(text).toContain('timeout');
   expect(text).toContain('gpt-live: 1/2 passed, 2 planned: FAIL');
+  expect(text).toContain('gpt-live none-en heard: "What is seventeen plus twenty five?"');
+  expect(table([result({ handoffs: 1, input: 'typed' })], [])).not.toContain('heard:');
 });
 
 test('runs the offer change after the scored runs, in both languages, under the same limit', async () => {
@@ -267,6 +276,8 @@ test('scores when the model took up the new tool and whether it kept the removed
   const turn = (...calls: [string, object?][]): Turn => ({
     calls: calls.map(([name, input = {}]) => ({ name, input, status: 'succeeded' })),
     answer: 'ok',
+    heard: '',
+    handoffs: 0,
     finished: true,
     answerMs: 1,
   });

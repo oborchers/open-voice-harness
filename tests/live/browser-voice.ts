@@ -108,7 +108,8 @@ export async function browserVoice(samples: Int16Array, url?: string) {
       while ((await received()) <= after + audibleEnergy) await page.waitForTimeout(100);
     },
     /** Resolves when the recording has been played into the microphone completely. */
-    speak: () => page.evaluate((pcm) => (window as ProbeWindow).speak(pcm), Array.from(samples)),
+    speak: (recording = samples) =>
+      page.evaluate((pcm) => (window as ProbeWindow).speak(pcm), Array.from(recording)),
     offer: () => page.evaluate(createOffer),
     answer: (sdp: string) =>
       page.evaluate(

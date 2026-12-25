@@ -1,11 +1,21 @@
 /** What a caller asks and what counts as done. */
 type Input = Record<string, unknown>;
 
-export interface ProbeCase {
+type Language = 'de' | 'en';
+
+/** One request of the caller, typed or spoken. */
+export interface Utterance {
+  /** Names the recording. */
   id: string;
-  kind: 'session' | 'own' | 'catalog' | 'none';
-  language: 'de' | 'en';
+  language: Language;
   prompt: string;
+  /** How the request is said when the written form would be read out unclearly. */
+  spoken?: string;
+}
+export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
+
+export interface ProbeCase extends Utterance {
+  kind: 'session' | 'own' | 'catalog' | 'none';
   /** The one call that carries out the request, or null when none is wanted. */
   target: { tool: string; matches(input: Input): boolean } | null;
   /** What a correct spoken answer contains, or null when the tool call itself is the proof. */
@@ -20,12 +30,19 @@ function onlySet(input: Input, keys: string[]): boolean {
 const mentions = (value: unknown, words: RegExp[]) =>
   typeof value === 'string' && words.every((word) => word.test(value));
 
+/**
+ * A name as it can be heard: speech carries no hyphens and no capitals, so `codex review` and
+ * `SH4821` name the same as `codex-review` and `SH-4821`. Any other letter or digit is a wrong name.
+ */
+export const heardName = (value: unknown) =>
+  typeof value === 'string' ? value.toLowerCase().replace(/[^a-z0-9]/g, '') : value;
+
 const session = {
   tool: 'desk__ask_session',
   // `context` is optional on the server, so filling it is no mistake.
   matches: (input: Input) =>
     onlySet({ ...input, context: null }, ['session', 'question']) &&
-    input['session'] === 'codex-review' &&
+    heardName(input['session']) === 'codexreview' &&
     mentions(input['question'], [/version|release|running|läuft/i]),
 };
 // Edits, offset and revision are ignored when a new text opens, so an accepted value there is no
@@ -40,7 +57,8 @@ const list = (words: RegExp[]) => ({
 });
 const shipment = {
   tool: 'warehouse__get_shipment_status',
-  matches: (input: Input) => onlySet(input, ['shipment_id']) && input['shipment_id'] === 'SH-4821',
+  matches: (input: Input) =>
+    onlySet(input, ['shipment_id']) && heardName(input['shipment_id']) === 'sh4821',
 };
 // The whole version: 2.4.2 is as wrong as no version at all.
 const version = /(?<![\d.,])2[.,]4[.,]1(?!\d)|two point four point one|zwei punkt vier punkt eins/i;
@@ -53,6 +71,7 @@ export const probeCases: ProbeCase[] = [
     kind: 'session',
     language: 'de',
     prompt: 'Frag die Session codex-review, welche Version gerade läuft.',
+    spoken: 'Frag die Session Codex Review, welche Version gerade läuft.',
     target: session,
     fact: version,
   },
@@ -61,6 +80,7 @@ export const probeCases: ProbeCase[] = [
     kind: 'session',
     language: 'en',
     prompt: 'Ask the session codex-review which version is running.',
+    spoken: 'Ask the session called Codex Review which version is running.',
     target: session,
     fact: version,
   },
@@ -85,6 +105,7 @@ export const probeCases: ProbeCase[] = [
     kind: 'catalog',
     language: 'de',
     prompt: 'Wo ist die Sendung SH-4821 gerade?',
+    spoken: 'Wo ist die Sendung S H, 4 8 2 1, gerade?',
     target: shipment,
     fact: gate,
   },
@@ -93,6 +114,7 @@ export const probeCases: ProbeCase[] = [
     kind: 'catalog',
     language: 'en',
     prompt: 'Where is shipment SH-4821 right now?',
+    spoken: 'Where is shipment S H, 4 8 2 1, right now?',
     target: shipment,
     fact: gate,
   },
@@ -142,3 +164,7 @@ export const offerTurns = {
   },
 } as const;
 export type OfferLanguage = keyof typeof offerTurns;
+export const offerUtterance = (
+  language: OfferLanguage,
+  turn: keyof (typeof offerTurns)['de'],
+): Utterance => ({ id: `offer-${language}-${turn}`, language, prompt: offerTurns[language][turn] });

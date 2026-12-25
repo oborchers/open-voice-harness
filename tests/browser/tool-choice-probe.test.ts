@@ -8,23 +8,31 @@ import { providerIds } from '../live/tool-choice/providers';
 import { runOnce } from '../live/tool-choice/run';
 import { replacementTiming } from '../live/tool-choice/session';
 
-for (const provider of providerIds) {
-  test(`the probe types into a ${provider} call of the web app`, async () => {
-    const result = await runOnce({
-      provider,
-      probe: probeCases[0]!,
-      secret: () => undefined,
-      connect: browserClient,
-      timing: { ...replacementTiming, readyMs: 20000, maxMs: 15000, quietMs: 1000 },
-      maxCostUsd: 0.1,
-      replacement: 'faithful',
-    });
-    expect({ failures: result.failures, errors: result.errors }).toEqual({
-      failures: [],
-      errors: [],
-    });
-  }, 60000);
-}
+/** Half a second of a tone, standing in for a recording. */
+const recording = () =>
+  Int16Array.from({ length: 12000 }, (_, i) => Math.round(Math.sin(i / 8) * 8000));
+
+for (const provider of providerIds)
+  for (const input of ['speech', 'typed'] as const) {
+    const how = input === 'speech' ? 'speaks' : 'types';
+    test(`the probe ${how} into a ${provider} call of the web app`, async () => {
+      const result = await runOnce({
+        input,
+        recording,
+        provider,
+        probe: probeCases[0]!,
+        secret: () => undefined,
+        connect: browserClient,
+        timing: { ...replacementTiming, readyMs: 20000, maxMs: 15000, quietMs: 1000 },
+        maxCostUsd: 0.1,
+        replacement: 'faithful',
+      });
+      expect({ failures: result.failures, errors: result.errors }).toEqual({
+        failures: [],
+        errors: [],
+      });
+    }, 60000);
+  }
 
 test('the silent microphone of the probe keeps delivering audio', async () => {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -55,6 +63,36 @@ test('the silent microphone of the probe keeps delivering audio', async () => {
     });
     // At least half a second of the 48 kHz stream within 1.5 seconds.
     expect(frames).toBeGreaterThan(24000);
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
+test('a recording reaches the microphone of the probe', async () => {
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  try {
+    const page = await browser.newPage();
+    await page.evaluate(installMicrophone);
+    const loudest = await page.evaluate(async (samples) => {
+      const view = window as unknown as {
+        microphone: MediaStream;
+        speak(samples: number[]): Promise<void>;
+      };
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      context.createMediaStreamSource(view.microphone).connect(analyser);
+      await context.resume();
+      const data = new Float32Array(analyser.fftSize);
+      let peak = 0;
+      const listen = setInterval(() => {
+        analyser.getFloatTimeDomainData(data);
+        peak = data.reduce((most, value) => Math.max(most, Math.abs(value)), peak);
+      }, 20);
+      await view.speak(samples);
+      clearInterval(listen);
+      return peak;
+    }, Array.from(recording()));
+    expect(loudest).toBeGreaterThan(0.1);
   } finally {
     await browser.close();
   }
