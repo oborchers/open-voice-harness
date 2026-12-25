@@ -134,15 +134,11 @@ export class McpRoutes {
     if (announcement) return announcement;
     server.grantStatus();
     const revision = server.changes.tools;
-    // A complete catalog stays in place while its pages are read again, so the offer has no gap.
-    const complete = () => server.status === 'ready' && this.port.completeCatalogs.has(server);
-    const keptBefore = complete();
-    const loadedBefore = this.port.completeCatalogs.has(server);
+    const complete = this.completeness(server);
     const page = await server.discover(cursor, signal);
     if (!('tools' in page)) return page;
     if (this.port.available(name) !== server) return { status: 'unavailable' };
-    // A load of the whole catalog may have landed while this page was read.
-    const keep = keptBefore || (!loadedBefore && complete());
+    const keep = complete();
     if (!keep && revision !== server.changes.tools)
       return { status: 'catalog changed', nextCursor: null };
     const nextCursor = page.nextCursor;
@@ -150,7 +146,8 @@ export class McpRoutes {
       return { status: 'failed', reason: 'MCP repeated cursor' };
     if (cursor === undefined) {
       this.read.set(server, new Set());
-      if (!keep) this.drop(server, this.port.recovery.active(server));
+      if (keep) this.port.idempotencyDiagnostics.clear(server);
+      else this.drop(server, this.port.recovery.active(server));
     }
     const tools = this.publish(server, page.tools);
     for (const tool of page.tools) this.read.get(server)?.add(this.name(server, tool.name));
@@ -169,6 +166,16 @@ export class McpRoutes {
       );
     }
     return this.catalogResult(server, { tools }, revision, nextCursor ?? null);
+  }
+  /**
+   * Whether a complete catalog stays in place while a page is read, so that the offer has no gap.
+   * A load of the whole catalog may also land during the read.
+   */
+  private completeness(server: McpClient): () => boolean {
+    const complete = () => server.status === 'ready' && this.port.completeCatalogs.has(server);
+    const before = complete();
+    const loaded = this.port.completeCatalogs.has(server);
+    return () => before || (!loaded && complete());
   }
   /** Removes what the pages just read no longer offer. */
   private prune(server: McpClient): void {

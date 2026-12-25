@@ -73,7 +73,7 @@ interface Declared {
 }
 
 /** Starts a call once the catalogs are read and returns what the provider was offered. */
-async function startOffer(adapter: 'gpt' | 'gemini', options: ReturnType<typeof workspace>) {
+function startOffer(adapter: 'gpt' | 'gemini', options: ReturnType<typeof workspace>) {
   const openai = provider();
   const google = geminiPeer();
   const app = start(options, {
@@ -105,7 +105,7 @@ test.each(['gpt', 'gemini'] as const)(
   async (adapter) => {
     const options = workspace(adapter === 'gpt' ? gpt : gemini);
     servers(options, { desk: httpPeer({ tools: [ask] }).url });
-    const tools = await (await startOffer(adapter, options)).call('desk');
+    const tools = await startOffer(adapter, options).call('desk');
     const offered = tools.find(({ name }) => name === 'desk__ask_session')!;
     expect(offered.parameters ?? offered.parametersJsonSchema).toEqual({
       type: 'object',
@@ -119,18 +119,18 @@ test.each(['gpt', 'gemini'] as const)(
 test('19 small tools are all offered', async () => {
   const options = workspace(gpt);
   servers(options, { desk: httpPeer({ tools: small(19) }).url });
-  const tools = await (await startOffer('gpt', options)).call('desk');
+  const tools = await startOffer('gpt', options).call('desk');
   expect(connected(tools)).toHaveLength(19);
 });
 
 test('the tools of OVH are complete and first, however much connected servers bring', async () => {
-  const alone = await (await startOffer('gpt', workspace(gpt))).call();
+  const alone = await startOffer('gpt', workspace(gpt)).call();
   const options = workspace(gpt);
   const urls = Object.fromEntries(
     ['first', 'second', 'third'].map((name) => [name, httpPeer({ tools: small(60, 40) }).url]),
   );
   servers(options, { ...urls, fourth: httpPeer({ tools: small(3) }).url });
-  const tools = await (await startOffer('gpt', options)).call(...Object.keys(urls), 'fourth');
+  const tools = await startOffer('gpt', options).call(...Object.keys(urls), 'fourth');
   const own = tools.slice(
     0,
     tools.findIndex(({ name }) => name?.includes('__')),
@@ -147,7 +147,7 @@ test('the tools of OVH are complete and first, however much connected servers br
 test('the permission for mcp_call covers the direct tools', async () => {
   const options = workspace(gpt + '[profile.tools]\nenabled=["mcp_discover","mcp_call"]');
   servers(options, { desk: httpPeer({ tools: [ask] }).url });
-  const tools = await (await startOffer('gpt', options)).call('desk');
+  const tools = await startOffer('gpt', options).call('desk');
   expect(tools.map(({ name }) => name)).toEqual(['mcp_discover', 'mcp_call', 'desk__ask_session']);
 });
 
@@ -178,6 +178,13 @@ test('a catalog that arrives between connect and ready is sent once the call is 
   await voice;
   await until(() => JSON.stringify(peer.frames.at(-1)).includes('desk__ask_session'));
   expect(peer.frames.at(-1)!.contextUpdate).toBeDefined();
+  // The log of the offer shows what joined.
+  const recorded = app.store.events(0).filter(({ type }) => type === 'provider.tools');
+  expect(recorded.at(-1)!.data).toEqual({
+    added: ['desk__ask_session'],
+    removed: [],
+    status: 'sent',
+  });
 });
 
 test('a catalog that arrives during a provider renewal is sent afterwards', async () => {

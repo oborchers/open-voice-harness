@@ -171,8 +171,7 @@ export function toolServices(
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
-  const mcpServices = diagnosedMcp(loaded, sources, store, sessionId, ports);
-  const { mcp, closeMcp, remoteTasks } = mcpServices;
+  const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId, ports);
   let gate: EffectGate;
   const stopWatching = installMcpTools(mcp, tools, () => gate, { sources, loaded, connections });
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
@@ -215,12 +214,14 @@ export function toolServices(
     ruleState,
     runtime,
     hostedTools,
-    voiceTools: {
-      definitions: () => tools.definitions(),
-      connected: (name: string) => tools.connected(name),
-      hostedTools,
-      ...ruleState.voice,
-    },
+    voiceTools: { ...offeredTools(tools), hostedTools, ...ruleState.voice },
+  };
+}
+
+function offeredTools(tools: Tools) {
+  return {
+    definitions: () => tools.definitions(),
+    connected: (name: string) => tools.connected(name),
   };
 }
 

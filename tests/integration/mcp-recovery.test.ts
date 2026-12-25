@@ -485,7 +485,8 @@ test('a cyclic recovery catalog stops without dispatching the authorized action'
 test('discovery reports invalid replay declarations in status and logs after catalog pagination', async () => {
   const peer = recoveryPeer();
   peer.catalog([tool('echo'), tool('later')]);
-  const options = workspace();
+  // Without the discovery permission, no load at the start reads the catalog first.
+  const options = workspace('[profile.tools]\nenabled=["mcp_list"]');
   put(
     join(options.home, 'mcp.toml'),
     `config_version=1

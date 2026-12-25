@@ -52,7 +52,7 @@ export function mcpCatalogs<R>(
   mcp.onStale((server) => (mcp.loadable(server) ? background(server) : queueMicrotask(changed)));
   return {
     /** A load someone asked for. Its caller tells the call about the result. */
-    async request(server: string, signal: AbortSignal) {
+    request: async (server: string, signal: AbortSignal) => {
       signal.throwIfAborted();
       return run(server, false);
     },

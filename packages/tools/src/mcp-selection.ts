@@ -1,6 +1,6 @@
 import { declaredToolBytes } from './context-limits';
 
-export interface Declaration {
+interface Declaration {
   name: string;
   bytes: number;
 }

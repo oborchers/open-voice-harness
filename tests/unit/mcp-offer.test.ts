@@ -84,7 +84,7 @@ test('looked-up tools come first, then whole catalogs in configured order', () =
 
 test('a change while a catalog loads is read once more, and a running load is not doubled', async () => {
   const mcp = new McpTools(
-    { mcpServers: [], instructions: [], skills: [], hooks: [], origins: {} } as never,
+    { mcpServers: [], instructions: [], skills: [], hooks: [], origins: {} },
     { nonce: () => 'fixture' } as never,
   );
   const reads: ReturnType<typeof Promise.withResolvers<string>>[] = [];
