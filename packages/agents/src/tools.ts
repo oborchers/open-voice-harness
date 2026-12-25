@@ -9,7 +9,6 @@ import type {
   MessageDeferInput,
   ConversationUpdatesInput,
   InboxReadInput,
-  StatusInput,
   ArtifactInput,
   CallControlInput,
   ToolExecutionContext,
@@ -32,7 +31,7 @@ function resumeTaskId(value: string) {
     return taskId(value);
   } catch {
     throw new InputError(
-      'Invalid resume_task_id. Nothing was sent. Pass null for a new task, or the ID of the task to continue.',
+      'Invalid resume_task_id. Nothing was sent. Omit resume_task_id for a new task, or pass the ID of the task to continue.',
     );
   }
 }
@@ -150,7 +149,7 @@ function agentHandlers(ports: AgentToolPorts): {
     },
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
     answer: (args, context) => answer(ports, args as unknown as AnswerInput, context),
-    status: (args, context) => status(ports, args as unknown as StatusInput, context),
+    status: (args, context) => status(ports, args, context),
     message_defer: (args) =>
       Promise.resolve(
         ports.backchannel!.defer(args['msg_id'] === null ? null : text(args['msg_id'])),

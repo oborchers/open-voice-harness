@@ -69,7 +69,7 @@ export async function status(
 ): Promise<JsonValue> {
   const offset = input.offset ?? 0;
   const user = !context?.taskId;
-  if (input.id === null) {
+  if (input.id === undefined) {
     if (!user) throw new InputError('Listing what is open requires the user conversation');
     return overview(ports, input, offset, context);
   }
@@ -125,16 +125,20 @@ async function overview(
   if (view !== 'open' && !ports.inbox) throw new InputError('The project inbox is unavailable');
   const read = (name: keyof typeof inboxViews, from: number): JsonValue =>
     ports.inbox!.read(
-      { view: inboxViews[name], offset: from, id: null, topic: input.topic, cursor: input.cursor },
+      {
+        view: inboxViews[name],
+        offset: from,
+        id: null,
+        topic: input.topic ?? null,
+        cursor: input.cursor ?? null,
+      },
       context,
     );
   if (view !== 'open') return read(view, offset);
   return {
     ...(await listTasks(ports, offset)),
     ...(ports.mcp ? { mcp: ports.mcp.open(offset) } : {}),
-    ...(ports.updates
-      ? { questions: ports.updates({ view: 'questions', offset: 0, id: null }) }
-      : {}),
+    ...(ports.updates ? { questions: ports.updates({ view: 'questions', offset: 0 }) } : {}),
     ...(ports.inbox ? { inbox: read('open', 0) } : {}),
   };
 }

@@ -213,9 +213,13 @@ generation values in the shared model config. The
 The tool registry now retains canonical JSON Schema object roots, validated by
 Ajv, with optional properties and patterns intact. `Tools.modelDefinitions()`
 projects this catalog, and `modelTools` passes it unchanged to each SDK adapter.
-`Tools.definitions()` remains the conservative strict Live projection using the
-unchanged `providerSchema`. Non-Live schemas remain explicitly unavailable to
-Live. MCP discovery retains those canonical routes but returns the existing
+GPT-Live and Gemini Live also take this catalog. Own tools require only the
+fields that every call needs, and a `null` for another field counts as left out.
+`Tools.definitions()` serves the other Live paths, such as GPT-Live with
+`functionStrict = true`. It passes own tools as written, and applies the
+conservative `providerSchema` projection to MCP and HTTP tools, which keeps
+unsupported ones unavailable there. The OpenAI adapter alone adds the strict
+form. MCP discovery retains those canonical routes but returns the existing
 Live projection and diagnostics. The byte golden in `tests/fixtures/live-catalog.json`
 was captured before this change and covers builtins plus discovered MCP tools.
 

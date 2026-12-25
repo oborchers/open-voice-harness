@@ -1,4 +1,4 @@
-import type { LiveTool, RuntimeConfig } from '@ovh/core/contracts';
+import type { JsonValue, LiveTool, RuntimeConfig } from '@ovh/core/contracts';
 import { definition } from '@ovh/tools';
 import type { Tools } from '@ovh/tools';
 
@@ -12,8 +12,10 @@ function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
 
 /** The reader for instruction sources that did not fit into the Live startup. */
 export function instructionReaderDefinition(sources: number): LiveTool {
-  return {
-    ...definition(instructionReader, 'Read a page of a referenced Live instruction source.', {
+  const declared = definition(
+    instructionReader,
+    'Read a page of a referenced Live instruction source.',
+    {
       source: {
         type: 'integer',
         minimum: 1,
@@ -23,9 +25,13 @@ export function instructionReaderDefinition(sources: number): LiveTool {
       offset: {
         type: 'integer',
         minimum: 0,
-        description: 'Character position to start at: 0 first, then nextOffset.',
+        description: 'Character position to start at, such as nextOffset. Omit to start at 0.',
       },
-    }),
+    },
+  );
+  return {
+    ...declared,
+    parameters: { ...(declared.parameters as Record<string, JsonValue>), required: ['source'] },
     effect: 'read',
   };
 }
@@ -40,7 +46,7 @@ export function registerInstructionReader(
   tools.registerTool(
     instructionReaderDefinition(sources.length),
     (input) => {
-      const { source, offset } = input as { source: number; offset: number };
+      const { source, offset = 0 } = input as { source: number; offset?: number };
       const part = sources[source - 1]!;
       return Promise.resolve(readPage(part, offset, bytes));
     },

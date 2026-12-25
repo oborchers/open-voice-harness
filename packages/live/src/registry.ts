@@ -260,6 +260,8 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
       offerTools: true,
       hostedTools: [],
       needsDispatcher: false,
+      // Gemini takes each schema as written, optional fields included.
+      canonicalTools: true,
       summary: true,
     };
   },

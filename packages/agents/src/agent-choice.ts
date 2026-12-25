@@ -20,11 +20,7 @@ export function offeringAgents(definition: LiveTool, agents: AgentToolService): 
       ...schema,
       properties: {
         ...schema.properties,
-        // No type beside anyOf: a provider may then ignore the choices.
-        agent: {
-          description: schema.properties.agent.description,
-          anyOf: [{ type: 'string', enum: names }, { type: 'null' }],
-        },
+        agent: { type: 'string', enum: names, description: schema.properties.agent.description },
       },
     },
   };

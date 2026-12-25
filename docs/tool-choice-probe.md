@@ -189,3 +189,21 @@ reasoning model `gpt-6-luna`. The requests were typed into the running call.
   `response.item.create` with a `message` item of role `user` and `input_text`, then
   `response.create`. Client delegation already passes typed text to its dispatcher.
 - Spoken requests to GPT-Live 1.1 are not measured yet.
+
+### 2026-12-25, Gemini Live 1, after DR-2012
+
+Commit `3c1215ae`, model `gemini-live-1` over WebSocket, typed requests. DR-2012 lets a model leave
+out the fields that a call does not use.
+
+| Kind    | Runs | Right result | First call right | Refused calls |
+| ------- | ---- | ------------ | ---------------- | ------------- |
+| own     | 8    | 8            | 8                | 0             |
+| catalog | 4    | 4            | 1                | 3             |
+| none    | 4    | 4            | 4                | 0             |
+| session | 2    | 0            | 0                | 1             |
+
+- **Own tool.** Every list was shown by the first call, without a refusal. Before DR-2012 one of
+  four first calls was right.
+- **Large catalog** (not an own tool) and **asking a session** did not change.
+
+About 0.22 USD was spent on these runs.

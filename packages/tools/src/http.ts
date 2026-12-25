@@ -62,7 +62,7 @@ export function httpTools(
   const names: string[] = [];
   for (const tool of declarations) {
     const effect = ['GET', 'HEAD', 'OPTIONS'].includes(tool.method) ? 'read' : 'write';
-    tools.registerTool(
+    tools.registerExternal(
       {
         name: tool.name,
         description: tools.externalDescription(

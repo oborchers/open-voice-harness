@@ -6,15 +6,7 @@ import { artifactTool } from '../../packages/agents/src/artifact';
 import { artifactPorts } from '../../packages/server/src/bootstrap/artifacts';
 import { harness } from './helpers';
 
-const none = {
-  id: null,
-  title: null,
-  text: null,
-  edits: null,
-  revision: null,
-  result_id: null,
-  offset: null,
-};
+const none = {};
 
 function setup() {
   const { store, ids } = harness();

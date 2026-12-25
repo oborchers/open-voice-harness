@@ -24,7 +24,7 @@ test('model tools preserve canonical optional arguments and constraints without 
     before: () => Promise.resolve({ allowed: true, reason: '' }),
     event() {},
   });
-  tools.register(turn.tools[0]!, () => Promise.resolve(null));
+  tools.registerExternal(turn.tools[0]!, () => Promise.resolve(null), 'mcp:fixture/effect');
   expect(tools.modelDefinitions()).toEqual(turn.tools);
   expect(tools.definitions()).toEqual([]);
   expect(tools.unavailable).toHaveLength(1);
@@ -73,17 +73,22 @@ test('canonical schemas remain unavailable to Live effects and unknown keywords 
   };
   const registry = new Tools(boundary);
   let effects = 0;
-  registry.register(modelTurn().tools[0]!, () => {
-    effects++;
-    return Promise.resolve(null);
-  });
-  registry.register(
+  registry.registerExternal(
+    modelTurn().tools[0]!,
+    () => {
+      effects++;
+      return Promise.resolve(null);
+    },
+    'mcp:fixture/effect',
+  );
+  registry.registerExternal(
     {
       name: 'invalid',
       description: 'Unsupported vocabulary',
       parameters: { type: 'object', unknownConstraint: true },
     },
     () => Promise.resolve(null),
+    'mcp:fixture/invalid',
   );
   expect(registry.modelDefinitions()).toHaveLength(1);
   const gate = new EffectGate({ store, sessionId, identity: ids, executor: registry, boundary });
