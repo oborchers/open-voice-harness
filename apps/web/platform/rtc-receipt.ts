@@ -20,7 +20,7 @@ export function withCounts(
   return {
     ...progress,
     received: counts?.received ?? 0,
-    rendered: counts?.rendered ?? 0,
+    rendered: counts?.unblocked ?? 0,
     discarded: counts?.discarded ?? 0,
     concealed: counts?.concealed ?? 0,
     evidence: {

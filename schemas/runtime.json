@@ -2879,7 +2879,7 @@
         "state",
         "status"
       ],
-      "description": "PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception."
+      "description": "PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception. Over WebRTC, rendered is computed from jitter buffer counts and the page's pause, sound and stop state."
     },
     "IceCandidateKind": {
       "enum": ["host", "srflx", "prflx", "relay"]
@@ -3435,6 +3435,80 @@
             },
             "duckingDeviceReason": {
               "enum": ["same_group", "different_group", "unknown"]
+            },
+            "intervention": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "A change this page made to the call audio. `time` is the page clock in milliseconds.",
+              "properties": {
+                "target": { "enum": ["output", "microphone"] },
+                "action": { "enum": ["muted", "lowered", "paused", "replaced", "released"] },
+                "reason": { "type": "string", "maxLength": 40 }
+              },
+              "required": ["target", "action", "reason"]
+            },
+            "reception": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "How one stretch of received sound, usually one answer, arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.",
+              "properties": {
+                "connection": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Number of the media connection in this call."
+                },
+                "announcedMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The page received the provider's output start."
+                },
+                "streamMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The remote audio track arrived."
+                },
+                "packetMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Audio packets arrived after none for at least 600 ms, sampled every 100 ms."
+                },
+                "unmutedMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The remote track reported unmute."
+                },
+                "mutedMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The remote track reported mute."
+                },
+                "playingMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The audio element reported playing."
+                },
+                "pausedMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The audio element reported pause."
+                },
+                "waitingMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The audio element reported waiting."
+                },
+                "soundMs": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "The page first measured sound in the received audio, ahead of local muting."
+                },
+                "packetsDiscarded": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Packets the receiver discarded since the previous report."
+                }
+              },
+              "required": ["connection"]
             }
           },
           "required": ["type", "clientGen", "providerGen", "playbackEpoch", "time"]

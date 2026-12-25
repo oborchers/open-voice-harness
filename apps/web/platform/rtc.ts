@@ -5,6 +5,8 @@ import { RtcRecovery } from './rtc-recovery';
 import { RtcConnection } from './rtc-connection';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
+import { MediaLog } from './media-log';
+import { RtcReception, watchReception } from './rtc-reception';
 import { candidateKinds } from './rtc-startup';
 import { receiverAudio, RtcOutput } from './rtc-output';
 import { SpeechConfirmation } from '../audio/speech-confirmation';
@@ -37,6 +39,10 @@ export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
 
 export class RtcMedia implements RtcContext {
   private duckingAllowed = true;
+  private readonly log: MediaLog;
+  private readonly resumeOnTap: boolean;
+  private readonly requestedSink: string;
+  reception: RtcReception | undefined;
   private readonly recovery: RtcRecovery;
   private confirmation = new SpeechConfirmation();
   metrics: RtcMetrics | undefined;
@@ -70,13 +76,20 @@ export class RtcMedia implements RtcContext {
     private welcome: AudioWelcome,
     readonly events: DeviceEvents,
     readonly environment: RtcEnvironment,
-    private readonly resumeOnTap = false,
-    private readonly requestedSink = '',
+    page: { resumeOnTap?: boolean; sink?: string | undefined; log?: MediaLog } = {},
   ) {
+    this.resumeOnTap = page.resumeOnTap ?? false;
+    this.requestedSink = page.sink ?? '';
+    this.log =
+      page.log ??
+      new MediaLog(
+        () => environment.now(),
+        (state) => events.state(state),
+      );
     this.recovery = new RtcRecovery(
       () => this.welcome.player,
       environment.scheduler,
-      () => this.release(),
+      () => this.release('speech_recovery'),
     );
     this.configure(welcome);
   }
@@ -114,15 +127,22 @@ export class RtcMedia implements RtcContext {
     const audio = this.environment.audio();
     this.audio = audio;
     this.routedSink = '';
-    this.volume = new RtcVolume(audio, this.environment, this.welcome.player.ducking);
+    this.volume = new RtcVolume(
+      audio,
+      this.environment,
+      this.welcome.player.ducking,
+      (action, reason) => this.log.intervention('output', action, reason),
+    );
+    this.reception = new RtcReception(
+      this.segment,
+      () => this.environment.now(),
+      (report) => this.log.reception(report),
+    );
     this.volume.silence(this.soundOff);
     this.counts.silence(this.soundOff);
     if (!this.duckingAllowed) this.volume.allowDucking(false);
     audio.autoplay = true;
     audio.setAttribute('playsinline', '');
-    if (this.resumeOnTap) {
-      audio.onpause = audio.onplaying = () => this.events.health?.();
-    }
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
     preferRed(peer, this.environment.audioCodecs?.() ?? []);
@@ -142,6 +162,12 @@ export class RtcMedia implements RtcContext {
         const remote = event.streams[0] ?? this.environment.stream(event.track);
         this.meter?.close();
         this.meter = this.environment.meter(remote);
+        watchReception(
+          this.reception!,
+          event.track,
+          audio,
+          this.resumeOnTap ? () => this.events.health?.() : undefined,
+        );
         audio.srcObject = remote;
         void audio.play().catch((error: unknown) => {
           if (this.peer !== peer) return;
@@ -253,14 +279,14 @@ export class RtcMedia implements RtcContext {
     });
   }
 
-  release(): void {
+  release(reason: string): void {
     this.recovery.reset();
     this.stopped = false;
     this.counts?.stop(false, this.environment.now());
     this.mutedSoundSince = undefined;
     this.quietSince = undefined;
     this.resumeArmed = false;
-    this.volume?.resume();
+    this.volume?.resume(reason);
     finalReceipt(this);
   }
   confirmUser(): void {
@@ -316,7 +342,7 @@ export class RtcMedia implements RtcContext {
     this.resetSpeech();
     this.recovery.reset();
     if (speechEvidence) this.recovery.start(this.speaking);
-    this.volume?.stop();
+    this.volume?.stop(speechEvidence ? 'speech' : reason);
     this.stopped = true;
     this.counts?.stop(true, this.environment.now());
     this.quietSince = undefined;
@@ -327,7 +353,7 @@ export class RtcMedia implements RtcContext {
     this.send({
       type: 'clear',
       ...this.generations(),
-      rendered: this.counts?.rendered ?? 0,
+      rendered: this.counts?.unblocked ?? 0,
       discarded: this.counts?.discarded ?? 0,
       reason: speechEvidence ? 'speech' : reason,
       ...(speechEvidence ? { speechEvidence } : {}),
@@ -352,10 +378,12 @@ export class RtcMedia implements RtcContext {
       peer.onicecandidate = null;
       peer.close();
     }
+    this.reception?.flush();
+    this.reception = undefined;
     this.volume?.close();
     this.volume = undefined;
     if (this.audio) {
-      this.audio.onpause = this.audio.onplaying = null;
+      this.audio.onpause = this.audio.onplaying = this.audio.onwaiting = null;
       this.audio.pause();
       this.audio.srcObject = null;
     }

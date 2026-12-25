@@ -18,6 +18,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   private segment = 0;
   private lastProgress = 0;
   private wasPlaying = false;
+  private wasDucked = false;
   private configured = false;
   private hearingCapture = false;
   private streaming = true;
@@ -101,6 +102,10 @@ class VoiceAudio extends AudioWorkletProcessor {
     if (input) this.microphone(this.echo.microphone(input));
     const stop = this.player.render(channels, currentFrame);
     this.echo.played(channels[0]);
+    if (this.player.ducked !== this.wasDucked) {
+      this.wasDucked = this.player.ducked;
+      this.post({ type: 'ducked', ducked: this.wasDucked });
+    }
     if (this.hearingCapture && channels[0])
       this.post(
         hearingOutput(channels[0], currentFrame, sampleRate, this.player.hearingProgress()),

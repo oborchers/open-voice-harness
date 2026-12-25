@@ -9,6 +9,7 @@ import { liveSecrets, workspaceSecrets } from './secrets';
 import { delegatedUsage, voiceUsage } from './live-usage';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { callCatalog } from './call/catalog';
+import { toolOfferRecord, type ToolOfferObserver } from './tool-offer-record';
 import type {
   LiveAdapter,
   LiveEvent,
@@ -22,7 +23,7 @@ interface Offer {
   tools: LiveTool[];
   unconfirmed: Map<string, 'sent' | 'next-call'>;
 }
-function replaceableToolOffer() {
+function replaceableToolOffer(observer?: ToolOfferObserver) {
   let offer: Offer | undefined;
   return {
     get: () => offer,
@@ -38,9 +39,11 @@ function replaceableToolOffer() {
         (await adapter.updateTools?.(tools, () => {
           if (applied && offer === applied) {
             for (const name of affected) applied.unconfirmed.set(name, 'next-call');
+            observer?.changed(previous.tools, tools, 'rejected');
           }
         })) ?? 'next-call';
       if (offer !== previous) return 'next-call';
+      observer?.changed(previous.tools, tools, status);
       if (status !== 'next-call') {
         const unconfirmed = new Map<string, 'sent'>();
         if (status === 'sent') for (const name of affected) unconfirmed.set(name, 'sent');
@@ -77,9 +80,10 @@ export function replaceableLive(
     profile: RuntimeConfig['profile'];
     observeUsage?: VoiceUsageObserver;
   },
+  observer?: ToolOfferObserver,
 ) {
   let current = create();
-  const offer = replaceableToolOffer();
+  const offer = replaceableToolOffer(observer);
   const listeners = new Set<(event: LiveEvent) => void>();
   const forward = (event: LiveEvent) => listeners.forEach((listener) => listener(event));
   const subscribe = ({ adapter, observeUsage }: ReturnType<typeof create>) => {
@@ -107,6 +111,7 @@ export function replaceableLive(
 
     connect(input, recording) {
       offer.set(input.tools ?? []);
+      observer?.opened(input, current.adapterId);
       current.adapter.connect(input, recording);
     },
     inject: (input, mode) => current.adapter.inject(input, mode),
@@ -153,38 +158,41 @@ export function runtimeLive(
   sessionId: SessionId,
   services: ReturnType<typeof toolServices>,
 ) {
-  const provider = replaceableLive(() => {
-    const profile = structuredClone(loaded.config.values.profile);
-    const secrets = workspaceSecrets(loaded, ports.secrets);
-    const selection = ports.liveRegistry.resolveLive(profile);
-    const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
-    const adapter =
-      ports.live?.(sessionId) ??
-      liveAdapter(selection, {
-        sockets: ports.liveSockets,
-        webRtc: ports.webRtc,
-        timers: ports.liveScheduler,
-        secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
-        delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),
-        lateVoiceUsage: observeUsage,
-        dispatcher: clientDispatcherPorts({
-          enabled: selection.resolved.needsDispatcher,
-          profile,
-          store,
-          sessionId,
-          secrets,
-          validate: (name, input) => services.tools.validateArguments(name, input),
-          ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
-        }),
-      });
-    return {
-      adapter,
-      adapterId: selection.descriptor.id,
-      resolved: selection.resolved,
-      profile,
-      observeUsage,
-    };
-  });
+  const provider = replaceableLive(
+    () => {
+      const profile = structuredClone(loaded.config.values.profile);
+      const secrets = workspaceSecrets(loaded, ports.secrets);
+      const selection = ports.liveRegistry.resolveLive(profile);
+      const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
+      const adapter =
+        ports.live?.(sessionId) ??
+        liveAdapter(selection, {
+          sockets: ports.liveSockets,
+          webRtc: ports.webRtc,
+          timers: ports.liveScheduler,
+          secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
+          delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),
+          lateVoiceUsage: observeUsage,
+          dispatcher: clientDispatcherPorts({
+            enabled: selection.resolved.needsDispatcher,
+            profile,
+            store,
+            sessionId,
+            secrets,
+            validate: (name, input) => services.tools.validateArguments(name, input),
+            ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
+          }),
+        });
+      return {
+        adapter,
+        adapterId: selection.descriptor.id,
+        resolved: selection.resolved,
+        profile,
+        observeUsage,
+      };
+    },
+    toolOfferRecord(store, sessionId),
+  );
   return {
     ...provider,
     preferredAgent: () =>

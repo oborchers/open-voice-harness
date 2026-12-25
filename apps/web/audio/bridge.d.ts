@@ -27,6 +27,8 @@ export type WorkletEvent =
   | { type: 'wake'; frame: number; rate: number; prefixSamples?: number; toRenderMs?: number }
   | { type: 'mic'; samples: Int16Array; segment: number; position: number }
   | { type: 'vad'; frame: Float32Array }
+  /** Ducking started or stopped lowering the output, including hold and release ramp. */
+  | { type: 'ducked'; ducked: boolean }
   | {
       type: 'progress';
       rate: number;
