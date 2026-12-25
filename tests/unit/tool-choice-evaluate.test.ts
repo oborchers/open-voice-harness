@@ -152,6 +152,12 @@ test('a wrong patch version fails, written or spoken', () => {
     'Version 12.4.1 is running.',
     'Version 2 Punkt 4 Punkt 2 läuft.',
     'Version 2 point 4 point 12 is running.',
+    'Version 2.4.12 is running.',
+    'Version 2.4.1.5 is running.',
+    'Version 24.1 is running.',
+    'Version zwölf Punkt vier eins läuft.',
+    'Version 2 4 2 läuft.',
+    'Es sind 2 Sitzungen. 4 warten, 1 läuft.',
   ])
     expect(score('session-en', { ...good, answer }).failures).toEqual(['answer_incomplete']);
   for (const answer of [
@@ -159,6 +165,13 @@ test('a wrong patch version fails, written or spoken', () => {
     'It runs 2.4.1.',
     '2 Punkt 4 Punkt 1 läuft gerade.',
     'It runs two point 4 point one.',
+    'Version 2.4.1 is running.',
+    'Version 2 4 1',
+    'Es läuft Version zwei Punkt vier eins.',
+    'Version two dot four dot one, on gate 17.',
+    'Version 2,4,1 läuft.',
+    'Die Session meldet v2.4.1.',
+    'Version 2 Komma 4 Komma 1.',
   ])
     expect(score('session-en', { ...good, answer }).passed).toBe(true);
 });
