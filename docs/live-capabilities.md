@@ -55,7 +55,7 @@ stays unread. Personal read status never restricts model access to a valid notic
 | Endpoint | In-process | In-process |  |
 | Models | None | None |  |
 | Transports | In-process | WebRTC | The browser gets a marker as SDP answer and keeps the call silent. No media peer is opened. |
-| Audio input | Mono PCM16LE at 24000 Hz | Mono PCM16LE at 24000 Hz |  |
+| Audio input | Mono PCM16LE at 24000 Hz | Mono PCM16LE at 24000 Hz | The descriptor declares this format. The browser sends no audio. |
 | Audio output | No generated media | Mono PCM16LE at 24000 Hz | Fixtures use this format for local audio. |
 | Audio format conversion | None | None |  |
 | Interruption | None | None |  |
@@ -118,7 +118,7 @@ and recommends 1.1 as replacement. It remains selectable until then.
 
 ### Responses models
 
-These choices apply to the GPT-Live Responses backend on WebSocket and WebRTC.
+These choices apply to the GPT-Live Responses backend.
 The offered effort levels follow the model pages. For Sol, the model page
 explicitly excludes `none`. For custom model IDs, the picker offers all effort
 levels used by the built-in choices. The provider can reject an unsupported pair.
@@ -159,8 +159,8 @@ The [GPT-Live conversation guide][openai-context] and [sideband reference][opena
 describe `session.output_transcript.delta` as a fragment with approximate session
 times. The fragment has no documented response ID, and the stream has no final
 transcript event per answer. The input delta likewise has no input ID. The
-conversation view joins timed fragments by speaker and provider session on
-WebSocket and the WebRTC sideband. It keeps explicit IDs separate when present.
+conversation view joins timed fragments by speaker and provider session on the
+WebRTC sideband. It keeps explicit IDs separate when present.
 The first received fragment sets the row position, even when fragments arrive
 out of audio order. Tool events and overlapping speech leave those blocks open.
 Reflected sideband audio has session timestamps,
@@ -191,7 +191,7 @@ completed speech can all produce the same quiet reading.
 GPT-Live transcript entries stay `uncertain` after a local stop on either
 transport. A nonempty user transcript during a local speech candidate
 and the Stop button can clear local playback. Both the [WebRTC player](../apps/web/platform/rtc.ts) and the
-[WebSocket client](../apps/web/client/controller.ts) send a clear with the
+[browser controller](../apps/web/client/controller.ts) send a clear with the
 playback generation. It identifies the stream of audio the browser cleared.
 The [interruption handler](../packages/server/src/ingress/voice-interruption.ts)
 uses the transcript that arrived before the confirmed clear for steering. The
