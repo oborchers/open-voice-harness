@@ -39,6 +39,12 @@ agents=["worker"]
 backend="acp"
 command=${JSON.stringify(process.execPath)}
 args=${JSON.stringify([resolve('tests/fixtures/acp-model-peer.mjs'), log, agent, quirk])}
+[profile.agents.fixed]
+backend="builtin"
+[profile.agents.fixed.model]
+adapter="openai-compatible"
+model="fixed-model"
+base_url="http://127.0.0.1:9"
 `,
   );
   const options = { cwd, home, port: 0 };
@@ -169,6 +175,7 @@ test('a saved choice reaches the next task, and a task that names one wins', asy
       kind: 'choice',
       preference: { model: sol, modelName: 'GPT-6.2 Sol', effort: 'high' },
     },
+    { name: 'fixed', kind: 'fixed', fixedModel: 'fixed-model', preference: {} },
   ]);
   const first = await run(f.app, 'saved');
   expect(first.ran).toMatchObject({ model: sol, effort: 'high' });
@@ -232,6 +239,6 @@ test('connected agents can neither read nor change the settings', async () => {
   });
   expect(unconfirmed.status).toBe(403);
   expect(f.calls()).toEqual([]);
-  const refused = await api(f.app, '/v1/settings/agent-options', 'POST', { agent: 'nobody' });
+  const refused = await api(f.app, '/v1/settings/agent-options', 'POST', { agent: 'fixed' });
   expect(refused.status).toBe(409);
 });
