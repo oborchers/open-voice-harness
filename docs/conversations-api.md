@@ -191,7 +191,7 @@ This does not keep a hostile file off the network, and it cannot stop these:
 - **History.** In WebKit a frame inside the file can move the app back, as the
   Back button would, which can leave the app and end a call.
 - **Freezing.** An endless loop can freeze the whole page in Safari, the call
-  keys included. A reload shows the text again.
+  keys included. After a reload the page waits behind "Show page".
 - **Imitation.** A file can draw a fake sign-in inside its frame. The head of the
   sheet, which names the sender, stays outside it.
 

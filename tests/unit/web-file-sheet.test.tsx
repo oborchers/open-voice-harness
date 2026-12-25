@@ -298,6 +298,10 @@ test('an HTML page opened while the app runs starts at once and is read once loa
   expect(named('Show page')).toBeUndefined();
   expect(frame()).toBeNull();
   expect(read).toEqual([]);
+  // The load event of the frame is held back until the test sends it.
+  let held = true;
+  const hold = (event: Event) => held && event.stopImmediatePropagation();
+  document.addEventListener('load', hold, true);
   await push(() => loaded.resolve(new Blob([markup])));
   expect(frame()?.getAttribute('sandbox')).toBe('allow-scripts');
   expect(frame()?.getAttribute('allow')).toContain("camera 'none'");
@@ -306,7 +310,10 @@ test('an HTML page opened while the app runs starts at once and is read once loa
   expect(source.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
   expect(source.endsWith(markup)).toBe(true);
   expect(panel()?.querySelector('[role="document"]')).toBeNull();
-  // The document of the tests loads a frame by itself, as a browser does.
+  expect(read).toEqual([]);
+  held = false;
+  await push(() => frame()!.dispatchEvent(new Event('load')));
+  document.removeEventListener('load', hold, true);
   expect(read).toEqual([{ id: page.id, readRevision: 1 }]);
 });
 
@@ -372,6 +379,24 @@ test('the pill leaves while the reader reads on and returns on the way back and 
   await to(900);
   await to(1500);
   expect(gone()).toBe(false);
+});
+
+test('another file starts with the pill, also after one that was read on', async () => {
+  const app = fakes([narrowQuery]);
+  Object.assign(pdf, { pages: 1, fail: false });
+  app.ports.api.downloadAttachment = () => Promise.resolve(new Blob([markup]));
+  await render(app, report);
+  const area = panel()!.querySelector<HTMLElement>('.sheet-scroll')!;
+  Object.defineProperty(area, 'scrollHeight', { value: 2000 });
+  Object.defineProperty(area, 'clientHeight', { value: 500 });
+  await push(() => {
+    area.scrollTop = 400;
+    area.dispatchEvent(new Event('scroll'));
+  });
+  expect(pill().classList.contains('opacity-0')).toBe(true);
+  await reported(app, page);
+  await reported(app, report);
+  expect(pill().classList.contains('opacity-0')).toBe(false);
 });
 
 test('over a page the pill steps back after a moment and a touch brings it back', async () => {

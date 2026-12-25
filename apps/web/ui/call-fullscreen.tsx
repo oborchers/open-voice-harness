@@ -153,16 +153,22 @@ export function CallFullscreen({
           className={cn(
             'flex items-center gap-3 text-[2rem] leading-tight font-semibold',
             model.warn && 'text-warn',
-            // Keeps its room, so nothing moves when a key is pressed.
-            model.quiet && 'opacity-0',
           )}
         >
           <i
             aria-hidden="true"
-            className={cn('size-3.5 shrink-0 rounded-full bg-accent', model.warn && 'bg-warn')}
+            className={cn(
+              'size-3.5 shrink-0 rounded-full bg-accent',
+              model.warn && 'bg-warn',
+              model.quiet && 'invisible',
+            )}
           />
-          {model.label}
-          {model.note && <span className="sr-only">, {model.note}</span>}
+          {/* An empty line of the same height, so nothing moves when a key is pressed. */}
+          {model.quiet && <span aria-hidden="true">&nbsp;</span>}
+          <span className={model.quiet ? 'sr-only' : ''}>
+            {model.label}
+            {model.note && <span className="sr-only">, {model.note}</span>}
+          </span>
         </p>
         {!model.local && model.call && (
           <p className="text-lg text-muted">{model.call.device ?? 'Another device'}</p>

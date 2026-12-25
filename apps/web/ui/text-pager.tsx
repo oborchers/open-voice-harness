@@ -23,7 +23,13 @@ function useSteadyOrder(texts: ArtifactSummary[] | undefined) {
 
 /** Reading on puts the pill away. Scrolling back and reaching the end bring it back. */
 function useReadingOn(shown: string) {
-  const [away, setAway] = useState<string>();
+  const [away, setAway] = useState(false);
+  const [of, setOf] = useState(shown);
+  // Another text or file starts at its top, with the pill.
+  if (of !== shown) {
+    setOf(shown);
+    setAway(false);
+  }
   const last = useRef<{ area: Element; top: number }>(undefined);
   const scrolled = ({ target }: UIEvent) => {
     const area = target as HTMLElement;
@@ -36,9 +42,9 @@ function useReadingOn(shown: string) {
     const atEnd = top >= end - 8;
     if (!atEnd && Math.abs(top - from) < 8) return;
     last.current = { area, top };
-    setAway(!atEnd && top > from ? shown : undefined);
+    setAway(!atEnd && top > from);
   };
-  return { away: away === shown, scrolled };
+  return { away, scrolled };
 }
 
 /** How long the pill over a page stays strong. */
