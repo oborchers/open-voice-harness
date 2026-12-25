@@ -80,12 +80,12 @@ export class VoiceRefresh {
       (this.ratio !== undefined && (rejected.ratio === undefined || this.ratio < rejected.ratio))
     );
   }
-  reentry(line: string | undefined, gap: number): string | undefined {
+  reentry(line: string | undefined, gap: number, admit?: () => boolean): string | undefined {
     if (!line || this.holdAttention()) return;
     this.refresh();
     const { live, store, sessionId: id } = this.options;
     if (live.capabilities.contextInjection === 'unsupported') return line;
-    live.inject(resumeLine(store, id, line, gap), 'spoken');
+    live.inject(resumeLine(store, id, line, gap), 'spoken', admit);
   }
   bridge(): void {
     if (this.holdAttention()) return;

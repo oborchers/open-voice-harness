@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The call goes on by itself after a lost connection.** Once you can hear again, the model picks up the sentence that was cut off, or answers your open question, without "carry on" from you. A drop in a quiet moment stays quiet. New words from you or Stop cancel it. The standard `resume_gap` and `resume_brief` texts changed. A profile with its own texts keeps them and should check that they still fit: `resume_gap` is now an instruction to continue.
 - **A hint when a new version is out.** `ovh` now looks for a newer release on GitHub when it starts, and then at most once a day. The start page shows the new version with a link to its notes and the update command for the computer that runs OVH. Dismiss it and it stays away until the next release. It never appears during a call. `ovh` also prints one line at a terminal. **Check for updates** in Settings turns all of this off.
 - **Asking another session by name.** A voice model that took the name of a session or MCP service for an agent now gets told to search the MCP tools, instead of reporting it as unreachable. `agent_submit` offers only your configured agents.
 - **A second drop while reconnecting no longer ends the call.** Coming back to the page keeps a connection that has just returned instead of cutting it. A lost reply from the server no longer leaves the call stuck in "Reconnecting". When the voice provider loses the browser, the call stays and connects again, within your idle and renewal limits.
