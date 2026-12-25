@@ -61,6 +61,7 @@ export function openProvider(
 }
 
 export function prepareRetry(call: CallRuntime): boolean {
+  call.continuation.lost();
   closeProvider(call, 'error');
   if (call.state.stopped || !call.options.lease.current) return false;
   call.signal('reconnecting');

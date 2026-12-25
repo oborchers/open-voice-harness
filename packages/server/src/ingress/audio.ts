@@ -8,6 +8,7 @@ import type {
 } from '@ovh/core/contracts';
 import { TurnPlayback } from './turn-playback';
 import { WorkSignal } from './work-signal';
+import { VoiceContinuation } from './voice-continuation';
 import { AwayDeadline } from './away-deadline';
 import { RtcRelay } from './rtc-relay';
 import {
@@ -50,6 +51,7 @@ export class VoiceRelay implements AudioRelay {
   private readonly rtc: RtcRelay;
   private readonly turnPlayback: TurnPlayback;
   private readonly work: WorkSignal;
+  private readonly continuation: VoiceContinuation;
   constructor(private readonly options: RelayOptions) {
     this.channel = new AudioChannel(options, {
       status: () => ({ active: this.state.active, ready: this.state.ready }),
@@ -99,10 +101,12 @@ export class VoiceRelay implements AudioRelay {
           'control',
         ),
     });
+    this.continuation = this.voiceContinuation();
     this.idle = this.voiceIdle();
     this.work = this.workSignal();
     this.call = {
       work: this.work,
+      continuation: this.continuation,
       options,
       state: this.state,
       channel: this.channel,
@@ -137,6 +141,18 @@ export class VoiceRelay implements AudioRelay {
       send: (data) => this.channel.send(data),
     });
   }
+  private voiceContinuation(): VoiceContinuation {
+    const { store, sessionId: id, profile, live } = this.options;
+    return new VoiceContinuation({
+      store,
+      id,
+      enabled: !!live.negotiate,
+      profile,
+      scheduler: this.options.scheduler,
+      ready: () => this.state.ready,
+      ask: (line, gap, admit) => this.context.resume(line, gap, admit),
+    });
+  }
   private voiceIdle(): VoiceIdle {
     const options = this.options;
     return new VoiceIdle({
@@ -159,7 +175,7 @@ export class VoiceRelay implements AudioRelay {
       },
       hangUp: () => this.endCall('call_ended', 'user_ended', 'call.tool'),
       pause: () => this.context.bridge(),
-      holdAttention: () => this.guard.holdAttention(),
+      holdAttention: () => this.guard.holdAttention() || this.continuation.holding(),
       closeProvider: () => closeProvider(this.call, 'idle_policy'),
       openProvider: () => openProvider(this.call, true, undefined, true),
       signal: (power) => this.channel.send(powerSignal(power, this.state.session.providerGen)),
@@ -209,6 +225,7 @@ export class VoiceRelay implements AudioRelay {
   describeCall = (owner: string) =>
     this.guard.describe(owner, this.voiceStatus.state, this.away.reloadRemainingMs);
   typedActivity(userInput: boolean): void {
+    if (userInput) this.continuation.superseded();
     this.guard.activity(userInput);
   }
   get voiceStatus() {
@@ -236,6 +253,7 @@ export class VoiceRelay implements AudioRelay {
     this.guard.away();
     this.options.store.voice.detached(this.state.session.id);
     this.state.started = false;
+    this.continuation.lost();
     this.idle.away();
     this.options.live.activity?.(false);
     this.state.awayAt = this.options.store.voice.now();
@@ -308,6 +326,7 @@ export class VoiceRelay implements AudioRelay {
     if (control.type === 'diagnostic' && control.microphoneState)
       this.guard.microphone(control.microphoneState);
     this.idle.playback(control);
+    this.continuation.control(control);
     recordPlaybackControl(this.options.store, this.state.session.id, control, this.options.live);
   }
 
@@ -340,6 +359,7 @@ export class VoiceRelay implements AudioRelay {
     this.options.summary?.close();
     this.state.stopped = true;
     this.idle.close();
+    this.continuation.reset();
     this.work.stop();
     this.state.started = false;
     closeProvider(this.call, reason);

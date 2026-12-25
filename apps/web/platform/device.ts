@@ -308,9 +308,9 @@ export class BrowserDevice implements VoiceDevice {
     this.detector?.setMode(state === 'closed' || state === 'standby' ? 'wake' : 'barge-in');
     this.post({ type: 'power', state });
   }
-  stop(): void {
+  stop(reason?: 'device'): void {
     if (this.rtc) {
-      this.rtc.stop();
+      this.rtc.stop(undefined, reason);
       return;
     }
     this.post({

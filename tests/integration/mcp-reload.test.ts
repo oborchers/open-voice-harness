@@ -419,6 +419,21 @@ model="gemini-4-live"
       providerGen: first.welcome!.providerGen + sessions - 1,
     });
     expect(setups()).toBe(sessions);
+    // The new session is asked to go on. Its voice plays, so the result need not wait for it.
+    if (adapter === 'gpt-live') {
+      const { clientGen, providerGen, playbackEpoch } = resumed.welcome!;
+      for (const playing of [true, false])
+        resumed.ws.send(
+          JSON.stringify({
+            type: 'media_output',
+            clientGen,
+            providerGen,
+            playbackEpoch,
+            playing,
+            time: Date.now(),
+          }),
+        );
+    }
     f.finish();
     if (adapter === 'gemini-live')
       expect(await held).toMatchObject({
