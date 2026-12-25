@@ -1742,7 +1742,8 @@ value after it was set) with `session_settings_failed`. `status` with
 `view: "acp"` shows the whole list.
 
 For an ACP task, `ran` holds the model and effort the agent reported last, or
-`not reported`. Continuing a task keeps its named values unless new ones are
+`not reported`. A built-in task names the model of its profile. An agent with
+only the older `models` list confirms a model by accepting the call. Continuing a task keeps its named values unless new ones are
 given. The built-in agent runs the model of its profile and refuses another
 model or an effort. External agents offer no choice. An agent may keep a model
 beyond the task: OpenCode without a configured `model` uses it for later

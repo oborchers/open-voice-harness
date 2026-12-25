@@ -13,14 +13,14 @@ export const agentJobTools = [
         idempotency_key: { type: 'string', minLength: 1, maxLength: 240 },
         conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
         model: {
-          type: 'string',
+          type: ['string', 'null'],
           minLength: 1,
           maxLength: 200,
           description:
             "Model for this task, in the user's words. Omit to use the agent's own configuration.",
         },
         effort: {
-          type: 'string',
+          type: ['string', 'null'],
           minLength: 1,
           maxLength: 40,
           description:

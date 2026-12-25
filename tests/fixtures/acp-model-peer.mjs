@@ -53,5 +53,5 @@ for await (const line of createInterface({ input: process.stdin })) {
   else if (method === 'session/set_config_option') {
     set(params);
     reply({ configOptions: options() });
-  } else if (method === 'session/prompt') turn(reply);
+  } else if (method === 'session/prompt' && quirk !== 'hold') turn(reply);
 }

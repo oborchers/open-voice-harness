@@ -62,6 +62,7 @@ function builtinBackend(
   const backend = new BuiltinAgent({
     ...ports,
     agentId: id,
+    ran: { model: model.model, effort: 'not reported' },
     instructions: () =>
       config.prompt === undefined
         ? ports.instructions()

@@ -123,6 +123,10 @@ test('the built-in agent keeps the model of its profile and refuses another one'
     result: AgentAcceptance;
   };
   await waitAgentTask(app.store, same.result.taskId, 'completed', 'failed');
+  expect(app.agents.result(same.result.taskId)).toMatchObject({
+    state: 'completed',
+    ran: { model: 'fixture', effort: 'not reported' },
+  });
 });
 
 for (const mode of ['pending', 'complete']) {

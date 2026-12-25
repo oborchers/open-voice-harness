@@ -5848,11 +5848,11 @@ export interface ExternalAgentSubmitInput {
   /**
    * Model for this task, in the user's words. Omit to use the agent's own configuration.
    */
-  model?: string;
+  model?: string | null;
   /**
    * Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration.
    */
-  effort?: string;
+  effort?: string | null;
   /**
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */
@@ -5895,11 +5895,11 @@ export interface ExternalAgentSubmitRequest {
   /**
    * Model for this task, in the user's words. Omit to use the agent's own configuration.
    */
-  model?: string;
+  model?: string | null;
   /**
    * Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration.
    */
-  effort?: string;
+  effort?: string | null;
   /**
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */

@@ -14,6 +14,11 @@ import { object, text } from './rpc';
 type Fields = Record<string, JsonValue>;
 type Capture = (entry: AcpOutputEntry) => void;
 type Setting = AgentRejectionDetail['setting'];
+interface Chosen {
+  setting: Setting;
+  requested: string;
+  value: string;
+}
 
 /** Where adapters without the thought_level category keep their reasoning effort. */
 const effortOptions = ['effort', 'thinking_effort', 'reasoning_effort'];
@@ -79,21 +84,36 @@ export class AcpSettings {
   }
   /** The task's choice wins over the profile. The model comes first: effort levels depend on it. */
   async apply(settings: AcpSessionSettings | undefined, choice?: AgentModelChoice): Promise<void> {
-    if (choice?.model !== undefined) await this.choose('model', choice.model);
+    const named: Chosen[] = [];
+    if (choice?.model !== undefined) named.push(await this.choose('model', choice.model));
     else if (settings?.model !== undefined) await this.selectCategory('model', settings.model);
     if (settings?.mode !== undefined) await this.selectCategory('mode', settings.mode);
-    await this.applyOptions(settings?.options, choice?.effort !== undefined);
-    if (choice?.effort !== undefined) await this.choose('effort', choice.effort);
+    await this.applyOptions(settings?.options, choice);
+    if (choice?.effort !== undefined) named.push(await this.choose('effort', choice.effort));
+    // Another setting can reset a named one, as a provider does with its model.
+    for (const chosen of named) this.confirm(chosen);
   }
   private async applyOptions(
     options: AcpSessionSettings['options'],
-    effortNamed: boolean,
+    choice: AgentModelChoice | undefined,
   ): Promise<void> {
     for (const [id, value] of Object.entries(options ?? {})) {
-      if (effortNamed && id === this.settingOption('effort')?.['id']) continue;
+      const replaced = (['model', 'effort'] as const).some(
+        (setting) => choice?.[setting] !== undefined && id === this.settingOption(setting)?.['id'],
+      );
+      if (replaced) continue;
       const option = this.config?.find((item) => item['id'] === id);
       await this.selectOption(option, value);
     }
+  }
+  private confirm({ setting, requested, value }: Chosen): void {
+    const reported = this.current(setting) ?? notReported;
+    if (reported !== value)
+      throw rejected(setting, requested, 'unconfirmed', {
+        candidates: [],
+        total: this.offered(setting).length,
+        reported,
+      });
   }
   /** What the agent reported last. */
   runSettings(): AgentRunSettings {
@@ -126,17 +146,11 @@ export class AcpSettings {
       name: text(object(item)['name']),
     }));
   }
-  private async choose(setting: Setting, requested: string): Promise<void> {
-    const reject = (
-      reason: AgentRejectionDetail['reason'],
-      detail: Pick<AgentRejectionDetail, 'candidates' | 'total' | 'reported'>,
-    ) => {
-      const code =
-        reason === 'unconfirmed' ? 'session_settings_failed' : 'session_settings_unavailable';
-      return new AcpStartupError(code, undefined, { setting, reason, requested, ...detail });
-    };
+  private async choose(setting: Setting, requested: string): Promise<Chosen> {
+    const none = () => rejected(setting, requested, 'unsupported', { candidates: [], total: 0 });
     let offered = this.offered(setting);
-    if (!offered.length) throw reject('unsupported', { candidates: [], total: 0 });
+    // A selector whose list is still empty gets the same wait as a short one.
+    if (!offered.length && !this.settingOption(setting)) throw none();
     let match = matchChoice(requested, offered);
     const certain = 'value' in match && match.exact;
     if (setting === 'model' && !certain && offered.length <= shortList) {
@@ -144,16 +158,18 @@ export class AcpSettings {
       offered = this.offered(setting);
       match = matchChoice(requested, offered);
     }
+    if (!offered.length) throw none();
     if (!('value' in match)) {
       const { ambiguous, candidates, total } = match;
-      throw reject(ambiguous ? 'ambiguous' : 'unavailable', { candidates, total });
+      const reason = ambiguous ? 'ambiguous' : 'unavailable';
+      throw rejected(setting, requested, reason, { candidates, total });
     }
     const option = this.settingOption(setting);
     if (option) await this.selectOption(option, match.value);
     else await this.selectAdvertised(this.models, 'Model', match.value);
-    const reported = this.current(setting) ?? notReported;
-    if (reported !== match.value)
-      throw reject('unconfirmed', { candidates: [], total: offered.length, reported });
+    const chosen = { setting, requested, value: match.value };
+    this.confirm(chosen);
+    return chosen;
   }
   /** Waits for a fuller list. An agent that sends none returns it when its model is set again. */
   private async reloadModels(): Promise<void> {
@@ -247,6 +263,18 @@ export class AcpSettings {
       throw new AcpStartupError('session_settings_failed', { cause: error });
     }
   }
+}
+
+/** A named value that the task cannot use. */
+function rejected(
+  setting: Setting,
+  requested: string,
+  reason: AgentRejectionDetail['reason'],
+  detail: Pick<AgentRejectionDetail, 'candidates' | 'total' | 'reported'>,
+): AcpStartupError {
+  const code =
+    reason === 'unconfirmed' ? 'session_settings_failed' : 'session_settings_unavailable';
+  return new AcpStartupError(code, undefined, { setting, reason, requested, ...detail });
 }
 
 /** The values of a select option, with its groups opened. */

@@ -176,7 +176,7 @@ test('the task choice wins over the profile and the report follows the agent', a
     'switches',
     `[profile.agents.worker.acpSession]
 model="openrouter/openai/gpt-6-luna"
-options={thinking_effort="low"}`,
+options={model="openrouter/openai/gpt-6-luna", thinking_effort="low"}`,
   );
   const result = await run(f.app, 'own', { model: 'GPT 6.2 Sol', effort: 'medium' });
   expect(result).toMatchObject({ state: 'completed', ran: { model: sol, effort: 'high' } });
@@ -207,6 +207,59 @@ test('waiting tasks keep their own choices', async () => {
   ]);
   expect(one.ran?.model).toBe(sol);
   expect(two.ran?.model).toBe('openrouter/openai/gpt-6.2-astra');
+});
+
+test('choices waiting in the queue stay apart after a restart', async () => {
+  const f = fixture('pi', 'hold', 'maxConcurrentTasks=1');
+  const submit = (app: App, key: string, model: string) =>
+    app.agents.submit('worker', taskText(key), key, [], { choice: { model } });
+  submit(f.app, 'held', 'GPT 6.2 Sol');
+  const two = submit(f.app, 'two', 'GPT 6.2 Astra');
+  const three = submit(f.app, 'three', 'GPT 6.2 Sol');
+  await waitAgentTask(f.app.store, three.taskId, 'queued');
+  f.app.close();
+  const app = f.open();
+  expect(app.store.record(two.taskId)).toMatchObject({
+    data: { choice: { model: 'GPT 6.2 Astra' } },
+  });
+  expect(submit(app, 'two', 'GPT 6.2 Astra').taskId).toBe(two.taskId);
+  expect(submit(app, 'three', 'GPT 6.2 Sol').taskId).toBe(three.taskId);
+  expect(() => submit(app, 'two', 'GPT 6.2 Sol')).toThrow('Idempotency');
+});
+
+test('the voice and typed tool and the MCP job tool pass the choice on', async () => {
+  const f = fixture();
+  const spoken = await f.app.tools.invoke('agent_submit', {
+    agent: 'worker',
+    prompt: 'spoken',
+    idempotency_key: 'spoken',
+    model: 'GPT 6.2 Sol',
+    effort: null,
+  });
+  const headers = { Authorization: `Bearer ${createToken(f.options, 'mcp-choice', true)}` };
+  const outside = await rpc(
+    f.app.url,
+    'tools/call',
+    {
+      name: 'agent_submit',
+      arguments: {
+        agent: 'worker',
+        prompt: 'outside',
+        idempotency_key: 'outside',
+        model: null,
+        effort: 'high',
+      },
+    },
+    false,
+    headers,
+  );
+  const ids = [
+    (JSON.parse(spoken.text) as { result: { taskId: TaskId } }).result.taskId,
+    (outside.result['structuredContent'] as ExternalAgentResult).taskId,
+  ] as const;
+  for (const id of ids) await waitAgentTask(f.app.store, id, 'completed');
+  expect(f.app.agents.result(ids[0]).ran).toMatchObject({ model: sol, effort: 'medium' });
+  expect(f.app.agents.result(ids[1]).ran).toMatchObject({ model: current, effort: 'high' });
 });
 
 test('an outside sender names model and effort and reads what ran', async () => {

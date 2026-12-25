@@ -9457,13 +9457,13 @@
           "$ref": "#/$defs/ConversationId"
         },
         "model": {
-          "type": "string",
+          "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 200,
           "description": "Model for this task, in the user's words. Omit to use the agent's own configuration."
         },
         "effort": {
-          "type": "string",
+          "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 40,
           "description": "Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration."
@@ -9570,13 +9570,13 @@
           "$ref": "#/$defs/ConversationId"
         },
         "model": {
-          "type": "string",
+          "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 200,
           "description": "Model for this task, in the user's words. Omit to use the agent's own configuration."
         },
         "effort": {
-          "type": "string",
+          "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 40,
           "description": "Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration."
