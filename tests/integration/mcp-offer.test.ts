@@ -6,7 +6,16 @@ import { conversationId } from '@ovh/core';
 import type { JsonValue } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
-import { cleanup, httpPeer, launch, loaded, put, stdioFixture, workspace } from './mcp-helpers';
+import {
+  cleanup,
+  httpPeer,
+  launch,
+  loaded,
+  outcome,
+  put,
+  stdioFixture,
+  workspace,
+} from './mcp-helpers';
 
 afterEach(() => {
   cleanup
@@ -477,3 +486,35 @@ test('a typed turn can call in its next step what its search found', async () =>
   expect(offered).toEqual([false, true, true]);
   expect(warehouse.counts.call).toBe(1);
 });
+
+test('a model that asks for the names of a slow server is not kept waiting', async () => {
+  const listed = Promise.withResolvers<void>();
+  cleanup.push(listed.resolve);
+  const options = workspace();
+  servers(options, { slow: httpPeer({ tools: [ask], listGate: listed.promise }).url });
+  const app = launch(options);
+  const answered = await app.mcp.discover({ server: 'slow', query: '' }, undefined, {
+    taskCallId: 'call_model',
+  });
+  expect(answered).toMatchObject({ servers: [{ name: 'slow', status: 'loading' }] });
+  // A call without a model waits for the catalog, so it only ends once the server answers.
+  const own = app.mcp.load('slow');
+  listed.resolve();
+  expect(await own).toMatchObject({ total: 1 });
+}, 20_000);
+
+test('a name that no server has gets the same answer through mcp_call', async () => {
+  const app = launch(workspaceWithDesk());
+  await loaded(app, 'desk');
+  const reply = await app.tools.invoke('mcp_call', { name: 'missing', arguments: '{}' });
+  expect(outcome(reply).result).toMatchObject({
+    status: 'failed',
+    delivery: 'not_sent',
+    next: expect.stringContaining('mcp_discover') as string,
+  });
+});
+function workspaceWithDesk() {
+  const options = workspace();
+  servers(options, { desk: httpPeer({ tools: [ask] }).url });
+  return options;
+}

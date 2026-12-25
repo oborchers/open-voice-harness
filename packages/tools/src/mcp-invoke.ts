@@ -87,10 +87,14 @@ export class McpInvoke {
     return server ? this.port.servers.get(server)?.unreachable() : undefined;
   }
   /** Approval is tied to a known definition, so an unseen tool is explained instead of looked up. */
-  private unknownTool(name: string, removed: boolean): JsonValue {
+  private unknownTool(name: string): JsonValue {
     const server = this.port.serverFor(name);
-    if (removed || !server || this.port.available(server)?.status !== 'ready')
-      return { status: 'unavailable' };
+    if (!server || !this.port.servers.has(server))
+      return unknownTool(
+        'The request was not sent. No connected MCP server has a tool of this name.',
+        'Search with mcp_discover, then call the exact name that it shows. Do not guess another name.',
+      );
+    if (this.port.available(server)?.status !== 'ready') return { status: 'unavailable' };
     return unknownTool(
       `The request was not sent. MCP server ${server} is reachable, but it has no tool of this name in this conversation.`,
       `Search with mcp_discover and server ${server}, then call the exact name that it shows. Do not tell the caller that the recipient is unreachable.`,
@@ -121,7 +125,7 @@ export class McpInvoke {
     if (failure) return stopped(failure);
     signal?.throwIfAborted();
     const route = this.port.routes.get(name);
-    if (!route) return stopped(this.unknownTool(name, previous !== undefined));
+    if (!route) return stopped(this.unknownTool(name));
     const approvalKey = context.approvalKey ?? previous?.approvalKey;
     if (approvalKey !== undefined && route.approvalKey !== approvalKey)
       return {

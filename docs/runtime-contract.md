@@ -2609,7 +2609,9 @@ A search starts the catalogs that are not loaded yet and waits up to 3 seconds. 
 server that takes longer is reported as `loading` and goes on loading. Asking a
 server for its names with an empty query reads its catalog again. An imported
 executable is not started by a general search. A search that names the server
-announces the command first, and the next one starts it.
+announces the command first, and the next one starts it. The 3 seconds hold for
+every request of a model. Only the harness's own reads, such as a session
+recovery, wait for the whole catalog.
 
 A catalog is read with all its pages and replaces the earlier one at once. An
 advertised tools list change clears it and reads it again. A repeated cursor

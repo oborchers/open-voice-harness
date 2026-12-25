@@ -98,7 +98,7 @@ test.each(['changed', 'removed'])(
     await f.peer.expire(() => app.mcp.list());
     f.peer.catalog([tool(change === 'removed' ? 'replacement' : 'echo', 'Changed action')]);
     const old = outcome(await app.tools.invoke('remote__echo', {}));
-    expect(old.status).toBe(change === 'removed' ? 'unavailable' : 'failed');
+    expect(old.status).toBe('failed');
     expect(old.result).toMatchObject({ delivery: 'not_sent' });
     expect(f.peer.counts.call).toBe(0);
     if (change === 'changed') {

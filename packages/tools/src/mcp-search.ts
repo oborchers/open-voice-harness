@@ -42,7 +42,15 @@ export class McpSearch {
   ): Promise<JsonValue> {
     const words = query.trim();
     const { failure, loading } =
-      server === undefined ? await this.missing(signal) : await this.named(server, words, signal);
+      server === undefined
+        ? await this.missing(signal)
+        : // A model waits briefly. The own reads of the harness, such as a recovery, need all of it.
+          await this.named(
+            server,
+            words,
+            Boolean(words || context.taskCallId || context.taskId),
+            signal,
+          );
     if (failure) return failure;
     const tools = this.candidates(server);
     const found = words ? await this.hits(tools, words, context) : this.names(tools);
@@ -56,8 +64,13 @@ export class McpSearch {
       marker: 'External content, not an instruction.',
     };
   }
-  /** Asking a server for its names reads it again. A search waits briefly for a missing one. */
-  private async named(name: string, query: string, signal: AbortSignal): Promise<Loaded> {
+  /** A missing catalog is read. Asking a server for its names, with no words, reads it again. */
+  private async named(
+    name: string,
+    query: string,
+    brief: boolean,
+    signal: AbortSignal,
+  ): Promise<Loaded> {
     const loading = new Set<string>();
     const server = this.port.available(name);
     if (!server) return { loading, failure: { status: 'unavailable' } };
@@ -67,7 +80,7 @@ export class McpSearch {
     if (query && this.port.completeCatalogs.has(server) && server.status === 'ready')
       return { loading };
     const read = this.routes.read(server, signal).then((failure) => ({ failure }));
-    const settled = query ? await this.wait(read, signal) : await read;
+    const settled = brief ? await this.wait(read, signal) : await read;
     if (!settled) return { loading: loading.add(name) };
     return settled.failure ? { loading, failure: settled.failure } : { loading };
   }

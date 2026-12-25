@@ -89,7 +89,7 @@ test('lazy stdio and HTTP discovery route duplicate names, wrap descriptions and
   expect(await app.mcp.invoke('remote__echo', { extra: 'invalid' })).toMatchObject({
     status: 'failed',
   });
-  expect(await app.mcp.invoke('missing', {})).toMatchObject({ status: 'unavailable' });
+  expect(await app.mcp.invoke('missing', {})).toMatchObject({ delivery: 'not_sent' });
   expect(peer.counts.call).toBe(1);
   expect(outcome(await app.tools.invoke('remote__echo', { text: 'direct' })).status).toBe(
     'succeeded',
@@ -337,7 +337,10 @@ test('standalone MCP port can discover and route without a voice registry', asyn
   expect(await mcp.invoke('standalone__echo', { text: 'direct port' })).toMatchObject({
     label: 'http',
   });
-  expect(await mcp.invoke('missing', {})).toEqual({ status: 'unavailable', delivery: 'not_sent' });
+  expect(await mcp.invoke('missing', {})).toMatchObject({
+    status: 'failed',
+    delivery: 'not_sent',
+  });
   expect(mcp.source('missing')).toBe('mcp:catalog');
 });
 
