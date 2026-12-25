@@ -57,6 +57,8 @@ export interface VoiceDevice {
   disconnect?(): void;
   /** The provider reported that an answer starts. */
   announced?(): void;
+  /** Sends what is still unreported about the current answer, while the call can carry it. */
+  reportReception?(): void;
   position?(): Promise<PlaybackProgress | undefined>;
   finalPosition?(): Promise<PlaybackProgress> | undefined;
   say?(text: string): Promise<void>;

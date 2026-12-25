@@ -111,7 +111,7 @@ export function replaceableLive(
 
     connect(input, recording) {
       offer.set(input.tools ?? []);
-      observer?.opened(input);
+      observer?.opened(input, current.adapterId);
       current.adapter.connect(input, recording);
     },
     inject: (input, mode) => current.adapter.inject(input, mode),

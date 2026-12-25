@@ -1,10 +1,11 @@
 import type { Store } from '@ovh/core';
+import { liveProviderHostedTools } from '@ovh/live';
 import type { LiveConnect, LiveTool, LiveToolUpdate, SessionId } from '@ovh/core/contracts';
 import { digest } from '../platform/runtime';
 
 export interface ToolOfferObserver {
   /** A provider connection opens with these declarations. */
-  opened(input: LiveConnect): void;
+  opened(input: LiveConnect, adapterId: string): void;
   /** The offer of the running connection changed. */
   changed(before: LiveTool[], after: LiveTool[], status: LiveToolUpdate | 'rejected'): void;
 }
@@ -17,11 +18,17 @@ const names = (tools: LiveTool[]) => tools.map(({ name }) => name);
  */
 export function toolOfferRecord(store: Store, sessionId: SessionId): ToolOfferObserver {
   return {
-    opened({ providerGen, tools = [], hostedTools = [], instructions, backendInstructions }) {
+    opened(input, adapterId) {
+      const { providerGen, tools = [], instructions, backendInstructions } = input;
+      // Hosted tools come from the caller and from the provider settings of the adapter.
+      const hosted = [
+        ...(input.hostedTools ?? []),
+        ...liveProviderHostedTools(adapterId, input.options),
+      ];
       store.recordEvent(sessionId, 'provider.tools', {
         providerGen,
-        tools: [...names(tools), ...hostedTools.map(({ type }) => type)],
-        bytes: new TextEncoder().encode(JSON.stringify([...tools, ...hostedTools])).length,
+        tools: [...names(tools), ...hosted.map(({ type }) => type)],
+        bytes: new TextEncoder().encode(JSON.stringify([...tools, ...hosted])).length,
         instructionsHash: digest.hash(instructions),
         ...(backendInstructions
           ? { backendInstructionsHash: digest.hash(backendInstructions) }

@@ -89,6 +89,7 @@ function fixture(
   let disconnected = 0;
   let peersClosed = 0;
   const answers: string[] = [];
+  const unreported: Parameters<DeviceEvents['state']>[0][] = [];
   const stored: (string | undefined)[] = [];
   let offer = Promise.resolve<string | undefined>('offer');
   let endTone = Promise.resolve();
@@ -160,6 +161,7 @@ function fixture(
         disconnect() {
           peersClosed++;
         },
+        reportReception: () => unreported.splice(0).forEach((state) => events.state(state)),
         say(text) {
           spoken.push(text);
           return Promise.resolve();
@@ -235,6 +237,7 @@ function fixture(
     },
     spoken,
     answers,
+    unreported,
     stored,
     get peersClosed() {
       return peersClosed;
@@ -348,6 +351,15 @@ test('a key the server asks for reaches the call keys and nothing else', async (
   expect(f.keys).toEqual(['microphone_off', 'sound_on']);
   expect(f.states).toEqual(states);
   await f.client.finish();
+});
+
+test('the open reception report is sent before hanging up drops device events', async () => {
+  const f = fixture();
+  await f.start();
+  f.unreported.push({ time: 3, reception: { connection: 0, announcedMs: 2 } });
+  await f.client.finish();
+  const reports = f.sent.filter((data) => typeof data === 'string' && data.includes('"reception"'));
+  expect(reports).toHaveLength(1);
 });
 
 test('the microphone is open before the connection sound is requested', async () => {

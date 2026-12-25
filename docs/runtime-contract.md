@@ -3706,9 +3706,9 @@ page changed about its own audio. Recording changes no behavior.
 The server records `provider.tools`. When a provider connection opens, it holds the
 offered tool names, the size of their declarations in bytes and SHA-256 digests of
 the instructions. Descriptions, schemas, instruction text and arguments stay out. The
-names are what Open Voice Harness hands to the provider adapter. Tools that a
-provider setting adds inside the adapter are not listed, and with client delegation
-the names belong to the delegated model. When the offer changes during a call, the
+names are what Open Voice Harness hands to the provider adapter, plus the hosted
+tools from the provider settings. With client delegation the names belong to the
+delegated model. When the offer changes during a call, the
 event holds only the `added` and `removed` names and a `status`: `current-call` (the
 provider confirmed), `sent` (no confirmation), `next-call` (not applied) or
 `rejected` (refused after it was sent). A resumed Gemini transport repeats the same
@@ -3721,16 +3721,19 @@ The browser adds two fields to the `diagnostic` control, stored as
   the microphone (`paused`, `replaced`, `released`) with its reason. A page that
   uses the WebSocket player reports ducking and the sound key. Its stops appear as
   `playback.clear`.
-- `reception` exists for WebRTC only, with at most one report per answer. It holds
+- `reception` exists for WebRTC only, with one report per answer. It holds
   the first time since the previous report of the provider's output start (where the
   provider sends one, as Gemini does), the remote track, the first packets after a
   pause, track mute and unmute, the element's `playing`, `pause` and `waiting`, and
-  the first measured sound, plus the packets the receiver discarded. An answer ends
-  once the received sound stayed quiet. An announced answer without sound is reported
-  at the next announcement or when the connection closes.
+  the first measured sound, plus the packets the receiver discarded. The browser has
+  no answer identifiers, so an answer here is one stretch of received sound that ends
+  once it stayed quiet (`outputSilenceMs`). A long pause inside an answer yields a
+  second report, and answers without such a pause share one. An announced answer
+  without sound is reported at the next announcement, at hangup or when the
+  connection closes.
 
-Both are lost when the control channel is down, for example at hangup or while
-reconnecting. The browser sends at most 60 of these reports per minute. Packet times
+Both are lost when the control channel is down, for example while reconnecting. The
+output and microphone changes of the hangup itself are not reported. The browser sends at most 60 of these reports per minute. Packet times
 are sampled every 100 ms.
 
 ## ACP task activity

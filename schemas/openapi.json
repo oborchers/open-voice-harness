@@ -15023,7 +15023,7 @@
               "reception": {
                 "type": "object",
                 "additionalProperties": false,
-                "description": "How one answer arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.",
+                "description": "How one stretch of received sound, usually one answer, arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.",
                 "properties": {
                   "connection": {
                     "type": "integer",

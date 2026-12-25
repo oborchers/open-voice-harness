@@ -162,16 +162,28 @@ test('the offer record holds names, size and digests, never text', () => {
   } as unknown as Store;
   const record = toolOfferRecord(store, 'ses_1' as never);
   const tool = { name: 'agent_submit', description: 'secret words', parameters: {} };
-  record.opened({
-    providerGen: 2,
-    history: [],
-    instructions: profileText('private instructions'),
-    backendInstructions: profileText('backend'),
-    tools: [tool],
-    hostedTools: [{ type: 'web_search' }],
-  });
+  record.opened(
+    {
+      providerGen: 2,
+      history: [],
+      instructions: profileText('private instructions'),
+      backendInstructions: profileText('backend'),
+      tools: [tool],
+      hostedTools: [{ type: 'web_search' }],
+    },
+    'gpt-live',
+  );
   record.changed([tool], [{ ...tool, name: 'mcp_call' }], 'sent');
-  record.opened({ providerGen: 3, history: [], instructions: profileText('x') });
+  record.opened({ providerGen: 3, history: [], instructions: profileText('x') }, 'fake');
+  record.opened(
+    {
+      providerGen: 4,
+      history: [],
+      instructions: profileText('x'),
+      options: { provider: { responses: { hostedTools: [{ type: 'file_search' }] } } },
+    },
+    'gpt-live',
+  );
   expect(events[0]).toMatchObject({
     type: 'provider.tools',
     data: { providerGen: 2, tools: ['agent_submit', 'web_search'] },
@@ -183,4 +195,5 @@ test('the offer record holds names, size and digests, never text', () => {
     data: { added: ['mcp_call'], removed: ['agent_submit'], status: 'sent' },
   });
   expect(events[2]).toMatchObject({ data: { tools: [] } });
+  expect(events[3]).toMatchObject({ data: { tools: ['file_search'] } });
 });

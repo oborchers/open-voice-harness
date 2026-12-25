@@ -236,6 +236,9 @@ test('microphone and relay output changes are reported with their reason', async
     await device.configure(welcome);
     device.mute(true);
     device.mute(false);
+    // The worklet reports when its ducking really lowers and releases the voice.
+    f.emit({ type: 'ducked', ducked: true });
+    f.emit({ type: 'ducked', ducked: false });
     device.setSound(true);
     device.setSound(false);
     device.pauseCapture();
@@ -246,6 +249,8 @@ test('microphone and relay output changes are reported with their reason', async
   expect(reported()).toEqual([
     'microphone paused user_mute',
     'microphone released user_unmute',
+    'output lowered speech_suspected',
+    'output released suspicion_over',
     'output muted sound_off',
     'output released sound_on',
     'microphone paused capture_paused',

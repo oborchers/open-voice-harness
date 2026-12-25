@@ -428,7 +428,7 @@ export type AudioControl =
         reason: string;
       };
       /**
-       * How one answer arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.
+       * How one stretch of received sound, usually one answer, arrived over WebRTC. Every mark is the first time of its kind since the previous report, on the page clock that `time` uses. A missing mark was not observed. No mark proves that anyone heard the answer.
        */
       reception?: {
         /**

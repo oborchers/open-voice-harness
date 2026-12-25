@@ -214,6 +214,9 @@ export class BrowserDevice implements VoiceDevice {
     if (event.type === 'position') {
       this.positionReply?.(event.progress);
       this.positionReply = undefined;
+    } else if (event.type === 'ducked') {
+      const reason = event.ducked ? 'speech_suspected' : 'suspicion_over';
+      this.media.intervention('output', event.ducked ? 'lowered' : 'released', reason);
     } else if (event.type === 'hearing-output') this.hearingOutput(event);
     else if (event.type === 'vad') this.detector?.process(event.frame);
     else if (!this.rtc) this.events.audio(event);
@@ -288,6 +291,9 @@ export class BrowserDevice implements VoiceDevice {
   disconnect(): void {
     this.rtc?.closePeer();
     this.rtcProviderReady(true, 'connection_closed');
+  }
+  reportReception(): void {
+    this.rtc?.reception?.flush();
   }
   /** The provider's output start, as the page received it. */
   announced(): void {
