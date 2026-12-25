@@ -43,6 +43,13 @@ jobs:
             exit 1
           fi
           python3 packaging/release-notes.py "$TAG" CHANGELOG.md > /dev/null
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      # Every live provider needs a passed result for this state. It reads files only.
+      - name: Require the core flows with live models
+        run: bun scripts/release-gate.ts
   build:
     needs: validate
     strategy:
