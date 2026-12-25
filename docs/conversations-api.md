@@ -184,7 +184,8 @@ This does not keep a hostile file off the network, and it cannot stop these:
   WebKit. The first script of the frame removes `RTCPeerConnection`, but a frame
   inside the file gets a new one. A file can thereby send its own content, and
   show the IP address of the device and when it was opened.
-- **Connection hints.** WebKit opens a connection for `<link rel="preconnect">`.
+- **Connection hints.** WebKit on Apple devices opens a connection for
+  `<link rel="preconnect">`.
 - **History.** In WebKit a frame inside the file can move the app back, as the
   Back button would, which can leave the app and end a call.
 - **Freezing.** An endless loop can freeze the whole page in Safari, the call

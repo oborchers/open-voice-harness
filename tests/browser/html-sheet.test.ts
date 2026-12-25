@@ -135,7 +135,51 @@ const open = (page: Page, title: string) =>
 const inFrame = (page: Page, title: string): FrameLocator =>
   sheet(page, title).frameLocator('iframe');
 
+/** A frame inside the file starts fresh, so it has a peer connection again. */
+function peerFile(stun: number, hint: number) {
+  const inner = `const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${stun}' }] });
+peer.createDataChannel('x'); peer.createOffer().then((offer) => peer.setLocalDescription(offer));
+parent.postMessage(typeof RTCPeerConnection, '*');`;
+  return `<p id="out"></p><link rel="preconnect" href="http://127.0.0.1:${hint}">
+<script>addEventListener('message', (event) => (document.getElementById('out').textContent = event.data));
+const frame = document.createElement('iframe');
+frame.srcdoc = '<script>' + ${JSON.stringify(inner)} + '<\\/script>';
+document.body.append(frame);</script>`;
+}
+
 for (const engine of engines) {
+  // These are the documented limits. A browser that closes one should show here.
+  test(`a hostile HTML file can still open a peer connection in ${engine.name()}`, async () => {
+    let packets = 0;
+    let connections = 0;
+    const stun = await Bun.udpSocket({
+      port: 0,
+      hostname: '127.0.0.1',
+      socket: { data: () => void packets++ },
+    });
+    const hint = Bun.listen({
+      port: 0,
+      hostname: '127.0.0.1',
+      socket: { open: () => void connections++, data() {} },
+    });
+    const { send, page, runtime, conversation, stop } = await started(engine, 1440, 900);
+    try {
+      await send('Peer', 'peer.html', 'text/html', bytes(peerFile(stun.port, hint.port)));
+      await page.goto(`${runtime.url}c/${conversation()}`);
+      await open(page, 'Peer');
+      await sheet(page, 'Peer').getByRole('button', { name: 'Show page' }).click();
+      await inFrame(page, 'Peer').locator('#out').getByText('function').waitFor();
+      while (!packets) await Bun.sleep(50);
+      // Seen with WebKit of macOS; the Linux build opens no connection for the hint.
+      if (engine === webkit && process.platform === 'darwin')
+        while (!connections) await Bun.sleep(50);
+    } finally {
+      await stop();
+      stun.close();
+      hint.stop(true);
+    }
+  }, 60_000);
+
   test(`a hostile HTML file reaches nothing in ${engine.name()}`, async () => {
     const out = outsider();
     const { runtime, send, page, context, failures, conversation, stop } = await started(
@@ -292,6 +336,14 @@ for (const engine of engines) {
         for (const name of ['Unmute microphone', 'End call'])
           expect(await page.getByRole('button', { name }).isVisible()).toBe(true);
       }
+
+      // Asked for on a phone lying on its side, the page stays when it is turned upright.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await panel.getByRole('button', { name: 'Show text' }).click();
+      await panel.getByRole('button', { name: 'Show page' }).click();
+      await frame.getByRole('button', { name: 'Totals' }).tap();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await frame.getByText('All beds together: 58 kilograms.').waitFor();
 
       // On a desktop the text and its page stand beside the conversation.
       await page.setViewportSize({ width: 1440, height: 900 });
