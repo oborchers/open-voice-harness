@@ -435,7 +435,9 @@ test('the call dock keeps microphone, sound, warnings and input with their owner
   expect(dock().textContent).toContain('Assistant speaking');
   await push(() => dockAction('Mute microphone')!.click());
   expect(dock().textContent).toContain('Assistant speaking');
+  // Only a screen reader is told; the key shows it.
   expect(dock().textContent).toContain('Microphone muted');
+  expect(dock().querySelector('.call-dock-status')).toBeNull();
   await push(() => dockAction('Interrupt')!.click());
   await push(() => dockAction('Unmute microphone')!.click());
   await push(() => app.status('provider_expiring'));
@@ -3735,6 +3737,8 @@ test('call audio recovery remains a separate tap from starting or ending the cal
     update({ phase: 'active', status: 'audio_resume_failed', audioInterrupted: true }),
   );
   expect(page()).toContain('Audio could not resume.');
+  // The system took the microphone, so its key does not look live.
+  expect((get('Mute microphone') as HTMLButtonElement).disabled).toBe(true);
   await push(() => update({ phase: 'active', status: 'active' }));
   expect(named('Resume audio')).toBeUndefined();
 });

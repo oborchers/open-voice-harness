@@ -90,8 +90,8 @@ and a call view that does not reach a provider, or a test profile approved for i
    `muted=false`. Each holds `audio.paused`, `audioSession.state` and
    `context.state`. Record them with any **audio session** and
    **audio recovery** events that follow.
-5. Fail: **Audio paused** appears after unmute, or the **Microphone muted** and
-   **Listening** labels alternate.
+5. Fail: **Audio paused** appears after unmute, or the microphone key flips between
+   **Mute** and **Unmute**.
 
 ## Check the sound key without a provider call
 
@@ -101,10 +101,10 @@ This probe needs no paid call. Use the call test log from **Settings → Device*
    **Listening**. Let the assistant speak, for example with the test sentence of the
    previous section.
 2. While it speaks, tap **Turn sound off**. Pass: the speech stops being audible at
-   once on the speaker, the dock shows **Sound off** with the key pressed, and the
-   microphone key still reads **Mute**. Tap **Turn sound on**: later speech is audible.
-3. Turn the sound off again and tap **Mute**, then **Unmute**. Pass: the dock names
-   **Microphone muted** and **Sound off** together, and unmuting leaves the sound off.
+   once on the speaker, the sound key reads **Sound off** and is pressed, no status
+   line appears, and the microphone key still reads **Mute**. Tap **Turn sound on**: later speech is audible.
+3. Turn the sound off again and tap **Mute**, then **Unmute**. Pass: both keys show
+   their state, nothing moves, and unmuting leaves the sound off.
 4. Lock the screen and unlock it with the sound off. Pass: the sound is still off and
    **Resume audio** appears only when **Audio paused** appears. Tapping **Resume audio**
    does not turn the sound on.

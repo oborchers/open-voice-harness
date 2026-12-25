@@ -510,7 +510,17 @@ with `taken_over`.
 The browser requests resume-only recovery after a socket failure. When the
 previous connection cannot be restored, the browser stops capture and tells
 the user to start a call to continue. This also applies if the first
-`welcome` or the `welcome` carrying a rotated token was lost.
+`welcome` of a call was lost.
+
+Each `welcome` carries a new resume token. The previous one stays valid until
+the browser sends its next message, which shows that the new token arrived. A
+lost `welcome` therefore does not end the call, however often it happens.
+Hangup and a new call make both tokens invalid.
+
+A page that returns to the foreground keeps a socket that delivered data or
+opened within the last five seconds. A silent one is checked against
+`GET /v1/call` and replaced when that check fails or takes three seconds. Data
+that arrives during the check also proves the socket.
 
 The relay holds unplayed PCM during a disconnect and resumes at
 `hello.lastPlayed`. Playback receipts release acknowledged packets.
@@ -532,11 +542,15 @@ tab's session storage. A reload reads the token and resumes the same call with a
 `resume-only` hello and keeps the call ID and conversation. Over the relayed socket transport it
 keeps the provider session. A direct WebRTC peer cannot be resumed, so WebRTC replaces
 its provider session once, as after any client replacement. Closing the tab clears the
-storage. If the provider reports `remote_hangup` after the browser disconnects within an active
-leave or grace deadline, the relay
-closes that provider connection but retains the call and resume token. It opens no new
-provider session until the browser returns. Other terminal provider reasons still end
-the call. Without an active deadline, `remote_hangup` also ends the call.
+storage.
+
+A provider's `remote_hangup` means that it lost the browser's media connection. It does not
+end the call. Without an attached browser the relay closes that provider connection, keeps the
+call and resume token, and opens no new provider session until the browser returns. The grace
+deadline alone closes the provider connection and keeps the call. The leave window, the idle
+limit and the maximum call length can still end it. With an attached browser the
+relay negotiates a new provider session, within the idle window and `recovery.maxRenewals`.
+Other terminal provider reasons and a hangup by the user or the model still end the call.
 The relay keeps a call that signalled `leaving` recoverable for
 `recovery.leaveSeconds` (default 20) after the socket closes. When no browser returns in that
 window, the call ends with reason `tab_closed`. Zero turns the window off and `leaving`
@@ -1244,6 +1258,11 @@ Browser exceptions are explicit method/path pairs:
   state of the release check. An authenticated same-origin browser can save the
   server-wide preference with `PUT`. The server starts a background check on
   demand when enabled and shares the result across browsers for an hour.
+- `GET /v1/settings/updates/notice`. It returns the newer release the server
+  already knows about, its release notes address and the update command, or an
+  empty object. It never contacts GitHub. The `ovh` command also checks by
+  itself at start and then at most once a day, and keeps the answer in
+  `state/update-seen.toml`.
 - `GET /v1/settings/client-access` for the browser operator. This reports the
   authentication mode, issued token IDs and permissions, the active configured
   token ID if present, and OAuth clients with an active grant when remote OAuth
@@ -2906,6 +2925,16 @@ the local and remote choices when browser statistics identify a selected pair.
 `srflx` indicates a server-reflexive candidate, `prflx` a peer-reflexive
 candidate, and `relay` a relayed candidate. Relay protocol appears when the
 browser exposes it. The report omits addresses, SDP and credentials.
+
+A browser sends `audio_running` once per browser and provider generation, as soon as it can
+play the call and, unless the caller is muted, capture their voice. The server records it as
+`playback.audio_running`. A connected call without it is not yet one the caller can hear.
+
+On an iPhone or iPad the page restarts stopped audio by itself, first the microphone and then
+playback, once per disturbance, also while the page is hidden. Only a new microphone waits for a
+visible page. It shows **Resume audio** when the phone refuses the attempt, or when audio has
+neither started nor been refused for ten seconds. Until then a connected call without audio
+still reads **Restoring connection**, and the connection sound waits.
 
 Provider session creation includes an inline instruction and context payload.
 The report records credential resolution, session creation, the provider's

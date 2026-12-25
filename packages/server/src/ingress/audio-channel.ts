@@ -45,6 +45,7 @@ function readAudioControl(data: string) {
 // Every kind is listed, so that only our own words reach the diagnostics, never content.
 const controlKinds: { [kind in AudioControl['type']]: true } = {
   activity: true,
+  audio_running: true,
   browser_error: true,
   call_start: true,
   clear: true,
@@ -108,6 +109,7 @@ export class AudioChannel {
   private invalidReconnects = 0;
   private lastInvalidAt = -Infinity;
   private context: AudioContext | undefined;
+  private unconfirmed = false;
   private terminalRecovery: TerminalRecovery | undefined;
   constructor(
     private readonly options: {
@@ -160,6 +162,7 @@ export class AudioChannel {
     lease.current?.send(JSON.stringify(connectionSignal(session, 'taken_over')));
     lease.attach(link);
     this.pending.delete(link);
+    this.unconfirmed = true;
     if (newCall) {
       this.terminalRecovery = undefined;
       this.invalidReconnects = 0;
@@ -235,18 +238,27 @@ export class AudioChannel {
         path += `.${control.type}`;
         if (control.type === 'hello' && this.terminalRecovery && !explicitCallStart(control))
           return this.reject(link, this.terminalRecovery);
+        if (control.type !== 'hello') this.confirmWelcome(link);
         if (control.type === 'sound') return this.sound(link, control.off);
         this.relay.control(control, link);
         return;
       }
       if (link !== lease.current) throw new AudioFrameError('Audio before hello');
       const frame = readAudioPacket(data);
+      this.confirmWelcome(link);
       path = 'receive.pcm.forward';
       this.relay.packet(frame);
     } catch (error) {
       if (error instanceof AudioFrameError) this.discard(link, path, error);
       else this.fail(link, path);
     }
+  }
+
+  /** The browser speaks only after its welcome, so it holds the resume token from that welcome. */
+  private confirmWelcome(link: ClientLink): void {
+    if (!this.unconfirmed || link !== this.options.lease.current) return;
+    this.unconfirmed = false;
+    this.options.store.voice.confirmResume(this.options.sessionId);
   }
 
   /** The sound key belongs to the call and its client link, whichever provider generation runs. */

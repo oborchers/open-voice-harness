@@ -924,21 +924,6 @@ test.each([false, true])(
   },
 );
 
-test('a provider hangup without an away timer ends the call instead of retaining an unbounded resume', () => {
-  const f = fixture({ recovery: { graceSeconds: 0 } });
-  const a = f.client('operator');
-  f.hello(a);
-  const token = a.controls()[0]!.resumeToken;
-  f.relay.detach(a.link);
-  f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'remote_hangup' });
-  expect(f.relay.callActive).toBe(false);
-  expect(f.relay.describeCall('operator')).toBeUndefined();
-  const b = f.client('operator');
-  f.hello(b, { resumeToken: token, capabilities: ['resume-only'] });
-  expect(b.controls().some(({ reason }) => reason === 'resume_unavailable')).toBe(true);
-  expect(f.inputs).toHaveLength(1);
-  f.done();
-});
 test('leaving with the window off ends the call at once, like finish; a lost link without it keeps the grace rules', () => {
   const f = fixture({ recovery: { leaveSeconds: 0 } });
   const a = f.client();

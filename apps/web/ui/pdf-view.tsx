@@ -129,7 +129,7 @@ export default function PdfView({
         role="document"
         aria-label={name}
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-auto overscroll-contain p-2"
+        className="sheet-scroll min-h-0 flex-1 overflow-auto overscroll-contain p-2"
       >
         {!loaded && <Skeleton className="m-2 w-40" />}
         {loaded && (

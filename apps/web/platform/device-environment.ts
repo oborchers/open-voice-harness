@@ -1,3 +1,4 @@
+import type { TimedScheduler } from './audio-clock';
 import type { AudioAsset } from './earcons';
 import type { ProbabilityModel } from '../audio/detector';
 import type { RtcEnvironment } from './rtc';
@@ -13,6 +14,8 @@ export interface DeviceEnvironment {
   element(): HTMLAudioElement;
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
+  /** The clock of the call sounds. Tests replace the browser's timers with it. */
+  scheduler?: TimedScheduler;
   rtc?: RtcEnvironment;
   audioOutput?: string;
   devices?(): Promise<MediaDeviceInfo[]>;

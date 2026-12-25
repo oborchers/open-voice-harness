@@ -17,6 +17,7 @@ import { useMedia } from './hooks';
 import type { Ports } from './hooks';
 import { type LivePreferences } from './live-preferences';
 import { Thread } from './thread';
+import { UpdateNotice } from './update-notice';
 import { useInput } from './use-input';
 import type { Workspace } from './workspace';
 import { rareActions, type Panels } from './workspace-panels';
@@ -65,6 +66,7 @@ function TranscriptFooter({
 
 function HomeContent({
   ws,
+  ports,
   auth,
   input,
   attach,
@@ -72,6 +74,7 @@ function HomeContent({
   reported,
 }: {
   ws: Workspace;
+  ports: Ports;
   auth: HomeAuth;
   input: ComponentProps<typeof Home>['input'];
   attach: ComponentProps<typeof DropZone>['add'];
@@ -80,14 +83,17 @@ function HomeContent({
 }) {
   const connecting =
     ws.state.phase === 'starting' || (ws.state.phase === 'reconnecting' && ws.awaitingCall);
+  const busy = ws.calling || reported;
+  const signedIn = auth === 'signed-in' || auth === 'none';
   return (
-    <DropZone add={ws.calling || reported ? undefined : attach}>
+    <DropZone add={busy ? undefined : attach}>
+      {!busy && !connecting && signedIn && <UpdateNotice ports={ports} />}
       <Home
         auth={auth}
         input={input}
         notice={ws.notice}
         connecting={connecting}
-        busy={ws.calling || reported}
+        busy={busy}
         start={() => ws.start()}
       />
       <DockStack>{dock}</DockStack>
@@ -180,7 +186,7 @@ function ConversationContent({
       <>
         {warning}
         <HomeContent
-          {...{ ws, auth, input, attach, dock }}
+          {...{ ws, ports, auth, input, attach, dock }}
           reported={activeConversation !== undefined}
         />
       </>

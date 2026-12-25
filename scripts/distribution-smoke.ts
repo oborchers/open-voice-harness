@@ -62,6 +62,8 @@ export async function smokeExecutable(executable: string): Promise<void> {
   mkdirSync(cwd);
   mkdirSync(home);
   await Bun.write(join(home, 'config.toml'), 'config_version=1\n[profile.live]\nadapter="fake"\n');
+  // Looked today, so the smoke run asks GitHub nothing.
+  await Bun.write(join(home, 'state/update-seen.toml'), `checkedAt = ${Date.now()}\n`);
   let session: string | undefined;
   try {
     const version = Bun.env.OVH_RELEASE_TAG?.slice(1) || sourceVersion;

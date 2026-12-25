@@ -114,7 +114,7 @@ function startLocked(
     profile: loaded.config.values.default_profile,
   });
   retention.start();
-  return runtimeView({ active: holder.active, listener, store, apiOptions, close });
+  return runtimeView({ ...access, active: holder.active, listener, store, apiOptions, close });
 }
 
 function optionalHearingCapture(home: string, seconds: number | undefined) {

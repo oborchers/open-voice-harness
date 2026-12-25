@@ -162,6 +162,10 @@
 .dock-stack:has(.call-dock) .composer {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
+/* Room at the end, so the last line reads above the pill that pages between texts and files. */
+.sheet-body.is-paged .sheet-scroll {
+  padding-bottom: 4.25rem;
+}
 .call-dock {
   flex-shrink: 0;
   padding: 0 1rem 0.5rem;

@@ -28,6 +28,7 @@ import {
   restoreTransition,
   updateInstallation,
 } from '@ovh/server';
+import type { UpdateNotice } from '@ovh/core/contracts';
 import type { LaunchOptions } from '@ovh/server';
 
 const help = `Usage: ovh [options]
@@ -322,6 +323,9 @@ async function startServer(
   if (autoOpen) console.log(`Setup needed, opening ${setupUrl}`);
   else console.log(runtime.config.values.server.public_url ?? runtime.url);
   if (runtime.apiUrl) console.log(`Local API: ${runtime.apiUrl}`);
+  // Only this command looks for releases by itself; setup and embedded servers ask on request.
+  runtime.releases.watch();
+  printUpdateLine(runtime.releases.notice());
   if (needsSetup && !autoOpen) {
     console.log(
       setupUrl
@@ -331,6 +335,13 @@ async function startServer(
   }
   await open(autoOpen ? setupUrl : undefined);
 }
+/** For a person at a terminal only, never in a service log or piped output. */
+function printUpdateLine({ availableVersion, command }: UpdateNotice) {
+  if (!availableVersion || !interactiveTerminal()) return;
+  const update = command ? ` Update with: ${command}` : '';
+  console.log(`OVH ${availableVersion} is available.${update}`);
+}
+
 // Process entry glue is covered by the subprocess smoke test.
 /* istanbul ignore if */
 if (import.meta.main) {

@@ -292,6 +292,7 @@ export type ProviderFailure =
   | 'ended'
   | 'go_away'
   | 'transport_lost'
+  | 'browser_lost'
   | 'provider_expired'
   | 'provider_failure'
   | 'provider_start_failed'
@@ -306,8 +307,9 @@ export function providerFailure(event: LiveEvent): ProviderFailure | undefined {
   }
   if (event.type === 'closed') {
     if (event.reason === 'provider_rejected') return 'rejected';
-    if (['content', 'remote_hangup', 'close_requested'].includes(event.reason ?? ''))
-      return 'ended';
+    if (['content', 'close_requested'].includes(event.reason ?? '')) return 'ended';
+    // The provider lost the browser's media connection. That is not the end of the call.
+    if (event.reason === 'remote_hangup') return 'browser_lost';
     if (event.reason === 'expired') return 'provider_expired';
     if (event.reason === 'go_away') return 'go_away';
     return event.reason === 'transport_closed' ? 'transport_lost' : 'provider_failure';

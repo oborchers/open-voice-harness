@@ -137,6 +137,23 @@ async function render(value: Fakes, shown?: Artifact) {
   value.histories[conversationId(1)] = history;
   document.body.innerHTML = '<div id="root"></div>';
   value.env.route.replace(`/c/${conversationId(1)}`);
+  // As the server does, the history read and the first snapshot carry the open artifact.
+  if (shown) {
+    const read = value.ports.api.window.bind(value.ports.api);
+    value.ports.api.window = (conversation, at) =>
+      read(conversation, at).then((view) => ({ ...view, artifact: shown }));
+    const subscribe = value.ports.subscribe.bind(value.ports);
+    value.ports.subscribe = (consumer) => {
+      let first = true;
+      return subscribe({
+        ...consumer,
+        snapshot: (held) => {
+          consumer.snapshot(first ? { ...held, artifact: shown } : held);
+          first = false;
+        },
+      });
+    };
+  }
   await push(() => {
     const root = mountApp(document, value.ports);
     unmount = () => root.unmount();
@@ -258,72 +275,148 @@ const markup = `<style>p { color: red }</style><h1>Watering</h1>
 <script>document.title = 'ran'</script>`;
 const frame = () => panel()!.querySelector('iframe');
 
-test('an HTML file shows its words and runs its page only after a tap', async () => {
-  const app = fakes([narrowQuery]);
+/** Records what was marked read. */
+function reads(app: Fakes) {
   const read: unknown[] = [];
   app.ports.api.inbox.setRead = (item, readState) => {
     read.push(item);
     return Promise.resolve({ ...item, readState } as never);
   };
+  return read;
+}
+/** The server reports the artifact of the conversation, as another device or the model set it. */
+const reported = (app: Fakes, artifact: Artifact, state: Artifact['state'] = 'open') =>
+  push(() => app.events().snapshot({ ...snapshot(1), artifact: { ...artifact, state } }));
+
+test('an HTML page opened while the app runs starts at once and is read once loaded', async () => {
+  const app = fakes([narrowQuery]);
+  const read = reads(app);
   const loaded = Promise.withResolvers<Blob>();
   app.ports.api.downloadAttachment = () => loaded.promise;
-  await render(app, page);
-  // Nothing was on screen yet, so nothing is read and there is no page to ask for.
-  expect(read).toEqual([]);
-  expect(named('Show page')?.hasAttribute('disabled')).toBe(true);
-  await push(() => loaded.resolve(new Blob([markup])));
-  expect(panel()?.querySelector('[role="document"]')?.textContent).toBe(
-    'Watering\n\nBeans get eight litres.\n\n• Monday\n• Friday\n\nBed   Gate\n\nChart\n42 litres',
-  );
-  expect(panel()?.querySelectorAll('a')).toHaveLength(1);
-  expect(read).toEqual([{ id: page.id, readRevision: 1 }]);
+  await render(app);
+  await reported(app, page);
+  expect(named('Show page')).toBeUndefined();
   expect(frame()).toBeNull();
-
-  await click('Show page');
+  expect(read).toEqual([]);
+  // The load event of the frame is held back until the test sends it.
+  let held = true;
+  const hold = (event: Event) => held && event.stopImmediatePropagation();
+  document.addEventListener('load', hold, true);
+  await push(() => loaded.resolve(new Blob([markup])));
   expect(frame()?.getAttribute('sandbox')).toBe('allow-scripts');
   expect(frame()?.getAttribute('allow')).toContain("camera 'none'");
   expect(frame()?.getAttribute('referrerpolicy')).toBe('no-referrer');
   const source = frame()!.getAttribute('srcdoc')!;
   expect(source.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
   expect(source.endsWith(markup)).toBe(true);
-  await click('Show text');
-  expect(frame()).toBeNull();
-
-  // Closed and opened again, it shows its words and waits for the next tap.
-  await click('Show page');
-  await click('Close file');
-  const closed = { ...page, state: 'closed' as const };
-  await push(() => app.events().snapshot({ ...snapshot(1), artifact: closed }));
-  await push(() => app.events().snapshot({ ...snapshot(1), artifact: page }));
-  expect(named('Show page')).toBeDefined();
-  expect(frame()).toBeNull();
+  expect(panel()?.querySelector('[role="document"]')).toBeNull();
+  expect(read).toEqual([]);
+  held = false;
+  await push(() => frame()!.dispatchEvent(new Event('load')));
+  document.removeEventListener('load', hold, true);
+  expect(read).toEqual([{ id: page.id, readRevision: 1 }]);
 });
 
-test('a page asked for counts as read once it is loaded', async () => {
+test('a page that was open when the app loaded waits for a tap', async () => {
   const app = fakes([narrowQuery]);
-  const read: unknown[] = [];
-  app.ports.api.inbox.setRead = (item, readState) => {
-    read.push(item);
-    return Promise.resolve({ ...item, readState } as never);
-  };
-  app.ports.api.downloadAttachment = () =>
-    Promise.resolve(new Blob(['<canvas></canvas><script>draw()</script>']));
+  const read = reads(app);
+  app.ports.api.downloadAttachment = () => Promise.resolve(new Blob([markup]));
   await render(app, page);
-  expect(panel()?.textContent).toContain('This file has no readable text.');
+  expect(frame()).toBeNull();
   expect(read).toEqual([]);
   await click('Show page');
-  await push(() => frame()!.dispatchEvent(new Event('load')));
+  expect(frame()).not.toBeNull();
   expect(read).toEqual([{ id: page.id, readRevision: 1 }]);
+
+  // Closed and opened again, it starts by itself.
+  await click('Close file');
+  await reported(app, page, 'closed');
+  await reported(app, page);
+  expect(frame()).not.toBeNull();
+});
+
+test('a held page that another device closes and opens again starts by itself', async () => {
+  const app = fakes([narrowQuery]);
+  app.ports.api.downloadAttachment = () => Promise.resolve(new Blob([markup]));
+  await render(app, page);
+  expect(named('Show page')).toBeDefined();
+  await reported(app, page, 'closed');
+  await reported(app, page);
+  expect(frame()).not.toBeNull();
 });
 
 test('an HTML file that cannot be loaded says so and loads at the next try', async () => {
   const app = fakes();
   app.ports.api.downloadAttachment = () => Promise.reject(new Error('offline'));
-  await render(app, page);
+  await render(app);
+  await reported(app, page);
   expect(panel()?.textContent).toContain('Couldn’t show the file.');
   app.ports.api.downloadAttachment = () => Promise.resolve(new Blob(['<p>Back</p>']));
   await click('Try again');
-  expect(panel()?.textContent).toContain('Back');
+  expect(frame()?.getAttribute('srcdoc')).toContain('<p>Back</p>');
+});
+
+const pill = () => panel()!.querySelector('nav')!;
+
+test('the pill leaves while the reader reads on and returns on the way back and at the end', async () => {
+  const app = fakes([narrowQuery]);
+  Object.assign(pdf, { pages: 1, fail: false });
+  await render(app, report);
+  const area = panel()!.querySelector<HTMLElement>('.sheet-scroll')!;
+  Object.defineProperty(area, 'scrollHeight', { value: 2000 });
+  Object.defineProperty(area, 'clientHeight', { value: 500 });
+  const to = (top: number) =>
+    push(() => {
+      area.scrollTop = top;
+      area.dispatchEvent(new Event('scroll'));
+    });
+  const gone = () => pill().classList.contains('opacity-0');
+  expect(gone()).toBe(false);
+  await to(400);
+  expect(gone()).toBe(true);
+  await to(300);
+  expect(gone()).toBe(false);
+  await to(900);
+  await to(1500);
+  expect(gone()).toBe(false);
+});
+
+test('another file starts with the pill, also after one that was read on', async () => {
+  const app = fakes([narrowQuery]);
+  Object.assign(pdf, { pages: 1, fail: false });
+  app.ports.api.downloadAttachment = () => Promise.resolve(new Blob([markup]));
+  await render(app, report);
+  const area = panel()!.querySelector<HTMLElement>('.sheet-scroll')!;
+  Object.defineProperty(area, 'scrollHeight', { value: 2000 });
+  Object.defineProperty(area, 'clientHeight', { value: 500 });
+  await push(() => {
+    area.scrollTop = 400;
+    area.dispatchEvent(new Event('scroll'));
+  });
+  expect(pill().classList.contains('opacity-0')).toBe(true);
+  await reported(app, page);
+  await reported(app, report);
+  expect(pill().classList.contains('opacity-0')).toBe(false);
+});
+
+test('over a page the pill steps back after a moment and a touch brings it back', async () => {
+  const app = fakes([narrowQuery]);
+  const later = app.env.later;
+  let rest: (() => void) | undefined;
+  app.env.later = (work, delay) => {
+    if (delay !== 2000) return later(work, delay);
+    rest = work;
+    return () => {};
+  };
+  app.ports.api.downloadAttachment = () => Promise.resolve(new Blob([markup]));
+  await render(app);
+  await reported(app, page);
+  const faded = () => pill().classList.contains('opacity-35');
+  expect(faded()).toBe(false);
+  await push(() => rest!());
+  expect(faded()).toBe(true);
+  await push(() => pill().dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  expect(faded()).toBe(false);
 });
 
 test('the chip, row and card of a file open its sheet', async () => {

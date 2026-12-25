@@ -10336,6 +10336,103 @@
         }
       }
     },
+    "/v1/settings/updates/notice": {
+      "get": {
+        "operationId": "get__v1_settings_updates_notice",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateNotice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/call-limits": {
       "get": {
         "operationId": "get__v1_settings_call-limits",
@@ -14007,6 +14104,34 @@
             "properties": {
               "type": {
                 "const": "keep_call"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The page can play the call and, unless the caller is muted, capture their voice. Sent once per browser and provider generation.",
+            "properties": {
+              "type": {
+                "const": "audio_running"
               },
               "clientGen": {
                 "type": "integer",
@@ -24365,7 +24490,7 @@
         ]
       },
       "UpdateCheckPreference": {
-        "description": "Whether this server checks for a newer release when the Updates page is open.",
+        "description": "Whether this server checks for a newer release, once a day and when the Updates page is open.",
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -24409,6 +24534,24 @@
           "runningVersion",
           "status"
         ]
+      },
+      "UpdateNotice": {
+        "description": "A newer release this server already knows about. Empty without one and while update checks are off. Reading it contacts nothing.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "availableVersion": {
+            "type": "string"
+          },
+          "releaseNotesUrl": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string",
+            "description": "Updates the server when run on its computer. Absent when the installation method is unknown."
+          }
+        },
+        "required": []
       },
       "CallLimitsInput": {
         "type": "object",

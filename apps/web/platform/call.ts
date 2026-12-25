@@ -1,5 +1,5 @@
-import type { ClientPorts } from '../client/ports';
-import type { AudioContext, AudioKey } from '@ovh/core/contracts';
+import type { AudioPaths, ClientPorts } from '../client/ports';
+import type { AudioContext, AudioKey, Scheduler } from '@ovh/core/contracts';
 import { diagnosticMessage } from '@ovh/core/contracts';
 import { VoiceClient } from '../client/controller';
 import type { CallState, Phase } from '../state/call';
@@ -11,7 +11,7 @@ import {
   watchBrowserNetwork,
   checkBrowserConnection,
 } from './network';
-import { unmuteSettleMs } from './mobile-call';
+import { AudioRecovery } from './audio-recovery';
 import type { MobileCall } from './mobile-call';
 import { callResume } from './call-resume';
 import { diagnosticPorts } from './diagnostic-ports';
@@ -48,8 +48,9 @@ interface CallClient {
   finish(): Promise<void>;
   leave?(): Promise<void>;
   keepCall?(): void;
-  audioInterrupted?(): boolean;
+  audioPaths?(): AudioPaths | undefined;
   audioDiagnostics?(): string | undefined;
+  restartAudio?(newCapture: boolean): Promise<void> | undefined;
   resumeAudio?(): Promise<void> | undefined;
 }
 type RecordEvent = (event: string, detail: string) => void;
@@ -97,13 +98,14 @@ function withReloadResume(
 }
 
 interface CallEffects {
-  /** Pause before a restored microphone is judged again after unmuting. */
-  settleMs?: number;
+  /** Times how long audio may stay away before the call offers a tap. */
+  scheduler?: Scheduler;
   mobile?: MobileCall;
   record?: RecordEvent;
   microphone?: () => string | undefined;
   audioOutput?: () => string | undefined;
   health: () => void;
+  running: () => Promise<void>;
   key: (action: AudioKey['action']) => void;
   output: (playing: boolean) => void;
   context: (snapshot: AudioContext | undefined) => void;
@@ -152,6 +154,7 @@ function browserClient(
     microphone,
     audioOutput,
     health,
+    running,
     key,
     output,
     context,
@@ -170,6 +173,7 @@ function browserClient(
       scheduler: browserScheduler,
       startupClock: () => performance.timeOrigin + performance.now(),
       health,
+      audioRunning: running,
       key,
       output,
       context,
@@ -240,17 +244,15 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
 export function createCall(
   changed: (state: CallState) => void,
   factory = voiceClient,
-  options: Omit<CallEffects, 'health' | 'key' | 'output' | 'context'> = {},
+  options: Omit<CallEffects, 'health' | 'running' | 'key' | 'output' | 'context'> = {},
 ): Call {
   const { mobile, record } = options;
   let pending: () => Promise<void> = () => Promise.resolve();
   let attempt = 0;
-  let recovering = false;
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
-  let settling: ReturnType<typeof setTimeout> | undefined;
   const keys = new CallKeys({ client: () => client, mobile, record, changed: () => publish() });
   const publish = () => {
-    const state = callState(client.phase, notice, keys, keys.interrupted, values);
+    const state = callState(client.phase, notice, keys, recovery, values);
     mobile?.update(state);
     changed(state);
   };
@@ -259,28 +261,35 @@ export function createCall(
     if (client.phase === 'idle' || client.phase === 'ending') {
       keys.reset();
       reset();
+      recovery.reset();
     }
-    const covered = !keys.interrupted && !!mobile?.tapForCapture;
+    const covered = !recovery.tapNeeded && !!mobile?.tapForCapture;
     notice = callNotice(client.phase, next, detail, covered, record);
     publish();
   };
-  const health = () => {
-    if (!mobile?.tapForCapture || client.phase === 'idle' || client.phase === 'ending') return;
-    const next = mobile.audioInterrupted() || client.audioInterrupted?.() === true;
-    if (next === keys.interrupted) return;
-    keys.interrupted = next;
-    record?.('audio recovery', next ? 'needed' : 'ready');
-    if (!next && ['interrupted', 'suspended', 'audio_resume_failed'].includes(notice.status))
-      notice = { status: client.phase };
-    publish();
-  };
+  const health = () => recovery.check();
+  const recovery = phoneRecovery(
+    () => client,
+    options,
+    (tapNeeded) => {
+      if (!tapNeeded && ['interrupted', 'suspended', 'audio_resume_failed'].includes(notice.status))
+        notice = { status: client.phase };
+      publish();
+    },
+  );
   const { values, reset, warning, ...observations } = callSignals(mobile, publish);
   const key = (action: AudioKey['action']) => press(call, action);
-  const client = factory(report, () => pending, { ...options, health, key, ...observations });
+  const running = () => recovery.running();
+  const client = factory(report, () => pending, {
+    ...options,
+    health,
+    running,
+    key,
+    ...observations,
+  });
   const end = (close: () => Promise<void>) => {
-    settling = judgeAgain(true, health, settling);
+    recovery.reset();
     attempt++;
-    recovering = false;
     void close().catch(() => report('audio_close_failed'));
   };
   const call: Call = {
@@ -289,30 +298,23 @@ export function createCall(
       const own = ++attempt;
       const current = () => own === attempt;
       pending = () => (current() ? next(current) : Promise.resolve());
-      mobile?.begin({ finish: call.finish, toggleMute: () => call.mute(!keys.muted) });
+      mobile?.begin({
+        finish: call.finish,
+        toggleMute: () => call.mute(!keys.muted),
+        refused: () => recovery.refuse(),
+      });
       void client.start(exchanged, resumeToken).catch((e: unknown) => report(startFailure(e)));
     },
     stopPlayback: () => client.stopPlayback(),
     mute(next) {
       keys.mute(next);
-      settling = judgeAgain(next, health, settling, options.settleMs);
+      health();
     },
     setSound: (off) => keys.setSound(off),
     finish: () => end(() => client.finish()),
     leave: () => end(() => (client.leave ?? client.finish).call(client)),
     keepCall: () => client.keepCall?.(),
-    resumeAudio() {
-      if (!keys.interrupted || recovering) return;
-      const own = attempt;
-      recovering = true;
-      record?.('audio recovery', 'resume tapped');
-      void resumeAudio(client).then((resumed) => {
-        if (own !== attempt) return;
-        recovering = false;
-        if (resumed) health();
-        else report('audio_resume_failed');
-      });
-    },
+    resumeAudio: audioTap({ client, recovery, mobile, record, report }, () => attempt),
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return withReloadResume(call, !!mobile?.tapForCapture, report);
@@ -324,22 +326,62 @@ function press(call: Call, action: AudioKey['action']): void {
   else call.setSound(action === 'sound_off');
 }
 
-/** After unmuting, the audio system gets time to restore the microphone before it is judged. */
-function judgeAgain(
-  muted: boolean,
-  health: () => void,
-  previous: ReturnType<typeof setTimeout> | undefined,
-  settleMs = unmuteSettleMs + 500,
-): ReturnType<typeof setTimeout> | undefined {
-  clearTimeout(previous);
-  return muted ? undefined : setTimeout(health, settleMs);
+function phoneRecovery(
+  client: () => CallClient,
+  {
+    mobile,
+    record,
+    scheduler = browserScheduler,
+  }: Pick<CallEffects, 'mobile' | 'record' | 'scheduler'>,
+  changed: (tapNeeded: boolean) => void,
+): AudioRecovery {
+  const recovery: AudioRecovery = new AudioRecovery({
+    read: () => phoneAudio(client(), mobile),
+    hidden: () => mobile?.hidden() === true,
+    restart: (newCapture) => client().restartAudio?.(newCapture),
+    scheduler,
+    changed() {
+      const { tapNeeded, restoring } = recovery;
+      record?.('audio recovery', tapNeeded ? 'needed' : restoring ? 'restoring' : 'ready');
+      changed(tapNeeded);
+    },
+  });
+  return recovery;
 }
 
-function resumeAudio(client: CallClient): Promise<boolean> {
-  return Promise.resolve(client.resumeAudio?.()).then(
-    () => true,
-    () => false,
-  );
+/** Only a phone needs a tap for its audio, and only while a call runs. */
+function phoneAudio(client: CallClient, mobile: MobileCall | undefined): AudioPaths | undefined {
+  if (!mobile?.tapForCapture || client.phase === 'idle' || client.phase === 'ending') return;
+  const paths = client.audioPaths?.();
+  return paths && { ...paths, held: paths.held || mobile.audioInterrupted() };
+}
+
+/** The tap on Resume audio. `attempt` changes when the call that was tapped is over. */
+function audioTap(
+  call: {
+    client: CallClient;
+    recovery: AudioRecovery;
+    mobile: MobileCall | undefined;
+    record: RecordEvent | undefined;
+    report: (status: string) => void;
+  },
+  attempt: () => number,
+): () => void {
+  let taps = 0;
+  return () => {
+    if (!call.recovery.tapNeeded) return;
+    // A tap that the phone never answers must not take the next one away.
+    const own = attempt();
+    const tap = ++taps;
+    const current = () => own === attempt() && tap === taps;
+    call.record?.('audio recovery', 'resume tapped');
+    // Both start within the tap.
+    call.mobile?.reactivate();
+    void Promise.resolve(call.client.resumeAudio?.()).then(
+      () => current() && call.recovery.tapped(),
+      () => current() && call.report('audio_resume_failed'),
+    );
+  };
 }
 
 function callNotice(
@@ -359,16 +401,18 @@ function callState(
   phase: Phase,
   notice: Pick<CallState, 'status' | 'message'>,
   controls: { muted: boolean; soundOff: boolean },
-  audioInterrupted: boolean,
+  audio: { tapNeeded: boolean; restoring: boolean },
   signals: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'>,
 ): CallState {
   const waitingForTap = notice.status === 'reload_resume';
+  // A connected call that nobody can hear yet is still being restored.
+  const shown = phase === 'active' && audio.restoring ? 'reconnecting' : phase;
   return {
-    phase: waitingForTap ? 'starting' : phase,
+    phase: waitingForTap ? 'starting' : shown,
     ...notice,
     ...(phase === 'idle' ? {} : signals),
     ...(controls.muted ? { muted: true } : {}),
     ...(controls.soundOff ? { soundOff: true } : {}),
-    ...(audioInterrupted || waitingForTap ? { audioInterrupted: true } : {}),
+    ...(audio.tapNeeded || waitingForTap ? { audioInterrupted: true } : {}),
   };
 }

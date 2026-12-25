@@ -4,15 +4,17 @@ import type { ApiOptions } from '../../ingress/api';
 import type { runtimeListeners } from '../listeners';
 import type { activateRuntime } from './assembly';
 import type { runtimeApi } from './runtime-api';
+import type { serverApi } from './server-api';
 
 export function runtimeView(options: {
   active: () => ReturnType<typeof activateRuntime> | undefined;
   listener: ReturnType<typeof runtimeListeners>;
   store: Store;
   apiOptions: () => ApiOptions;
+  releases: ReturnType<typeof serverApi>['releases'];
   close: () => void;
 }) {
-  const { active, listener, store, apiOptions, close } = options;
+  const { active, listener, store, apiOptions, releases, close } = options;
   const runtime = () => {
     const current = active();
     if (!current) throw new InputError('Live setup required');
@@ -23,6 +25,7 @@ export function runtimeView(options: {
     url: listener.url,
     apiUrl: listener.apiUrl,
     setupIssue: () => apiOptions().setup?.issue(),
+    releases,
     store,
     get live() {
       return current().liveProvider();

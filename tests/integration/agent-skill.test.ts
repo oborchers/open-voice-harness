@@ -1,3 +1,4 @@
+import { lookedToday } from '../fixtures/releases';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -69,6 +70,7 @@ test('every skill CLI command and option is supported by the executable', async 
       expect(help.includes(option)).toBe(true);
     if (!args.includes('--home')) args.push('--home', opts.home);
     if (args[0]?.startsWith('--') && args[0] !== '--help') {
+      lookedToday(opts.home);
       const process = Bun.spawn([Bun.which('bun')!, cli, ...args], {
         cwd: opts.cwd,
         stdout: 'pipe',

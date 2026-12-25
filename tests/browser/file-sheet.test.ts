@@ -57,8 +57,19 @@ async function readsThePdf(page: Page, panel: Locator, shot: (name: string) => P
   await drawn(panel, 1);
   await shot('pdf');
   expect(await panel.locator('[data-page]').count()).toBe(30);
-  await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  // The pill leaves while the reader reads on, returns on the way back and stays at the end.
+  const pill = panel.getByRole('navigation', { name: 'Items' });
+  const scrollTo = async (top: number, opacity: string) => {
+    await area.evaluate((node, to) => (node.scrollTop = to), top);
+    while ((await pill.evaluate((node) => getComputedStyle(node).opacity)) !== opacity)
+      await Bun.sleep(20);
+  };
+  await scrollTo(600, '0');
+  await scrollTo(400, '1');
+  await scrollTo(100_000, '1');
   await drawn(panel, 30);
+  const last = (await panel.locator('[data-page="30"]').boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await pill.boundingBox())!.y);
   // Pages that left the view gave their canvas back.
   await panel.locator('[data-page="1"] canvas').waitFor({ state: 'detached' });
   expect((await canvases(panel)).length).toBeLessThanOrEqual(4);
@@ -120,7 +131,7 @@ for (const layout of layouts) {
 
       await page.getByRole('button', { name: /Watering plan.*Open file/ }).click();
       const plan = page.getByRole('region', { name: 'Watering plan' });
-      await plan.getByText('Beans: 8 litres').waitFor();
+      await plan.frameLocator('iframe').getByText('Beans: 8 litres').waitFor();
       // Download is in the head alone.
       expect(await plan.getByRole('link').count()).toBe(1);
       await shot('html');

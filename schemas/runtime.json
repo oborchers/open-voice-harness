@@ -3034,6 +3034,18 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "description": "The page can play the call and, unless the caller is muted, capture their voice. Sent once per browser and provider generation.",
+          "properties": {
+            "type": { "const": "audio_running" },
+            "clientGen": { "type": "integer", "minimum": 0 },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "playbackEpoch": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["type", "clientGen", "providerGen", "playbackEpoch"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "description": "The page is unloading. The call stays recoverable for recovery.leaveSeconds, then ends as tab_closed.",
           "properties": {
             "type": { "const": "leaving" }
@@ -10711,7 +10723,7 @@
       "required": ["preferences", "preferencesAvailable", "coverageSince", "periods"]
     },
     "UpdateCheckPreference": {
-      "description": "Whether this server checks for a newer release when the Updates page is open.",
+      "description": "Whether this server checks for a newer release, once a day and when the Updates page is open.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -10731,6 +10743,20 @@
         "instructions": { "type": "string" }
       },
       "required": ["enabled", "runningVersion", "status"]
+    },
+    "UpdateNotice": {
+      "description": "A newer release this server already knows about. Empty without one and while update checks are off. Reading it contacts nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "availableVersion": { "type": "string" },
+        "releaseNotesUrl": { "type": "string" },
+        "command": {
+          "type": "string",
+          "description": "Updates the server when run on its computer. Absent when the installation method is unknown."
+        }
+      },
+      "required": []
     },
     "CallLimitsInput": {
       "type": "object",
@@ -12826,6 +12852,11 @@
       "put": {
         "request": "UpdateCheckPreference",
         "response": "UpdateSettings"
+      }
+    },
+    "/v1/settings/updates/notice": {
+      "get": {
+        "response": "UpdateNotice"
       }
     },
     "/v1/settings/call-limits": {

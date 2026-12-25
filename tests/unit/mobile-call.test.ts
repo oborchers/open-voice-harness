@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
+import { webkitAudio } from '../fixtures/webkit-audio';
 import { MobileCall } from '../../apps/web/platform/mobile-call';
 import { CallDiagnostics } from '../../apps/web/platform/call-diagnostics';
+import type { AudioPaths } from '../../apps/web/client/ports';
+import { virtualTime } from './time';
 import { createCall } from '../../apps/web/platform/call';
 import type { CallState, Phase } from '../../apps/web/state/call';
 import type { ClientFactory } from '../../apps/web/platform/call';
@@ -14,22 +17,23 @@ class ScreenLock {
 }
 
 function phone() {
-  const page = Object.assign(new EventTarget(), { hidden: false, visibilityState: 'visible' });
-  const session = Object.assign(new EventTarget(), { type: 'auto', state: 'inactive' });
-  const handlers = new Map<string, (() => void) | null>();
+  const webkit = webkitAudio();
+  const switchMicrophone = webkit.mediaSession.setMicrophoneActive;
+  // The page holds the capture that the tap granted.
+  void webkit.mediaDevices.getUserMedia();
+  const page = webkit.document;
+  const session = webkit.audioSession;
+  const handlers = webkit.handlers;
   const microphone: boolean[] = [];
   const locks: ScreenLock[] = [];
   let pending = () => Promise.resolve(new ScreenLock());
-  const media = {
-    metadata: null as MediaMetadataInit | null,
-    playbackState: 'none',
-    setActionHandler(action: string, handler: () => void) {
-      handlers.set(action, handler);
-    },
-    setMicrophoneActive(active: boolean): Promise<void> | void {
-      microphone.push(active);
-      return Promise.resolve();
-    },
+  // Some browsers return nothing or throw, which single tests replay.
+  const media: Omit<typeof webkit.mediaSession, 'setMicrophoneActive'> & {
+    setMicrophoneActive(active: boolean): Promise<void> | void;
+  } = webkit.mediaSession;
+  media.setMicrophoneActive = (active) => {
+    microphone.push(active);
+    return switchMicrophone(active);
   };
   const navigator = {
     platform: 'iPhone',
@@ -55,19 +59,15 @@ function phone() {
       }
     },
   });
-  const put = (visible: boolean) => {
-    page.hidden = !visible;
-    page.visibilityState = visible ? 'visible' : 'hidden';
-    page.dispatchEvent(new Event('visibilitychange'));
-  };
   return {
+    webkit,
     session,
     media,
     handlers,
     microphone,
     locks,
     navigator,
-    put,
+    put: webkit.visible,
     view,
     window: view as unknown as Window & typeof globalThis,
     request(next: typeof pending) {
@@ -82,12 +82,10 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   const f = phone();
   const events: string[] = [];
   const controls: string[] = [];
-  let clock = 0;
   const mobile = new MobileCall(
     f.window,
     (event, detail) => events.push(event + ' ' + detail),
     undefined,
-    () => clock,
   );
   const unwatch = mobile.watch(() => controls.push('returned'));
   mobile.begin({ finish: () => controls.push('finish'), toggleMute: () => controls.push('mute') });
@@ -99,13 +97,14 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   expect(f.locks).toHaveLength(1);
   expect(f.media.metadata).toMatchObject({ title: 'OVH', artist: 'Listening' });
   expect(f.media.playbackState).toBe('playing');
-  expect(f.microphone).toEqual([true]);
+  // The capture of the tap is on already, and only a tap may switch it on.
+  expect(f.microphone).toEqual([]);
 
   mobile.output(true);
   mobile.mute(true);
   expect(f.media.metadata?.artist).toBe('Speaking');
   expect(f.media.playbackState).toBe('playing');
-  expect(f.microphone).toEqual([true, false]);
+  expect(f.microphone).toEqual([false]);
   mobile.output(false);
   expect(f.media.metadata?.artist).toBe('Microphone muted');
   mobile.mute(false);
@@ -123,7 +122,6 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   f.view.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
   await Bun.sleep(0);
   expect(f.locks).toHaveLength(2);
-  clock = 5000;
   f.session.state = 'interrupted';
   f.session.dispatchEvent(new Event('statechange'));
   expect(mobile.audioInterrupted()).toBe(true);
@@ -153,40 +151,26 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
 
 test('a lost connection leaves the microphone on, because Safari restores it only in a tap', async () => {
   const f = phone();
-  // The granted capture starts switched on.
-  let on = true;
-  let tapping = false;
-  const tap = (action: () => void) => {
-    tapping = true;
-    action();
-    tapping = false;
-  };
-  // Safari switches the microphone off at any time, but on only in a tap on a visible page.
-  f.media.setMicrophoneActive = (active) => {
-    if (active && (!tapping || f.view.document.hidden))
-      return Promise.reject(new DOMException('No user gesture', 'InvalidStateError'));
-    on = active;
-    return Promise.resolve();
-  };
+  const on = () => f.webkit.capture() === 'active';
   const mobile = new MobileCall(f.window, () => {}, undefined);
   mobile.begin({ finish() {}, toggleMute() {} });
   mobile.update(ready);
   for (const visible of [true, false]) {
     f.put(visible);
     mobile.update({ phase: 'reconnecting', status: 'lost' });
-    expect(on).toBe(true);
+    expect(on()).toBe(true);
     mobile.update(ready);
     await Bun.sleep(0);
-    expect(on).toBe(true);
+    expect(on()).toBe(true);
   }
   f.put(true);
-  tap(() => mobile.mute(true));
-  expect(on).toBe(false);
+  f.webkit.tap(() => mobile.mute(true));
+  expect(on()).toBe(false);
   mobile.update({ phase: 'reconnecting', status: 'lost' });
   mobile.update(ready);
-  expect(on).toBe(false);
-  tap(() => mobile.mute(false));
-  expect(on).toBe(true);
+  expect(on()).toBe(false);
+  f.webkit.tap(() => mobile.mute(false));
+  expect(on()).toBe(true);
 });
 
 test.each(['returns undefined', 'throws synchronously'])(
@@ -209,7 +193,7 @@ test.each(['returns undefined', 'throws synchronously'])(
     expect(f.session.type).toBe('play-and-record');
     mobile.update({ phase: 'idle', status: 'ended' });
 
-    expect(f.microphone).toEqual([true, false]);
+    expect(f.microphone).toEqual([false]);
     expect(f.session.type).toBe('auto');
     expect(f.handlers.get('hangup')).toBeNull();
     expect(f.handlers.get('togglemicrophone')).toBeNull();
@@ -346,7 +330,13 @@ test('returning reports an interruption but only a tap tries to resume audio', a
       return Promise.resolve();
     },
     stopPlayback() {},
-    audioInterrupted: () => interrupted,
+    audioPaths: () => ({
+      capture: interrupted ? ('ended' as const) : ('running' as const),
+      playback: !interrupted,
+      held: false,
+      connection: 0,
+    }),
+    restartAudio: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')),
     async resumeAudio() {
       attempts++;
       if (reject) throw new Error('Denied');
@@ -367,11 +357,11 @@ test('returning reports an interruption but only a tap tries to resume audio', a
   f.put(false);
   interrupted = true;
   f.put(true);
+  await Bun.sleep(0);
   expect(last.audioInterrupted).toBe(true);
   expect(attempts).toBe(0);
   f.handlers.get('togglemicrophone')?.();
   expect(last.muted).toBe(true);
-  call.resumeAudio!();
   call.resumeAudio!();
   await Bun.sleep(0);
   expect(attempts).toBe(1);
@@ -420,21 +410,14 @@ test('the local test log keeps the last 500 single-line events', () => {
   expect(lines.at(-1)).toEndWith('start phrase 501');
 });
 
-test('unmuting resumes the microphone without Resume audio while the system restores the audio', async () => {
+/** A running call whose audio the test sets, on simulated time. */
+function liveCall() {
   const f = phone();
-  let clock = 0;
-  const mobile = new MobileCall(
-    f.window,
-    () => {},
-    undefined,
-    () => clock,
-  );
-  f.media.setMicrophoneActive = (active: boolean) => {
-    f.microphone.push(active);
-    // iOS interrupts the session at once when the microphone is switched off.
-    if (!active) f.session.state = 'interrupted';
-    return Promise.resolve();
-  };
+  const time = virtualTime();
+  const trace = new CallDiagnostics(() => 'Home Screen app / test browser');
+  trace.start();
+  const mobile = new MobileCall(f.window, trace.record, false);
+  const audio: AudioPaths = { capture: 'running', playback: true, held: false, connection: 0 };
   let phase: Phase = 'idle';
   const factory: ClientFactory = (status) => ({
     get phase() {
@@ -448,83 +431,94 @@ test('unmuting resumes the microphone without Resume audio while the system rest
     mute() {},
     finish() {
       phase = 'idle';
+      status('ended');
       return Promise.resolve();
     },
     stopPlayback() {},
+    audioPaths: () => ({ ...audio }),
     audioDiagnostics: () => 'audio.paused=false, context.state=running',
   });
-  const trace = new CallDiagnostics(() => 'Home Screen app / test browser');
-  trace.start();
   const states: CallState[] = [];
   const call = createCall((state) => states.push(state), factory, {
     mobile,
     record: trace.record,
-    settleMs: 10,
+    scheduler: time.scheduler,
   });
   call.watch!();
   call.start(() => Promise.resolve());
-  await Bun.sleep(0);
-  call.mute(true);
+  return { ...f, call, states, trace, audio, time, state: () => states.at(-1)! };
+}
+
+test('unmuting shows no Resume audio while the system restores the microphone', async () => {
+  const f = liveCall();
+  f.media.setMicrophoneActive = (active: boolean) => {
+    f.microphone.push(active);
+    // iOS interrupts the session at once when the microphone is switched off.
+    f.session.state = active ? 'active' : 'interrupted';
+    return Promise.resolve();
+  };
+  f.call.mute(true);
   f.session.dispatchEvent(new Event('statechange'));
   await Bun.sleep(0);
-  expect(states.at(-1)).toEqual({ phase: 'active', status: 'active', muted: true });
-  call.mute(false);
-  f.session.dispatchEvent(new Event('statechange'));
+  expect(f.state()).toEqual({ phase: 'active', status: 'active', muted: true });
+  f.audio.capture = 'silent';
+  f.call.mute(false);
   await Bun.sleep(0);
-  expect(f.microphone).toEqual([true, false, true]);
-  expect(states.at(-1)).toEqual({ phase: 'active', status: 'active' });
-  // The system restores the track and the session while the call settles.
-  f.session.state = 'active';
+  expect(f.microphone).toEqual([false, true]);
+  expect(f.state()).toEqual({ phase: 'active', status: 'active' });
+  f.time.advance(3000);
+  f.audio.capture = 'running';
   f.session.dispatchEvent(new Event('statechange'));
-  clock = 5000;
-  await Bun.sleep(20);
-  expect(f.microphone).toEqual([true, false, true]);
-  expect(states.some((state) => state.audioInterrupted)).toBe(false);
-  const log = trace.snapshot();
+  f.time.advance(20_000);
+  expect(f.states.some((state) => state.audioInterrupted)).toBe(false);
+  const log = f.trace.snapshot();
   expect(log).toContain(
     'microphone mute: muted=true, audio.paused=false, context.state=running, audioSession.state=interrupted',
   );
   expect(log).toContain('microphone mute: muted=false');
-  call.finish();
+  f.call.finish();
 });
 
-test('an interruption that outlasts unmuting still offers Resume audio', async () => {
-  const f = phone();
-  let clock = 0;
-  const mobile = new MobileCall(
-    f.window,
-    () => {},
-    undefined,
-    () => clock,
-  );
-  let phase: Phase = 'idle';
-  const factory: ClientFactory = (status) => ({
-    get phase() {
-      return phase;
-    },
-    start() {
-      phase = 'active';
-      status('active');
-      return Promise.resolve();
-    },
-    mute() {},
-    finish() {
-      phase = 'idle';
-      return Promise.resolve();
-    },
-    stopPlayback() {},
-  });
-  let last: CallState = { phase, status: '' };
-  const call = createCall((state) => (last = state), factory, { mobile, settleMs: 10 });
-  call.watch!();
-  call.start(() => Promise.resolve());
-  call.mute(true);
-  call.mute(false);
+test('audio that stays away offers Resume audio after ten seconds', () => {
+  const f = liveCall();
   f.session.state = 'interrupted';
   f.session.dispatchEvent(new Event('statechange'));
-  expect(last.audioInterrupted).toBeUndefined();
-  clock = 5000;
-  await Bun.sleep(20);
-  expect(last.audioInterrupted).toBe(true);
-  call.finish();
+  f.time.advance(9900);
+  expect(f.state().audioInterrupted).toBeUndefined();
+  f.time.advance(100);
+  expect(f.state().audioInterrupted).toBe(true);
+  f.call.finish();
+});
+
+test('a microphone that the phone refuses to switch on offers Resume audio at once', async () => {
+  const f = liveCall();
+  f.call.mute(true);
+  await Bun.sleep(0);
+  f.audio.capture = 'silent';
+  f.media.setMicrophoneActive = () => Promise.reject(new DOMException('No', 'InvalidStateError'));
+  f.call.mute(false);
+  await Bun.sleep(0);
+  expect(f.state().audioInterrupted).toBe(true);
+  f.call.finish();
+});
+
+test('a microphone that switches on late never undoes the mute key or the hangup', async () => {
+  for (const end of ['mute', 'hangup'] as const) {
+    const f = liveCall();
+    f.call.mute(true);
+    await Bun.sleep(0);
+    let switchedOn = () => {};
+    f.media.setMicrophoneActive = (active: boolean) => {
+      f.microphone.push(active);
+      return active ? new Promise<void>((resolve) => (switchedOn = resolve)) : Promise.resolve();
+    };
+    f.call.mute(false);
+    if (end === 'mute') f.call.mute(true);
+    else f.call.finish();
+    f.microphone.length = 0;
+    switchedOn();
+    await Bun.sleep(0);
+    expect(f.microphone).toEqual([false]);
+    f.call.finish();
+  }
 });

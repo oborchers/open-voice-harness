@@ -4,6 +4,7 @@ import type { DeviceState } from '../../apps/web/client/ports';
 import { RtcMedia } from '../../apps/web/platform/rtc';
 import type { RtcEnvironment } from '../../apps/web/platform/rtc';
 import { virtualTime } from './time';
+import { webkitAudio } from '../fixtures/webkit-audio';
 
 export const settleRtc = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -37,6 +38,7 @@ export function fakeDataChannel() {
 }
 export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const time = virtualTime();
+  const phone = webkitAudio();
   const order: string[] = [];
   const controls: AudioControl[] = [];
   const states: DeviceState[] = [];
@@ -58,8 +60,10 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   let fixedElementVolume = false;
   const peers: ReturnType<typeof makePeer>[] = [];
   const audios: ReturnType<typeof makeAudio>[] = [];
-  const track = source?.getAudioTracks()[0] ?? ({ kind: 'audio' } as MediaStreamTrack);
-  const stream = source ?? ({ getAudioTracks: () => [track] } as unknown as MediaStream);
+  // The page captures before a call connects, which lets it play without a tap.
+  const stream = source ?? phone.grant();
+  const track = stream.getAudioTracks()[0]!;
+  if (source) phone.adopt(track);
   function stats() {
     return new Map<string, object>([
       [
@@ -151,23 +155,19 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
     return peer;
   }
   function makeAudio() {
-    const audio = {
-      autoplay: false,
-      muted: false,
-      volume: 1,
-      paused: true,
-      srcObject: null as MediaStream | null,
+    const element = phone.element();
+    const play = element.play;
+    const audio = Object.assign(element, {
       setAttribute(name: string, value: string) {
         expect([name, value]).toEqual(['playsinline', '']);
       },
       play() {
+        if (!rejectPlay) return play();
+        // A failure that is no refusal by the phone.
         audio.paused = false;
-        return rejectPlay ? Promise.reject(new Error('autoplay')) : Promise.resolve();
+        return Promise.reject(new Error('autoplay'));
       },
-      pause() {
-        audio.paused = true;
-      },
-    };
+    });
     if (fixedElementVolume) Object.defineProperty(audio, 'volume', { get: () => 1, set() {} });
     return audio;
   }
@@ -212,6 +212,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const rtc = new RtcMedia(rtcWelcome, events, environment, resumeOnTap);
   return {
     startup,
+    phone,
     rtc,
     peers,
     audios,

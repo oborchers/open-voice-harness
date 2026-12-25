@@ -169,8 +169,10 @@ that replays its own session afterwards writes such a copy again.
 
 ### HTML pages
 
-The web app shows the text of an HTML file. Its page runs only after a tap on
-"Show page" on that screen. The app puts the file into an
+The web app shows an HTML file as its page. The page starts when the file's sheet
+opens, also when the model or another device opens it. A page that was already open
+when the app loaded waits for a tap on "Show page", so that a page that never ends
+cannot freeze the app after every reload. The app puts the file into an
 `<iframe sandbox="allow-scripts">` as `srcdoc`, behind its own content security
 policy. The file has no origin: it reads nothing of the app, its cookies or its
 storage, gets no camera, microphone or location, and opens no window. The app
@@ -189,7 +191,7 @@ This does not keep a hostile file off the network, and it cannot stop these:
 - **History.** In WebKit a frame inside the file can move the app back, as the
   Back button would, which can leave the app and end a call.
 - **Freezing.** An endless loop can freeze the whole page in Safari, the call
-  keys included. A reload shows the text again.
+  keys included. After a reload the page waits behind "Show page".
 - **Imitation.** A file can draw a fake sign-in inside its frame. The head of the
   sheet, which names the sender, stays outside it.
 

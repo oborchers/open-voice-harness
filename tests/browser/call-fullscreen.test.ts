@@ -157,8 +157,17 @@ for (const scheme of ['light', 'dark'] as const)
             ),
           });
 
+        await speak(page, false);
+        await stop.click();
+        await full(page).getByRole('status').getByText('Listening').waitFor();
+        const clock = () => full(page).getByRole('timer').boundingBox();
+        const at = (await clock())!.y;
         await full(page).getByRole('button', { name: 'Mute microphone', exact: true }).click();
-        await full(page).getByRole('button', { name: 'Unmute microphone', exact: true }).waitFor();
+        await full(page).getByRole('button', { name: 'Turn sound off', exact: true }).click();
+        await full(page).getByRole('status').getByText('Microphone muted, Sound off').waitFor();
+        // The time does not move, though the status line says nothing to see.
+        expect((await clock())!.y).toBe(at);
+        await full(page).getByRole('button', { name: 'Turn sound on', exact: true }).click();
         expect(await positions(page)).toEqual(listening);
         await full(page).getByRole('button', { name: 'Unmute microphone', exact: true }).click();
 

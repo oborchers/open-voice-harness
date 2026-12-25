@@ -143,11 +143,22 @@ directory together in `libexec`. Once the maintainer has published the formula t
 
 ### Updates
 
+`ovh` looks for a newer release on GitHub in the background when it starts, and
+then at most once a day. It never waits for the answer and stays silent when
+GitHub cannot be reached. The last answer is kept in the OVH home, so a restart
+on the same day asks nothing.
+
+When a newer release is known, the start page of the app shows its version, a
+link to the release notes and the update command. Run that command on the
+computer that runs OVH, not on the phone or browser you read it on. Dismissing
+the line hides it in that browser until the next release. It never appears
+during a call. `ovh` also prints one line at an interactive terminal.
+
 **Settings > Updates** shows the version running on the server. If GitHub has a
 newer release, the page shows the matching update instructions. The server
 checks when the page opens and reuses the result for an hour. Turn off
-**Check for updates** to stop these requests across browsers and server
-restarts. The running version stays visible if GitHub cannot be reached.
+**Check for updates** to stop all these requests and notices across browsers and
+server restarts. The running version stays visible if GitHub cannot be reached.
 
 Run `ovh update` through the active command installed by the archive installer.
 It downloads and verifies the latest release before changing the command link.

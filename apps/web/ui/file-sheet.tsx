@@ -28,19 +28,19 @@ export function DownloadButton({ artifact }: { artifact: Artifact }) {
   );
 }
 
-/** A PDF is drawn page by page. An HTML file shows its text, and its page on request. */
+/** A PDF is drawn page by page. An HTML file shows its page. */
 export function FileBody({
   api,
   artifact,
-  page,
-  showPage,
+  held,
+  start,
   shown,
 }: {
   api: Api;
   artifact: Artifact;
-  /** The user asked for the page of an HTML file. */
-  page: boolean;
-  showPage: (page: boolean) => void;
+  /** The page of an HTML file waits for a tap. */
+  held: boolean;
+  start: () => void;
   /** The content of the file is on screen. */
   shown: () => void;
 }) {
@@ -60,8 +60,8 @@ export function FileBody({
     <HtmlView
       load={() => api.downloadAttachment(conversation, file!.id)}
       name={file!.name}
-      page={page}
-      showPage={showPage}
+      held={held}
+      start={start}
       shown={shown}
     />
   );

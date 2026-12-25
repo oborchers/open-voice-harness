@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { rtcFixture } from './rtc-fixture';
+import { webkitAudio } from '../fixtures/webkit-audio';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { VoiceClient } from '../../apps/web/client/controller';
@@ -32,6 +33,12 @@ const welcome: AudioWelcome = {
   earconAssets: { ready: '/earcons/ready.wav' },
   strings: {},
 };
+/** The call cannot be heard or cannot hear. */
+function missing(device: BrowserDevice): boolean {
+  const { capture, playback } = device.audioPaths();
+  return capture !== 'running' || !playback;
+}
+
 function fixture() {
   const controls: WorkletControl[] = [];
   const states: DeviceState[] = [];
@@ -137,20 +144,10 @@ function fixture() {
       return source;
     },
   };
-  const element = {
-    paused: true,
-    srcObject: null as MediaStream | null,
-    onpause: undefined as (() => void) | null | undefined,
-    onplaying: undefined as (() => void) | null | undefined,
-    setAttribute() {},
-    play() {
-      element.paused = false;
-      return Promise.resolve();
-    },
-    pause() {
-      element.paused = true;
-    },
-  };
+  const phone = webkitAudio();
+  // The page captures this track, which lets the voice play without a tap.
+  phone.adopt(track as unknown as MediaStreamTrack);
+  const element = phone.element();
   const environment: DeviceEnvironment = {
     watchDevices(callback) {
       changed = callback;
@@ -542,6 +539,7 @@ test('browser socket uses secure transport, keeps buffered input ordered and exp
 });
 test('browser platform defaults request browser processing and allow a device-rate fallback', async () => {
   const f = fixture();
+  const phone = webkitAudio();
   const saved = new Map<string, PropertyDescriptor | undefined>();
   for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'location'])
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -576,7 +574,7 @@ test('browser platform defaults request browser processing and allow a device-ra
         removeEventListener() {},
         getUserMedia(constraints: MediaStreamConstraints) {
           capture.push(constraints);
-          return Promise.resolve(f.stream);
+          return phone.mediaDevices.getUserMedia().then(() => f.stream);
         },
       },
     },
@@ -1017,7 +1015,7 @@ test('a muted microphone stays muted until it is opened again', async () => {
   expect(f.states.at(-1)?.microphoneState).toBe('on');
   await device.close();
 });
-test('a track the system has not restored after unmuting is not a lost microphone', async () => {
+test('a muted caller needs no microphone, and an unmuted one is silent until its track returns', async () => {
   const f = fixture();
   const device = new BrowserDevice(f.events, f.environment, true);
   await device.prepare();
@@ -1025,12 +1023,13 @@ test('a track the system has not restored after unmuting is not a lost microphon
   device.mute(true);
   f.track.muted = true;
   f.track.onmute?.();
-  expect(device.audioInterrupted()).toBe(false);
+  expect(device.audioPaths().capture).toBe('running');
   device.mute(false);
-  expect(device.audioInterrupted()).toBe(false);
+  expect(device.audioPaths()).toMatchObject({ capture: 'silent', playback: true });
   expect(device.audioDiagnostics()).toBe('audio.paused=unavailable, context.state=running');
-  f.context.currentTime = 5;
-  expect(device.audioInterrupted()).toBe(true);
+  f.track.muted = false;
+  f.track.onunmute?.();
+  expect(device.audioPaths().capture).toBe('running');
   await device.close();
 });
 test('on a phone the microphone switches on first and the connection sound waits for the clock', async () => {
@@ -1554,7 +1553,8 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   f.track.onended?.();
   f.change();
   await settle();
-  expect(device.audioInterrupted()).toBe(true);
+  // A muted caller needs no microphone, so nothing asks for one.
+  expect(missing(device)).toBe(false);
   expect(captures).toBe(1);
 
   const replacementTrack = replacement();
@@ -1563,7 +1563,7 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   expect(captures).toBe(2);
   resume();
   await recovered;
-  expect(device.audioInterrupted()).toBe(false);
+  expect(missing(device)).toBe(false);
   expect(replacementTrack.track.enabled).toBe(false);
   expect(rtc.peers[1]!.sender.track).toBe(replacementTrack.track as unknown as MediaStreamTrack);
   expect(rtc.peers).toHaveLength(2);
@@ -1714,12 +1714,14 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   expect(f.controls).toContainEqual({ type: 'duck-policy', allowed: false });
   const learning = () => f.controls.filter(({ type }) => type === 'learn-echo').length;
   expect(learning()).toBe(1);
-  expect(phone.audioInterrupted()).toBe(false);
+  expect(missing(phone)).toBe(false);
   // The phone pauses the element, for example for another call.
+  await settle();
+  const before = health;
   f.element.pause();
-  f.element.onpause!();
-  expect(health).toBe(1);
-  expect(phone.audioInterrupted()).toBe(true);
+  await settle();
+  expect(health).toBe(before + 1);
+  expect(missing(phone)).toBe(true);
   // What nobody hears does not count as played, also after a reconnect.
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: true });
   f.controls.length = 0;
@@ -1728,11 +1730,11 @@ test('an iPhone plays the voice of a WebSocket call through a media element', as
   await phone.resumeAudio();
   // A reconnect in the same call does not hide the microphone again.
   expect(learning()).toBe(0);
-  f.element.onplaying!();
+  await settle();
   expect(f.controls.at(-1)).toEqual({ type: 'sound', off: false });
   await phone.resumeAudio();
   expect(f.element.paused).toBe(false);
-  expect(phone.audioInterrupted()).toBe(false);
+  expect(missing(phone)).toBe(false);
   await phone.close();
   expect(f.element).toMatchObject({ srcObject: null, paused: true });
 
@@ -1755,7 +1757,7 @@ test('an iPhone that refuses to play the voice offers to resume the audio', asyn
   await phone.configure(welcome);
   await settle();
   expect(health).toBe(1);
-  expect(phone.audioInterrupted()).toBe(true);
+  expect(missing(phone)).toBe(true);
   const sound = f.controls.filter(({ type }) => type === 'sound');
   expect(sound.at(-1)).toEqual({ type: 'sound', off: true });
   await phone.close();
