@@ -20,6 +20,7 @@ import type { ProviderRecovery } from '../provider-recovery';
 import type { RecoveryBuffer } from '../recovery-buffer';
 import type { VoiceReadyWaiters } from '../relay-output';
 import type { RtcRelay } from '../rtc-relay';
+import type { VoiceContinuation } from '../voice-continuation';
 import type { TurnPlayback } from '../turn-playback';
 import type { VoiceIdle } from '../voice-idle';
 import type { VoiceLimits, LiveSpend } from '../voice-limits';
@@ -82,6 +83,7 @@ export interface CallRuntime {
   readonly rtc: RtcRelay;
   readonly turnPlayback: TurnPlayback;
   readonly work: WorkSignal;
+  readonly continuation: VoiceContinuation;
   signal(reason: string, message?: string): void;
   interrupt(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: boolean): void;
   limit(reason?: string): void;

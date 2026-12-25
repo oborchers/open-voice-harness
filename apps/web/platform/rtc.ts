@@ -331,7 +331,7 @@ export class RtcMedia implements RtcContext {
   resetSpeech(): void {
     this.confirmation.reset();
   }
-  stop(speechEvidence?: SpeechStopEvidence): void {
+  stop(speechEvidence?: SpeechStopEvidence, reason: 'manual' | 'device' = 'manual'): void {
     if (!this.peer || !this.audio) return;
     this.resetSpeech();
     this.recovery.reset();
@@ -349,7 +349,7 @@ export class RtcMedia implements RtcContext {
       ...this.generations(),
       rendered: this.counts?.rendered ?? 0,
       discarded: this.counts?.discarded ?? 0,
-      reason: speechEvidence ? 'speech' : 'manual',
+      reason: speechEvidence ? 'speech' : reason,
       ...(speechEvidence ? { speechEvidence } : {}),
     });
     if (this.playing) output(this, false);

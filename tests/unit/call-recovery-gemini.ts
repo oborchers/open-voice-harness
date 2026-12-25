@@ -9,7 +9,13 @@ import type { virtualTime } from './time';
  * phone's side, and Google reports it over the forwarded data channel a moment later.
  */
 export class ScriptedGemini extends GeminiLive {
-  readonly injected: { text: string; mode: InjectionMode; audible: boolean }[] = [];
+  readonly injected: {
+    text: string;
+    mode: InjectionMode;
+    audible: boolean;
+    /** Whether a provider that queued it may still send it. */
+    admit: (() => boolean) | undefined;
+  }[] = [];
   audible: () => boolean = () => false;
   private connection = 0;
   private turn = 0;
@@ -38,7 +44,11 @@ export class ScriptedGemini extends GeminiLive {
   ): void {
     super.inject(envelope, mode, admit);
     const text = typeof envelope === 'string' ? envelope : envelope.text;
-    this.injected.push({ text, mode, audible: this.audible() });
+    this.injected.push({ text, mode, audible: this.audible(), admit });
+  }
+  /** Google ends the interaction of a media connection that it lost. */
+  hangUp(): void {
+    this.fromGoogle(google.cancelled);
   }
   say(role: 'user' | 'assistant', text: string): void {
     const stream = `tr_${++this.turn}`;

@@ -54,6 +54,7 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
     call.options.summary?.refresh(event.role === 'user' && Boolean(event.text.trim()));
     call.idle.activity();
   }
+  call.continuation.event(event);
   call.guard.observe(event);
   call.turnPlayback.event(event);
   call.limits.usage(event);
@@ -94,6 +95,7 @@ function providerReady(call: CallRuntime, event: Extract<LiveEvent, { type: 'rea
   call.recovery.ready(event.expiresAt);
   call.idle.ready();
   call.context.start();
+  call.continuation.askWhenHeard();
   call.state.pendingLine = call.context.reentry(call.state.pendingLine, call.state.gap);
 }
 

@@ -1,0 +1,196 @@
+import { expect, test } from 'bun:test';
+import { effectiveConfig } from '@ovh/core';
+import type { AudioControl, LiveEvent } from '@ovh/core/contracts';
+import { VoiceContinuation } from '../../packages/server/src/ingress/voice-continuation';
+import { harness } from './helpers';
+import { virtualTime } from './time';
+
+/** One continuation behind a call whose provider session the test replaces. */
+function fixture() {
+  const time = virtualTime();
+  const { store } = harness(undefined, time.clock);
+  const id = store.create('/test').id;
+  const state = { ready: true, takes: true };
+  const asked: (() => boolean)[] = [];
+  const continuation = new VoiceContinuation({
+    store,
+    id,
+    enabled: true,
+    profile: effectiveConfig([], false).values.profile,
+    scheduler: time.scheduler,
+    ready: () => state.ready,
+    ask: (_line, _gap, admit) => state.takes && asked.push(admit) > 0,
+  });
+  const generation = () => store.session(id).providerGen;
+  const control = (value: object) =>
+    continuation.control({
+      clientGen: 1,
+      providerGen: generation(),
+      playbackEpoch: 1,
+      ...value,
+    } as AudioControl);
+  const say = (role: 'user' | 'assistant') =>
+    continuation.event({
+      type: 'transcript',
+      providerGen: generation(),
+      role,
+      text: 'Words',
+    });
+  return {
+    asked,
+    state,
+    time,
+    continuation,
+    control,
+    say,
+    speaking: () => control({ type: 'media_output', playing: true, time: 0 }),
+    /** What the provider says about its own answer. */
+    report: (type: 'outputStarted' | 'outputEnded' | 'outputInterrupted') =>
+      continuation.event({ type, providerGen: generation() } as LiveEvent),
+    /** The connection is lost and a new provider session takes its place. */
+    drop() {
+      continuation.lost();
+      store.connect(id, 'provider', 'audio');
+    },
+    heard: () => control({ type: 'audio_running' }),
+  };
+}
+
+test('words that follow the sound of the caller take the place of the continuation', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.control({ type: 'activity', speaking: true });
+  f.heard();
+  f.control({ type: 'activity', speaking: false });
+  expect(f.asked).toEqual([]);
+  f.say('user');
+  f.time.advance(2000);
+  expect(f.asked).toEqual([]);
+});
+
+test('a noise without words only delays the continuation', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.control({ type: 'activity', speaking: true });
+  f.heard();
+  f.control({ type: 'activity', speaking: false });
+  f.time.advance(1400);
+  expect(f.asked).toEqual([]);
+  f.time.advance(200);
+  expect(f.asked).toHaveLength(1);
+});
+
+test('an audio disturbance before the drop keeps what it cut off', () => {
+  const f = fixture();
+  f.speaking();
+  f.control({ type: 'clear', reason: 'device' });
+  f.time.advance(5000);
+  f.drop();
+  f.heard();
+  expect(f.asked).toHaveLength(1);
+});
+
+test('an answer that plays again after the disturbance can end in quiet', () => {
+  const f = fixture();
+  f.speaking();
+  f.control({ type: 'clear', reason: 'device' });
+  f.speaking();
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.time.advance(5000);
+  f.drop();
+  f.heard();
+  expect(f.asked).toEqual([]);
+});
+
+test('an answer that nobody could hear does not replace the continuation', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.say('assistant');
+  f.heard();
+  expect(f.asked).toHaveLength(1);
+});
+
+test('an answer that the caller hears replaces a continuation that still waits', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.control({ type: 'activity', speaking: true });
+  f.heard();
+  f.say('assistant');
+  f.control({ type: 'activity', speaking: false });
+  f.time.advance(2000);
+  expect(f.asked).toEqual([]);
+});
+
+test('a provider that reattaches is asked once it is ready again', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.state.ready = false;
+  f.heard();
+  expect(f.asked).toEqual([]);
+  f.state.ready = true;
+  f.continuation.askWhenHeard();
+  f.continuation.askWhenHeard();
+  expect(f.asked).toHaveLength(1);
+});
+
+test('a request that was never heard is owed again after the next drop', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.heard();
+  f.time.advance(60_000);
+  f.drop();
+  f.heard();
+  expect(f.asked).toHaveLength(2);
+  expect(f.asked[0]!()).toBe(false);
+  expect(f.asked[1]!()).toBe(true);
+});
+
+test('a request that the provider does not take is owed and holds nothing back', () => {
+  const f = fixture();
+  f.speaking();
+  f.drop();
+  f.state.takes = false;
+  f.heard();
+  expect(f.continuation.holding()).toBe(false);
+  f.state.takes = true;
+  f.continuation.askWhenHeard();
+  expect(f.asked).toHaveLength(1);
+  expect(f.continuation.holding()).toBe(true);
+});
+
+/** Gemini sends nothing in its pauses, so only its report tells an ended answer from a lost one. */
+test.each([
+  ['outputEnded', 0],
+  ['outputInterrupted', 0],
+  [undefined, 1],
+] as const)('silence after %s asks %d times', (type, times) => {
+  const f = fixture();
+  f.speaking();
+  if (type) f.report(type);
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.time.advance(5000);
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.drop();
+  f.heard();
+  expect(f.asked).toHaveLength(times);
+});
+
+test('the next answer after a reported end can be cut off again', () => {
+  const f = fixture();
+  f.report('outputEnded');
+  f.report('outputStarted');
+  f.speaking();
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.time.advance(5000);
+  f.drop();
+  f.heard();
+  expect(f.asked).toHaveLength(1);
+});

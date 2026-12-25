@@ -415,6 +415,19 @@ model="gemini-live-1"
       providerGen: first.welcome!.providerGen + 1,
     });
     expect(setups()).toBe(2);
+    // The new session is asked to go on. Its voice plays, so the result need not wait for it.
+    const { clientGen, providerGen, playbackEpoch } = resumed.welcome!;
+    for (const playing of [true, false])
+      resumed.ws.send(
+        JSON.stringify({
+          type: 'media_output',
+          clientGen,
+          providerGen,
+          playbackEpoch,
+          playing,
+          time: Date.now(),
+        }),
+      );
     f.finish();
     // The new session never made the call, so the result reaches it as a quoted message.
     const quoted = () =>

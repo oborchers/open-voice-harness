@@ -85,12 +85,20 @@ export async function client(
   cleanup.push(() => ws.close());
   answerOffers(ws);
   let welcome: AudioWelcome | undefined;
+  let generation: { [key: string]: unknown } = {};
   const ready = new Promise<void>((resolve, reject) => {
     ws.onmessage = ({ data }) => {
       if (typeof data !== 'string') return;
-      const message = JSON.parse(data) as { type: string };
-      if (message.type === 'welcome') welcome = message as AudioWelcome;
-      if (message.type === 'ready') resolve();
+      const message = JSON.parse(data) as { type: string; [key: string]: unknown };
+      if (message.type === 'welcome') welcome = message as unknown as AudioWelcome;
+      if (message.type === 'welcome' || message['reason'] === 'provider_generation') {
+        const { providerGen, playbackEpoch } = message;
+        generation = { clientGen: welcome?.clientGen, providerGen, playbackEpoch };
+      }
+      if (message.type !== 'ready') return;
+      // Like the page, which reports running audio for every provider session.
+      ws.send(JSON.stringify({ type: 'audio_running', ...generation }));
+      resolve();
     };
     ws.onerror = () => reject(new Error('Voice client failed'));
   });

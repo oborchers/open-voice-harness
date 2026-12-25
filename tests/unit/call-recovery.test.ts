@@ -134,8 +134,7 @@ describe.each(providers)('$name', (provider) => {
     expect(f.conversation()).toEqual(talking);
   });
 
-  // DR-1987: a resumed WebRTC call counts as gapless, so the model is told nothing.
-  test.failing('DR-1987: an answer cut off by a drop is continued', async () => {
+  test('an answer cut off by a drop is continued', async () => {
     f.live.say('assistant', 'Once upon a time');
     f.speak(0.2);
     await f.run(1000);
@@ -150,8 +149,7 @@ describe.each(providers)('$name', (provider) => {
     expect(spoken(f).at(-1)).toMatchObject({ audible: true });
   });
 
-  // DR-1987: what the model is told waits until the caller can hear it (it needs DR-1986 first).
-  test.failing('DR-1987: the continuation waits for the audio', async () => {
+  test('the continuation waits for the audio', async () => {
     f.live.say('assistant', 'Once upon a time');
     f.speak(0.2);
     await f.run(1000);
@@ -176,6 +174,198 @@ describe.each(providers)('$name', (provider) => {
     await f.run(10_000);
     expect(f.conversation()).toEqual(talking);
     expect(spoken(f)).toHaveLength(before);
+  });
+
+  /** The model is in the middle of an answer. */
+  async function answering(): Promise<void> {
+    f.live.say('user', 'Tell me a story');
+    f.live.say('assistant', 'Once upon a time');
+    f.speak(0.2);
+    await f.run(1000);
+  }
+  /** The requests to go on that reached the model since the call started. */
+  const asked = () => spoken(f).filter(({ text }) => text.includes('connect'));
+
+  test('an open question is answered after a drop', async () => {
+    f.live.say('user', 'What time is it?');
+    await changeNetwork(f);
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]).toMatchObject({ audible: true });
+    expect(asked()[0]!.text).toContain('still unanswered');
+  });
+
+  /** The media connection dies, and the page gives up on it after ten seconds. */
+  async function loseMediaOnly(): Promise<void> {
+    f.loseMedia();
+    await f.run(3000);
+    f.peer.change('disconnected');
+    await f.run(10_500);
+    f.restoreMedia();
+    await f.run(2000);
+    expect(f.peers).toBe(2);
+  }
+
+  test('a lost media connection alone is continued, although the voice went quiet first', async () => {
+    await answering();
+    await loseMediaOnly();
+    expect(asked()).toHaveLength(1);
+  });
+
+  test('a media connection that dies in a quiet moment prompts no speech', async () => {
+    await answering();
+    f.speak(0);
+    await f.run(5000);
+    await loseMediaOnly();
+    expect(asked()).toEqual([]);
+  });
+
+  test('a request still queued at the provider is withdrawn by what comes after', async () => {
+    for (const after of [() => f.live.say('user', 'Stop that'), () => f.stop()]) {
+      await answering();
+      f.net.online(false);
+      f.speak(0);
+      await f.run(500);
+      f.net.online(true);
+      await f.run(5000);
+      const request = asked().at(-1)!;
+      expect(request.admit?.()).toBe(true);
+      after();
+      await f.run(500);
+      expect(request.admit?.()).toBe(false);
+    }
+  });
+
+  test('Stop while the sound is still missing drops the continuation', async () => {
+    await answering();
+    f.net.online(false);
+    f.speak(0);
+    await f.run(500);
+    f.phone.interrupt();
+    f.net.online(true);
+    await f.run(3000);
+    f.stop();
+    f.phone.endInterruption();
+    await f.run(10_000);
+    expect(asked()).toEqual([]);
+  });
+
+  test('a provider that lost the media connection is continued too', async () => {
+    await answering();
+    f.live.hangUp();
+    await f.run(10_000);
+    expect(f.peers).toBe(2);
+    expect(asked()).toHaveLength(1);
+  });
+
+  test('a second drop during the reconnect gives one continuation', async () => {
+    await answering();
+    f.net.state.lose = ['rtc.offer_requested'];
+    f.net.online(false);
+    f.speak(0);
+    await f.run(500);
+    f.net.online(true);
+    await f.run(15_000);
+    expect(f.net.state).toMatchObject({ lose: [], connections: 3 });
+    expect(f.conversation()).toEqual(talking);
+    expect(asked()).toHaveLength(1);
+  });
+
+  test('a continuation waits for the tap that brings the sound back', async () => {
+    await answering();
+    f.net.online(false);
+    f.speak(0);
+    await f.run(500);
+    f.phone.refusePlayback();
+    f.net.online(true);
+    await f.run(15_000);
+    expect(f.conversation()).toMatchObject({ resumeButton: true, hearing: false });
+    expect(asked()).toEqual([]);
+    f.resume();
+    await f.run(1000);
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]).toMatchObject({ audible: true });
+  });
+
+  test.each([
+    ['says something new', (f: Fixture) => f.live.say('user', 'Never mind')],
+    ['types something', (f: Fixture) => f.type()],
+  ])('nothing is continued once the caller %s', async (_what, happens) => {
+    await answering();
+    f.net.online(false);
+    f.speak(0);
+    await f.run(500);
+    f.phone.interrupt();
+    f.net.online(true);
+    await f.run(3000);
+    happens(f);
+    f.phone.endInterruption();
+    await f.run(10_000);
+    expect(f.conversation()).toEqual(talking);
+    expect(asked()).toEqual([]);
+  });
+
+  test('a stopped answer is not taken up again', async () => {
+    await answering();
+    f.stop();
+    f.speak(0);
+    await f.run(2000);
+    await changeNetwork(f);
+    await f.run(5000);
+    expect(asked()).toEqual([]);
+  });
+
+  test('a finished answer is a quiet moment again', async () => {
+    await answering();
+    f.speak(0);
+    await f.run(3000);
+    await changeNetwork(f);
+    await f.run(5000);
+    expect(asked()).toEqual([]);
+  });
+
+  test('a muted caller still hears the continuation', async () => {
+    f.mute(true);
+    await answering();
+    await changeNetwork(f);
+    expect(f.conversation()).toMatchObject({ microphone: 'muted', hearing: true });
+    expect(asked()).toHaveLength(1);
+  });
+
+  test('a running tool is named to the new model, which is told not to start it again', async () => {
+    f.runTool('send_the_letter');
+    const before = f.live.injected.length;
+    await changeNetwork(f);
+    const told = f.live.injected.slice(before);
+    expect(told.some(({ text }) => text.includes('send_the_letter'))).toBe(true);
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]!.text).toContain('Do not start a tool call again');
+  });
+
+  test('a waiting notice is spoken after the continuation, not with it', async () => {
+    await answering();
+    f.net.online(false);
+    f.speak(0);
+    await f.run(500);
+    f.notify();
+    const before = spoken(f).length;
+    f.net.online(true);
+    await f.run(2000);
+    expect(spoken(f).slice(before)).toHaveLength(1);
+    expect(asked()).toHaveLength(1);
+    await f.run(10_000);
+    expect(spoken(f).slice(before)).toHaveLength(2);
+    expect(spoken(f).at(-1)).not.toBe(asked()[0]);
+  });
+
+  test('after a long break the model first says what it was about', async () => {
+    await answering();
+    f.net.online(false);
+    f.speak(0);
+    await f.run(90_000);
+    f.net.online(true);
+    await f.run(15_000);
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]!.text).toStartWith('The connection was gone for a while');
   });
 
   const restored = (f: Fixture) => f.sounds.filter(({ name }) => name === 'restored');

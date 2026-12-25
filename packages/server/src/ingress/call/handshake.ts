@@ -55,12 +55,19 @@ function resumeClient(
   call.state.stopped = false;
   call.state.started = true;
   const idleClosed = call.idle.power === 'closed';
+  // Before the idle state starts over. The server often learns of a drop only from this hello.
+  if (claim.resumed) call.continuation.lost(claim.gap);
+  else call.continuation.reset();
   call.idle.start();
   call.away.clear();
   const replay =
     call.state.active &&
     canReplay(claim, call.state.session.providerGen, call.state.awayProviderGen);
-  const gap = claim.resumed && (!replay || !call.buffer.covers(control.lastPlayed));
+  // Only relayed PCM can be replayed or missed. Direct media is continued by the model instead.
+  const gap =
+    !call.options.live.negotiate &&
+    claim.resumed &&
+    (!replay || !call.buffer.covers(control.lastPlayed));
   prepareReplay(call, claim.gap, replay, gap);
   call.state.awayAt = undefined;
   const welcome = () => {

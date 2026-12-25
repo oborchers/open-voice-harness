@@ -161,7 +161,7 @@ export class VoiceClient implements ClientContext {
           if (state.audioState && state.audioState !== 'running') {
             this.output(false);
             this.stopReason = 'device';
-            device.stop();
+            device.stop('device');
             this.notices.status(state.audioState);
             if (this.lastProgress)
               this.send({
