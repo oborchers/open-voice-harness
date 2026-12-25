@@ -23,7 +23,10 @@ function useDocument(load: () => Promise<Blob>) {
     let current = true;
     let destroy: (() => Promise<void>) | undefined;
     const read = async () => {
-      const task = await openPdf(await (await source.current()).arrayBuffer());
+      const file = await source.current();
+      // Closed while it was loaded: no copy and no document is made of it.
+      if (!current) return;
+      const task = await openPdf(await file.arrayBuffer());
       destroy = () => task.destroy();
       if (!current) return destroy();
       const document = await task.promise;

@@ -42,6 +42,11 @@ export function useArtifact(
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
   }, [closing, reported]);
+  // Opened again, a file counts as read only once it is drawn again.
+  const drawn = reported?.id === closing ? undefined : reported?.id;
+  useEffect(() => {
+    setRendered((value) => (value === drawn ? value : undefined));
+  }, [drawn]);
   const change = (id: string, action: 'open' | 'close') => {
     setFailed(undefined);
     api.artifact(id, { action }).then(keep, () => {

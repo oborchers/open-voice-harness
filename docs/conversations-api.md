@@ -163,7 +163,8 @@ attachment and file routes. Files stored before this feature stay plain download
 `DELETE /v1/artifacts/{id}` of a file also removes its bytes and extracted text, including a
 result file that an agent returned. Messages that named it keep their wording and show
 `File deleted` in its place; a card becomes a line with `artifactDeleted` and
-`fileDeleted`. The file ID stays taken: a repeated upload of it fails.
+`fileDeleted`. The file ID stays taken: a repeated upload of it fails. Copies that others hold
+stay, also a result file that an agent session replayed as history into a later task's output.
 
 ## Choose a text model for one conversation
 

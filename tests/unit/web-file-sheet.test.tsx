@@ -218,6 +218,15 @@ test('a PDF is drawn near the view, counts as read once drawn and is freed on cl
   await click('Close file');
   expect(panel()).toBeNull();
   expect(pdf.destroyed).toBe(1);
+
+  // Opened again, it counts as read only once a page is drawn again.
+  const closed = { ...report, state: 'closed' as const };
+  await push(() => app.events().snapshot({ ...snapshot(1), artifact: closed }));
+  await push(() => app.events().snapshot({ ...snapshot(1), artifact: report }));
+  expect(panel()).not.toBeNull();
+  expect(read).toHaveLength(1);
+  await scroll(1);
+  expect(read).toHaveLength(2);
 });
 
 test('a PDF that cannot be shown says so and offers to try again', async () => {
