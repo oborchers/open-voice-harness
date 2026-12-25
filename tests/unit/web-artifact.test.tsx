@@ -692,7 +692,7 @@ test('a deletion keeps its line when its card came after the history was read', 
   const conversation = conversationId(1);
   const read = [entry(1, 1, 'user', 'Write it down')];
   const window = { id: conversation, entries: read, failed: false, target: undefined };
-  const rows = removed(opened(1)).map((row) => [row.sequence, row]);
+  const rows = removed(opened(1)).map((row) => [row.sequence, row] as const);
   const live = liveEntries(
     { ...window, older: undefined, newer: undefined },
     Object.fromEntries(rows),
