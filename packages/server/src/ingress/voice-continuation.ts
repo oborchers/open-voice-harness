@@ -137,7 +137,8 @@ export class VoiceContinuation {
     if (control.type === 'media_output') {
       if (control.playing) {
         this.askedAt = undefined;
-        this.halted = this.done = false;
+        // The sound may start after the provider reported the end, so only a new answer unsets that.
+        this.halted = false;
       } else if (this.playing && !this.done) this.quietSince = this.options.store.voice.now();
       this.playing = control.playing;
     } else if (control.type === 'clear') {

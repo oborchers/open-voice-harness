@@ -258,7 +258,7 @@ export class GeminiLive implements LiveAdapter {
   close(reason = 'close_requested'): void {
     if (!this.link.active) return;
     const providerGen = this.link.generation;
-    this.output.ended();
+    // No end of the answer is reported: the session ends, whatever the answer had reached.
     this.context.close();
     this.dropStep();
     this.tools.clear();

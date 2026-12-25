@@ -196,6 +196,19 @@ test.each([
   expect(f.asked).toHaveLength(times);
 });
 
+test('an end reported before the sound is heard still counts', () => {
+  const f = fixture();
+  f.report('outputEnded');
+  f.speaking();
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.time.advance(5000);
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.drop();
+  f.heard();
+  expect(f.asked).toEqual([]);
+});
+
 test('the next answer after a reported end can be cut off again', () => {
   const f = fixture();
   f.report('outputEnded');

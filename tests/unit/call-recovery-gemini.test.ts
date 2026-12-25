@@ -55,6 +55,16 @@ test('the old interaction is cancelled and Google is asked once to go on', async
   expect(requests(live)).toHaveLength(1);
 });
 
+test('an answer is continued although Google ends the session after the sound stopped', async () => {
+  const { f, live } = await answering();
+  f.speak(0);
+  await f.run(700);
+  live.hangUp();
+  await f.run(10_000);
+  expect(f.peers).toBe(2);
+  expect(requests(live)).toHaveLength(1);
+});
+
 test('an answer that Google reported as ended is not taken up after a drop', async () => {
   const { f, live } = await answering();
   f.speak(0);
