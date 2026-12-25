@@ -183,6 +183,19 @@ test('the browser endpoint aborts a pending check and saves opt-out across serve
   expect(peer.outbound).toHaveLength(1);
 });
 
+test('a checkout’s command changes into it first, from any folder', () => {
+  const { root } = workspace();
+  const checkout = join(root, "it's ovh");
+  put(join(checkout, 'bun.lock'), '');
+  put(join(checkout, 'dist/index.js'), '');
+  const { command } = installationUpdate(undefined, join(checkout, 'dist'));
+  // The shell reads the quoted folder back as written.
+  const change = command!.split(' && ')[0]!;
+  const shell = Bun.spawnSync(['/bin/sh', '-c', `${change} && pwd`], { cwd: '/' });
+  expect(shell.stdout.toString().trim()).toEndWith("/it's ovh");
+  expect(installationUpdate(undefined, '/').command).toBeUndefined();
+});
+
 test('update guidance reuses installation receipts without modifying files', () => {
   const { root } = workspace();
   const digest = 'a'.repeat(64);
@@ -268,7 +281,7 @@ test('looks at start without waiting, then once a day, also across restarts', as
   expect(first.settings.notice()).toEqual({
     availableVersion: '0.10.0',
     releaseNotesUrl: 'https://github.com/oborchers/open-voice-harness/releases/tag/v0.10.0',
-    command: 'git pull && bun install --frozen-lockfile && bun run build',
+    command: `cd '${resolve('.')}' && git pull && bun install --frozen-lockfile && bun run build`,
   });
   first.settings.close();
 
@@ -361,9 +374,8 @@ test('the browser reads the notice without making the server ask', async () => {
   }
   expect(known).toBe('999.0.0');
   // An open page hears of the find through the event stream.
-  expect(app.store.events(0)).toContainEqual(
-    expect.objectContaining({ type: 'config.changed', data: { fields: ['updates'] } }),
-  );
+  const announced = app.store.events(0).filter(({ type }) => type === 'config.changed');
+  expect(announced.map(({ data }) => data)).toContainEqual({ fields: ['updates'] });
   expect(peer.outbound).toHaveLength(1);
 });
 
@@ -398,7 +410,7 @@ async function startupOutput(home: string, terminal: boolean): Promise<string> {
 test('ovh names a known newer release at a terminal and nowhere else', async () => {
   const { home } = workspace();
   lookedToday(home, '999.0.0');
-  const line = 'OVH 999.0.0 is available. Update with: git pull';
+  const line = 'OVH 999.0.0 is available. Update with: cd ';
   expect(await startupOutput(home, true)).toContain(line);
   const piped = await startupOutput(home, false);
   expect(piped).toContain('ovh setup');

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 declare const OVH_INSTALLER_SCRIPT: string | undefined;
@@ -67,20 +67,33 @@ function bundledUpdater() {
     return { executable: process.execPath, installer: OVH_INSTALLER_SCRIPT };
 }
 
-/** The one command that updates this kind of installation, run where the server runs. */
-const commands: Partial<Record<Installation['kind'], string>> = {
-  archive: 'ovh update',
-  homebrew: 'brew upgrade --formula oborchers/tap/ovh',
-  source: 'git pull && bun install --frozen-lockfile && bun run build',
-};
+/** The nearest folder above the running code that holds the lockfile. */
+function checkoutRoot(directory: string): string | undefined {
+  if (existsSync(join(directory, 'bun.lock'))) return directory;
+  const parent = dirname(directory);
+  return parent === directory ? undefined : checkoutRoot(parent);
+}
+
+/** The one command that updates this installation from any folder on the server's computer. */
+function updateCommand(kind: Installation['kind'], source: string): string | undefined {
+  if (kind === 'archive') return 'ovh update';
+  if (kind === 'homebrew') return 'brew upgrade --formula oborchers/tap/ovh';
+  const root = kind === 'source' ? checkoutRoot(source) : undefined;
+  if (!root) return;
+  const folder = `'${root.replaceAll("'", `'\\''`)}'`;
+  return `cd ${folder} && git pull && bun install --frozen-lockfile && bun run build`;
+}
 
 function updateAdvice(kind: Installation['kind']): string {
   return `${instructions[kind]} ${restart}`;
 }
 
-export function installationUpdate(executable = bundledUpdater()?.executable) {
+export function installationUpdate(
+  executable = bundledUpdater()?.executable,
+  source = import.meta.dir,
+) {
   const { kind } = detectInstallation(executable);
-  return { instructions: updateAdvice(kind), command: commands[kind] };
+  return { instructions: updateAdvice(kind), command: updateCommand(kind, source) };
 }
 
 export function updateInstallation(bundle = bundledUpdater()): string {
