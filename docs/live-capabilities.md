@@ -276,6 +276,17 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Context compression | [Native sliding window][gemini-resume] | Native sliding window | Google sets the trigger and target. Google documentation checked 2026-12-12. |
 | Usage                          | [Per-message token metadata][gemini-wire]               | Delta tokens                 | The conversation estimate uses classified tokens and the recorded Gemini Live tariff, with the [cached input rates][gemini-pricing] on `gemini-live-1`. OVH keeps unavailable prices and unclassified usage visible. Open: Google does not document whether `promptTokensDetails` includes cached tokens, or whether cache writes will cost extra on this model. Checked 2026-12-24. |
 
+### Measured Gemini Live behaviour
+
+Measured with the [tool choice probe](tool-choice-probe.md), not taken from provider
+documentation. Model `gemini-live-1` over WebSocket, 2026-12-25. A few runs show what the model did,
+not what it always does.
+
+- **Tool added during a call:** called in the same turn, directly and with the
+  right values, in 4 of 4 runs.
+- **Unused required fields of a schema:** filled with invented values. OVH refused
+  such calls and the model corrected them.
+
 ### Context of the Responses backend
 
 With Responses delegation, the provider keeps the backend history for the whole

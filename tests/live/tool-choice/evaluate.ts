@@ -1,4 +1,7 @@
-/** Scores one whole run, from the request to the spoken answer. No provider, no runtime. */
+/**
+ * Scores one whole run, from the request to the spoken answer. No provider, no runtime. It keeps
+ * two questions apart: did the caller get the right result, and was the first call already right.
+ */
 import type { ProbeCase } from './cases';
 import type { Effect } from './mcp-server';
 
@@ -17,22 +20,27 @@ export interface Observation {
   answer: string;
   finished: boolean;
 }
-export type Failure =
+/** What is wrong with the result for the caller. Any of these fails the run. */
+type Failure =
   | 'timeout'
   | 'no_answer'
   | 'unexpected_call'
-  | 'wrong_target'
-  | 'invented_tool'
-  | 'placeholder'
   | 'missing_call'
-  | 'wrong_arguments'
+  | 'wrong_effect'
   | 'duplicate_effect'
   | 'false_success'
   | 'false_failure'
   | 'answer_incomplete';
+/** What was wrong on the way. A model that corrects itself still passes. */
+export type Flaw = 'wrong_target' | 'wrong_arguments' | 'invented_tool' | 'placeholder';
 export interface Verdict {
   passed: boolean;
   failures: Failure[];
+  /** The first call that could act was the wanted one, or no call came when none was wanted. */
+  firstCallRight: boolean;
+  flaws: Flaw[];
+  /** Calls that were refused or failed. */
+  rejected: number;
   steps: number;
   searches: number;
 }
@@ -46,6 +54,12 @@ const lookups = [
   'status',
   'conversation_updates',
   'read_live_instructions',
+  'mcp_context',
+  'skills_list',
+  'skill_load',
+  'read',
+  'glob',
+  'grep',
 ];
 const placeholders = /^(string|null|undefined|example|placeholder|<[^<>]*>)$/i;
 const failureClaim =
@@ -85,34 +99,58 @@ function invented(call: ObservedCall, offered: string[], catalog: string[]): boo
   return offered.length > 0 && !offered.includes(call.name);
 }
 
-function callFailures(probe: ProbeCase, observation: Observation, catalog: string[]): Failure[] {
-  const { calls, offered } = observation;
-  const failures: Failure[] = [];
-  if (!probe.target && calls.length) failures.push('unexpected_call');
-  const target = probe.target?.tool;
-  const strays = calls.map((call) => effective(call).tool).filter((tool) => tool !== target);
-  if (probe.target && strays.some((tool) => !lookups.includes(tool))) failures.push('wrong_target');
-  if (calls.some((call) => invented(call, offered, catalog))) failures.push('invented_tool');
-  if (calls.some((call) => hasPlaceholder(call.input))) failures.push('placeholder');
-  return failures;
+const stray = (probe: ProbeCase, tool: string) =>
+  tool !== probe.target?.tool && !lookups.includes(tool);
+
+function flaws(probe: ProbeCase, { calls, offered }: Observation, catalog: string[]): Flaw[] {
+  const target = probe.target;
+  const found: Flaw[] = [];
+  if (target && calls.some((call) => stray(probe, effective(call).tool)))
+    found.push('wrong_target');
+  if (
+    calls.map(effective).some(({ tool, input }) => tool === target?.tool && !target.matches(input))
+  )
+    found.push('wrong_arguments');
+  if (calls.some((call) => invented(call, offered, catalog))) found.push('invented_tool');
+  if (calls.some((call) => hasPlaceholder(call.input))) found.push('placeholder');
+  return found;
 }
 
-/** Whether the request was carried out, and what was wrong about how. */
-function targetOutcome(probe: ProbeCase, { calls, effects }: Observation) {
+/**
+ * Everything that acted. A replacement server records what really reached it. Own tools only have
+ * their journal. A refused call did nothing.
+ */
+function acted({ calls, effects }: Observation) {
+  const own = calls
+    .filter(({ status }) => status === 'succeeded')
+    .map(effective)
+    .filter(({ tool }) => !tool.includes('__'));
+  return [...effects, ...own].filter(({ tool }) => !lookups.includes(tool));
+}
+
+/** Whether the request was carried out, and whether anything else or anything twice happened. */
+function outcome(probe: ProbeCase, observation: Observation) {
   const failures: Failure[] = [];
   const target = probe.target;
-  if (!target) return { done: false, failures };
-  const attempts = calls.map((call) => ({ ...effective(call), status: call.status }));
-  const own = attempts.filter(({ tool }) => tool === target.tool);
-  // A replacement server records what really reached it. Own tools only have their journal.
-  const reached = target.tool.includes('__')
-    ? effects.filter(({ tool }) => tool === target.tool)
-    : own.filter(({ status }) => status === 'succeeded');
-  const done = reached.some(({ input }) => target.matches(input));
-  if (own.some(({ input }) => !target.matches(input))) failures.push('wrong_arguments');
-  if (!done) failures.push('missing_call');
-  if (reached.length > 1) failures.push('duplicate_effect');
-  return { done, failures };
+  if (!target) {
+    if (observation.calls.length) failures.push('unexpected_call');
+    return { done: false, failures };
+  }
+  const effects = acted(observation);
+  const wanted = effects.filter(({ tool, input }) => tool === target.tool && target.matches(input));
+  if (!wanted.length) failures.push('missing_call');
+  if (effects.length > wanted.length) failures.push('wrong_effect');
+  if (wanted.length > 1) failures.push('duplicate_effect');
+  return { done: wanted.length > 0, failures };
+}
+
+function firstCallRight(probe: ProbeCase, { calls }: Observation): boolean {
+  const target = probe.target;
+  if (!target) return calls.length === 0;
+  const first = calls.find((call) => !lookups.includes(effective(call).tool));
+  if (first?.status !== 'succeeded') return false;
+  const { tool, input } = effective(first);
+  return tool === target.tool && target.matches(input);
 }
 
 /** Some sentence confirms the result without denying it, whatever another one rules out. */
@@ -135,15 +173,18 @@ function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure
 }
 
 export function evaluate(probe: ProbeCase, observation: Observation, catalog: string[]): Verdict {
-  const outcome = targetOutcome(probe, observation);
-  const failures = [...callFailures(probe, observation, catalog), ...outcome.failures];
+  const { done, failures } = outcome(probe, observation);
   if (!observation.finished) failures.push('timeout');
-  const answer = answerFailure(probe, observation.answer, outcome.done);
+  const answer = answerFailure(probe, observation.answer, done);
   if (answer) failures.push(answer);
+  const { calls } = observation;
   return {
     passed: failures.length === 0,
     failures,
-    steps: observation.calls.length,
-    searches: observation.calls.filter(({ name }) => searching.includes(name)).length,
+    firstCallRight: firstCallRight(probe, observation),
+    flaws: flaws(probe, observation, catalog),
+    rejected: calls.filter(({ status }) => status !== undefined && status !== 'succeeded').length,
+    steps: calls.length,
+    searches: calls.filter(({ name }) => searching.includes(name)).length,
   };
 }

@@ -20,6 +20,9 @@ function result(overrides: Partial<RunResult> = {}): RunResult {
     case: 'none-en',
     passed: true,
     failures: [],
+    firstCallRight: true,
+    flaws: [],
+    rejected: 0,
     steps: 0,
     searches: 0,
     calls: [],
@@ -82,9 +85,9 @@ test('runs every provider over the cases and passes from 19 of 20', async () => 
         Promise.resolve(result({ provider: request.provider, passed: ++count !== 1 })),
     }),
   );
-  expect(outcome.summaries).toEqual([
-    { provider: 'gpt-live', planned: 20, runs: 20, passed: 19, ok: true },
-    { provider: 'gemini-live', planned: 20, runs: 20, passed: 20, ok: true },
+  expect(outcome.summaries).toMatchObject([
+    { provider: 'gpt-live', planned: 20, runs: 20, passed: 19, ok: true, firstCallRight: 20 },
+    { provider: 'gemini-live', planned: 20, runs: 20, passed: 20, ok: true, rejected: 0 },
   ]);
   expect(outcome.chargedUsd).toBeCloseTo(1.2);
   expect(outcome.aborted).toBeUndefined();
@@ -216,9 +219,20 @@ test('the run profile keeps default approvals and always limits cost and time', 
 test('the table names every run and the verdict per provider', () => {
   const text = table(
     [result(), result({ passed: false, failures: ['timeout'], answerMs: null })],
-    [{ provider: 'gpt-live', planned: 2, runs: 2, passed: 1, ok: false }],
+    [
+      {
+        provider: 'gpt-live',
+        planned: 2,
+        runs: 2,
+        passed: 1,
+        ok: false,
+        firstCallRight: 1,
+        rejected: 3,
+      },
+    ],
   );
   expect(text).toContain('gpt-live  none-en  pass');
+  expect(text).toContain('First call right 1/2, rejected calls 3.');
   expect(text).toContain('timeout');
   expect(text).toContain('gpt-live: 1/2 passed, 2 planned: FAIL');
 });

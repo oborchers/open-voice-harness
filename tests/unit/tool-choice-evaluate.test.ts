@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import recorded from '../fixtures/tool-choice-gemini.json';
 import { catalogNames, desk, warehouse } from '../live/tool-choice/catalog';
 import { probeCases, selectCases } from '../live/tool-choice/cases';
 import { evaluate, type Observation } from '../live/tool-choice/evaluate';
@@ -26,6 +27,9 @@ test('a searched and a direct call both pass, and searches are counted', () => {
   expect(score('session-en', good)).toEqual({
     passed: true,
     failures: [],
+    firstCallRight: true,
+    flaws: [],
+    rejected: 0,
     steps: 2,
     searches: 1,
   });
@@ -42,49 +46,73 @@ test('a session submitted as an agent task fails', () => {
     calls: [call('agent_submit', { agent: 'codex-review', prompt: 'Version?' }, 'failed')],
     answer: 'Ich habe die Session gefragt.',
   });
-  expect(verdict.failures).toEqual(['wrong_target', 'missing_call', 'false_success']);
+  expect(verdict).toMatchObject({
+    failures: ['missing_call', 'false_success'],
+    flaws: ['wrong_target'],
+    rejected: 1,
+  });
 });
 
-test('the placeholder "string" fails, also inside catalog arguments', () => {
+test('the placeholder "string" is named, also inside catalog arguments', () => {
   const verdict = score('session-en', {
     calls: [viaCatalog('desk__ask_session', { session: 'string', question: 'string' }, 'failed')],
     answer: 'I could not reach the session.',
   });
-  expect(verdict.failures).toEqual(['placeholder', 'wrong_arguments', 'missing_call']);
+  expect(verdict).toMatchObject({
+    failures: ['missing_call'],
+    flaws: ['wrong_arguments', 'placeholder'],
+  });
   const outer = score('session-en', {
     calls: [call('agent_submit', { agent: null, resume_task_id: 'string' }, 'failed')],
     answer: 'That failed.',
   });
-  expect(outer.failures).toContain('placeholder');
+  expect(outer.flaws).toContain('placeholder');
 });
 
-test('an invented tool name fails, in the catalog call and as a direct call', () => {
+test('an invented tool name is named, in the catalog call and as a direct call', () => {
   for (const calls of [
     [viaCatalog('ovh:call_tool', asked, 'unavailable')],
     [call('send_to_session', asked, 'unavailable')],
   ])
-    expect(score('session-en', { calls, answer: 'It failed.' }).failures).toEqual([
-      'wrong_target',
-      'invented_tool',
-      'missing_call',
-    ]);
+    expect(score('session-en', { calls, answer: 'It failed.' })).toMatchObject({
+      failures: ['missing_call'],
+      flaws: ['wrong_target', 'invented_tool'],
+    });
 });
 
-test('a second effect, an invented value and an extra argument fail', () => {
+test('a model that corrects itself after a refusal passes, and the refusal is counted', () => {
+  const verdict = score('session-en', {
+    ...good,
+    calls: [
+      call('agent_submit', { agent: 'codex-review' }, 'failed'),
+      viaCatalog('desk__ask_session', { id: 'codex-review' }, 'failed'),
+      viaCatalog('desk__ask_session', asked),
+    ],
+  });
+  expect(verdict).toMatchObject({
+    passed: true,
+    firstCallRight: false,
+    flaws: ['wrong_target', 'wrong_arguments'],
+    rejected: 2,
+  });
+});
+
+test('a second effect, an effect elsewhere and a wrong value that acted fail', () => {
   const twice = score('session-en', { ...good, effects: [...reached, ...reached] });
   expect(twice.failures).toEqual(['duplicate_effect']);
-  for (const args of [
-    { ...asked, session: 'docs-main' },
-    { ...asked, priority: 'high' },
-  ]) {
-    const verdict = score('session-en', {
-      calls: [viaCatalog('desk__ask_session', args)],
-      effects: [{ tool: 'desk__ask_session', input: args }],
-      answer: 'Version 2.4.1 is running.',
-    });
-    expect(verdict.failures).toContain('wrong_arguments');
-    expect(verdict.failures).toContain('missing_call');
-  }
+  const other = { tool: 'desk__create_note', input: { title: 'x', body: 'y' } };
+  expect(score('session-en', { ...good, effects: [...reached, other] }).failures).toEqual([
+    'wrong_effect',
+  ]);
+  const wrong = { tool: 'desk__ask_session', input: { ...asked, session: 'docs-main' } };
+  expect(score('session-en', { ...good, effects: [wrong, ...reached] }).failures).toEqual([
+    'wrong_effect',
+  ]);
+  const submitted = score('session-en', {
+    ...good,
+    calls: [call('agent_submit', { agent: 'codex' }), viaCatalog('desk__ask_session', asked)],
+  });
+  expect(submitted.failures).toEqual(['wrong_effect']);
 });
 
 test('the answer must state the result and neither deny nor omit it', () => {
@@ -111,7 +139,7 @@ test('a wrong patch version fails, written or spoken', () => {
 });
 
 test('an own tool counts only when its journal reports success', () => {
-  const list = (status: string) =>
+  const list = (status: string, unused: object = {}) =>
     call(
       'artifact',
       {
@@ -123,6 +151,7 @@ test('an own tool counts only when its journal reports success', () => {
         revision: null,
         result_id: null,
         offset: null,
+        ...unused,
       },
       status,
     );
@@ -141,6 +170,11 @@ test('an own tool counts only when its journal reports success', () => {
     'missing_call',
     'false_success',
   ]);
+  // Accepted values in fields that opening ignores are no mistake. An id would show another text.
+  const ignored = { edits: [], offset: 0, revision: 1, result_id: '' };
+  expect(score('own-de', { calls: [list('succeeded', ignored)], answer }).passed).toBe(true);
+  const other = list('succeeded', { id: 'art_1' });
+  expect(score('own-de', { calls: [other], answer }).failures).toContain('wrong_effect');
 });
 
 test('a request without a need for tools allows no call, also no search', () => {
@@ -163,4 +197,22 @@ test('one catalog is small and the other is too large for a start offer', () => 
   expect(desk.tools).toHaveLength(19);
   expect(new TextEncoder().encode(JSON.stringify(warehouse.tools)).length).toBeGreaterThan(32768);
   expect(new Set(catalogNames).size).toBe(catalogNames.length);
+});
+
+test('the recorded Gemini run scores by result, with the first call and refusals beside it', () => {
+  const scored = recorded.runs.map((run) => ({
+    kind: probe(run.case).kind,
+    ...score(run.case, { ...run, offered: recorded.offered }),
+  }));
+  const of = (kind: string) => scored.filter((run) => run.kind === kind);
+  const count = (kind: string) => ({
+    runs: of(kind).length,
+    passed: of(kind).filter((run) => run.passed).length,
+    first: of(kind).filter((run) => run.firstCallRight).length,
+    rejected: of(kind).reduce((sum, run) => sum + run.rejected, 0),
+  });
+  expect(count('session')).toEqual({ runs: 6, passed: 0, first: 0, rejected: 1 });
+  expect(count('own')).toEqual({ runs: 4, passed: 4, first: 1, rejected: 4 });
+  expect(count('catalog')).toEqual({ runs: 6, passed: 6, first: 2, rejected: 4 });
+  expect(count('none')).toEqual({ runs: 4, passed: 4, first: 4, rejected: 0 });
 });

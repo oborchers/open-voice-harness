@@ -11,10 +11,20 @@ type ProbeWindow = typeof window & {
 /** Digital silence adds nothing; a spoken word adds far more than this. */
 const audibleEnergy = 0.001;
 
-/** Runs inside the page: the microphone is silent until `speak` plays 24 kHz mono samples. */
-function installMicrophone() {
-  const context = new AudioContext({ sampleRate: 24000 });
+/**
+ * Runs inside the page: the microphone is silent until `speak` plays 24 kHz mono samples. Like a
+ * real one it keeps delivering silence. GPT-Live's session time runs only while input audio arrives,
+ * and Chromium sends no packet for a destination that nothing plays into, nor for a silent 24 kHz
+ * one.
+ */
+export function installMicrophone() {
+  const context = new AudioContext({ sampleRate: 48000 });
   const destination = context.createMediaStreamDestination();
+  const silence = context.createBufferSource();
+  silence.buffer = context.createBuffer(1, 48000, 48000);
+  silence.loop = true;
+  silence.connect(destination);
+  silence.start();
   const view = window as ProbeWindow;
   view.microphone = destination.stream;
   view.speak = async (samples) => {

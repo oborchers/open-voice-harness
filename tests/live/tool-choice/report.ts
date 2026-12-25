@@ -12,6 +12,9 @@ export interface Summary {
   runs: number;
   passed: number;
   ok: boolean;
+  /** Runs whose first acting call was already right, and calls that were refused. */
+  firstCallRight: number;
+  rejected: number;
 }
 export function summarize(
   providers: ProviderId[],
@@ -22,7 +25,9 @@ export function summarize(
     const own = results.filter((result) => result.provider === provider);
     const passed = own.filter((result) => result.passed).length;
     const ok = own.length === planned && passed >= Math.ceil(planned * passRate);
-    return { provider, planned, runs: own.length, passed, ok };
+    const firstCallRight = own.filter((result) => result.firstCallRight).length;
+    const rejected = own.reduce((sum, result) => sum + result.rejected, 0);
+    return { provider, planned, runs: own.length, passed, ok, firstCallRight, rejected };
   });
 }
 
@@ -62,17 +67,31 @@ export function table(results: RunResult[], summaries: Summary[]): string {
     result.provider,
     result.case,
     result.passed ? 'pass' : 'FAIL',
+    result.firstCallRight ? 'right' : '-',
+    String(result.rejected),
     String(result.steps),
     String(result.searches),
     result.answerMs === null ? '-' : (result.answerMs / 1000).toFixed(1),
     result.knownUsd.toFixed(4),
-    result.failures.join(' '),
+    [...result.failures, ...result.flaws.map((flaw) => `(${flaw})`)].join(' '),
   ]);
   const totals = summaries.map(
-    ({ provider, passed, runs, planned, ok }) =>
-      `${provider}: ${passed}/${runs} passed, ${planned} planned: ${ok ? 'PASS' : 'FAIL'}`,
+    ({ provider, passed, runs, planned, ok, firstCallRight, rejected }) =>
+      `${provider}: ${passed}/${runs} passed, ${planned} planned: ${ok ? 'PASS' : 'FAIL'}. ` +
+      `First call right ${firstCallRight}/${runs}, rejected calls ${rejected}.`,
   );
-  const header = ['provider', 'case', 'result', 'steps', 'search', 'seconds', 'usd', 'failures'];
+  const header = [
+    'provider',
+    'case',
+    'result',
+    'first',
+    'rejected',
+    'steps',
+    'search',
+    'seconds',
+    'usd',
+    'failures (flaws)',
+  ];
   return [...aligned([header, ...rows]), '', ...totals].join('\n');
 }
 

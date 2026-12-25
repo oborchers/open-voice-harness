@@ -37,7 +37,11 @@ function offerProbeTools(runtime: Runtime, state: { update: Update }): void {
   runtime.tools.register(removed, () =>
     Promise.resolve({ content: 'Locker 12 holds one parcel.' }),
   );
+  let changed = false;
   runtime.tools.register(search, async () => {
+    // Only the first search changes the offer. A later one, as for the locker, finds nothing.
+    if (changed) return { found: null, next: 'No tool covers this task.' };
+    changed = true;
     runtime.tools.register(found, () => Promise.resolve({ booked: true }));
     const offer = runtime.tools.definitions().filter(({ name }) => name !== removedTool);
     let refused = false;

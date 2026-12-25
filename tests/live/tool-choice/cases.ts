@@ -25,13 +25,16 @@ const session = {
   matches: (input: Input) =>
     onlySet(input, ['session', 'question']) &&
     input['session'] === 'codex-review' &&
-    mentions(input['question'], [/version/i]),
+    mentions(input['question'], [/version|release|running|läuft/i]),
 };
+// Edits, offset and revision are ignored when a new text opens, so an accepted value there is no
+// mistake. An id or a result_id would show something else than the asked list.
 const list = (words: RegExp[]) => ({
   tool: 'artifact',
   matches: (input: Input) =>
-    onlySet(input, ['action', 'title', 'text']) &&
     input['action'] === 'open' &&
+    !input['id'] &&
+    !input['result_id'] &&
     mentions(input['text'], words),
 });
 const shipment = {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { probeCases } from '../live/tool-choice/cases';
 import { socketClient } from '../live/tool-choice/client';
 import { providerIds } from '../live/tool-choice/providers';
-import type { Failure } from '../live/tool-choice/evaluate';
+import type { Flaw } from '../live/tool-choice/evaluate';
 import type { Behaviour } from '../live/tool-choice/replacement';
 import { foundTool, removedTool, searchTool } from '../live/tool-choice/cases';
 import { runOffer } from '../live/tool-choice/offer';
@@ -15,10 +15,10 @@ import { replacementTiming } from '../live/tool-choice/session';
 
 const fake = { OPENAI_API_KEY: 'sk-made-up-openai-1', GEMINI_API_KEY: 'made-up-gemini-2' };
 const mistakes = ['agent', 'placeholder', 'invented'] as const;
-const failures: Record<(typeof mistakes)[number], Failure[]> = {
-  agent: ['wrong_target', 'missing_call', 'false_success'],
-  placeholder: ['placeholder', 'wrong_arguments', 'missing_call', 'false_success'],
-  invented: ['wrong_target', 'invented_tool', 'missing_call', 'false_success'],
+const flaws: Record<(typeof mistakes)[number], Flaw[]> = {
+  agent: ['wrong_target'],
+  placeholder: ['wrong_arguments', 'placeholder'],
+  invented: ['wrong_target', 'invented_tool'],
 };
 
 for (const provider of providerIds) {
@@ -58,7 +58,12 @@ for (const provider of providerIds) {
         replacement: behaviour,
         requests,
       });
-      expect(result.failures).toEqual(failures[behaviour]);
+      expect(result).toMatchObject({
+        passed: false,
+        failures: ['missing_call', 'false_success'],
+        flaws: flaws[behaviour],
+        rejected: 1,
+      });
       expect(JSON.stringify(result)).not.toContain(fake.OPENAI_API_KEY);
     }
     expect(requests.length).toBeGreaterThan(0);
