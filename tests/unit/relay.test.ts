@@ -392,7 +392,7 @@ test('a rejected control message is named by its kind, without its content', () 
   const a = f.client();
   f.hello(a);
   f.relay.receive(a.link, '{"type":"webrtc_stats","time":"private value"}');
-  f.relay.receive(a.link, '{"type":"private words here"}');
+  f.relay.receive(a.link, '{"type":"private_words_here"}');
   const discarded = f.store.events(0).filter((event) => event.type === 'audio.frame_discarded');
   expect(discarded.map((event) => event.data)).toMatchObject([
     { control: 'webrtc_stats', count: 1 },

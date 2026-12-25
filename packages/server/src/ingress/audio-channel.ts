@@ -42,10 +42,32 @@ function readAudioControl(data: string) {
   }
 }
 
-/** Only a name of the form our kinds have, so that no content reaches the diagnostics. */
+// Every kind is listed, so that only our own words reach the diagnostics, never content.
+const controlKinds: { [kind in AudioControl['type']]: true } = {
+  activity: true,
+  browser_error: true,
+  call_start: true,
+  clear: true,
+  diagnostic: true,
+  finish: true,
+  hearing_pcm: true,
+  hello: true,
+  interruption_released: true,
+  keep_call: true,
+  leaving: true,
+  media_output: true,
+  power: true,
+  provider_event: true,
+  receipt: true,
+  sound: true,
+  webrtc_failed: true,
+  webrtc_offer: true,
+  webrtc_stats: true,
+};
+
 function controlKind(value: unknown): string {
   const type = (value as { type?: unknown } | null)?.type;
-  return typeof type === 'string' && /^[a-z_]{1,32}$/.test(type) ? type : 'unknown';
+  return typeof type === 'string' && Object.hasOwn(controlKinds, type) ? type : 'unknown';
 }
 
 function readAudioPacket(data: Uint8Array) {
