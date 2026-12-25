@@ -277,7 +277,6 @@ export class VoiceRelay implements AudioRelay {
     )
       return;
     if (control.type === 'keep_call') return this.guard.keepCall();
-    if (control.type === 'audio_running') return this.audioRunning(g);
     if (control.type === 'hearing_pcm')
       return captureBrowserOutput(this.options, this.state.session, control, link);
     if (this.idle.powerControl(control, this.state.session.playbackEpoch)) return;
@@ -293,13 +292,6 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
       if (control.type === 'receipt') this.receipt(control.progress);
     }
-  }
-  /** The caller can hear and be heard on this browser and provider connection. */
-  private audioRunning({ clientGen, providerGen }: { clientGen: number; providerGen: number }) {
-    this.options.store.recordEvent(this.state.session.id, 'playback.audio_running', {
-      clientGen,
-      providerGen,
-    });
   }
   private receipt(progress: Extract<AudioControl, { type: 'receipt' }>['progress']): void {
     if (progress.samplePosition !== undefined) this.buffer.acknowledge(progress.samplePosition);

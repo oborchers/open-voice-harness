@@ -11,7 +11,7 @@ import type { AudioPaths } from '../client/ports';
  * for a silent media connection (rtc-connection.ts), far above the 2.7 s that a phone needed at
  * most to switch the microphone on.
  */
-export const audioPatienceMs = 10_000;
+const audioPatienceMs = 10_000;
 /** A disturbance that returns sooner is the same one, so that it cannot start a loop. */
 const sameDisturbanceMs = 2000;
 

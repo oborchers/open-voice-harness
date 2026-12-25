@@ -249,7 +249,6 @@ export function createCall(
   const { mobile, record } = options;
   let pending: () => Promise<void> = () => Promise.resolve();
   let attempt = 0;
-  let taps = 0;
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   const keys = new CallKeys({ client: () => client, mobile, record, changed: () => publish() });
   const publish = () => {
@@ -269,19 +268,15 @@ export function createCall(
     publish();
   };
   const health = () => recovery.check();
-  const recovery: AudioRecovery = new AudioRecovery({
-    read: () => phoneAudio(client, mobile),
-    hidden: () => mobile?.hidden() === true,
-    restart: (newCapture) => client.restartAudio?.(newCapture),
-    scheduler: options.scheduler ?? browserScheduler,
-    changed() {
-      const { tapNeeded, restoring } = recovery;
-      record?.('audio recovery', tapNeeded ? 'needed' : restoring ? 'restoring' : 'ready');
+  const recovery = phoneRecovery(
+    () => client,
+    options,
+    (tapNeeded) => {
       if (!tapNeeded && ['interrupted', 'suspended', 'audio_resume_failed'].includes(notice.status))
         notice = { status: client.phase };
       publish();
     },
-  });
+  );
   const { values, reset, warning, ...observations } = callSignals(mobile, publish);
   const key = (action: AudioKey['action']) => press(call, action);
   const running = () => recovery.running();
@@ -319,19 +314,7 @@ export function createCall(
     finish: () => end(() => client.finish()),
     leave: () => end(() => (client.leave ?? client.finish).call(client)),
     keepCall: () => client.keepCall?.(),
-    resumeAudio() {
-      if (!recovery.tapNeeded) return;
-      // A tap that the phone never answers must not take the next one away.
-      const own = attempt;
-      const tap = ++taps;
-      record?.('audio recovery', 'resume tapped');
-      mobile?.reactivate();
-      void resumeAudio(client).then((resumed) => {
-        if (own !== attempt || tap !== taps) return;
-        if (resumed) recovery.tapped();
-        else report('audio_resume_failed');
-      });
-    },
+    resumeAudio: audioTap({ client, recovery, mobile, record, report }, () => attempt),
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return withReloadResume(call, !!mobile?.tapForCapture, report);
@@ -343,6 +326,29 @@ function press(call: Call, action: AudioKey['action']): void {
   else call.setSound(action === 'sound_off');
 }
 
+function phoneRecovery(
+  client: () => CallClient,
+  {
+    mobile,
+    record,
+    scheduler = browserScheduler,
+  }: Pick<CallEffects, 'mobile' | 'record' | 'scheduler'>,
+  changed: (tapNeeded: boolean) => void,
+): AudioRecovery {
+  const recovery: AudioRecovery = new AudioRecovery({
+    read: () => phoneAudio(client(), mobile),
+    hidden: () => mobile?.hidden() === true,
+    restart: (newCapture) => client().restartAudio?.(newCapture),
+    scheduler,
+    changed() {
+      const { tapNeeded, restoring } = recovery;
+      record?.('audio recovery', tapNeeded ? 'needed' : restoring ? 'restoring' : 'ready');
+      changed(tapNeeded);
+    },
+  });
+  return recovery;
+}
+
 /** Only a phone needs a tap for its audio, and only while a call runs. */
 function phoneAudio(client: CallClient, mobile: MobileCall | undefined): AudioPaths | undefined {
   if (!mobile?.tapForCapture || client.phase === 'idle' || client.phase === 'ending') return;
@@ -350,11 +356,32 @@ function phoneAudio(client: CallClient, mobile: MobileCall | undefined): AudioPa
   return paths && { ...paths, held: paths.held || mobile.audioInterrupted() };
 }
 
-function resumeAudio(client: CallClient): Promise<boolean> {
-  return Promise.resolve(client.resumeAudio?.()).then(
-    () => true,
-    () => false,
-  );
+/** The tap on Resume audio. `attempt` changes when the call that was tapped is over. */
+function audioTap(
+  call: {
+    client: CallClient;
+    recovery: AudioRecovery;
+    mobile: MobileCall | undefined;
+    record: RecordEvent | undefined;
+    report: (status: string) => void;
+  },
+  attempt: () => number,
+): () => void {
+  let taps = 0;
+  return () => {
+    if (!call.recovery.tapNeeded) return;
+    // A tap that the phone never answers must not take the next one away.
+    const own = attempt();
+    const tap = ++taps;
+    const current = () => own === attempt() && tap === taps;
+    call.record?.('audio recovery', 'resume tapped');
+    // Both start within the tap.
+    call.mobile?.reactivate();
+    void Promise.resolve(call.client.resumeAudio?.()).then(
+      () => current() && call.recovery.tapped(),
+      () => current() && call.report('audio_resume_failed'),
+    );
+  };
 }
 
 function callNotice(
