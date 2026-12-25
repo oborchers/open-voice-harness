@@ -1,7 +1,7 @@
 import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import type { BargeInDetector } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
-import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
+import type { AudioPaths, DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { deviceState, observeContext } from './device-state';
 import { Earcons } from './earcons';
 import { assetURL } from './assets';
@@ -18,6 +18,7 @@ import {
   changeDevice,
   replaceCapture,
   lostCapture,
+  captureState,
 } from './device-capture';
 import { configureDetector, updateDucking } from './device-detector';
 
@@ -54,7 +55,7 @@ export class BrowserDevice implements VoiceDevice {
   private silenceWorking: (() => void) | undefined;
   private reported = false;
   private generations = { clientGen: 0, providerGen: 0, playbackEpoch: 0 };
-  private settleUntil = 0;
+  private recapturing: Promise<void> | undefined;
   awaitingProvider = false;
   private contextState: AudioContextState;
   private language = 'en';
@@ -76,6 +77,8 @@ export class BrowserDevice implements VoiceDevice {
       this.contextState = this.context.state;
       if (!this.closed) this.events.state(this.state());
       if (resumed) changeDevice(this, 'context_resumed');
+      // The interruption held the voice back. It is over, so the next words are heard at once.
+      if (resumed && this.rtc?.stopped) this.rtc.release();
     };
     this.reportContext = observeContext(this.context, events);
   }
@@ -101,32 +104,48 @@ export class BrowserDevice implements VoiceDevice {
     this.unwatch = this.environment.watchDevices?.(() => changeDevice(this, 'devicechange'));
     this.events.startup?.('device_prepared');
   }
-  settling(): boolean {
-    return this.context.currentTime * 1000 < this.settleUntil;
-  }
   audioDiagnostics(): string {
     return `audio.paused=${this.rtc?.pausedState() ?? 'unavailable'}, context.state=${this.context.state}`;
   }
-  audioInterrupted(): boolean {
-    return (
-      this.context.state !== 'running' ||
-      lostCapture(this) ||
-      this.rtc?.playbackPaused() === true ||
-      this.voice?.paused === true
-    );
+  audioPaths(): AudioPaths {
+    return {
+      capture: this.muted ? 'running' : captureState(this),
+      playback:
+        this.context.state === 'running' &&
+        this.rtc?.playbackPaused() !== true &&
+        this.voice?.paused !== true,
+      held: (this.context.state as string) === 'interrupted',
+      connection: this.rtc?.segment ?? 0,
+    };
+  }
+  /** Capture first: a phone plays without a tap only while the page captures. */
+  async restartAudio(newCapture: boolean): Promise<void> {
+    try {
+      if (newCapture)
+        await (this.recapturing ??= this.recapture('track_ended').finally(() => {
+          this.recapturing = undefined;
+        }));
+    } finally {
+      // While playback may not begin, this stays open, so nothing waits for it.
+      void this.context.resume().catch(() => {});
+      await this.playAgain();
+    }
   }
   async resumeAudio(): Promise<void> {
     const work = [this.context.resume()];
-    const playback = this.rtc?.resumePlayback() ?? this.voice?.resume();
+    const playback = this.playAgain();
     if (playback) work.push(playback);
-    if (this.tapForCapture && lostCapture(this)) {
-      const generation = ++this.captureGeneration;
-      this.recovering = replaceCapture(this, generation, 'context_resumed');
-      work.push(this.recovering);
-      // A refused request can be retried and must not poison later WebRTC offers.
-      this.recovering = this.recovering.catch(() => {});
-    }
+    if (this.tapForCapture && lostCapture(this)) work.push(this.recapture('context_resumed'));
     await Promise.all(work);
+  }
+  private playAgain(): Promise<void> | undefined {
+    return this.rtc?.resumePlayback() ?? this.voice?.resume();
+  }
+  private recapture(reason: 'context_resumed' | 'track_ended'): Promise<void> {
+    const request = replaceCapture(this, ++this.captureGeneration, reason);
+    // A refused request can be retried and must not poison later WebRTC offers.
+    this.recovering = request.catch(() => {});
+    return request;
   }
   async routeContext(): Promise<void> {
     this.outputSink = await routeAudio(this.context, this.environment.audioOutput ?? '');
@@ -227,8 +246,6 @@ export class BrowserDevice implements VoiceDevice {
     this.reported = this.soundOff;
   }
   mute(muted: boolean): void {
-    // After unmuting the system restores the track on its own time. Until then it is not lost.
-    if (this.muted && !muted) this.settleUntil = this.context.currentTime * 1000 + 3000;
     this.muted = muted;
     this.refreshCaptureMute();
   }

@@ -9,8 +9,6 @@ type CallMediaSession = Omit<MediaSession, 'setActionHandler'> & {
 type MobileWindow = Window & typeof globalThis;
 export const keepAwakeKey = 'ovh.keepAwake';
 const actions = ['hangup', 'togglemicrophone'] as const;
-/** How long the system may need to restore audio after unmuting. */
-export const unmuteSettleMs = 3000;
 
 export class MobileCall {
   private phase: CallState['phase'] = 'idle';
@@ -19,8 +17,11 @@ export class MobileCall {
   private muted = false;
   private interrupted = false;
   private label = '';
-  private microphone = false;
-  private unmutedAt = Number.NEGATIVE_INFINITY;
+  /** What the microphone key last asked for, and what the phone last confirmed. */
+  private wanted = true;
+  private confirmed = true;
+  private request = 0;
+  private refused: (() => void) | undefined;
   private wakeEnabled: boolean;
   private lock: WakeLockSentinel | undefined;
   private requestingLock = false;
@@ -34,7 +35,6 @@ export class MobileCall {
     private readonly view: MobileWindow,
     private readonly record: (event: string, detail: string) => void,
     wakePreference: boolean | undefined,
-    private readonly now: () => number = () => Date.now(),
   ) {
     const navigator = view.navigator as Navigator & { audioSession?: AudioSession };
     this.audio = navigator.audioSession;
@@ -62,7 +62,8 @@ export class MobileCall {
     };
     const audio = () => {
       this.record('audio session', this.audio!.state);
-      if (!page.hidden) returned();
+      // A locked phone can resume what it had, so a hidden page is told too.
+      returned();
     };
     page.addEventListener('visibilitychange', visibility);
     this.view.addEventListener('pagehide', pageEvent);
@@ -76,7 +77,11 @@ export class MobileCall {
     };
   }
 
-  begin(controls: { finish: () => void; toggleMute: () => void }): void {
+  begin(controls: { finish: () => void; toggleMute: () => void; refused?: () => void }): void {
+    // A new capture starts switched on.
+    this.wanted = this.confirmed = true;
+    this.request++;
+    this.refused = controls.refused;
     if (this.audio && this.tapForCapture) {
       this.previousAudioType = this.audio.type;
       this.setAudioType('play-and-record');
@@ -98,13 +103,17 @@ export class MobileCall {
   }
 
   audioInterrupted(): boolean {
-    // Muting ends the shared recording session on iOS, which reports it as interrupted. The
-    // system restores it a moment after unmuting, so neither period counts as a lost call.
-    return (
-      this.audio?.state === 'interrupted' &&
-      !this.muted &&
-      this.now() - this.unmutedAt >= unmuteSettleMs
-    );
+    // Muting ends the shared recording session on iOS, which reports it as interrupted.
+    return this.audio?.state === 'interrupted' && !this.muted;
+  }
+
+  hidden(): boolean {
+    return this.view.document.hidden;
+  }
+
+  /** In the person's tap, the only moment in which Safari switches a microphone on. */
+  reactivate(): void {
+    if (this.active && !this.muted) this.switchMicrophone(true);
   }
 
   audioState(): string {
@@ -120,7 +129,6 @@ export class MobileCall {
   mute(muted: boolean): void {
     if (muted === this.muted) return;
     this.muted = muted;
-    if (!muted) this.unmutedAt = this.now();
     if (this.active) this.updateMedia();
   }
 
@@ -131,18 +139,24 @@ export class MobileCall {
     if (label !== this.label) this.setMetadata(media, label);
     // The microphone follows the mute button only. Safari switches it back on only in a tap on a
     // visible page, so nothing that happens by itself, such as a lost connection, may switch it off.
-    const microphone = !this.muted;
-    if (microphone === this.microphone) return;
-    this.microphone = microphone;
-    void this.setMicrophoneActive(microphone);
+    if (this.wanted === this.muted) this.switchMicrophone(!this.muted);
   }
 
-  private async setMicrophoneActive(active: boolean): Promise<void> {
-    try {
-      await this.media?.setMicrophoneActive?.(active);
-    } catch {
-      // Some browsers expose this method but reject microphone state changes.
-    }
+  private switchMicrophone(active: boolean): void {
+    this.wanted = active;
+    const own = ++this.request;
+    // Called at once: a tap counts only for what runs within it.
+    void new Promise<void>((resolve) => resolve(this.media?.setMicrophoneActive?.(active))).then(
+      () => {
+        if (own === this.request) this.confirmed = active;
+        // A late answer may have undone a newer wish, so that is stated again.
+        else if (active !== this.wanted) this.switchMicrophone(this.wanted);
+      },
+      () => {
+        // Some browsers expose this method but reject every change, which loses nothing.
+        if (own === this.request && active && !this.confirmed) this.refused?.();
+      },
+    );
   }
 
   private setAudioType(type: string): void {
@@ -223,12 +237,13 @@ export class MobileCall {
       this.previousAudioType = undefined;
     }
     actions.forEach((action) => this.action(action, null));
-    this.speaking = this.muted = this.microphone = false;
+    this.speaking = this.muted = false;
+    this.refused = undefined;
     this.label = '';
     if (this.media) {
       this.media.metadata = null;
       this.media.playbackState = 'none';
-      void this.setMicrophoneActive(false);
+      this.switchMicrophone(false);
     }
   }
 }

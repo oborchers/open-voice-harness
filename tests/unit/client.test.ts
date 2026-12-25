@@ -125,7 +125,12 @@ function fixture(
       return {
         ...(withPosition ? { position: () => cursor } : {}),
         finalPosition: () => finalPosition,
-        audioInterrupted: () => audioResumes === 0,
+        audioPaths: () => ({
+          capture: 'running' as const,
+          playback: audioResumes > 0,
+          held: false,
+          connection: 0,
+        }),
         resumeAudio: () => {
           audioResumes++;
           return Promise.resolve();
@@ -472,6 +477,7 @@ test('the initial ready tone requires active ICE and records its actual scheduli
   f.audio.startup?.('ice_connected');
   f.audio.mediaReady?.();
   expect(f.client.phase).toBe('active');
+  await settle();
   const marks = f.sent
     .map((raw) => parseAudioControl(JSON.parse(String(raw))))
     .flatMap((control) => (control.type === 'call_start' ? [control.mark] : []));
@@ -1725,12 +1731,12 @@ test('reconnect delay is jittered and grows to a bounded interval', () => {
 
 test('call diagnostics observe transport, capture, output and received test words', async () => {
   const f = fixture();
-  expect(f.client.audioInterrupted()).toBe(false);
+  expect(f.client.audioPaths()).toBeUndefined();
   expect(f.client.resumeAudio()).toBeUndefined();
   await f.start();
-  expect(f.client.audioInterrupted()).toBe(true);
+  expect(f.client.audioPaths()?.playback).toBe(false);
   await f.client.resumeAudio();
-  expect(f.client.audioInterrupted()).toBe(false);
+  expect(f.client.audioPaths()?.playback).toBe(true);
   f.audio.health?.();
   const state = {
     time: 23,

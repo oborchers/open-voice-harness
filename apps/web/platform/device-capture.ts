@@ -1,4 +1,4 @@
-import type { DeviceState } from '../client/ports';
+import type { AudioPaths, DeviceState } from '../client/ports';
 import { observeTrack } from './device-state';
 import type { DeviceContext } from './device-context';
 import { updateDucking } from './device-detector';
@@ -83,11 +83,14 @@ export async function replaceCapture(
     }
   }
 }
+export function captureState(c: DeviceContext): AudioPaths['capture'] {
+  if (!c.capturing) return 'running';
+  const live = c.stream?.getAudioTracks().filter((track) => track.readyState === 'live') ?? [];
+  if (!live.length) return 'ended';
+  return live.some((track) => !track.muted) ? 'running' : 'silent';
+}
+/** Only another microphone helps. A muted caller's silent one is as it should be. */
 export function lostCapture(c: DeviceContext): boolean {
-  return (
-    c.capturing &&
-    !c.stream
-      ?.getAudioTracks()
-      .some((track) => track.readyState === 'live' && (!track.muted || c.muted || c.settling()))
-  );
+  const state = captureState(c);
+  return state === 'ended' || (state === 'silent' && !c.muted);
 }

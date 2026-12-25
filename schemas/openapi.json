@@ -14091,6 +14091,34 @@
           {
             "type": "object",
             "additionalProperties": false,
+            "description": "The page can play the call and, unless the caller is muted, capture their voice. Sent once per browser and provider generation.",
+            "properties": {
+              "type": {
+                "const": "audio_running"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
             "description": "The page is unloading. The call stays recoverable for recovery.leaveSeconds, then ends as tab_closed.",
             "properties": {
               "type": {

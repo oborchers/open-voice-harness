@@ -90,8 +90,7 @@ describe.each(providers)('$name', (provider) => {
     expect(f.conversation()).toEqual(talking);
   });
 
-  // DR-1986: a play() that the phone refused is not repeated once the audio is free again.
-  test.failing('DR-1986: audio that the phone frees late resumes without a tap', async () => {
+  test('audio that the phone frees late resumes without a tap', async () => {
     f.net.online(false);
     await f.run(500);
     f.phone.interrupt();
@@ -105,8 +104,7 @@ describe.each(providers)('$name', (provider) => {
     expect(f.sounds.at(-1)).toEqual({ name: 'restored', audible: true });
   });
 
-  // DR-1986: on the phone nothing replaces a microphone that the system ended.
-  test.failing('DR-1986: a microphone that ended during a drop returns without a tap', async () => {
+  test('a microphone that ended during a drop returns without a tap', async () => {
     f.net.online(false);
     await f.run(500);
     f.phone.endCapture();
@@ -159,6 +157,64 @@ describe.each(providers)('$name', (provider) => {
     expect(spoken(f)).toHaveLength(before);
   });
 
+  const restored = (f: Fixture) => f.sounds.filter(({ name }) => name === 'restored');
+
+  test('a refused play offers the tap at once, and the tap brings the call back', async () => {
+    f.phone.refusePlayback();
+    await f.run(100);
+    expect(f.conversation()).toMatchObject({ resumeButton: true, hearing: false });
+    f.resume();
+    await f.run(1000);
+    expect(f.conversation()).toEqual(talking);
+  });
+
+  test('audio that neither starts nor is refused offers the tap after ten seconds', async () => {
+    f.phone.stallPlayback();
+    await f.run(9500);
+    expect(f.conversation()).toMatchObject({ phase: 'reconnecting', resumeButton: false });
+    await f.run(600);
+    expect(f.conversation()).toMatchObject({ resumeButton: true });
+    f.resume();
+    await f.run(1000);
+    expect(f.conversation()).toEqual(talking);
+  });
+
+  test('paused playback resumes by itself, also on a hidden page', async () => {
+    f.phone.visible(false);
+    f.phone.pausePlayback();
+    await f.run(100);
+    expect(f.conversation()).toEqual(talking);
+  });
+
+  test('a hidden page asks for a new microphone only once it is visible', async () => {
+    f.phone.visible(false);
+    const requests = f.phone.captureRequests;
+    f.phone.endCapture();
+    await f.run(3000);
+    expect(f.phone.captureRequests).toBe(requests);
+    f.phone.visible(true);
+    await f.run(1000);
+    expect(f.conversation()).toEqual(talking);
+  });
+
+  test('the connection sound and the report wait for the microphone', async () => {
+    const reports = f.reports();
+    f.net.online(false);
+    await f.run(500);
+    const grant = f.phone.delayCapture();
+    f.phone.endCapture();
+    f.net.online(true);
+    await f.run(5000);
+    expect(restored(f)).toEqual([]);
+    expect(f.reports()).toBe(reports);
+    expect(f.conversation()).toMatchObject({ phase: 'reconnecting', resumeButton: false });
+    grant();
+    await f.run(1000);
+    expect(f.conversation()).toEqual(talking);
+    expect(restored(f)).toEqual([{ name: 'restored', audible: true }]);
+    expect(f.reports()).toBe(reports + 1);
+  });
+
   test('a muted caller stays muted through two drops and is heard after unmuting', async () => {
     f.mute(true);
     const muted = { ...talking, microphone: 'muted', sending: false } as const;
@@ -168,9 +224,6 @@ describe.each(providers)('$name', (provider) => {
     }
     f.mute(false);
     await f.run(5000);
-    // The call judges the audio again once the unmuted microphone has had time to return.
-    await Bun.sleep(5);
-    await f.run();
     expect(f.conversation()).toEqual(talking);
   });
 

@@ -16,6 +16,16 @@ import type { WorkletEvent } from '../audio/bridge';
 type Diagnostic = Extract<AudioControl, { type: 'diagnostic' }>;
 export type DeviceState = Omit<Diagnostic, 'type' | 'clientGen' | 'providerGen' | 'playbackEpoch'>;
 export type StartupDetail = Pick<CallStartMark, 'candidateKinds' | 'selectedPair'>;
+/** The two ways of a call's audio, as the device finds them now. */
+export interface AudioPaths {
+  /** A muted caller needs no microphone, so theirs counts as running. */
+  capture: 'running' | 'silent' | 'ended';
+  playback: boolean;
+  /** The system holds the audio, for example for a phone call. */
+  held: boolean;
+  /** Changes with every new media connection. */
+  connection: number;
+}
 export interface DeviceEvents {
   browserDiagnostic?(event: Omit<import('@ovh/core/contracts').BrowserDiagnostic, 'at'>): void;
   control?(control: AudioControl): void;
@@ -29,8 +39,11 @@ export interface DeviceEvents {
 }
 export interface VoiceDevice {
   prepare(): Promise<void>;
-  audioInterrupted?(): boolean;
+  audioPaths?(): AudioPaths;
   audioDiagnostics?(): string;
+  /** One automatic attempt to run both again. Rejects when the phone refuses. */
+  restartAudio?(newCapture: boolean): Promise<void>;
+  /** The person's tap: everything starts within the gesture. */
   resumeAudio?(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
   receive(packet: AudioPacket): void;
@@ -75,6 +88,8 @@ export interface ClientPorts {
   scheduler: Scheduler;
   startupClock?(this: void): number;
   health?(): void;
+  /** Resolves once the call can be heard and can hear. */
+  audioRunning?(): Promise<void>;
   output?(playing: boolean): void;
   context?(snapshot: AudioContext | undefined): void;
   /** The server asks to press a call key. */

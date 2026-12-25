@@ -16,7 +16,7 @@ import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { CallNotices } from './call-notices';
 import { WorkingTone } from './working-tone';
-import type { ClientPorts, VoiceDevice } from './ports';
+import type { AudioPaths, ClientPorts, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
 export class VoiceClient implements ClientContext {
@@ -39,6 +39,8 @@ export class VoiceClient implements ClientContext {
   readonly notices: CallNotices;
   readonly working: WorkingTone;
   stopReason: 'manual' | 'device' | undefined;
+  /** The connection whose audio was last waited for. */
+  private heard: { generation: string; running: Promise<void> } | undefined;
   lastSpeech: SpeechEvent | undefined;
   lastProgress: PlaybackProgress | undefined;
   readonly startup: CallStartup;
@@ -65,6 +67,7 @@ export class VoiceClient implements ClientContext {
     this.phase = 'starting';
     this.prepared = false;
     this.everReady = false;
+    this.heard = undefined;
     this.notices.reset();
     this.working.reset();
     this.providerReady = false;
@@ -197,8 +200,11 @@ export class VoiceClient implements ClientContext {
     this.working.model(playing);
     this.ports.output?.(playing);
   }
-  audioInterrupted(): boolean {
-    return this.device?.audioInterrupted?.() ?? false;
+  audioPaths(): AudioPaths | undefined {
+    return this.device?.audioPaths?.();
+  }
+  restartAudio(newCapture: boolean): Promise<void> | undefined {
+    return this.device?.restartAudio?.(newCapture);
   }
   audioDiagnostics(): string | undefined {
     return this.device?.audioDiagnostics?.();
@@ -235,13 +241,9 @@ export class VoiceClient implements ClientContext {
 
   ready(): void {
     const rtc = this.welcome?.transport === 'webrtc';
-    if (
-      !this.prepared ||
-      !this.providerReady ||
-      (rtc && !this.rtcEstablished()) ||
-      !['starting', 'reconnecting', ...(rtc ? ['waking'] : [])].includes(this.phase)
-    )
-      return;
+    if (!this.prepared || !this.providerReady || (rtc && !this.rtcEstablished())) return;
+    const running = this.audioRunning();
+    if (!['starting', 'reconnecting', ...(rtc ? ['waking'] : [])].includes(this.phase)) return;
     this.setDialing(false);
     this.phase = 'active';
     this.everReady = true;
@@ -252,13 +254,23 @@ export class VoiceClient implements ClientContext {
     const tone = this.reconnecting ? 'restored' : 'ready';
     this.reconnecting = false;
     const token = this.token;
-    void this.startup
-      .playReady(
-        this.device!,
-        tone,
-        () => token === this.token && this.phase === 'active' && this.providerReady,
-      )
+    const current = () => token === this.token && this.phase === 'active' && this.providerReady;
+    // The connection sound promises that the call runs, so it waits for both ways of the audio.
+    void running
+      .then(() => (current() ? this.startup.playReady(this.device!, tone, current) : undefined))
       .catch(() => this.finish('error'));
+  }
+  /** Tells the server once per connection that the caller can hear and be heard. */
+  private audioRunning(): Promise<void> {
+    const { clientGen, providerGen } = this.welcome!;
+    const generation = `${clientGen}/${providerGen}`;
+    if (this.heard?.generation === generation) return this.heard.running;
+    const running = Promise.resolve(this.ports.audioRunning?.()).then(() => {
+      if (this.heard?.generation === generation && this.welcome)
+        this.send({ type: 'audio_running', ...this.generations() });
+    });
+    this.heard = { generation, running };
+    return running;
   }
   private setDialing(active: boolean): void {
     this.device?.setDialing?.(active);
