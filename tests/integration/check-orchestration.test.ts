@@ -5,23 +5,33 @@ import { join } from 'node:path';
 import { createCoverageMap } from 'istanbul-lib-coverage';
 import { createInstrumenter } from 'istanbul-lib-instrument';
 import { affectedTests, runtimeManifest, sourceReferences } from '../../scripts/check-affected';
-import { browserFiles, integrationFiles, partitionTests } from '../../scripts/check-shards';
+import {
+  browserFiles,
+  integrationFiles,
+  partitionTests,
+  testSeconds,
+} from '../../scripts/check-shards';
 import { coverageFailures, coverageReport } from '../../scripts/coverage';
 
-test('integration shards run every discovered test exactly once', () => {
-  const all = integrationFiles();
-  const shards = ['1', '2', '3', '4'].map(integrationFiles);
-  expect(shards.flat().sort()).toEqual(all);
-  expect(new Set(shards.flat()).size).toBe(all.length);
-  expect(
-    Math.max(...shards.map((files) => files.length)) -
-      Math.min(...shards.map((files) => files.length)),
-  ).toBeLessThanOrEqual(1);
-  expect(partitionTests(['c', 'a', 'b'], 1, 2)).toEqual(['a', 'c']);
-  expect(() => integrationFiles('5')).toThrow('Unknown integration shard');
-  expect(['1', '2'].flatMap((shard) => browserFiles(shard)).sort()).toEqual(browserFiles());
-  expect(() => browserFiles('3')).toThrow('Unknown browser shard');
-  expect(() => partitionTests(all, 0, 4)).toThrow('Invalid test shard');
+test.each([
+  ['integration', integrationFiles],
+  ['browser', browserFiles],
+])('%s shards run every discovered test exactly once', (kind, filesOf) => {
+  const all = filesOf();
+  const shards = ['1', '2', '3', '4'].flatMap((shard) => filesOf(shard));
+  expect(shards.sort()).toEqual(all);
+  expect(() => filesOf('5')).toThrow(`Unknown ${kind} shard`);
+});
+
+test('shards balance measured seconds and keep files that have none', () => {
+  const seconds = { slow: 30, middle: 20, short: 10 };
+  const files = ['new', 'short', 'slow', 'middle'];
+  expect(partitionTests(files, 1, 2, seconds)).toEqual(['new', 'slow']);
+  expect(partitionTests(files, 2, 2, seconds)).toEqual(['middle', 'short']);
+  expect(() => partitionTests(files, 0, 4)).toThrow('Invalid test shard');
+  // A renamed or removed file would otherwise lose its weight unnoticed.
+  const known = new Set([...integrationFiles(), ...browserFiles()]);
+  expect(Object.keys(testSeconds).filter((file) => !known.has(file))).toEqual([]);
 });
 
 test('affected tests include transitive dependents, helpers, deleted sources and changed tests', () => {
