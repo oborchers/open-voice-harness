@@ -38,7 +38,7 @@ export function useArtifact(
   const [closing, setClosing] = useState<string>();
   const [failed, setFailed] = useState<'open' | 'close' | 'undo' | 'delete'>();
   const [rendered, setRendered] = useState<string>();
-  const [paged, setPaged] = useState<string>();
+  const [paged, setPaged] = useState<{ id: string; sheet: boolean }>();
   const reported = held?.state === 'open' ? held : undefined;
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
@@ -47,7 +47,7 @@ export function useArtifact(
   const drawn = reported?.id === closing ? undefined : reported?.id;
   useEffect(() => {
     setRendered((value) => (value === drawn ? value : undefined));
-    setPaged((value) => (value === drawn ? value : undefined));
+    setPaged((value) => (value && value.id === drawn ? value : undefined));
   }, [drawn]);
   const change = (id: string, action: 'open' | 'close') => {
     setFailed(undefined);

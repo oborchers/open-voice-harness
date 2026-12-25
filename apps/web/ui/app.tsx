@@ -195,7 +195,8 @@ function WorkspaceSettings({
 }
 
 function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {
-  const panels = usePanels(ports, ws.artifact.open?.id);
+  const { open, paged } = ws.artifact;
+  const panels = usePanels(ports, open?.id, !!paged?.sheet && paged.id === open?.id);
   const tasksButton = useRef<HTMLButtonElement>(null);
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);

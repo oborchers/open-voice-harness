@@ -59,9 +59,9 @@ export function frameDocument(html: string): string {
   return `<meta http-equiv="Content-Security-Policy" content="${policy}"><meta charset="utf-8"><script>${guard}</script>${html}`;
 }
 
-const omitted = /^(script|style|template|noscript|svg|iframe|object)$/;
+const omitted = /^(script|style|template|noscript|iframe|object)$/;
 const block =
-  /^(address|article|aside|blockquote|br|caption|dd|details|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|main|nav|ol|p|pre|section|summary|table|ul)$/;
+  /^(address|article|aside|blockquote|br|caption|dd|details|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|main|nav|ol|p|pre|section|summary|svg|table|text|ul)$/;
 
 function nodeText(node: Node, verbatim: boolean): string {
   const tag = node.nodeName.toLowerCase();

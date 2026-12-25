@@ -254,6 +254,7 @@ test('a PDF that cannot be shown says so and offers to try again', async () => {
 const markup = `<style>p { color: red }</style><h1>Watering</h1>
 <p>Beans get <a href="https://example.test/plan">eight litres</a>.</p>
 <ul><li>Monday</li> <li>Friday</li></ul><table><tr><th>Bed</th><td>Gate</td></tr></table>
+<svg><title>Chart</title><text>42 litres</text><style>text{}</style></svg>
 <script>document.title = 'ran'</script>`;
 const frame = () => panel()!.querySelector('iframe');
 
@@ -272,7 +273,7 @@ test('an HTML file shows its words and runs its page only after a tap', async ()
   expect(named('Show page')?.hasAttribute('disabled')).toBe(true);
   await push(() => loaded.resolve(new Blob([markup])));
   expect(panel()?.querySelector('[role="document"]')?.textContent).toBe(
-    'Watering\n\nBeans get eight litres.\n\n• Monday\n• Friday\n\nBed   Gate',
+    'Watering\n\nBeans get eight litres.\n\n• Monday\n• Friday\n\nBed   Gate\n\nChart\n42 litres',
   );
   expect(panel()?.querySelectorAll('a')).toHaveLength(1);
   expect(read).toEqual([{ id: page.id, readRevision: 1 }]);

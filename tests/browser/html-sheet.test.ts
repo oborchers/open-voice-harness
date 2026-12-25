@@ -108,7 +108,9 @@ document.getElementById('two').onclick = () => show('totals');
 async function started(engine: BrowserType, width: number, height: number) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-html-sheet-'));
   const fixture = fileFixture(home);
-  const browser = await engine.launch();
+  // A microphone that is granted without asking, so only the frame itself can refuse it.
+  const microphone = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
+  const browser = await engine.launch(engine === chromium ? { args: microphone } : {});
   const context = await browser.newContext({
     viewport: { width, height },
     reducedMotion: 'reduce',
@@ -276,17 +278,26 @@ for (const engine of engines) {
       await page.getByRole('button', { name: 'Mute microphone' }).tap();
       await page.getByRole('button', { name: 'Unmute microphone' }).waitFor();
 
-      // Turned and narrow, the page stays: it was asked for on this screen.
-      await page.setViewportSize({ width: 844, height: 390 });
-      await inFrame(page, 'Harvest report').locator('rect').nth(3).waitFor();
-      await page.setViewportSize({ width: 320, height: 640 });
-      await inFrame(page, 'Harvest report').locator('rect').nth(3).waitFor();
-      const box = await page.locator('iframe').boundingBox();
-      expect(box!.width).toBeLessThanOrEqual(320);
-      expect(box!.height).toBeGreaterThan(100);
+      // Turned and narrow, the page goes on where it was: it is not loaded again.
+      await frame.getByRole('button', { name: 'Totals' }).tap();
+      for (const size of [
+        { width: 844, height: 390 },
+        { width: 320, height: 640 },
+      ]) {
+        await page.setViewportSize(size);
+        await frame.getByText('All beds together: 58 kilograms.').waitFor();
+        const box = await page.locator('iframe').boundingBox();
+        expect(box!.width).toBeLessThanOrEqual(size.width);
+        expect(box!.height).toBeGreaterThan(50);
+        for (const name of ['Unmute microphone', 'End call'])
+          expect(await page.getByRole('button', { name }).isVisible()).toBe(true);
+      }
 
+      // On a desktop the text and its page stand beside the conversation.
       await page.setViewportSize({ width: 1440, height: 900 });
-      await inFrame(page, 'Harvest report').locator('rect').nth(3).waitFor();
+      await panel.getByRole('button', { name: 'Show text' }).click();
+      await panel.getByRole('button', { name: 'Show page' }).click();
+      await frame.locator('rect').nth(3).waitFor();
       await shot('desktop-page');
       expect(await page.getByRole('button', { name: 'End call' }).isVisible()).toBe(true);
       expect(gpt.requests.some(({ type }) => type === 'session.close')).toBe(false);

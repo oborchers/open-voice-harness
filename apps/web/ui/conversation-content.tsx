@@ -185,7 +185,7 @@ function ConversationContent({
         />
       </>
     );
-  const { reading, field } = phoneReading(ws, panels.narrow && here, input);
+  const { reading, field } = phoneReading(ws, panels.sheet && here, input);
   const expired = state.status === 'resume_expired' ? endNotice(state) : undefined;
   const notice = stopError ?? (ws.notice === expired ? undefined : ws.notice);
   return (
