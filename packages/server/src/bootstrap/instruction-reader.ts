@@ -5,7 +5,7 @@ import type { Tools } from '@ovh/tools';
 export const instructionReader = 'read_live_instructions';
 type Part = { source: string; text: string };
 
-export function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
+function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
   const allow = profile.tools?.enabled;
   return !allow || allow.includes(instructionReader);
 }
