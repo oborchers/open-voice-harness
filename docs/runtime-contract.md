@@ -4096,6 +4096,10 @@ server accepts the control only from the client that holds the call, for the
 current generations and connection, and ignores event types it does not handle. A
 function call must name an offered tool and carry an object as arguments, and it
 passes the same validation, hooks and approvals as any other call.
+At the first resumed answer of a connection the page sends no microphone signal
+(`replaceTrack(null)`) until that answer has been audible for 1.5 seconds, or for
+4 seconds without audible sound. Speech that the page detects ends this at once.
+Capture runs on.
 
 The server answers with `rtc.command`, whose `data` the page sends unchanged.
 Without `data` it only shows that the server is there, every three seconds. A

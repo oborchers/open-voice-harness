@@ -5,7 +5,9 @@ import { RtcRecovery } from './rtc-recovery';
 import { RtcConnection } from './rtc-connection';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
-import { RtcProviderChannel } from './rtc-provider-channel';
+import { forwardedCall } from './rtc-forwarded';
+import type { RtcProviderChannel } from './rtc-provider-channel';
+import type { RtcFirstSound } from './rtc-first-sound';
 import { candidateKinds } from './rtc-startup';
 import { receiverAudio, RtcOutput } from './rtc-output';
 import { SpeechConfirmation } from '../audio/speech-confirmation';
@@ -53,6 +55,7 @@ export class RtcMedia implements RtcContext {
   private cancelIce: (() => void) | undefined;
   private connection: RtcConnection | undefined;
   private provider: RtcProviderChannel | undefined;
+  firstSound: RtcFirstSound | undefined;
   meter: RtcMeter | undefined;
   lastSound = 0;
   playing = false;
@@ -129,7 +132,7 @@ export class RtcMedia implements RtcContext {
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
     preferRed(peer, this.environment.audioCodecs?.() ?? []);
-    if (events) this.provider = this.providerChannel(peer, events);
+    if (events) this.forwarded(peer, events);
     else peer.createDataChannel('oai-events');
     peer.onicecandidate = (event) => {
       if (this.peer === peer && event.candidate?.candidate)
@@ -170,21 +173,19 @@ export class RtcMedia implements RtcContext {
     if (!offer || this.peer !== peer) return;
     return this.gatherOffer(peer, offer);
   }
-  private providerChannel(peer: RTCPeerConnection, events: RtcEventChannel) {
-    return new RtcProviderChannel(peer, events, {
+  private forwarded(peer: RTCPeerConnection, events: RtcEventChannel) {
+    const call = forwardedCall(peer, events, {
       scheduler: this.environment.scheduler,
       now: () => this.environment.now(),
-      forward: (data, more) =>
-        this.send({
-          type: 'provider_event',
-          ...this.generations(),
-          connection: events.connection,
-          data,
-          ...(more ? { more } : {}),
-        }),
+      send: (control) => this.send(control),
+      generations: () => this.generations(),
       mute: (muted) => this.volume?.interrupted(muted),
-      silent: () => this.failPeer(),
+      failed: () => {
+        if (this.peer === peer) this.failPeer();
+      },
     });
+    this.provider = call.provider;
+    this.firstSound = call.firstSound;
   }
   /** A message of the server for the forwarded data channel, or only its sign of life. */
   command(data?: string): void {
@@ -209,6 +210,7 @@ export class RtcMedia implements RtcContext {
   async replaceMicrophone(stream: MediaStream): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
+    await this.firstSound?.release();
     const track = stream.getAudioTracks()[0];
     const sender = peer.getSenders().find((candidate) => candidate.track?.kind === 'audio');
     if (!track || !sender) throw new Error('Missing RTC microphone sender');
@@ -375,6 +377,8 @@ export class RtcMedia implements RtcContext {
     const peer = this.peer;
     if (peer) finalReceipt(this);
     this.peer = undefined;
+    this.firstSound?.close();
+    this.firstSound = undefined;
     this.offline = false;
     this.cancelIce?.();
     this.cancel?.();

@@ -7,6 +7,7 @@ export function receipt(c: RtcContext, progress = c.position()): void {
 export function output(c: RtcContext, playing: boolean, time = c.environment.now()): void {
   if (c.playing === playing) return;
   c.playing = playing;
+  c.firstSound?.sound(playing);
   if (!playing) c.resetSpeech();
   c.send({ type: 'media_output', ...c.generations(), playing, time });
   diagnostic(c, true, time);
