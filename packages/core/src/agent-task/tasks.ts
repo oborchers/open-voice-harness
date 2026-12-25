@@ -15,6 +15,7 @@ import type {
 import { expireUnlinkedRequests } from '../request';
 import { resolveAgentAttachments } from './attachments';
 import { requestCancellation } from './cancellation';
+import { assertChoice, choiceFields, taskChoice } from './model-choice';
 import { forwardFollowUp, steeringBackend } from './follow-up';
 import {
   requestFingerprint,
@@ -83,6 +84,7 @@ export class AgentTasks extends TaskLifecycle {
       executionRoute: options?.executionRoute ?? 'unknown',
       model: options?.model,
       ...(options?.check ? { check: options.check } : {}),
+      ...(options?.runsChoice ? { runsChoice: options.runsChoice } : {}),
       ...(options?.workingFolders ? { workingFolders: options.workingFolders } : {}),
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
@@ -150,6 +152,8 @@ export class AgentTasks extends TaskLifecycle {
       requestFingerprint(name, prompt, attachments, options),
       () => {
         const resume = this.resumeReference(name, target, options);
+        const choice = taskChoice(options?.choice, resume?.choice);
+        assertChoice(name, target, choice);
         const location = acceptedFolder(
           target.workingFolders,
           options?.workingFolder,
@@ -175,6 +179,7 @@ export class AgentTasks extends TaskLifecycle {
           attachments,
           noticePending: false,
           ...location,
+          ...(choice ? { choice } : {}),
         });
         this.ports.store.usage.acceptAgent(taskId, this.ports.sessionId, {
           ...target,
@@ -296,6 +301,7 @@ export class AgentTasks extends TaskLifecycle {
       ...current.data,
       output: result.output,
       ...usageFields(result),
+      ...choiceFields(result),
       silenceMs: result.silenceMs ?? null,
       ...activityData(result),
     });

@@ -773,12 +773,12 @@ create a sender token with `ovh token create <sender> --agent-submit`. Existing
 tokens, the generic configured API token and unauthenticated local callers have
 no submission grant. The profile defaults to allowing no targets.
 
-| MCP tool       | REST endpoint (POST) | Input                                                                                 |
-| -------------- | -------------------- | ------------------------------------------------------------------------------------- |
-| `agent_submit` | `/v1/agents/submit`  | `agent`, `prompt`, `idempotency_key`, optional `conversation_id` and `resume_task_id` |
-| `agent_status` | `/v1/agents/status`  | `task_id`                                                                             |
-| `agent_result` | `/v1/agents/result`  | `task_id`, optional `offset`, `length` and `view`                                     |
-| `agent_cancel` | `/v1/agents/cancel`  | `task_id`                                                                             |
+| MCP tool       | REST endpoint (POST) | Input                                                                                                    |
+| -------------- | -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `agent_submit` | `/v1/agents/submit`  | `agent`, `prompt`, `idempotency_key`, optional `conversation_id`, `resume_task_id`, `model` and `effort` |
+| `agent_status` | `/v1/agents/status`  | `task_id`                                                                                                |
+| `agent_result` | `/v1/agents/result`  | `task_id`, optional `offset`, `length` and `view`                                                        |
+| `agent_cancel` | `/v1/agents/cancel`  | `task_id`                                                                                                |
 
 A local job belongs to the exact submitting token, regardless of its display
 name. An OAuth job belongs to the authenticated client and remains available
@@ -798,8 +798,8 @@ REST returns the result object directly. MCP returns it in text and
 `structuredContent`. Submit accepts the idempotency key in its body or the
 `Idempotency-Key` header. If both are present they must agree. Retries with the
 same token, working folder and key return the same task across MCP, REST,
-conversation changes and server restarts. Changing the agent, prompt or
-continuation reference causes a conflict. After deletion of the owning
+conversation changes and server restarts. Changing the agent, prompt,
+continuation reference, model or effort causes a conflict. After deletion of the owning
 conversation, the used key returns the same deletion error as a message retry.
 With `resume_task_id`, the earlier task must have a confirmed ACP session and
 belong to the same token and agent.

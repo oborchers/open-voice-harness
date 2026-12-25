@@ -415,6 +415,23 @@ test('the task board puts waiting work first and never claims stale work is runn
   expect(loose.loose).toHaveLength(1);
   expect(loose.summary).toBe('An agent is waiting for an answer');
 });
+test('a task shows the model and effort that its agent reported', () => {
+  const card = (ran?: object) => {
+    const task = {
+      id: 'task_1',
+      state: 'completed',
+      data: { agent: 'pi', title: 'Review', ...(ran ? { ran } : {}) },
+    } as unknown as Task;
+    return taskBoard({ [task.id]: task }, {}).tasks[0]!.ran;
+  };
+  expect(card({ model: 'openai/gpt-6.2-sol', modelName: 'GPT-6.2 Sol', effort: 'medium' })).toBe(
+    'GPT-6.2 Sol · medium effort',
+  );
+  expect(card({ model: 'not reported', effort: 'not reported' })).toBe(
+    'Model not reported · effort not reported',
+  );
+  expect(card()).toBeUndefined();
+});
 test('file types fall back to the extension and sizes read in plain units', () => {
   expect(mediaTypeOf('notes.MD', '')).toBe('text/markdown');
   expect(mediaTypeOf('a.bin', 'audio/x')).toBe('audio/x');

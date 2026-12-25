@@ -1740,6 +1740,36 @@ submission with the same idempotency key and arguments returns the original
 acceptance. Reusing the key with a changed selector conflicts. External HTTP
 and MCP job submissions do not accept the folder selector.
 
+### Model and effort for one task
+
+`agent_submit` takes an optional `model` and `effort` in the caller's words.
+This applies to voice, typed conversations, REST and MCP alike. Without them
+OVH sets nothing: the agent keeps its own configuration, or `acpSession` from
+the profile. A named value wins over `acpSession`. OVH sets the model first,
+because the effort levels depend on it.
+
+A value matches an offered ID, its name, or the same words and version numbers.
+"ChatGPT" reads as "GPT", a provider prefix may be left out, and "extra high"
+reads as `xhigh`. Only a single hit counts. When a list of up to 20 models
+holds no such hit, OVH waits three seconds for a fuller one and then reads it
+again, because some agents load their list after the session opened.
+
+A task that cannot use a named value fails before its prompt, and the agent's
+effort or model is never replaced by another one. `rejectionDetail` names the
+setting, the request, the reason, up to five candidates and the total. The
+reason is `unsupported`, `unavailable` or `ambiguous` with `rejectionCode`
+`session_settings_unavailable`, or `unconfirmed` (the agent reported another
+value after it was set) with `session_settings_failed`. `status` with
+`view: "acp"` shows the whole list.
+
+For an ACP task, `ran` holds the model and effort the agent reported last, or
+`not reported`. A built-in task names the model of its profile. An agent with
+only the older `models` list confirms a model by accepting the call. Continuing a task keeps its named values unless new ones are
+given. The built-in agent runs the model of its profile and refuses another
+model or an effort. External agents offer no choice. An agent may keep a model
+beyond the task: OpenCode without a configured `model` uses it for later
+sessions too.
+
 ```toml
 [profile.agents.codex]
 backend = "acp"

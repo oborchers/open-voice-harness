@@ -111,6 +111,9 @@ function TaskCard({
           <span className="block text-xs text-muted">
             {executionRouteLabel[task.executionRoute]}
           </span>
+          {task.ran && (
+            <span className="block text-xs text-muted [overflow-wrap:anywhere]">{task.ran}</span>
+          )}
         </span>
         <State tone={task.tone} label={task.status} />
         <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted group-open:rotate-0" />

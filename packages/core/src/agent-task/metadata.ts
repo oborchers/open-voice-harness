@@ -1,5 +1,6 @@
 import type { AgentTaskCollaborationPort } from './ports';
 import { activityData } from './presentation';
+import { choiceFields } from './model-choice';
 import type {
   AgentActivity,
   AgentBackend,
@@ -17,6 +18,7 @@ function taskMetadata(value: Task['data']) {
       ? { taskGeneration: value['taskGeneration'] }
       : {}),
     ...(value.rejectionCode ? { rejectionCode: value.rejectionCode } : {}),
+    ...choiceFields(value),
   };
 }
 

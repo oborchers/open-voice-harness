@@ -15,6 +15,8 @@ import type {
 import { object } from './rpc';
 
 export type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
+/** A model and effort as the request named them. Blank means not named. */
+type ModelSelection = { choice?: { model: string; effort: string } };
 
 /** Structural service port keeps adapters independent of core implementation. */
 export interface AgentToolService {
@@ -30,7 +32,7 @@ export interface AgentToolService {
     prompt: TaskText,
     key: string,
     attachments?: import('@ovh/core/contracts').AttachmentId[],
-    options?: FolderSelection & { voiceCallId?: string },
+    options?: FolderSelection & ModelSelection & { voiceCallId?: string },
   ): AgentAcceptance;
   status(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
   canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean;
@@ -212,6 +214,8 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     ...(result.statusNotice ? { statusNotice: result.statusNotice } : {}),
     ...(result.taskGeneration === undefined ? {} : { taskGeneration: result.taskGeneration }),
     ...(result.rejectionCode ? { rejectionCode: result.rejectionCode } : {}),
+    ...(result.rejectionDetail ? { rejectionDetail: { ...result.rejectionDetail } } : {}),
+    ...(result.ran ? { ran: { ...result.ran } } : {}),
     ...(result.usage ? { usage: { ...result.usage } } : {}),
     output: result.output.slice(0, maxOutput),
     outputTruncated: result.output.length > maxOutput,

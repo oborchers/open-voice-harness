@@ -81,6 +81,7 @@ export { BuiltinAgent } from './builtin';
 
 export { AcpPool } from './acp-pool';
 export { AcpAdmission } from './acp-admission';
+export { matchChoice } from './model-match';
 
 export { admittedAgent } from './admitted-agent';
 export { runToolBatch, ToolOrder } from './tool-batch';

@@ -5,6 +5,7 @@ import type {
   AgentId,
   AgentLaunch,
   AgentResult,
+  AgentRunSettings,
   AgentSubmission,
   LiveTool,
   ModelProvider,
@@ -46,6 +47,8 @@ export class BuiltinAgent implements AgentBackend {
       instructions: ProfileText | (() => ProfileText);
       captureContext?(): <T>(work: () => T) => T;
       agentId: AgentId;
+      /** The fixed model of the profile, named in every result. */
+      ran?: AgentRunSettings;
       tools: () => LiveTool[];
       taskModel?(input: AgentSubmission): ModelProvider;
     },
@@ -109,7 +112,12 @@ export class BuiltinAgent implements AgentBackend {
       input,
       controller: new AbortController(),
       effectPending: false,
-      result: { taskId: input.taskId, state: 'accepted', output: '' },
+      result: {
+        taskId: input.taskId,
+        state: 'accepted',
+        output: '',
+        ...(this.ports.ran ? { ran: this.ports.ran } : {}),
+      },
       fingerprint,
       done: false,
       stop: () => {},
@@ -184,6 +192,7 @@ export class BuiltinAgent implements AgentBackend {
     const value = {
       ...event,
       ...(run.result.usage ? { usage: { ...run.result.usage } } : {}),
+      ...(run.result.ran ? { ran: { ...run.result.ran } } : {}),
       taskId: run.input.taskId,
       agentId: this.ports.agentId,
       backendGen: this.backendGen,
