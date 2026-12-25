@@ -559,9 +559,9 @@ test('backend without its own prompt inherits profile rules, skill metadata and 
   };
   const live = startup.session.instructions;
   const backend = startup.session.delegation.responses.instructions;
-  // Both read the same rules. The tool list and the adapter's notes after it are each model's own.
-  const shared = (text: string, list: string) => text.slice(0, text.indexOf(list));
-  expect(shared(backend, 'Callable tools')).toBe(shared(live, 'Your backend has these tools'));
+  // The last line is the adapter's own note, one for each model.
+  const shared = (text: string) => text.slice(0, text.lastIndexOf('\n'));
+  expect(shared(backend)).toBe(shared(live));
   expect(backend).toStartWith('Test\n');
   expect(backend).toContain('INHERITED_RULE');
   expect(backend).toContain('Inherited metadata');
