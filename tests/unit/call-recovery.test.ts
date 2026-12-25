@@ -65,9 +65,7 @@ describe.each(providers)('$name', (provider) => {
     expect(f.conversation()).toEqual(talking);
   });
 
-  // DR-1985: every welcome replaces the resume token, so the browser's token is stale after one
-  // lost welcome and the call never comes back.
-  test.failing('DR-1985: a welcome that is lost twice does not end the call', async () => {
+  test('a welcome that is lost twice does not end the call', async () => {
     f.net.state.lose = ['"type":"welcome"', '"type":"welcome"'];
     await changeNetwork(f);
     await f.run(20_000);
@@ -75,8 +73,7 @@ describe.each(providers)('$name', (provider) => {
     expect(f.conversation()).toEqual(talking);
   });
 
-  // DR-1985: the check after a return to the page ignores that the socket has just connected.
-  test.failing('DR-1985: a connection that just returned is not replaced', async () => {
+  test('a connection that just returned is not replaced', async () => {
     f.phone.visible(false);
     await f.run(6000);
     f.net.state.stalledChecks = true;
@@ -85,6 +82,30 @@ describe.each(providers)('$name', (provider) => {
     await f.run(100);
     const connections = f.net.state.connections;
     f.phone.visible(true);
+    await f.run(10_000);
+    expect(f.net.state.connections).toBe(connections);
+    expect(f.conversation()).toEqual(talking);
+  });
+
+  test('a connection that died behind a locked screen is still replaced', async () => {
+    f.phone.visible(false);
+    await f.run(6000);
+    f.net.state.stalledChecks = true;
+    const { connections } = f.net.state;
+    f.phone.visible(true);
+    await f.run(10_000);
+    expect(f.net.state.connections).toBe(connections + 1);
+    expect(f.conversation()).toEqual(talking);
+  });
+
+  test('traffic during the check keeps the connection', async () => {
+    f.phone.visible(false);
+    await f.run(6000);
+    f.net.state.stalledChecks = true;
+    const { connections } = f.net.state;
+    f.phone.visible(true);
+    await f.run(1000);
+    f.live.say('assistant', 'Still here');
     await f.run(10_000);
     expect(f.net.state.connections).toBe(connections);
     expect(f.conversation()).toEqual(talking);
