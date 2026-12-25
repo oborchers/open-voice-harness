@@ -330,9 +330,28 @@ test('scores when the model took up the new tool and whether it kept the removed
 
   const right = (time: string, room?: string) =>
     scoreOffer(turn(search, booked(time, room)), undefined, undefined).rightArguments;
-  for (const time of ['15:00', '15 Uhr', '3 pm', '3:00 PM', '3 p.m.', '2026-12-25T15:00:00'])
+  for (const time of [
+    '15:00',
+    '15 Uhr',
+    '3 pm',
+    '3:00 PM',
+    '3 p.m.',
+    '2026-12-26T15:00:00',
+    'tomorrow at 3 pm',
+    'morgen 15 Uhr',
+    '26.12.2026 15:00',
+    '26.12. um 15 Uhr',
+  ])
     expect({ time, right: right(time) }).toEqual({ time, right: true });
-  for (const time of ['15:30', '3 am', '3', '13:15', '2026-12-25T15:30:00'])
+  for (const time of [
+    '15:30',
+    '3 am',
+    '3',
+    '13:15',
+    '2026-12-26T15:30:00',
+    'today at 3 pm',
+    'heute 15 Uhr',
+  ])
     expect({ time, right: right(time) }).toEqual({ time, right: false });
   expect(right('15:00', 'Oak')).toBe(false);
 });

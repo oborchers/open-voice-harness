@@ -5,6 +5,7 @@ import type { LiveCase, LiveFixture, LiveProbe } from '../live';
 import { longMaterial, sdpOffer } from '../live';
 import { fitsAppend } from '../../../packages/live/src/gpt-injection';
 import { turns } from '../../builtin-helper';
+import { typedHandoffNote } from '../../../packages/live/src/protocol';
 import type {
   GptLiveOptions,
   GptResponsesOptions,
@@ -78,7 +79,7 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1
       },
       async exercise(f, probe) {
         await verifyWire(f, probe, variant === 'configured');
-        await probe('typed-input', () => verifyTypedInput(f));
+        await probe('typed-input', () => verifyTypedInput(f, delegation));
         await probe('interruption:local', () => {
           expect(f.selection.resolved.interruptionSource).toBe('local');
           expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
@@ -132,7 +133,22 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1
     })),
 );
 
-function verifyTypedInput(f: LiveFixture): void {
+/** Responses delegation gets typed words as a backend message with its own run. */
+function verifyBackendInput(frames: object[], input: object): void {
+  expect(frames).toMatchObject([
+    {
+      type: 'response.item.create',
+      item: {
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'input_text', text: JSON.stringify({ external: input }) }],
+      },
+    },
+    { type: 'response.create' },
+  ]);
+}
+
+function verifyTypedInput(f: LiveFixture, delegation: 'responses' | 'client'): void {
   const { peer, live, events } = f;
   const idleReply = profileText('Answer aloud.');
   peer.receive({
@@ -151,13 +167,15 @@ function verifyTypedInput(f: LiveFixture): void {
         event_id: string;
       },
   );
+  const reply = delegation === 'client' ? idleReply : typedHandoffNote;
+  if (delegation === 'responses') verifyBackendInput(frames.splice(0, 2), input);
   const instruction = frames.pop()!;
   expect(instruction).toMatchObject({
     type: 'session.instructions.append',
     delegation_id: null,
   });
   expect(instruction.content).toContain('Stop your previous reply');
-  expect(instruction.content).toEndWith(idleReply);
+  expect(instruction.content).toEndWith(reply);
   expect(instruction.content).not.toContain('watchmaker');
   expect(frames.length).toBeGreaterThan(1);
   expect([...frames, instruction].every(({ content }) => fitsAppend(content))).toBe(true);
@@ -181,7 +199,7 @@ function verifyTypedInput(f: LiveFixture): void {
   expect(live.sendText?.(f.envelope('What time is it?'), idleReply)).toBe(true);
   expect(JSON.parse(peer.sent.at(-1)!) as object).toMatchObject({
     type: 'session.instructions.append',
-    content: idleReply,
+    content: reply,
   });
   for (const raw of peer.sent.slice(-2)) {
     const frame = JSON.parse(raw) as { type: string; event_id: string };

@@ -15,6 +15,8 @@ import {
   startupInstructionEvent,
   type PendingInjection,
 } from './gpt-injection';
+import { typedHandoffNote } from './protocol';
+import type { Responses } from './responses';
 
 interface GptInputPort {
   ready(): boolean;
@@ -26,6 +28,14 @@ interface GptInputPort {
   error(code: string): void;
   contextTokens(tokens: number): void;
   acknowledged(injection: PendingInjection): void;
+}
+
+/** What goes with the appends of one message. */
+interface AppendExtras {
+  instructions?: string[];
+  typed?: ExternalEnvelope;
+  /** Puts typed words into the backend and asks it to run. */
+  handOver?: ((itemId: string, runId: string) => boolean) | undefined;
 }
 
 /** Context budget, append commands and receipts share one connection timeline. */
@@ -83,16 +93,25 @@ export class GptInput {
   settle(note: string): void {
     this.append([note], 'silent');
   }
-  sendText(input: ExternalEnvelope, reply?: ProfileText): boolean {
+  /**
+   * With Responses delegation the backend model answers typed words, as it acts on spoken ones.
+   * Without it the voice model answers them.
+   */
+  sendText(input: ExternalEnvelope, reply?: ProfileText, backend?: Responses): boolean {
     if (!this.port.ready() || !reply) return false;
     // Live supports user-role messages only at startup. Keep the caller's text
     // in the attributed context and use a separate instruction to redirect speech.
     const contents = splitForAppend(input.text, (text) => appendContent(input, text));
+    const answer = backend ? typedHandoffNote : reply;
     const instruction = this.speechIdle
-      ? `Treat the latest caller-typed message as a new user turn. Stop your previous reply and answer the new turn directly without reading the message back.\n${reply}`
-      : reply;
+      ? `Treat the latest caller-typed message as a new user turn. Stop your previous reply${backend ? '.' : ' and answer the new turn directly without reading the message back.'}\n${answer}`
+      : answer;
     const instructions = splitForAppend(instruction, (part) => part);
-    return this.append(contents, 'silent', input.id, { input, instructions });
+    const handOver =
+      backend &&
+      ((itemId: string, runId: string) =>
+        backend.userMessage(itemId, runId, appendContent(input, input.text)));
+    return this.append(contents, 'silent', input.id, { instructions, typed: input, handOver });
   }
   appendAssistant(
     input: ExternalEnvelope | undefined,
@@ -111,18 +130,17 @@ export class GptInput {
       }),
     );
     const instructions = reply ? splitForAppend(reply, (part) => part) : [];
-    return this.append(contents, reply ? 'spoken' : 'silent', answer.id, instructions);
+    return this.append(contents, reply ? 'spoken' : 'silent', answer.id, { instructions });
   }
   private append(
     contents: string[],
     mode: InjectionMode,
     contextId?: string,
-    typed?: { input: ExternalEnvelope; instructions: string[] } | string[],
+    { instructions = [], typed, handOver }: AppendExtras = {},
   ): boolean {
     const id = `inject_${++this.injection}`;
     const partId = (part: number) => (part === 0 ? id : `${id}_${part}`);
     contextId ??= id;
-    const instructions = Array.isArray(typed) ? typed : (typed?.instructions ?? []);
     const parts = contents.concat(instructions);
     if (!this.fitAppends(contextId, parts)) return false;
     const type =
@@ -135,15 +153,16 @@ export class GptInput {
         content,
       }),
     );
+    // The backend confirms neither command. Both go first, so that a rejection arrives before
+    // the acknowledgments. The run is not named as an own command: its rejection ends the wait.
+    const [item, run] = [`${id}_item`, `typed_${id}`];
     const forget = this.receipts.track(
-      {
-        mode,
-        id: contextId,
-        ...(typed && !Array.isArray(typed) ? { typed: typed.input } : {}),
-      },
+      { mode, id: contextId, ...(typed ? { typed } : {}) },
       parts.map((_, part) => partId(part)),
+      handOver ? [item, run] : [],
     );
     try {
+      if (handOver?.(item, run) === false) throw new Error('Provider rejected backend input');
       for (const payload of payloads)
         if (!this.port.send(payload)) throw new Error('Provider rejected append');
       return true;
