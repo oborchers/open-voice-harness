@@ -13,6 +13,7 @@ import { instructionReaderDefinition } from '../../packages/server/src/bootstrap
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { mcpDefinitions } from '../../packages/tools/src/generated/mcp';
 import { omitNulls } from '../../packages/tools/src/optional-fields';
+import { registerTaskResult } from '../../packages/tools/src/task-result';
 import { modelTurn } from '../model-turn';
 import { rejects } from '../rejections';
 import { harness } from './helpers';
@@ -191,4 +192,35 @@ test('a handler gets no null for a field that was left out, an external tool get
   const outside = tools.lookup({} as Parameters<Tools['lookup']>[0], 'outside', true)!;
   expect(await outside.handler({ note: null })).toEqual({ note: null });
   store.close();
+});
+
+test('a task reads its earlier results without saying where to start', async () => {
+  const tools = new Tools({} as ToolBoundary);
+  const result = { id: 'call_fixture', text: 'x'.repeat(20_000) } as never;
+  registerTaskResult(tools, () => [{ name: 'read', result }]);
+  const reader = tools.lookup(
+    {} as Parameters<Tools['lookup']>[0],
+    'task_tool_result',
+    true,
+    true,
+  )!;
+  const context = { taskId: 'task_fixture' } as never;
+  expect(await reader.handler({}, undefined, context)).toEqual({
+    content: [{ name: 'read', id: 'call_fixture', length: 20_000 }],
+    nextOffset: null,
+  });
+  const nulls = { id: null, offset: null, length: null };
+  expect(await reader.handler(nulls, undefined, context)).toEqual(
+    await reader.handler({}, undefined, context),
+  );
+  expect(await reader.handler({ id: 'call_fixture' }, undefined, context)).toMatchObject({
+    nextOffset: 16_000,
+  });
+  expect(
+    await reader.handler({ id: 'call_fixture', offset: 16_000, length: 5000 }, undefined, context),
+  ).toMatchObject({ nextOffset: null });
+  expect(() => reader.handler({ id: 'call_unknown' }, undefined, context)).toThrow(
+    'Unknown result reference',
+  );
+  expect(() => reader.handler({}, undefined, {})).toThrow('originating task');
 });
