@@ -216,14 +216,17 @@ function instructionCandidate(
   return (overflow) => {
     const { deferred, delivery, responsesCatalog = -1 } = overflow;
     const includeReader = delivery === 'reference';
-    const inventory = callInventory(input, resolved, catalog, includeReader).text;
-    const compose = (prefix: Part[], stamp?: Part, formatting = overflow) =>
+    const { text, voiceText } = callInventory(input, resolved, catalog, includeReader);
+    const compose = (prefix: Part[], stamp?: Part, formatting = overflow, inventory = text) =>
       composeLivePrompt(prefix, sources, { ...formatting, catalogGuide, inventory, stamp });
     const deferredSources = [...deferred]
       .sort((a, b) => a - b)
       .map((index) => ({ ...sources[index]!, index: index + 1 }));
-    const instructions = compose(core, timestamp);
-    const backendInstructions = composeBackend(input, responsesCatalog, overflow, compose);
+    const instructions = compose(core, timestamp, overflow, voiceText);
+    const backendInstructions =
+      composeBackend(input, responsesCatalog, overflow, compose) ??
+      // A backend without a prompt of its own reads the voice instructions, list included.
+      (voiceText ? compose(core, timestamp) : undefined);
     const instructionOverflow =
       delivery === 'append'
         ? deferredSources
@@ -322,7 +325,7 @@ function callInventory(
   resolved: ResolvedLive,
   catalog: { tools: readonly LiveTool[]; hostedTools: readonly HostedTool[] },
   includeReader: boolean,
-): Part {
+): Part & { voiceText: string | undefined } {
   // Some adapters put the declarations on a delegate. The speaking model needs
   // the names even when it answers without delegating.
   const providerTools = liveProviderHostedTools(input.adapter, resolved.connection.options);
@@ -332,16 +335,22 @@ function callInventory(
       .map(({ name }) => name),
     ...[...catalog.hostedTools, ...providerTools].map(({ type }) => type),
   ]);
+  const list = JSON.stringify([...names]);
+  const agents = `Configured agents: ${JSON.stringify(input.agents)}. When asked which tools you have, list configured agents separately.`;
   return {
     source: 'call tool inventory',
+    // A voice model whose backend calls the tools gets the names without rules for calling them.
+    voiceText: resolved.delegationSelection
+      ? `Your backend has these tools at the start of this call. You cannot call any of them yourself: ${list}. Report an unknown outcome as uncertain. Never replay old answers or approvals. ${agents}`
+      : undefined,
     text: [
-      `Callable tools at the start of this call, including through delegation: ${JSON.stringify([...names])}.`,
+      `Callable tools at the start of this call, including through delegation: ${list}.`,
       ...(names.has('mcp_discover')
         ? [
             'MCP catalogs can change during the call. Look up each tool once, then call it directly. Look it up again only when a call returns not_sent or you no longer have its arguments. Report not_sent as not delivered and unknown as uncertain. Never replay old answers or approvals.',
           ]
         : []),
-      `Configured agents: ${JSON.stringify(input.agents)}. When asked which tools you have, list configured agents separately.`,
+      agents,
     ].join(' '),
   };
 }

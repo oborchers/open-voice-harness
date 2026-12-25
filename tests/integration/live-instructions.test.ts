@@ -218,6 +218,11 @@ test('default GPT-Live voice and delegated model input requires proof for the ta
     expect(instructions).toContain('canSteer is true for that task');
     expect(instructions).toContain('empty recent window proves nothing about earlier work');
   }
+  // Only the backend can call a tool, so only it gets the rules for calling them.
+  expect(session.instructions).toContain('You cannot call any of them yourself');
+  expect(session.instructions).not.toContain('Callable tools at the start of this call');
+  expect(session.delegation.responses.instructions).toContain('Callable tools at the start');
+  expect(session.delegation.responses.instructions).not.toContain('any of them yourself');
 });
 
 function geminiPeer() {
