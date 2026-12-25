@@ -87,6 +87,7 @@ describe.each(providers)('$name', (provider) => {
     f.phone.visible(true);
     await f.run(10_000);
     expect(f.net.state.connections).toBe(connections);
+    expect(f.conversation()).toEqual(talking);
   });
 
   // DR-1986: a play() that the phone refused is not repeated once the audio is free again.
@@ -127,6 +128,7 @@ describe.each(providers)('$name', (provider) => {
     await f.run(5000);
     expect(f.conversation()).toEqual(talking);
     expect(spoken(f)).toHaveLength(before + 1);
+    expect(spoken(f).at(-1)).toMatchObject({ audible: true });
   });
 
   // DR-1987: what the model is told waits until the caller can hear it (it needs DR-1986 first).
@@ -144,7 +146,9 @@ describe.each(providers)('$name', (provider) => {
     expect(spoken(f)).toHaveLength(before);
     f.phone.endInterruption();
     await f.run(10_000);
+    expect(f.conversation()).toEqual(talking);
     expect(spoken(f)).toHaveLength(before + 1);
+    expect(spoken(f).at(-1)).toMatchObject({ audible: true });
   });
 
   test('a drop in a quiet moment prompts no speech', async () => {
@@ -164,6 +168,9 @@ describe.each(providers)('$name', (provider) => {
     }
     f.mute(false);
     await f.run(5000);
+    // The call judges the audio again once the unmuted microphone has had time to return.
+    await Bun.sleep(5);
+    await f.run();
     expect(f.conversation()).toEqual(talking);
   });
 

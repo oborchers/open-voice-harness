@@ -158,15 +158,18 @@ export function webkitAudio() {
       resumes,
       // W/WebCore/Modules/webaudio/AudioContext.cpp#L337-L340: while playback may not begin the
       // promise stays open. It does not reject.
+      /** Also used when an interruption ends: AudioContext.cpp#L753-L757 checks again. */
+      mayRun: () => (allowed ||= tapping || capturing()),
       resume(): Promise<void> {
-        allowed ||= tapping || capturing();
-        if (interrupted || !allowed) return new Promise((resolve) => resumes.push(resolve));
+        if (!context.mayRun() || interrupted) return new Promise((resolve) => resumes.push(resolve));
         context.change('running');
         return Promise.resolve();
       },
       change(state: AudioContextState) {
         if (context.state === state || context.state === 'closed') return;
         context.state = state;
+        // A refused resume() is a reaction to the running state: AudioContext.cpp#L337-L340.
+        if (state === 'running') resumes.splice(0).forEach((resolve) => resolve());
         context.onstatechange?.();
       },
     };
@@ -201,7 +204,10 @@ export function webkitAudio() {
     get tapping() {
       return tapping;
     },
-    /** Runs `action` as the handler of a tap. Only its synchronous part counts. */
+    /**
+     * Runs `action` as the handler of a tap. Only its synchronous part counts. WebKit also lets
+     * play() and audio start for a short while after it, so this is stricter than a phone there.
+     */
     tap<T>(action: () => T): T {
       tapping = true;
       try {
@@ -236,9 +242,8 @@ export function webkitAudio() {
       setMuted(switchedOff);
       sessionState('active');
       for (const context of contexts) {
-        if (context.state !== 'interrupted') continue;
-        context.change('running');
-        context.resumes.splice(0).forEach((resolve) => resolve());
+        if (context.state === 'interrupted')
+          context.change(context.mayRun() ? 'running' : 'suspended');
       }
       for (const element of paused.splice(0))
         if (element.srcObject) void element.play().catch(() => {});

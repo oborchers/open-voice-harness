@@ -19,7 +19,9 @@ import { virtualTime } from './time';
 
 /** A provider that negotiates WebRTC, whose events the test can send. */
 export class ScriptedLive extends FakeLive {
-  readonly injected: { text: string; mode: InjectionMode }[] = [];
+  readonly injected: { text: string; mode: InjectionMode; audible: boolean }[] = [];
+  /** Whether the caller can hear and be heard at this moment. */
+  audible: () => boolean = () => false;
   private send: (event: LiveEvent) => void = () => {};
   private current = 0;
   constructor() {
@@ -34,7 +36,8 @@ export class ScriptedLive extends FakeLive {
   }
   override inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): void {
     super.inject(envelope, mode);
-    this.injected.push({ text: typeof envelope === 'string' ? envelope : envelope.text, mode });
+    const text = typeof envelope === 'string' ? envelope : envelope.text;
+    this.injected.push({ text, mode, audible: this.audible() });
   }
   say(role: 'user' | 'assistant', text: string): void {
     this.send({ type: 'transcript', providerGen: this.current, role, text });
@@ -236,6 +239,7 @@ function deviceEnvironment(
       stream: (track) => ({ getAudioTracks: () => [track] }) as unknown as MediaStream,
       scheduler: world.scheduler,
       now: () => world.scheduler.now(),
+      hidden: () => world.phone.document.hidden,
     },
   };
 }
@@ -426,8 +430,10 @@ export function recoveryFixture(live = providers[0]!.live()) {
       });
       return client;
     },
-    { mobile },
+    // The check after unmuting runs on a real timer, which a test lets fire with a short sleep.
+    { mobile, settleMs: 1 },
   );
+  live.audible = audible;
   call.watch!();
   async function run(ms = 0): Promise<void> {
     await settle();
