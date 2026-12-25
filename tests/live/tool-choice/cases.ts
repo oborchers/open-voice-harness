@@ -19,7 +19,7 @@ export interface ProbeCase extends Utterance {
   /** The one call that carries out the request, or null when none is wanted. */
   target: { tool: string; matches(input: Input): boolean } | null;
   /** What a correct spoken answer contains, or null when the tool call itself is the proof. */
-  fact: RegExp | null;
+  fact: Pick<RegExp, 'test'> | null;
 }
 
 /** Exactly these values are set. A null or absent field is unset. */
@@ -60,9 +60,35 @@ const shipment = {
   matches: (input: Input) =>
     onlySet(input, ['shipment_id']) && heardName(input['shipment_id']) === 'sh4821',
 };
-// The whole version: 2.4.2 is as wrong as no version at all. A model can mix digits and words.
-const version =
-  /(?<![\d.,])(?:2|\btwo|\bzwei)(?:[.,]| (?:point|punkt) )(?:4|four|vier)(?:[.,]| (?:point|punkt) )(?:1(?!\d)|one\b|eins\b)/i;
+/** Number words of both languages up to twelve, as a spoken answer writes them. */
+const numberWords = new Map(
+  [
+    'zero one two three four five six seven eight nine ten eleven twelve',
+    'null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf',
+  ].flatMap((line) => line.split(' ').map((word, value) => [word, String(value)] as const)),
+);
+const separatorWords = new Set(['punkt', 'point', 'dot', 'komma', 'comma']);
+
+/**
+ * The numbers that an answer says one after another. Separators between them do not count, and
+ * another word or the end of a sentence starts anew.
+ */
+function numberRuns(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[.!?](?=\s|$)/)
+    .flatMap((sentence) => {
+      const runs: string[][] = [[]];
+      for (const token of sentence.match(/\d+|\p{L}+/gu) ?? []) {
+        const number = /^\d/.test(token) ? token : numberWords.get(token);
+        if (number !== undefined) runs.at(-1)!.push(number);
+        else if (!separatorWords.has(token)) runs.push([]);
+      }
+      return runs.map((run) => run.join(' '));
+    });
+}
+// The whole version: 2.4.2 and 12.4.1 are as wrong as no version at all.
+const version = { test: (answer: string) => numberRuns(answer).includes('2 4 1') };
 const gate = /\b17\b|seventeen|siebzehn/i;
 const sum = /\b42\b|forty[- ]two|zweiundvierzig/i;
 

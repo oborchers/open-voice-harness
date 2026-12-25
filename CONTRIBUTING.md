@@ -184,6 +184,9 @@ docker build -f tests/distribution/Dockerfile -t ovh-distribution-smoke .
 docker run --rm --network=none ovh-distribution-smoke
 ```
 
+A release also needs passed [core flows with live models](docs/release-live-check.md) for every
+provider. The release workflow stops without them.
+
 For each release, run the [platform smoke checks](docs/distribution.md).
 Use the [listening guide](docs/release-listening-checklist.md) to identify
 any audible risk that automated checks cannot resolve. Test only the affected
