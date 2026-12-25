@@ -1,5 +1,10 @@
 import { localAttachmentId } from '@ovh/core/contracts';
-import type { AttachmentAvailability, AttachmentId, TranscriptEntry } from '@ovh/core/contracts';
+import type {
+  ArtifactSummary,
+  AttachmentAvailability,
+  AttachmentId,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
 import { threadItemTarget, type ThreadItem } from './thread';
 
 export interface FileOccurrence {
@@ -16,6 +21,35 @@ export interface ConversationFile {
   name: string;
   availability: AttachmentAvailability | undefined;
   occurrences: FileOccurrence[];
+  /** The artifact of a PDF or HTML file, which its row opens. */
+  sheet?: ArtifactSummary;
+}
+
+/**
+ * One row for each file. A PDF or HTML file takes its artifact along, and one that no message
+ * shows is listed all the same.
+ */
+export function withSheets(
+  conversation: string,
+  files: readonly ConversationFile[],
+  texts: readonly ArtifactSummary[] | undefined,
+): ConversationFile[] {
+  const sheets = new Map(texts?.flatMap((text) => (text.file ? [[text.file.id, text]] : [])));
+  const listed = files.map((file) => {
+    const sheet = file.id && sheets.get(file.id);
+    if (!sheet) return file;
+    sheets.delete(file.id!);
+    return { ...file, sheet };
+  });
+  const unseen = [...sheets.values()].map((sheet) => ({
+    reference: `/v1/conversations/${conversation}/attachments/${sheet.file!.id}`,
+    id: sheet.file!.id,
+    name: sheet.file!.name,
+    availability: 'available' as const,
+    occurrences: [],
+    sheet,
+  }));
+  return [...listed, ...unseen];
 }
 
 function confirmedAvailability(

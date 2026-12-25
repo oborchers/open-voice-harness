@@ -13,6 +13,7 @@ import type {
 } from './contracts';
 import type { Conversations } from './conversation';
 import type { Kernel } from './kernel';
+import { removeFileTraces, type FilePorts, type FileTraces } from './file-deletion';
 import { jsonObject } from './json';
 
 const deletedNote = 'A text of this conversation was deleted.';
@@ -29,7 +30,9 @@ const line: TranscriptInput = {
 interface Ports {
   db: DatabasePort;
   kernel: Pick<Kernel, 'append' | 'session' | 'matchRecords'>;
-  conversations: Pick<Conversations, 'history' | 'rewrite' | 'discardRecording'>;
+  conversations: Pick<Conversations, 'history' | 'rewrite' | 'discardRecording'> &
+    FilePorts['conversations'];
+  acpOutput: FilePorts['acpOutput'];
   calls(session: SessionId): Call[];
   putRecord(record: StateRecord): void;
   addEntry(session: SessionId, entry: TranscriptInput): void;
@@ -70,10 +73,17 @@ function blankedMessage(message: Message): Message {
   return { ...message, state: message.state === 'queued' ? 'withdrawn' : message.state, data };
 }
 
+/** The line that stays for a deleted text, or for a deleted file. */
+function lineFor({ data }: Artifact): TranscriptInput {
+  if (!data.file) return line;
+  const toolEvent: TranscriptToolEvent = { ...line.toolEvent!, fileDeleted: true };
+  return { ...line, text: 'A file of this conversation was deleted.', toolEvent };
+}
+
 /** The one line that stays, or a hidden row. Neither keeps wording, sender or a way to open it. */
-function blankedEntry(entry: TranscriptEntry, kept: boolean): TranscriptEntry {
+function blankedEntry(entry: TranscriptEntry, kept: TranscriptInput | undefined): TranscriptEntry {
   const { sequence, conversationId, time } = entry;
-  const row = { ...line, sequence, conversationId, time };
+  const row = { ...(kept ?? line), sequence, conversationId, time };
   return kept ? row : { ...row, text: '', toolEvent: hidden, toolDelivery: true };
 }
 
@@ -86,8 +96,8 @@ function rewriteEntries(ports: Ports, artifact: Artifact, calls: Call[]): Transc
     .filter(({ toolEvent }) => toolEvent?.artifactId === id || ids.has(toolEvent?.callId ?? ''));
   const card = about.find(({ toolEvent }) => toolEvent?.artifactId === id) ?? about[0];
   return about.map((entry) => {
-    const next = blankedEntry(entry, entry === card);
-    const model = next.toolDelivery ? '' : deletedNote;
+    const next = blankedEntry(entry, entry === card ? lineFor(artifact) : undefined);
+    const model = next.toolDelivery ? '' : next.text;
     ports.conversations.rewrite(sessionId, next, { role: 'agent', text: model });
     return next;
   });
@@ -109,13 +119,28 @@ function removeEvents(
         AND json_extract(value,'$.data.input.id')=?4)
       OR (json_extract(value,'$.type')='conversation.transcript'
         AND json_extract(value,'$.data.sequence') IN (SELECT value FROM json_each(?3)))
-      OR (json_extract(value,'$.type')='external.input' AND instr(value,?4)>0))`,
-  ).run(artifact.sessionId, JSON.stringify(records), JSON.stringify(sequences), artifact.id);
+      OR (json_extract(value,'$.type')='external.input'
+        AND (instr(value,?4)>0 OR instr(value,?5)>0)))`,
+  ).run(
+    artifact.sessionId,
+    JSON.stringify(records),
+    JSON.stringify(sequences),
+    artifact.id,
+    artifact.data.file?.id ?? artifact.id,
+  );
+}
+
+/** A file also leaves the messages it came with. A text has no such traces. */
+function fileTraces(ports: Ports, artifact: Artifact, cards: TranscriptEntry[]): FileTraces {
+  const { sessionId, data } = artifact;
+  if (!data.file) return { entries: [], notices: [], result: false };
+  const done = new Set(cards.map(({ sequence }) => sequence));
+  return removeFileTraces(ports, sessionId, data.file.id, done);
 }
 
 /**
- * Removes one text for good, within the caller's transaction. The conversation itself, copies
- * that were sent elsewhere and the files the text shows stay.
+ * Removes one text or file for good, within the caller's transaction. The conversation itself,
+ * copies that were sent elsewhere and the images a text shows stay.
  */
 export function removeArtifact(
   ports: Ports,
@@ -129,11 +154,13 @@ export function removeArtifact(
   const notices = kernel
     .matchRecords<Message>(sessionId, "kind='msg'")
     .filter(({ data }) => jsonObject(data)['originId'] === id);
-  const entries = rewriteEntries(ports, artifact, calls);
+  const cards = rewriteEntries(ports, artifact, calls);
+  const traces = fileTraces(ports, artifact, cards);
+  const entries = [...cards, ...traces.entries];
   const records = [
     id,
     ...calls.flatMap(({ id: call, data }) => [call, jsonObject(data)['providerCallId']]),
-    ...notices.map((notice) => notice.id),
+    ...[...notices, ...traces.notices].map((notice) => notice.id),
   ] as string[];
   removeEvents(
     db,
@@ -150,9 +177,10 @@ export function removeArtifact(
   ports.conversations.discardRecording(sessionId);
   for (const call of calls) ports.putRecord(blankedCall(call, id));
   for (const notice of notices) ports.putRecord(blankedMessage(notice));
+  for (const notice of traces.notices) ports.putRecord(notice);
   for (const entry of entries)
     kernel.append(session, 'conversation.transcript', 'runtime', [sessionId], entry);
-  if (!entries.length) ports.addEntry(sessionId, line);
+  if (!entries.length && !traces.result) ports.addEntry(sessionId, lineFor(artifact));
   kernel.append(session, 'artifact.deleted', 'runtime', [id], { id, by });
   if (artifact.data.received) kernel.append(session, 'inbox.changed', 'runtime', [], {});
 }

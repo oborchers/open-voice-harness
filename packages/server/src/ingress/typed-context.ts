@@ -2,7 +2,9 @@ import { markInboxRead, storedExternalEnvelope } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { artifactContext, briefRead } from './voice-context';
 import type {
+  AttachmentId,
   ConversationAttachments,
+  Event,
   ExternalEnvelope,
   ModelAttachmentSource,
   ModelProvider,
@@ -25,8 +27,11 @@ export class TypedContext {
       now(): string;
     },
   ) {}
-  invalidate(): void {
-    this.cached = undefined;
+  /** Drops the cached history when something that it quotes changed or was deleted. */
+  observe({ sessionId, type, refs }: Event): void {
+    if (sessionId !== this.options.session) return;
+    const changed = type === 'record.changed' && refs.some((id) => /^(msg|task)_/.test(id));
+    if (changed || type === 'artifact.deleted') this.cached = undefined;
   }
   private history(before: number) {
     const {
@@ -89,19 +94,25 @@ export class TypedContext {
     const { store, session, files } = this.options;
     const current = new Set(message.input.attachments);
     const ids = new Set([...store.conversations.modelAttachmentIds(session, before), ...current]);
-    return [...ids].map((id) => {
-      const attachment = files.metadata(session, id);
-      return {
-        attachment,
-        external: this.envelope(id, JSON.stringify({ attachment, trust: 'external' })),
-        ...(!current.has(id) && { historical: true }),
-        // A model reads the extracted text of HTML. A PDF stays the file itself.
-        load: () =>
-          attachment.mediaType === 'text/html'
-            ? Buffer.from(files.text(session, id) ?? noText).toString('base64')
-            : files.source(session, id).data,
-      };
-    });
+    return [...ids]
+      .filter((id) => this.there(id))
+      .map((id) => {
+        const attachment = files.metadata(session, id);
+        return {
+          attachment,
+          external: this.envelope(id, JSON.stringify({ attachment, trust: 'external' })),
+          ...(!current.has(id) && { historical: true }),
+          // A model reads the extracted text of HTML. A PDF stays the file itself.
+          load: () =>
+            attachment.mediaType === 'text/html'
+              ? Buffer.from(files.text(session, id) ?? noText).toString('base64')
+              : files.source(session, id).data,
+        };
+      });
+  }
+  /** A file that was deleted has nothing left to send. */
+  private there(id: AttachmentId): boolean {
+    return this.options.files.availability(this.options.session, id) !== 'missing';
   }
   turn(model: ModelProvider, message: TypedMessage) {
     const { store, session } = this.options;
@@ -113,13 +124,16 @@ export class TypedContext {
       : sources.map(({ load, ...source }) => ({ ...source, data: load() }));
     return async (input: ModelTurn, signal: AbortSignal, onText: (delta: string) => void) => {
       const { summary, quotes } = this.summary(message, before);
+      // A tool of this turn can delete a file; the next step must not send it again.
+      const left = ({ attachment }: { attachment: { id: AttachmentId } }) =>
+        this.there(attachment.id);
       const turn = {
         ...input,
         summary,
-        ...(attachments && { attachments }),
+        ...(attachments && { attachments: attachments.filter(left) }),
       };
       const result = await (lazy
-        ? lazy(turn, signal, onText, sources)
+        ? lazy(turn, signal, onText, sources.filter(left))
         : model.turn(turn, signal, onText));
       if (!signal.aborted) markInboxRead(store, session, quotes);
       return result;

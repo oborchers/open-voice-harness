@@ -1,6 +1,7 @@
 import type {
   Artifact,
   ArtifactData,
+  ArtifactFile,
   ArtifactId,
   Clock,
   Record as StateRecord,
@@ -25,7 +26,7 @@ export type FileKind = (session: SessionId, id: string) => 'image' | 'file' | un
 /** A change to the revision that its author has seen. */
 type ArtifactChange = { revision: number } & ({ edits: TextEdit[] } | { text: string });
 
-type Problem = EditProblem | { code: 'stale_revision' | 'nothing_to_undo' };
+type Problem = EditProblem | { code: 'stale_revision' | 'nothing_to_undo' | 'view_only' };
 
 /** Why nothing was changed, in words for a model or an agent that tries again. */
 interface Refusal {
@@ -48,6 +49,7 @@ const problems: Record<Problem['code'], string> = {
   overlapping_edits: 'old overlaps another edit; combine them into one',
   stale_revision: 'The text has changed since that revision',
   nothing_to_undo: 'There is no change to take back',
+  view_only: 'This is a file, which cannot be edited',
 };
 
 function refusal(problem: Problem): Refusal {
@@ -79,6 +81,10 @@ export class Artifacts {
     if (!record?.id.startsWith('art_') || record.sessionId !== session) return;
     return record as Artifact;
   }
+  /** The one artifact of a file. */
+  forFile(session: SessionId, file: string): Artifact | undefined {
+    return this.all(session).find(({ data }) => data.file?.id === file);
+  }
   /** Texts written since then, shown or closed. */
   writtenSince(session: SessionId, time: string): Artifact[] {
     const all = this.store.matchRecords<Artifact>(session, "kind='art'");
@@ -98,20 +104,32 @@ export class Artifacts {
   closed(session: SessionId): Artifact[] {
     return this.all(session).filter(({ state }) => state === 'closed');
   }
-  /** A new text that must not cover the open one is kept closed. Its card opens it. */
+  /**
+   * A new text that must not cover the open one is kept closed. Its card opens it. A quiet one
+   * came with a message, which already is its place in the inbox.
+   */
   create(
     session: SessionId,
-    input: { id: ArtifactId; title: string; text: string; changedBy: Author; closed?: boolean },
+    input: {
+      id: ArtifactId;
+      title: string;
+      text: string;
+      file?: ArtifactFile;
+      changedBy: Author;
+      closed?: boolean;
+      quiet?: boolean;
+    },
   ): Artifact {
-    const { id, title, text, changedBy, closed } = input;
-    const data = { title: heading(title), text, revision: 1, changedBy };
-    this.checkImages(session, text);
+    const { id, title, text, file, changedBy, closed, quiet } = input;
+    const data = { title: heading(title), text, revision: 1, changedBy, ...(file && { file }) };
+    // The summary of a file is what was read from it, not a text that someone wrote for OVH.
+    if (!file) this.checkImages(session, text);
     const updatedAt = this.clock.now();
     const artifact: Artifact = {
       id,
       sessionId: session,
       state: closed ? 'closed' : 'open',
-      data: { ...data, updatedAt, ...received(changedBy, 1, updatedAt) },
+      data: { ...data, updatedAt, ...(!quiet && received(changedBy, 1, updatedAt)) },
     };
     return closed ? this.put(artifact) : this.show(artifact);
   }
@@ -148,6 +166,7 @@ export class Artifacts {
   ): ArtifactResult {
     return this.store.transaction(() => {
       const artifact = this.get(found.sessionId, found.id)!;
+      if (artifact.data.file) return { artifact, problem: refusal({ code: 'view_only' }) };
       const data = { ...artifact.data };
       // A change keeps the version before it again. Undo leaves none.
       delete data.previous;

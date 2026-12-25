@@ -83,14 +83,7 @@ export class TypedConversation {
       )
         this.voiceContext(this.active.message);
     });
-    const unsubscribeContext = options.store.subscribe((event) => {
-      if (
-        event.sessionId === options.session &&
-        event.type === 'record.changed' &&
-        event.refs.some((id) => id.startsWith('msg_') || id.startsWith('task_'))
-      )
-        this.context.invalidate();
-    });
+    const unsubscribeContext = options.store.subscribe((event) => this.context.observe(event));
     this.unsubscribe = () => {
       unsubscribeContext();
       unsubscribeLive();

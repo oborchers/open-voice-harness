@@ -672,10 +672,12 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         artifacts: Object.values(value.artifacts)
           .filter(({ sessionId }) => sessionId === id.replace('conv_', 'ses_'))
           .sort((a, b) => b.data.updatedAt.localeCompare(a.data.updatedAt))
-          .map(({ id, state, data: { title, revision, changedBy, updatedAt, received } }) => ({
-            ...{ id, title, revision, changedBy, updatedAt, state },
-            unread: received !== undefined,
-          })),
+          .map(
+            ({ id, state, data: { title, revision, changedBy, updatedAt, received, file } }) => ({
+              ...{ id, title, revision, changedBy, updatedAt, state, ...(file && { file }) },
+              unread: received !== undefined,
+            }),
+          ),
       })),
     conversationTextModel: () => Promise.resolve({ selectable: true }),
     saveConversationTextModel: (_id, model) =>

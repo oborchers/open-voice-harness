@@ -139,6 +139,34 @@ description and never loaded. Replacing an image or closing a text deletes no fi
 `sender` and `time`. Changes by the user and the model keep it. That version is the
 text's [unread inbox entry](backchannel.md#texts-on-screen).
 
+### Files as artifacts
+
+A PDF or HTML file of a conversation has one artifact. Its `data.file` names the file with
+`id`, `name`, `mediaType` and `size`, and `data.text` holds only its summary: the sender's
+words, otherwise the first 600 characters of the text read from the file. The list of a
+conversation carries `file` too.
+
+OVH creates it, closed, for every such file that appears in the conversation: one that the
+user sent, one that came with a notice and one that an agent's result holds. Those have no
+inbox entry of their own. A sender shows a file on its own with
+`{ "conversation_id": "conv_…", "title": "…", "file_id": "upl_…" }` and an optional `text`
+as the summary. That one has an unread inbox entry and is announced like a new text. Naming a
+file again returns its artifact and announces nothing. A file of another conversation or of
+another type fails with 400.
+
+A file artifact keeps revision 1. An edit or undo returns 409 with `view_only`, and
+`{{art_…@1}}` in a tool argument is rejected: the file is handed over by its ID.
+`artifact_read` over MCP returns `file_id`, `name`, `media_type` and one page of the
+document in `document`; continue with `offset` at `next_offset`. The bytes come from the
+attachment and file routes. Files stored before this feature stay plain downloads.
+
+`DELETE /v1/artifacts/{id}` of a file also removes its bytes and extracted text, including a
+result file that an agent returned. Messages that named it keep their wording and show
+`File deleted` in its place; a card becomes a line with `artifactDeleted` and
+`fileDeleted`. The file ID stays taken: a repeated upload of it fails. Replays of an agent's
+result file as history in stored outputs go with it. Copies that others hold stay, so an agent
+that replays its own session afterwards writes such a copy again.
+
 ## Choose a text model for one conversation
 
 `GET /v1/conversations/{id}/text-model` returns the effective `model`, the

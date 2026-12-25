@@ -24,6 +24,9 @@ function SafeLink({ children, href, node: _node, ...props }: ComponentProps<'a'>
     </a>
   );
 }
+function LinkText({ children }: ComponentProps<'a'>) {
+  return <>{children}</>;
+}
 /** Agent output is external text. A remote image would disclose data by loading. */
 function NoImage({ alt }: ComponentProps<'img'>) {
   return <span>{alt}</span>;
@@ -74,8 +77,11 @@ export function Markdown({
   className,
   changed,
   conversation,
+  links = true,
 }: {
   text: string;
+  /** Off for the summary of a file, whose links are left to the download. */
+  links?: boolean;
   className?: string;
   /** Parts of the source text whose blocks are marked. */
   changed?: ArtifactRange[] | undefined;
@@ -83,9 +89,12 @@ export function Markdown({
   conversation?: string;
 }) {
   const components = useMemo(
-    () =>
-      conversation ? { ...markdownComponents, img: ownImage(conversation) } : markdownComponents,
-    [conversation],
+    () => ({
+      ...markdownComponents,
+      ...(conversation && { img: ownImage(conversation) }),
+      ...(!links && { a: LinkText }),
+    }),
+    [conversation, links],
   );
   return (
     <div className={cn('markdown', className)}>

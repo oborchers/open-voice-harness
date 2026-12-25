@@ -4,6 +4,8 @@ import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
 import { IconButton } from './button';
 import { ConfirmDialog } from './delete-dialog';
+import { DownloadButton, FileBody } from './file-sheet';
+import type { Ports } from './hooks';
 import { Markdown } from './markdown';
 import { TextPager } from './text-pager';
 import type { ConversationTexts } from './use-conversation-texts';
@@ -62,13 +64,18 @@ const failures = {
   delete: 'Couldn’t delete the text. Try again.',
 };
 
-/** The question before a text is deleted. It names the text it was asked about. */
+/** The question before a text or file is deleted. It names what it was asked about. */
 function useDeleteQuestion({ id, data }: Artifact, remove: (id: string) => void) {
-  const [asked, setAsked] = useState<{ id: string; title: string }>();
+  const [asked, setAsked] = useState<{ id: string; title: string; file: boolean }>();
   const question = asked && {
-    title: 'Delete text?',
+    title: asked.file ? 'Delete file?' : 'Delete text?',
     explanation: (
-      <p>“{asked.title}” is removed permanently. Its images stay in the conversation.</p>
+      <p>
+        “{asked.title}” is removed permanently
+        {asked.file
+          ? ', also from the messages it came with.'
+          : '. Its images stay in the conversation.'}
+      </p>
     ),
     confirm: () => {
       setAsked(undefined);
@@ -76,12 +83,12 @@ function useDeleteQuestion({ id, data }: Artifact, remove: (id: string) => void)
     },
   };
   return {
-    ask: () => setAsked({ id, title: data.title }),
+    ask: () => setAsked({ id, title: data.title, file: !!data.file }),
     dialog: <ConfirmDialog question={question} close={() => setAsked(undefined)} />,
   };
 }
 
-/** Title, author and the keys of one shown text. */
+/** Title, author and the keys of one shown text or file. */
 function Head({
   id,
   env,
@@ -99,7 +106,8 @@ function Head({
   remove: () => void;
   close: () => void;
 }) {
-  const { title, text, previous } = artifact.data;
+  const { title, text, previous, file } = artifact.data;
+  const noun = file ? 'file' : 'text';
   return (
     <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-1 pl-4">
       <FileText className="mr-1 size-5 shrink-0 text-accent" aria-hidden="true" />
@@ -112,16 +120,49 @@ function Head({
       <span role="status" className="sr-only">
         {marked ? 'Text updated' : ''}
       </span>
-      <IconButton label="Undo last change" disabled={previous === undefined} onClick={undo}>
-        <Undo2 className="size-4" aria-hidden="true" />
-      </IconButton>
-      <CopyText key={artifact.id} env={env} text={text} />
-      <IconButton label="Delete text" onClick={remove}>
+      {file ? (
+        // A file is never edited, so it has no key for undo or copy.
+        <DownloadButton artifact={artifact} />
+      ) : (
+        <>
+          <IconButton label="Undo last change" disabled={previous === undefined} onClick={undo}>
+            <Undo2 className="size-4" aria-hidden="true" />
+          </IconButton>
+          <CopyText key={artifact.id} env={env} text={text} />
+        </>
+      )}
+      <IconButton label={`Delete ${noun}`} onClick={remove}>
         <Trash2 className="size-4" aria-hidden="true" />
       </IconButton>
-      <IconButton label="Close text" onClick={close}>
+      <IconButton label={`Close ${noun}`} onClick={close}>
         <X className="size-4" aria-hidden="true" />
       </IconButton>
+    </div>
+  );
+}
+
+/** The wording of a text. A long one scrolls by keyboard as well. */
+function TextBody({
+  artifact,
+  area,
+  marks,
+}: {
+  artifact: Artifact;
+  area: ReturnType<typeof useFreshChange>['area'];
+  marks: ReturnType<typeof useFreshChange>['marks'];
+}) {
+  return (
+    <div
+      ref={area}
+      tabIndex={0}
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+    >
+      <Markdown
+        text={artifact.data.text}
+        changed={marks}
+        conversation={artifact.sessionId.replace(/^ses_/, 'conv_')}
+        className="mx-auto max-w-3xl break-words"
+      />
     </div>
   );
 }
@@ -131,13 +172,13 @@ function Head({
  * model opens it while the user may be typing.
  */
 export function ArtifactView({
-  env,
+  ports,
   artifact,
   control,
   texts,
   sheet = false,
 }: {
-  env: BrowserEnv;
+  ports: Pick<Ports, 'api' | 'env'>;
   artifact: Artifact;
   texts: ConversationTexts;
   /** On a phone the text lies over the history as a sheet with an edge of its own. */
@@ -148,10 +189,12 @@ export function ArtifactView({
     close: (id: string) => void;
     undo: (artifact: Artifact) => void;
     remove: (id: string) => void;
+    markRendered: (id: string) => void;
   };
 }) {
   const heading = useId();
-  const { text } = artifact.data;
+  const { env } = ports;
+  const { file } = artifact.data;
   const { marks, area } = useFreshChange(env, artifact);
   const close = () => control.close(artifact.id);
   const deletion = useDeleteQuestion(artifact, control.remove);
@@ -174,23 +217,21 @@ export function ArtifactView({
       />
       {control.failed && (
         <p role="alert" className="px-4 py-1 text-sm text-warn">
-          {failures[control.failed]}
+          {file
+            ? failures[control.failed].replace('the text', 'the file')
+            : failures[control.failed]}
         </p>
       )}
-      {/* A long text scrolls by keyboard as well. */}
-      <div
-        key={artifact.id}
-        ref={area}
-        tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
-      >
-        <Markdown
-          text={text}
-          changed={marks}
-          conversation={artifact.sessionId.replace(/^ses_/, 'conv_')}
-          className="mx-auto max-w-3xl break-words"
+      {file ? (
+        <FileBody
+          key={artifact.id}
+          api={ports.api}
+          artifact={artifact}
+          shown={() => control.markRendered(artifact.id)}
         />
-      </div>
+      ) : (
+        <TextBody key={artifact.id} artifact={artifact} area={area} marks={marks} />
+      )}
       <TextPager texts={texts.list} shown={artifact.id} show={control.show} />
     </section>
   );

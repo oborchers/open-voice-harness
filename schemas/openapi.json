@@ -20329,6 +20329,10 @@
             "const": true,
             "description": "The text of this entry was deleted. Nothing opens it."
           },
+          "fileDeleted": {
+            "const": true,
+            "description": "What was deleted was a file."
+          },
           "callId": {
             "$ref": "#/components/schemas/CallId"
           },
@@ -22528,6 +22532,32 @@
           "kind"
         ]
       },
+      "ArtifactFile": {
+        "description": "The PDF or HTML file that an artifact shows. The artifact's text is then only its summary.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AttachmentId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mediaType",
+          "size"
+        ]
+      },
       "ArtifactSummary": {
         "description": "One text of a conversation without its wording.",
         "type": "object",
@@ -22559,6 +22589,9 @@
           "unread": {
             "type": "boolean",
             "description": "A version of another sender that nobody has read."
+          },
+          "file": {
+            "$ref": "#/components/schemas/ArtifactFile"
           }
         },
         "required": [
@@ -22598,6 +22631,10 @@
           },
           "text": {
             "type": "string"
+          },
+          "file": {
+            "$ref": "#/components/schemas/ArtifactFile",
+            "description": "Set for a file artifact. It cannot be changed."
           },
           "revision": {
             "type": "integer",
@@ -22707,7 +22744,11 @@
           },
           "text": {
             "type": "string",
-            "description": "Markdown text to show."
+            "description": "Markdown text to show. With file_id it is the summary of the file and may be left out."
+          },
+          "file_id": {
+            "$ref": "#/components/schemas/AttachmentId",
+            "description": "A PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one."
           },
           "sender": {
             "type": "string",
@@ -22723,8 +22764,7 @@
         },
         "required": [
           "conversation_id",
-          "title",
-          "text"
+          "title"
         ]
       },
       "ArtifactChange": {
@@ -22778,7 +22818,8 @@
               "empty_old",
               "text_not_found",
               "ambiguous_text",
-              "overlapping_edits"
+              "overlapping_edits",
+              "view_only"
             ]
           },
           "edit": {
@@ -22818,6 +22859,23 @@
         "properties": {
           "artifact_id": {
             "$ref": "#/components/schemas/ArtifactId"
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      },
+      "McpArtifactRead": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/components/schemas/ArtifactId"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "For a file: where to continue its document text, the next_offset of the last page."
           }
         },
         "required": [

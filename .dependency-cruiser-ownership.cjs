@@ -8,6 +8,7 @@ const coreOwnership = [
     folders: ['kernel'],
     files: [
       'backend-contracts.ts',
+      'deleted-file.ts',
       'envelope.ts',
       'event-scope.ts',
       'event-versions.ts',
@@ -124,6 +125,7 @@ const coreOwnership = [
       'store-views.ts',
       'conversation-deletion.ts',
       'artifact-deletion.ts',
+      'file-deletion.ts',
       'runtime-composition.ts',
       'runtime-composition-ports.d.ts',
       'tool-transcript.ts',

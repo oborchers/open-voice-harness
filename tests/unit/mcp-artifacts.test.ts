@@ -23,6 +23,7 @@ function setup() {
     },
     read: () => ({ id: artifactId, state: 'open' }) as Artifact,
     change: () => undefined,
+    document: () => ({ text: '', nextOffset: null }),
     remove: (id) => id === artifactId,
   };
   const call = (name: string, args: unknown, key = '') =>

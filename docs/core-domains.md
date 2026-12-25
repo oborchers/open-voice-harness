@@ -44,14 +44,14 @@ Cross-package code uses package exports.
 
 | Owner                                 | Paths relative to `packages/core/src`                                                                                                                                           |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel                                | `kernel/`, `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts` |
+| kernel                                | `kernel/`, `backend-contracts.ts`, `deleted-file.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts` |
 | contracts                             | `contracts/`                                                                                                                                                                    |
 | generated                             | `generated/`                                                                                                                                                                    |
 | schema                                | `migrations/`, `acp-result-file.ts`                                                                                                                                             |
 | usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                       |
 | conversation, call, artifact, request | Each owner's named folder                                                                                                                                                       |
 | agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                       |
-| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `artifact-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`          |
+| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`          |
 
 Folders include files recursively, including declarations. Unknown folders and
 zero or multiple module assignments fail. Contracts, generated validation and

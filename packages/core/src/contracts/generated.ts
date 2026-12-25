@@ -91,14 +91,14 @@ export type Record = Task | Message | Request | Call | Turn | Item | Attempt | A
 export type ArtifactId = string & {readonly __brand: "ArtifactId"};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TypedMessageId".
- */
-export type TypedMessageId = string & {readonly __brand: "TypedMessageId"};
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AttachmentId".
  */
 export type AttachmentId = string & {readonly __brand: "AttachmentId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedMessageId".
+ */
+export type TypedMessageId = string & {readonly __brand: "TypedMessageId"};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AdapterName".
@@ -1106,6 +1106,7 @@ export interface Artifact {
 export interface ArtifactData {
   title: string;
   text: string;
+  file?: ArtifactFile;
   /**
    * Counts the versions of the text. Opening and closing keep it.
    */
@@ -1128,6 +1129,15 @@ export interface ArtifactData {
     sender: string;
     time: string;
   };
+}
+/**
+ * Set for a file artifact. It cannot be changed.
+ */
+export interface ArtifactFile {
+  id: AttachmentId;
+  name: string;
+  mediaType: string;
+  size: number;
 }
 /**
  * Who wrote the current text.
@@ -4697,6 +4707,10 @@ export interface TranscriptToolEvent {
    * The text of this entry was deleted. Nothing opens it.
    */
   artifactDeleted?: true;
+  /**
+   * What was deleted was a file.
+   */
+  fileDeleted?: true;
   callId?: CallId;
   state:
     | "running"
@@ -5780,6 +5794,18 @@ export interface ArtifactAuthor1 {
   name?: string;
 }
 /**
+ * The PDF or HTML file that an artifact shows. The artifact's text is then only its summary.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactFile".
+ */
+export interface ArtifactFile1 {
+  id: AttachmentId;
+  name: string;
+  mediaType: string;
+  size: number;
+}
+/**
  * One text of a conversation without its wording.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5796,6 +5822,7 @@ export interface ArtifactSummary {
    * A version of another sender that nobody has read.
    */
   unread: boolean;
+  file?: ArtifactFile1;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5832,9 +5859,13 @@ export interface ArtifactCreate {
    */
   title: string;
   /**
-   * Markdown text to show.
+   * Markdown text to show. With file_id it is the summary of the file and may be left out.
    */
-  text: string;
+  text?: string;
+  /**
+   * A PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one.
+   */
+  file_id?: string & {readonly __brand: "AttachmentId"};
   /**
    * Your name, shown with the text. Without it, the name of your credential.
    */
@@ -5873,7 +5904,7 @@ export interface ArtifactChange {
  */
 export interface ArtifactRefusal {
   error: string;
-  code: "stale_revision" | "empty_old" | "text_not_found" | "ambiguous_text" | "overlapping_edits";
+  code: "stale_revision" | "empty_old" | "text_not_found" | "ambiguous_text" | "overlapping_edits" | "view_only";
   /**
    * Which edit, counted from 1.
    */
@@ -5890,6 +5921,17 @@ export interface ArtifactRefusal {
  */
 export interface McpArtifactLookup {
   artifact_id: ArtifactId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpArtifactRead".
+ */
+export interface McpArtifactRead {
+  artifact_id: ArtifactId;
+  /**
+   * For a file: where to continue its document text, the next_offset of the last page.
+   */
+  offset?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

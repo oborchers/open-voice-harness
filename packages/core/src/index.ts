@@ -120,7 +120,12 @@ export type { UsageOwner, UsageMeasure } from './usage';
 export { OperatorInbox } from './inbox';
 
 export { parseInboxReadChange, parseArtifactAction } from './validation';
-export { parseArtifactCreate, parseArtifactChange, parseArtifactLookup } from './validation';
+export {
+  parseArtifactCreate,
+  parseArtifactChange,
+  parseArtifactLookup,
+  parseArtifactRead,
+} from './validation';
 export { parseFileUpload, parseFileLookup } from './validation';
 
 export { artifactRead, markInboxRead } from './inbox';

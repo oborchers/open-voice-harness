@@ -9,7 +9,10 @@ import { attachmentFiles } from './owned-runtime';
 
 export function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean) {
   const files = attachmentFiles(loaded);
-  const { db, store } = openState(loaded.statePath, (session, id) => files.kind(session, id));
+  const { db, store } = openState(loaded.statePath, {
+    fileKind: (session, id) => files.kind(session, id),
+    removeFile: (session, id) => files.discard(session, id),
+  });
   const tokens = new Tokens(db, digest, identity);
   const auth = loaded.config.values.auth;
   const token = auth?.token_env ? environment(auth.token_env) : undefined;

@@ -101,6 +101,9 @@ function unresolved(
   if (before.includes('delete')) return `Nothing was sent. ${id} is deleted in this same step.`;
   if (before.includes('edit') || before.includes('undo'))
     return `Nothing was sent. ${id} changes in this same step. Repeat the call after the change returned, with its new revision.`;
+  const { file } = artifact.data;
+  if (file)
+    return `Nothing was sent. ${id} is a file, so it has no text to insert. Pass its file ID ${file.id} to agent_submit instead.`;
   const current = artifact.data.revision;
   if (current !== revision)
     return `Nothing was sent. ${id} is at revision ${current}, not ${revision}. Repeat the call once with {{${id}@${current}}}.`;
