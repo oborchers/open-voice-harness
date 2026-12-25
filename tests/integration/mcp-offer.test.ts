@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { conversationId } from '@ovh/core';
+import { FakeLive } from '@ovh/live';
 import type { JsonValue } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
@@ -202,11 +203,76 @@ test('the tools of OVH are complete and first, however much connected servers br
   expect(tools.length).toBeLessThanOrEqual(128);
 });
 
+/** A reference has no direct declaration, so only mcp_call reaches this tool. */
+const referring = {
+  name: 'file_ticket',
+  inputSchema: {
+    type: 'object',
+    properties: { ticket: { $ref: '#/$defs/ticket' } },
+    $defs: { ticket: { type: 'string' } },
+  },
+};
+const offersCall = (tools: Declared[]) => tools.some(({ name }) => name === 'mcp_call');
+
+test.each(['gpt', 'gemini'] as const)(
+  '%s is offered mcp_call only while a tool has no declaration of its own',
+  async (adapter) => {
+    const provider = adapter === 'gpt' ? gpt : gemini;
+    const declared = workspace(provider);
+    servers(declared, { desk: httpPeer({ tools: [ask] }).url });
+    expect(offersCall(await startOffer(adapter, declared).call('desk'))).toBe(false);
+    const unfit = workspace(provider);
+    servers(unfit, { desk: httpPeer({ tools: [ask, referring] }).url });
+    expect(offersCall(await startOffer(adapter, unfit).call('desk'))).toBe(true);
+    const large = workspace(provider);
+    servers(large, { warehouse: httpPeer({ tools: small(60, 40) }).url });
+    expect(offersCall(await startOffer(adapter, large).call('warehouse'))).toBe(true);
+  },
+);
+
+test('a provider that cannot change the offer keeps mcp_call for what arrives later', async () => {
+  // Every provider takes this schema, so the tool itself is declared.
+  const closed = { type: 'object', properties: {}, required: [], additionalProperties: false };
+  const options = workspace();
+  servers(options, { desk: httpPeer({ tools: [{ name: 'ping', inputSchema: closed }] }).url });
+  const connects: string[][] = [];
+  const app = start(options, {
+    live: () => {
+      const fake = new FakeLive();
+      const connect = fake.connect.bind(fake);
+      fake.connect = (input) => {
+        connects.push((input.tools ?? []).map(({ name }) => name));
+        connect(input);
+      };
+      return fake;
+    },
+  });
+  cleanup.push(() => app.close());
+  await loaded(app, 'desk');
+  await client(app.url, cleanup);
+  await until(() => connects.length > 0);
+  expect(connects[0]).toEqual(expect.arrayContaining(['mcp_call', 'desk__ping']));
+});
+
+test('mcp_call joins the running call with a tool that needs it', async () => {
+  const listed = Promise.withResolvers<void>();
+  const peer = geminiPeer();
+  const options = workspace(gemini);
+  servers(options, { desk: httpPeer({ tools: [referring], listGate: listed.promise }).url });
+  const app = start(options, { liveSockets: peer.factory });
+  cleanup.push(() => app.close());
+  await client(app.url, cleanup);
+  expect(JSON.stringify(peer.frames)).not.toContain('"name":"mcp_call"');
+  listed.resolve();
+  await until(() => JSON.stringify(peer.frames.at(-1)).includes('"name":"mcp_call"'));
+  expect(peer.frames.at(-1)!.contextUpdate).toBeDefined();
+});
+
 test('the permission for mcp_call covers the direct tools', async () => {
   const options = workspace(gpt + '[profile.tools]\nenabled=["mcp_discover","mcp_call"]');
   servers(options, { desk: httpPeer({ tools: [ask] }).url });
   const tools = await startOffer('gpt', options).call('desk');
-  expect(tools.map(({ name }) => name)).toEqual(['mcp_discover', 'mcp_call', 'desk__ask_session']);
+  expect(tools.map(({ name }) => name)).toEqual(['mcp_discover', 'desk__ask_session']);
 });
 
 test('a tool that the profile does not allow takes no room from one that it does', async () => {
@@ -454,11 +520,13 @@ test('a typed turn can call in its next step what its search found', async () =>
   const warehouse = httpPeer({ tools: small(60, 40) });
   servers(options, { warehouse: warehouse.url });
   const offered: boolean[] = [];
+  const generic: boolean[] = [];
   const answered = Promise.withResolvers<void>();
   const app = start(options, {
     textModel: {
       turn(input) {
         offered.push(input.tools.some(({ name }) => name === 'warehouse__tool_7'));
+        generic.push(input.tools.some(({ name }) => name === 'mcp_call'));
         const calls = [
           { name: 'mcp_discover', input: { query: 'tool_7' } },
           { name: 'warehouse__tool_7', input: { id: 'r1' } },
@@ -484,7 +552,33 @@ test('a typed turn can call in its next step what its search found', async () =>
   expect(response.status).toBe(200);
   await answered.promise;
   expect(offered).toEqual([false, true, true]);
+  // The rest of the catalog still has no declaration.
+  expect(generic).toEqual([true, true, true]);
   expect(warehouse.counts.call).toBe(1);
+});
+
+test('a typed turn has no mcp_call while every tool is declared', async () => {
+  const options = workspaceWithDesk();
+  const seen = Promise.withResolvers<string[]>();
+  const app = start(options, {
+    textModel: {
+      turn(input) {
+        seen.resolve(input.tools.map(({ name }) => name));
+        return Promise.resolve({ text: 'Done', finish: 'stop' as const, toolCalls: [] });
+      },
+    },
+  });
+  cleanup.push(() => app.close());
+  await loaded(app, 'desk');
+  const id = conversationId(app.store.events(0)[0]!.sessionId);
+  await fetch(new URL(`/v1/conversations/${id}/messages`, app.url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'ask' },
+    body: JSON.stringify({ text: 'Ask a session.' }),
+  });
+  const names = await seen.promise;
+  expect(names).toContain('desk__ask_session');
+  expect(names).not.toContain('mcp_call');
 });
 
 test('a model that asks for the names of a slow server is not kept waiting', async () => {

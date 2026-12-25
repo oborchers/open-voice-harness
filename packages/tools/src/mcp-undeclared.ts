@@ -7,16 +7,20 @@ export class McpUndeclared {
   /** Marked server descriptions, so that an unchanged one is quoted with the same bytes. */
   private readonly quoted = new Map<string, string>();
   constructor(private readonly port: McpToolsPort) {}
-  note(offered: ReadonlySet<string>): string | undefined {
+  /** The servers with tools that the profile allows and the offer does not declare. */
+  hidden(offered: ReadonlySet<string>): { server: McpClient; count: number }[] {
     const { registry, servers, routes } = this.port;
-    if (!registry) return;
-    const hidden = [...servers.values()].flatMap((server) => {
+    if (!registry) return [];
+    return [...servers.values()].flatMap((server) => {
       const count = [...routes].filter(
         ([name, route]) =>
           route.server === server && !offered.has(name) && registry.permits(name, true),
       ).length;
       return count ? [{ server, count }] : [];
     });
+  }
+  note(offered: ReadonlySet<string>): string | undefined {
+    const hidden = this.hidden(offered);
     if (!hidden.length) return;
     const list = hidden.map(({ server, count }) => `${server.source.name} (${count})`).join(', ');
     const about = hidden.flatMap(({ server }) => this.quote(server)).slice(0, serverAboutServers);

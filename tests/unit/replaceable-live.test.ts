@@ -160,7 +160,10 @@ test.each([['new'], []])(
     expect(requests).toEqual([current.map(({ name }) => name), current.map(({ name }) => name)]);
     reject();
     expect(changes.map(([, , status]) => status)).toEqual(['sent', 'current-call', 'rejected']);
-    expect(await reload(same)).toMatchObject({ directUpdate: 'current-call' });
+    // A refused new declaration is replaced right away. Otherwise the next reload retries.
+    expect(await reload(same)).toMatchObject({
+      directUpdate: names.length ? 'unchanged' : 'current-call',
+    });
     expect(requests).toHaveLength(3);
     expect(opened).toEqual([1]);
     owner.adapter.close();

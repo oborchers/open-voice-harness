@@ -66,7 +66,7 @@ export function voiceRelay(
     hostedTools: HostedTool[];
     connected?(name: string): boolean;
     room?: { exceeded: boolean };
-    named?(tools: LiveTool[]): LiveTool[];
+    named?(tools: LiveTool[], changeable: boolean): LiveTool[];
     instructions(): ReturnType<typeof instructionSources>;
     startCall(): void;
     finishCall?(): void;
@@ -121,7 +121,12 @@ export function voiceRelay(
       const timestamp = resolved.summary
         ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
         : undefined;
-      const connection = plannedConnection(tools, instructionCore(loaded, timestamp), available);
+      const connection = plannedConnection(
+        tools,
+        instructionCore(loaded, timestamp),
+        available,
+        live.updateTools !== undefined,
+      );
       return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
     },
   });
@@ -134,10 +139,11 @@ function plannedConnection(
     instructions(): ReturnType<typeof instructionSources>;
     connected?(name: string): boolean;
     room?: { exceeded: boolean };
-    named?(tools: LiveTool[]): LiveTool[];
+    named?(tools: LiveTool[], changeable: boolean): LiveTool[];
   },
   core: ReturnType<typeof instructionCore>,
   available: ReturnType<typeof voiceToolCatalog>,
+  changeable: boolean,
 ) {
   const connected = ({ name }: LiveTool) => tools.connected?.(name) === true;
   const { connection } = planWithConnected(
@@ -149,7 +155,9 @@ function plannedConnection(
   );
   if (tools.room)
     tools.room.exceeded = available.tools.some(connected) && !connection.tools?.some(connected);
-  return tools.named ? { ...connection, tools: tools.named(connection.tools ?? []) } : connection;
+  return tools.named
+    ? { ...connection, tools: tools.named(connection.tools ?? [], changeable) }
+    : connection;
 }
 
 function voiceHooks(

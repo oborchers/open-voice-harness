@@ -29,11 +29,13 @@ function replaceableToolOffer(observer?: ToolOfferObserver) {
   let confirmed: LiveTool[] = [];
   /** Declarations the provider refused. They stay out for this conversation. */
   const refused = new Set<string>();
+  const onRefused = new Set<() => void>();
   const admitted = (tools: LiveTool[]) =>
     tools.filter((tool) => !refused.has(JSON.stringify(tool)));
   return {
     get: () => offer,
     admitted,
+    onRefused: (listener: () => void) => void onRefused.add(listener),
     set(tools?: LiveTool[]) {
       offer = tools ? { tools, unconfirmed: new Map() } : undefined;
       confirmed = tools ?? [];
@@ -44,11 +46,12 @@ function replaceableToolOffer(observer?: ToolOfferObserver) {
       if (!previous) return 'next-call';
       let applied: Offer | undefined;
       const base = confirmed;
-      const known = new Set(base.map((tool) => JSON.stringify(tool)));
-      const added = tools.filter((tool) => !known.has(JSON.stringify(tool)));
+      const taken = new Set(base.map((tool) => JSON.stringify(tool)));
+      const added = tools.filter((tool) => !taken.has(JSON.stringify(tool)));
       const affected = new Set([...previous.unconfirmed.keys(), ...changed]);
       // Each update has its own refusal, which can arrive late and after the acknowledgment.
       const rejected = () => {
+        const known = refused.size;
         // Only a connected schema is foreign. A tool of OVH, such as the search, is never dropped.
         for (const tool of added) if (tool.name.includes('__')) refused.add(JSON.stringify(tool));
         if (applied && offer === applied) {
@@ -57,6 +60,8 @@ function replaceableToolOffer(observer?: ToolOfferObserver) {
           confirmed = base;
         }
         observer?.changed(previous.tools, tools, 'rejected');
+        // Only a new refusal changes the offer, so that telling about it cannot repeat forever.
+        if (refused.size > known) onRefused.forEach((listener) => listener());
       };
       const status = (await adapter.updateTools?.(tools, rejected)) ?? 'next-call';
       if (offer !== previous) return 'next-call';
@@ -73,6 +78,8 @@ function replaceableToolOffer(observer?: ToolOfferObserver) {
 }
 
 function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
+  if (current.updateTools) adapter.updateTools = current.updateTools.bind(current);
+  else delete adapter.updateTools;
   if (current.updateDelegation) adapter.updateDelegation = current.updateDelegation.bind(current);
   else delete adapter.updateDelegation;
   if (current.negotiate) adapter.negotiate = current.negotiate.bind(current);
@@ -157,6 +164,7 @@ export function replaceableLive(
     profile: () => current.profile,
     toolOffer: offer.get,
     admitted: offer.admitted,
+    onRefused: offer.onRefused,
     updateToolOffer: (tools: LiveTool[], changed: string[]) =>
       offer.update(current.adapter, tools, changed),
     refresh() {

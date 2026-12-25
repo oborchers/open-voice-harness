@@ -1,7 +1,7 @@
 import type { LiveTool, McpObservation, McpToolReload } from '@ovh/core/contracts';
 import type { replaceableLive } from './replaceable-live';
 import type { toolServices } from './tools';
-import { searchTool } from './mcp-search-note';
+import { callTool, searchTool } from './mcp-search-note';
 
 type Provider = ReturnType<typeof replaceableLive>;
 type Ready = Extract<McpToolReload, { status: 'ready' }>;
@@ -30,7 +30,7 @@ interface OfferRules {
   /** Whether the startup instructions leave room for these tools. */
   fits?: (tools: LiveTool[]) => boolean;
   /** Adds what the tools leave out. */
-  named?: (tools: LiveTool[]) => LiveTool[];
+  named?: (tools: LiveTool[], changeable: boolean) => LiveTool[];
 }
 
 /** Owns the tool offer of the running call: nothing else replaces it. */
@@ -45,12 +45,13 @@ export function mcpVoiceTools(
   /** What the call should offer: nothing the provider refused, nothing that leaves no room. */
   function planned(): LiveTool[] {
     const tools = provider.admitted(available());
-    if (!tools.some(connected) || fits(tools)) return named(tools);
-    return named(tools.filter((tool) => !connected(tool)));
+    const fitting =
+      !tools.some(connected) || fits(tools) ? tools : tools.filter((tool) => !connected(tool));
+    return named(fitting, provider.current().updateTools !== undefined);
   }
   /**
-   * The tools of OVH stay as the call has them, except for what the search tool says is missing.
-   * Those of connected servers are matched in full.
+   * The tools of OVH stay as the call has them, except for what the search tool says is missing and
+   * whether mcp_call is needed. Those of connected servers are matched in full.
    */
   async function apply() {
     const current = active() ? provider.toolOffer() : undefined;
@@ -58,9 +59,10 @@ export function mcpVoiceTools(
     const declarations = planned();
     const search = declarations.find(({ name }) => name === searchTool);
     const own = current.tools
-      .filter((tool) => !connected(tool))
+      .filter((tool) => !connected(tool) && tool.name !== callTool)
       .map((tool) => (tool.name === searchTool && search ? search : tool));
-    const next = [...own, ...declarations.filter(connected)];
+    const call = declarations.filter(({ name }) => name === callTool);
+    const next = [...own, ...call, ...declarations.filter(connected)];
     const changed = differing(current.tools, next);
     for (const name of current.unconfirmed.keys())
       if (serverFor(name) !== undefined && !changed.includes(name)) changed.push(name);
@@ -72,9 +74,9 @@ export function mcpVoiceTools(
     const declarations = planned();
     const generic = !enabled
       ? 'unavailable'
-      : offer?.tools.some(({ name }) => name === 'mcp_call')
+      : offer?.tools.some(({ name }) => name === callTool)
         ? 'current-call'
-        : declarations.some(({ name }) => name === 'mcp_call')
+        : declarations.some(({ name }) => name === callTool)
           ? 'next-call'
           : 'unavailable';
     return tools.map((tool) => {
@@ -108,9 +110,13 @@ export function mcpVoiceTools(
       () => {},
       () => {},
     );
+  // What the provider refused is called through mcp_call, which the next replacement adds.
+  provider.onRefused(() => void sync());
   /** Offers what a search found and returns the names that the running call can call. */
   async function offerFound(names: string[]): Promise<ReadonlySet<string>> {
     await sync();
+    // A refusal queued one more replacement. The answer waits for it, too.
+    await pending;
     const found = status(names.map((name) => ({ name, qualifiedName: name })));
     return new Set(
       found

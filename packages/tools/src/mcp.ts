@@ -169,6 +169,10 @@ export class McpTools implements McpCall {
   undeclared(offered: ReadonlySet<string>): string | undefined {
     return this.leftOut.note(offered);
   }
+  /** Whether an offer of these tool names leaves a connected tool without a declaration. */
+  leavesOut(offered: ReadonlySet<string>): boolean {
+    return this.leftOut.hidden(offered).length > 0;
+  }
   /** How a search loads the catalogs that are not there yet. */
   loadWith(loader: McpLoader): void {
     this.finder.loadWith(loader);

@@ -31,6 +31,7 @@ export function builtinPorts(
     ruleState: { prompt(): string; captureContext: BuiltinPorts['captureContext'] };
     envelope: (text: string) => ExternalEnvelope;
     usageStore?: Store;
+    voiceTools: { withoutSpareCall(tools: LiveTool[]): LiveTool[] };
   },
   gate: EffectGate,
   secrets: SecretOptions,
@@ -38,15 +39,17 @@ export function builtinPorts(
 ): BuiltinPorts {
   const { usageStore } = services;
   const catalog = () =>
-    services.tools
-      .modelDefinitions(true)
-      .filter(
-        (tool) =>
-          !['agent_working_folder', 'artifact', 'call_control', instructionReader].includes(
-            tool.name,
-          ) &&
-          (!readOnly() || tool.effect === 'read'),
-      );
+    services.voiceTools.withoutSpareCall(
+      services.tools
+        .modelDefinitions(true)
+        .filter(
+          (tool) =>
+            !['agent_working_folder', 'artifact', 'call_control', instructionReader].includes(
+              tool.name,
+            ) &&
+            (!readOnly() || tool.effect === 'read'),
+        ),
+    );
   // A provider can receive and bill for an inference even when its response is lost.
   const model = (config: ModelConfig, usage?: ModelUsageObserver) =>
     sdkModelProvider({

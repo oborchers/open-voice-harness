@@ -6,6 +6,7 @@ import { McpTools } from '@ovh/tools';
 import { strictFunction } from '../../packages/live/src/openai-strict';
 import { clientToolAllowed } from '../../packages/server/src/bootstrap/client-policy';
 import { planWithConnected } from '../../packages/server/src/bootstrap/live-instructions';
+import { withoutSpareCall } from '../../packages/server/src/bootstrap/mcp-search-note';
 import { mcpCatalogs } from '../../packages/server/src/bootstrap/mcp-loading';
 import { mcpVoiceTools } from '../../packages/server/src/bootstrap/mcp-voice-tools';
 import { replaceableLive } from '../../packages/server/src/bootstrap/replaceable-live';
@@ -124,6 +125,8 @@ function call(
   available: () => LiveTool[],
   updateTools: NonNullable<LiveAdapter['updateTools']>,
   fits?: (tools: LiveTool[]) => boolean,
+  /** Whether a connected tool has no declaration, which decides about mcp_call. */
+  leavesOut?: (offered: ReadonlySet<string>) => boolean,
 ) {
   const adapter: LiveAdapter = new RelayLive();
   adapter.updateTools = updateTools;
@@ -149,7 +152,10 @@ function call(
     () => true,
     available,
     (name) => name.split('__')[0],
-    fits ? { fits } : {},
+    {
+      ...(fits ? { fits } : {}),
+      ...(leavesOut ? { named: withoutSpareCall(leavesOut) } : {}),
+    },
   );
   return { owner, connect, voice };
 }
@@ -234,6 +240,26 @@ test('a tool that the provider refused is called through mcp_call', async () => 
   f.connect(available);
   available = [tool('mcp_call'), tool('a__bad')];
   expect([...(await f.voice.offerFound(['a__bad']))]).toEqual([]);
+});
+
+test('a refusal adds mcp_call to the offer for the refused tool', async () => {
+  let available = [tool('mcp_call')];
+  const sent: string[][] = [];
+  const f = call(
+    () => available,
+    (tools, rejected) => {
+      sent.push(names(tools));
+      if (names(tools).includes('a__bad')) rejected();
+      return 'current-call';
+    },
+    undefined,
+    (offered) => !offered.has('a__bad'),
+  );
+  f.connect([]);
+  available = [tool('mcp_call'), tool('a__bad')];
+  await f.voice.offerFound(['a__bad']);
+  expect(sent).toEqual([['a__bad'], ['mcp_call']]);
+  expect(names(f.owner.toolOffer()?.tools)).toEqual(['mcp_call']);
 });
 
 test('connected tools without room stay out of the start and of every replacement', async () => {

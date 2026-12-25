@@ -313,7 +313,7 @@ OVH can bound without losing content:
   name list holds one name and sentence per tool.
 - [Connected tools are offered directly](runtime-contract.md#tools-offered-from-the-start)
   from the start of a conversation, up to 32 KiB. Every other tool stays callable
-  through `mcp_call`.
+  through `mcp_call`, which is offered only while such a tool exists.
 
 This slows the growth but sets no ceiling. Results, model output and repeated
 reads still add up. Only a new provider session empties the backend history.

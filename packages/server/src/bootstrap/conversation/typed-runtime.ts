@@ -44,7 +44,10 @@ export function attachTyped(owned: ReturnType<typeof ownedVoice>, options: Typed
     next: () => identity.next('txt'),
     now: () => clock.now(),
     model: (id) => override ?? requireTextModel(route(id)),
-    tools: () => services.tools.modelDefinitions().filter(({ name }) => name !== instructionReader),
+    tools: () =>
+      services.voiceTools.withoutSpareCall(
+        services.tools.modelDefinitions().filter(({ name }) => name !== instructionReader),
+      ),
     runToolBatch,
     policy: () => {
       const allowed = callToolPolicy();
