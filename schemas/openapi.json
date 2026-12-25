@@ -13915,12 +13915,12 @@
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "Character position to start at: 0 first, then nextOffset."
+            "description": "Where to start: 0 first, then nextOffset. Counts characters, or result references when id is null."
           },
           "length": {
             "type": "integer",
             "minimum": 1,
-            "description": "Most characters to return."
+            "description": "Most characters to return, or most result references when id is null."
           }
         },
         "required": [

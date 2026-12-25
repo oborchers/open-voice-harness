@@ -3070,11 +3070,11 @@ export interface TaskToolResultInput {
    */
   id: string | null;
   /**
-   * Character position to start at: 0 first, then nextOffset.
+   * Where to start: 0 first, then nextOffset. Counts characters, or result references when id is null.
    */
   offset: number;
   /**
-   * Most characters to return.
+   * Most characters to return, or most result references when id is null.
    */
   length: number;
 }
