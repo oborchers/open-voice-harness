@@ -1,4 +1,5 @@
 /** The JSON report and the short tables. */
+import type { Answer, FirstAnswerResult, Heard } from './first-answer';
 import type { OfferResult } from './offer';
 import type { ProviderId } from './providers';
 import type { RunResult } from './run';
@@ -151,4 +152,27 @@ export function offerTable(
   );
   const title = 'Offer changed during the call';
   return [title, ...aligned([header, ...rows]), '', ...heard, ...totals].join('\n');
+}
+
+const start = ({ text, missing, firstSoundMs }: Heard) => {
+  if (text === null || missing === null) return 'no recording';
+  const sound = firstSoundMs === null ? 'no sound' : `sound after ${firstSoundMs} ms`;
+  return `${missing.length ? `MISSING "${missing.join(' ')}"` : 'complete'}, ${sound}`;
+};
+const answerLines = (answer: Answer, turn: number) => [
+  `  answer ${turn + 1}: ${answer.complete ? 'start complete' : 'START NOT COMPLETE'}`,
+  `    played:    ${start(answer.played)}: "${answer.played.text ?? ''}"`,
+  `    delivered: ${start(answer.delivered)}: "${answer.delivered.text ?? ''}"`,
+  `    provider:  "${answer.said}"`,
+];
+
+/** Per run, whether each answer began with its first word, in both sources. */
+export function firstAnswerTable(results: FirstAnswerResult[]): string {
+  return results
+    .flatMap(({ provider, language, input, answers, errors }) => [
+      `${provider} first-answer-${language} ${input}`,
+      ...answers.flatMap(answerLines),
+      ...errors.map((error) => `  error: ${error}`),
+    ])
+    .join('\n');
 }

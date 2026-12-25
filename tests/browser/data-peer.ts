@@ -13,7 +13,7 @@ type ProviderWindow = typeof window & {
  * fixture answer that names a scripted peer: it opens a data channel of its own with the label of
  * the page's channel and sends binary messages on it, as recorded from Google.
  */
-function replaceDataPeerAnswer() {
+function replaceDataPeerAnswer(speaks: boolean) {
   const view = window as unknown as ProviderWindow;
   const Native = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends Native {
@@ -34,7 +34,17 @@ function replaceDataPeerAnswer() {
       };
       const own = provider.createDataChannel('events');
       own.onopen = () => void view.providerOpened(fixture);
-      view.providerSend = (data) => own.send(new TextEncoder().encode(data));
+      // A tone of one second stands for each answer that the stand-in starts.
+      const voice = speaks ? new AudioContext() : undefined;
+      const sound = voice?.createMediaStreamDestination();
+      view.providerSend = (data) => {
+        own.send(new TextEncoder().encode(data));
+        if (!voice || !data.includes('"output.audio.start"')) return;
+        const tone = voice.createOscillator();
+        tone.connect(sound!);
+        tone.start();
+        tone.stop(voice.currentTime + 1);
+      };
       provider.ondatachannel = ({ channel }) => {
         channel.onmessage = ({ data }) => void view.providerCommand(fixture, String(data));
         channel.onclose = () => {
@@ -49,6 +59,7 @@ function replaceDataPeerAnswer() {
           .filter((line) => !line.startsWith('a=candidate'))
           .join('\r\n');
       await provider.setRemoteDescription({ type: 'offer', sdp: plain(lines.join('\r\n')) });
+      for (const track of sound?.stream.getTracks() ?? []) provider.addTrack(track, sound!.stream);
       await provider.setLocalDescription(await provider.createAnswer());
       if (provider.iceGatheringState !== 'complete')
         await new Promise<void>((ready) => {
@@ -72,7 +83,10 @@ function replaceDataPeerAnswer() {
 }
 
 /** Connects the pages to scripted providers that are operated over a forwarded data channel. */
-export async function dataPeer(target: Page | BrowserContext): Promise<void> {
+export async function dataPeer(
+  target: Page | BrowserContext,
+  { speaks = false }: { speaks?: boolean } = {},
+): Promise<void> {
   const owner = (source: { page: Page }) => source.page;
   await target.exposeBinding('providerOpened', (source, answer: string) => {
     const page = owner(source);
@@ -89,5 +103,5 @@ export async function dataPeer(target: Page | BrowserContext): Promise<void> {
   await target.exposeBinding('providerCommand', (_source, answer: string, data: string) => {
     answeringPeer(answer)?.command(data);
   });
-  await target.addInitScript(replaceDataPeerAnswer);
+  await target.addInitScript(replaceDataPeerAnswer, speaks);
 }

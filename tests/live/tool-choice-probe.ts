@@ -3,13 +3,14 @@
  * `--replacement` is given. Never run by the normal check. No automatic retries.
  */
 import { parseArgs } from 'node:util';
-import { offerUtterance, selectCases } from './tool-choice/cases';
-import { browserClient, socketClient } from './tool-choice/client';
+import { firstAnswerUtterance, offerUtterance, selectCases } from './tool-choice/cases';
+import { browserClient, recordingClient, socketClient } from './tool-choice/client';
+import { openaiTranscribe, transcriptionKey } from './tool-choice/transcribe';
 import { flowRuns } from './tool-choice/flows';
 import { redactConsole, takeKeys } from './tool-choice/keys';
 import { probeProviders, providerIds, type ProviderId } from './tool-choice/providers';
 import { behaviours, type Behaviour } from './tool-choice/replacement';
-import { offerTable, table } from './tool-choice/report';
+import { firstAnswerTable, offerTable, table } from './tool-choice/report';
 import { liveTiming, replacementTiming } from './tool-choice/session';
 import { inputModes, prepareRecordings, type InputMode } from './tool-choice/speech';
 import { runSuite } from './tool-choice/suite';
@@ -19,15 +20,14 @@ import { withoutGitEnvironment } from '../../scripts/environment';
 
 const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
   [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
-  [--offer-runs 5] [--input ${inputModes.join('|')}] [--recordings <folder>]
+  [--offer-runs 5] [--first-answer-runs 0] [--input ${inputModes.join('|')}] [--recordings <folder>]
   [--replacement ${behaviours.join('|')}] [--record]
    or: bun tests/live/tool-choice-probe.ts --record-reports <report.json,...>`;
 
 // Before anything else: no key stays where a child process or a diagnostic could read it.
-const keys = takeKeys(
-  process.env,
-  Object.values(probeProviders).map(({ key }) => key),
-);
+const keys = takeKeys(process.env, [
+  ...new Set([transcriptionKey, ...Object.values(probeProviders).map(({ key }) => key)]),
+]);
 redactConsole(keys.redact);
 
 function options(argv: string[]) {
@@ -38,6 +38,7 @@ function options(argv: string[]) {
       cases: { type: 'string' },
       runs: { type: 'string', default: '20' },
       'offer-runs': { type: 'string', default: '5' },
+      'first-answer-runs': { type: 'string', default: '0' },
       'max-usd': { type: 'string' },
       report: { type: 'string' },
       replacement: { type: 'string' },
@@ -49,6 +50,7 @@ function options(argv: string[]) {
   const providers = values.provider.split(',') as ProviderId[];
   const runs = Number(values.runs);
   const offerRuns = Number(values['offer-runs']);
+  const answerRuns = Number(values['first-answer-runs']);
   const replacement = values.replacement as Behaviour | undefined;
   const input = values.input as InputMode;
   if (
@@ -56,9 +58,11 @@ function options(argv: string[]) {
     !values.report ||
     !values['max-usd'] ||
     providers.some((id) => !providerIds.includes(id)) ||
-    [runs, offerRuns].some((count) => !Number.isInteger(count) || count < 0) ||
-    runs + offerRuns === 0 ||
-    (replacement !== undefined && (!behaviours.includes(replacement) || values.record))
+    [runs, offerRuns, answerRuns].some((count) => !Number.isInteger(count) || count < 0) ||
+    runs + offerRuns + answerRuns === 0 ||
+    // The stand-in sends no audio to record, so a first answer needs the real provider.
+    (replacement !== undefined &&
+      (!behaviours.includes(replacement) || values.record || answerRuns > 0))
   )
     throw new Error(usage);
   return {
@@ -67,6 +71,7 @@ function options(argv: string[]) {
     providers,
     runs,
     offerRuns,
+    answerRuns,
     input,
     folder: values.recordings,
     maxUsd: Number(values['max-usd']),
@@ -82,6 +87,7 @@ async function recordings({
   cases,
   runs,
   offerRuns,
+  answerRuns,
   input,
   folder,
   replacement,
@@ -94,6 +100,11 @@ async function recordings({
       ...languages.flatMap((language) =>
         (['ask', 'again', 'gone'] as const).map((turn) => offerUtterance(language, turn)),
       ),
+      ...(['de', 'en'] as const)
+        .slice(0, answerRuns)
+        .flatMap((language) =>
+          ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn)),
+        ),
     ],
     folder ? { folder } : {},
   );
@@ -121,19 +132,31 @@ async function main(): Promise<number> {
     recorded(await Promise.all(paths.map((path) => Bun.file(path).json() as Promise<Report>)));
     return 0;
   }
-  const { report, record: keep, ...suite } = options(process.argv.slice(2));
+  const { report, record: keep, answerRuns, ...suite } = options(process.argv.slice(2));
   const made = stamp();
   const outcome = await runSuite({
     ...suite,
-    recording: await recordings(suite),
+    recording: await recordings({ ...suite, answerRuns }),
+    ...(answerRuns
+      ? {
+          firstAnswer: {
+            runs: answerRuns,
+            connect: recordingClient,
+            transcribe: openaiTranscribe(() => keys.get(transcriptionKey)),
+            folder: `${report.replace(/\.json$/, '')}-first-answer`,
+          },
+        }
+      : {}),
     keys,
     progress: (line) => console.log(line),
   });
-  const full = { stamp: made, ...outcome, runs: flowRuns(outcome.results, outcome.offers) };
+  const runs = flowRuns(outcome.results, outcome.offers, outcome.firstAnswers);
+  const full = { stamp: made, ...outcome, runs };
   await Bun.write(report, keys.redact(JSON.stringify(full, null, 2)) + '\n');
   console.log(`input: ${suite.input}`);
   console.log(table(outcome.results, outcome.summaries));
   if (outcome.offers.length) console.log(offerTable(outcome.offers, outcome.offerSummaries));
+  if (outcome.firstAnswers.length) console.log(keys.redact(firstAnswerTable(outcome.firstAnswers)));
   console.log(`charged ${outcome.chargedUsd.toFixed(4)} of ${outcome.limitUsd} USD`);
   if (outcome.aborted) console.log(`aborted: ${outcome.aborted}`);
   if (keep) recorded([full]);

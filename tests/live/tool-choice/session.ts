@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
 import { readUsage, start } from '@ovh/server';
+import type { Capture } from './capture';
 import type { ReplacementServer } from './catalog';
 import type { Utterance } from './cases';
 import type { Connect } from './client';
@@ -41,6 +42,8 @@ export interface CallRequest {
   recording(utterance: Utterance): Int16Array;
   maxCostUsd: number;
   replacement?: Behaviour;
+  /** The replacement also sends audio, to a page that records what it receives. */
+  media?: boolean;
   /** Receives every request that reaches a replacement MCP server. */
   requests?: string[];
 }
@@ -107,6 +110,8 @@ interface Talk {
   say(utterance: Utterance): Promise<Turn>;
   /** The tool names that the provider was offered so far. */
   offered(): string[];
+  /** What the page recorded of the call so far. */
+  capture(): Promise<Capture | undefined>;
 }
 export interface CallPlan {
   servers: ReplacementServer[];
@@ -139,6 +144,7 @@ async function converse(
     await Bun.sleep(request.timing.pauseMs);
     await plan.talk({
       offered: () => [...offered].sort(),
+      capture: async () => client!.capture?.(),
       async say(utterance) {
         // A turn that did not finish may still be working, so no further one is paid for.
         if (turns.at(-1)?.finished === false) throw new Error('The last turn did not finish');
@@ -185,7 +191,8 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     }
     writeFileSync(join(home, 'mcp.toml'), sources);
     const replacement =
-      request.replacement && replacementProvider(request.provider, request.replacement);
+      request.replacement &&
+      replacementProvider(request.provider, request.replacement, request.media);
     const launch = { cwd, home, port: 0 };
     const runtime = start(launch, {
       ...providerPorts(request.provider, request.secret.bind(request), offered, replacement),

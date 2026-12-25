@@ -89,10 +89,10 @@ function observedSessions(provider: WebRtcProvider, names: Set<string>): WebRtcP
   return observedProvider;
 }
 
-/** The browser connects no media for this answer, so the replacement serves it as well. */
-function silent(provider: WebRtcProvider): WebRtcProvider {
+/** The browser connects no media for the default answer, so the replacement serves it as well. */
+function answering(provider: WebRtcProvider, answer = offlineSdpAnswer): WebRtcProvider {
   return {
-    create: async (...args) => ({ ...(await provider.create(...args)), answer: offlineSdpAnswer }),
+    create: async (...args) => ({ ...(await provider.create(...args)), answer }),
   };
 }
 
@@ -119,6 +119,8 @@ export function collectCommandNames(event: LiveEvent, names: Set<string>): void 
 export interface ReplacementPorts {
   sockets: LiveSocketFactory;
   http?: LiveAdapterPorts['http'];
+  /** The SDP answer of a GPT-Live stand-in that sends audio. */
+  answer?: string;
 }
 
 /**
@@ -152,7 +154,8 @@ export function providerPorts(
   }
   if (replacement) {
     const socket = observed(replacement.sockets, names);
-    return { secrets, webRtc: observedSessions(silent(socketWebRtc(socket)), names) };
+    const media = answering(socketWebRtc(socket), replacement.answer);
+    return { secrets, webRtc: observedSessions(media, names) };
   }
   const signaling = gptSignaling(read, undefined, (factory) => observed(factory, names));
   return { secrets, webRtc: observedSessions(signaling, names) };

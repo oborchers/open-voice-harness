@@ -69,6 +69,38 @@ later turn. Only a direct call of `book_room` counts. A try through `mcp_call` i
 own. Gemini confirms no update, so only the behaviour counts there. These runs pass or fail
 nothing. `--offer-runs 0` turns them off and `--runs 0` runs them alone.
 
+## Start of the first answer
+
+`--first-answer-runs` asks whether the first answer of a call begins at its first word. Each run is
+one call with two requests to say a given sentence, German and English in turn. The first answer is
+the one that counts. The second is the comparison.
+
+The probe records what the page receives, from the connection on and without a change to the
+product, in two ways:
+
+- **played**: the received track as the browser plays it.
+- **delivered**: the Opus frames as they arrived, taken before the jitter buffer and decoded on their
+  own. A start that is in this one and not in the other was lost in the browser.
+
+Both recordings of both answers are WAV files in a folder beside the report
+(`<report>-first-answer/`). `gpt-4o-mini-transcribe` transcribes each, so the run needs
+`OPENAI_API_KEY` also for Gemini Live. The report names the words that are missing at the start, the
+time from the end of the request to the first sound, the transcript that the provider sent, and what
+the page logged about each answer and what it muted. The transcription costs well below a cent per
+run and is not part of the cost limit.
+
+```sh
+bun run build
+bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 0 --offer-runs 0 \
+  --first-answer-runs 2 --max-usd 0.3 --report gemini-first-answer.json
+```
+
+A process with two runs takes about a minute, an estimate and not a measurement. Listen to a
+recording before you believe a missing word: the transcription can mishear.
+
+The check runs in Chromium. In Playwright's WebKit the web app reports a blocked microphone with the
+probe's stand-in microphone, so a WebKit run needs its own stand-in first.
+
 ## Paid run
 
 Build the web app once and install the browser. Put the keys only into the environment of the

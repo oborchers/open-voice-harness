@@ -107,6 +107,7 @@ export async function browserVoice(
   });
   const received = () => page.evaluate(receivedEnergy);
   return {
+    page,
     received,
     /** Resolves once audible provider audio arrived beyond the energy read before. */
     audible: async (after = 0) => {

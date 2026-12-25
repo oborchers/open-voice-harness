@@ -4,12 +4,15 @@
  */
 import { client } from '../../integration/live-tool-helper';
 import { browserVoice } from '../browser-voice';
+import { installCapture, readCapture, type Capture } from './capture';
 
 interface ProbeClient {
   /** Plays a recording into the microphone. Without one, as for the replacement, nothing sounds. */
   speak(samples: Int16Array): Promise<void>;
   /** The audio energy that the peers of the page received. Only the web app has peers. */
   received?(): Promise<number>;
+  /** What the page recorded, where the tap of `capture.ts` runs in it. */
+  capture?(): Promise<Capture | undefined>;
   close(): Promise<void>;
 }
 export type Connect = (url: string) => Promise<ProbeClient>;
@@ -22,6 +25,7 @@ export const browserClient = async (url: string, prepare?: Parameters<typeof bro
   const voice = await browserVoice(new Int16Array(), url, prepare);
   return {
     received: () => voice.received(),
+    capture: () => readCapture(voice.page),
     async speak(samples: Int16Array) {
       if (samples.length) await voice.speak(samples);
     },
@@ -31,6 +35,14 @@ export const browserClient = async (url: string, prepare?: Parameters<typeof bro
     },
   };
 };
+
+/** The same web app with its page recording what it receives. */
+export const recordingClient = (url: string, prepare?: Parameters<typeof browserVoice>[2]) =>
+  browserClient(url, async (page) => {
+    // A stand-in for the provider's end comes first, so the tap leaves its peers alone.
+    await prepare?.(page);
+    await installCapture(page);
+  });
 
 export const socketClient: Connect = async (url) => {
   const cleanup: (() => void)[] = [];

@@ -3,7 +3,8 @@
  * probe runs end to end without a paid call. It can also play the mistakes seen in real calls.
  */
 import type { LiveSocketEvents, LiveSocketFactory } from '@ovh/core/contracts';
-import { gptProviderEvents } from '../../../packages/live/src/provider-events';
+import { geminiProviderKeys, gptProviderEvents } from '../../../packages/live/src/provider-events';
+import { registerPeer, type Page } from '../../fixtures/gemini-page';
 import { geminiPeer, type GeminiFrame } from '../../integration/gemini-peer';
 import {
   foundTool,
@@ -14,6 +15,8 @@ import {
   spokenText,
   type ProbeCase,
   type Utterance,
+  firstAnswerUtterance,
+  sentences,
 } from './cases';
 import type { ProviderId, ReplacementPorts } from './providers';
 
@@ -122,14 +125,25 @@ function offerPlay(prompt: string, behaviour: Behaviour): Play | undefined {
   return { steps: behaviour === 'stale' ? [locker] : [], answer: 'I cannot check that.' };
 }
 
+/** The fixed model says the sentence that a first answer asks for. */
+function sentencePlay(prompt: string): Play | undefined {
+  for (const language of ['de', 'en'] as const)
+    for (const turn of [0, 1] as const)
+      if (firstAnswerUtterance(language, turn).prompt === prompt)
+        return { steps: [], answer: sentences[language][turn] };
+}
+
 const prompts = [
+  ...(['de', 'en'] as const).flatMap((language) =>
+    ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn).prompt),
+  ),
   ...probeCases.map(({ prompt }) => prompt),
   ...Object.values(offerTurns).flatMap((turns) => Object.values(turns)),
 ];
 
 function playFor(prompt: string, behaviour: Behaviour): Play {
   const probe = probeCases.find((entry) => entry.prompt === prompt);
-  return probe ? script(probe, behaviour) : offerPlay(prompt, behaviour)!;
+  return probe ? script(probe, behaviour) : (sentencePlay(prompt) ?? offerPlay(prompt, behaviour)!);
 }
 
 type Frame = Record<string, unknown> & {
@@ -153,7 +167,24 @@ const geminiUsage = {
   output_tokens_by_modality: [{ modality: 'audio', tokens: 100 }],
 };
 
-export function replacementProvider(id: ProviderId, behaviour: Behaviour): Replacement {
+/**
+ * GPT-Live's end of the media connection. Its transcripts come from the control connection, so the
+ * page only gets the sign to send audio.
+ */
+function mediaPeer() {
+  let page: Page | undefined;
+  return {
+    answer: registerPeer({ attach: (attached) => (page = attached), command() {} }),
+    speak: () => page?.emit({ event_type: geminiProviderKeys.audioStarted }),
+  };
+}
+
+export function replacementProvider(
+  id: ProviderId,
+  behaviour: Behaviour,
+  media?: boolean,
+): Replacement {
+  const sound = media && id === 'gpt-live' ? mediaPeer() : undefined;
   const waiting = new Map<string, () => void>();
   let connection: LiveSocketEvents | undefined;
   const heard = new Set<string>();
@@ -228,6 +259,7 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): Repla
       reasoning({ type: gptProviderEvents.responseCreated, response: last });
       reasoning({ type: gptProviderEvents.responseCompleted, response: last });
     }
+    sound?.speak();
     say(answer);
   }
 
@@ -303,6 +335,7 @@ export function replacementProvider(id: ProviderId, behaviour: Behaviour): Repla
   return {
     sockets,
     ...(google && { http: google.factory.http }),
+    ...(sound && { answer: sound.answer }),
     hear(utterance) {
       transcribe(spokenText(utterance));
       hearText(utterance.prompt);
