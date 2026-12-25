@@ -134,8 +134,8 @@ export function useWindowView(
   };
 }
 /**
- * The stream's entries that belong to the window. One that removes content replaces its copy
- * anywhere in the window, older pages included.
+ * The stream's entries that belong to the window: at its end everything from its start on.
+ * One that removes content also replaces its copy anywhere in the window, older pages included.
  */
 export function liveEntries(history: History | undefined, entries: SessionState['entries']) {
   const start = history?.entries[0]?.sequence;
@@ -143,11 +143,10 @@ export function liveEntries(history: History | undefined, entries: SessionState[
   if (!away && start === undefined) return entries;
   const held = new Set(history?.entries.map(({ sequence }) => sequence));
   return Object.fromEntries(
-    Object.entries(entries).filter(([, entry]) =>
-      isRemoval(entry)
-        ? held.has(entry.sequence)
-        : // Entries from before the window would sit next to it with a gap between.
-          !away && entry.sequence >= start!,
+    Object.entries(entries).filter(
+      ([, entry]) =>
+        // Entries from before the window would sit next to it with a gap between.
+        (!away && entry.sequence >= start!) || (isRemoval(entry) && held.has(entry.sequence)),
     ),
   );
 }
