@@ -547,7 +547,9 @@ of the call drop it. Waiting messages wait for it, at most eight seconds after t
 request. The relay records `playback.continuation`. A voice that falls silent
 while the page reports that nothing arrives any more counts as cut off. The
 page clears its player with reason `device` after an audio disturbance, so only
-`manual` is the caller's Stop.
+`manual` is the caller's Stop. When the caller spoke while the request waited, it
+waits another 1.5 seconds for their words, which then replace it. A transcript of
+the model replaces it only once the caller could hear it.
 
 A positive `recovery.graceSeconds` closes the provider after
 that many seconds without a browser. The default of zero leaves this relay

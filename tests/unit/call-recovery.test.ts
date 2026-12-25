@@ -289,7 +289,6 @@ describe.each(providers)('$name', (provider) => {
   test.each([
     ['says something new', (f: Fixture) => f.live.say('user', 'Never mind')],
     ['types something', (f: Fixture) => f.type()],
-    ['hears the model go on by itself', (f: Fixture) => f.live.say('assistant', 'As I said')],
   ])('nothing is continued once the caller %s', async (_what, happens) => {
     await answering();
     f.net.online(false);
