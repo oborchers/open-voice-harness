@@ -12,6 +12,20 @@ export const agentJobTools = [
         prompt: { type: 'string', minLength: 1, maxLength: 100000 },
         idempotency_key: { type: 'string', minLength: 1, maxLength: 240 },
         conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+        model: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description:
+            "Model for this task, in the user's words. Omit to use the agent's own configuration.",
+        },
+        effort: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 40,
+          description:
+            "Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration.",
+        },
         resume_task_id: {
           type: 'string',
           minLength: 1,

@@ -1,4 +1,10 @@
-import type { AgentBackend, AgentExecutionRoute, AgentFolderResolver, AgentId } from '../contracts';
+import type {
+  AgentBackend,
+  AgentExecutionRoute,
+  AgentFolderResolver,
+  AgentId,
+  AgentModelChoice,
+} from '../contracts';
 import { acceptedFolder } from './folder';
 
 export interface Target {
@@ -13,6 +19,7 @@ export interface Target {
   workingFolders?: AgentFolderResolver;
   executionRoute: AgentExecutionRoute;
   model?: string | undefined;
+  runsChoice?: (choice: AgentModelChoice) => boolean;
   unsubscribe: () => void;
 }
 

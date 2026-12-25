@@ -2373,6 +2373,9 @@
           "type": "string",
           "description": "The original configured ACP session path when it aliases the recorded task working directory."
         },
+        "choice": {
+          "$ref": "#/$defs/AgentModelChoice"
+        },
         "resumeSessionId": {
           "type": "string",
           "minLength": 1
@@ -5206,6 +5209,12 @@
           "type": "integer",
           "minimum": 1
         },
+        "ran": {
+          "$ref": "#/$defs/AgentRunSettings"
+        },
+        "rejectionDetail": {
+          "$ref": "#/$defs/AgentRejectionDetail"
+        },
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
         },
@@ -5339,6 +5348,12 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "ran": {
+          "$ref": "#/$defs/AgentRunSettings"
+        },
+        "rejectionDetail": {
+          "$ref": "#/$defs/AgentRejectionDetail"
         },
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
@@ -5563,6 +5578,18 @@
           "type": ["string", "null"],
           "minLength": 1,
           "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+        },
+        "model": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Model for this task, in the user's words. Null unless the user named one."
+        },
+        "effort": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Reasoning effort for this task, such as low, medium or high. Null unless the user named one."
         },
         "resume_task_id": {
           "type": ["string", "null"],
@@ -9429,6 +9456,18 @@
         "conversation_id": {
           "$ref": "#/$defs/ConversationId"
         },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Model for this task, in the user's words. Omit to use the agent's own configuration."
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration."
+        },
         "resume_task_id": {
           "type": "string",
           "minLength": 1,
@@ -9480,6 +9519,12 @@
           "type": "string",
           "enum": ["external"]
         },
+        "ran": {
+          "$ref": "#/$defs/AgentRunSettings"
+        },
+        "rejectionDetail": {
+          "$ref": "#/$defs/AgentRejectionDetail"
+        },
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
         },
@@ -9523,6 +9568,18 @@
         },
         "conversation_id": {
           "$ref": "#/$defs/ConversationId"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Model for this task, in the user's words. Omit to use the agent's own configuration."
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Reasoning effort for this task, such as low, medium or high. Omit to use the agent's own configuration."
         },
         "resume_task_id": {
           "type": "string",
@@ -10793,6 +10850,18 @@
           "type": "string",
           "format": "date-time"
         },
+        "choice": {
+          "$ref": "#/$defs/AgentModelChoice",
+          "tsType": "{ model?: string; effort?: string }"
+        },
+        "ran": {
+          "$ref": "#/$defs/AgentRunSettings",
+          "tsType": "{ model: string; effort: string; modelName?: string }"
+        },
+        "rejectionDetail": {
+          "$ref": "#/$defs/AgentRejectionDetail",
+          "tsType": "{ setting: 'model' | 'effort'; requested: string; candidates: string[]; total: number; reported?: string }"
+        },
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
         },
@@ -11663,8 +11732,61 @@
         "session_load_failed",
         "session_expired",
         "session_settings_unavailable",
-        "session_settings_failed"
+        "session_settings_failed",
+        "choice_unsupported",
+        "choice_unavailable",
+        "choice_ambiguous",
+        "choice_unconfirmed"
       ]
+    },
+    "AgentModelChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The model and reasoning effort that a task named, in the caller's words.",
+      "properties": {
+        "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "effort": { "type": "string", "minLength": 1, "maxLength": 40 }
+      }
+    },
+    "AgentRunSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The model and reasoning effort that the agent reported last. 'not reported' when it reports none.",
+      "properties": {
+        "model": { "type": "string" },
+        "effort": { "type": "string" },
+        "modelName": {
+          "type": "string",
+          "description": "The label the agent's list gives the model, when it differs from the ID."
+        }
+      },
+      "required": ["model", "effort"]
+    },
+    "AgentRejectionDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Why a task could not use its named model or effort. Nothing was sent to the agent.",
+      "properties": {
+        "setting": { "enum": ["model", "effort"] },
+        "requested": { "type": "string" },
+        "candidates": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "type": "string" },
+          "tsType": "string[]",
+          "description": "Offered values to ask the user about."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of matching values when ambiguous, otherwise of offered values."
+        },
+        "reported": {
+          "type": "string",
+          "description": "The value the agent reported instead of the requested one."
+        }
+      },
+      "required": ["setting", "requested", "candidates", "total"]
     },
     "AcpSessionSettings": {
       "type": "object",
@@ -12851,7 +12973,7 @@
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list. Use the explicitly requested agent when named. For new work without a named agent, use null if agent_list shows a preferred agent. Ask when no default is selected. When continuing a task, use its original agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. If a tool that forwards a question to another session failed, never use this tool as a substitute without the user’s agreement, and say that you switched to a local agent. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred. It is not for messaging or asking a session or service that is not a configured agent."
+      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list. Use the explicitly requested agent when named. For new work without a named agent, use null if agent_list shows a preferred agent. Ask when no default is selected. When continuing a task, use its original agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. Pass model and effort only when the user named them. A choice_ rejectionCode means nothing was sent: ask the user with rejectionDetail.candidates and submit a new task, never without the choice. If an accepted task fails or its outcome is unknown, report its status. If a tool that forwards a question to another session failed, never use this tool as a substitute without the user’s agreement, and say that you switched to a local agent. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred. It is not for messaging or asking a session or service that is not a configured agent."
     },
     "agent_cancel": {
       "input": "AgentTaskInput",

@@ -2,18 +2,31 @@ import type {
   AcpOutputEntry,
   AcpSessionSettings,
   AgentLaunch,
+  AgentModelChoice,
+  AgentRejectionDetail,
   AgentResult,
+  AgentRunSettings,
   JsonValue,
 } from '@ovh/core/contracts';
+import { matchChoice, type Offered } from './model-match';
 import { object, text } from './rpc';
 
 type Fields = Record<string, JsonValue>;
 type Capture = (entry: AcpOutputEntry) => void;
+type Setting = AgentRejectionDetail['setting'];
+
+/** Where adapters without the thought_level category keep their reasoning effort. */
+const effortOptions = ['effort', 'thinking_effort', 'reasoning_effort'];
+const notReported = 'not reported';
+/** A list this short may still be loading, as with Goose on its first start. */
+const shortList = 20;
+const listWaitMs = 3000;
 
 export class AcpStartupError extends Error {
   constructor(
     readonly code: NonNullable<AgentResult['rejectionCode']>,
     options?: ErrorOptions,
+    readonly detail?: AgentRejectionDetail,
   ) {
     super(code, options);
   }
@@ -40,6 +53,7 @@ export class AcpSettings {
   private config: Fields[] | undefined;
   private modes: Fields = {};
   private models: Fields = {};
+  private updated: (() => void) | undefined;
   constructor(
     private readonly send: (
       method: string,
@@ -47,10 +61,12 @@ export class AcpSettings {
       observe?: (value: JsonValue) => void,
     ) => Promise<JsonValue>,
     private readonly capture: Capture,
+    private readonly after: (ms: number, run: () => void) => () => void,
   ) {}
   update(update: Fields): void {
     if (update['sessionUpdate'] === 'config_option_update') {
       this.setOptions(update['configOptions']);
+      this.updated?.();
     } else if (update['sessionUpdate'] === 'current_mode_update') {
       this.modes['currentModeId'] = update['currentModeId'] ?? null;
     }
@@ -61,13 +77,94 @@ export class AcpSettings {
     this.models = object(created['models']);
     this.report();
   }
-  async apply(settings: AcpSessionSettings | undefined): Promise<void> {
-    if (settings?.model !== undefined) await this.selectCategory('model', settings.model);
+  /** The task's choice wins over the profile. The model comes first: effort levels depend on it. */
+  async apply(settings: AcpSessionSettings | undefined, choice?: AgentModelChoice): Promise<void> {
+    if (choice?.model !== undefined) await this.choose('model', choice.model);
+    else if (settings?.model !== undefined) await this.selectCategory('model', settings.model);
     if (settings?.mode !== undefined) await this.selectCategory('mode', settings.mode);
     for (const [id, value] of Object.entries(settings?.options ?? {})) {
+      if (choice?.effort !== undefined && id === this.settingOption('effort')?.['id']) continue;
       const option = this.config?.find((item) => item['id'] === id);
       await this.selectOption(option, value);
     }
+    if (choice?.effort !== undefined) await this.choose('effort', choice.effort);
+  }
+  /** What the agent reported last. */
+  runSettings(): AgentRunSettings {
+    const model = this.current('model');
+    const name = model && this.offered('model').find(({ value }) => value === model)?.name;
+    return {
+      model: model ?? notReported,
+      effort: this.current('effort') ?? notReported,
+      ...(name && name !== model ? { modelName: name } : {}),
+    };
+  }
+  private settingOption(setting: Setting): Fields | undefined {
+    const category = setting === 'model' ? 'model' : 'thought_level';
+    const found = this.config?.find((option) => option['category'] === category);
+    if (found || setting === 'model') return found;
+    return this.config?.find((option) => effortOptions.includes(text(option['id'])));
+  }
+  private current(setting: Setting): string | undefined {
+    const option = this.settingOption(setting);
+    if (option) return text(option['currentValue']) || undefined;
+    return setting === 'model' ? text(this.models['currentModelId']) || undefined : undefined;
+  }
+  private offered(setting: Setting): Offered[] {
+    const option = this.settingOption(setting);
+    if (option) return selectValues(option['options']);
+    const listed = setting === 'model' ? this.models['availableModels'] : undefined;
+    if (!Array.isArray(listed)) return [];
+    return listed.map((item) => ({
+      value: text(object(item)['modelId']),
+      name: text(object(item)['name']),
+    }));
+  }
+  private async choose(setting: Setting, requested: string): Promise<void> {
+    const reject = (
+      code: NonNullable<AgentResult['rejectionCode']>,
+      detail: Pick<AgentRejectionDetail, 'candidates' | 'total' | 'reported'>,
+    ) => new AcpStartupError(code, undefined, { setting, requested, ...detail });
+    let offered = this.offered(setting);
+    if (!offered.length) throw reject('choice_unsupported', { candidates: [], total: 0 });
+    let match = matchChoice(requested, offered);
+    const certain = 'value' in match && match.exact;
+    if (setting === 'model' && !certain && offered.length <= shortList) {
+      await this.reloadModels();
+      offered = this.offered(setting);
+      match = matchChoice(requested, offered);
+    }
+    if (!('value' in match)) {
+      const { ambiguous, candidates, total } = match;
+      throw reject(ambiguous ? 'choice_ambiguous' : 'choice_unavailable', { candidates, total });
+    }
+    const option = this.settingOption(setting);
+    if (option) await this.selectOption(option, match.value);
+    else await this.selectAdvertised(this.models, 'Model', match.value);
+    const reported = this.current(setting) ?? notReported;
+    if (reported !== match.value)
+      throw reject('choice_unconfirmed', { candidates: [], total: offered.length, reported });
+  }
+  /** Waits for a fuller list. An agent that sends none returns it when its model is set again. */
+  private async reloadModels(): Promise<void> {
+    const option = this.settingOption('model');
+    if (!option) return;
+    await new Promise<void>((resolve) => {
+      const stop = this.after(listWaitMs, resolve);
+      this.updated = () => {
+        stop();
+        resolve();
+      };
+    });
+    this.updated = undefined;
+    if (this.offered('model').length > shortList) return;
+    await this.request(
+      'session/set_config_option',
+      { configId: text(option['id']), value: option['currentValue'] ?? null },
+      (result) => this.setOptions(object(result)['configOptions']),
+    ).catch(() => {
+      // The first list still decides.
+    });
   }
   private setOptions(value: JsonValue | undefined): void {
     if (Array.isArray(value)) this.config = value.map(object);
@@ -142,17 +239,17 @@ export class AcpSettings {
   }
 }
 
+/** The values of a select option, with its groups opened. */
+function selectValues(options: JsonValue | undefined): Offered[] {
+  if (!Array.isArray(options)) return [];
+  return options.flatMap((item) => {
+    const option = object(item);
+    if (Array.isArray(option['options'])) return selectValues(option['options']);
+    const value = text(option['value']);
+    return value ? [{ value, name: text(option['name']) }] : [];
+  });
+}
+
 function hasSelectValue(options: JsonValue | undefined, value: string | boolean): boolean {
-  return (
-    typeof value === 'string' &&
-    Array.isArray(options) &&
-    options.some((item) => {
-      const option = object(item);
-      const group = option['options'];
-      return (
-        option['value'] === value ||
-        (Array.isArray(group) && group.some((nested) => object(nested)['value'] === value))
-      );
-    })
-  );
+  return selectValues(options).some((option) => option.value === value);
 }

@@ -4,6 +4,7 @@ import type {
   AgentExecutionRoute,
   AgentFolderResolution,
   AgentFolderResolver,
+  AgentModelChoice,
   AgentWorkingFolder,
   JsonValue,
   Task,
@@ -11,6 +12,7 @@ import type {
   TaskText,
 } from '../contracts';
 import { terminal } from './metadata';
+import { namedChoice, type RequestedChoice } from './model-choice';
 
 type ResolvedFolder = Extract<AgentFolderResolution, { selection: 'resolved' }>;
 type FolderFields = Pick<Task['data'], 'workingFolder' | 'sessionCwd'>;
@@ -21,6 +23,8 @@ export interface AgentTargetOptions {
   model?: string | undefined;
   workingFolders?: AgentFolderResolver | undefined;
   check?: (() => Promise<string>) | undefined;
+  /** For an agent without a choice per task: whether it already runs what was named. */
+  runsChoice?: ((choice: AgentModelChoice) => boolean) | undefined;
 }
 
 export interface TaskSubmissionOptions {
@@ -29,6 +33,7 @@ export interface TaskSubmissionOptions {
   resumeTaskId?: TaskId;
   voiceCallId?: string;
   workingFolder?: string;
+  choice?: RequestedChoice;
 }
 
 export function requestFingerprint(
@@ -42,6 +47,8 @@ export function requestFingerprint(
   if (attachments.length || options?.resumeTaskId) parts.push(attachments);
   if (options?.resumeTaskId) parts.push(options.resumeTaskId);
   if (options?.workingFolder !== undefined) parts.push({ workingFolder: options.workingFolder });
+  const choice = namedChoice(options?.choice);
+  if (choice) parts.push({ choice: { ...choice } });
   return JSON.stringify(parts);
 }
 
@@ -113,5 +120,9 @@ export function resumeAgentTask(
   const folder = recorded.workingFolder
     ? { selection: 'resolved' as const, ...recorded, workingFolder: recorded.workingFolder }
     : target.workingFolders?.();
-  return { reference, folder: folder?.selection === 'resolved' ? folder : undefined };
+  return {
+    reference,
+    ...(task.data.choice ? { choice: task.data.choice } : {}),
+    folder: folder?.selection === 'resolved' ? folder : undefined,
+  };
 }

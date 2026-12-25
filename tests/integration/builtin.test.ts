@@ -99,6 +99,32 @@ test('a built-in task started with agent_submit waits for approval before writin
   expect(existsSync(join(options.cwd, 'task-marker.txt'))).toBe(false);
 });
 
+test('the built-in agent keeps the model of its profile and refuses another one', async () => {
+  const { start } = await import('@ovh/server');
+  const { waitAgentTask } = await import('./agent-wait');
+  const peer = modelPeer('openai-compatible', 'sequence', { name: 'read', input: { path: 'x' } });
+  close.push(() => peer.close());
+  const app = start(configured(peer.url));
+  close.push(() => app.close());
+  const submit = async (key: string, choice: Record<string, string>) =>
+    (
+      await app.tools.invoke('agent_submit', {
+        agent: 'worker',
+        prompt: 'Read the notes',
+        idempotency_key: key,
+        ...choice,
+      })
+    ).text;
+  expect(await submit('other', { model: 'GPT 6.2' })).toContain(
+    'offers no choice of model or effort. It runs fixture. Nothing was sent.',
+  );
+  expect(await submit('effort', { effort: 'high' })).toContain('Nothing was sent.');
+  const same = JSON.parse(await submit('same', { model: 'Fixture' })) as {
+    result: AgentAcceptance;
+  };
+  await waitAgentTask(app.store, same.result.taskId, 'completed', 'failed');
+});
+
 for (const mode of ['pending', 'complete']) {
   test(`builtin voice submission and SIGKILL after ${mode} effect preserve one task and never repeat`, async () => {
     const peer = modelPeer('openai-compatible', 'sequence', { name: 'counter', input: { mode } });

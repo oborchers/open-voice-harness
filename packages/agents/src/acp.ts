@@ -6,6 +6,7 @@ import type {
   AgentSubmission,
   AgentAcceptance,
   AgentLaunch,
+  AgentModelChoice,
   AgentResult,
   AgentEvent,
   AgentProcess,
@@ -90,8 +91,12 @@ export class AcpAgent implements AgentBackend {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  async startAgent(input: AgentLaunch, reference?: string): Promise<void> {
-    await this.open(input, async () => this.openSession(input, reference));
+  async startAgent(
+    input: AgentLaunch,
+    reference?: string,
+    choice?: AgentModelChoice,
+  ): Promise<void> {
+    await this.open(input, async () => this.openSession(input, reference, choice));
   }
   /** Use only on a disposable adapter. Initialization never opens an ACP session. */
   async check(input: AgentLaunch): Promise<void> {
@@ -153,7 +158,11 @@ export class AcpAgent implements AgentBackend {
     this.ports.capture?.({ phase: 'setup', capabilities });
     return capabilities;
   }
-  private async openSession(input: AgentLaunch, reference: string | undefined): Promise<void> {
+  private async openSession(
+    input: AgentLaunch,
+    reference: string | undefined,
+    choice: AgentModelChoice | undefined,
+  ): Promise<void> {
     const capabilities = await this.initialize();
     const { method, params } = sessionSetup(input, capabilities, reference);
     this.loading = method === 'session/load';
@@ -163,6 +172,7 @@ export class AcpAgent implements AgentBackend {
       (name, values, observe) =>
         this.rpc.request(name, { sessionId: this.session, ...values }, this.startTimeout, observe),
       (entry) => this.ports.capture?.(entry),
+      (ms, run) => this.ports.scheduler.after(ms, run),
     );
     this.settings = settings;
     await this.rpc
@@ -179,7 +189,7 @@ export class AcpAgent implements AgentBackend {
         throw error;
       });
     if (!this.session.trim()) throw new Error('ACP session missing');
-    await settings.apply(input.acpSession);
+    await settings.apply(input.acpSession, choice);
   }
   attach(_agentId: AgentId, _reference: string): Promise<void> {
     return Promise.reject(new Error('ACP reattachment unavailable'));
@@ -212,7 +222,8 @@ export class AcpAgent implements AgentBackend {
       },
     });
     this.requests.begin(this.session, input.taskId, this.backendGen, this.requestTimeout);
-    this.tasks.set(input.taskId, { taskId: input.taskId, state: 'running', output: '' });
+    const ran = this.settings!.runSettings();
+    this.tasks.set(input.taskId, { taskId: input.taskId, state: 'running', output: '', ran });
     this.touch();
     const acceptance: AgentAcceptance = {
       state: 'accepted',
@@ -299,6 +310,7 @@ export class AcpAgent implements AgentBackend {
       });
       if (this.loading) return;
       this.settings?.update(update);
+      this.reportRun(update);
       this.requests.update(update);
       if (this.active) this.activity?.update(update);
       const content = object(update['content']);
@@ -314,6 +326,16 @@ export class AcpAgent implements AgentBackend {
       }
     } else if (id !== undefined) this.requests.receive(method, value, id);
     this.touch();
+  }
+  /** The agent can switch its model during a turn. */
+  private reportRun(update: Record<string, JsonValue>): void {
+    if (!this.active || !this.settings || update['sessionUpdate'] !== 'config_option_update')
+      return;
+    this.tasks.set(this.active, {
+      ...this.result(this.active),
+      ran: this.settings.runSettings(),
+    });
+    this.emit({ type: 'progress', taskId: this.active });
   }
   private finish(taskId: TaskId, reason: string): void {
     if (this.active !== taskId) return;
