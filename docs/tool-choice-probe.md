@@ -296,3 +296,27 @@ GPT-Live 1.1:
   English answer ended after about 7 s instead of 10 s.
 
 The budget of 32 KiB for connected declarations stays for now.
+
+### 2026-12-25, Gemini Live 1 over WebRTC
+
+Commit `83dd591b`, model `gemini-live-1`, the page and Google connected by WebRTC. One run per case
+and input.
+
+| Case       | Spoken, right result | Spoken, first call right | Typed, right result | Typed, first call right |
+| ---------- | -------------------- | ------------------------ | ------------------- | ----------------------- |
+| session-de | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| session-en | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| own-de     | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| own-en     | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| catalog-de | 1 of 1               | 1                        | 1 of 1              | 0                       |
+| catalog-en | 1 of 1               | 0                        | 1 of 1              | 0                       |
+| none-de    | 1 of 1               | 1                        | not run             | -                       |
+| none-en    | 1 of 1               | 1                        | not run             | -                       |
+
+- **All 14 runs passed.** The three with a wrong first call were refused once and corrected
+  themselves.
+- **Offer changed during the call**, typed: the model called the new tool in the same turn with the
+  right values in both languages and never called the removed one. So `interaction.update` over the
+  page's data channel reaches Google.
+
+About 0.28 USD was spent. The reported usage was incomplete, so the cost limit counted more.
