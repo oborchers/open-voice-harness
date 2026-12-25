@@ -55,7 +55,17 @@ const backendNote = `Your final text goes to the voice model, not to the caller,
 /** For the voice model after typed words that went to the backend, so only one of them answers. */
 export const typedHandoffNote =
   'The caller typed the newest message in your context. The backend already has it and works on it. Do not delegate it and do not answer it yourself. Say its answer when it arrives.';
-export const voiceNote = `When a delegation returns only "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
+/**
+ * The voice model has no tools, but the instructions it shares with its backend read as if it did.
+ * Without this it can announce an action and hand nothing over.
+ */
+const delegationPolicy = `Delegation policy:
+You have no tools of your own. You cannot show, send, ask, look up, change or run anything yourself. Your backend has every tool, skill and agent named in these instructions, so wherever they say to use one, delegate to the backend.
+Delegate to the backend at once when a request needs any of that, when the caller answers or decides something the backend asked, or when they correct work already running.
+Announcing it starts nothing: delegate in the same turn in which you say that you do it. Say that something is done only after the backend has returned that result.
+Do not delegate greetings, simple questions or arithmetic that you can answer yourself, repeating a result you already have, or a request that is already running. When you cannot tell what the caller wants, ask briefly first.`;
+export const voiceNote = `${delegationPolicy}
+When a delegation returns only "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
 
 /**
  * After a carried out call control GPT-Live keeps delegating the same request, because it cannot

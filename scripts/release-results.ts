@@ -4,7 +4,7 @@
  */
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { coreSlots, type FlowRun } from '../tests/live/tool-choice/flows';
+import { coreSlots, releaseQuietMs, type FlowRun } from '../tests/live/tool-choice/flows';
 import { inputModes, type InputMode } from '../tests/live/tool-choice/speech';
 import type { Checksum } from './release-checksum';
 
@@ -71,6 +71,8 @@ export function readResults(provider: string, folder = resultsFolder): ProviderR
 export interface Report {
   stamp: Stamp;
   replacement: string | null;
+  /** The silence that ended a turn. Reports without it were made with the release wait. */
+  quietMs?: number;
   runs: FlowRun[];
 }
 
@@ -104,6 +106,8 @@ function slotResult(runs: (FlowRun & Stamp)[]): SlotResult | undefined {
 export function record(reports: Report[], folder = resultsFolder): string[] {
   if (reports.some(({ replacement }) => replacement !== null))
     throw new Error('Runs against a replacement are no live result');
+  if (reports.some(({ quietMs = releaseQuietMs }) => quietMs !== releaseQuietMs))
+    throw new Error('A report of runs that waited another time is no live result');
   if (reports.some(({ stamp }) => !stamp?.checksum))
     throw new Error('A report without a checksum cannot be recorded');
   if (new Set(reports.map(({ stamp }) => JSON.stringify(stamp.checksum))).size > 1)

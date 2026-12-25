@@ -97,6 +97,9 @@ test('waits for a handoff that starts after the announcement', async () => {
     heard: 'Wo ist die Sendung S H, 4 8 2 1, gerade?',
     answer: 'One moment, I will check. It waits at gate 17.',
   });
+  // The stand-in hands off right after its first words.
+  expect([typeof result.spokeMs, typeof result.handoffMs]).toEqual(['number', 'number']);
+  expect(result.handoffMs!).toBeGreaterThanOrEqual(result.spokeMs!);
 }, 30000);
 
 for (const provider of providerIds) {
@@ -113,6 +116,8 @@ for (const provider of providerIds) {
       replacement: 'faithful',
     });
     expect(result).toMatchObject({ failures: [], input: 'typed', heard: '' });
+    // Gemini has no second model to hand to.
+    if (provider === 'gemini-live') expect(result.handoffMs).toBeNull();
   }, 30000);
 }
 
