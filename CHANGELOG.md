@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GPT-Live hands a request over instead of only announcing it.** With Responses delegation the voice model sometimes said that it was asking a session or showing a text and started nothing. Its instructions now say that it has no tools of its own, when to hand a request to the backend model and that an announcement starts nothing.
+
 - **A release needs the core flows with live models.** The release workflow now stops unless every live provider has a passed result for the current code. `bun scripts/release-gate.ts` names what is missing, stale or failed and costs nothing. See [Release check with live models](docs/release-live-check.md).
 - **Typed requests in a GPT-Live call are carried out.** A typed message only reached the voice model, which said it would take care of it and did nothing. With Responses delegation it now also goes to the backend model, which can use tools as for a spoken request. The voice model speaks its answer. While a tool call is open, a new typed message waits for its result.
 - **Pull request checks finish sooner.** GitHub runs the browser tests in four parts instead of two, and fills them and the integration parts by the measured time of each test file.

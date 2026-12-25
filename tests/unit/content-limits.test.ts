@@ -64,22 +64,22 @@ test('startup context overflow keeps recent history and reports omitted messages
 });
 
 test('startup below model rollover preserves the bridge headroom even at 95 percent input', () => {
-  const window = 1000;
+  const window = 1200;
   const input = {
     ...connection,
     history: [{ role: 'user' as const, text: ' apple'.repeat(800) + ' current question' }],
   };
   const full = countAppendTokens(JSON.stringify(startup(input)));
-  expect(full).toBeGreaterThan(900);
+  expect(full).toBeGreaterThan(1080);
   expect(full).toBeLessThan(window);
   const { event, used, omitted } = startupContext(input, window);
-  expect(used).toBeLessThanOrEqual(850);
-  expect(countAppendTokens(JSON.stringify(event))).toBeLessThanOrEqual(850);
+  expect(used).toBeLessThanOrEqual(1020);
+  expect(countAppendTokens(JSON.stringify(event))).toBeLessThanOrEqual(1020);
   expect(event.session.input[0]!.content[0]!.text).toContain('did not fit');
   expect(event.session.input.at(-1)!.content[0]!.text).toEndWith('current question');
   expect(omitted).toBe(1);
   expect(startupContext({ ...input, contextRenewalRatio: 0.8 }, window).used).toBeLessThanOrEqual(
-    800,
+    960,
   );
 });
 
@@ -229,7 +229,7 @@ test('usage can derive context pressure from configured context capacity', () =>
       duplex: 'full',
       toolMode: 'responses',
       protocolRevision: 'test',
-      contextLimit: 200,
+      contextLimit: 1000,
       audio: { encoding: 'pcm16le', sampleRate: 24000, channels: 1 },
       cancel: 'unsupported',
       resume: 'unsupported',
@@ -246,7 +246,7 @@ test('usage can derive context pressure from configured context capacity', () =>
     options: { backendModel: 'test' },
   });
   socket.message(
-    JSON.stringify({ type: 'session.usage.updated', context_window: { used_tokens: 100 } }),
+    JSON.stringify({ type: 'session.usage.updated', context_window: { used_tokens: 500 } }),
   );
   expect(events.at(-1)).toMatchObject({ type: 'usage', contextUsageRatio: 0.5 });
   live.close();
