@@ -221,6 +221,11 @@ nested arrays.
 
 ## Changes
 
+A change to tools, their schemas, the tool offer or the instructions of a live model runs the
+[tool choice probe](docs/tool-choice-probe.md) against both providers before the merge, or says in
+the pull request why not, and records the result there. Paid runs need the owner's approval. An
+assumption about a provider counts only once it is documented or measured.
+
 Give every own tool and each of its input fields a description that says what goes
 in and, when optional or nullable, when to omit it or pass null. The static check
 rejects a missing one. Declare tools in `schemas/runtime.json`; add a declaration

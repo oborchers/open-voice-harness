@@ -1,0 +1,88 @@
+/**
+ * Does a live model carry out a request with the tools of OVH? Explicit probe, paid unless
+ * `--replacement` is given. Never run by the normal check. No automatic retries.
+ */
+import { parseArgs } from 'node:util';
+import { selectCases } from './tool-choice/cases';
+import { browserClient, socketClient } from './tool-choice/client';
+import { redactConsole, takeKeys } from './tool-choice/keys';
+import { probeProviders, providerIds, type ProviderId } from './tool-choice/providers';
+import { behaviours, type Behaviour } from './tool-choice/replacement';
+import { offerTable, table } from './tool-choice/report';
+import { liveTiming, replacementTiming } from './tool-choice/session';
+import { runSuite } from './tool-choice/suite';
+
+const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
+  [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
+  [--offer-runs 5] [--replacement ${behaviours.join('|')}]`;
+
+// Before anything else: no key stays where a child process or a diagnostic could read it.
+const keys = takeKeys(
+  process.env,
+  Object.values(probeProviders).map(({ key }) => key),
+);
+redactConsole(keys.redact);
+
+function options(argv: string[]) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      provider: { type: 'string', default: providerIds.join(',') },
+      cases: { type: 'string' },
+      runs: { type: 'string', default: '20' },
+      'offer-runs': { type: 'string', default: '5' },
+      'max-usd': { type: 'string' },
+      report: { type: 'string' },
+      replacement: { type: 'string' },
+    },
+  });
+  const providers = values.provider.split(',') as ProviderId[];
+  const runs = Number(values.runs);
+  const offerRuns = Number(values['offer-runs']);
+  const replacement = values.replacement as Behaviour | undefined;
+  if (
+    !values.report ||
+    !values['max-usd'] ||
+    providers.some((id) => !providerIds.includes(id)) ||
+    [runs, offerRuns].some((count) => !Number.isInteger(count) || count < 0) ||
+    runs + offerRuns === 0 ||
+    (replacement !== undefined && !behaviours.includes(replacement))
+  )
+    throw new Error(usage);
+  return {
+    report: values.report,
+    providers,
+    runs,
+    offerRuns,
+    maxUsd: Number(values['max-usd']),
+    cases: selectCases(values.cases),
+    connect: replacement ? socketClient : browserClient,
+    timing: replacement ? replacementTiming : liveTiming,
+    ...(replacement ? { replacement } : {}),
+  };
+}
+
+async function main(): Promise<number> {
+  const { report, ...suite } = options(process.argv.slice(2));
+  const outcome = await runSuite({
+    ...suite,
+    keys,
+    progress: (line) => console.log(line),
+  });
+  await Bun.write(report, keys.redact(JSON.stringify(outcome, null, 2)) + '\n');
+  console.log(table(outcome.results, outcome.summaries));
+  if (outcome.offers.length) console.log(offerTable(outcome.offers, outcome.offerSummaries));
+  console.log(`charged ${outcome.chargedUsd.toFixed(4)} of ${outcome.limitUsd} USD`);
+  if (outcome.aborted) console.log(`aborted: ${outcome.aborted}`);
+  const scored = !suite.runs || outcome.summaries.every(({ ok }) => ok);
+  return !outcome.aborted && scored ? 0 : 1;
+}
+
+// An uncaught error would print outside the redacted console.
+main().then(
+  (code) => process.exit(code),
+  (error: unknown) => {
+    console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    process.exit(2);
+  },
+);

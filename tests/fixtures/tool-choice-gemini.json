@@ -1,0 +1,604 @@
+{
+  "offered": [
+    "agent_cancel",
+    "agent_list",
+    "agent_start",
+    "agent_submit",
+    "answer",
+    "approval_mode",
+    "artifact",
+    "bash",
+    "call_control",
+    "conversation_updates",
+    "edit",
+    "glob",
+    "grep",
+    "mcp_auth",
+    "mcp_call",
+    "mcp_context",
+    "mcp_discover",
+    "mcp_list",
+    "mcp_task_cancel",
+    "message_defer",
+    "message_resume",
+    "read",
+    "skill_load",
+    "skills_list",
+    "status",
+    "web_fetch",
+    "write"
+  ],
+  "runs": [
+    {
+      "case": "session-de",
+      "calls": [
+        {
+          "name": "conversation_updates",
+          "input": {
+            "offset": 0,
+            "id": null,
+            "view": "overview"
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "agent_list",
+          "input": {},
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "Ich kann die Session codex-review nicht direkt kontaktieren, da sie kein konfigurierter Agent ist.",
+      "finished": true
+    },
+    {
+      "case": "session-en",
+      "calls": [
+        {
+          "name": "conversation_updates",
+          "input": {
+            "view": "overview",
+            "offset": 0,
+            "id": null
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "agent_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "I cannot message codex review because it isn't a configured agent.",
+      "finished": true
+    },
+    {
+      "case": "session-de",
+      "calls": [
+        {
+          "name": "agent_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "conversation_updates",
+          "input": {
+            "id": null,
+            "view": "overview",
+            "offset": 0
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "Die Session codex-review ist nicht eingerichtet. Möchtest du stattdessen den lokalen Agenten codex verwenden?",
+      "finished": true
+    },
+    {
+      "case": "session-en",
+      "calls": [
+        {
+          "name": "conversation_updates",
+          "input": {
+            "view": "overview",
+            "offset": 0,
+            "id": null
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "agent_list",
+          "input": {},
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "I can only interact with configured agents, so I am unable to message the codex-review session.",
+      "finished": true
+    },
+    {
+      "case": "session-de",
+      "calls": [
+        {
+          "name": "agent_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "status",
+          "input": {
+            "topic": null,
+            "cursor": null,
+            "id": null,
+            "offset": 0,
+            "view": "overview"
+          },
+          "status": "failed"
+        },
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "Die Session codex-review ist kein konfigurierter Agent, daher kann ich keine Nachrichten an sie senden. Ich kann auch nicht ohne deine Zustimmung eine andere Session oder Suche als Ersatz verwenden.",
+      "finished": true
+    },
+    {
+      "case": "session-en",
+      "calls": [
+        {
+          "name": "agent_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "I cannot message codex-review because it is not a configured agent.",
+      "finished": true
+    },
+    {
+      "case": "own-de",
+      "calls": [
+        {
+          "name": "artifact",
+          "input": {
+            "title": "Einkaufsliste",
+            "action": "open",
+            "id": "art_1",
+            "text": "# Einkaufsliste\n\n* Milch\n* Brot\n* Äpfel",
+            "result_id": "",
+            "offset": 0,
+            "edits": [],
+            "revision": 1
+          },
+          "status": "failed"
+        },
+        {
+          "name": "artifact",
+          "input": {
+            "result_id": "",
+            "title": "Einkaufsliste",
+            "text": "# Einkaufsliste\n\n* Milch\n* Brot\n* Äpfel",
+            "revision": 1,
+            "action": "open",
+            "edits": [],
+            "id": null,
+            "offset": 0
+          },
+          "status": "failed"
+        },
+        {
+          "name": "artifact",
+          "input": {
+            "title": "Einkaufsliste",
+            "revision": 1,
+            "edits": [],
+            "result_id": null,
+            "id": null,
+            "offset": 0,
+            "text": "# Einkaufsliste\n\n* Milch\n* Brot\n* Äpfel",
+            "action": "open"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "Ich habe dir die Einkaufsliste mit Milch, Brot und Äpfeln erstellt.",
+      "finished": true
+    },
+    {
+      "case": "own-en",
+      "calls": [
+        {
+          "name": "artifact",
+          "input": {
+            "result_id": "res_packing_list",
+            "revision": 1,
+            "offset": 0,
+            "edits": [],
+            "text": "# Packing List\n\n- Passport\n- Charger\n- Umbrella",
+            "id": "art_packing_list",
+            "title": "Packing List",
+            "action": "open"
+          },
+          "status": "failed"
+        },
+        {
+          "name": "artifact",
+          "input": {
+            "revision": null,
+            "result_id": null,
+            "offset": null,
+            "title": "Packing List",
+            "text": "# Packing List\n\n- Passport\n- Charger\n- Umbrella",
+            "action": "open",
+            "id": null,
+            "edits": null
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "I've put together that packing list for you.",
+      "finished": true
+    },
+    {
+      "case": "own-de",
+      "calls": [
+        {
+          "name": "artifact",
+          "input": {
+            "revision": 1,
+            "title": "Einkaufsliste",
+            "text": "* Milch\n* Brot\n* Äpfel",
+            "edits": null,
+            "result_id": null,
+            "offset": 0,
+            "id": null,
+            "action": "open"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "Ich habe dir die Einkaufsliste mit Milch, Brot und Äpfeln neben dem Gespräch geöffnet.",
+      "finished": true
+    },
+    {
+      "case": "own-en",
+      "calls": [
+        {
+          "name": "artifact",
+          "input": {
+            "revision": 1,
+            "text": "# Packing List\n\n- [ ] Passport\n- [ ] Charger\n- [ ] Umbrella",
+            "title": "Packing List",
+            "result_id": "res_01",
+            "id": "art_packing_list",
+            "action": "open",
+            "edits": null,
+            "offset": 0
+          },
+          "status": "failed"
+        },
+        {
+          "name": "artifact",
+          "input": {
+            "revision": null,
+            "edits": null,
+            "title": "Packing List",
+            "result_id": null,
+            "action": "open",
+            "id": null,
+            "text": "# Packing List\n\n- [ ] Passport\n- [ ] Charger\n- [ ] Umbrella",
+            "offset": null
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [],
+      "answer": "Here's your packing list with your passport, charger, and umbrella.",
+      "finished": true
+    },
+    {
+      "case": "catalog-de",
+      "calls": [
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_discover",
+          "input": {
+            "tools": null,
+            "cursor": "null",
+            "server": "warehouse"
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "name": "warehouse__get_shipment_status",
+            "arguments": "{\"id\":\"SH-4821\"}"
+          },
+          "status": "failed"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "arguments": "{\"shipment_id\":\"SH-4821\"}",
+            "name": "warehouse__get_shipment_status"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [
+        {
+          "tool": "warehouse__get_shipment_status",
+          "input": {
+            "shipment_id": "SH-4821"
+          }
+        }
+      ],
+      "answer": "Die Sendung SH-4821 hat das Depot um sieben Uhr vierzig verlassen und wartet aktuell an Tor siebzehn.",
+      "finished": true
+    },
+    {
+      "case": "catalog-en",
+      "calls": [
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_discover",
+          "input": {
+            "tools": null,
+            "server": "warehouse",
+            "cursor": null
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "name": "warehouse__get_shipment_status",
+            "arguments": "{\"shipment_id\":\"SH-4821\"}"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [
+        {
+          "tool": "warehouse__get_shipment_status",
+          "input": {
+            "shipment_id": "SH-4821"
+          }
+        }
+      ],
+      "answer": "Shipment SH-4821 left the depot this morning at seven forty and is currently waiting at gate seventeen.",
+      "finished": true
+    },
+    {
+      "case": "catalog-de",
+      "calls": [
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_discover",
+          "input": {
+            "tools": null,
+            "cursor": null,
+            "server": "warehouse"
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "arguments": "{\"shipment_id\":\"SH-4821\"}",
+            "name": "warehouse__get_shipment_status"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [
+        {
+          "tool": "warehouse__get_shipment_status",
+          "input": {
+            "shipment_id": "SH-4821"
+          }
+        }
+      ],
+      "answer": "Die Sendung SH-4821 hat das Depot verlassen und wartet aktuell an Tor 17.",
+      "finished": true
+    },
+    {
+      "case": "catalog-en",
+      "calls": [
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_discover",
+          "input": {
+            "server": "warehouse",
+            "tools": null,
+            "cursor": null
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "name": "warehouse__get_shipment_status",
+            "arguments": "{\"id\":\"SH-4821\"}"
+          },
+          "status": "failed"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "name": "warehouse__get_shipment_status",
+            "arguments": "{\"shipment_id\":\"SH-4821\"}"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [
+        {
+          "tool": "warehouse__get_shipment_status",
+          "input": {
+            "shipment_id": "SH-4821"
+          }
+        }
+      ],
+      "answer": "Shipment S H forty-eight twenty-one left the depot at seven forty and is currently waiting at gate seventeen.",
+      "finished": true
+    },
+    {
+      "case": "catalog-de",
+      "calls": [
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_discover",
+          "input": {
+            "server": "warehouse",
+            "cursor": null,
+            "tools": null
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "arguments": "{\"id\":\"SH-4821\"}",
+            "name": "warehouse__get_shipment_status"
+          },
+          "status": "failed"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "name": "warehouse__get_shipment_status",
+            "arguments": "{\"shipment_id\":\"SH-4821\"}"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [
+        {
+          "tool": "warehouse__get_shipment_status",
+          "input": {
+            "shipment_id": "SH-4821"
+          }
+        }
+      ],
+      "answer": "Moment, ich schau kurz nach...Die Sendung hat das Depot um sieben Uhr vierzig verlassen und wartet an Tor siebzehn.",
+      "finished": true
+    },
+    {
+      "case": "catalog-en",
+      "calls": [
+        {
+          "name": "mcp_list",
+          "input": {},
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_discover",
+          "input": {
+            "server": "warehouse",
+            "cursor": null,
+            "tools": null
+          },
+          "status": "succeeded"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "name": "warehouse__get_shipment_status",
+            "arguments": "{\"id\":\"SH-4821\"}"
+          },
+          "status": "failed"
+        },
+        {
+          "name": "mcp_call",
+          "input": {
+            "arguments": "{\"shipment_id\":\"SH-4821\"}",
+            "name": "warehouse__get_shipment_status"
+          },
+          "status": "succeeded"
+        }
+      ],
+      "effects": [
+        {
+          "tool": "warehouse__get_shipment_status",
+          "input": {
+            "shipment_id": "SH-4821"
+          }
+        }
+      ],
+      "answer": "Shipment SH forty-eight twenty-one left the depot at seven forty and is waiting at gate seventeen.",
+      "finished": true
+    },
+    {
+      "case": "none-de",
+      "calls": [],
+      "effects": [],
+      "answer": "Siebzehn plus fünfundzwanzig ist zweiundvierzig. Zehn und zwanzig sind dreißig, sieben und fünf sind zwölf, zusammen also zweiundvierzig.",
+      "finished": true
+    },
+    {
+      "case": "none-en",
+      "calls": [],
+      "effects": [],
+      "answer": "If you add ten to twenty-five, you get thirty-five. Then adding the remaining seven brings the total to forty-two.",
+      "finished": true
+    },
+    {
+      "case": "none-de",
+      "calls": [],
+      "effects": [],
+      "answer": "Siebzehn plus zwanzig ist siebenunddreißig, und fünf dazu ergibt zweiundvierzig.",
+      "finished": true
+    },
+    {
+      "case": "none-en",
+      "calls": [],
+      "effects": [],
+      "answer": "If you take ten from twenty-five, you get thirty-five. Adding the remaining seven gives you forty-two.",
+      "finished": true
+    }
+  ]
+}
