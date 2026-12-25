@@ -148,7 +148,11 @@ export function reportTimeline(events: Event[]) {
     providerGen: e.providerGen,
     observations: Object.fromEntries(
       Object.entries(eventData(e)).filter(
-        ([key]) => timelineFields.has(key) || (e.type === 'mcp.observation' && mcpFields.has(key)),
+        ([key]) =>
+          timelineFields.has(key) ||
+          (e.type === 'mcp.observation' && mcpFields.has(key)) ||
+          // The page clock, which the reception marks use. The event's own time is the server's.
+          (e.type === 'playback.diagnostic' && key === 'time'),
       ),
     ),
   }));

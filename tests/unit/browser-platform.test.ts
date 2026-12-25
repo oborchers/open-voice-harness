@@ -238,9 +238,17 @@ test('microphone and relay output changes are reported with their reason', async
     device.mute(false);
     // The worklet reports when its ducking really lowers and releases the voice.
     f.emit({ type: 'ducked', ducked: true });
-    f.emit({ type: 'ducked', ducked: false });
+    // Sound off outranks ducking, and ducking that ends meanwhile releases nothing.
     device.setSound(true);
+    f.emit({ type: 'ducked', ducked: false });
+    f.emit({ type: 'ducked', ducked: true });
     device.setSound(false);
+    f.emit({ type: 'ducked', ducked: false });
+    // A closed standby stops sending, and waking a muted caller releases nothing.
+    device.power('closed');
+    device.mute(true);
+    device.power('active');
+    device.mute(false);
     device.pauseCapture();
     device.stopCapture();
   } finally {
@@ -250,9 +258,12 @@ test('microphone and relay output changes are reported with their reason', async
     'microphone paused user_mute',
     'microphone released user_unmute',
     'output lowered speech_suspected',
-    'output released suspicion_over',
     'output muted sound_off',
-    'output released sound_on',
+    'output lowered sound_on',
+    'output released suspicion_over',
+    'microphone paused standby',
+    'microphone paused user_mute',
+    'microphone released user_unmute',
     'microphone paused capture_paused',
     'microphone paused capture_stopped',
   ]);

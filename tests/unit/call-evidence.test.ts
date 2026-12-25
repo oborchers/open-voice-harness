@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
-import type { AudioControl } from '@ovh/core/contracts';
+import type { AudioControl, Event } from '@ovh/core/contracts';
+import { reportTimeline } from '../../packages/server/src/ingress/report-data';
 import { parseAudioControl } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { DeviceState } from '../../apps/web/client/ports';
 import { MediaLog } from '../../apps/web/platform/media-log';
-import { MicrophoneLog } from '../../apps/web/platform/microphone-log';
+import { MicrophoneLog } from '../../apps/web/platform/device-log';
 import { receive } from '../../apps/web/client/controller-signaling';
 import type { ClientContext } from '../../apps/web/client/controller-context';
 import { toolOfferRecord } from '../../packages/server/src/bootstrap/tool-offer-record';
@@ -153,6 +154,18 @@ test('the page passes the provider output start to the device', async () => {
   } as unknown as ClientContext;
   await receive(context, JSON.stringify({ type: 'outputStarted', providerGen: 1 }), 0);
   expect(announced).toBe(1);
+});
+
+test('the session report keeps the page clock of an intervention apart from the server time', () => {
+  const data = {
+    time: 1234,
+    intervention: { target: 'output', action: 'muted', reason: 'speech' },
+  };
+  const [row] = reportTimeline([
+    { seq: 1, time: '2026-01-01T00:00:00.000Z', type: 'playback.diagnostic', refs: [], data },
+  ] as unknown as Event[]);
+  expect(row!.observations).toEqual(data);
+  expect(row!.time).toBe('2026-01-01T00:00:00.000Z');
 });
 
 test('the offer record holds names, size and digests, never text', () => {

@@ -3715,12 +3715,13 @@ provider confirmed), `sent` (no confirmation), `next-call` (not applied) or
 offer and records no new event.
 
 The browser adds two fields to the `diagnostic` control, stored as
-`playback.diagnostic`. Their times are milliseconds on the page clock.
+`playback.diagnostic`. Their times are milliseconds on the page clock, which the
+session report exports as `observations.time`.
 
 - `intervention` names each change to the output (`muted`, `lowered`, `released`) or
   the microphone (`paused`, `replaced`, `released`) with its reason. A page that
-  uses the WebSocket player reports ducking and the sound key. Its stops appear as
-  `playback.clear`.
+  uses the WebSocket player reports ducking as its worklet renders it, the sound key
+  and the microphone pause of a closed standby. Its stops appear as `playback.clear`.
 - `reception` exists for WebRTC only, with one report per answer. It holds
   the first time since the previous report of the provider's output start (where the
   provider sends one, as Gemini does), the remote track, the first packets after a
