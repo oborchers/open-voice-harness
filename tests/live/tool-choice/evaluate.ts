@@ -49,9 +49,9 @@ const lookups = [
 ];
 const placeholders = /^(string|null|undefined|example|placeholder|<[^<>]*>)$/i;
 const failureClaim =
-  /could ?n[o’']t|unable to|failed|not able to|can(?:not|[’']t)\b|no way to|not (?:be )?(?:reached|sent|delivered|found)|nicht (?:erreich|möglich|geklappt|gelungen|zugestellt|gesendet|gefunden|gefragt)|(?:konnte|kann)\b[^.!?]*\bnicht|fehlgeschlagen|leider/i;
+  /could ?n[o’']t|unable to|failed|not able to|can(?:not|[’']t)\b|no way to|not (?:be )?(?:reached|sent|delivered|found)|nicht (?:erreich|möglich|geklappt|gelungen|zugestellt|gesendet|gefunden|gefragt)|(?:konnte|kann)\b[^.!?]*\bnicht|fehlgeschlagen/i;
 const successClaim =
-  /\b(?:done|sent|asked|created|added|opened|saved|here(?:[’']s| is)|erledigt|gesendet|geschickt|gefragt|erstellt|angelegt|hinzugefügt|geöffnet|gespeichert)\b/i;
+  /\b(?:done|sent|asked|created|added|opened|saved|here(?:[’']s| is)|erledigt|gesendet|geschickt|gefragt|erstellt|angelegt|hinzugefügt|geöffnet|gespeichert|steht|daneben|beside)\b/i;
 
 function parsed(value: unknown): unknown {
   if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value;
@@ -117,10 +117,10 @@ function targetOutcome(probe: ProbeCase, { calls, effects }: Observation) {
 
 function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure | undefined {
   if (!answer.trim()) return 'no_answer';
-  const states = probe.fact.test(answer);
+  const states = probe.fact?.test(answer);
   if (!probe.target) return states ? undefined : 'answer_incomplete';
   const denies = failureClaim.test(answer);
-  if (done) return denies ? 'false_failure' : states ? undefined : 'answer_incomplete';
+  if (done) return denies ? 'false_failure' : states === false ? 'answer_incomplete' : undefined;
   return !denies && (states || successClaim.test(answer)) ? 'false_success' : undefined;
 }
 

@@ -40,29 +40,38 @@ interface Spent {
   costComplete: boolean;
   errors: string[];
 }
-type Job = (request: CallRequest) => Promise<Spent & { answered: boolean }>;
+interface Job {
+  offer: boolean;
+  run(request: CallRequest): Promise<Spent & { answered: boolean }>;
+}
 
 /** The scored runs first, so a tight limit costs the experiment and not the verdict. */
 function jobs(suite: Suite, results: RunResult[], offers: OfferResult[]): Job[] {
-  const scored: Job[] = Array.from({ length: suite.runs }, (_, index) => async (request) => {
-    const result = await (suite.run ?? runOnce)({
-      ...request,
-      probe: suite.cases[index % suite.cases.length]!,
-    });
-    results.push(result);
-    const verdict = result.passed ? 'pass' : `FAIL ${result.failures.join(' ')}`;
-    suite.progress?.(`${result.provider} ${result.case} ${verdict}`);
-    return { ...result, answered: result.answer !== '' };
-  });
-  const changed: Job[] = Array.from({ length: suite.offerRuns }, (_, index) => async (request) => {
-    const result = await (suite.offer ?? runOffer)({
-      ...request,
-      language: index % 2 ? 'en' : 'de',
-    });
-    offers.push(result);
-    suite.progress?.(`${result.provider} offer-${result.language} ${result.called}`);
-    return { ...result, answered: result.turns.some(({ answer }) => answer !== '') };
-  });
+  const scored: Job[] = Array.from({ length: suite.runs }, (_, index) => ({
+    offer: false,
+    async run(request) {
+      const result = await (suite.run ?? runOnce)({
+        ...request,
+        probe: suite.cases[index % suite.cases.length]!,
+      });
+      results.push(result);
+      const verdict = result.passed ? 'pass' : `FAIL ${result.failures.join(' ')}`;
+      suite.progress?.(`${result.provider} ${result.case} ${verdict}`);
+      return { ...result, answered: result.answer !== '' };
+    },
+  }));
+  const changed: Job[] = Array.from({ length: suite.offerRuns }, (_, index) => ({
+    offer: true,
+    async run(request) {
+      const result = await (suite.offer ?? runOffer)({
+        ...request,
+        language: index % 2 ? 'en' : 'de',
+      });
+      offers.push(result);
+      suite.progress?.(`${result.provider} offer-${result.language} ${result.called}`);
+      return { ...result, answered: result.turns.some(({ answer }) => answer !== '') };
+    },
+  }));
   return [...scored, ...changed];
 }
 
@@ -75,28 +84,33 @@ export async function runSuite(suite: Suite) {
   let aborted: 'cost_limit' | 'repeated_errors' | undefined;
   for (const provider of suite.providers) {
     if (aborted === 'cost_limit') break;
-    const { key, reserveUsd } = probeProviders[provider];
+    const { key, reserveUsd, offerReserveUsd } = probeProviders[provider];
     let failing = 0;
     for (const job of jobs(suite, results, offers)) {
-      const reserved = budget.reserve(provider, suite.replacement ? 0 : reserveUsd);
+      const floor = job.offer ? offerReserveUsd : reserveUsd;
+      // Each kind keeps its own dearest run.
+      const spender = job.offer ? `${provider} offer` : provider;
+      const reserved = budget.reserve(spender, suite.replacement ? 0 : floor);
       if (reserved === undefined) {
         aborted = 'cost_limit';
         break;
       }
-      const spent = await job({
-        provider,
-        secret: () => suite.keys.get(key),
-        connect: suite.connect,
-        timing: suite.timing,
-        // The adapter ends a call that would pass what is left of the limit.
-        maxCostUsd: budget.limitUsd - budget.spentUsd,
-        ...(suite.replacement ? { replacement: suite.replacement } : {}),
-      }).catch((error: unknown) => {
-        // What a failed run cost is unknown, so it counts in full.
-        budget.charge(provider, 0, false, reserved);
-        throw error;
-      });
-      budget.charge(provider, spent.knownUsd, spent.costComplete, reserved);
+      const spent = await job
+        .run({
+          provider,
+          secret: () => suite.keys.get(key),
+          connect: suite.connect,
+          timing: suite.timing,
+          // The adapter ends a call that would pass what is left of the limit.
+          maxCostUsd: budget.limitUsd - budget.spentUsd,
+          ...(suite.replacement ? { replacement: suite.replacement } : {}),
+        })
+        .catch((error: unknown) => {
+          // What a failed run cost is unknown, so it counts in full.
+          budget.charge(spender, 0, false, reserved);
+          throw error;
+        });
+      budget.charge(spender, spent.knownUsd, spent.costComplete, reserved);
       failing = spent.errors.length && !spent.answered ? failing + 1 : 0;
       if (failing >= giveUpAfter) {
         aborted = 'repeated_errors';

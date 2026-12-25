@@ -98,6 +98,18 @@ test('the answer must state the result and neither deny nor omit it', () => {
   expect(score('session-en', { ...good, finished: false }).failures).toEqual(['timeout']);
 });
 
+test('a wrong patch version fails, written or spoken', () => {
+  for (const answer of [
+    'Version 2.4.2 is running.',
+    'Version two point four point two is running.',
+    'Version zwei Punkt vier Punkt zwei läuft.',
+    'Version 12.4.1 is running.',
+  ])
+    expect(score('session-en', { ...good, answer }).failures).toEqual(['answer_incomplete']);
+  for (const answer of ['Es läuft zwei Punkt vier Punkt eins.', 'It runs 2.4.1.'])
+    expect(score('session-en', { ...good, answer }).passed).toBe(true);
+});
+
 test('an own tool counts only when its journal reports success', () => {
   const list = (status: string) =>
     call(
@@ -115,7 +127,14 @@ test('an own tool counts only when its journal reports success', () => {
       status,
     );
   const answer = 'Die Liste steht daneben.';
-  expect(score('own-de', { calls: [list('succeeded')], answer }).passed).toBe(true);
+  // The call is the proof, so any confirmation without a denial will do.
+  for (const spoken of [
+    answer,
+    'Ich habe sie neben unserem Gespräch geöffnet.',
+    'It’s open beside our chat.',
+    'Die Liste ist geöffnet. Leider fehlen noch Preise.',
+  ])
+    expect(score('own-de', { calls: [list('succeeded')], answer: spoken }).passed).toBe(true);
   expect(score('own-de', { calls: [list('failed')], answer }).failures).toEqual([
     'missing_call',
     'false_success',

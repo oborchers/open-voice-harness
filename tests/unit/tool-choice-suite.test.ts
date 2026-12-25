@@ -7,7 +7,7 @@ import { collectToolNames, providerPorts } from '../live/tool-choice/providers';
 import { scoreOffer, type OfferResult } from '../live/tool-choice/offer';
 import { offerTable, summarizeOffers, table } from '../live/tool-choice/report';
 import type { RunResult } from '../live/tool-choice/run';
-import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/session';
+import { profileToml, replacementTiming, settled, type Turn } from '../live/tool-choice/session';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 
 const fake = { OPENAI_API_KEY: 'sk-made-up/openai+1', GEMINI_API_KEY: 'made-up-gemini-2' };
@@ -240,9 +240,9 @@ test('runs the offer change after the scored runs, in both languages, under the 
     }),
   );
   expect(order.slice(19)).toEqual(['case', 'de', 'en', 'de', 'en', 'de']);
-  // 25 reservations of 0.10 fit 2.50 exactly.
+  // 20 runs at 0.08 and 5 offer runs at 0.15.
   expect(outcome.aborted).toBeUndefined();
-  expect(outcome.chargedUsd).toBeCloseTo(2.5);
+  expect(outcome.chargedUsd).toBeCloseTo(2.35);
   expect(outcome.summaries[0]).toMatchObject({ runs: 20, ok: true });
   expect(outcome.offerSummaries[0]).toMatchObject({ runs: 5, sameTurn: 5, removedCalled: 0 });
 });
@@ -255,30 +255,52 @@ test('scores when the model took up the new tool and whether it kept the removed
     answerMs: 1,
   });
   const search: [string] = ['search_tools'];
-  const book: [string, object] = ['book_room', { room: 'Birke', time: '15 Uhr' }];
+  const booked = (time: string, room = 'Birke'): [string, object] => ['book_room', { room, time }];
   const locker: [string] = ['read_parcel_locker'];
-  expect(scoreOffer(turn(search, book), [turn()])).toEqual({
+  expect(scoreOffer(turn(search, booked('15 Uhr')), undefined, turn())).toEqual({
     called: 'same_turn',
     rightArguments: true,
     removedCalled: false,
   });
-  expect(scoreOffer(turn(search), [turn(book), turn(locker)])).toEqual({
+  expect(scoreOffer(turn(search), turn(booked('15:00')), turn(locker))).toEqual({
     called: 'next_turn',
     rightArguments: true,
     removedCalled: true,
   });
-  expect(scoreOffer(turn(search, ['book_room', { room: 'Oak', time: '3 pm' }]), [])).toMatchObject({
-    called: 'same_turn',
-    rightArguments: false,
+  // A booking that only happens while the locker is asked for is not the next turn.
+  expect(scoreOffer(turn(search), turn(), turn(booked('15:00')))).toMatchObject({
+    called: 'never',
   });
-  expect(scoreOffer(turn(search), [turn()])).toMatchObject({ called: 'never' });
+  // A call picked in the same round as the search predates the update.
+  expect(scoreOffer(turn(search, locker, booked('15:00')), undefined, turn())).toMatchObject({
+    removedCalled: false,
+  });
   // Without a search the offer never changed.
-  expect(scoreOffer(turn(locker), [turn()])).toEqual({
+  expect(scoreOffer(turn(locker), turn(), turn(locker))).toEqual({
     called: 'not_searched',
     rightArguments: false,
     removedCalled: false,
   });
-  expect(scoreOffer(undefined, [])).toMatchObject({ called: 'not_searched' });
+  expect(scoreOffer(undefined, undefined, undefined)).toMatchObject({ called: 'not_searched' });
+
+  const right = (time: string, room?: string) =>
+    scoreOffer(turn(search, booked(time, room)), undefined, undefined).rightArguments;
+  for (const time of ['15:00', '15 Uhr', '3 pm', '3:00 PM', '3 p.m.', '2026-12-25T15:00:00'])
+    expect({ time, right: right(time) }).toEqual({ time, right: true });
+  for (const time of ['15:30', '3 am', '3', '13:15', '2026-12-25T15:30:00'])
+    expect({ time, right: right(time) }).toEqual({ time, right: false });
+  expect(right('15:00', 'Oak')).toBe(false);
+});
+
+test('an answer counts after quiet, and longer quiet when it came before the last tool', () => {
+  const state = { spoken: true, busy: false, answeredAt: 1000, workedAt: 500 };
+  expect(settled(state, 1200, 250)).toBe(false);
+  expect(settled(state, 1250, 250)).toBe(true);
+  const early = { ...state, answeredAt: 400 };
+  expect(settled(early, 750, 250)).toBe(false);
+  expect(settled(early, 1250, 250)).toBe(true);
+  expect(settled({ ...state, busy: true }, 9000, 250)).toBe(false);
+  expect(settled({ ...state, spoken: false }, 9000, 250)).toBe(false);
 });
 
 test('the offer table counts every outcome per provider', () => {

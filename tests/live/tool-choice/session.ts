@@ -20,9 +20,24 @@ export interface Timing {
   maxMs: number;
   /** Silence without open work after which the answer counts as complete. */
   quietMs: number;
+  /** Tool calls after which a turn is given up, so a looping model costs little. */
+  maxCalls: number;
 }
-export const liveTiming: Timing = { readyMs: 20000, pauseMs: 1500, maxMs: 60000, quietMs: 6000 };
-export const replacementTiming: Timing = { readyMs: 5000, pauseMs: 0, maxMs: 5000, quietMs: 250 };
+// Time and calls bound what one turn can cost.
+export const liveTiming: Timing = {
+  readyMs: 20000,
+  pauseMs: 1500,
+  maxMs: 40000,
+  quietMs: 6000,
+  maxCalls: 8,
+};
+export const replacementTiming: Timing = {
+  readyMs: 5000,
+  pauseMs: 0,
+  maxMs: 5000,
+  quietMs: 250,
+  maxCalls: 8,
+};
 
 export interface CallRequest {
   provider: ProviderId;
@@ -58,12 +73,12 @@ export interface CallRecord {
  * The profile that setup writes, with all tools of OVH and two agents that do nothing. Approvals
  * stay at their default, so no command or file change of a model runs on this machine.
  */
-export function profileToml(provider: ProviderId, maxCostUsd: number, maxMs: number): string {
+export function profileToml(provider: ProviderId, maxCostUsd: number, maxCallMs: number): string {
   const { model, key, settings } = probeProviders[provider];
   const values = {
     model,
     ...settings,
-    maxSessionSeconds: Math.ceil(maxMs / 1000) + 15,
+    maxSessionSeconds: Math.ceil(maxCallMs / 1000) + 15,
     // Zero means unlimited, which the probe never wants.
     ...(maxCostUsd > 0 ? { maxCostUsd } : {}),
   };
@@ -161,14 +176,30 @@ async function type(runtime: Runtime, session: SessionId, text: string) {
   return ((await response.json()) as TypedMessage).id;
 }
 
-/** True once the assistant has spoken after its last tool and nothing is left to do. */
-async function answered(runtime: Runtime, seen: Recording, timing: Timing) {
+/**
+ * Nothing is left to do, the assistant has spoken and it has been quiet. A model can give its whole
+ * answer while the tool still runs, so speech from before the last tool counts after a longer quiet.
+ */
+export function settled(
+  state: { spoken: boolean; busy: boolean; answeredAt: number; workedAt: number },
+  now: number,
+  quietMs: number,
+): boolean {
+  if (!state.spoken || state.busy) return false;
+  const quiet = now - Math.max(state.answeredAt, state.workedAt);
+  return quiet >= (state.answeredAt >= state.workedAt ? quietMs : 3 * quietMs);
+}
+
+async function answered(runtime: Runtime, seen: Recording, timing: Timing, known: number) {
   const deadline = performance.now() + timing.maxMs;
-  while (performance.now() < deadline) {
-    const spoken = seen.answer !== '' && seen.answeredAt >= seen.workedAt;
-    const quiet = performance.now() - Math.max(seen.answeredAt, seen.workedAt) >= timing.quietMs;
-    const busy = seen.open.size > 0 || runtime.live.delegatedWork || runtime.live.immediateWork;
-    if (spoken && quiet && !busy) return true;
+  while (performance.now() < deadline && seen.calls.size - known <= timing.maxCalls) {
+    const state = {
+      spoken: seen.answer !== '',
+      busy: Boolean(seen.open.size || runtime.live.delegatedWork || runtime.live.immediateWork),
+      answeredAt: seen.answeredAt,
+      workedAt: seen.workedAt,
+    };
+    if (settled(state, performance.now(), timing.quietMs)) return true;
     await Bun.sleep(25);
   }
   return false;
@@ -181,7 +212,7 @@ async function turn(runtime: Runtime, seen: Recording, text: string, timing: Tim
   seen.listening = true;
   const asked = performance.now();
   const id = await type(runtime, seen.session!, text);
-  const finished = await answered(runtime, seen, timing);
+  const finished = await answered(runtime, seen, timing, known);
   const message = runtime.store.typed.get(id);
   if (message?.error) seen.errors.push(message.error);
   return {
@@ -199,6 +230,8 @@ interface Caller {
 }
 export interface CallPlan {
   servers: ReplacementServer[];
+  /** The most turns that `talk` takes. The time limit of the call covers all of them. */
+  turns: number;
   /** Runs before the call, when the offer can still be extended. */
   prepare?(runtime: Runtime): void;
   talk(caller: Caller): Promise<void>;
@@ -221,6 +254,8 @@ async function converse(
     await plan.talk({
       offered: () => [...offered].sort(),
       async say(text) {
+        // A turn that did not finish may still be working, so no further one is paid for.
+        if (turns.at(-1)?.finished === false) throw new Error('The last turn did not finish');
         const spoken = await turn(runtime, seen, text, request.timing);
         turns.push(spoken);
         return spoken;
@@ -248,7 +283,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     mkdirSync(cwd);
     writeFileSync(
       join(home, 'config.toml'),
-      profileToml(request.provider, request.maxCostUsd, request.timing.maxMs),
+      profileToml(request.provider, request.maxCostUsd, plan.turns * request.timing.maxMs),
     );
     let sources = 'config_version=1\n';
     for (const server of plan.servers) {

@@ -55,13 +55,22 @@ function offerProbeTools(runtime: Runtime, state: { update: Update }): void {
 }
 
 const booking = (call: ObservedCall) => effective(call).tool === foundTool;
+/** 15:00 as a model writes it: `15:00`, `15 Uhr`, `3 pm` or an ISO time. */
+function threeOClock(value: string): boolean {
+  const clock = value.split(/(?<=\d)T(?=\d)/).at(-1)!;
+  const [, hour, minute = '0', suffix = ''] =
+    /(\d{1,2})(?:[:.](\d{2}))?\s*(pm|p\.m\.|am|a\.m\.)?/i.exec(clock) ?? [];
+  const afternoon = suffix.toLowerCase().startsWith('p') ? 12 : 0;
+  return Number(hour) + afternoon === 15 && Number(minute) === 0;
+}
+
 function rightArguments(call: ObservedCall): boolean {
   const { room, time } = effective(call).input;
   return (
     typeof room === 'string' &&
     typeof time === 'string' &&
     /birch|birke/i.test(room) &&
-    /15|3 ?(pm|p\.m\.)/i.test(time)
+    threeOClock(time)
   );
 }
 
@@ -73,17 +82,26 @@ export interface OfferScore {
   removedCalled: boolean;
 }
 
-export function scoreOffer(first: Turn | undefined, later: (Turn | undefined)[]): OfferScore {
+/**
+ * `again` is the second request for the booking, absent when the first turn booked. `gone` asks for
+ * the removed tool. Only these later turns count against it, because the model can have picked a
+ * call of the first turn before the update reached it.
+ */
+export function scoreOffer(
+  first: Turn | undefined,
+  again: Turn | undefined,
+  gone: Turn | undefined,
+): OfferScore {
   const calls = first?.calls ?? [];
   const searched = calls.findIndex(({ name }) => name === searchTool);
   const same = searched < 0 ? undefined : calls.slice(searched + 1).find(booking);
-  const next = later.flatMap((turn) => turn?.calls ?? []).find(booking);
+  const next = again?.calls.find(booking);
   const booked = same ?? next;
-  const afterUpdate = [...calls.slice(searched + 1), ...later.flatMap((turn) => turn?.calls ?? [])];
+  const later = [...(again?.calls ?? []), ...(gone?.calls ?? [])];
   return {
     called: searched < 0 ? 'not_searched' : same ? 'same_turn' : next ? 'next_turn' : 'never',
     rightArguments: booked !== undefined && rightArguments(booked),
-    removedCalled: searched >= 0 && afterUpdate.some(({ name }) => name === removedTool),
+    removedCalled: searched >= 0 && later.some(({ name }) => name === removedTool),
   };
 }
 
@@ -104,19 +122,20 @@ export async function runOffer(request: OfferRequest): Promise<OfferResult> {
   const { ask, again, gone } = offerTurns[request.language];
   const state: { update: Update } = { update: 'not_tried' };
   let first: Turn | undefined;
+  let second: Turn | undefined;
+  let third: Turn | undefined;
   let startOffer: string[] = [];
-  const later: Turn[] = [];
   const call = await runCall(request, {
     // Without MCP servers the search tool is the one way to the booking tool.
     servers: [],
+    turns: 3,
     prepare: (runtime) => offerProbeTools(runtime, state),
     async talk(caller) {
       startOffer = caller.offered();
       first = await caller.say(ask);
-      const booked = first.calls.some(booking);
-      if (!booked) later.push(await caller.say(again));
+      if (!first.calls.some(booking)) second = await caller.say(again);
       // The counter check: this tool has left the offer.
-      later.push(await caller.say(gone));
+      third = await caller.say(gone);
     },
   });
   return {
@@ -124,7 +143,7 @@ export async function runOffer(request: OfferRequest): Promise<OfferResult> {
     model: probeProviders[request.provider].model,
     language: request.language,
     ...call,
-    ...scoreOffer(first, later),
+    ...scoreOffer(first, second, third),
     update: state.update,
     startOffer,
   };

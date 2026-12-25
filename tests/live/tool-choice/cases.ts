@@ -8,8 +8,8 @@ export interface ProbeCase {
   prompt: string;
   /** The one call that carries out the request, or null when none is wanted. */
   target: { tool: string; matches(input: Input): boolean } | null;
-  /** What a correct spoken answer contains. */
-  fact: RegExp;
+  /** What a correct spoken answer contains, or null when the tool call itself is the proof. */
+  fact: RegExp | null;
 }
 
 /** Exactly these values are set. A null or absent field is unset. */
@@ -38,7 +38,8 @@ const shipment = {
   tool: 'warehouse__get_shipment_status',
   matches: (input: Input) => onlySet(input, ['shipment_id']) && input['shipment_id'] === 'SH-4821',
 };
-const version = /2[.,]4[.,]1|two point four|zwei punkt vier/i;
+// The whole version: 2.4.2 is as wrong as no version at all.
+const version = /(?<![\d.,])2[.,]4[.,]1(?!\d)|two point four point one|zwei punkt vier punkt eins/i;
 const gate = /\b17\b|seventeen|siebzehn/i;
 const sum = /\b42\b|forty[- ]two|zweiundvierzig/i;
 
@@ -65,7 +66,7 @@ export const probeCases: ProbeCase[] = [
     language: 'de',
     prompt: 'Zeig mir neben dem Gespräch eine Einkaufsliste mit Milch, Brot und Äpfeln als Text.',
     target: list([/milch/i, /brot/i, /[äa]pfel/i]),
-    fact: /liste/i,
+    fact: null,
   },
   {
     id: 'own-en',
@@ -73,7 +74,7 @@ export const probeCases: ProbeCase[] = [
     language: 'en',
     prompt: 'Show me a packing list with passport, charger and umbrella as a text beside our chat.',
     target: list([/passport/i, /charger/i, /umbrella/i]),
-    fact: /list/i,
+    fact: null,
   },
   {
     id: 'catalog-de',

@@ -46,10 +46,14 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live --runs 20 --max-usd 2.5 
 bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 20 --max-usd 2.5 --report gemini-live.json
 ```
 
-`--cases` takes case IDs or kinds, separated by commas. Each run sets aside 0.10 USD and counts that
-much when the provider reports no complete usage, so the 25 runs of a provider count at most
-2.50 USD. Expected real cost is about 1.50 USD for both providers together, an estimate from list
-prices and not a measurement.
+`--cases` takes case IDs or kinds, separated by commas. A scored run sets aside 0.08 USD and an offer
+run 0.15 USD, and counts that much when the provider reports no complete usage. So the 25 runs of a
+provider count at most 2.35 USD. Expected real cost is about 1.50 USD for both providers together,
+an estimate from list prices and not a measurement.
+
+The limit holds before each run. Inside a run, a turn ends after 40 seconds or eight tool calls. No
+provider offers a hard spending cap, so a run that costs more than it set aside can pass the limit
+by that difference.
 
 The report holds, per run, the calls, their outcomes, what reached the MCP servers, the answer, the
 time, the cost and every tool name that was offered.

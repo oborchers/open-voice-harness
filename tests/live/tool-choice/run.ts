@@ -19,6 +19,7 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
 export async function runOnce(request: RunRequest): Promise<RunResult> {
   const { turns, ...call } = await runCall(request, {
     servers: replacementServers,
+    turns: 1,
     async talk(caller) {
       await caller.say(request.probe.prompt);
     },

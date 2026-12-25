@@ -23,7 +23,7 @@ const failures: Record<(typeof mistakes)[number], Failure[]> = {
 
 for (const provider of providerIds) {
   test(`${provider} completes every kind of case through the real runtime`, async () => {
-    for (const probe of probeCases.filter(({ language }) => language === 'en')) {
+    for (const probe of probeCases) {
       const result = await runOnce({
         provider,
         probe,
@@ -42,7 +42,7 @@ for (const provider of providerIds) {
       // The cost limit rests on what the usage ledger of the run adds up.
       expect(result.knownUsd).toBeGreaterThan(0);
     }
-  }, 30000);
+  }, 60000);
 
   test(`${provider} fails the mistakes of real calls, and no key leaves the probe`, async () => {
     const requests: string[] = [];
@@ -66,6 +66,19 @@ for (const provider of providerIds) {
     expect(asked).toBe(0);
   }, 30000);
 }
+
+test('gives a turn up after too many tool calls', async () => {
+  const result = await runOnce({
+    provider: 'gemini-live',
+    probe: probeCases[0]!,
+    secret: () => undefined,
+    connect: socketClient,
+    timing: { ...replacementTiming, maxCalls: 0 },
+    maxCostUsd: 0.1,
+    replacement: 'faithful',
+  });
+  expect(result.failures).toContain('timeout');
+}, 30000);
 
 for (const provider of providerIds) {
   test(`${provider} tells when a model takes up a tool that joins during the call`, async () => {

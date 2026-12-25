@@ -2,7 +2,7 @@
  * How each provider is reached through the adapter that the product uses today. The only part of
  * the probe that knows a provider wire, so a changed transport changes this file alone.
  */
-import type { LiveSocketFactory, WebRtcProvider } from '@ovh/core/contracts';
+import { offlineSdpAnswer, type LiveSocketFactory, type WebRtcProvider } from '@ovh/core/contracts';
 import type { start } from '@ovh/server';
 import { socketWebRtc } from '../../fixtures/rtc-provider';
 import { geminiSockets, gptSignaling } from '../transport';
@@ -15,15 +15,20 @@ export const probeProviders = {
   'gpt-live': {
     key: 'OPENAI_API_KEY',
     model: 'gpt-live-1.1',
-    // Set aside per run: a minute of live voice and the reasoning model behind it.
-    reserveUsd: 0.1,
+    /**
+     * Set aside per scored run and per offer run. Above what the time and call limits of a run
+     * let it cost at list prices, with voice and the reasoning model behind it.
+     */
+    reserveUsd: 0.08,
+    offerReserveUsd: 0.15,
     /** What `ovh setup` writes for this provider. */
     settings: { responsesModel: 'gpt-6-luna' },
   },
   'gemini-live': {
     key: 'GEMINI_API_KEY',
     model: 'gemini-live-1',
-    reserveUsd: 0.1,
+    reserveUsd: 0.08,
+    offerReserveUsd: 0.15,
     settings: {
       transport: 'websocket',
       voice: 'Kore',
@@ -79,6 +84,13 @@ function observedSessions(provider: WebRtcProvider, names: Set<string>): WebRtcP
   return observedProvider;
 }
 
+/** The browser connects no media for this answer, so the replacement serves it as well. */
+function silent(provider: WebRtcProvider): WebRtcProvider {
+  return {
+    create: async (...args) => ({ ...(await provider.create(...args)), answer: offlineSdpAnswer }),
+  };
+}
+
 /**
  * The runtime ports of one run. `replacement` stands in for the provider, so nothing leaves the
  * machine and `secret` is never asked for.
@@ -107,7 +119,7 @@ export function providerPorts(
     const socket = observed(replacement, names);
     return id === 'gemini-live'
       ? { secrets, liveSockets: socket }
-      : { secrets, webRtc: observedSessions(socketWebRtc(socket), names) };
+      : { secrets, webRtc: observedSessions(silent(socketWebRtc(socket)), names) };
   }
   if (id === 'gemini-live') return { secrets, liveSockets: observed(geminiSockets(read), names) };
   const signaling = gptSignaling(read, undefined, (factory) => observed(factory, names));
