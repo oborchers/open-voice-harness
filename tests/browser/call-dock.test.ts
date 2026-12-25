@@ -50,6 +50,11 @@ function simulatedAudio() {
       super(options);
       contexts.push(this);
     }
+    // While an iPhone does not let playback begin, resume() stays open.
+    override resume(): Promise<void> {
+      if ((window as unknown as { testHeld?: boolean }).testHeld) return new Promise(() => {});
+      return super.resume();
+    }
   };
   Object.assign(window, { testContexts: contexts });
   navigator.mediaDevices.getUserMedia = () =>
@@ -383,15 +388,14 @@ test('Resume audio is its own key and leaves the sound state and the microphone 
     await dock(page).getByRole('button', { name: 'Mute microphone' }).click();
     const muted = dock(page).getByRole('button', { name: 'Unmute microphone' });
     expect(await muted.getAttribute('aria-pressed')).toBe('true');
-    await page.evaluate(() =>
-      Promise.all(
-        (window as unknown as { testContexts: AudioContext[] }).testContexts.map((context) =>
-          context.suspend(),
-        ),
-      ),
-    );
+    await page.evaluate(() => {
+      const phone = window as unknown as { testContexts: AudioContext[]; testHeld: boolean };
+      phone.testHeld = true;
+      return Promise.all(phone.testContexts.map((context) => context.suspend()));
+    });
     const resume = dock(page).getByRole('button', { name: 'Resume audio', exact: true });
-    await resume.waitFor();
+    // Nothing refused, so the call waits ten seconds before it asks for a tap.
+    await resume.waitFor({ timeout: 15_000 });
     await dock(page).getByText('Audio paused. Tap to resume your call.').waitFor();
     await page.waitForTimeout(400);
     if (screenshots)
@@ -413,6 +417,7 @@ test('Resume audio is its own key and leaves the sound state and the microphone 
     if (screenshots)
       await page.screenshot({ path: join(screenshots, 'dock-sound-paused-320x568.png') });
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => void Object.assign(window, { testHeld: false }));
     await resume.click();
     await resume.waitFor({ state: 'detached' });
     expect(
