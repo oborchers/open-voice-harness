@@ -95,7 +95,7 @@ export function forgetMcpRoutes(
   }
 }
 
-export function clearInvalidatedMcpRoutes(
+function clearInvalidatedMcpRoutes(
   server: McpClient,
   routes: Map<string, McpRoute>,
   invalidated: Map<string, McpRoute>,

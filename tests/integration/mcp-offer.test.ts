@@ -414,7 +414,7 @@ test('a search without a match says how to search again and lists a short catalo
   expect(await app.mcp.discover({ query: 'Lieferschein' })).toMatchObject({
     total: 0,
     hits: [],
-    next: expect.stringContaining('mostly English'),
+    next: expect.stringContaining('mostly English') as string,
     names: ['desk__ask_session'],
     servers: [{ name: 'desk', status: 'ready', tools: 1 }],
   });

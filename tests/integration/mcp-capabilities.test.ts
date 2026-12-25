@@ -613,7 +613,7 @@ test('MCP explains a call of a tool that the catalog does not have', async () =>
   expect(refused).toMatchObject({
     status: 'failed',
     delivery: 'not_sent',
-    next: expect.stringContaining('mcp_discover and server remote'),
+    next: expect.stringContaining('mcp_discover and server remote') as string,
   });
   expect(refused.reason).toContain('server remote is reachable');
   expect(peer.requests.some(({ method }) => method === 'tools/call')).toBe(false);

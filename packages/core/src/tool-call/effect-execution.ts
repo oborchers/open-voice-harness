@@ -215,15 +215,8 @@ export class EffectExecution {
       }
     } catch (error) {
       this.checkpoint(epoch, context);
-      status = entry ? 'failed' : 'unavailable';
       internal = this.reportFailure(error, handling);
-      result = {
-        status,
-        error: internal ? internalToolError : failureMessage(error),
-      };
-      // A name that no tool has gets the same answer as an unknown tool of a connected server.
-      const unknown = entry || internal ? undefined : this.executor.unknownTool?.();
-      if (unknown) [status, result] = ['failed', unknown];
+      [status, result] = this.failed(entry, error, internal);
     }
     this.checkpoint(epoch, context);
     const transient = name === 'status';
@@ -246,6 +239,17 @@ export class EffectExecution {
       internal,
     );
     return { envelope, state: journalState[status], transient, attachments };
+  }
+  /** A name that no tool has gets the same answer as an unknown tool of a connected server. */
+  private failed(
+    entry: ToolEffect | undefined,
+    error: unknown,
+    internal: boolean,
+  ): [ExecutionStatus, JsonValue] {
+    const unknown = entry || internal ? undefined : this.executor.unknownTool?.();
+    if (unknown) return ['failed', unknown];
+    const status = entry ? 'failed' : 'unavailable';
+    return [status, { status, error: internal ? internalToolError : failureMessage(error) }];
   }
   private reportFailure(error: unknown, handling: boolean): boolean {
     const errorClass = runtimeErrorClass(error);
