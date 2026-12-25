@@ -56,6 +56,22 @@ test('focus returned after a touch opens no tooltip, a key brings it back', asyn
   expect(button.getAttribute('data-state')).not.toBe('closed');
 });
 
+test('the pointer move that follows a touch opens no tooltip, a mouse hover does', async () => {
+  const button = await render();
+  const move = () =>
+    act(async () => {
+      button.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true }));
+      await Bun.sleep(400);
+    });
+  press('touch');
+  await move();
+  expect(button.getAttribute('data-state')).toBe('closed');
+
+  press('mouse');
+  await move();
+  expect(button.getAttribute('data-state')).not.toBe('closed');
+});
+
 test('a mouse or pen press is not a touch', () => {
   press('touch');
   press('mouse');
