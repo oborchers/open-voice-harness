@@ -104,9 +104,28 @@ function voice(adapter: Adapter, mcpUrl?: URL, extra = '') {
     };
     return find(frames)!;
   }
+  async function settings(route: string, method: string, body?: object) {
+    const target = new URL(`/v1/settings/${route}`, runtime.url);
+    const response = await fetch(target, {
+      method,
+      headers: { Origin: target.origin, 'Content-Type': 'application/json' },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    expect(response.status).toBe(200);
+    return (await response.json()) as {
+      servers: { name: string; selectionRevision: string }[];
+    };
+  }
+  async function selectServer(url: URL) {
+    await settings('mcp/connection', 'PUT', { server: 'desk', url: url.href });
+    const { servers } = await settings('mcp', 'GET');
+    const revision = servers.find(({ name }) => name === 'desk')!.selectionRevision;
+    await settings('mcp/selection', 'PUT', { server: 'desk', revision, selected: true });
+  }
   return {
     call,
     declared,
+    selectServer,
     audio: () => client(runtime.url, cleanup),
     close() {
       cleanup.forEach((close) => close());
@@ -180,6 +199,21 @@ test('names no MCP search when the model is offered only a part of it', async ()
   const s = voice('gpt-live', server.url, tools);
   try {
     await s.audio();
+    expect(await s.call('agent_submit', submit('team-main'))).toMatchObject({
+      result: { error: 'Unknown agent: team-main. Configured agents: worker' },
+    });
+  } finally {
+    s.close();
+    server.stop();
+  }
+});
+
+test('names no MCP search for a server that was selected after the call started', async () => {
+  const server = sessionServer();
+  const s = voice('gpt-live');
+  try {
+    await s.audio();
+    await s.selectServer(server.url);
     expect(await s.call('agent_submit', submit('team-main'))).toMatchObject({
       result: { error: 'Unknown agent: team-main. Configured agents: worker' },
     });

@@ -50,7 +50,7 @@ export interface AgentPorts {
   mcp?: DiscoverableMcp;
   /** Open MCP tasks and saved MCP results for the status tool. */
   mcpStatus?: { open(offset: number): JsonValue; read(id: string, offset: number): JsonValue };
-  mcpSearch?: () => boolean;
+  mcpSearch?: (spoken: boolean) => boolean;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
 }

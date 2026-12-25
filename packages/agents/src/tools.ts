@@ -77,7 +77,7 @@ interface AgentToolPorts {
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: NonNullable<StatusPorts['mcp']>;
   /** Whether the model has MCP servers to search, for a name that is no configured agent. */
-  mcpSearch?: () => boolean;
+  mcpSearch?: (spoken: boolean) => boolean;
   artifacts?: ArtifactToolPorts;
   /** `spoken` marks a request of the voice model, whose hang-up waits for its last words. */
   controlCall?: (action: CallControlInput['action'], spoken: boolean) => boolean;
@@ -85,6 +85,10 @@ interface AgentToolPorts {
     defer(id: MessageDeferInput['msg_id']): { deferred: number };
     resume(): { scheduled: number };
   };
+}
+
+function spoken(context?: ToolExecutionContext): boolean {
+  return Boolean(context?.voiceCallId);
 }
 
 function agentHandlers(ports: AgentToolPorts): {
@@ -105,20 +109,20 @@ function agentHandlers(ports: AgentToolPorts): {
       });
     },
     agent_list: () => Promise.resolve(ports.agents.list()),
-    agent_start: (args) => {
+    agent_start: (args, context) => {
       const agent = text(args['agent']);
-      return namingAgent(ports, agent, () => ports.agents.start(agent));
+      return namingAgent(ports, agent, spoken(context), () => ports.agents.start(agent));
     },
-    agent_working_folder: (args) => {
+    agent_working_folder: (args, context) => {
       const agent = target(args);
-      return namingAgent(ports, agent, () => ({
+      return namingAgent(ports, agent, spoken(context), () => ({
         agent,
         ...ports.workingFolder!(agent, folderSelection(args)),
       }));
     },
     agent_submit: (args, context) => {
       const agent = target(args);
-      return namingAgent(ports, agent, () => ({
+      return namingAgent(ports, agent, spoken(context), () => ({
         ...ports.agents.submit(
           agent,
           ports.prompt(text(args['prompt'])),

@@ -32,14 +32,20 @@ export function offeringAgents(definition: LiveTool, agents: AgentToolService): 
 
 /** Says where else to look when the named agent does not exist and MCP servers can be searched. */
 export async function namingAgent(
-  ports: { agents: AgentToolService; mcpSearch?: (() => boolean) | undefined },
+  ports: { agents: AgentToolService; mcpSearch?: ((spoken: boolean) => boolean) | undefined },
   name: string,
+  /** Asked by the voice model, which keeps the tools that its call started with. */
+  spoken: boolean,
   run: () => JsonValue | Promise<JsonValue>,
 ): Promise<JsonValue> {
   try {
     return await run();
   } catch (error) {
-    if (!(error instanceof Error) || !ports.mcpSearch?.() || ports.agents.names().includes(name))
+    if (
+      !(error instanceof Error) ||
+      !ports.mcpSearch?.(spoken) ||
+      ports.agents.names().includes(name)
+    )
       throw error;
     throw new InputError(`${error.message}. ${elsewhere}`);
   }
