@@ -180,6 +180,8 @@ jobs:
         with:
           name: distribution
           path: dist
+      # WebKit needs system libraries that the runner image does not have.
+      - run: bun node_modules/.bin/playwright install-deps webkit
       - run: bun run check browser ${{ matrix.shard }}
   coverage:
     needs: [unit, integration]

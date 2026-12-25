@@ -57,6 +57,9 @@ function Author({ changedBy, revision, updatedAt }: Artifact['data']) {
   );
 }
 
+/** A window too low for a desktop: a phone lying on its side. */
+const lowQuery = '(max-height: 500px)';
+
 const failures = {
   open: 'Couldn’t open the text. Try again.',
   close: 'Couldn’t close the text. Try again.',
@@ -190,6 +193,9 @@ export function ArtifactView({
     undo: (artifact: Artifact) => void;
     remove: (id: string) => void;
     markRendered: (id: string) => void;
+    /** The HTML file whose page the user asked for on this screen, and in which layout. */
+    paged: { id: string; sheet: boolean } | undefined;
+    setPaged: (page: { id: string; sheet: boolean } | undefined) => void;
   };
 }) {
   const heading = useId();
@@ -227,6 +233,13 @@ export function ArtifactView({
           key={artifact.id}
           api={ports.api}
           artifact={artifact}
+          page={control.paged?.id === artifact.id}
+          showPage={(page) =>
+            // A phone lying on its side shows the page in the sheet, where turning keeps it.
+            control.setPaged(
+              page ? { id: artifact.id, sheet: sheet || env.matches(lowQuery) } : undefined,
+            )
+          }
           shown={() => control.markRendered(artifact.id)}
         />
       ) : (

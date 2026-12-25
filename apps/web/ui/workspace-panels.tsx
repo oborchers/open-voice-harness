@@ -39,8 +39,10 @@ function useCovered(artifact: string | undefined, makeRoom: () => void) {
 }
 
 /** Side bars stay as the user left them; on narrow screens they are drawers. */
-export function usePanels(ports: Ports, artifact?: string) {
+export function usePanels(ports: Ports, artifact?: string, keepSheet = false) {
   const narrow = useMedia(ports, narrowQuery);
+  // A page asked for in the sheet stays there when the phone turns: moved, it would start over.
+  const sheet = narrow || keepSheet;
   const [nav, setNav] = usePreference(ports, 'ovh.conversations', true);
   const [tasks, setTasks] = usePreference(ports, 'ovh.tasks', false);
   const [area, setArea] = useState<Area>();
@@ -48,7 +50,7 @@ export function usePanels(ports: Ports, artifact?: string) {
   // A text that appears takes the place of an area that was open before it. A phone page stays.
   const { covered, cover, uncover } = useCovered(artifact, () => !narrow && setArea(undefined));
   /** On a desktop a shown text stands in front of a Tasks panel that was open before it. */
-  const textInFront = !narrow && artifact !== undefined && !covered && !area;
+  const textInFront = !sheet && artifact !== undefined && !covered && !area;
   const toggleArea = (next: Area) => {
     setDrawer(undefined);
     if (area === next) uncover();
@@ -63,6 +65,8 @@ export function usePanels(ports: Ports, artifact?: string) {
   };
   return {
     narrow,
+    /** A shown text lies over the history, not beside the conversation. */
+    sheet,
     nav,
     tasks,
     drawer,

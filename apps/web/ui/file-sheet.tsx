@@ -2,7 +2,7 @@ import { Download } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
-import { Markdown } from './markdown';
+import { HtmlView } from './html-view';
 import { Skeleton } from './skeleton';
 
 const PdfView = lazy(() => import('./pdf-view'));
@@ -28,18 +28,23 @@ export function DownloadButton({ artifact }: { artifact: Artifact }) {
   );
 }
 
-/** A PDF is drawn page by page. Any other file shows its summary. */
+/** A PDF is drawn page by page. An HTML file shows its text, and its page on request. */
 export function FileBody({
   api,
   artifact,
+  page,
+  showPage,
   shown,
 }: {
   api: Api;
   artifact: Artifact;
+  /** The user asked for the page of an HTML file. */
+  page: boolean;
+  showPage: (page: boolean) => void;
   /** The content of the file is on screen. */
   shown: () => void;
 }) {
-  const { file, text } = artifact.data;
+  const { file } = artifact.data;
   const conversation = artifact.sessionId.replace(/^ses_/, 'conv_');
   if (file!.mediaType === 'application/pdf')
     return (
@@ -52,13 +57,12 @@ export function FileBody({
       </Suspense>
     );
   return (
-    <div tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-      <Markdown
-        text={text}
-        conversation={conversation}
-        links={false}
-        className="mx-auto max-w-3xl break-words"
-      />
-    </div>
+    <HtmlView
+      load={() => api.downloadAttachment(conversation, file!.id)}
+      name={file!.name}
+      page={page}
+      showPage={showPage}
+      shown={shown}
+    />
   );
 }

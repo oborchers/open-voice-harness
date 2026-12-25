@@ -251,11 +251,84 @@ test('a PDF that cannot be shown says so and offers to try again', async () => {
   expect(drawn()).toEqual([1]);
 });
 
-test('an HTML file shows its summary, and its chip, row and card open the sheet', async () => {
+const markup = `<style>p { color: red }</style><h1>Watering</h1>
+<p>Beans get <a href="https://example.test/plan">eight litres</a>.</p>
+<ul><li>Monday</li> <li>Friday</li></ul><table><tr><th>Bed</th><td>Gate</td></tr></table>
+<svg><title>Chart</title><text>42 litres</text><style>text{}</style></svg>
+<script>document.title = 'ran'</script>`;
+const frame = () => panel()!.querySelector('iframe');
+
+test('an HTML file shows its words and runs its page only after a tap', async () => {
+  const app = fakes([narrowQuery]);
+  const read: unknown[] = [];
+  app.ports.api.inbox.setRead = (item, readState) => {
+    read.push(item);
+    return Promise.resolve({ ...item, readState } as never);
+  };
+  const loaded = Promise.withResolvers<Blob>();
+  app.ports.api.downloadAttachment = () => loaded.promise;
+  await render(app, page);
+  // Nothing was on screen yet, so nothing is read and there is no page to ask for.
+  expect(read).toEqual([]);
+  expect(named('Show page')?.hasAttribute('disabled')).toBe(true);
+  await push(() => loaded.resolve(new Blob([markup])));
+  expect(panel()?.querySelector('[role="document"]')?.textContent).toBe(
+    'Watering\n\nBeans get eight litres.\n\n• Monday\n• Friday\n\nBed   Gate\n\nChart\n42 litres',
+  );
+  expect(panel()?.querySelectorAll('a')).toHaveLength(1);
+  expect(read).toEqual([{ id: page.id, readRevision: 1 }]);
+  expect(frame()).toBeNull();
+
+  await click('Show page');
+  expect(frame()?.getAttribute('sandbox')).toBe('allow-scripts');
+  expect(frame()?.getAttribute('allow')).toContain("camera 'none'");
+  expect(frame()?.getAttribute('referrerpolicy')).toBe('no-referrer');
+  const source = frame()!.getAttribute('srcdoc')!;
+  expect(source.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
+  expect(source.endsWith(markup)).toBe(true);
+  await click('Show text');
+  expect(frame()).toBeNull();
+
+  // Closed and opened again, it shows its words and waits for the next tap.
+  await click('Show page');
+  await click('Close file');
+  const closed = { ...page, state: 'closed' as const };
+  await push(() => app.events().snapshot({ ...snapshot(1), artifact: closed }));
+  await push(() => app.events().snapshot({ ...snapshot(1), artifact: page }));
+  expect(named('Show page')).toBeDefined();
+  expect(frame()).toBeNull();
+});
+
+test('a page asked for counts as read once it is loaded', async () => {
+  const app = fakes([narrowQuery]);
+  const read: unknown[] = [];
+  app.ports.api.inbox.setRead = (item, readState) => {
+    read.push(item);
+    return Promise.resolve({ ...item, readState } as never);
+  };
+  app.ports.api.downloadAttachment = () =>
+    Promise.resolve(new Blob(['<canvas></canvas><script>draw()</script>']));
+  await render(app, page);
+  expect(panel()?.textContent).toContain('This file has no readable text.');
+  expect(read).toEqual([]);
+  await click('Show page');
+  await push(() => frame()!.dispatchEvent(new Event('load')));
+  expect(read).toEqual([{ id: page.id, readRevision: 1 }]);
+});
+
+test('an HTML file that cannot be loaded says so and loads at the next try', async () => {
+  const app = fakes();
+  app.ports.api.downloadAttachment = () => Promise.reject(new Error('offline'));
+  await render(app, page);
+  expect(panel()?.textContent).toContain('Couldn’t show the file.');
+  app.ports.api.downloadAttachment = () => Promise.resolve(new Blob(['<p>Back</p>']));
+  await click('Try again');
+  expect(panel()?.textContent).toContain('Back');
+});
+
+test('the chip, row and card of a file open its sheet', async () => {
   const app = fakes();
   await render(app, page);
-  expect(panel()?.textContent).toContain('Summary of page.html');
-  expect(panel()?.querySelectorAll('a')).toHaveLength(1);
   await click('Close file');
   expect(document.body.textContent).toContain('File deleted');
 
