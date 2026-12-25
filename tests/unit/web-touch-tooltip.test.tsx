@@ -60,7 +60,9 @@ test('the pointer move that follows a touch opens no tooltip, a mouse hover does
   const button = await render();
   const move = () =>
     act(async () => {
-      button.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true }));
+      button.dispatchEvent(
+        new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true }),
+      );
       await Bun.sleep(400);
     });
   press('touch');
