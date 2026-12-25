@@ -43,7 +43,7 @@ function offerProbeTools(runtime: Runtime, state: { update: Update }): void {
     if (changed) return { found: null, next: 'No tool covers this task.' };
     changed = true;
     runtime.tools.register(found, () => Promise.resolve({ booked: true }));
-    const offer = runtime.tools.modelDefinitions().filter(({ name }) => name !== removedTool);
+    const offer = runtime.tools.definitions().filter(({ name }) => name !== removedTool);
     let refused = false;
     const status = await runtime.live.updateTools?.(offer, () => {
       refused = true;
