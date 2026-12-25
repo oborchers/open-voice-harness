@@ -20,7 +20,13 @@ import { virtualTime } from './time';
 
 /** A provider that negotiates WebRTC, whose events the test can send. */
 export class ScriptedLive extends FakeLive {
-  readonly injected: { text: string; mode: InjectionMode; audible: boolean }[] = [];
+  readonly injected: {
+    text: string;
+    mode: InjectionMode;
+    audible: boolean;
+    /** Whether a provider that queued it may still send it. */
+    admit: (() => boolean) | undefined;
+  }[] = [];
   /** Whether the caller can hear and be heard at this moment. */
   audible: () => boolean = () => false;
   private send: (event: LiveEvent) => void = () => {};
@@ -35,10 +41,14 @@ export class ScriptedLive extends FakeLive {
       listener(event);
     });
   }
-  override inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): void {
+  override inject(
+    envelope: ExternalEnvelope | ProfileText,
+    mode: InjectionMode,
+    admit?: () => boolean,
+  ): void {
     super.inject(envelope, mode);
     const text = typeof envelope === 'string' ? envelope : envelope.text;
-    this.injected.push({ text, mode, audible: this.audible() });
+    this.injected.push({ text, mode, audible: this.audible(), admit });
   }
   say(role: 'user' | 'assistant', text: string): void {
     this.send({ type: 'transcript', providerGen: this.current, role, text });
@@ -66,6 +76,8 @@ interface World {
   phone: WebKitAudio;
   /** How loud the model's voice arrives at the current peer. */
   voice: number;
+  /** Nothing arrives from the provider any more. */
+  dead: boolean;
 }
 
 interface Peer {
@@ -77,10 +89,11 @@ interface Peer {
 }
 
 /** Peers connect as soon as they have the answer, and only the test breaks them. */
-function peerFactory() {
+function peerFactory(media: { dead: boolean }) {
   const peers: Peer[] = [];
   function makePeer() {
     let samples = 0;
+    let bytes = 0;
     let track: MediaStreamTrack | undefined;
     const peer = {
       sent: () => track,
@@ -125,6 +138,7 @@ function peerFactory() {
       },
       getStats() {
         samples += 4800;
+        if (!media.dead) bytes += 400;
         return Promise.resolve(
           new Map([
             [
@@ -135,6 +149,7 @@ function peerFactory() {
                 kind: 'audio',
                 totalSamplesReceived: samples,
                 jitterBufferEmittedCount: samples,
+                bytesReceived: bytes,
               },
             ],
           ]) as unknown as RTCStatsReport,
@@ -380,8 +395,8 @@ export function recoveryFixture(live = providers[0]!.live()) {
   const time = virtualTime();
   const scheduler = Object.assign(time.scheduler, { random: () => 1 });
   const phone = webkitAudio();
-  const world: World = { time, scheduler, phone, voice: 0 };
-  const { peers, peer } = peerFactory();
+  const world: World = { time, scheduler, phone, voice: 0, dead: false };
+  const { peers, peer } = peerFactory(world);
   const { relay, store, runTool, notify } = relayServer(world, live);
   const net = network(world, relay);
   const devices: Devices = { elements: [], contexts: [] };
@@ -488,6 +503,15 @@ export function recoveryFixture(live = providers[0]!.live()) {
     },
     speak(level: number) {
       world.voice = level;
+    },
+    /** The provider's media stops arriving while the socket stays. */
+    loseMedia() {
+      world.dead = true;
+      world.voice = 0;
+    },
+    /** A new connection delivers again. */
+    restoreMedia() {
+      world.dead = false;
     },
     async start() {
       phone.tap(() => call.start(() => Promise.resolve()));

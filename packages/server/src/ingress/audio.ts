@@ -148,6 +148,7 @@ export class VoiceRelay implements AudioRelay {
       id,
       enabled: !!live.negotiate,
       profile,
+      ready: () => this.state.ready,
       ask: (line, gap, admit) => void this.context.reentry(line, gap, admit),
     });
   }

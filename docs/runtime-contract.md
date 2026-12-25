@@ -543,10 +543,11 @@ prompts nothing. The request is one of the two strings above, chosen by the same
 threshold. It waits for the page's `audio_running` report, so a tap that the
 browser asks for comes first. It is sent once, also when the connection drops
 again on the way. New words or a typed message from the caller, Stop and the end
-of the call drop it. Waiting messages are spoken after it. The relay records
-`playback.continuation`. If only the media connection fails while the page
-stays connected, the voice may already count as silent when the page gives up.
-Then only an unanswered request or a running tool call is taken up.
+of the call drop it. Waiting messages wait for it, at most eight seconds after the
+request. The relay records `playback.continuation`. A voice that falls silent
+while the page reports that nothing arrives any more counts as cut off. The
+page clears its player with reason `device` after an audio disturbance, so only
+`manual` is the caller's Stop.
 
 A positive `recovery.graceSeconds` closes the provider after
 that many seconds without a browser. The default of zero leaves this relay

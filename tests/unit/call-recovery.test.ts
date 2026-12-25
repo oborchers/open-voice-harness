@@ -194,12 +194,59 @@ describe.each(providers)('$name', (provider) => {
     expect(asked()[0]!.text).toContain('still unanswered');
   });
 
-  test('a lost media connection alone is continued too', async () => {
-    await answering();
+  /** The media connection dies, and the page gives up on it after ten seconds. */
+  async function loseMediaOnly(): Promise<void> {
+    f.loseMedia();
+    await f.run(3000);
     f.peer.change('disconnected');
-    await f.run(12_000);
+    await f.run(10_500);
+    f.restoreMedia();
+    await f.run(2000);
     expect(f.peers).toBe(2);
+  }
+
+  test('a lost media connection alone is continued, although the voice went quiet first', async () => {
+    await answering();
+    await loseMediaOnly();
     expect(asked()).toHaveLength(1);
+  });
+
+  test('a media connection that dies in a quiet moment prompts no speech', async () => {
+    await answering();
+    f.speak(0);
+    await f.run(5000);
+    await loseMediaOnly();
+    expect(asked()).toEqual([]);
+  });
+
+  test('a request still queued at the provider is withdrawn by what comes after', async () => {
+    for (const after of [() => f.live.say('user', 'Stop that'), () => f.stop()]) {
+      await answering();
+      f.net.online(false);
+      f.speak(0);
+      await f.run(500);
+      f.net.online(true);
+      await f.run(5000);
+      const request = asked().at(-1)!;
+      expect(request.admit?.()).toBe(true);
+      after();
+      await f.run(500);
+      expect(request.admit?.()).toBe(false);
+    }
+  });
+
+  test('Stop while the sound is still missing drops the continuation', async () => {
+    await answering();
+    f.net.online(false);
+    f.speak(0);
+    await f.run(500);
+    f.phone.interrupt();
+    f.net.online(true);
+    await f.run(3000);
+    f.stop();
+    f.phone.endInterruption();
+    await f.run(10_000);
+    expect(asked()).toEqual([]);
   });
 
   test('a provider that lost the media connection is continued too', async () => {
@@ -311,7 +358,7 @@ describe.each(providers)('$name', (provider) => {
     expect(spoken(f).at(-1)).not.toBe(asked()[0]);
   });
 
-  test('after a long break the model sums up instead of finishing a sentence', async () => {
+  test('after a long break the model first says what it was about', async () => {
     await answering();
     f.net.online(false);
     f.speak(0);
@@ -319,7 +366,7 @@ describe.each(providers)('$name', (provider) => {
     f.net.online(true);
     await f.run(15_000);
     expect(asked()).toHaveLength(1);
-    expect(asked()[0]!.text).toStartWith('We are connected again after 9');
+    expect(asked()[0]!.text).toStartWith('The connection was gone for a while');
   });
 
   const restored = (f: Fixture) => f.sounds.filter(({ name }) => name === 'restored');
