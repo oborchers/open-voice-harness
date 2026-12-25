@@ -24,6 +24,8 @@ function set({ configId, value }) {
   // Pi turns a level its model lacks into "off" and reports no error.
   values[id] = quirk === 'off' && id === 'effort' ? 'off' : value;
   if (quirk === 'ignores') values[id] = current;
+  // A later setting puts the model back, as a change of provider does.
+  if (quirk === 'resets' && id === 'effort') values.model = current;
   if (list?.firstModels) models = list.models;
 }
 

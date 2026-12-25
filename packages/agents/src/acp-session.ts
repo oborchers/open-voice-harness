@@ -187,7 +187,10 @@ export class AcpSettings {
     await this.request(
       'session/set_config_option',
       { configId: text(option['id']), value: option['currentValue'] ?? null },
-      (result) => this.setOptions(object(result)['configOptions']),
+      (result) => {
+        this.setOptions(object(result)['configOptions']);
+        this.report();
+      },
     ).catch(() => {
       // The first list still decides.
     });

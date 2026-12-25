@@ -139,6 +139,24 @@ for (const [quirk, choice, reported] of [
   });
 }
 
+test('a named model that a later setting replaces sends no prompt', async () => {
+  const f = fixture('pi', 'resets');
+  const result = await run(f.app, 'reset', { model: 'GPT 6.2 Sol', effort: 'high' });
+  expect(result).toMatchObject({
+    state: 'failed',
+    rejectionCode: 'session_settings_failed',
+    rejectionDetail: { setting: 'model', reason: 'unconfirmed', reported: current },
+  });
+  expect(f.prompts()).toBe(0);
+});
+
+test('the list read again after a refusal stays readable', async () => {
+  const f = fixture('goose');
+  const result = await run(f.app, 'refused', { model: 'Nova 12' });
+  expect(result.rejectionDetail?.reason).toBe('unavailable');
+  expect(JSON.stringify(f.app.agents.acpResult(result.taskId))).toContain('openai/gpt-6.2-sol');
+}, 15_000);
+
 test('an agent without a choice says so and runs nothing else', async () => {
   const f = fixture('pi', 'none');
   const result = await run(f.app, 'none', { model: 'GPT 6.2 Sol' });
