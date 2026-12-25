@@ -54,8 +54,9 @@ export class McpSearch {
     if (failure) return failure;
     const tools = this.candidates(server);
     const found = words ? await this.hits(tools, words, context) : this.names(tools);
-    // Without a match to offer, a catalog that was just read still reaches the running call.
-    if (!words || !found['total']) await this.offer?.([]);
+    // Without a match to offer, a catalog that was just read still reaches the running call. The
+    // answer has nothing to call by name, so it does not wait for that.
+    if (!words || !found['total']) void this.offer?.([]);
     return {
       status: 'ready',
       ...(server === undefined ? {} : { server }),
