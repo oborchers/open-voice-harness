@@ -1,9 +1,5 @@
-import { InputError } from '@ovh/core/contracts';
 import type { JsonValue, LiveTool } from '@ovh/core/contracts';
 import type { AgentToolService } from './status';
-
-const elsewhere =
-  'Nothing was sent. The name can also be a session or service of an MCP server: search with mcp_list and mcp_discover before you say that it cannot be reached.';
 
 /**
  * Offers the configured agents as the only choices. Agents are registered once per runtime, so the
@@ -26,25 +22,12 @@ export function offeringAgents(definition: LiveTool, agents: AgentToolService): 
   };
 }
 
-/** Says where else to look when the named agent does not exist and MCP servers can be searched. */
-export async function namingAgent(
-  ports: { agents: AgentToolService; mcpSearch?: ((spoken: boolean) => boolean) | undefined },
+/** Reports a wrong agent name first: a model that made it up may fill other fields too. */
+export async function configuredAgent(
+  agents: AgentToolService,
   name: string,
-  /** Asked by the voice model, which keeps the tools that its call started with. */
-  spoken: boolean,
   run: () => JsonValue | Promise<JsonValue>,
 ): Promise<JsonValue> {
-  try {
-    // A wrong name is the first thing to report: a model that made it up may fill other fields too.
-    ports.agents.assertConfigured(name);
-    return await run();
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !ports.mcpSearch?.(spoken) ||
-      ports.agents.names().includes(name)
-    )
-      throw error;
-    throw new InputError(`${error.message}. ${elsewhere}`);
-  }
+  agents.assertConfigured(name);
+  return await run();
 }

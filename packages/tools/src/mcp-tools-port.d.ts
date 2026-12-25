@@ -1,5 +1,6 @@
 import type {
   JsonValue,
+  McpDiscoverInput,
   McpRuntime,
   McpTaskPort,
   ToolInvocation,
@@ -17,7 +18,6 @@ export interface McpToolsPort {
   readonly servers: Map<string, McpClient>;
   readonly routes: Map<string, McpRoute>;
   readonly invalidated: Map<string, McpRoute>;
-  readonly published: Set<McpClient>;
   readonly completeCatalogs: Set<McpClient>;
   readonly results: McpResults;
   readonly runtime: McpRuntime;
@@ -29,17 +29,17 @@ export interface McpToolsPort {
   readonly validation: McpValidation;
   readonly idempotencyDiagnostics: McpIdempotencyDiagnostics;
   available(name: string): McpClient | undefined;
-  list(): JsonValue;
+  list(): { [key: string]: JsonValue; name: string }[];
+  unloaded(): string[];
   discover(
-    name: string,
+    input: McpDiscoverInput,
     signal?: AbortSignal,
-    cursor?: string,
-    tools?: string[],
+    context?: ToolExecutionContext,
   ): Promise<JsonValue>;
   source(name: string): string;
   serverFor(name: string): string | undefined;
   knownRoute(name: string): McpRoute | undefined;
-  prepare(name: string, signal?: AbortSignal): Promise<McpRoute | undefined>;
+  complete(name: string, signal?: AbortSignal): Promise<McpRoute | undefined>;
   execute(
     name: string,
     input: JsonValue,

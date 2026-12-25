@@ -130,7 +130,7 @@ url="${server.url}mcp"
 test('GPT-Live opens a long remote MCP result by its call ID, character for character', async () => {
   const s = gptApp();
   const { runtime, call } = s;
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.load('sessions');
   await client(runtime.url, cleanup);
   expect(JSON.stringify(s.peer.requests)).toContain('"name":"artifact"');
 

@@ -50,6 +50,9 @@ export function mcpCatalogs<R>(
   const background = (server: string) => void run(server, true).catch(() => {});
   // Deferred, so that whoever switched a server off can report its own replacement first.
   mcp.onStale((server) => (mcp.loadable(server) ? background(server) : queueMicrotask(changed)));
+  /** The result of the running load of a server, or of a new one. */
+  const join = async (server: string) => runs.get(server)?.work ?? run(server, true);
+  mcp.loadWith(join);
   return {
     /** A load someone asked for. Its caller tells the call about the result. */
     request: async (server: string, signal: AbortSignal) => {

@@ -164,7 +164,7 @@ async function otherConversation(runtime: Runtime, key: string): Promise<Session
 test('a provider loss after the request left keeps the Task and answers once in the original conversation', async () => {
   const app = taskApp();
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('lost', 'mcp_call', ask);
@@ -185,7 +185,7 @@ test('a provider loss after the request left keeps the Task and answers once in 
 test('a final provider loss after the request left keeps the Task', async () => {
   const app = taskApp();
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const voice = await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('ended', 'mcp_call', ask);
@@ -206,7 +206,7 @@ test('a final provider loss after the request left keeps the Task', async () => 
 test('hanging up with the request in flight keeps the Task and answers once in the original conversation', async () => {
   const app = taskApp();
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const voice = await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('hangup', 'mcp_call', ask);
@@ -228,7 +228,7 @@ test('hanging up with the request in flight keeps the Task and answers once in t
 test('switching to another conversation with the request in flight answers in the original one only', async () => {
   const app = taskApp();
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('switch', 'mcp_call', ask);
@@ -249,7 +249,7 @@ test('switching to another conversation with the request in flight answers in th
 
 test('a switch while the journal entry is prepared cancels the call before anything is sent', async () => {
   const app = taskApp();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   onceWhen(
@@ -272,7 +272,7 @@ test('a switch while the journal entry is prepared cancels the call before anyth
 test('a switch while the dispatch is announced comes after the SDK call and keeps the request', async () => {
   const app = taskApp();
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   onceWhen(
@@ -309,7 +309,7 @@ test('a barge-in cancellation after the request left keeps the Task', async () =
   const runtime = start(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
   cleanup.push(() => runtime.close());
   const held = server.hold();
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.load('sessions');
   await client(runtime.url, cleanup);
   const id = runtime.messages.ports.sessionId;
   peer.call({ id: 'barge', name: 'mcp_call', args: ask });
@@ -326,7 +326,7 @@ test('a barge-in cancellation after the request left keeps the Task', async () =
 
 test('a provider loss after the request left delivers a plain MCP result once to the original conversation', async () => {
   const app = plainApp();
-  await app.runtime.mcp.discover('remote');
+  await app.runtime.mcp.load('remote');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('plain', 'mcp_call', echo(late));
@@ -344,7 +344,7 @@ test('a provider loss after the request left delivers a plain MCP result once to
 
 test('hanging up with a plain MCP request in flight delivers its result once', async () => {
   const app = plainApp();
-  await app.runtime.mcp.discover('remote');
+  await app.runtime.mcp.load('remote');
   const voice = await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('plain-hangup', 'mcp_call', echo(late));
@@ -362,7 +362,7 @@ test('hanging up with a plain MCP request in flight delivers its result once', a
 
 test('a switch between the journal result and its delivery announces the result once in the original conversation', async () => {
   const app = plainApp();
-  await app.runtime.mcp.discover('remote');
+  await app.runtime.mcp.load('remote');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   onceWhen(
@@ -383,7 +383,7 @@ test('a switch between the journal result and its delivery announces the result 
 
 test('a start with another conversation selected marks the unfinished voice call of the old one unknown', async () => {
   const app = plainApp();
-  await app.runtime.mcp.discover('remote');
+  await app.runtime.mcp.load('remote');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('orphan', 'mcp_call', echo(late));
@@ -406,7 +406,7 @@ test('a start with another conversation selected marks the unfinished voice call
 test('an orderly shutdown after the hand-over keeps the recovery entry and repeats with the same key', async () => {
   const app = taskApp();
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('shutdown', 'mcp_call', ask);
@@ -429,7 +429,7 @@ test('an orderly shutdown after the hand-over keeps the recovery entry and repea
 test('an explicit cancellation still ends a Task that outlived the hangup', async () => {
   const app = taskApp();
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const voice = await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('cancel', 'mcp_call', ask);
@@ -491,7 +491,7 @@ test('a withdrawn call announces its result when the model cannot take it any mo
     liveScheduler: virtualTime().scheduler,
   });
   cleanup.push(() => runtime.close());
-  await runtime.mcp.discover('remote');
+  await runtime.mcp.load('remote');
   await client(runtime.url, cleanup);
   const id = runtime.messages.ports.sessionId;
   // The model withdraws the call while the journal stores the result.
@@ -514,7 +514,7 @@ test('a withdrawn call announces its result when the model cannot take it any mo
 
 test('a directly projected MCP tool also outlives the provider', async () => {
   const app = plainApp();
-  await app.runtime.mcp.discover('remote');
+  await app.runtime.mcp.load('remote');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('direct', 'remote__echo', { text: late });
@@ -531,7 +531,7 @@ test('a directly projected MCP tool also outlives the provider', async () => {
 test('an orderly shutdown after the hand-over recovers a directly completed answer once', async () => {
   const app = taskApp({ immediate: true });
   const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const id = app.runtime.messages.ports.sessionId;
   app.peer.call('direct-complete', 'mcp_call', ask);

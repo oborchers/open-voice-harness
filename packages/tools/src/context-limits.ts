@@ -9,3 +9,9 @@ export const serverAboutServers = 8;
 export const declaredToolBytes = 32768;
 /** Vertex documents 128 function declarations and OpenAI reports the same limit. Beyond it a session may not start. */
 export const declaredToolsTotal = 128;
+/** Matches of a search that come with their full description and arguments. */
+export const searchHits = 5;
+/** A search without a match lists all names while they are this few. */
+export const searchListedNames = 40;
+/** How long a search waits for a catalog that is not there yet, in milliseconds. */
+export const searchLoadWait = 3000;

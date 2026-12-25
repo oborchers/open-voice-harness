@@ -98,7 +98,7 @@ async function app(voice: Voice) {
     },
   });
   cleanup.push(() => runtime.close());
-  await runtime.mcp.discover('remote');
+  await runtime.mcp.load('remote');
   return { runtime, release: release.resolve, entered: entered.promise };
 }
 

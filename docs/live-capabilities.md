@@ -309,8 +309,8 @@ Responses without truncation, compaction, state chaining or item removal. What
 enters the history therefore stays. Tool catalogs are the largest single part
 OVH can bound without losing content:
 
-- `mcp_discover` lists a catalog as one name and sentence per tool. Full
-  descriptions come only for named tools.
+- `mcp_discover` returns full descriptions for its five best matches only. Its
+  name list holds one name and sentence per tool.
 - [Connected tools are offered directly](runtime-contract.md#tools-offered-from-the-start)
   from the start of a conversation, up to 32 KiB. Every other tool stays callable
   through `mcp_call`.

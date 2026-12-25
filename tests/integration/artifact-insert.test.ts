@@ -195,8 +195,8 @@ async function gpt(ports: Ports = {}, immediate = true) {
   const peer = provider();
   const app = setup('gpt-live', gptProfile, { ...ports, liveSockets: peer.factory }, immediate);
   const { runtime, close } = app.launch();
-  await runtime.mcp.discover('sessions');
-  await runtime.mcp.discover('notes');
+  await runtime.mcp.load('sessions');
+  await runtime.mcp.load('notes');
   await client(runtime.url, cleanup);
   const call = gptCall(peer);
   const show = async (text: string) => {
@@ -352,8 +352,8 @@ test('a text changed in the same step is not sent in its old version', async () 
   const peer = geminiPeer();
   const app = setup('gemini-live', '', { liveSockets: peer.factory });
   const { runtime } = app.launch();
-  await runtime.mcp.discover('sessions');
-  await runtime.mcp.discover('notes');
+  await runtime.mcp.load('sessions');
+  await runtime.mcp.load('notes');
   await client(runtime.url, cleanup);
   const output = (id: string) => peer.result(id).then(({ response }) => response.output);
   const shown = output('show');

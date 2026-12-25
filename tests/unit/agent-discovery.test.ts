@@ -8,7 +8,7 @@ test('external MCP calls discover each server once before invocation and share c
     release = resolve;
   });
   const call = discoveringMcp({
-    discover: (server) => {
+    load: (server) => {
       order.push('discover:' + server);
       return ready;
     },
@@ -30,7 +30,7 @@ test('failed discovery never invokes a tool and a later explicit request can red
   let discoveries = 0,
     invocations = 0;
   const call = discoveringMcp({
-    discover: () => {
+    load: () => {
       discoveries++;
       return Promise.reject(new Error('Login required'));
     },
@@ -58,7 +58,7 @@ test('a not-ready discovery is retried after explicit authorization instead of p
     invokes = 0,
     discoveries = 0;
   const client = discoveringMcp({
-    discover: () => {
+    load: () => {
       discoveries++;
       return Promise.resolve({ status: ready ? 'ready' : 'needs auth' });
     },

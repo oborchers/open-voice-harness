@@ -61,7 +61,7 @@ test('search and context cannot start an imported executable before explicit dis
     mcp.install(tools, gate);
     for (const disclosed of [false, true]) {
       if (disclosed)
-        expect(await mcp.discover('imported')).toMatchObject({
+        expect(await mcp.load('imported')).toMatchObject({
           status: 'announcement required',
           command: 'must-not-start-before-discovery',
         });

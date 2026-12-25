@@ -35,7 +35,7 @@ export function mcpReload(
     const decision = await boundary.before(
       boundary.next(),
       tool,
-      { server: name, cursor: null },
+      { server: name, query: '' },
       { source: 'mcp:catalog' },
       signal,
     );

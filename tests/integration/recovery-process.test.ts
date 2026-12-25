@@ -273,7 +273,9 @@ test('SIGKILL during outbound MCP effect never retries the uncertain remote call
   );
   let child = await launch(options);
   await connect(child);
-  expect(await invoke(child, 'discover', 'mcp_discover', { server: 'remote' })).toMatchObject({
+  expect(
+    await invoke(child, 'discover', 'mcp_discover', { server: 'remote', query: '' }),
+  ).toMatchObject({
     status: 'succeeded',
   });
   const input = { name: 'remote__echo', arguments: '{"text":"one effect"}' };
@@ -288,7 +290,9 @@ test('SIGKILL during outbound MCP effect never retries the uncertain remote call
     status: 'unknown',
   });
   expect(remote.counts.call).toBe(1);
-  expect(await invoke(child, 'discover-new', 'mcp_discover', { server: 'remote' })).toMatchObject({
+  expect(
+    await invoke(child, 'discover-new', 'mcp_discover', { server: 'remote', query: '' }),
+  ).toMatchObject({
     status: 'succeeded',
   });
   expect(await invoke(child, 'remote-new', 'mcp_call', input)).toMatchObject({
@@ -557,7 +561,7 @@ test('outbound MCP transport loss after the remote effect returns one failure an
   );
   const child = await launch(options);
   const browser = await connect(child);
-  await invoke(child, 'discover', 'mcp_discover', { server: 'remote' });
+  await invoke(child, 'discover', 'mcp_discover', { server: 'remote', query: '' });
   const input = { name: 'remote__echo', arguments: '{"text":"effect before loss"}' };
   const result = invoke(child, 'lost', 'mcp_call', input);
   await called;

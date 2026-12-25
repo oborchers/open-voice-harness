@@ -119,7 +119,7 @@ test('owned ACP agent receives selected MCP declarations and uses the same serve
   expect(result.state).toBe('completed');
   expect(result.output).toContain('owned agent tool call');
   expect(JSON.stringify(app.sources.mcpServers)).toBe(original);
-  const discovered = await app.tools.invoke('mcp_discover', { server: 'selected' });
+  const discovered = await app.tools.invoke('mcp_discover', { server: 'selected', query: '' });
   expect(outcome(discovered).status).toBe('succeeded');
   const voice = await app.tools.invoke('mcp_call', {
     name: 'selected__echo',

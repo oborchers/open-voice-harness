@@ -131,7 +131,7 @@ test('idle session loss and real recovery appear in the offline report without s
   ).toBe('unavailable');
   const before = app.store.events(0).filter(({ type }) => type === 'mcp.observation').length;
   const counts = { ...remote.counts };
-  for (let i = 0; i < 3; i++) await app.tools.invoke('mcp_list', {});
+  for (let i = 0; i < 3; i++) await app.tools.invoke('mcp_discover', { query: 'echo' });
   expect(remote.counts).toEqual(counts);
   expect(app.store.events(0).filter(({ type }) => type === 'mcp.observation')).toHaveLength(before);
   expect((await invoke()).status).toBe('succeeded');
@@ -210,7 +210,7 @@ for (const [mode, reason] of [
       },
     );
     cleanup.push(() => client.close());
-    await client.discover();
+    await client.freshCatalog(new AbortController().signal);
     remote.mode(mode);
     await client.call('echo', {});
     expect(events.find((event) => event.phase === 'call' && event.reason === reason)).toMatchObject(
@@ -284,7 +284,7 @@ test('stdio closure has no invented protocol code, and backoff and cancellation 
     },
   );
   cleanup.push(() => client.close());
-  await client.discover();
+  await client.freshCatalog(new AbortController().signal);
   await client.call('echo', { text: 'synthetic' }, undefined, { callId: 'stdio-call' });
   await closed.promise;
   const closure = events.find(({ reason }) => reason === 'connection_closed');
@@ -409,7 +409,7 @@ test('a tasks/get status read after session expiry reports session_expired under
     },
   );
   cleanup.push(() => client.close());
-  await client.discover();
+  await client.freshCatalog(new AbortController().signal);
   const response = await client.getTask('task-1', new AbortController().signal, {
     callId: 'call_status',
   });

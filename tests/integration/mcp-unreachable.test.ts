@@ -30,7 +30,7 @@ function fixture(url: string) {
 async function connected() {
   const peer = outagePeer();
   const f = fixture(peer.url);
-  await f.app.mcp.discover('notes');
+  await f.app.mcp.load('notes');
   return { peer, ...f };
 }
 
@@ -47,7 +47,7 @@ test.each([
   ['a failed TLS handshake', () => outagePeer().url.replace('http:', 'https:')],
 ])('%s is reported as not sent', async (_name, url) => {
   const f = fixture(url());
-  expect(await f.app.mcp.discover('notes')).toEqual(unreachable);
+  expect(await f.app.mcp.load('notes')).toEqual(unreachable);
   expect(await f.call('write_note')).toEqual(unreachable);
 });
 

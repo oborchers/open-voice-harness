@@ -1,7 +1,9 @@
 import type {
   JsonValue,
   McpCall,
+  McpDiscoverInput,
   McpInvocationOptions,
+  ToolExecutionContext,
   ToolInvocation,
   McpRuntime,
   McpTaskPort,
@@ -18,11 +20,13 @@ import { McpValidation } from './mcp-validation';
 import { McpRoutes } from './mcp-routes';
 import { McpUndeclared } from './mcp-undeclared';
 import { McpInvoke } from './mcp-invoke';
+import { McpSearch, type McpLoader, type McpOffer } from './mcp-search';
 import { McpOutages } from './mcp-outage';
 import { installMcpTools } from './mcp-install';
 import type { McpToolsPort } from './mcp-tools-port';
 
 export { qualifiedMcpName } from './mcp-routes';
+export type { McpLoader, McpOffer } from './mcp-search';
 type CatalogTool = Pick<McpReloadedTool, 'name' | 'qualifiedName'>;
 
 /** No connection on construction. Routing never parses or reverses a provider name. */
@@ -35,7 +39,6 @@ export class McpTools implements McpCall {
   private readonly invalidated = new Map<string, Route>();
   private recovery: McpRecovery;
   private readonly outages: McpOutages;
-  private readonly published = new Set<McpClient>();
   private readonly completeCatalogs = new Set<McpClient>();
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
@@ -46,6 +49,7 @@ export class McpTools implements McpCall {
   private readonly idempotencyDiagnostics = new McpIdempotencyDiagnostics();
   private readonly routeCatalog: McpRoutes;
   private readonly leftOut: McpUndeclared;
+  private readonly finder: McpSearch;
   private readonly invocation: McpInvoke;
   private readonly port: McpToolsPort;
   constructor(
@@ -57,6 +61,7 @@ export class McpTools implements McpCall {
     this.routeCatalog = new McpRoutes(this.port);
     this.leftOut = new McpUndeclared(this.port);
     this.invocation = new McpInvoke(this.port);
+    this.finder = new McpSearch(this.port, this.routeCatalog);
     this.results = new McpResults(() => runtime.nonce());
     this.recovery = new McpRecovery(this.discover.bind(this));
     this.outages = new McpOutages(runtime);
@@ -67,7 +72,6 @@ export class McpTools implements McpCall {
       servers: owner.servers,
       routes: owner.routes,
       invalidated: owner.invalidated,
-      published: owner.published,
       completeCatalogs: owner.completeCatalogs,
       runtime: owner.runtime,
       tasks: owner.tasks,
@@ -90,11 +94,12 @@ export class McpTools implements McpCall {
       },
       available: (name) => owner.available(name),
       list: () => owner.list(),
-      discover: (name, signal, cursor, tools) => owner.discover(name, signal, cursor, tools),
+      unloaded: () => owner.unloaded(),
+      discover: (input, signal, context) => owner.discover(input, signal, context),
       source: (name) => owner.source(name),
       serverFor: (name) => owner.serverFor(name),
       knownRoute: (name) => owner.routeCatalog.knownRoute(name),
-      prepare: (name, signal) => owner.routeCatalog.prepare(name, signal),
+      complete: (name, signal) => owner.routeCatalog.complete(name, signal),
       execute: (name, input, signal, context) =>
         owner.invocation.execute(name, input, signal, context),
       recoverRoute: (previous, name, signal) => recoverMcpRoute(owner.port, previous, name, signal),
@@ -145,7 +150,7 @@ export class McpTools implements McpCall {
     if (!server) return;
     if (this.disabled.has(name)) return this.disabledCatalogs.get(server);
     const routes = this.routeCatalog.serverRoutes(server);
-    if (!routes.size && !this.completeCatalogs.has(server)) return;
+    if (!this.completeCatalogs.has(server)) return;
     return [...routes].map(([qualifiedName, route]) => ({ name: route.tool, qualifiedName }));
   }
   taskClient(server: string, saved?: ResolvedSources['mcpServers'][number]): McpClient | undefined {
@@ -163,6 +168,14 @@ export class McpTools implements McpCall {
   /** What an offer of these tool names leaves out, or nothing. */
   undeclared(offered: ReadonlySet<string>): string | undefined {
     return this.leftOut.note(offered);
+  }
+  /** How a search loads the catalogs that are not there yet. */
+  loadWith(loader: McpLoader): void {
+    this.finder.loadWith(loader);
+  }
+  /** How a search offers what it found to the running call. */
+  onFound(offer: McpOffer): void {
+    this.finder.onFound(offer);
   }
   /** Reports a server whose tools changed, appeared or disappeared. */
   onStale(listener: (server: string) => void): void {
@@ -187,19 +200,28 @@ export class McpTools implements McpCall {
       return this.completeCatalogs.has(server) ? [] : [name];
     });
   }
-  list(): JsonValue {
+  /** The selected servers as a search reports them. Nothing connects for this. */
+  list(): { [key: string]: JsonValue; name: string }[] {
     return [...this.servers.values()]
       .filter((server) => this.selected.has(server.source.name))
-      .map((server) => ({
-        name: server.source.name,
-        status: this.disabled.has(server.source.name) ? 'disabled' : server.status,
-        changes: { ...server.changes },
-        ...(this.idempotencyDiagnostics.warnings(server).length
-          ? { warnings: this.idempotencyDiagnostics.warnings(server) }
-          : {}),
-        importedExecutable:
-          server.source.source === 'codex' && server.source.config.transport === 'stdio',
-      }));
+      .map((server) => {
+        const disabled = this.disabled.has(server.source.name);
+        const warnings = this.idempotencyDiagnostics.warnings(server);
+        const { resources, prompts } = server.changes;
+        return {
+          name: server.source.name,
+          status: disabled ? 'disabled' : server.status,
+          // A changed revision tells a subscriber to read the resource or prompt again.
+          ...(resources || prompts ? { changes: { resources, prompts } } : {}),
+          ...(!disabled && this.completeCatalogs.has(server)
+            ? { tools: this.routeCatalog.serverRoutes(server).size }
+            : {}),
+          ...(warnings.length ? { warnings } : {}),
+          ...(server.source.source === 'codex' && server.source.config.transport === 'stdio'
+            ? { importedExecutable: true }
+            : {}),
+        };
+      });
   }
   /** While watched, unreachable servers are checked and their return is reported. */
   watchOutages(returned: (server: string) => void): () => void {
@@ -209,12 +231,15 @@ export class McpTools implements McpCall {
     this.routeCatalog.forget(server, recoverable);
   }
   discover(
-    name: string,
+    input: McpDiscoverInput,
     signal?: AbortSignal,
-    cursor?: string,
-    tools?: string[],
+    context?: ToolExecutionContext,
   ): Promise<JsonValue> {
-    return this.routeCatalog.discover(name, signal, cursor, tools);
+    return this.finder.find(input, signal, context);
+  }
+  /** Reads one server's catalog, after the announcement that an imported executable needs. */
+  load(server: string, signal?: AbortSignal): Promise<JsonValue> {
+    return this.finder.find({ query: '', server }, signal);
   }
   reload(name: string, signal: AbortSignal) {
     return this.routeCatalog.reload(name, signal);
@@ -229,7 +254,7 @@ export class McpTools implements McpCall {
     return this.routeCatalog.displayName(name);
   }
   async accepts(name: string, input: JsonValue): Promise<boolean> {
-    const route = await this.routeCatalog.prepare(name);
+    const route = await this.routeCatalog.complete(name);
     return route !== undefined && this.validation.get(route)?.(input) === true;
   }
   invoke(

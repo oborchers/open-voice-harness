@@ -3,20 +3,20 @@ import type { McpCall } from '@ovh/core/contracts';
 
 /** Optional capability of the MCP client increment; invocation remains the shared port. */
 export interface DiscoverableMcp extends McpCall {
-  discover?: (server: string) => Promise<unknown>;
+  load?: (server: string) => Promise<unknown>;
   serverFor?: (name: string) => string | undefined;
 }
 export function discoveringMcp(client: DiscoverableMcp): McpCall {
   const discovered = new Map<string, Promise<unknown>>();
   const prepare = async (name: string) => {
-    if (client.discover) {
+    if (client.load) {
       const server = client.serverFor ? client.serverFor(name) : plainMcpServer(name);
       if (!server) throw new Error('External MCP operation requires a qualified tool name');
       let ready = discovered.get(server);
       if (!ready) {
         ready = Promise.resolve()
           .then(async () => {
-            const result = await client.discover!(server);
+            const result = await client.load!(server);
             if (
               result &&
               typeof result === 'object' &&

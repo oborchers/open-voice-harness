@@ -58,7 +58,7 @@ test('builtin journals parallel OVH call identities, envelopes and deduplicated 
   }
 });
 
-test('denied effects are enveloped and task catalog stays fixed when a tool is registered during a step', async () => {
+test('denied effects are enveloped and a tool registered during a step is offered from the next one', async () => {
   const seen: ModelTurn[] = [];
   let calls = 0;
   const h = builtinHarness({
@@ -92,15 +92,16 @@ test('denied effects are enveloped and task catalog stays fixed when a tool is r
     h.backend.submit(h.submission);
     await turns(70);
     expect(h.proof.effects).toBe(0);
-    expect(h.proof.deniedAttempts).toBe(1);
-    expect(seen.flatMap((turn) => turn.tools.map((tool) => tool.name))).not.toContain('new_tool');
+    expect(h.proof.deniedAttempts).toBe(2);
+    expect(seen[0]!.tools.map((tool) => tool.name)).not.toContain('new_tool');
+    expect(seen[1]!.tools.map((tool) => tool.name)).toContain('new_tool');
     expect(seen.flatMap((turn) => turn.tools.map((tool) => tool.name))).not.toContain(
       'agent_submit',
     );
     expect(seen[1]!.exchanges[0]!.results[0]!.text).toContain('denied');
     expect(
       seen[2]!.exchanges[1]!.results.map((result) => JSON.parse(result.text) as { status: string }),
-    ).toMatchObject([{ status: 'unavailable' }, { status: 'unavailable' }]);
+    ).toMatchObject([{ status: 'denied' }, { status: 'failed' }]);
   } finally {
     h.close();
   }

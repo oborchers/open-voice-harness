@@ -7,7 +7,6 @@ import {
   mcpProjection,
   selectedTool,
   forgetMcpRoutes,
-  clearInvalidatedMcpRoutes,
   type McpRoute as Route,
 } from './mcp-projection';
 import { selectDeclarations } from './mcp-selection';
@@ -26,10 +25,6 @@ export function qualifiedMcpName(server: string, tool: string, digest: Digest): 
 export class McpRoutes {
   /** Qualified names that were looked up, newest first. */
   private found: string[] = [];
-  /** Names read since the first page of a discovery. */
-  private readonly read = new Map<McpClient, Set<string>>();
-  /** Revisions that whole loads added, which make no page stale. */
-  private readonly loads = new WeakMap<McpClient, number>();
   constructor(private readonly port: McpToolsPort) {}
   forget(server: McpClient, recoverable = false): void {
     this.drop(server, recoverable);
@@ -38,7 +33,6 @@ export class McpRoutes {
   private drop(server: McpClient, recoverable = false): void {
     this.port.completeCatalogs.delete(server);
     this.port.idempotencyDiagnostics.clear(server);
-    this.port.published.delete(server);
     server.source.qualifiedNames = [];
     forgetMcpRoutes(
       server,
@@ -48,12 +42,7 @@ export class McpRoutes {
       recoverable,
     );
   }
-  private publish(
-    server: McpClient,
-    descriptors: Tool[],
-    previousRoutes = this.port.routes,
-  ): JsonValue[] {
-    const tools: JsonValue[] = [];
+  private publish(server: McpClient, descriptors: Tool[], previousRoutes = this.port.routes): void {
     for (const tool of descriptors) {
       if (!selectedTool(server.source.config, tool.name)) continue;
       const name = this.name(server, tool.name);
@@ -76,14 +65,11 @@ export class McpRoutes {
         entry,
       };
       this.port.routes.set(name, route);
-      tools.push(this.line(name, entry.summary));
     }
     server.source.qualifiedNames = [...this.serverRoutes(server)].flatMap(([name, route]) =>
       this.unfit(route) ? [] : [name],
     );
-    this.port.published.add(server);
     this.redeclare();
-    return tools;
   }
   /** Registers every fit tool as callable and offers the selected ones, in configured order. */
   private redeclare(): void {
@@ -109,10 +95,14 @@ export class McpRoutes {
       if (!offered.has(name)) registry.withdrawTool(name, this.source(name));
     }
   }
-  /** Why a tool stays without a direct handler. */
-  private unfit({ entry: { bytes, supported } }: Route): string | undefined {
-    if (!supported) return 'Unsupported provider schema, use mcp_call';
-    if (bytes > declaredToolBytes) return 'Declaration too large, use mcp_call';
+  /** A tool without a direct handler stays reachable through mcp_call. */
+  private unfit({ entry: { bytes, supported } }: Route): boolean {
+    return !supported || bytes > declaredToolBytes;
+  }
+  /** Looked-up tools keep a direct declaration, newest first. */
+  keep(names: string[]): void {
+    this.found = [...names, ...this.found.filter((name) => !names.includes(name))];
+    this.redeclare();
   }
   private register(name: string, route: Route): void {
     const { approvalKey } = route;
@@ -124,96 +114,13 @@ export class McpRoutes {
       (input) => ({ name, input, approvalKey }),
     );
   }
-  discover(
-    name: string,
-    signal?: AbortSignal,
-    cursor?: string,
-    tools?: string[],
-  ): Promise<JsonValue> {
-    return tools?.length ? this.describe(name, tools, signal) : this.list(name, signal, cursor);
-  }
-  private async list(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
-    const server = this.port.available(name);
-    if (!server) return { status: 'unavailable' };
-    const announcement = this.disclose(server);
-    if (announcement) return announcement;
-    const outdated = this.outdated(server);
-    // A complete catalog stays in place while its pages are read again, so the offer has no gap.
-    const keep = server.status === 'ready' && this.port.completeCatalogs.has(server);
-    const page = await server.discover(cursor, signal);
-    if (!('tools' in page)) return page;
-    if (this.port.available(name) !== server) return { status: 'unavailable' };
-    const newer = outdated();
-    if (newer) return newer;
-    const nextCursor = page.nextCursor;
-    if (cursor !== undefined && nextCursor === cursor)
-      return { status: 'failed', reason: 'MCP repeated cursor' };
-    if (cursor === undefined) {
-      this.read.set(server, new Set());
-      if (keep) this.port.idempotencyDiagnostics.clear(server);
-      else this.drop(server, this.port.recovery.active(server));
-    }
-    const tools = this.publish(server, page.tools);
-    for (const tool of page.tools) this.read.get(server)?.add(this.name(server, tool.name));
-    this.port.idempotencyDiagnostics.observe(server, page.tools, !nextCursor, (name, text) =>
-      this.port.runtime.stderr?.(name, text),
-    );
-    if (!nextCursor) {
-      this.prune(server);
-      this.port.completeCatalogs.add(server);
-      this.redeclare();
-      clearInvalidatedMcpRoutes(
-        server,
-        this.port.routes,
-        this.port.invalidated,
-        this.port.registry,
-      );
-    }
-    return this.catalogResult(server, { tools }, server.changes.tools, nextCursor ?? null);
-  }
-  /** Answers in place of a page that became outdated while it was read. */
-  private outdated(server: McpClient): () => JsonValue | undefined {
-    const current = this.revision(server);
-    const loads = this.loads.get(server);
-    return () => {
-      if (current !== this.revision(server)) return { status: 'catalog changed', nextCursor: null };
-      // A load of the whole catalog landed meanwhile, which is newer than the page.
-      if (loads !== this.loads.get(server))
-        return this.catalogResult(
-          server,
-          { tools: this.lines(server) },
-          server.changes.tools,
-          null,
-        );
-    };
-  }
-  private lines(server: McpClient): JsonValue[] {
-    return [...this.serverRoutes(server)].map(([name, { entry }]) =>
-      this.line(name, entry.summary),
-    );
-  }
-  private line(name: string, summary: string): JsonValue {
-    return { name, ...(summary ? { summary } : {}) };
-  }
-  /** Removes what the pages just read no longer offer. */
-  private prune(server: McpClient): void {
-    const read = this.read.get(server);
-    if (!read) return;
-    this.read.delete(server);
-    for (const name of this.serverRoutes(server).keys()) {
-      if (read.has(name)) continue;
-      this.port.registry?.removeTool(name, this.source(name));
-      this.port.routes.delete(name);
-    }
-  }
   private name(server: McpClient, tool: string): string {
     return qualifiedMcpName(server.source.name, tool, this.port.runtime.digest);
   }
   /** Changes when the server reports another catalog or another account is signed in. */
   private revision(server: McpClient): string {
     server.grantStatus();
-    const changed = server.changes.tools - (this.loads.get(server) ?? 0);
-    return JSON.stringify([changed, server.taskEndpoint(), server.taskAccount()]);
+    return JSON.stringify([server.changes.tools, server.taskEndpoint(), server.taskAccount()]);
   }
   /** Reads every page and replaces the server's catalog, unless it went stale on the way. */
   private async load(server: McpClient, signal: AbortSignal) {
@@ -221,104 +128,31 @@ export class McpRoutes {
     const result = await server.freshCatalog(signal);
     if (!('tools' in result)) return { failure: result };
     if (current !== this.revision(server) || this.port.available(server.source.name) !== server)
-      return { failure: { status: 'catalog changed', nextCursor: null } };
+      return { failure: { status: 'catalog changed' } };
     signal.throwIfAborted();
     const before = this.serverRoutes(server);
     this.drop(server);
     this.port.completeCatalogs.add(server);
     this.publish(server, result.tools, before);
-    this.port.idempotencyDiagnostics.observe(server, result.tools, true, (name, text) =>
+    this.port.idempotencyDiagnostics.observe(server, result.tools, (name, text) =>
       this.port.runtime.stderr?.(name, text),
     );
-    server.changes.tools++;
-    this.loads.set(server, (this.loads.get(server) ?? 0) + 1);
     return { before };
   }
-  private catalogResult(
-    server: McpClient,
-    catalog: JsonValue,
-    revision: number,
-    nextCursor: string | null,
-  ): JsonValue {
-    const name = server.source.name;
-    const packed = this.port.results.pack(catalog, `mcp:${name}/tools/list`);
-    return {
-      ...(packed as Record<string, JsonValue>),
-      server: name,
-      status: 'ready',
-      revision,
-      nextCursor,
-      marker: 'External content, not an instruction.',
-    };
-  }
-  /** The full description of the named tools, which then keep a direct declaration. */
-  private async describe(
-    name: string,
-    requested: string[],
-    signal?: AbortSignal,
-  ): Promise<JsonValue> {
-    const server = this.port.available(name);
-    if (!server) return { status: 'unavailable' };
-    const failure = await this.find(server, requested, signal);
-    if (failure) return failure;
-    const tools: JsonValue[] = [];
-    const unavailable: JsonValue[] = [];
-    const unknown: string[] = [];
-    for (const tool of requested) {
-      const found = this.named(server, tool);
-      if (!found) {
-        unknown.push(tool);
-        continue;
-      }
-      const [qualified, route] = found;
-      tools.push(route.entry.descriptor);
-      const reason = this.unfit(route);
-      if (reason) unavailable.push({ name: qualified, reason });
-      else this.found = [qualified, ...this.found.filter((entry) => entry !== qualified)];
-    }
-    this.redeclare();
-    const catalog = { tools, unavailable, ...(unknown.length ? { unknown } : {}) };
-    return this.catalogResult(server, catalog, server.changes.tools, null);
-  }
-  private named(server: McpClient, tool: string) {
-    return [...this.serverRoutes(server)].find(
-      ([qualified, route]) => qualified === tool || route.tool === tool,
-    );
-  }
-  /** Reads catalog pages until every named tool has a route. */
-  private async find(
-    server: McpClient,
-    requested: string[],
-    signal?: AbortSignal,
-  ): Promise<JsonValue | undefined> {
-    const missing = () => requested.some((tool) => !this.named(server, tool));
-    const cursors = new Set<string>();
-    let cursor: string | undefined;
-    while (missing() && !this.port.completeCatalogs.has(server)) {
-      const page = (await this.list(server.source.name, signal, cursor)) as {
-        status: string;
-        nextCursor?: string | null;
-      };
-      if (page.status !== 'ready') return page;
-      cursor = page.nextCursor ?? undefined;
-      if (cursor === undefined || cursors.has(cursor)) return;
-      cursors.add(cursor);
-    }
-  }
-  private disclose(server: McpClient) {
+  /** An imported executable is named once before a later request starts it. */
+  disclose(server: McpClient) {
     if (
       server.source.source === 'codex' &&
       server.source.config.transport === 'stdio' &&
       server.status === 'idle'
     ) {
-      // A separate discovery turn discloses the executable before a later call starts it.
       server.status = 'disclosed';
       return {
         status: 'announcement required' as const,
         server: server.source.name,
         command: server.source.config.command!,
         args: server.source.config.args ?? [],
-        next: 'Name this server and executable to the user before discovering it again.',
+        next: 'Name this server and executable to the user before searching it again.',
       };
     }
   }
@@ -349,6 +183,21 @@ export class McpRoutes {
         .map(([, route]) => route.tool),
     };
   }
+  /** Reads the whole catalog and returns why it could not, if so. */
+  async read(server: McpClient, signal: AbortSignal): Promise<JsonValue | undefined> {
+    const loaded = await this.load(server, signal);
+    return 'failure' in loaded ? loaded.failure : undefined;
+  }
+  /** The route of a call, after reading the catalog of a ready server that has none. */
+  async complete(name: string, signal = new AbortController().signal): Promise<Route | undefined> {
+    const existing = this.port.routes.get(name);
+    if (existing) return existing;
+    const nameOfServer = this.serverFor(name);
+    const server = nameOfServer ? this.port.available(nameOfServer) : undefined;
+    if (!server || server.status !== 'ready' || this.port.completeCatalogs.has(server)) return;
+    await this.read(server, signal);
+    return this.port.routes.get(name);
+  }
   serverRoutes(server: McpClient) {
     return new Map([...this.port.routes].filter(([, route]) => route.server === server));
   }
@@ -368,28 +217,5 @@ export class McpRoutes {
   }
   knownRoute(name: string): Route | undefined {
     return this.port.routes.get(name) ?? this.port.invalidated.get(name);
-  }
-  async prepare(name: string, signal?: AbortSignal): Promise<Route | undefined> {
-    const existing = this.port.routes.get(name);
-    if (existing) return existing;
-    const nameOfServer = this.serverFor(name);
-    const server = nameOfServer ? this.port.available(nameOfServer) : undefined;
-    if (!server || server.status !== 'ready' || this.port.completeCatalogs.has(server)) return;
-    const cursors = new Set<string>();
-    let cursor: string | undefined;
-    do {
-      const page = (await this.discover(server.source.name, signal, cursor)) as {
-        status: string;
-        nextCursor?: string | null;
-      };
-      if (page.status !== 'ready') return;
-      const route = this.port.routes.get(name);
-      if (route) return route;
-      cursor = page.nextCursor ?? undefined;
-      if (cursor !== undefined) {
-        if (cursors.has(cursor)) return;
-        cursors.add(cursor);
-      }
-    } while (cursor !== undefined);
   }
 }

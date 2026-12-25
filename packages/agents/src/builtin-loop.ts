@@ -88,7 +88,8 @@ function inference(
 export async function builtinLoop(
   ports: LoopPorts,
   run: LoopRun,
-  tools: LiveTool[],
+  /** Read for each step, so that a tool that a search just found can be called next. */
+  offered: () => LiveTool[],
   observers: { usage: UsageObserver; text: (text: string) => void },
 ): Promise<LoopOutcome> {
   const signal = run.controller.signal;
@@ -96,6 +97,7 @@ export async function builtinLoop(
   const pending = session(ports, run, observe);
   const { budget, infer } = pending instanceof Promise ? await pending : pending;
   const context = new BuiltinContext(ports.envelope);
+  let tools = offered();
   const base = () => ({
     instructions: ports.instructions,
     task: run.input.prompt,
@@ -111,6 +113,7 @@ export async function builtinLoop(
       signal.throwIfAborted();
       explicitLimit(ports.limits?.maxSteps, step + 1, 'step_limit');
       budget.check();
+      tools = offered();
       let response: ModelStep;
       let streamed = '';
       try {

@@ -2,6 +2,7 @@ import type { JsonValue, McpInvocationOptions, ToolExecutionContext } from '@ovh
 import { McpSessionRejected } from './mcp-client-support';
 import { describeInvalidArguments } from './mcp-validation';
 import { mcpValue } from './mcp-limits';
+import { unknownTool } from './unknown-tool';
 import { qualifiedMcpName } from './mcp-routes';
 import { callMcpRoute, fields } from './mcp-voice-call';
 import type { McpToolsPort } from './mcp-tools-port';
@@ -14,7 +15,7 @@ export class McpInvoke {
     signal?: AbortSignal,
     options?: McpInvocationOptions,
   ): Promise<JsonValue> {
-    await this.port.prepare(name, signal);
+    await this.port.complete(name, signal);
     const gate =
       (options?.attachmentSubmission ? this.port.attachmentGate : undefined) ?? this.port.gate;
     const result = gate
@@ -54,21 +55,12 @@ export class McpInvoke {
         'Imported MCP search requires explicit mcp_discover disclosure and discovery first',
       );
     const name = qualifiedMcpName(server, tool, this.port.runtime.digest);
-    const cursors = new Set<string>();
-    let cursor: string | null = null;
-    do {
-      const args: JsonValue = cursor === null ? { server } : { server, cursor };
-      const page = JSON.parse(
-        (await this.port.gate.invoke('mcp_discover', args, undefined, true, signal)).text,
-      ) as { status: string; result: { status?: string; nextCursor?: string | null } };
-      if (page.status !== 'succeeded' || page.result.status !== 'ready') break;
-      if (this.port.routes.has(name)) return this.invoke(name, input, signal);
-      cursor = page.result.nextCursor ?? null;
-      if (cursor !== null) {
-        if (cursors.has(cursor)) break;
-        cursors.add(cursor);
-      }
-    } while (cursor !== null);
+    const args = { server, query: '' };
+    const read = JSON.parse(
+      (await this.port.gate.invoke('mcp_discover', args, undefined, true, signal)).text,
+    ) as { status: string };
+    if (read.status === 'succeeded' && this.port.routes.has(name))
+      return this.invoke(name, input, signal);
     throw new Error('MCP search discovery unavailable');
   }
   /** An abort before the hand-over means the request never left, which the journal records. */
@@ -95,14 +87,18 @@ export class McpInvoke {
     return server ? this.port.servers.get(server)?.unreachable() : undefined;
   }
   /** Approval is tied to a known definition, so an unseen tool is explained instead of looked up. */
-  private unknownTool(name: string, removed: boolean): JsonValue {
+  private unknownTool(name: string): JsonValue {
     const server = this.port.serverFor(name);
-    if (removed || !server || this.port.available(server)?.status !== 'ready')
-      return { status: 'unavailable' };
-    return {
-      status: 'failed',
-      reason: `The request was not sent. MCP server ${server} is reachable, but this tool is not known in this conversation yet. Call mcp_discover with server ${server} and the tool name in tools. Repeat the call only if that finds the tool. Do not tell the caller that the recipient is unreachable.`,
-    };
+    if (!server || !this.port.servers.has(server))
+      return unknownTool(
+        'The request was not sent. No connected MCP server has a tool of this name.',
+        'Search with mcp_discover, then call the exact name that it shows. Do not guess another name.',
+      );
+    if (this.port.available(server)?.status !== 'ready') return { status: 'unavailable' };
+    return unknownTool(
+      `The request was not sent. MCP server ${server} is reachable, but it has no tool of this name in this conversation.`,
+      `Search with mcp_discover and server ${server}, then call the exact name that it shows. Do not tell the caller that the recipient is unreachable.`,
+    );
   }
   /** Images leave the result before it is paged, journalled or shown to a model. */
   private pack(result: JsonValue, source: string, { keepImages }: ToolExecutionContext) {
@@ -129,7 +125,7 @@ export class McpInvoke {
     if (failure) return stopped(failure);
     signal?.throwIfAborted();
     const route = this.port.routes.get(name);
-    if (!route) return stopped(this.unknownTool(name, previous !== undefined));
+    if (!route) return stopped(this.unknownTool(name));
     const approvalKey = context.approvalKey ?? previous?.approvalKey;
     if (approvalKey !== undefined && route.approvalKey !== approvalKey)
       return {

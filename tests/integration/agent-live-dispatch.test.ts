@@ -447,7 +447,7 @@ base_url=${JSON.stringify(peer.url)}
     const runtime = start(options, {
       agents: {
         mcp: {
-          discover: () => Promise.resolve(),
+          load: () => Promise.resolve(),
           invoke: (name) => {
             operations.push(name);
             return Promise.reject(new Error('Lost after external agent accepted the task'));

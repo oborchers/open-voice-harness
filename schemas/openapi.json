@@ -18574,34 +18574,21 @@
           "config_version"
         ]
       },
-      "McpListInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {},
-        "required": []
-      },
       "McpDiscoverInput": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "query": {
+            "type": "string",
+            "description": "Several words that name the thing and the action, such as calendar create event. Use the language of the tool names and descriptions, mostly English: translate the words of the caller when the conversation is in another language. An exact tool name finds that tool first. An empty string lists names without arguments."
+          },
           "server": {
             "type": "string",
-            "description": "Server name exactly as mcp_list shows it."
-          },
-          "cursor": {
-            "type": "string",
-            "description": "nextCursor of the last catalog page. Omit to start at the first page."
-          },
-          "tools": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Names of the tools to describe in full, copied from the catalog. Omit to list a catalog page instead."
+            "description": "Server name exactly as mcp_discover lists it. Omit to search every server."
           }
         },
         "required": [
-          "server"
+          "query"
         ]
       },
       "McpTaskCancelInput": {
@@ -18624,7 +18611,7 @@
         "properties": {
           "server": {
             "type": "string",
-            "description": "Server name exactly as mcp_list shows it."
+            "description": "Server name exactly as mcp_discover lists it."
           }
         },
         "required": [
@@ -18637,7 +18624,7 @@
         "properties": {
           "server": {
             "type": "string",
-            "description": "Server name exactly as mcp_list shows it."
+            "description": "Server name exactly as mcp_discover lists it."
           },
           "action": {
             "type": "string",
