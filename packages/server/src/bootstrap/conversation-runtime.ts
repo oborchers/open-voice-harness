@@ -159,7 +159,7 @@ function runtimeAdapters(
   },
 ) {
   const { services, gate, provider } = parts;
-  const adapters = agentAdapters(services, ports.agents);
+  const adapters = agentAdapters(services, () => provider.toolOffer()?.tools, ports.agents);
   adapters.builtin ??= builtinPorts(
     { ...services, usageStore: store },
     gate,

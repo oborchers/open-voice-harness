@@ -277,7 +277,7 @@ test('switching away during finalization never starts a fork for the abandoned c
 test('WebRTC uses the checkpoint usage before attempting to append history to the child', async () => {
   // The window holds the instructions and tool declarations of a start, but nothing is left in it
   // once the checkpoint usage is counted.
-  const window = 9000;
+  const window = 9500;
   const used = window - 1;
   const f = fixture(window);
   try {

@@ -22,7 +22,9 @@ function submissionAllowed(profile: Profile, input: JsonValue | undefined): bool
     );
   const target =
     input && typeof input === 'object' && !Array.isArray(input) ? input['agent'] : undefined;
-  return typeof target === 'string' && voiceAgentTargetAllowed(profile, target);
+  if (typeof target !== 'string') return false;
+  // A name that is no agent starts nothing. Its handler answers with the next step.
+  return !Object.hasOwn(profile.agents ?? {}, target) || voiceAgentTargetAllowed(profile, target);
 }
 
 export function voiceAgentTargetAllowed(profile: Profile, agent: string): boolean {
