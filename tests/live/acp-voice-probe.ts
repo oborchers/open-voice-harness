@@ -136,6 +136,7 @@ const runtime = start(
 let taskCompleted = false;
 let agentOutput = '';
 let completionTranscriptBaseline = 0;
+let completionEnergy: Promise<number> | undefined;
 const stopRecords = runtime.store.subscribe((event) => {
   if (event.type !== 'record.changed') return;
   const record = event.data as { id?: string; state?: string; data?: { output?: string } };
@@ -144,6 +145,8 @@ const stopRecords = runtime.store.subscribe((event) => {
     taskCompleted = true;
     agentOutput = record.data?.output ?? '';
     completionTranscriptBaseline = transcript.length;
+    completionEnergy = voice?.received();
+    completionEnergy?.catch(() => finish('client_error'));
   }
 });
 const stopPermissions = runtime.attention.subscribe(() => {
@@ -172,12 +175,25 @@ const acceptanceComplete = () =>
   readObserved &&
   agentOutput.includes('731') &&
   /731|sieben/i.test(transcript.slice(completionTranscriptBaseline));
+let spoken: Promise<unknown> | undefined;
+let checking = false;
+/** A matching transcript counts only with audio received after the agent result. */
+async function confirmAnswer() {
+  if (checking) return;
+  checking = true;
+  await spoken;
+  await voice?.audible(await completionEnergy);
+  finish('answer_observed');
+}
 const errors: string[] = [];
 const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'ready') {
     readyAt = performance.now() - baseline;
     // The browser unmutes its microphone once its own media connection is up.
-    setTimeout(() => void voice?.speak().catch(() => finish('client_error')), 1500);
+    setTimeout(() => {
+      spoken = voice?.speak();
+      spoken?.catch(() => finish('client_error'));
+    }, 1500);
   }
   if (event.type === 'usage') {
     usageObserved = true;
@@ -186,7 +202,7 @@ const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'transcript') {
     if (event.role === 'assistant') transcript += event.text;
     else userTranscript += event.text;
-    if (acceptanceComplete()) finish('answer_observed');
+    if (acceptanceComplete()) void confirmAnswer().catch(() => finish('client_error'));
   }
   if (event.type === 'error') {
     errors.push(event.code);

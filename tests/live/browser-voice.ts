@@ -5,7 +5,11 @@ type ProbeWindow = typeof window & {
   microphone: MediaStream;
   speak(samples: number[]): Promise<void>;
   peer?: RTCPeerConnection;
+  peers: RTCPeerConnection[];
 };
+
+/** Digital silence adds nothing; a spoken word adds far more than this. */
+const audibleEnergy = 0.001;
 
 /** Runs inside the page: the microphone is silent until `speak` plays 24 kHz mono samples. */
 function installMicrophone() {
@@ -21,13 +25,36 @@ function installMicrophone() {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(destination);
+    const played = new Promise<void>((ended) => (source.onended = () => ended()));
     source.start();
+    await played;
+  };
+  const Peer = window.RTCPeerConnection;
+  view.peers = [];
+  window.RTCPeerConnection = class extends Peer {
+    constructor(configuration?: RTCConfiguration) {
+      super(configuration);
+      view.peers.push(this);
+    }
   };
   if (navigator.mediaDevices)
     navigator.mediaDevices.getUserMedia = async () => {
       await context.resume();
       return destination.stream;
     };
+}
+
+/** Runs inside the page: the audio energy all peers have received so far. */
+async function receivedEnergy() {
+  let energy = 0;
+  for (const peer of (window as ProbeWindow).peers)
+    (await peer.getStats()).forEach(
+      (stats: { type: string; kind?: string; totalAudioEnergy?: number }) => {
+        if (stats.type === 'inbound-rtp' && stats.kind === 'audio')
+          energy += stats.totalAudioEnergy ?? 0;
+      },
+    );
+  return energy;
 }
 
 /** Runs inside the page: a bare peer for a probe that drives the adapter without the web app. */
@@ -56,7 +83,14 @@ export async function browserVoice(samples: Int16Array, url?: string) {
     await page.goto(url);
     await page.getByRole('button', { name: 'Start conversation' }).click();
   } else await page.evaluate(installMicrophone);
+  const received = () => page.evaluate(receivedEnergy);
   return {
+    received,
+    /** Resolves once audible provider audio arrived beyond the energy read before. */
+    audible: async (after = 0) => {
+      while ((await received()) <= after + audibleEnergy) await page.waitForTimeout(100);
+    },
+    /** Resolves when the recording has been played into the microphone completely. */
     speak: () => page.evaluate((pcm) => (window as ProbeWindow).speak(pcm), Array.from(samples)),
     offer: () => page.evaluate(createOffer),
     answer: (sdp: string) =>

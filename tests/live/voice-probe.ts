@@ -47,12 +47,25 @@ let transcript = '';
 let userTranscript = '';
 let voice: BrowserVoice | undefined;
 const arithmetic = () => /vier|\b4\b/i.test(transcript);
+let spoken: Promise<unknown> | undefined;
+let checking = false;
+/** A matching transcript counts only with the whole question sent and audible audio received. */
+async function confirmAnswer() {
+  if (checking) return;
+  checking = true;
+  await spoken;
+  await voice?.audible();
+  finish('answer_observed');
+}
 const errors: string[] = [];
 const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'ready') {
     readyAt = performance.now() - baseline;
     // The browser unmutes its microphone once its own media connection is up.
-    setTimeout(() => void voice?.speak().catch(() => finish('client_error')), 1500);
+    setTimeout(() => {
+      spoken = voice?.speak();
+      spoken?.catch(() => finish('client_error'));
+    }, 1500);
   }
   if (event.type === 'usage') {
     usageObserved = true;
@@ -62,7 +75,7 @@ const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'transcript') {
     if (event.role === 'assistant') transcript += event.text;
     else userTranscript += event.text;
-    if (arithmetic()) finish('answer_observed');
+    if (arithmetic()) void confirmAnswer().catch(() => finish('client_error'));
   }
   if (event.type === 'error') {
     errors.push(event.code);

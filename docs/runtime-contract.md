@@ -2830,8 +2830,11 @@ with a real microphone or a paid speech model.
 ### WebRTC signaling and browser media
 
 GPT-Live uses WebRTC only, with server-side signaling and sideband control. A
-profile or saved setting that still names `transport` or `audioFormat` for
-GPT-Live is rejected. The error names the line to delete. A client must bring a
+profile that still names `transport` or `audioFormat` for GPT-Live is
+rejected, and the error names the line to delete. A saved browser settings block
+for GPT-Live with either value is ignored as a whole. Its saved model and voice
+no longer apply, the profile values count, and the server logs
+`Ignoring saved Live settings for gpt-live.` A client must bring a
 WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
 existing shared microphone, Silero detector and earcons. The authenticated control link still owns
 the lease, tools and conversation lifecycle.
