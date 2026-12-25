@@ -29,7 +29,7 @@ import { diagnosedMcp, installMcpTools, mcpReload, type RemoteTaskTiming } from 
 import { installSourceTools, searchCatalog, sourceTools } from './tools-sources';
 import type { McpConnections } from './mcp-connections';
 import { mcpCatalogs } from './mcp-loading';
-import { namingUndeclared } from './mcp-voice-tools';
+import { namingUndeclared } from './mcp-search-note';
 
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;

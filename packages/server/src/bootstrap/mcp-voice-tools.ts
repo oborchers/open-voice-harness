@@ -1,6 +1,7 @@
 import type { LiveTool, McpObservation, McpToolReload } from '@ovh/core/contracts';
 import type { replaceableLive } from './replaceable-live';
 import type { toolServices } from './tools';
+import { searchTool } from './mcp-search-note';
 
 type Provider = ReturnType<typeof replaceableLive>;
 type Ready = Extract<McpToolReload, { status: 'ready' }>;
@@ -23,20 +24,6 @@ function differing(before: LiveTool[], after: LiveTool[]): string[] {
         after.find((tool) => tool.name === name),
       ),
   );
-}
-
-const searchTool = 'mcp_discover';
-
-/** The search tool says which tools an offer leaves out, the same for every provider. */
-export function namingUndeclared(undeclared: (offered: ReadonlySet<string>) => string | undefined) {
-  return (tools: LiveTool[]): LiveTool[] => {
-    if (!tools.some(({ name }) => name === searchTool)) return tools;
-    const note = undeclared(new Set(tools.map(({ name }) => name)));
-    if (!note) return tools;
-    return tools.map((tool) =>
-      tool.name === searchTool ? { ...tool, description: `${tool.description}\n${note}` } : tool,
-    );
-  };
 }
 
 interface OfferRules {
