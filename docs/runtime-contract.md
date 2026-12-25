@@ -2614,6 +2614,13 @@ keeps the previous offer, and the refused declarations stay out for the rest of
 the conversation. Without room in the startup instructions a call starts without
 connected tools.
 
+When an offer leaves tools out, the description of `mcp_discover` says so: it
+names each such server with the number of tools, asks to search them before
+saying that something cannot be found or done, and quotes up to 200 characters
+of the server's own `instructions`, description or title, marked as external
+content, for at most 8 servers. The note follows every replacement of the offer
+and is the same for every provider.
+
 The permission for `mcp_call` in `profile.tools.enabled` covers these direct
 tools, and so does their own qualified name. Client delegation in read-only mode
 offers none of them.

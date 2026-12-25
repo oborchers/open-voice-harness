@@ -68,6 +68,7 @@ async function until(done: () => boolean) {
 }
 interface Declared {
   name: string;
+  description?: string;
   parameters?: JsonValue;
   parametersJsonSchema?: JsonValue;
 }
@@ -115,6 +116,53 @@ test.each(['gpt', 'gemini'] as const)(
     if (adapter === 'gpt') expect(offered).toMatchObject({ strict: false });
   },
 );
+
+const search = (tools: Declared[]) =>
+  tools.find(({ name }) => name === 'mcp_discover')!.description!;
+
+test.each(['gpt', 'gemini'] as const)(
+  '%s is told which servers have tools that are not declared',
+  async (adapter) => {
+    const options = workspace(adapter === 'gpt' ? gpt : gemini);
+    const about = 'Stock and shipments of the warehouse. ' + 'More words. '.repeat(40);
+    const warehouse = httpPeer({ tools: small(60, 40), instructions: about });
+    servers(options, { warehouse: warehouse.url, desk: httpPeer({ tools: [ask] }).url });
+    const tools = await startOffer(adapter, options).call('warehouse', 'desk');
+    expect(connected(tools).map(({ name }) => name)).toEqual(['desk__ask_session']);
+    const description = search(tools);
+    expect(description).toContain('More tools are not declared: warehouse (60).');
+    expect(description).not.toContain('desk (');
+    // The server's own words are marked as external content and cut.
+    expect(description).toContain('warehouse describes itself: {"id":');
+    expect(description).toContain('"kind":"tool_description"');
+    expect(description).toContain('"source":"mcp:warehouse"');
+    expect(description).toContain('Stock and shipments of the warehouse.');
+    expect(description).not.toContain(about);
+    expect(description.length).toBeLessThan(1500);
+  },
+);
+
+test('nothing is announced as missing while every tool is declared', async () => {
+  const options = workspace(gpt);
+  servers(options, { desk: httpPeer({ tools: [ask], instructions: 'The desk.' }).url });
+  const tools = await startOffer('gpt', options).call('desk');
+  expect(search(tools)).not.toContain('not declared');
+});
+
+test('a large catalog that arrives during a call is announced with the next replacement', async () => {
+  const listed = Promise.withResolvers<void>();
+  const peer = geminiPeer();
+  const options = workspace(gemini);
+  const warehouse = httpPeer({ tools: small(60, 40), listGate: listed.promise });
+  servers(options, { warehouse: warehouse.url });
+  const app = start(options, { liveSockets: peer.factory });
+  cleanup.push(() => app.close());
+  await client(app.url, cleanup);
+  expect(JSON.stringify(peer.frames)).not.toContain('not declared');
+  listed.resolve();
+  await until(() => JSON.stringify(peer.frames.at(-1)).includes('warehouse (60)'));
+  expect(peer.frames.at(-1)!.contextUpdate).toBeDefined();
+});
 
 test('19 small tools are all offered', async () => {
   const options = workspace(gpt);

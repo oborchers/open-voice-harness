@@ -25,32 +25,60 @@ function differing(before: LiveTool[], after: LiveTool[]): string[] {
   );
 }
 
+const searchTool = 'mcp_discover';
+
+/** The search tool says which tools an offer leaves out, the same for every provider. */
+export function namingUndeclared(undeclared: (offered: ReadonlySet<string>) => string | undefined) {
+  return (tools: LiveTool[]): LiveTool[] => {
+    if (!tools.some(({ name }) => name === searchTool)) return tools;
+    const note = undeclared(new Set(tools.map(({ name }) => name)));
+    if (!note) return tools;
+    return tools.map((tool) =>
+      tool.name === searchTool ? { ...tool, description: `${tool.description}\n${note}` } : tool,
+    );
+  };
+}
+
+interface OfferRules {
+  /** Whether the startup instructions leave room for these tools. */
+  fits?: (tools: LiveTool[]) => boolean;
+  /** Adds what the tools leave out. */
+  named?: (tools: LiveTool[]) => LiveTool[];
+}
+
 /** Owns the tool offer of the running call: nothing else replaces it. */
 export function mcpVoiceTools(
   provider: Provider,
   active: () => boolean,
   available: () => LiveTool[],
   serverFor: (tool: string) => string | undefined,
-  fits: (tools: LiveTool[]) => boolean = () => true,
+  { fits = () => true, named = (tools) => tools }: OfferRules = {},
 ) {
   const connected = ({ name }: LiveTool) => name.includes('__') && serverFor(name) !== undefined;
   /** What the call should offer: nothing the provider refused, nothing that leaves no room. */
   function planned(): LiveTool[] {
     const tools = provider.admitted(available());
-    if (!tools.some(connected) || fits(tools)) return tools;
-    return tools.filter((tool) => !connected(tool));
+    if (!tools.some(connected) || fits(tools)) return named(tools);
+    return named(tools.filter((tool) => !connected(tool)));
   }
-  /** The tools of OVH stay as the call has them. Those of connected servers are matched in full. */
+  /**
+   * The tools of OVH stay as the call has them, except for what the search tool says is missing.
+   * Those of connected servers are matched in full.
+   */
   async function apply() {
     const current = active() ? provider.toolOffer() : undefined;
     if (!current) return 'unchanged' as const;
-    const next = planned().filter(connected);
-    const changed = differing(current.tools.filter(connected), next);
+    const declarations = planned();
+    const search = declarations.find(({ name }) => name === searchTool);
+    const own = current.tools
+      .filter((tool) => !connected(tool))
+      .map((tool) => (tool.name === searchTool && search ? search : tool));
+    const next = [...own, ...declarations.filter(connected)];
+    const changed = differing(current.tools, next);
     for (const name of current.unconfirmed.keys())
       if (serverFor(name) !== undefined && !changed.includes(name)) changed.push(name);
     if (!changed.length) return 'unchanged' as const;
-    const own = current.tools.filter((tool) => !connected(tool));
-    return provider.updateToolOffer([...own, ...next], changed);
+    return provider.updateToolOffer(next, changed);
   }
   function status(tools: CatalogTools, enabled = true): Ready['tools'] {
     const offer = active() ? provider.toolOffer() : undefined;
@@ -101,10 +129,10 @@ export function mcpVoiceSettings(
   services: Pick<ReturnType<typeof toolServices>, 'mcp' | 'reloadMcpTools'>,
   ready: () => boolean,
   available: () => LiveTool[],
-  fits: (tools: LiveTool[]) => boolean,
+  rules: OfferRules,
 ) {
   const serverFor = (name: string) => services.mcp.serverFor(name);
-  const voice = mcpVoiceTools(provider, ready, available, serverFor, fits);
+  const voice = mcpVoiceTools(provider, ready, available, serverFor, rules);
   return {
     sync: voice.sync,
     mcpStatus(name: string, enabled: boolean) {

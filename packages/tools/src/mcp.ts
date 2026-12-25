@@ -16,6 +16,7 @@ import { McpClient } from './mcp-client';
 import { McpRecovery, recoverMcpRoute } from './mcp-recovery';
 import { McpValidation } from './mcp-validation';
 import { McpRoutes } from './mcp-routes';
+import { McpUndeclared } from './mcp-undeclared';
 import { McpInvoke } from './mcp-invoke';
 import { McpOutages } from './mcp-outage';
 import { installMcpTools } from './mcp-install';
@@ -44,6 +45,7 @@ export class McpTools implements McpCall {
   private readonly validation = new McpValidation();
   private readonly idempotencyDiagnostics = new McpIdempotencyDiagnostics();
   private readonly routeCatalog: McpRoutes;
+  private readonly leftOut: McpUndeclared;
   private readonly invocation: McpInvoke;
   private readonly port: McpToolsPort;
   constructor(
@@ -53,6 +55,7 @@ export class McpTools implements McpCall {
   ) {
     this.port = this.toolsPort(this);
     this.routeCatalog = new McpRoutes(this.port);
+    this.leftOut = new McpUndeclared(this.port);
     this.invocation = new McpInvoke(this.port);
     this.results = new McpResults(() => runtime.nonce());
     this.recovery = new McpRecovery(this.discover.bind(this));
@@ -156,6 +159,10 @@ export class McpTools implements McpCall {
   /** A status check's own short-lived client reports into this conversation's log. */
   recordProbe(event: McpObservation): void {
     this.runtime.observe?.({ ...event, origin: 'probe' });
+  }
+  /** What an offer of these tool names leaves out, or nothing. */
+  undeclared(offered: ReadonlySet<string>): string | undefined {
+    return this.leftOut.note(offered);
   }
   /** Reports a server whose tools changed, appeared or disappeared. */
   onStale(listener: (server: string) => void): void {

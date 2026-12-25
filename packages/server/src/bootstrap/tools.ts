@@ -29,6 +29,7 @@ import { diagnosedMcp, installMcpTools, mcpReload, type RemoteTaskTiming } from 
 import { installSourceTools, searchCatalog, sourceTools } from './tools-sources';
 import type { McpConnections } from './mcp-connections';
 import { mcpCatalogs } from './mcp-loading';
+import { namingUndeclared } from './mcp-voice-tools';
 
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;
@@ -214,12 +215,13 @@ export function toolServices(
     ruleState,
     runtime,
     hostedTools,
-    voiceTools: { ...offeredTools(tools), hostedTools, ...ruleState.voice },
+    voiceTools: { ...offeredTools(tools, mcp), hostedTools, ...ruleState.voice },
   };
 }
 
-function offeredTools(tools: Tools) {
+function offeredTools(tools: Tools, mcp: McpTools) {
   return {
+    named: namingUndeclared((offered) => mcp.undeclared(offered)),
     definitions: () => tools.definitions(),
     connected: (name: string) => tools.connected(name),
     /** Set when the running connection started without connected tools for lack of room. */

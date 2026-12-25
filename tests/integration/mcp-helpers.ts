@@ -50,6 +50,7 @@ export function httpPeer(
       nextCursor?: string;
     } | null;
     capabilities?: JsonValue;
+    instructions?: string;
     result?: JsonValue | ((name: string | undefined, args: JsonValue | undefined) => JsonValue);
     callGate?: Promise<void>;
     listGate?: Promise<void>;
@@ -236,6 +237,7 @@ export function httpPeer(
           protocolVersion: value.params!.protocolVersion,
           capabilities: options.capabilities ?? { tools: {} },
           serverInfo: { name: 'http-fixture', version: '1' },
+          ...(options.instructions ? { instructions: options.instructions } : {}),
         };
       } else if (value.method === 'tools/list') {
         counts.list++;

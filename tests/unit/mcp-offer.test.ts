@@ -149,7 +149,7 @@ function call(
     () => true,
     available,
     (name) => name.split('__')[0],
-    fits,
+    fits ? { fits } : {},
   );
   return { owner, connect, voice };
 }
@@ -183,6 +183,26 @@ test('a late refusal keeps its tools out, also after a later replacement', async
   // A new connection of the conversation does not bring them back.
   f.connect(available);
   expect(names(f.owner.toolOffer()?.tools)).toEqual(['mcp_call', 'c__new']);
+});
+
+test('a refused replacement never drops a tool of OVH', async () => {
+  let available = [tool('mcp_discover')];
+  const sent: string[][] = [];
+  let refuse!: () => void;
+  const f = call(
+    () => available,
+    (tools, rejected) => {
+      sent.push(names(tools));
+      refuse = rejected;
+      return 'current-call';
+    },
+  );
+  f.connect(available);
+  available = [tool('mcp_discover'), tool('a__bad')];
+  await f.voice.sync();
+  refuse();
+  f.connect([tool('mcp_discover', 'changed'), tool('a__bad')]);
+  expect(names(f.owner.toolOffer()?.tools)).toEqual(['mcp_discover']);
 });
 
 test('connected tools without room stay out of the start and of every replacement', async () => {

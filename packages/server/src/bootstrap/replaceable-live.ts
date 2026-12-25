@@ -45,11 +45,12 @@ function replaceableToolOffer(observer?: ToolOfferObserver) {
       let applied: Offer | undefined;
       const base = confirmed;
       const known = new Set(base.map((tool) => JSON.stringify(tool)));
-      const added = tools.map((tool) => JSON.stringify(tool)).filter((tool) => !known.has(tool));
+      const added = tools.filter((tool) => !known.has(JSON.stringify(tool)));
       const affected = new Set([...previous.unconfirmed.keys(), ...changed]);
       // Each update has its own refusal, which can arrive late and after the acknowledgment.
       const rejected = () => {
-        for (const tool of added) refused.add(tool);
+        // Only a connected schema is foreign. A tool of OVH, such as the search, is never dropped.
+        for (const tool of added) if (tool.name.includes('__')) refused.add(JSON.stringify(tool));
         if (applied && offer === applied) {
           const unconfirmed = new Map([...affected].map((name) => [name, 'next-call' as const]));
           offer = { tools: base, unconfirmed };

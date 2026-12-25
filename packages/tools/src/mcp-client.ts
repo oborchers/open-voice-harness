@@ -51,6 +51,8 @@ export class McpClient {
   private readonly tasks: McpTaskClient;
   readonly changes: McpCatalog['changes'];
   status = 'idle';
+  /** What the server says about itself, as of the last connection. External text. */
+  about: string | undefined;
   constructor(
     readonly source: McpSource,
     private readonly runtime: McpRuntime,
@@ -212,6 +214,7 @@ export class McpClient {
       this.catalog.watch(client);
       this.observe(client, transport);
       this.client = client;
+      this.about = this.selfDescription(client);
       const previousState = this.status;
       this.status = 'ready';
       this.observation('connect', { reason: 'connected' }, previousState);
@@ -222,6 +225,14 @@ export class McpClient {
       if (epoch === this.epoch) this.failure(error);
       throw error;
     }
+  }
+  private selfDescription(client: Client): string | undefined {
+    const info = client.getServerVersion() as
+      { description?: unknown; title?: unknown } | undefined;
+    const text = [client.getInstructions(), info?.description, info?.title].find(
+      (value) => typeof value === 'string' && value.trim(),
+    );
+    return typeof text === 'string' ? (this.redact(text) as string) : undefined;
   }
   private async negotiate(): Promise<Client> {
     const transport = this.transportFactory.create(this.oauth);

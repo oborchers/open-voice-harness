@@ -66,6 +66,7 @@ export function voiceRelay(
     hostedTools: HostedTool[];
     connected?(name: string): boolean;
     room?: { exceeded: boolean };
+    named?(tools: LiveTool[]): LiveTool[];
     instructions(): ReturnType<typeof instructionSources>;
     startCall(): void;
     finishCall?(): void;
@@ -133,6 +134,7 @@ function plannedConnection(
     instructions(): ReturnType<typeof instructionSources>;
     connected?(name: string): boolean;
     room?: { exceeded: boolean };
+    named?(tools: LiveTool[]): LiveTool[];
   },
   core: ReturnType<typeof instructionCore>,
   available: ReturnType<typeof voiceToolCatalog>,
@@ -147,7 +149,7 @@ function plannedConnection(
   );
   if (tools.room)
     tools.room.exceeded = available.tools.some(connected) && !connection.tools?.some(connected);
-  return connection;
+  return tools.named ? { ...connection, tools: tools.named(connection.tools ?? []) } : connection;
 }
 
 function voiceHooks(
