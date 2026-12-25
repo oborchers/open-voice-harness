@@ -13,15 +13,22 @@ export interface CoreFlow {
   title: string;
   /**
    * The probe of the flow: its cases, the least runs of each case and input, and how many of
-   * them must hit. A flow without one is planned and counts as not checked.
+   * them must hit, so that no case fails altogether. `total` is the stricter bar over all cases
+   * and inputs together. A flow without a probe is planned and counts as not checked.
    */
-  probe?: { cases: string[]; runs: number; minHits: number };
+  probe?: {
+    cases: string[];
+    runs: number;
+    minHits: number;
+    total: { runs: number; minHits: number };
+  };
 }
 
 const scored = (kind: string) => ({
   cases: probeCases.filter((probe) => probe.kind === kind).map(({ id }) => id),
   runs: 3,
   minHits: 2,
+  total: { runs: 12, minHits: 11 },
 });
 
 export const coreFlows: CoreFlow[] = [
@@ -32,7 +39,12 @@ export const coreFlows: CoreFlow[] = [
   {
     id: 'offer',
     title: 'Use a tool that joins during a call',
-    probe: { cases: ['offer-de', 'offer-en'], runs: 2, minHits: 1 },
+    probe: {
+      cases: ['offer-de', 'offer-en'],
+      runs: 2,
+      minHits: 1,
+      total: { runs: 8, minHits: 6 },
+    },
   },
   { id: 'interrupt', title: 'Interrupt and go on' },
   { id: 'reconnect', title: 'Lose the connection' },

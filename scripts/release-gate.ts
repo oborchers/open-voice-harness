@@ -17,24 +17,59 @@ export const liveProviders = () =>
     .filter((id) => id !== 'fake');
 
 type State = 'passed' | 'excepted' | 'blocked';
-function judge(slot: Slot, file: ProviderResults, current: Checksum): [State, string] {
+interface Verdict {
+  state: State;
+  reason: string;
+  /** The hits of a complete and current result, which alone count in the total of its flow. */
+  measured?: { runs: number; hits: number };
+}
+const blocked = (reason: string): Verdict => ({ state: 'blocked', reason });
+
+function judge(slot: Slot, file: ProviderResults, current: Checksum): Verdict {
   const exception = file.exceptions.find(
     (entry) => entry.case === slot.case && (entry.input ?? slot.input) === slot.input,
   );
-  if (exception) return ['excepted', `EXCEPTION, not counted as passed: ${exception.reason}`];
+  if (exception)
+    return { state: 'excepted', reason: `EXCEPTION, not counted as passed: ${exception.reason}` };
   const result = file.results.find(
     (entry) => entry.case === slot.case && entry.input === slot.input,
   );
-  if (!result) return ['blocked', 'not checked, no result'];
+  if (!result) return blocked('not checked, no result');
   const changed = changedParts(result.checksum, current);
   if (changed.length)
-    return ['blocked', `stale, changed since the run of ${result.date}: ${changed.join(', ')}`];
+    return blocked(`stale, changed since the run of ${result.date}: ${changed.join(', ')}`);
   if (result.runs < slot.runs)
-    return ['blocked', `not checked, only ${result.runs} of ${slot.runs} runs`];
+    return blocked(`not checked, only ${result.runs} of ${slot.runs} runs`);
+  const measured = { runs: result.runs, hits: result.hits };
   const hits = needed(result.runs, slot);
-  if (result.hits < hits)
-    return ['blocked', `failed, ${result.hits} of ${result.runs} runs hit, ${hits} needed`];
-  return ['passed', 'passed'];
+  if (result.hits < hits) {
+    const reason = `failed this case, ${result.hits} of ${result.runs} runs hit, ${hits} needed`;
+    return { ...blocked(reason), measured };
+  }
+  return { state: 'passed', reason: 'passed', measured };
+}
+
+/**
+ * The flows that miss their total over all cases and inputs. An excepted case does not count, and
+ * a flow with a missing or old result is not summed, since that case blocks by itself.
+ */
+function missedTotals(judged: { slot: Slot; verdict: Verdict }[]): string[] {
+  return coreFlows.flatMap(({ id, probe }) => {
+    const counted = judged.filter(
+      ({ slot, verdict }) => slot.flow === id && verdict.state !== 'excepted',
+    );
+    if (!probe || !counted.length || counted.some(({ verdict }) => !verdict.measured)) return [];
+    const sum = (key: 'runs' | 'hits') =>
+      counted.reduce((all, { verdict }) => all + verdict.measured![key], 0);
+    const [runs, hits] = [sum('runs'), sum('hits')];
+    const wanted = needed(runs, probe.total);
+    return hits < wanted
+      ? [
+          `  ${id}, all cases and inputs: failed the flow, ${hits} of ${runs} runs hit, ` +
+            `${wanted} needed`,
+        ]
+      : [];
+  });
 }
 
 function providerReport(provider: string, slots: Slot[], file: ProviderResults, now: Checksum) {
@@ -44,17 +79,19 @@ function providerReport(provider: string, slots: Slot[], file: ProviderResults, 
       lines: [`${provider}: NOT CHECKED, no result recorded for any of ${slots.length} checks`],
     };
   const judged = slots.map((slot) => ({ slot, verdict: judge(slot, file, now) }));
-  const count = (state: State) => judged.filter(({ verdict }) => verdict[0] === state).length;
+  const count = (state: State) => judged.filter(({ verdict }) => verdict.state === state).length;
+  const totals = missedTotals(judged);
   const cost = file.results.reduce((sum, result) => sum + result.costUsd, 0);
   const excepted = count('excepted');
   return {
-    blocked: count('blocked') > 0,
+    blocked: count('blocked') > 0 || totals.length > 0,
     lines: [
       `${provider}: ${count('passed')} of ${slots.length} checks passed` +
         `${excepted ? `, ${excepted} excepted` : ''}, recorded cost ${cost.toFixed(2)} USD`,
       ...judged
-        .filter(({ verdict }) => verdict[0] !== 'passed')
-        .map(({ slot, verdict }) => `  ${slot.case} ${slot.input}: ${verdict[1]}`),
+        .filter(({ verdict }) => verdict.state !== 'passed')
+        .map(({ slot, verdict }) => `  ${slot.case} ${slot.input}: ${verdict.reason}`),
+      ...totals,
     ],
   };
 }

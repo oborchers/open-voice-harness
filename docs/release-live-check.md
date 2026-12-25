@@ -16,16 +16,21 @@ missing, failed or out of date, and exits with 1.
 The list is data in [`flows.ts`](../tests/live/tool-choice/flows.ts) and is the same for every
 provider. Each probed flow runs spoken and typed, in German and English.
 
-| Flow         | Probe                               | Each case and input needs |
-| ------------ | ----------------------------------- | ------------------------- |
-| session      | ask a named session                 | 2 hits of 3 runs          |
-| own          | use an own tool                     | 2 hits of 3 runs          |
-| catalog      | use a tool of a large catalog       | 2 hits of 3 runs          |
-| none         | answer without a tool               | 2 hits of 3 runs          |
-| offer        | use a tool that joins during a call | 1 hit of 2 runs           |
-| interrupt    | interrupt and go on                 | no probe yet              |
-| reconnect    | lose the connection                 | no probe yet              |
-| first-answer | complete start of the first answer  | no probe yet              |
+| Flow         | Probe                               | Each case and input | The whole flow |
+| ------------ | ----------------------------------- | ------------------- | -------------- |
+| session      | ask a named session                 | 2 hits of 3 runs    | 11 hits of 12  |
+| own          | use an own tool                     | 2 hits of 3 runs    | 11 hits of 12  |
+| catalog      | use a tool of a large catalog       | 2 hits of 3 runs    | 11 hits of 12  |
+| none         | answer without a tool               | 2 hits of 3 runs    | 11 hits of 12  |
+| offer        | use a tool that joins during a call | 1 hit of 2 runs     | 6 hits of 8    |
+| interrupt    | interrupt and go on                 | no probe yet        |                |
+| reconnect    | lose the connection                 | no probe yet        |                |
+| first-answer | complete start of the first answer  | no probe yet        |                |
+
+A provider must pass both, and the gate names each on its own. The whole flow counts all its cases
+and inputs together, so a model that often fails does not pass. The bar of a case and input keeps one
+case from failing altogether. With more runs both scale with them, rounded up. An excepted case does
+not count in the sum.
 
 A flow without a probe is listed as not checked in every output. It never counts as passed, and it
 does not block a release. A provider of the adapter list without a result is not checked and blocks.
@@ -112,7 +117,8 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --cases ow
   --runs 6 --offer-runs 0 --max-usd 0.5 --report repeat.json --record
 ```
 
-For the offer change alone, use `--runs 0 --offer-runs 4`.
+For the offer change alone, use `--runs 0 --offer-runs 4`. A flow that misses only its total is
+repeated as a whole, spoken and typed, not only the case that missed.
 
 ## What only a device shows
 

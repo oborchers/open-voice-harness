@@ -93,13 +93,71 @@ test('stops on a stale, a missing, a short and a failed result and names each', 
     const lines = check(path).lines;
     expect(check(path).open).toEqual(['gpt-live']);
     expect(lines).toContain('  own-de speech: not checked, no result');
-    expect(lines).toContain('  session-de typed: failed, 0 of 3 runs hit, 2 needed');
+    expect(lines).toContain('  session-de typed: failed this case, 0 of 3 runs hit, 2 needed');
     expect(lines).toContain('  none-en speech: not checked, only 2 of 3 runs');
     const stale = check(path, { ...current, adapters: 'a2', tools: 't2' }).lines;
     expect(stale).toContain(
       '  catalog-de speech: stale, changed since the run of 2030-01-02: tools, adapters',
     );
   });
+});
+
+/** These runs with one miss in each of the named cases and inputs. */
+function missed(runs: FlowRun[], ...slots: { case: string; input: string }[]): FlowRun[] {
+  const left = [...runs];
+  for (const slot of slots) {
+    const at = left.findIndex(
+      (run) => run.hit && run.case === slot.case && run.input === slot.input,
+    );
+    left[at] = { ...left[at]!, hit: false };
+  }
+  return left;
+}
+/** Passing runs with that many misses of one flow, each in another case or input. */
+const missing = (flow: string, misses: number) =>
+  missed(
+    passing(),
+    ...coreSlots()
+      .filter((slot) => slot.flow === flow)
+      .slice(0, misses),
+  );
+const judged = (runs: FlowRun[]) =>
+  folder((path) => {
+    record([report(runs)], path);
+    return check(path);
+  });
+
+test('holds each flow to its total over all cases and inputs, above the floor of a case', () => {
+  expect(judged(missing('session', 1)).open).toEqual([]);
+  const two = judged(missing('session', 2));
+  expect(two.open).toEqual(['gpt-live']);
+  expect(two.lines).toContain(
+    '  session, all cases and inputs: failed the flow, 10 of 12 runs hit, 11 needed',
+  );
+  expect(two.lines.join('\n')).not.toContain('failed this case');
+  expect(judged(missing('offer', 2)).open).toEqual([]);
+  expect(judged(missing('offer', 3)).lines).toContain(
+    '  offer, all cases and inputs: failed the flow, 5 of 8 runs hit, 6 needed',
+  );
+});
+
+test('leaves an excepted case out of the total and scales it with more runs', () => {
+  folder((path) => {
+    const exceptions = [{ case: 'session-de', input: 'typed', reason: 'Known open bug.' }];
+    writeFileSync(join(path, 'gpt-live.json'), JSON.stringify({ exceptions }));
+    const typed = coreSlots().filter((slot) => slot.flow === 'session' && slot.input === 'typed');
+    record([report(missed(passing(), ...typed))], path);
+    expect(check(path).lines).toContain(
+      '  session, all cases and inputs: failed the flow, 8 of 9 runs hit, 9 needed',
+    );
+  });
+  // Twice the runs: 24 of each flow need 22 hits.
+  const twice = passing().flatMap((run) => (run.case.startsWith('own-') ? [run, run] : run));
+  const own = coreSlots().filter((slot) => slot.flow === 'own');
+  expect(judged(missed(twice, ...own.slice(0, 2))).open).toEqual([]);
+  expect(judged(missed(twice, ...own.slice(0, 3))).lines).toContain(
+    '  own, all cases and inputs: failed the flow, 21 of 24 runs hit, 22 needed',
+  );
 });
 
 test('an exception with a reason lets one case through and stays visible', () => {
