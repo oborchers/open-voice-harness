@@ -126,6 +126,9 @@ function voice(adapter: Adapter, mcpUrl?: URL, extra = '') {
     call,
     declared,
     selectServer,
+    /** The same tool used outside a call, as a typed turn does. */
+    unspoken: async (name: string, args: JsonValue) =>
+      (await runtime.tools.invoke(name, args)).text,
     audio: () => client(runtime.url, cleanup),
     close() {
       cleanup.forEach((close) => close());
@@ -330,5 +333,18 @@ backend="scripted"
     runtime.close();
     server.stop();
     rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test('names the MCP search outside a call as well', async () => {
+  const server = sessionServer();
+  const s = voice('gpt-live', server.url);
+  try {
+    expect(await s.unspoken('agent_submit', submit('team-main'))).toContain(
+      'search with mcp_list and mcp_discover',
+    );
+  } finally {
+    s.close();
+    server.stop();
   }
 });
