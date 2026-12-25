@@ -58,34 +58,3 @@ export const frameAllow = [
 export function frameDocument(html: string): string {
   return `<meta http-equiv="Content-Security-Policy" content="${policy}"><meta charset="utf-8"><script>${guard}</script>${html}`;
 }
-
-const omitted = /^(script|style|template|noscript|iframe|object)$/;
-const block =
-  /^(address|article|aside|blockquote|br|caption|dd|details|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|main|nav|ol|p|pre|section|summary|svg|table|text|ul)$/;
-
-function nodeText(node: Node, verbatim: boolean): string {
-  const tag = node.nodeName.toLowerCase();
-  if (tag === '#text') {
-    const value = node.textContent ?? '';
-    return verbatim ? value : value.replace(/\s+/g, ' ');
-  }
-  if (tag === '#comment' || omitted.test(tag)) return '';
-  const inner = Array.from(node.childNodes, (child) =>
-    nodeText(child, verbatim || tag === 'pre'),
-  ).join('');
-  if (tag === 'li') return `\n• ${inner.trim()}`;
-  if (tag === 'tr') return `\n${inner.trim()}`;
-  if (tag === 'td' || tag === 'th') return `${inner.trim()}   `;
-  if (tag === 'button') return `${inner} `;
-  return block.test(tag) ? `\n${inner}\n` : inner;
-}
-
-/** The words of a file without running or loading anything of it. */
-export function readableText(html: string): string {
-  const { body } = new DOMParser().parseFromString(html, 'text/html');
-  return nodeText(body, false)
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n (?! )/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}

@@ -167,7 +167,6 @@ for (const engine of engines) {
       await send('Peer', 'peer.html', 'text/html', bytes(peerFile(stun.port, hint.port)));
       await page.goto(`${runtime.url}c/${conversation()}`);
       await open(page, 'Peer');
-      await sheet(page, 'Peer').getByRole('button', { name: 'Show page' }).click();
       await inFrame(page, 'Peer').locator('#out').getByText('function').waitFor();
       while (!packets) await Bun.sleep(50);
       // Seen with WebKit of macOS; the Linux build opens no connection for the hint.
@@ -206,10 +205,10 @@ for (const engine of engines) {
       });
 
       await open(page, 'Hostile');
-      await sheet(page, 'Hostile').getByText('Garden report').waitFor();
-      // Nothing of a file runs before the tap.
-      expect(await page.locator('iframe').count()).toBe(0);
-      await sheet(page, 'Hostile').getByRole('button', { name: 'Show page' }).click();
+      // Over a page the pill steps back after a moment.
+      const pill = sheet(page, 'Hostile').getByRole('navigation', { name: 'Items' });
+      while ((await pill.evaluate((node) => getComputedStyle(node).opacity)) !== '0.35')
+        await Bun.sleep(100);
       const frame = page.locator('iframe');
       expect(await frame.getAttribute('sandbox')).toBe('allow-scripts');
       expect(await frame.getAttribute('allow')).toContain("microphone 'none'");
@@ -238,42 +237,46 @@ for (const engine of engines) {
       expect(said).toMatch(/microphone=refused (SecurityError|NotAllowedError);/);
       expect(page.url()).toBe(address);
 
-      await sheet(page, 'Hostile').getByRole('button', { name: 'Show text' }).click();
+      await sheet(page, 'Hostile').getByRole('button', { name: 'Close file' }).click();
       expect(await page.locator('iframe').count()).toBe(0);
 
-      await open(page, 'Leaving');
       const leaving = sheet(page, 'Leaving');
+      const closeLeaving = async () => {
+        await leaving.getByRole('button', { name: 'Close file' }).click();
+        await leaving.waitFor({ state: 'detached' });
+        expect(await page.locator('iframe').count()).toBe(0);
+      };
       const ways = ['Elsewhere', 'Replaced', 'Own API', 'Data', 'Refresh', 'Scripted link', 'Link'];
       for (const way of ways) {
-        await leaving.getByRole('button', { name: 'Show page' }).click();
+        await open(page, 'Leaving');
         const frame = inFrame(page, 'Leaving');
         await frame.getByText(way, { exact: true }).click();
         await Bun.sleep(400);
-        await leaving.getByRole('button', { name: 'Show text' }).click();
+        await closeLeaving();
       }
       expect(out.reached).toEqual([]);
       expect(fromFrames).toEqual([]);
       expect(popups).toBe(0);
       expect(page.url()).toBe(address);
 
-      // A reload, and another screen that sees the same open file, show its text again.
-      await leaving.getByRole('button', { name: 'Show page' }).click();
+      // A page that is open when the app loads waits for a tap, after a reload as on a new screen.
+      await open(page, 'Leaving');
+      await inFrame(page, 'Leaving').getByText('Link', { exact: true }).waitFor();
       await page.reload();
-      await sheet(page, 'Leaving').getByRole('button', { name: 'Show page' }).waitFor();
+      await leaving.getByRole('button', { name: 'Show page' }).waitFor();
       expect(await page.locator('iframe').count()).toBe(0);
-      await sheet(page, 'Leaving').getByRole('button', { name: 'Show page' }).click();
       const second = await context.newPage();
       await second.goto(address);
       await sheet(second, 'Leaving').getByRole('button', { name: 'Show page' }).waitFor();
       expect(await second.locator('iframe').count()).toBe(0);
+      await leaving.getByRole('button', { name: 'Show page' }).click();
+      await inFrame(page, 'Leaving').getByText('Link', { exact: true }).waitFor();
+      // Opened on one screen while the other runs, the page starts there at once.
+      await closeLeaving();
+      await sheet(second, 'Leaving').waitFor({ state: 'detached' });
+      await open(second, 'Leaving');
+      await inFrame(page, 'Leaving').getByText('Link', { exact: true }).waitFor();
       await second.close();
-      // Closing removes the frame, and opening again shows the text.
-      await sheet(page, 'Leaving').getByRole('button', { name: 'Close file' }).click();
-      await sheet(page, 'Leaving').waitFor({ state: 'detached' });
-      expect(await page.locator('iframe').count()).toBe(0);
-      await open(page, 'Leaving');
-      await sheet(page, 'Leaving').getByRole('button', { name: 'Show page' }).waitFor();
-      expect(await page.locator('iframe').count()).toBe(0);
       expect(failures.filter((message) => !/sandbox|Content Security/i.test(message))).toEqual([]);
     } finally {
       await stop();
@@ -302,10 +305,6 @@ for (const engine of engines) {
       await send('Harvest report', 'harvest.html', 'text/html', report);
       await open(page, 'Harvest report');
       const panel = sheet(page, 'Harvest report');
-      await panel.getByRole('document').getByText('All beds together').waitFor();
-      await shot('phone-text');
-
-      await panel.getByRole('button', { name: 'Show page' }).tap();
       const frame = inFrame(page, 'Harvest report');
       await frame.locator('rect').nth(3).waitFor();
       await shot('phone-page');
@@ -337,19 +336,21 @@ for (const engine of engines) {
           expect(await page.getByRole('button', { name }).isVisible()).toBe(true);
       }
 
-      // Asked for on a phone lying on its side, the page stays when it is turned upright.
-      await page.setViewportSize({ width: 844, height: 390 });
-      await panel.getByRole('button', { name: 'Show text' }).click();
-      await panel.getByRole('button', { name: 'Show page' }).click();
+      // Opened on a phone lying on its side, the page stays when it is turned upright.
+      const reopen = async (width: number, height: number) => {
+        await panel.getByRole('button', { name: 'Close file' }).click();
+        await panel.waitFor({ state: 'detached' });
+        await page.setViewportSize({ width, height });
+        await open(page, 'Harvest report');
+        await frame.locator('rect').nth(3).waitFor();
+      };
+      await reopen(844, 390);
       await frame.getByRole('button', { name: 'Totals' }).tap();
       await page.setViewportSize({ width: 390, height: 844 });
       await frame.getByText('All beds together: 58 kilograms.').waitFor();
 
-      // On a desktop the text and its page stand beside the conversation.
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await panel.getByRole('button', { name: 'Show text' }).click();
-      await panel.getByRole('button', { name: 'Show page' }).click();
-      await frame.locator('rect').nth(3).waitFor();
+      // On a desktop the page stands beside the conversation.
+      await reopen(1440, 900);
       await shot('desktop-page');
       expect(await page.getByRole('button', { name: 'End call' }).isVisible()).toBe(true);
       expect(gpt.requests.some(({ type }) => type === 'session.close')).toBe(false);

@@ -36,12 +36,15 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 ### Call bar
 
 - Keys never change position: Mute, Sound, Interrupt, End. Interrupt is always there and is inactive while nothing plays. Resume audio is the only key that appears for a fault.
-- The bar has no status line. The call time sits in the header next to the sidebar button and reads "Connecting…" while the call connects. A note appears only when it changes a decision: a warning, a muted microphone, a call on another device.
+- The bar has no status line. The call time sits in the header next to the sidebar button and reads "Connecting…" while the call connects. A note appears only when it changes a decision: a warning or a call on another device.
+- A muted microphone and sound off show on their keys alone, with no line, so nothing moves. A screen reader hears "Microphone muted" and "Sound off".
+- While the system holds the audio back, the microphone key is inactive unless the user muted it, so it never looks live. "Resume" is the way back.
 - No price in the call bar. Cost is in Usage.
 
 ### Full screen call
 
 - The entry is the button "Full screen call" in the header, next to More. It exists while a call exists and never sits in the call bar.
+- A muted microphone and sound off are not written there either; the line keeps its room.
 - The page shows the status and the call time at the top, the four keys of the call bar in the same order (Mute, Sound, Interrupt, End) as a large two by two block at the bottom, and "Back to conversation" under them. Resume audio is the only extra key and sits above the four.
 - Going in and out is a change of view. It never opens a new connection, and "Back to conversation" never hangs up.
 - On a phone in landscape the status is on the left and the keys and the way back are on the right. Ending the call closes the page, and Escape goes back like the button. The page names another device or another conversation when the call is not here.
@@ -64,7 +67,8 @@ A text the model or the user put on screen to read during the conversation.
 - **Covered history:** while a text covers the history on a phone, nothing of the history floats above it, such as the button to the newest entry.
 - **Body:** formatted text that keeps its line breaks and scrolls on its own.
 - **Images:** an image of the same conversation fills the width of the text in a box of fixed height, so nothing moves while it loads. The box itself is not drawn. A tap enlarges it, as in the conversation. Every other address stays its description and loads nothing. A file that is gone leaves a quiet note.
-- **Pager:** with more than one text in the conversation, a row under the text steps to the previous and next one, with the position ("2 of 5"), in the order of the list. The order stays while the text is on screen, so a text that changes meanwhile keeps its place. At an end the button stays in its place and is inactive. Stepping opens a text like any other way.
+- **Pager:** with more than one text in the conversation, a small pill floats over the lower edge of the text, in the middle. It steps to the previous and next one and shows the position ("2/5"), in the order of the list. It takes no row of its own and only the pill takes taps. With one text there is none. The order stays while the text is on screen, so a text that changes meanwhile keeps its place. At an end the button stays in its place and is inactive. Stepping opens a text like any other way.
+- **Pill while reading:** reading on hides it; scrolling back and reaching the end bring it back. The text ends with room for it, so the last line reads above it.
 - **List:** every text of the conversation is in "Texts and files" under "Texts", the last written first. Its meta line says whether it is shown or unread, names another sender and gives the time. A tap opens it; on a phone the page closes.
 - **Phone:** it covers the history only. The call keys stay visible and usable, so it is no modal drawer. During a call they are smaller and carry no words, and the input field makes room unless it holds an unsent message or a question. Its close control is an X, not Back, and the browser's Back closes it. The covered history is inert.
 - **Desktop:** it stands on the right, 30 rem wide and at most 45% of the window. An area opened afterwards, such as Tasks or Inbox, lies in front of it until that area closes.
@@ -78,12 +82,12 @@ A text the model or the user put on screen to read during the conversation.
 A PDF or HTML file of the conversation is an artifact too: one per file, stored closed. It never opens by itself.
 
 - **Head:** the title, "Download file", "Delete file" and "Close file". A file is never edited, so Undo and Copy are not there. The title is the file name unless the sender gave one.
-- **Pager:** once a file is among the artifacts, the position reads "Item 2 of 5" and the buttons "Previous item" and "Next item", so that it is never taken for a page number.
+- **Pager:** the same pill. Once a file is among the artifacts, a screen reader hears "Item 2 of 5" and the buttons are "Previous item" and "Next item". A PDF hides and returns it like a text. A page reports no scrolling to the app, so over it the pill turns faint after two seconds and is strong again when touched.
 - **PDF:** pages under each other, fit to the width of the sheet. One button in the corner switches between "Zoom in" (200%) and "Fit width". Links, forms, search and text selection are left to the download.
-- **HTML:** first the words of the whole file, without its layout, with the button "Show page" in a row under the head. "Show text" in the same place goes back. Nothing of the file runs before that tap; after a reload, on another device or when the file is opened again, the sheet shows the text. Turning the phone keeps the page as it is: the sheet stays over the history, also in a wide window, until "Show text" or Close. The page stands in a frame of its own and may use the whole sheet. The file is downloaded with the key in the head.
+- **HTML:** the page, in a frame of its own that may use the whole sheet. It starts as soon as the sheet opens, also when the model or another device opens it. The one exception: a page that was already open when the app loaded waits behind the single button "Show page", so that a page that never ends cannot freeze the app after every reload. That is the open file of the first conversation read after the load, also when the app starts on the start page, as an installed app does. Turning the phone keeps the page as it is: the sheet stays over the history, also in a wide window, until Close. The file is downloaded with the key in the head.
 - **List:** one row per file under "Files", not under "Texts", with the same meta line as a text. A tap on the name or on the file in a message opens the sheet.
 - **Delete:** "Delete file" asks "Delete file?" and says that the file also leaves the messages it came with. There the chip reads "File deleted"; a card becomes the line "File deleted".
-- **Unread:** a file that another agent showed counts as read only once its content was on screen or the model had read its whole text. The summary alone is never a read.
+- **Unread:** a file that another agent showed counts as read only once its content was on screen (for an HTML file, once its page has loaded) or the model had read its whole text. The summary alone is never a read.
 
 ### Side areas
 

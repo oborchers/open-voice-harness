@@ -78,6 +78,13 @@ test('the full screen call shares the call, keeps the key order and closes by ev
 
   await push(() => key('Mute microphone').click());
   expect(page()!.textContent).toContain('Microphone muted');
+  // Told to a screen reader only, and the line keeps its room.
+  expect(page()!.querySelector('[role=status] .sr-only')?.textContent).toBe(', Microphone muted');
+  // With nothing but the keys to say, the status line stays empty at its height.
+  await push(() => app.playing(false));
+  expect(page()!.querySelector('[role=status] [aria-hidden]:not(i)')).not.toBeNull();
+  expect(page()!.querySelector('[role=status] > .sr-only')?.textContent).toBe('Microphone muted');
+  await push(() => app.playing(true));
   await push(() => key('Unmute microphone').click());
   await push(() => key('Interrupt').click());
   await push(() => key('Turn sound off').click());

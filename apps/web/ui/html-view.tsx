@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
-import { frameAllow, frameDocument, readableText } from './html-document';
+import { frameAllow, frameDocument } from './html-document';
 import { Skeleton } from './skeleton';
 
 /** The markup of one file. */
@@ -28,31 +28,25 @@ function useMarkup(load: () => Promise<Blob>) {
 }
 
 /**
- * An HTML file, first as its text. Its page runs only after a tap on this screen, in a frame
- * that reaches nothing of the app, and leaving the view removes the frame.
+ * An HTML file as its page, in a frame that reaches nothing of the app. Leaving the view
+ * removes the frame. A held page waits for a tap.
  */
 export function HtmlView({
   load,
   name,
-  page,
-  showPage,
+  held,
+  start,
   shown,
 }: {
   load: () => Promise<Blob>;
   name: string;
-  /** The user asked for the page. */
-  page: boolean;
-  showPage: (page: boolean) => void;
-  /** The text or the page is on screen. */
+  /** The page was open before the app loaded, so it does not run unasked. */
+  held: boolean;
+  start: () => void;
+  /** The page has loaded. */
   shown: () => void;
 }) {
   const { html, failed, retry } = useMarkup(load);
-  const text = useMemo(() => (html === undefined ? undefined : readableText(html)), [html]);
-  const report = useRef(shown);
-  report.current = shown;
-  useEffect(() => {
-    if (!page && text) report.current();
-  }, [page, text]);
   if (failed)
     return (
       <div role="alert" className="flex flex-1 flex-col items-start gap-2 px-4 py-3 text-sm">
@@ -62,37 +56,29 @@ export function HtmlView({
         </Button>
       </div>
     );
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 justify-end border-b border-line px-3 py-1">
-        <Button disabled={html === undefined} onClick={() => showPage(!page)}>
-          {page ? 'Show text' : 'Show page'}
+  if (held)
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <Button variant="outline" onClick={start}>
+          Show page
         </Button>
       </div>
-      {html === undefined && <Skeleton className="m-4 w-40" />}
-      {page && html !== undefined && (
-        <iframe
-          title={name}
-          sandbox="allow-scripts"
-          allow={frameAllow}
-          referrerPolicy="no-referrer"
-          srcDoc={frameDocument(html)}
-          onLoad={() => report.current()}
-          className="min-h-0 w-full flex-1 border-0 bg-white"
-        />
-      )}
-      {!page && text !== undefined && (
-        <div
-          role="document"
-          aria-label={name}
-          tabIndex={0}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
-        >
-          <p className="mx-auto max-w-3xl break-words whitespace-pre-wrap">
-            {text || 'This file has no readable text.'}
-          </p>
-        </div>
-      )}
-    </div>
+    );
+  if (html === undefined)
+    return (
+      <div className="min-h-0 flex-1">
+        <Skeleton className="m-4 w-40" />
+      </div>
+    );
+  return (
+    <iframe
+      title={name}
+      sandbox="allow-scripts"
+      allow={frameAllow}
+      referrerPolicy="no-referrer"
+      srcDoc={frameDocument(html)}
+      onLoad={shown}
+      className="min-h-0 w-full flex-1 border-0 bg-white"
+    />
   );
 }

@@ -329,9 +329,13 @@ test('the sound key turns the output off and on and leaves the microphone alone'
       ).not.toContain('suspended');
       if (screenshots)
         await page.screenshot({ path: join(screenshots, `dock-sound-off-${tag}.png`) });
+      const place = await on.boundingBox();
       await mic.click();
       await dock(page).getByRole('status').getByText('Microphone muted').waitFor();
       await dock(page).getByText('Sound off').first().waitFor();
+      // The keys show it, so no line is drawn and nothing moves.
+      expect(await dock(page).locator('.call-dock-status').count()).toBe(0);
+      expect(await on.boundingBox()).toEqual(place);
       if (screenshots)
         await page.screenshot({ path: join(screenshots, `dock-sound-off-muted-${tag}.png`) });
       await dock(page).getByRole('button', { name: 'Unmute microphone', exact: true }).click();

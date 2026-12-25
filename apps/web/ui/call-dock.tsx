@@ -89,9 +89,9 @@ export function CallClock({
 }
 
 /**
- * Only a fact that changes what the person does appears here: a warning, a muted microphone
- * or a call that another device holds. A normal call shows nothing, and a screen reader hears
- * the state.
+ * Only a fact that changes what the person does appears here: a warning or a call that another
+ * device holds. A normal call shows nothing, a muted microphone or sound off shows on its key,
+ * and a screen reader hears the state.
  */
 function DockNote({
   model,
@@ -104,8 +104,8 @@ function DockNote({
   env: BrowserEnv;
   reloading: boolean;
 }) {
-  const { call, label, note, warn, local } = model;
-  const visible = warn || note !== undefined || reloading || !local;
+  const { call, label, note, warn, quiet, local } = model;
+  const visible = !quiet && (warn || reloading || !local);
   return (
     <div className={visible ? 'call-dock-status' : 'sr-only'}>
       {visible && (
@@ -120,8 +120,8 @@ function DockNote({
       )}
       <span role="status" className="call-dock-label">
         {label}
+        {note && <span className="sr-only">, {note}</span>}
       </span>
-      {visible && note && <span className="text-muted">{note}</span>}
       {reloading && <ReloadCountdown env={env} status={status} />}
       {visible && call && !local && (
         <span className="text-muted">{call.device ?? 'Elsewhere'}</span>
@@ -158,7 +158,7 @@ function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
         icon={muted ? MicOff : Mic}
         aria-pressed={muted}
         {...(muted ? { tone: 'off' as const } : {})}
-        disabled={!live}
+        disabled={!model.canMute}
         onClick={ws.toggleMute}
       />
       <DockKey

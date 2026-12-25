@@ -38,11 +38,26 @@ function useCovered(artifact: string | undefined, makeRoom: () => void) {
   };
 }
 
+/** A window too low for a desktop: a phone lying on its side. */
+const lowQuery = '(max-height: 500px)';
+
+/**
+ * An HTML page keeps the sheet it was in, because moved beside the conversation it would start
+ * over. A phone lying on its side shows it in the sheet, where turning keeps it.
+ */
+function useSheet(ports: Ports, narrow: boolean, artifact: string | undefined, page: boolean) {
+  const low = useMedia(ports, lowQuery);
+  const [kept, setKept] = useState<string>();
+  const sheet = narrow || (page && (low || kept === artifact));
+  if (kept !== undefined && kept !== artifact) setKept(undefined);
+  else if (page && sheet && kept !== artifact) setKept(artifact);
+  return sheet;
+}
+
 /** Side bars stay as the user left them; on narrow screens they are drawers. */
-export function usePanels(ports: Ports, artifact?: string, keepSheet = false) {
+export function usePanels(ports: Ports, artifact?: string, page = false) {
   const narrow = useMedia(ports, narrowQuery);
-  // A page asked for in the sheet stays there when the phone turns: moved, it would start over.
-  const sheet = narrow || keepSheet;
+  const sheet = useSheet(ports, narrow, artifact, page);
   const [nav, setNav] = usePreference(ports, 'ovh.conversations', true);
   const [tasks, setTasks] = usePreference(ports, 'ovh.tasks', false);
   const [area, setArea] = useState<Area>();
