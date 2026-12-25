@@ -9,6 +9,7 @@ import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { reportPdf } from '../fixtures/documents';
 import { provider } from '../integration/live-tool-helper';
+import { localMediaPeer } from './rtc-peer';
 
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 const layouts = [
@@ -33,7 +34,7 @@ adapter = "gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.1"
 voice = "nuri"
-transport = "websocket"
+transport = "webrtc"
 responsesModel = "gpt-6-luna"
 [profile.summary]
 adapter = "none"
@@ -83,6 +84,7 @@ async function visit(browser: Browser, url: string, { width, height }: Layout) {
     reducedMotion: 'reduce',
     ...(width < 600 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {}),
   });
+  await localMediaPeer(page);
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
