@@ -78,7 +78,7 @@ function FullKeys({ model, ws, end }: { model: DockModel; ws: Workspace; end: ()
           icon={muted ? MicOff : Mic}
           aria-pressed={muted}
           {...(muted ? { tone: 'off' as const } : {})}
-          disabled={!live}
+          disabled={!model.canMute}
           onClick={ws.toggleMute}
         />
         <FullKey
@@ -153,6 +153,8 @@ export function CallFullscreen({
           className={cn(
             'flex items-center gap-3 text-[2rem] leading-tight font-semibold',
             model.warn && 'text-warn',
+            // Keeps its room, so nothing moves when a key is pressed.
+            model.quiet && 'opacity-0',
           )}
         >
           <i
@@ -160,8 +162,8 @@ export function CallFullscreen({
             className={cn('size-3.5 shrink-0 rounded-full bg-accent', model.warn && 'bg-warn')}
           />
           {model.label}
+          {model.note && <span className="sr-only">, {model.note}</span>}
         </p>
-        {model.note && <p className="text-lg text-muted">{model.note}</p>}
         {!model.local && model.call && (
           <p className="text-lg text-muted">{model.call.device ?? 'Another device'}</p>
         )}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { SessionState } from '../state/session';
+import type { History } from './history';
 import type { Ports } from './hooks';
 
 /**
@@ -17,12 +18,25 @@ function viewedArtifact(
 
 export interface ViewedText {
   viewed: string | undefined;
-  /** The open text as the history read of the conversation in view returned it. */
-  read: Artifact | undefined;
+  /** The history read of the conversation in view, with the open text it returned. */
+  history: History | undefined;
   /** Keeps an answer for a conversation that the event stream does not report on. */
   keep: (artifact: Artifact) => void;
   /** Drops a deleted text from a conversation that no event reports on. */
   forget: (artifactId: string) => void;
+}
+
+/**
+ * A page that was open before the app loaded waits for a tap: one that never ends would
+ * freeze the app again after every reload. It is the open one of the first conversation read.
+ */
+function useHeldPage(viewed: string | undefined, known: boolean, open: string | undefined) {
+  // `undefined` until a conversation was read, `null` once nothing is held.
+  const [held, setHeld] = useState<{ conversation: string; id: string } | null>();
+  // Set while rendering, so a held page never reaches the screen.
+  if (held === undefined && known) setHeld(open ? { conversation: viewed!, id: open } : null);
+  else if (held && known && held.conversation === viewed && held.id !== open) setHeld(null);
+  return { id: held?.id, release: () => setHeld(null) };
 }
 
 /**
@@ -32,23 +46,23 @@ export interface ViewedText {
 export function useArtifact(
   { api }: Pick<Ports, 'api'>,
   session: SessionState,
-  { viewed, read, keep, forget }: ViewedText,
+  { viewed, history, keep, forget }: ViewedText,
 ) {
-  const held = viewedArtifact(session, viewed, read);
+  const held = viewedArtifact(session, viewed, history?.artifact);
   const [closing, setClosing] = useState<string>();
   const [failed, setFailed] = useState<'open' | 'close' | 'undo' | 'delete'>();
   const [rendered, setRendered] = useState<string>();
-  const [paged, setPaged] = useState<{ id: string; sheet: boolean }>();
   const reported = held?.state === 'open' ? held : undefined;
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
   }, [closing, reported]);
-  // Opened again, a file counts as read only once it is drawn again, and runs no page unasked.
+  // Opened again, a file counts as read only once it is drawn again.
   const drawn = reported?.id === closing ? undefined : reported?.id;
   useEffect(() => {
     setRendered((value) => (value === drawn ? value : undefined));
-    setPaged((value) => (value && value.id === drawn ? value : undefined));
   }, [drawn]);
+  const known = !!viewed && (history?.failed === false || viewed === session.conversationId);
+  const page = useHeldPage(viewed, known, drawn);
   const change = (id: string, action: 'open' | 'close') => {
     setFailed(undefined);
     api.artifact(id, { action }).then(keep, () => {
@@ -62,11 +76,12 @@ export function useArtifact(
     /** The file artifact whose content was drawn on this screen. */
     rendered,
     markRendered: setRendered,
-    paged,
-    setPaged,
+    held: page.id,
+    start: page.release,
     /** Opens a text of any conversation, before the view goes there. */
     reveal: (id: string) => {
       setFailed(undefined);
+      page.release();
       return api.artifact(id, { action: 'open' }).then(
         () => undefined,
         () => setFailed('open'),
@@ -74,6 +89,7 @@ export function useArtifact(
     },
     show: (id: string) => {
       setClosing(undefined);
+      page.release();
       change(id, 'open');
     },
     close: (id: string) => {

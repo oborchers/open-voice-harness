@@ -1,5 +1,6 @@
 import { Check, Copy, FileText, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import type { ComponentProps } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
 import { IconButton } from './button';
@@ -7,7 +8,7 @@ import { ConfirmDialog } from './delete-dialog';
 import { DownloadButton, FileBody } from './file-sheet';
 import type { Ports } from './hooks';
 import { Markdown } from './markdown';
-import { TextPager } from './text-pager';
+import { PagedBody } from './text-pager';
 import type { ConversationTexts } from './use-conversation-texts';
 import { useFreshChange } from './use-fresh-change';
 
@@ -56,9 +57,6 @@ function Author({ changedBy, revision, updatedAt }: Artifact['data']) {
     </p>
   );
 }
-
-/** A window too low for a desktop: a phone lying on its side. */
-const lowQuery = '(max-height: 500px)';
 
 const failures = {
   open: 'Couldn’t open the text. Try again.',
@@ -158,7 +156,7 @@ function TextBody({
     <div
       ref={area}
       tabIndex={0}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+      className="sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
     >
       <Markdown
         text={artifact.data.text}
@@ -167,6 +165,31 @@ function TextBody({
         className="mx-auto max-w-3xl break-words"
       />
     </div>
+  );
+}
+
+/** A file as it looks, or the wording of a text. */
+function Body({
+  api,
+  artifact,
+  control,
+  area,
+  marks,
+}: ComponentProps<typeof TextBody> & {
+  api: Ports['api'];
+  control: ComponentProps<typeof ArtifactView>['control'];
+}) {
+  if (!artifact.data.file)
+    return <TextBody key={artifact.id} artifact={artifact} area={area} marks={marks} />;
+  return (
+    <FileBody
+      key={artifact.id}
+      api={api}
+      artifact={artifact}
+      held={control.held === artifact.id}
+      start={control.start}
+      shown={() => control.markRendered(artifact.id)}
+    />
   );
 }
 
@@ -193,9 +216,9 @@ export function ArtifactView({
     undo: (artifact: Artifact) => void;
     remove: (id: string) => void;
     markRendered: (id: string) => void;
-    /** The HTML file whose page the user asked for on this screen, and in which layout. */
-    paged: { id: string; sheet: boolean } | undefined;
-    setPaged: (page: { id: string; sheet: boolean } | undefined) => void;
+    /** The HTML file whose page waits for a tap on this screen. */
+    held: string | undefined;
+    start: () => void;
   };
 }) {
   const heading = useId();
@@ -228,24 +251,15 @@ export function ArtifactView({
             : failures[control.failed]}
         </p>
       )}
-      {file ? (
-        <FileBody
-          key={artifact.id}
-          api={ports.api}
-          artifact={artifact}
-          page={control.paged?.id === artifact.id}
-          showPage={(page) =>
-            // A phone lying on its side shows the page in the sheet, where turning keeps it.
-            control.setPaged(
-              page ? { id: artifact.id, sheet: sheet || env.matches(lowQuery) } : undefined,
-            )
-          }
-          shown={() => control.markRendered(artifact.id)}
-        />
-      ) : (
-        <TextBody key={artifact.id} artifact={artifact} area={area} marks={marks} />
-      )}
-      <TextPager texts={texts.list} shown={artifact.id} show={control.show} />
+      <PagedBody
+        env={env}
+        texts={texts.list}
+        shown={artifact.id}
+        show={control.show}
+        page={file?.mediaType === 'text/html'}
+      >
+        <Body api={ports.api} artifact={artifact} control={control} area={area} marks={marks} />
+      </PagedBody>
     </section>
   );
   // Outside the section, so Escape in the question does not close the text as well.

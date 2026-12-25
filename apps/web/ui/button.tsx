@@ -42,10 +42,14 @@ export function IconButton({
 }: ButtonProps & { label: string; children: ReactNode }) {
   return (
     <Tooltip.Root>
-      {/* Focus after a touch opens no tooltip: nothing would close it again. */}
+      {/* After a touch no tooltip opens, neither from focus nor from the pointer move that
+          WebKit reports when the icon under the finger changes: nothing would close it again. */}
       <Tooltip.Trigger
         asChild
         onFocus={(event) => {
+          if (lastInputWasTouch()) event.preventDefault();
+        }}
+        onPointerMove={(event) => {
           if (lastInputWasTouch()) event.preventDefault();
         }}
       >

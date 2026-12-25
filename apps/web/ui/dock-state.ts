@@ -38,13 +38,17 @@ export interface DockModel {
   phase: 'connecting' | 'live' | 'limited' | 'remote';
   ending: boolean;
   label: string;
-  /** A second fact next to the label, when the assistant speaks while the microphone is off. */
+  /** What the person turned off. The keys show it, so only a screen reader is told. */
   note: string | undefined;
   warn: boolean;
+  /** The label says only what a pressed key already shows, so it is not drawn. */
+  quiet: boolean;
   speaking: boolean;
   muted: boolean;
   soundOff: boolean;
   audio: AudioHealth;
+  /** The microphone key works. A microphone that the system took cannot be muted. */
+  canMute: boolean;
   canEnd: boolean;
 }
 
@@ -75,14 +79,15 @@ function offNotes({ muted, soundOff }: Pick<DockModel, 'muted' | 'soundOff'>): s
 }
 
 function describe(
-  model: Omit<DockModel, 'label' | 'note' | 'warn'>,
+  model: Omit<DockModel, 'label' | 'note' | 'warn' | 'quiet' | 'canMute'>,
   input: DockInput,
   reading: DockReading,
   local: boolean,
-) {
+): Pick<DockModel, 'label' | 'note' | 'warn'> & { quiet?: boolean } {
   const { call, phase, ending, audio, speaking } = model;
-  const off = offNotes(model);
-  const note = off.join(', ') || undefined;
+  const note = offNotes(model).join(', ') || undefined;
+  // A warning about the connection outranks the plain statement about the call.
+  const plain = callLabel(input.state) === callLabel({ phase: 'active', status: '' });
   if (ending) return { label: 'Ending call', note: undefined, warn: false };
   if (!local)
     return {
@@ -91,11 +96,15 @@ function describe(
       warn: reading.stale || call?.state === 'disconnected',
     };
   if (audio !== 'ok') return { label: audioNotice[audio], note, warn: true };
-  // A warning about the connection outranks the plain statement that the assistant speaks.
-  if (speaking && callLabel(input.state) === callLabel({ phase: 'active', status: '' }))
-    return { label: 'Assistant speaking', note, warn: off.length > 0 };
-  if (phase === 'live' && off.length) return { label: off[0]!, note: off[1], warn: true };
+  if (speaking && plain) return { label: 'Assistant speaking', note, warn: false };
+  if (phase === 'live' && note && plain)
+    return { label: note, note: undefined, warn: false, quiet: true };
   return { label: callLabel(input.state), note, warn: restoring(input, local) };
+}
+
+/** A microphone that the system took cannot be muted, so its key does not look live. */
+function canMute(phase: DockModel['phase'], { muted, audio }: Pick<DockModel, 'muted' | 'audio'>) {
+  return phase === 'live' && (muted || audio === 'ok');
 }
 
 /** One description of the call for the dock. It covers a call here, behind another view and elsewhere. */
@@ -121,7 +130,9 @@ export function dockState(input: DockInput, reading: DockReading): DockModel | n
   };
   return {
     ...model,
+    canMute: canMute(phase, model),
     canEnd: !model.ending && (local || (call !== null && !reading.stale)),
+    quiet: false,
     ...describe(model, input, reading, local),
   };
 }

@@ -52,6 +52,7 @@ test('a live call here offers the keys and names what is heard', () => {
 });
 
 test('speaking and a muted microphone are both said, and Stop shows only while speaking', () => {
+  // The key shows the muted microphone, so it warns of nothing and draws no line of its own.
   const speaking = dockState(
     input({ muted: true }, { playing: true }),
     reading({ call: reported() }),
@@ -60,12 +61,13 @@ test('speaking and a muted microphone are both said, and Stop shows only while s
     speaking: true,
     label: 'Assistant speaking',
     note: 'Microphone muted',
-    warn: true,
+    warn: false,
   });
   expect(dockState(input({ muted: true }), reading({ call: reported() }))).toMatchObject({
     speaking: false,
     label: 'Microphone muted',
-    warn: true,
+    warn: false,
+    quiet: true,
   });
 });
 
@@ -122,14 +124,14 @@ test('a call here stays endable while its status is unknown', () => {
 
 test('the sound being off is its own fact, said next to the microphone and never mixed with it', () => {
   const quiet = dockState(input({ soundOff: true }), reading({ call: reported() }))!;
-  expect(quiet).toMatchObject({ soundOff: true, muted: false, label: 'Sound off', warn: true });
+  expect(quiet).toMatchObject({ soundOff: true, muted: false, label: 'Sound off', quiet: true });
   const both = dockState(input({ soundOff: true, muted: true }), reading({ call: reported() }))!;
-  expect(both).toMatchObject({ label: 'Microphone muted', note: 'Sound off', warn: true });
+  expect(both).toMatchObject({ label: 'Microphone muted, Sound off', quiet: true });
   const speaking = dockState(
     input({ soundOff: true }, { playing: true }),
     reading({ call: reported() }),
   )!;
-  expect(speaking).toMatchObject({ label: 'Assistant speaking', note: 'Sound off', warn: true });
+  expect(speaking).toMatchObject({ label: 'Assistant speaking', note: 'Sound off', quiet: false });
   expect(dockState(input(), reading({ call: reported() }))).toMatchObject({ soundOff: false });
 });
 
@@ -142,7 +144,7 @@ test('paused audio keeps the sound state and warns before the sound note', () =>
   });
 });
 
-test('the sound note stays visible while the connection restores or the call connects', () => {
+test('the sound note is still said while the connection restores or the call connects', () => {
   expect(
     dockState(input({ soundOff: true }, { phase: 'reconnecting' }), reading({ call: reported() })),
   ).toMatchObject({ note: 'Sound off', warn: true });
