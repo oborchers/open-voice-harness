@@ -52,8 +52,8 @@ request (`heard`). Read it before you count a failure as a wrong tool choice: it
 mistake.
 
 `--input typed` types the requests into the running call instead. GPT-Live did not act on typed
-requests in the runs [below](#observed-results), which sent them to the voice model only. With
-Responses delegation they now also go to its backend model. No paid run has measured that yet.
+requests in the earlier runs [below](#observed-results), which sent them to the voice model only.
+With Responses delegation they now also go to its backend model, and the latest typed runs passed.
 
 ## Changing the offer during a call
 
@@ -193,6 +193,8 @@ reasoning model `gpt-6-luna`. The requests were typed into the running call.
   `response.create`. Client delegation already passes typed text to its dispatcher.
 - Spoken requests to GPT-Live 1.1 are not measured yet.
 
+The missing handoff for a typed request is fixed since DR-2020, see the last typed runs below.
+
 ### 2026-12-25, Gemini Live 1, after DR-2012
 
 Commit `3c1215ae`, model `gemini-live-1` over WebSocket, typed requests. DR-2012 lets a model leave
@@ -235,3 +237,24 @@ The offer requests asked for "today at 3 pm". They now ask for tomorrow, so that
 a run no longer matters.
 
 About 0.30 USD was spent on these runs.
+
+### 2026-12-25, GPT-Live 1.1, typed requests with the backend (DR-2020)
+
+Commit `0b4ca539`, model `gpt-live-1.1` over WebRTC with the reasoning model `gpt-6-luna`. The
+requests were typed into the running call.
+
+| Kind    | Runs | Right result | First call right | Handoffs per run | Refused calls |
+| ------- | ---- | ------------ | ---------------- | ---------------- | ------------- |
+| session | 2    | 2            | 2                | 1                | 0             |
+| own     | 2    | 2            | 2                | 1                | 0             |
+| catalog | 2    | 2            | 2                | 1                | 0             |
+| none    | 2    | 2            | 2                | 1                | 0             |
+
+- Every run had one handoff. The voice model spoke the backend's result and gave no second answer.
+- One German session answer, "2 Punkt 4 Punkt 1", mixed digits and words. The score then refused
+  it and now accepts it. The table counts it as right.
+- A question that needs no tool now goes through the backend too. Its answer was complete after
+  4.4 s and 7.0 s, against about 2.5 s without a handoff before.
+- The offer change was not measured with typed requests.
+
+About 0.10 USD was spent on these runs.

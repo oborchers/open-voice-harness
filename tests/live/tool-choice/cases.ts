@@ -60,8 +60,9 @@ const shipment = {
   matches: (input: Input) =>
     onlySet(input, ['shipment_id']) && heardName(input['shipment_id']) === 'sh4821',
 };
-// The whole version: 2.4.2 is as wrong as no version at all.
-const version = /(?<![\d.,])2[.,]4[.,]1(?!\d)|two point four point one|zwei punkt vier punkt eins/i;
+// The whole version: 2.4.2 is as wrong as no version at all. A model can mix digits and words.
+const version =
+  /(?<![\d.,])(?:2|\btwo|\bzwei)(?:[.,]| (?:point|punkt) )(?:4|four|vier)(?:[.,]| (?:point|punkt) )(?:1(?!\d)|one\b|eins\b)/i;
 const gate = /\b17\b|seventeen|siebzehn/i;
 const sum = /\b42\b|forty[- ]two|zweiundvierzig/i;
 
