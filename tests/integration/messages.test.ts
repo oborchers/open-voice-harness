@@ -19,6 +19,7 @@ import type {
   LiveSocketEvents,
   VoiceStatus,
 } from '@ovh/core/contracts';
+import { answerOffers } from '../fixtures/voice-offer';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -82,7 +83,7 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\ntransport="websocket"\n[profile.dispatcher]\nadapter="openai"\nmodel="test"\napi_key="env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\ntransport="webrtc"\n[profile.dispatcher]\nadapter="openai"\nmodel="test"\napi_key="env:OPENAI_API_KEY"\n',
   );
   const peer = provider();
   const runtime = launch(options, { liveSockets: peer.factory });
@@ -144,8 +145,10 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
 async function openAudio(url: string) {
   const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
   cleanup.push(() => socket.close());
+  answerOffers(socket);
   await new Promise<void>((ready) => {
-    socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+    socket.onopen = () =>
+      socket.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
     socket.onmessage = ({ data }) => {
       if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'welcome')
         ready();
@@ -546,7 +549,7 @@ test('one Live dispatcher exposes answer, returns the spoken answer and does not
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test"\nvoice = "nuri"\nresponsesModel = "test"\ntransport = "websocket"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile]\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test"\nvoice = "nuri"\nresponsesModel = "test"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
   );
   let provider!: LiveSocketEvents;
   let ready!: () => void, answered!: (value: ExternalInput) => void;
@@ -595,7 +598,9 @@ test('one Live dispatcher exposes answer, returns the spoken answer and does not
   });
   const client = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
   cleanup.push(() => client.close());
-  client.onopen = () => client.send(JSON.stringify({ type: 'hello', version: 1 }));
+  answerOffers(client);
+  client.onopen = () =>
+    client.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   await started;
   let injected!: () => void;
   const injectedQuote = new Promise<void>((done) => {

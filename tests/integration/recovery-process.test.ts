@@ -55,7 +55,7 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "test-backend"
-transport = "websocket"
+transport = "webrtc"
 [profile.dispatcher]
 adapter = "openai"
 model = "test-backend"
@@ -320,9 +320,11 @@ for (const interruption of ['client', 'provider']) {
       browser = recoveryBrowser(child.url);
       cleanup.push(() => browser.ws.close());
       const resumed = await browser.hello(welcome.resumeToken);
-      expect(resumed.providerGen).toBe(welcome.providerGen);
+      // The new browser brings its own media peer, so it gets a new provider session.
+      expect(resumed.providerGen).toBe(welcome.providerGen + 1);
       expect(resumed.clientGen).toBeGreaterThan(welcome.clientGen);
-      expect((await state(child)).calls[0]?.state).toBe('running');
+      // The replaced session cannot take the old output, so the running call ends unknown.
+      expect((await state(child)).calls[0]?.state).toBe('unknown');
     } else {
       await child.command('provider-loss');
       await browser.until('ready');
@@ -348,7 +350,6 @@ for (const interruption of ['client', 'provider']) {
       expect((await state(child)).calls[0]?.state).toBe('unknown');
     }
     await child.command('finish');
-    if (interruption === 'client') await child.wait('result:pending');
     const recovered = await state(child);
     expect(recovered.snapshot.tasks).toEqual(before.snapshot.tasks);
     expect(recovered.snapshot.requests).toEqual(before.snapshot.requests);
@@ -358,9 +359,7 @@ for (const interruption of ['client', 'provider']) {
       ),
     ).toEqual(before.records.filter((r) => r.id.startsWith('msg_')));
     expect(recovered.calls).toHaveLength(1);
-    expect(recovered.requests.filter((r) => r['type'] === 'response.item.create')).toHaveLength(
-      interruption === 'client' ? 1 : 0,
-    );
+    expect(recovered.requests.filter((r) => r['type'] === 'response.item.create')).toHaveLength(0);
     expect(
       (await rpc(child.url, 'tasks/get', { taskId: ask.result['taskId'] })).result['status'],
     ).toBe('working');
@@ -493,7 +492,7 @@ for (const checkpoint of ['closed', 'waking']) {
       config,
       readFileSync(config, 'utf8').replace(
         'policy="active"',
-        'policy="auto"\ncloseAfterSeconds=1\nwakeMinSeconds=0',
+        'policy="auto"\ncloseAfterSeconds=6\nwakeMinSeconds=0',
       ),
     );
     let child = await launch(options);
@@ -537,7 +536,8 @@ for (const checkpoint of ['closed', 'waking']) {
       status: 'succeeded',
     });
     expect(effects(options.cwd)).toHaveLength(1);
-  });
+    // WebRTC standby needs at least six idle seconds before the provider closes.
+  }, 25_000);
 }
 
 test('outbound MCP transport loss after the remote effect returns one failure and never retries it', async () => {

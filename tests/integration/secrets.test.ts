@@ -331,13 +331,14 @@ test('in-process secret command completes, validates usage and never prints inpu
 });
 
 import { profileText } from '@ovh/core';
+import { syntheticOffer } from '../fixtures/voice-offer';
 test('bootstrap sends the resolved key only in the provider header and sanitizes transport failure', async () => {
   const options = setup();
   const sentinel = 'socket-provider-sentinel-982';
   await secretStore('file', options).set('openai', sentinel);
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\nsecret_store="file"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test"\ntransport = "websocket"\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile]\nsecret_store="file"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test"\ntransport = "webrtc"\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
   );
   const events: unknown[] = [];
   const printed: unknown[] = [];
@@ -380,6 +381,24 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
   clean.push(() => {
     globalThis.WebSocket = previous;
   });
+  const created: { url: string; body: string; authorization: string | null }[] = [];
+  const request = globalThis.fetch;
+  const http = spyOn(globalThis, 'fetch').mockImplementation(((input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith('https://api.openai.com/')) return request(input, init);
+    created.push({
+      url,
+      body: typeof init?.body === 'string' ? init.body : '',
+      authorization: new Headers(init?.headers).get('authorization'),
+    });
+    return Promise.resolve(
+      Response.json(
+        { session: { id: 'fixture-session' }, transport: { type: 'webrtc', sdp: 'answer' } },
+        { status: 201 },
+      ),
+    );
+  }) as typeof fetch);
+  clean.push(() => http.mockRestore());
   const runtime = start(options);
   clean.push(() => runtime.close());
   runtime.live.subscribe((event) => events.push(event));
@@ -391,16 +410,20 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
     voice: 'nuri',
     options: { backendModel: 'test' },
   });
+  await runtime.live.negotiate!(syntheticOffer);
   await ready;
+  expect(created.map(({ authorization }) => authorization)).toEqual([`Bearer ${sentinel}`]);
   const current = sockets[0]!;
   current.onerror?.();
-  expect(JSON.stringify(events)).toContain('transport_error');
+  expect(JSON.stringify(events)).toContain('provider_observation');
+  expect(JSON.stringify(events)).toContain('rtc.disconnected');
   const config = await (await fetch(runtime.url + 'v1/config/effective')).text();
   const session = await (await fetch(runtime.url + 'v1/session')).text();
   for (const text of [
     JSON.stringify(events),
     JSON.stringify(printed),
     JSON.stringify(sent),
+    ...created.map(({ url, body }) => url + body),
     config,
     session,
   ])

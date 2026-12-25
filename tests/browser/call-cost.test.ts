@@ -9,6 +9,7 @@ import type {
 } from '@ovh/core/contracts';
 import { chromium } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -16,7 +17,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"
@@ -107,6 +108,7 @@ test('the call cost shows the total and three lines at every size and theme', as
     for (const size of sizes)
       for (const colorScheme of ['light', 'dark'] as const) {
         const page = await browser.newPage({ baseURL: runtime.url, viewport: size, colorScheme });
+        await localMediaPeer(page);
         page.setDefaultTimeout(7500);
         await page.route('**/usage', (route) => route.fulfill({ json: usage }));
         await page.addInitScript(simulatedAudio);

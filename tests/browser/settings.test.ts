@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Page, type Request } from 'playwright';
 import { applyTransition, previewTransition } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 const narrow = { width: 390, height: 844 };
 const wide = { width: 1200, height: 900 };
@@ -38,6 +39,7 @@ async function withSettings(
     const browser = await chromium.launch({ timeout: 5000 });
     cleanup.unshift(() => browser.close());
     const page = await browser.newPage({ viewport });
+    await localMediaPeer(page);
     page.setDefaultTimeout(5000);
     await page.goto(new URL(path, runtime.url).href);
     await work(page, home);

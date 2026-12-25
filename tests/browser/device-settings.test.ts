@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { CallStatus, LiveSocketFactory, WebRtcProvider } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { answerOffer } from './rtc-peer';
 
 interface AudioProbe {
   blocked: boolean;
@@ -167,27 +168,7 @@ function fakeProvider(peer: Page) {
     async create(_session, offer) {
       starts++;
       try {
-        const answer = await peer.evaluate(async (offer) => {
-          const view = window as ProbeWindow;
-          const rtc = new RTCPeerConnection();
-          view.providerPeer = rtc;
-          const context = new AudioContext();
-          const source = context.createOscillator();
-          const destination = context.createMediaStreamDestination();
-          source.connect(destination);
-          source.start();
-          await rtc.setRemoteDescription({ type: 'offer', sdp: offer });
-          rtc.addTrack(destination.stream.getAudioTracks()[0]!, destination.stream);
-          await rtc.setLocalDescription(await rtc.createAnswer());
-          if (rtc.iceGatheringState !== 'complete') {
-            await new Promise<void>((resolve) => {
-              rtc.onicegatheringstatechange = () => {
-                if (rtc.iceGatheringState === 'complete') resolve();
-              };
-            });
-          }
-          return rtc.localDescription!.sdp;
-        }, offer);
+        const answer = await peer.evaluate(answerOffer, { offer, voice: 'tone' as const });
         return {
           id: 'local-call',
           answer,

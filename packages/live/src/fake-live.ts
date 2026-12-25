@@ -27,11 +27,24 @@ export class FakeLive implements LiveAdapter {
   readonly audio: AudioPacket[] = [];
   readonly progress: PlaybackProgress[] = [];
   history: HistoryItem[] = [];
+  declare negotiate?: NonNullable<LiveAdapter['negotiate']>;
+  /** With a scripted SDP answer the adapter takes the WebRTC path and is ready once negotiated. */
+  constructor(answer?: string) {
+    if (answer === undefined) return;
+    this.negotiate = (_offer, answerReady) => {
+      answerReady?.(answer);
+      this.listeners.forEach((listener) =>
+        listener({ type: 'ready', providerGen: this.generation }),
+      );
+      return Promise.resolve(answer);
+    };
+  }
   connect(input: LiveConnect): void {
     this.generation = input.providerGen;
     this.history = structuredClone(input.history);
     this.connected = true;
-    this.listeners.forEach((listener) => listener({ type: 'ready', providerGen: this.generation }));
+    const type = this.negotiate ? 'rtc.offer_requested' : 'ready';
+    this.listeners.forEach((listener) => listener({ type, providerGen: this.generation }));
   }
   inject(envelope: ExternalEnvelope | ProfileText, _mode: InjectionMode): void {
     if (!this.connected) throw new Error('Provider is disconnected');

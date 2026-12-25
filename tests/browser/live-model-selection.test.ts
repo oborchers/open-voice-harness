@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parseId, type CallStatus, type LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { localMediaPeer } from './rtc-peer';
 
 const config = `config_version=1
 [profile.live]
@@ -12,7 +13,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"
@@ -157,10 +158,12 @@ test('another browser can stage and cancel a voice change without replacing the 
       baseURL: runtime.url,
       viewport: { width: 1280, height: 900 },
     });
+    await localMediaPeer(owner);
     const observer = await browser.newPage({
       baseURL: runtime.url,
       viewport: { width: 390, height: 844 },
     });
+    await localMediaPeer(observer);
     owner.setDefaultTimeout(7500);
     observer.setDefaultTimeout(7500);
     await owner.addInitScript(simulatedMicrophones);
@@ -182,11 +185,11 @@ test('another browser can stage and cancel a voice change without replacing the 
       has: observer.getByRole('heading', { name: 'Current call' }),
     });
     const provider = observer.getByRole('combobox', { name: 'Voice provider' });
-    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1.*WebSocket/).waitFor();
+    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1.*WebRTC/).waitFor();
 
     await stageGemini(observer);
     await observer.reload();
-    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1.*WebSocket/).waitFor();
+    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1.*WebRTC/).waitFor();
     await observer
       .getByRole('region', { name: 'Next call' })
       .getByRole('combobox', { name: 'Voice provider' })

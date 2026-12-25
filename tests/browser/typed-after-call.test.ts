@@ -6,6 +6,7 @@ import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { responsesPeer } from '../integration/responses-peer';
+import { localMediaPeer } from './rtc-peer';
 
 const opening = 'Voice history';
 const question = 'Please answer my typed message.';
@@ -57,7 +58,7 @@ adapter = "gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.1"
 voice = "nuri"
-transport = "websocket"
+transport = "webrtc"
 responsesModel = "gpt-6-luna"`;
   writeFileSync(
     join(home, 'config.toml'),
@@ -159,6 +160,7 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
       let imageLoad = Promise.withResolvers<void>();
       try {
         const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+        await localMediaPeer(page);
         page.setDefaultTimeout(5000);
         await page.addInitScript(() => {
           navigator.mediaDevices.getUserMedia = () => {

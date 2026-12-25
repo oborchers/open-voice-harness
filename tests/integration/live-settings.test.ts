@@ -53,7 +53,7 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "fake"
-transport = "websocket"
+transport = "webrtc"
 [profile.dispatcher]
 adapter = "openai"
 model = "fake"
@@ -114,7 +114,7 @@ test('Live choices persist per folder and profile, including custom provider val
     expect(previous.values).toMatchObject({
       model: 'gpt-live-1.1',
       voice: 'nuri',
-      transport: 'websocket',
+      transport: 'webrtc',
       interruptionSource: 'local',
       startSensitivity: 'high',
     });
@@ -249,7 +249,7 @@ test('voice and language update on the next call in the same conversation', asyn
     expect(f.providers[1]?.inputs.at(-1)?.voice).toBe('flitz');
     expect(f.providers[1]?.inputs.at(-1)?.instructions).toContain('Speak in the language "de-DE".');
     expect(f.runtime.live).not.toBe(original);
-    expect(second.welcome.transport).toBe('websocket');
+    expect(second.welcome.transport).toBe('webrtc');
     expect(second.welcome.earcons).toBe(false);
     expect(second.welcome.earconAssets['ended']).toBe('');
     second.ws.close();
@@ -318,7 +318,7 @@ prompt="Local settings fixture"
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 responsesModel="fake"
-transport="websocket"
+transport="webrtc"
 [profile.earcon_assets]
 ready=${JSON.stringify(join(f.home, 'earcons', 'custom.wav'))}
 ended=""
@@ -515,7 +515,7 @@ adapter="gpt-live"
 model = "future-profile-model"
 voice = "future-profile-voice"
 responsesModel = "fake"
-transport = "websocket"
+transport = "webrtc"
 [profile.dispatcher]
 adapter = "openai"
 model = "fake"

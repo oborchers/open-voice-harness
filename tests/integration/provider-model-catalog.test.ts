@@ -14,7 +14,7 @@ prompt="Catalog fixture"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-transport="websocket"
+transport="webrtc"
 responsesModel="gpt-5.4"
 [profile.live.adapters.gpt-live.secrets]
 api_key="env:VOICE"

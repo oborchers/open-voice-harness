@@ -139,7 +139,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-transport="websocket"
+transport="webrtc"
 responsesModel="gpt-6-luna"
 `;
 
@@ -413,16 +413,36 @@ model="gemini-4-live"
       version: 1,
       resumeToken: first.welcome!.resumeToken!,
     });
+    // Over WebRTC the new browser brings its own media peer and gets a new provider session.
+    const sessions = adapter === 'gpt-live' ? 2 : 1;
     expect(resumed.welcome).toMatchObject({
       resumed: true,
-      providerGen: first.welcome!.providerGen,
+      providerGen: first.welcome!.providerGen + sessions - 1,
     });
-    expect(setups()).toBe(1);
+    expect(setups()).toBe(sessions);
     f.finish();
-    expect(await held).toMatchObject({
-      status: 'succeeded',
-      result: { structuredContent: { tool: 'old' } },
-    });
+    if (adapter === 'gemini-live')
+      expect(await held).toMatchObject({
+        status: 'succeeded',
+        result: { structuredContent: { tool: 'old' } },
+      });
+    else {
+      // The new session never made the call, so the result reaches it as a quoted message.
+      const quoted = () =>
+        gptPeer.requests.find(
+          (frame) =>
+            frame['type'] === 'session.commentary.append' &&
+            String(frame['content']).includes('a__old'),
+        );
+      for (let tries = 0; !quoted() && tries < 500; tries++) await Bun.sleep(10);
+      const envelope = JSON.parse(String(quoted()?.['content'])) as { external: { text: string } };
+      const { quote } = JSON.parse(envelope.external.text) as { quote: string };
+      expect(JSON.parse(quote)).toMatchObject({
+        status: 'succeeded',
+        result: { structuredContent: { tool: 'old' } },
+      });
+      expect(f.app.store.calls(f.app.store.events(0)[0]!.sessionId)[0]?.state).toBe('succeeded');
+    }
     expect((await invoke('stale-a', 'a__old')).status).not.toBe('succeeded');
     expect(await invoke('still-b', 'b__echo', { text: 'Still available' })).toMatchObject({
       status: 'succeeded',
@@ -430,6 +450,7 @@ model="gemini-4-live"
     expect(f.a.counts.call).toBe(1);
     expect(f.b.counts.call).toBe(1);
   },
+  15_000,
 );
 
 test.each([false, true])(
