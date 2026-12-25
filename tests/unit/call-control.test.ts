@@ -35,8 +35,9 @@ function agentTools(ports: Partial<Parameters<typeof registerAgentTools>[0]>) {
   const handlers = new Map<string, Handler>();
   registerAgentTools({
     registry: { register: (tool, handler) => void handlers.set(tool.name, handler) },
+    agents: { list: () => [] },
     ...ports,
-  } as Parameters<typeof registerAgentTools>[0]);
+  } as unknown as Parameters<typeof registerAgentTools>[0]);
   return (name: string, input: JsonValue, context: ToolExecutionContext = {}) =>
     handlers.get(name)!(input, new AbortController().signal, context);
 }
