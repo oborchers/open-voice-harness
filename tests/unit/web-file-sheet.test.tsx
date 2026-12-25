@@ -13,7 +13,7 @@ const { mountApp } = await import('../../apps/web/ui/mount');
 const { narrowQuery } = await import('../../apps/web/platform/browser');
 
 const scope = globalThis as unknown as Record<string, unknown>;
-const pdf = { pages: 3, fail: false, destroyed: 0 };
+const pdf = { pages: 3, fail: false, destroyed: 0, opened: 0 };
 /** What the sheet watches: the pages in view, and the width of a page. */
 let seen: ((entries: { target: Element; isIntersecting: boolean }[]) => void) | undefined;
 let resized: (() => void) | undefined;
@@ -227,6 +227,17 @@ test('a PDF is drawn near the view, counts as read once drawn and is freed on cl
   expect(read).toHaveLength(1);
   await scroll(1);
   expect(read).toHaveLength(2);
+});
+
+test('a sheet closed while its file is loaded opens no document', async () => {
+  const app = fakes();
+  const file = Promise.withResolvers<Blob>();
+  app.ports.api.downloadAttachment = () => file.promise;
+  Object.assign(pdf, { pages: 1, fail: false, destroyed: 0, opened: 0 });
+  await render(app, report);
+  await click('Close file');
+  await push(() => file.resolve(new Blob(['fixture'])));
+  expect(pdf.opened).toBe(0);
 });
 
 test('a PDF that cannot be shown says so and offers to try again', async () => {

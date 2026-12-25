@@ -4,6 +4,7 @@ const control = () => globalThis.fakePdf;
 export const GlobalWorkerOptions = {};
 
 export function getDocument() {
+  control().opened += 1;
   return {
     get promise() {
       if (control().fail) return Promise.reject(new Error('Broken file'));
