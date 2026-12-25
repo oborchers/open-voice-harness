@@ -123,8 +123,8 @@ const size = (page: Page) =>
     clientHeight,
     scrollTop,
   }));
-/** Long enough for a read and for whatever it would set off. */
-const quiet = (page: Page) => page.waitForTimeout(900);
+/** Long enough for a read and for whatever it would set off, over three rest periods. */
+const quiet = (page: Page) => page.waitForTimeout(500);
 
 /** The first message on screen and where it is. */
 const reading = (page: Page) =>

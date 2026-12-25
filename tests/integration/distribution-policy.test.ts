@@ -85,7 +85,7 @@ test('PR checks run only on Linux and retain caching, cancellation and the full 
     expect(job.steps.some((step) => step.run === command)).toBe(true);
   }
   expect(check.jobs.integration?.strategy?.matrix.shard).toEqual([1, 2, 3, 4]);
-  expect(check.jobs.browser?.strategy?.matrix.shard).toEqual([1, 2]);
+  expect(check.jobs.browser?.strategy?.matrix.shard).toEqual([1, 2, 3, 4]);
   expect(check.jobs.integration?.needs).toBe('build');
   expect(check.jobs.browser?.needs).toBe('build');
   expect(check.jobs.coverage?.needs).toEqual(['unit', 'integration']);
