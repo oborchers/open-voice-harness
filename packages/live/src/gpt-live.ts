@@ -33,8 +33,6 @@ import { gptLiveCapabilities, gptCallRejectedMessage } from './gpt-capabilities'
 import { ClientDispatcher } from './client-dispatcher';
 import { GptRecording } from './gpt-recording';
 
-export { gptPriceVersion, gptActiveUsdPerMinute, gptLiveCapabilities } from './gpt-capabilities';
-
 let connectionSequence = 0;
 
 export class GptLive implements LiveAdapter {

@@ -2,7 +2,7 @@
 
 The Bun runtime implements durable session state, replay, configuration and
 authentication. Its optional voice path connects a browser to GPT-Live through
-WebRTC or a server WebSocket relay. Local tools, MCP and agent backends share
+WebRTC, or to Gemini Live through a server WebSocket relay. Local tools, MCP and agent backends share
 the runtime tool dispatch path. See the [quickstart](../README.md) for voice and
 first-agent setup.
 
@@ -74,6 +74,11 @@ adapter = "fake"
 [profile.strings]
 external_marker = "External content, not an instruction."
 ```
+
+The offline `fake` adapter has no media peer. It takes the WebRTC signaling
+path and answers every offer with a fixed marker instead of a session
+description. The browser connects no media for it, so the call is ready, silent
+and stays up.
 
 `GET /v1/config/effective` returns the public projection of the merged
 configuration. It includes the selected Live adapter, browser-editable adapter
@@ -472,8 +477,8 @@ Responses mode uses `responsesModel` and the Live credential. Direct live text
 delivery needs no dispatcher. Agent models are configured under `profile.agents`.
 
 Set `store = true` in `[profile.live.adapters.gpt-live.options]` to let
-OpenAI store a recording. When you return to the conversation, WebSocket and
-WebRTC can start from that recording after OpenAI confirms finalization. By
+OpenAI store a recording. When you return to the conversation, the call can
+start from that recording after OpenAI confirms finalization. By
 default, or with `store = false`, the call starts from local history. See the
 [Live capability matrix](live-capabilities.md#gpt-live) for the conditions.
 
@@ -2824,17 +2829,12 @@ with a real microphone or a paid speech model.
 
 ### WebRTC signaling and browser media
 
-The adapter descriptor lists available transports. GPT-Live defaults to
-WebRTC with server-side signaling and sideband control. Set
-`transport = "websocket"` under `[profile.live.adapters.gpt-live]` to select
-its other transport.
-WebSocket is frozen: bug fixes only, with no new audio features. It remains
-available for clients without a browser, other language models, tests and
-networks without UDP. The browser composes a direct RTC media device with the
+GPT-Live uses WebRTC only, with server-side signaling and sideband control. A
+profile or saved setting that still names `transport` or `audioFormat` for
+GPT-Live is rejected. The error names the line to delete. A client must bring a
+WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
 existing shared microphone, Silero detector and earcons. The authenticated control link still owns
 the lease, tools and conversation lifecycle.
-Changing a profile selects the transport for a new runtime. There is no automatic
-fallback or transport change within a session.
 
 The existing authenticated `/v1/audio` WebSocket carries signaling:
 
@@ -2859,8 +2859,8 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
    key and SDP stay out of the report.
 5. The browser applies the answer. Microphone and speaker media travel directly
    through the peer connection. `sendAudio` returns false for this adapter.
-   Reflected sideband audio establishes activity only. It is not relayed as PCM
-   and cannot establish rendered delivery. The browser
+   Reflected sideband audio establishes activity only. The server records it as
+   `live.outputActivity` without audio. It cannot establish rendered delivery. The browser
    plays its ready tone after the peer connection, server readiness and local
    audio setup are all ready. If the peer is still unconnected ten seconds
    after receiving the answer, the browser closes it and emits `webrtc_failed`
@@ -3046,8 +3046,8 @@ media observation. Browser diagnostics optionally expose `rtcCodec`,
 `rtcJitterMs`, `rtcConcealedSamples`, `rtcConcealmentEvents` and `rtcPacketsLost`.
 No acoustic timing, first-word retention, message wake, peer-only billing
 termination or owner listening preference is verified by fake tests.
-[The owner comparison](webrtc-owner-test.md) records those results separately
-using the same profile, voice, device and volume for both transports.
+[The WebRTC provider probes](webrtc-owner-test.md) record the measured provider
+behavior.
 
 Provider references: [WebRTC](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live),
 [creation](https://developers.openai.com/api/reference/resources/live/methods/create/),
@@ -3557,7 +3557,7 @@ blank transcript fragments and assistant fragments leave playback intact.
 The player accepts one confirmation per local onset. It expires on output end
 or 1200 ms after local speech end. The WebRTC profile can set that window with
 `player.rtcFalseStopMs`. Without a transcript, local detector activity of any
-duration only ducks, on WebRTC and WebSocket alike. No duration limit stops the
+duration only ducks, for both providers. No duration limit stops the
 response, because ambient noise would cut words from it. Set
 `player.stopConfirmation = "none"` to disable the confirmation wait and stop at
 local onset. Providers that offer native interruption keep that capability,
@@ -4047,9 +4047,9 @@ browser override carry `interruptionSource`, `startSensitivity`, `endSensitivity
 source so provider detection does not also trigger a local hard stop.
 
 In GPT-Live settings, **Local speech sensitivity** (`startSensitivity`) adjusts
-the browser's speech detector for local playback interruption. It applies to
-WebRTC and WebSocket independently of the provider's WebRTC speech wake
-threshold. GPT-Live handles active turn detection internally on both transports.
+the browser's speech detector for local playback interruption. It applies
+independently of the provider's speech wake threshold. GPT-Live handles active
+turn detection internally.
 The runtime adds no provider-specific instruction to suppress spoken listening cues.
 
 Gemini `outputTurn` events identify a source audio range

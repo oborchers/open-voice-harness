@@ -39,7 +39,7 @@ export function gptTranscript(
     ...(typeof response_id === 'string' ? { responseId: response_id } : {}),
   };
 }
-export function voiceOutput(voice: string | undefined) {
+function voiceOutput(voice: string | undefined) {
   if (!voice) return {};
   return { output: { voice: voice.startsWith('voice_') ? { id: voice } : voice } };
 }

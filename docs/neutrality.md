@@ -21,8 +21,8 @@ XDG cache during startup. No native agent settings or credentials are inherited.
 A test-only stdin pipe drives the built-in fake live adapter. The public server
 has no test-control endpoint. The test exercises:
 
-- A real browser-protocol WebSocket, microphone PCM, provider PCM and role-labelled
-  conversation history. Unproven assistant playback stays uncertain.
+- A real browser-protocol control socket, the offline SDP exchange and
+  role-labelled conversation history. Unproven assistant playback stays uncertain.
 - Built-in file and shell effects through live tool dispatch. The example's
   `pre_tool` hook denies one write and the target remains absent.
 - Rule text and skill metadata in startup instructions. Skill bodies load only

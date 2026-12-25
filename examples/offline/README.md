@@ -20,7 +20,9 @@ Use an installed `ovh` command. Run it from the copied profile directory so the
 subprocess paths resolve. Bun must be on PATH because the example subprocesses
 call it.
 
-The fake adapter does not recognize microphone speech or generate speech.
+The fake adapter does not recognize microphone speech or generate speech. It
+has no media peer: it answers the browser with a marker instead of a session
+description, and the call stays connected and silent. Typed messages work.
 The automated [process test](../../tests/integration/neutrality.test.ts) supplies
 synthetic live events to exercise the full wiring. Use the German example
 profile for a real conversation.

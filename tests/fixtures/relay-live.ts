@@ -1,5 +1,5 @@
-import { FakeLive } from '@ovh/live';
-import type { AudioPacket, LiveEvent } from '@ovh/core/contracts';
+import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
+import type { AudioPacket, LiveEvent, RegisteredLiveAdapter } from '@ovh/core/contracts';
 
 /**
  * A scripted provider whose PCM audio passes through the server, as Gemini's does. It records the
@@ -26,4 +26,17 @@ export class RelayLive extends FakeLive {
     this.audio.push(frame);
     return true;
   }
+}
+
+/** A `relay` adapter next to the fake one, so a browser sends and plays its PCM audio. */
+export function relayDefinition(create: () => RelayLive): RegisteredLiveAdapter {
+  const fake = liveAdapterDefinitions().find(({ descriptor }) => descriptor.id === 'fake')!;
+  return {
+    ...fake,
+    descriptor: { ...fake.descriptor, id: 'relay' },
+    select(input) {
+      const selection = fake.select(input);
+      return { ...selection, resolved: { ...selection.resolved, transport: 'websocket' }, create };
+    },
+  };
 }

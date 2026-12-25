@@ -1,4 +1,3 @@
-
 /** Streaming 3:2 area resampling. Retain partial groups across relay packets. */
 export class GeminiInput {
   private carry: number[] = [];

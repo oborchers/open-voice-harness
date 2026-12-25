@@ -50,7 +50,8 @@ function CurrentVoice({ settings, current, changes }: Omit<Props, 'navigate'>) {
   const voice = displayedCall?.voice;
   if (!voice) return null;
   const activeAdapter = settings.adapters.find(({ descriptor }) => descriptor.id === voice.adapter);
-  const pending = voice.adapter !== current.descriptor.id || voice.model !== current.values['model'];
+  const pending =
+    voice.adapter !== current.descriptor.id || voice.model !== current.values['model'];
   const reasoning = settings.callReasoning;
   return (
     <section
