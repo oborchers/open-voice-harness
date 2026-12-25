@@ -391,3 +391,25 @@ and input.
   page's data channel reaches Google.
 
 About 0.28 USD was spent. The reported usage was incomplete, so the cost limit counted more.
+
+### 2026-12-25, start of the first answer, Gemini Live 1 and GPT-Live 1.1
+
+Commit `89ad69e7`, models `gemini-live-1` and `gpt-live-1.1` over WebRTC, spoken requests,
+headless Chromium, one language per process.
+
+| Provider and language | Calls | First answer complete | Second answer complete | First sound, first answer | First sound, second answer |
+| --------------------- | ----- | --------------------- | ---------------------- | ------------------------- | -------------------------- |
+| gemini-live, German   | 5     | 5 of 5                | 5 of 5                 | 1.0 to 1.1 s              | 2.1 to 2.7 s               |
+| gemini-live, English  | 5     | 5 of 5                | 5 of 5                 | 0.8 to 0.9 s              | 1.8 to 1.9 s               |
+| gpt-live, German      | 1     | 1 of 1                | 1 of 1                 | 0.8 s                     | 1.0 s                      |
+| gpt-live, English     | 1     | 1 of 1                | 1 of 1                 | 1.2 s                     | 1.1 s                      |
+
+- **No word was missing at any start**, neither on the track as the browser played it nor in the
+  frames taken before the jitter buffer.
+- **What this shows:** Google sends the start of the answer, and in Chromium it arrives on the
+  received track.
+- **What it does not show:** Safari, the audio element and the loudspeaker of an iPhone were not
+  checked.
+
+The cost limits counted 0.96 USD. That is the upper bound, not the known use: the reported usage was
+incomplete, and the known cost was 0.17 USD without the transcription.
