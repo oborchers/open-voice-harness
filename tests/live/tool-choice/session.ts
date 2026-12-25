@@ -112,6 +112,8 @@ interface Recording {
   listening: boolean;
   answeredAt: number;
   workedAt: number;
+  /** When answer audio last passed the server. A WebRTC call carries none through it. */
+  heardAt: number;
   session: SessionId | undefined;
 }
 
@@ -124,6 +126,7 @@ function record(runtime: Runtime) {
     listening: false,
     answeredAt: 0,
     workedAt: 0,
+    heardAt: 0,
     session: undefined,
   };
   let ready!: () => void;
@@ -145,6 +148,7 @@ function record(runtime: Runtime) {
   runtime.live.subscribe((event) => {
     if (event.type === 'ready') ready();
     if (event.type === 'error') seen.errors.push(event.providerMessage ?? event.message);
+    if (event.type === 'audio') seen.heardAt = performance.now();
     if (event.type === 'transcript' && event.role === 'assistant' && seen.listening) {
       seen.answer += event.text;
       seen.answeredAt = performance.now();
@@ -181,28 +185,37 @@ async function type(runtime: Runtime, session: SessionId, text: string) {
  * answer while the tool still runs, so speech from before the last tool counts after a longer quiet.
  */
 export function settled(
-  state: { spoken: boolean; busy: boolean; answeredAt: number; workedAt: number },
+  state: {
+    spoken: boolean;
+    busy: boolean;
+    answeredAt: number;
+    workedAt: number;
+    heardAt: number;
+  },
   now: number,
   quietMs: number,
 ): boolean {
   if (!state.spoken || state.busy) return false;
-  const quiet = now - Math.max(state.answeredAt, state.workedAt);
-  return quiet >= (state.answeredAt >= state.workedAt ? quietMs : 3 * quietMs);
+  const quiet = now - Math.max(state.answeredAt, state.workedAt, state.heardAt);
+  return quiet >= (state.answeredAt >= state.workedAt ? quietMs : 2 * quietMs);
 }
 
 async function answered(runtime: Runtime, seen: Recording, timing: Timing, known: number) {
   const deadline = performance.now() + timing.maxMs;
-  while (performance.now() < deadline && seen.calls.size - known <= timing.maxCalls) {
+  for (;;) {
+    if (seen.calls.size - known > timing.maxCalls) return false;
     const state = {
       spoken: seen.answer !== '',
       busy: Boolean(seen.open.size || runtime.live.delegatedWork || runtime.live.immediateWork),
       answeredAt: seen.answeredAt,
       workedAt: seen.workedAt,
+      heardAt: seen.heardAt,
     };
     if (settled(state, performance.now(), timing.quietMs)) return true;
+    // An answer that is there at the deadline is scored for what it says.
+    if (performance.now() >= deadline) return state.spoken && !state.busy;
     await Bun.sleep(25);
   }
-  return false;
 }
 
 async function turn(runtime: Runtime, seen: Recording, text: string, timing: Timing) {
@@ -248,7 +261,12 @@ async function converse(
   let client: Awaited<ReturnType<Connect>> | undefined;
   try {
     plan.prepare?.(runtime);
-    client = await within(request.connect(runtime.url), request.timing.readyMs, 'call');
+    const connecting = request.connect(runtime.url);
+    client = await within(connecting, request.timing.readyMs, 'call').catch((error: unknown) => {
+      // A caller that arrives late is closed, so no browser stays behind.
+      void connecting.then((late) => late.close()).catch(() => {});
+      throw error;
+    });
     await within(readiness, request.timing.readyMs, 'ready provider');
     await Bun.sleep(request.timing.pauseMs);
     await plan.talk({

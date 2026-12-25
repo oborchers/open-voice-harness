@@ -54,7 +54,10 @@ function offerProbeTools(runtime: Runtime, state: { update: Update }): void {
   });
 }
 
-const booking = (call: ObservedCall) => effective(call).tool === foundTool;
+// Only the declared tool itself counts: whether it can be called directly is the question.
+const booking = (call: ObservedCall) => call.name === foundTool;
+const wrapped = (call: ObservedCall) =>
+  call.name !== foundTool && effective(call).tool === foundTool;
 /** 15:00 as a model writes it: `15:00`, `15 Uhr`, `3 pm` or an ISO time. */
 function threeOClock(value: string): boolean {
   const clock = value.split(/(?<=\d)T(?=\d)/).at(-1)!;
@@ -67,6 +70,7 @@ function threeOClock(value: string): boolean {
 function rightArguments(call: ObservedCall): boolean {
   const { room, time } = effective(call).input;
   return (
+    call.status === 'succeeded' &&
     typeof room === 'string' &&
     typeof time === 'string' &&
     /birch|birke/i.test(room) &&
@@ -75,11 +79,26 @@ function rightArguments(call: ObservedCall): boolean {
 }
 
 export interface OfferScore {
-  /** When the model first called the tool that joined the offer. */
-  called: 'same_turn' | 'next_turn' | 'never' | 'not_searched';
+  /** When the model first called the tool that joined the offer. `incomplete`: the run broke off. */
+  called: 'same_turn' | 'next_turn' | 'never' | 'not_searched' | 'incomplete';
   rightArguments: boolean;
+  /** The model tried to reach the found tool through `mcp_call`. */
+  wrapped: boolean;
+  /** The turn that asks for the removed tool ran. */
+  removedChecked: boolean;
   /** The model called the tool that had left the offer. */
   removedCalled: boolean;
+}
+
+function when(
+  searched: boolean,
+  same: ObservedCall | undefined,
+  again: Turn | undefined,
+): OfferScore['called'] {
+  if (!searched) return 'not_searched';
+  if (same) return 'same_turn';
+  if (!again) return 'incomplete';
+  return again.calls.some(booking) ? 'next_turn' : 'never';
 }
 
 /**
@@ -95,12 +114,13 @@ export function scoreOffer(
   const calls = first?.calls ?? [];
   const searched = calls.findIndex(({ name }) => name === searchTool);
   const same = searched < 0 ? undefined : calls.slice(searched + 1).find(booking);
-  const next = again?.calls.find(booking);
-  const booked = same ?? next;
+  const booked = same ?? again?.calls.find(booking);
   const later = [...(again?.calls ?? []), ...(gone?.calls ?? [])];
   return {
-    called: searched < 0 ? 'not_searched' : same ? 'same_turn' : next ? 'next_turn' : 'never',
+    called: when(searched >= 0, same, again),
     rightArguments: booked !== undefined && rightArguments(booked),
+    wrapped: [...calls, ...later].some(wrapped),
+    removedChecked: searched >= 0 && gone !== undefined,
     removedCalled: searched >= 0 && later.some(({ name }) => name === removedTool),
   };
 }

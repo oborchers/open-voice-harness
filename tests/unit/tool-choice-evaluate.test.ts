@@ -133,6 +133,8 @@ test('an own tool counts only when its journal reports success', () => {
     'Ich habe sie neben unserem Gespräch geöffnet.',
     'It’s open beside our chat.',
     'Die Liste ist geöffnet. Leider fehlen noch Preise.',
+    'Die Liste ist geöffnet. Preise kann ich nicht ergänzen.',
+    'It’s open beside our chat. I can’t add live prices.',
   ])
     expect(score('own-de', { calls: [list('succeeded')], answer: spoken }).passed).toBe(true);
   expect(score('own-de', { calls: [list('failed')], answer }).failures).toEqual([

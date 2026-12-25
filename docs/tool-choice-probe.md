@@ -31,7 +31,8 @@ result: `book_room` joins and `read_parcel_locker` leaves. The result then names
 
 The report says whether the model called `book_room` in the same turn, only in the next turn, never,
 or did not search, whether the values were right and whether it still called the removed tool in a
-later turn. Gemini confirms no update, so only the behaviour counts there. These runs pass or fail
+later turn. Only a direct call of `book_room` counts. A try through `mcp_call` is reported on its
+own. Gemini confirms no update, so only the behaviour counts there. These runs pass or fail
 nothing. `--offer-runs 0` turns them off and `--runs 0` runs them alone.
 
 ## Paid run

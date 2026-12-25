@@ -38,7 +38,10 @@ export function summarizeOffers(providers: ProviderId[], offers: OfferResult[]) 
       nextTurn: count(({ called }) => called === 'next_turn'),
       never: count(({ called }) => called === 'never'),
       notSearched: count(({ called }) => called === 'not_searched'),
+      incomplete: count(({ called }) => called === 'incomplete'),
       rightArguments: count(({ rightArguments }) => rightArguments),
+      wrapped: count(({ wrapped }) => wrapped),
+      removedChecked: count(({ removedChecked }) => removedChecked),
       removedCalled: count(({ removedCalled }) => removedCalled),
     };
   });
@@ -82,15 +85,26 @@ export function offerTable(
     offer.language,
     offer.called,
     offer.rightArguments ? 'right' : '-',
-    offer.removedCalled ? 'CALLED' : 'left alone',
+    offer.wrapped ? 'yes' : '-',
+    offer.removedCalled ? 'CALLED' : offer.removedChecked ? 'left alone' : 'not checked',
     offer.update,
     offer.knownUsd.toFixed(4),
   ]);
   const totals = summaries.map(
     (s) =>
       `${s.provider}: ${s.sameTurn}/${s.runs} same turn, ${s.nextTurn} next turn, ${s.never} never, ` +
-      `${s.notSearched} without search, removed tool called ${s.removedCalled}`,
+      `${s.notSearched} without search, ${s.incomplete} broken off, ${s.wrapped} through mcp_call, ` +
+      `removed tool called ${s.removedCalled} of ${s.removedChecked} checked`,
   );
-  const header = ['provider', 'lang', 'new tool', 'arguments', 'removed', 'update', 'usd'];
+  const header = [
+    'provider',
+    'lang',
+    'new tool',
+    'arguments',
+    'mcp_call',
+    'removed',
+    'update',
+    'usd',
+  ];
   return ['Offer changed during the call', ...aligned([header, ...rows]), '', ...totals].join('\n');
 }

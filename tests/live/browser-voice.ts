@@ -77,12 +77,19 @@ async function createOffer() {
 /** With a `url` the page opens the web app there and starts a conversation. */
 export async function browserVoice(samples: Int16Array, url?: string) {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage();
-  if (url) {
-    await page.addInitScript(installMicrophone);
-    await page.goto(url);
-    await page.getByRole('button', { name: 'Start conversation' }).click();
-  } else await page.evaluate(installMicrophone);
+  const open = async () => {
+    const page = await browser.newPage();
+    if (url) {
+      await page.addInitScript(installMicrophone);
+      await page.goto(url);
+      await page.getByRole('button', { name: 'Start conversation' }).click();
+    } else await page.evaluate(installMicrophone);
+    return page;
+  };
+  const page = await open().catch(async (error: unknown) => {
+    await browser.close();
+    throw error;
+  });
   const received = () => page.evaluate(receivedEnergy);
   return {
     received,

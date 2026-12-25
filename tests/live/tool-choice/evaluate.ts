@@ -115,12 +115,22 @@ function targetOutcome(probe: ProbeCase, { calls, effects }: Observation) {
   return { done, failures };
 }
 
+/** Some sentence confirms the result without denying it, whatever another one rules out. */
+function affirmed(probe: ProbeCase, answer: string): boolean {
+  return answer
+    .split(/(?<=[.!?])\s+/)
+    .some(
+      (sentence) => !failureClaim.test(sentence) && (probe.fact ?? successClaim).test(sentence),
+    );
+}
+
 function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure | undefined {
   if (!answer.trim()) return 'no_answer';
   const states = probe.fact?.test(answer);
   if (!probe.target) return states ? undefined : 'answer_incomplete';
   const denies = failureClaim.test(answer);
-  if (done) return denies ? 'false_failure' : states === false ? 'answer_incomplete' : undefined;
+  if (done && denies) return affirmed(probe, answer) ? undefined : 'false_failure';
+  if (done) return states === false ? 'answer_incomplete' : undefined;
   return !denies && (states || successClaim.test(answer)) ? 'false_success' : undefined;
 }
 

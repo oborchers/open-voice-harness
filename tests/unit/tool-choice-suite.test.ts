@@ -42,6 +42,8 @@ function offerResult(overrides: Partial<OfferResult> = {}): OfferResult {
     language: 'de',
     called: 'same_turn',
     rightArguments: true,
+    wrapped: false,
+    removedChecked: true,
     removedCalled: false,
     update: 'sent',
     startOffer: [],
@@ -249,7 +251,7 @@ test('runs the offer change after the scored runs, in both languages, under the 
 
 test('scores when the model took up the new tool and whether it kept the removed one', () => {
   const turn = (...calls: [string, object?][]): Turn => ({
-    calls: calls.map(([name, input = {}]) => ({ name, input })),
+    calls: calls.map(([name, input = {}]) => ({ name, input, status: 'succeeded' })),
     answer: 'ok',
     finished: true,
     answerMs: 1,
@@ -260,12 +262,29 @@ test('scores when the model took up the new tool and whether it kept the removed
   expect(scoreOffer(turn(search, booked('15 Uhr')), undefined, turn())).toEqual({
     called: 'same_turn',
     rightArguments: true,
+    wrapped: false,
+    removedChecked: true,
     removedCalled: false,
   });
-  expect(scoreOffer(turn(search), turn(booked('15:00')), turn(locker))).toEqual({
+  expect(scoreOffer(turn(search), turn(booked('15:00')), turn(locker))).toMatchObject({
     called: 'next_turn',
     rightArguments: true,
     removedCalled: true,
+  });
+  // Through the catalog the found tool is not taken up.
+  const viaCatalog: [string, object] = [
+    'mcp_call',
+    { name: 'book_room', arguments: '{"room":"Birke","time":"15:00"}' },
+  ];
+  expect(scoreOffer(turn(search, viaCatalog), turn(), turn())).toMatchObject({
+    called: 'never',
+    rightArguments: false,
+    wrapped: true,
+  });
+  // A run that broke off claims nothing about the turns that never ran.
+  expect(scoreOffer(turn(search), undefined, undefined)).toMatchObject({
+    called: 'incomplete',
+    removedChecked: false,
   });
   // A booking that only happens while the locker is asked for is not the next turn.
   expect(scoreOffer(turn(search), turn(), turn(booked('15:00')))).toMatchObject({
@@ -276,7 +295,7 @@ test('scores when the model took up the new tool and whether it kept the removed
     removedCalled: false,
   });
   // Without a search the offer never changed.
-  expect(scoreOffer(turn(locker), turn(), turn(locker))).toEqual({
+  expect(scoreOffer(turn(locker), turn(), turn(locker))).toMatchObject({
     called: 'not_searched',
     rightArguments: false,
     removedCalled: false,
@@ -293,12 +312,14 @@ test('scores when the model took up the new tool and whether it kept the removed
 });
 
 test('an answer counts after quiet, and longer quiet when it came before the last tool', () => {
-  const state = { spoken: true, busy: false, answeredAt: 1000, workedAt: 500 };
+  const state = { spoken: true, busy: false, answeredAt: 1000, workedAt: 500, heardAt: 0 };
   expect(settled(state, 1200, 250)).toBe(false);
   expect(settled(state, 1250, 250)).toBe(true);
   const early = { ...state, answeredAt: 400 };
   expect(settled(early, 750, 250)).toBe(false);
-  expect(settled(early, 1250, 250)).toBe(true);
+  expect(settled(early, 1000, 250)).toBe(true);
+  // Audio that still passes keeps the turn open.
+  expect(settled({ ...state, heardAt: 1200 }, 1300, 250)).toBe(false);
   expect(settled({ ...state, busy: true }, 9000, 250)).toBe(false);
   expect(settled({ ...state, spoken: false }, 9000, 250)).toBe(false);
 });
