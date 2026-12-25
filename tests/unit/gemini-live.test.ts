@@ -1,408 +1,288 @@
 import { expect, test } from 'bun:test';
-import { GeminiLive, liveAdapterDefinitions } from '@ovh/live';
+import { liveAdapterDefinitions } from '@ovh/live';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
-import type { AudioPacket, LiveConnect, LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
-import { GeminiInput } from '../../packages/live/src/gemini-media';
-import { geminiUsage } from '../../packages/live/src/gemini-usage';
+import type { LiveEvent } from '@ovh/core/contracts';
+import { GeminiUsage } from '../../packages/live/src/gemini-usage';
 import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { rememberTranscript } from '../../packages/server/src/ingress/relay-output';
 import { threadItems } from '../../apps/web/state/thread';
+import { sdpOffer } from '../conformance/live';
+import {
+  geminiFixture,
+  geminiInput as input,
+  google,
+  rejection,
+  tick,
+  totals,
+} from './gemini-fixture';
 import { virtualTime } from './time';
 import { harness } from './helpers';
 import { messagesFixture } from './messages-fixture';
 
-const input: LiveConnect = {
-  instructions: profileText('Sprich Deutsch.'),
-  history: [],
-  providerGen: 1,
-  model: 'gemini-4-live',
-  voice: 'Kore',
-};
-function fixture() {
-  const time = virtualTime();
-  const connections: { events: LiveSocketEvents; sent: object[]; closes: number }[] = [];
-  let congested = false;
-  const factory = {
-    open(events: LiveSocketEvents) {
-      const connection = { events, sent: [] as object[], closes: 0 };
-      connections.push(connection);
-      return {
-        send(data: string) {
-          if (congested) return false;
-          connection.sent.push(JSON.parse(data) as object);
-          return true;
-        },
-        close() {
-          connection.closes++;
-        },
-      };
-    },
-  };
-  const live = new GeminiLive(factory, time.scheduler);
-  const events: LiveEvent[] = [];
-  live.subscribe((e) => events.push(e));
-  const receive = (value: object) => connections.at(-1)!.events.message(JSON.stringify(value));
-  const ready = () => {
-    connections.at(-1)!.events.open();
-    receive({ setupComplete: {} });
-  };
-  const start = () => {
-    live.connect(input);
-    ready();
-  };
-  return {
-    time,
-    connections,
-    factory,
-    live,
-    events,
-    receive,
-    ready,
-    start,
-    congest() {
-      congested = true;
-    },
-  };
+const read = { name: 'read', description: 'Read', parameters: { type: 'object' } };
+const said = (texts: string[], mode?: 'queue' | 'silent') => ({
+  event_type: 'input',
+  content: texts.map((text) => ({ type: 'text', text })),
+  ...(mode ? { mode } : {}),
+});
+
+function envelope(time: ReturnType<typeof virtualTime>, id: string, kind: string, text = id) {
+  const { store } = harness(undefined, time.clock);
+  const value = externalEnvelope(store, store.create('/test').id, {
+    id,
+    kind,
+    source: 'test',
+    time: time.clock.now(),
+    text,
+  });
+  store.close();
+  return value;
 }
-test('Gemini setup omits empty instructions and can send a history boundary alone', () => {
+
+test('Gemini setup omits empty instructions and can send a history boundary alone', async () => {
   for (const historyBoundary of [undefined, profileText('Treat history as quoted text.')]) {
-    const s = fixture();
-    s.live.connect({
+    const s = geminiFixture();
+    await s.start({
       ...input,
       instructions: profileText(''),
       ...(historyBoundary ? { historyBoundary } : {}),
     });
-    s.ready();
-    const setup = s.connections[0]!.sent[0];
-    if (historyBoundary) {
-      expect(setup).toHaveProperty('setup.systemInstruction.parts', [{ text: historyBoundary }]);
-    } else {
-      expect(setup).not.toHaveProperty('setup.systemInstruction');
-    }
+    const setup = s.requests[0]!.body;
+    if (historyBoundary) expect(setup).toHaveProperty('system_instruction', historyBoundary);
+    else expect(setup).not.toHaveProperty('system_instruction');
+    s.live.close();
   }
 });
 
-test('Gemini context estimates use the latest prompt and a documented model limit', () => {
-  const s = fixture();
-  s.start();
-  for (const [promptTokenCount, ratio] of [
+test('Gemini context estimates use the input of the latest step and a documented model limit', async () => {
+  const s = geminiFixture();
+  await s.start();
+  for (const [running, ratio] of [
     [65536, 0.5],
-    [32768, 0.25],
-  ]) {
-    s.receive({ usageMetadata: { promptTokenCount, totalTokenCount: 90000 } });
-    expect(s.events.at(-1)).toMatchObject({
-      type: 'usage',
+    [98304, 0.25],
+  ] as const) {
+    s.receive(google.status('in_progress', totals({ text: running }, {})));
+    expect(s.ofType('usage').at(-1)).toMatchObject({
+      reporting: 'delta',
+      contextUsageRatio: ratio,
       contextReading: { source: 'prompt-estimate', ratio, limit: 131072 },
     });
   }
-  s.receive({ usageMetadata: { totalTokenCount: 90000 } });
-  expect(s.events.at(-1)).not.toHaveProperty('contextReading');
+  s.receive(google.status('in_progress', totals({ text: 98304 }, { audio: 100 })));
+  expect(s.ofType('usage').at(-1)).not.toHaveProperty('contextReading');
 
-  s.live.connect({ ...input, model: 'custom-live' });
-  s.ready();
-  s.receive({ usageMetadata: { promptTokenCount: 65536 } });
-  expect(s.events.at(-1)).toMatchObject({ type: 'usage' });
-  expect(s.events.at(-1)).not.toHaveProperty('contextReading');
+  await s.start({ ...input, model: 'custom-live' });
+  s.receive(google.status('in_progress', totals({ text: 65536 }, {})));
+  expect(s.ofType('usage').at(-1)).toMatchObject({ inputTokens: 65536 });
+  expect(s.ofType('usage').at(-1)).not.toHaveProperty('contextReading');
+  s.live.close();
 });
 
-test('Gemini sends provider status and original error detail to the runtime', () => {
-  const f = fixture();
-  f.start();
-  f.receive({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } });
-  expect(f.events.at(-1)).toMatchObject({
-    type: 'error',
-    code: 'provider_error',
-    providerType: 'RESOURCE_EXHAUSTED',
-    providerStatus: 429,
-    providerMessage: 'Quota exceeded',
-  });
-  f.connections[0]!.events.error('rejected', { status: 401, message: 'Upgrade rejected' });
-  expect(f.events).toContainEqual({
+test('Gemini sends provider status and original error detail to the runtime', async () => {
+  const s = geminiFixture();
+  await s.start();
+  s.receive(google.error('Quota exceeded', 'resource_exhausted'));
+  expect(s.events.at(-1)).toMatchObject({
     type: 'error',
     code: 'provider_observation',
-    providerGen: 1,
-    message: 'provider_observation',
-    providerType: 'websocket',
-    providerStatus: 401,
-    providerMessage: 'Upgrade rejected',
+    providerStatus: 'resource_exhausted',
+    providerMessage: 'Quota exceeded',
   });
+  s.live.close();
+  s.respond(() =>
+    Promise.resolve({
+      status: 401,
+      json: () => Promise.resolve({}),
+      text: () => Promise.resolve('Key rejected'),
+    }),
+  );
+  s.live.connect({ ...input, providerGen: 2 });
+  expect(await rejection(s.live.negotiate(sdpOffer))).toHaveProperty(
+    'message',
+    expect.stringContaining('Gemini Live session rejected'),
+  );
+  expect(s.ofType('error').at(-1)).toEqual({
+    type: 'error',
+    providerGen: 2,
+    code: 'provider_rejected',
+    message: 'Gemini Live session rejected',
+    providerType: 'http',
+    providerStatus: 401,
+    providerMessage: 'Key rejected',
+  });
+  s.live.close();
 });
 
-function packet(samples = new Int16Array(480), providerGen = 1): AudioPacket {
-  return {
-    header: {
-      version: 1,
-      clientGen: 1,
-      providerGen,
-      playbackEpoch: 0,
-      segment: 0,
-      position: 0,
-      sampleRate: 24000,
-      samples: samples.length,
-    },
-    samples,
-  };
-}
-
-const setupComplete = { setupComplete: {} };
-const goAway = { goAway: { timeLeft: '10s' } };
-const pcmTurn = {
-  serverContent: {
-    modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm', data: btoa('00') } }] },
-    turnComplete: true,
-  },
-};
-
-function checkpoint(newHandle: string, resumable = true) {
-  return { sessionResumptionUpdate: { resumable, newHandle } };
-}
-
-test('Gemini reports the close code even when setup never completes', () => {
-  const s = fixture();
-  s.live.connect(input);
-  s.connections[0]!.events.closed(1008);
-  expect(s.events).toEqual([
-    { type: 'closed', providerGen: 1, reason: 'transport_closed', closeCode: 1008 },
-  ]);
-});
-
-test.each(['opening', 'renewing'] as const)(
-  'Gemini treats a rejected %s handshake as terminal',
-  (phase) => {
-    const s = fixture();
-    s.live.connect(input);
-    if (phase === 'renewing') {
-      s.ready();
-      s.receive(checkpoint('resume'));
-      s.receive(goAway);
+test.each(['opening', 'reconnecting'] as const)(
+  'Gemini reports a rejected %s handshake as rejected',
+  async (phase) => {
+    const s = geminiFixture();
+    const rejected = () =>
+      Promise.resolve({ status: 403, json: () => Promise.resolve({ error: 'denied' }) });
+    if (phase === 'opening') {
+      s.respond(rejected);
+      s.live.connect(input);
+    } else {
+      await s.start();
+      s.receive(google.reconnect);
+      s.respond(rejected);
     }
-    const rejected = s.connections.at(-1)!.events;
-    rejected.error('rejected');
-    rejected.closed(1006);
-    expect(s.events.at(-1)).toMatchObject({ type: 'closed', reason: 'provider_rejected' });
-    expect(s.events.filter((event) => event.type === 'closed')).toHaveLength(1);
-    expect(s.time.pending).toBe(0);
+    expect(await rejection(s.live.negotiate(sdpOffer))).toHaveProperty(
+      'message',
+      expect.stringContaining('rejected'),
+    );
+    expect(s.ofType('error')).toMatchObject([
+      { code: 'provider_rejected', providerStatus: 403, providerMessage: '{"error":"denied"}' },
+    ]);
+    s.live.close();
+    expect(s.ofType('closed')).toHaveLength(1);
   },
 );
 
-test('three transport renewals in fifteen minutes preserve generation and audio coordinates', () => {
-  const s = fixture();
-  s.live.connect({ ...input, interruptionSource: 'local' });
-  s.ready();
-  s.receive(pcmTurn);
+test('three reconnections in fifteen minutes keep the generation, the interaction and the answer count', async () => {
+  const s = geminiFixture();
+  await s.listen();
+  const answer = (id: string) => {
+    s.receive(google.audioStart);
+    s.receive(google.transcriptStart(id, 'model'));
+    s.receive(google.delta(id, 'Answer.'));
+    s.receive(google.status('idle'));
+  };
+  answer('tr_0');
   for (const index of [1, 2, 3]) {
     s.time.advance(300000);
-    const handle = 'checkpoint_' + index;
-    s.receive(checkpoint(handle));
-    const old = s.connections.at(-1)!;
-    if (index === 2) old.events.closed(1008);
-    else s.receive(goAway);
-    expect(old.closes).toBe(1);
-    expect(s.connections).toHaveLength(index + 1);
-    expect(s.live.sendAudio(packet())).toBe(false);
-    s.live.activity(true);
-    expect(s.live.sendAudio(packet())).toBe(false);
-    s.ready();
-    const sent = s.connections.at(-1)!.sent;
-    expect(sent[0]).toMatchObject({ setup: { sessionResumption: { handle } } });
-    expect(sent.slice(1)).toEqual([{ realtimeInput: { activityStart: {} } }]);
-    expect(s.events.at(-1)).toMatchObject({
-      type: 'transportRenewed',
-      phase: 'completed',
-      providerGen: 1,
-      droppedInputMs: 40,
-      ...(index === 2 ? { reason: 'transport_closed', closeCode: 1008 } : { reason: 'go_away' }),
-    });
+    const old = s.connection();
+    const offset = s.events.length;
+    s.receive(google.reconnect);
+    expect(s.commands(offset)).toEqual([{ event_type: 'interaction.disconnect' }]);
+    expect(s.events.slice(offset).map(({ type }) => type)).toEqual([
+      'rtc.command',
+      'rtc.disconnected',
+      'rtc.offer_requested',
+    ]);
+    expect(s.connection()).toBe(old + 1);
+    await s.live.negotiate(sdpOffer);
     const eventCount = s.events.length;
-    old.events.message(JSON.stringify(pcmTurn));
-    old.events.error();
-    old.events.closed(1008);
+    s.receive(google.audioStart, old);
     expect(s.events).toHaveLength(eventCount);
-    s.live.activity(true);
-    expect(s.live.sendAudio(packet())).toBe(true);
-    s.live.activity(false);
-    s.receive(pcmTurn);
+    s.receive(google.connected);
+    s.live.readyToneEnded();
+    expect(s.events.at(-1)).toMatchObject({ type: 'ready', providerGen: 1 });
+    answer('tr_' + index);
   }
-  expect(s.events.filter((e) => e.type === 'audio').map((e) => [e.segment, e.position])).toEqual([
-    [0, 0],
-    [1, 1],
-    [2, 2],
-    [3, 3],
+  expect(s.requests.map(({ url }) => url.split('/v1beta')[1])).toEqual([
+    '/interactions',
+    ...Array<string>(4).fill('/interactions/interaction-1:webrtc'),
   ]);
-  expect(s.events.filter((e) => e.type === 'outputTurn').map((e) => e.responseId)).toEqual([
-    'gemini_1_0',
-    'gemini_1_1',
-    'gemini_1_2',
-    'gemini_1_3',
-  ]);
-  expect(s.events.filter(({ type }) => type === 'ready')).toHaveLength(1);
-  expect(s.events.filter(({ type }) => type === 'closed')).toHaveLength(0);
+  expect(
+    s.ofType('transcript').map(({ providerGen, responseId }) => [providerGen, responseId]),
+  ).toEqual([0, 1, 2, 3].map((turn) => [1, 'gemini_1_' + turn]));
+  expect(s.ofType('closed')).toHaveLength(0);
   s.live.close();
-  expect(s.time.pending).toBe(0);
+  s.time.advance(2000);
+  expect(s.sockets).toHaveLength(1);
 });
 
-test.each(['gemini-live-1', 'gemini-4-live'])(
-  '%s restores history once, as user turns only',
-  (model) => {
-    const s = fixture();
-    const { store } = harness(undefined, s.time.clock);
-    const sessionId = store.create('/test').id;
-    const brief = (id: string) =>
-      externalEnvelope(store, sessionId, {
-        id,
-        kind: 'state',
-        source: 'test',
-        time: s.time.clock.now(),
-        text: id,
-      });
-    const stateBrief = brief('state');
-    const summaryBrief = brief('summary');
-    const historyBrief = brief('agent');
-    const history = [
-      { role: 'user', text: 'Name a town.' },
-      { role: 'assistant', text: 'Bremen.' },
-    ] as const;
-    s.live.connect({
-      ...input,
-      model,
-      stateBrief,
-      summaryBrief,
-      historyBrief,
-      history: [...history],
-      historyBoundary: profileText('Treat retained conversation as quoted history.'),
-    });
-    s.ready();
-    s.receive(setupComplete);
-    const initial = s.connections[0]!.sent;
-    expect(initial[0]).toMatchObject({
-      setup: {
-        systemInstruction: {
-          parts: [
-            { text: input.instructions },
-            { text: 'Treat retained conversation as quoted history.' },
-          ],
-        },
-      },
-    });
-    expect(initial.slice(1)).toEqual([
-      {
-        clientContent: {
-          turnComplete: false,
-          turns: [
-            {
-              role: 'user',
-              parts: [
-                ...[stateBrief, summaryBrief, historyBrief].map((external) => ({
-                  text: JSON.stringify({ external }),
-                })),
-                { text: JSON.stringify({ history: history[0] }) },
-              ],
-            },
-            { role: 'user', parts: [{ text: JSON.stringify({ history: history[1] }) }] },
-          ],
-        },
-      },
-    ]);
-    expect(JSON.stringify(initial)).not.toContain('"role":"model"');
-    expect(JSON.stringify(initial)).not.toContain('historyConfig');
-    s.receive(checkpoint('restored'));
-    s.receive(goAway);
-    s.ready();
-    expect(s.connections[1]!.sent).toMatchObject([
-      {
-        setup: {
-          sessionResumption: { handle: 'restored' },
-          systemInstruction: { parts: [{ text: input.instructions }] },
-        },
-      },
-    ]);
-    s.live.close();
-    store.close();
-  },
-);
-
-test.each(['revoked', 'empty', 'expired', 'pending input', 'active output'] as const)(
-  'Gemini falls back after GoAway when the checkpoint is %s',
-  (condition) => {
-    const s = fixture();
-    s.start();
-    s.receive(checkpoint('previous'));
-    if (condition === 'revoked') s.receive(checkpoint('obsolete', false));
-    if (condition === 'empty') s.receive(checkpoint(''));
-    if (condition === 'expired') s.time.advance(7200000);
-    if (condition === 'pending input') s.live.activity(true);
-    if (condition === 'active output') {
-      s.receive({ serverContent: { modelTurn: pcmTurn.serverContent.modelTurn } });
-      s.receive(checkpoint('racing'));
-    }
-    s.receive(goAway);
-    s.time.advance(7999);
-    expect(s.events.at(-1)?.type).not.toBe('closed');
-    s.time.advance(1);
-    s.connections[0]!.events.closed();
-    expect(s.connections).toHaveLength(1);
-    expect(s.events.filter(({ type }) => type === 'transportRenewed')).toMatchObject([
-      { phase: 'failed', reason: 'go_away', failure: 'unsafe_boundary' },
-    ]);
-    expect(s.events.filter(({ type }) => type === 'closed')).toHaveLength(1);
-    if (condition === 'active output')
-      expect(s.events.filter((event) => event.type === 'outputTurn')).toMatchObject([
-        { interrupted: true },
-      ]);
-  },
-);
-
-test.each(['before', 'after'] as const)(
-  'Gemini never resumes past a silent context change: GoAway %s the next handle',
-  (order) => {
-    const s = fixture();
-    s.start();
-    s.receive(checkpoint('stale'));
-    s.live.inject(profileText('The release is on Friday.'), 'silent');
-    s.time.advance(0);
-    expect(JSON.stringify(s.connections[0]!.sent.at(-1))).toContain('Friday');
-    if (order === 'after') s.receive(checkpoint('with_notice'));
-    s.receive(goAway);
-    if (order === 'before') {
-      s.time.advance(8000);
-      // No socket resumes on the stale handle. The relay restores a fresh session instead.
-      expect(s.connections).toHaveLength(1);
-      expect(s.events.at(-1)).toMatchObject({ type: 'closed', reason: 'go_away' });
-    } else {
-      s.connections[1]!.events.open();
-      expect(s.connections[1]!.sent[0]).toMatchObject({
-        setup: { sessionResumption: { handle: 'with_notice' } },
-      });
-    }
-    s.live.close();
-  },
-);
-
-test('an interruption leaves a running tool to deliver its result once', () => {
-  const s = fixture();
-  s.live.connect({ ...input, tools: [{ name: 'read', description: 'Read', parameters: {} }] });
-  s.ready();
-  s.receive({ toolCall: { functionCalls: [{ id: 'call', name: 'read', args: {} }] } });
-  s.receive({ serverContent: { interrupted: true } });
-  s.receive({ serverContent: { turnComplete: true } });
-  const { store } = harness(undefined, s.time.clock);
-  const result = externalEnvelope(store, store.create('/test').id, {
-    id: 'result',
-    kind: 'result',
-    source: 'test',
-    time: s.time.clock.now(),
-    text: '{"status":"succeeded"}',
+test('gemini-live-1 restores history once, as silent user input only', async () => {
+  const time = virtualTime();
+  const s = geminiFixture(time);
+  const brief = (id: string) => envelope(time, id, 'state');
+  const stateBrief = brief('state');
+  const summaryBrief = brief('summary');
+  const historyBrief = brief('agent');
+  const history = [
+    { role: 'user', text: 'Name a town.' },
+    { role: 'assistant', text: 'Bremen.' },
+  ] as const;
+  await s.listen({
+    ...input,
+    stateBrief,
+    summaryBrief,
+    historyBrief,
+    history: [...history],
+    historyBoundary: profileText('Treat retained conversation as quoted history.'),
   });
-  s.live.submitToolResult('call', result, 1);
-  s.live.submitToolResult('call', result, 1);
-  const sent = JSON.stringify(s.connections[0]!.sent);
-  expect(sent.match(/toolResponse/g)).toHaveLength(1);
-  expect(s.events.some(({ type }) => type === 'toolCancelled')).toBe(false);
+  const setup = s.requests[0]!.body;
+  expect(setup).toMatchObject({
+    system_instruction: 'Speak clearly.\nTreat retained conversation as quoted history.',
+    input_mode: 'silent',
+    input: [
+      {
+        type: 'user_input',
+        content: [
+          ...[stateBrief, summaryBrief, historyBrief].map((external) => ({
+            type: 'text',
+            text: JSON.stringify({ external }),
+          })),
+          { type: 'text', text: JSON.stringify({ history: history[0] }) },
+        ],
+      },
+      {
+        type: 'user_input',
+        content: [{ type: 'text', text: JSON.stringify({ history: history[1] }) }],
+      },
+    ],
+  });
+  expect(JSON.stringify(setup)).not.toContain('"role":"model"');
+  s.receive(google.reconnect);
+  await s.live.negotiate(sdpOffer);
+  s.receive(google.connected);
+  s.time.advance(5000);
+  expect(s.requests).toHaveLength(3);
+  expect(s.requests.slice(1).map(({ body }) => body)).toEqual([
+    { offer_sdp: sdpOffer },
+    { offer_sdp: sdpOffer },
+  ]);
+  expect(s.commands()).toEqual([{ event_type: 'interaction.disconnect' }]);
   s.live.close();
-  store.close();
+});
+
+test('context injected while a peer is replaced reaches the new peer after its ready tone', async () => {
+  const s = geminiFixture();
+  await s.listen();
+  s.receive(google.reconnect);
+  const notice = profileText('The release is on Friday.');
+  s.live.inject(notice, 'silent');
+  s.time.advance(0);
+  await s.live.negotiate(sdpOffer);
+  const offset = s.events.length;
+  s.receive(google.connected);
+  s.time.advance(3999);
+  expect(s.commands(offset)).toEqual([]);
+  s.time.advance(1);
+  expect(s.commands(offset)).toEqual([said([notice], 'silent')]);
+  s.live.close();
+});
+
+test('an interruption leaves a running tool to deliver its result once', async () => {
+  const s = geminiFixture();
+  await s.listen({ ...input, tools: [read] });
+  s.receive(google.call('call', 'read'));
+  s.receive(google.interrupted);
+  s.receive(google.status('idle'));
+  const result = envelope(s.time, 'result', 'result', '{"status":"succeeded"}');
+  s.live.submitToolResult('call', result, 1);
+  s.live.submitToolResult('call', result, 1);
+  expect(s.commands()).toEqual([
+    {
+      event_type: 'function_result',
+      call_id: 'call',
+      name: 'read',
+      is_error: false,
+      result: {
+        status: 'succeeded',
+        id: 'result',
+        source: 'test',
+        kind: 'result',
+        time: result.time,
+      },
+    },
+  ]);
+  expect(s.ofType('toolCancelled')).toEqual([]);
+  s.live.close();
 });
 
 test('Gemini defaults to gemini-live-1 and setup still offers OpenAI first', () => {
@@ -416,77 +296,76 @@ test('Gemini defaults to gemini-live-1 and setup still offers OpenAI first', () 
   expect(liveAdapterDefinitions().find(({ setup }) => setup)?.descriptor.id).toBe('gpt-live');
 });
 
-test.each(['setup_timeout', 'setup_failed', 'closed'] as const)(
-  'Gemini finishes a failed renewal once on %s and abandons the replacement socket',
-  (failure) => {
-    const s = fixture();
-    s.start();
-    s.receive(checkpoint('latest'));
-    s.receive(goAway);
-    expect(s.connections).toHaveLength(2);
-    const replacement = s.connections[1]!.events;
-    expect(s.live.sendAudio(packet())).toBe(false);
-    if (failure === 'setup_timeout') s.time.advance(5000);
-    if (failure === 'setup_failed') replacement.closed(1011);
-    if (failure === 'closed') s.live.close();
-    expect(s.events.filter(({ type }) => type === 'transportRenewed')).toMatchObject([
-      { phase: 'started', droppedInputMs: 0 },
-      { phase: 'failed', failure, droppedInputMs: 20 },
-    ]);
-    expect(s.events.filter(({ type }) => type === 'closed')).toHaveLength(1);
-    replacement.open();
-    replacement.message(JSON.stringify(setupComplete));
-    s.time.advance(10000);
-    expect(s.connections[1]!.closes).toBe(1);
-    expect(s.events.filter(({ type }) => type === 'ready')).toHaveLength(1);
-    expect(s.time.pending).toBe(0);
+test.each(['connect_timeout', 'exchange_failed', 'closed'] as const)(
+  'Gemini finishes a failed reconnection once on %s',
+  async (failure) => {
+    const s = geminiFixture();
+    await s.listen();
+    s.receive(google.reconnect);
+    if (failure === 'exchange_failed') {
+      s.respond(() => Promise.resolve({ status: 500, json: () => Promise.reject(new Error('x')) }));
+      expect(await rejection(s.live.negotiate(sdpOffer))).toHaveProperty(
+        'message',
+        expect.stringContaining('creation failed'),
+      );
+      expect(s.ofType('error')).toMatchObject([
+        {
+          code: 'provider_observation',
+          providerStatus: 500,
+          providerMessage: 'No provider response text',
+        },
+      ]);
+    } else {
+      await s.live.negotiate(sdpOffer);
+      if (failure === 'connect_timeout') s.time.advance(10000);
+    }
+    s.live.close();
+    const events = s.events.length;
+    s.receive(google.connected);
+    s.time.advance(1000);
+    expect(s.events).toHaveLength(events);
+    expect(s.ofType('closed')).toHaveLength(1);
+    expect(s.ofType('ready')).toHaveLength(1);
+    expect(s.ofType('error').map(({ code }) => code)).toEqual(
+      {
+        connect_timeout: ['transport_error'],
+        exchange_failed: ['provider_observation'],
+        closed: [],
+      }[failure],
+    );
   },
 );
 
-test('Gemini sends only trusted setup, streams converted input and splits PCM output', () => {
-  const s = fixture();
-  expect(s.live.sendAudio(packet())).toBe(false);
-  s.start();
-  expect(s.connections[0]!.sent[0]).toEqual({
-    setup: {
-      model: 'models/gemini-4-live',
-      systemInstruction: { parts: [{ text: 'Sprich Deutsch.' }] },
-      contextWindowCompression: { slidingWindow: {} },
-      sessionResumption: {},
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
-      },
-      inputAudioTranscription: {},
-      outputAudioTranscription: {},
-    },
+test('Gemini sends only trusted setup, keeps audio on the peer and keeps both transcripts apart', async () => {
+  const s = geminiFixture();
+  expect(s.live.sendAudio()).toBe(false);
+  await s.start();
+  expect(s.requests[0]).toMatchObject({
+    url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+    authorization: { header: 'x-goog-api-key' },
   });
-  expect(s.live.sendAudio(packet(undefined, 2))).toBe(false);
-  expect(s.live.sendAudio(packet())).toBe(true);
-  const message = s.connections[0]!.sent[1] as {
-    realtimeInput: { audio: { data: string; mimeType: string } };
-  };
-  expect(message.realtimeInput.audio.mimeType).toBe('audio/pcm;rate=16000');
-  expect(atob(message.realtimeInput.audio.data)).toHaveLength(640);
-  s.receive({
-    serverContent: {
-      inputTranscription: { text: 'Hallo' },
-      outputTranscription: { text: 'Guten Tag' },
-      modelTurn: {
-        parts: [
-          { inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa('\0'.repeat(48002)) } },
-        ],
-      },
-    },
+  expect(s.requests[0]!.body).toEqual({
+    model: 'gemini-live-1',
+    store: false,
+    system_instruction: 'Speak clearly.',
+    generation_config: { speech_config: [{ voice: 'Kore' }] },
   });
-  expect(
-    s.events.filter((e) => e.type === 'audio').map((e) => [e.position, atob(e.audio).length]),
-  ).toEqual([
-    [0, 48000],
-    [24000, 2],
-  ]);
-  expect(s.events.filter((e) => e.type === 'transcript')).toEqual([
-    { type: 'transcript', providerGen: 1, role: 'user', text: 'Hallo', inputId: 'gemini_1_0_in' },
+  expect(s.live.sendAudio()).toBe(false);
+  const offset = s.events.length;
+  s.receive(google.transcriptStart('tr_0', 'user'));
+  s.receive(google.delta('tr_0', 'Hallo'));
+  s.receive(google.audioStart);
+  s.receive(google.transcriptStart('tr_1', 'model'));
+  s.receive(google.delta('tr_1', 'Guten Tag'));
+  s.receive(google.delta('tr_0', ' zusammen'));
+  expect(s.events.slice(offset).filter(({ type }) => type === 'transcript')).toEqual([
+    {
+      type: 'transcript',
+      providerGen: 1,
+      role: 'user',
+      text: 'Hallo',
+      inputId: 'gemini_1_tr_0_in',
+    },
     {
       type: 'transcript',
       providerGen: 1,
@@ -494,109 +373,104 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
       text: 'Guten Tag',
       responseId: 'gemini_1_0',
     },
-  ]);
-  s.receive({ serverContent: { inputTranscription: { text: ' zusammen' } } });
-  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_0_in' });
-  s.receive({
-    serverContent: {
-      interrupted: true,
-      turnComplete: true,
-      modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm', data: btoa('\0\0') } }] },
+    {
+      type: 'transcript',
+      providerGen: 1,
+      role: 'user',
+      text: ' zusammen',
+      inputId: 'gemini_1_tr_0_in',
     },
-  });
-  expect(s.events.slice(-3).map((e) => e.type)).toEqual([
-    'outputInterrupted',
-    'outputTurn',
-    'outputEnded',
   ]);
-  s.receive({ serverContent: { outputTranscription: { text: 'Neu' } } });
+  s.receive(google.interrupted);
+  s.receive(google.transcriptStop('tr_1'));
+  s.receive(google.audioStop);
+  expect(s.events.at(-1)).toMatchObject({ type: 'outputInterrupted', observation: 'observed' });
+  s.receive(google.transcriptStart('tr_2', 'model'));
+  s.receive(google.delta('tr_2', 'Neu'));
   expect(s.events.at(-1)).toMatchObject({ responseId: 'gemini_1_1' });
-  s.live.activity(true);
-  s.receive({ serverContent: { inputTranscription: { text: 'Neue Frage' } } });
-  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_1_in' });
   s.live.reportPlayed({} as never);
   s.live.cancelResponse();
   s.live.submitToolResult('unknown', {} as never);
   s.live.close();
-  expect(s.live.sendAudio(packet())).toBe(false);
+  expect(s.live.sendAudio()).toBe(false);
 });
 
-test('Gemini separates interrupted input from the preceding question before turnComplete', () => {
-  const s = fixture();
-  s.start();
-  s.receive({ serverContent: { inputTranscription: { text: 'Original question.' } } });
-  s.receive({ serverContent: { outputTranscription: { text: 'Original answer' } } });
-  s.receive({
-    serverContent: { interrupted: true, inputTranscription: { text: 'Wait' } },
-  });
-  s.receive({ serverContent: { turnComplete: true } });
-  s.receive({ serverContent: { inputTranscription: { text: ', please.' } } });
-  s.live.activity(true);
-  s.live.activity(false);
-  s.receive({ serverContent: { inputTranscription: { text: 'Next question.' } } });
-  expect(s.events.filter((e) => e.type === 'transcript' && e.role === 'user')).toMatchObject([
-    { inputId: 'gemini_1_0_in', text: 'Original question.' },
-    { inputId: 'gemini_1_1_in', text: 'Wait' },
-    { inputId: 'gemini_1_1_in', text: ', please.' },
-    { inputId: 'gemini_1_2_in', text: 'Next question.' },
+test('Gemini gives each caller utterance its own input, also across an interruption', async () => {
+  const s = geminiFixture();
+  await s.start();
+  s.receive(google.transcriptStart('tr_0', 'user'));
+  s.receive(google.delta('tr_0', 'Original question.'));
+  s.receive(google.transcriptStart('tr_1', 'model'));
+  s.receive(google.delta('tr_1', 'Original answer'));
+  s.receive(google.transcriptStart('tr_2', 'user'));
+  s.receive(google.interrupted);
+  s.receive(google.delta('tr_2', 'Wait'));
+  s.receive(google.status('idle'));
+  s.receive(google.delta('tr_2', ', please.'));
+  s.receive(google.transcriptStart('tr_3', 'user'));
+  s.receive(google.delta('tr_3', 'Next question.'));
+  expect(s.ofType('transcript').filter(({ role }) => role === 'user')).toMatchObject([
+    { inputId: 'gemini_1_tr_0_in', text: 'Original question.' },
+    { inputId: 'gemini_1_tr_2_in', text: 'Wait' },
+    { inputId: 'gemini_1_tr_2_in', text: ', please.' },
+    { inputId: 'gemini_1_tr_3_in', text: 'Next question.' },
   ]);
   s.live.close();
 });
 
-test('Gemini automatic activity detection separates questions without client activity or interim text', () => {
-  const s = fixture();
-  s.start();
-  s.receive({ serverContent: { inputTranscription: { text: 'Which' } } });
-  s.receive({ serverContent: { outputTranscription: { text: 'The current one.' } } });
-  s.receive({ serverContent: { generationComplete: true } });
-  s.receive({ serverContent: { inputTranscription: { text: ' build?' } } });
-  s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
-  s.receive({ serverContent: { inputTranscription: { text: 'And the' } } });
-  s.receive({ serverContent: { inputTranscription: { text: ' release?' } } });
-  expect(s.events.filter((e) => e.type === 'transcript' && e.role === 'user')).toMatchObject([
-    { inputId: 'gemini_1_0_in', text: 'Which' },
-    { inputId: 'gemini_1_0_in', text: ' build?' },
-    { inputId: 'gemini_1_1_in', text: 'And the' },
-    { inputId: 'gemini_1_1_in', text: ' release?' },
+test('Gemini needs no client activity and stores no interim or empty text', async () => {
+  const s = geminiFixture();
+  await s.start();
+  s.receive(google.transcriptStart('tr_0', 'user'));
+  const offset = s.events.length;
+  s.receive(google.delta('tr_0', 'Whi', 'interim'));
+  s.receive(google.delta('tr_0', ''));
+  expect(s.events.slice(offset).map(({ type }) => type)).toEqual(['userActivity', 'userActivity']);
+  s.receive(google.delta('tr_0', 'Which build?'));
+  // An interim or unknown answer part is no transcript either.
+  s.receive(google.delta('unknown', 'The', 'interim'));
+  s.receive(google.delta('unknown', 'The current one.'));
+  expect(s.ofType('transcript')).toMatchObject([
+    { role: 'user', text: 'Which build?' },
+    { role: 'assistant', text: 'The current one.', responseId: 'gemini_1_0' },
   ]);
   s.live.close();
 });
 
-test('Gemini projects independent input across generation and turn boundaries', () => {
-  const s = fixture();
+test('Gemini projects independent input across generation and turn boundaries', async () => {
+  const s = geminiFixture();
   const { store } = harness();
   const { id, conversationId } = store.create('/test');
   try {
     s.live.subscribe((event) => {
       if (event.type === 'transcript') rememberTranscript(store, id, event);
     });
-    s.live.connect({
-      ...input,
-      tools: [{ name: 'read', description: 'Read an item', parameters: { type: 'object' } }],
-    });
-    s.ready();
-    s.live.activity(true);
-    s.receive({ serverContent: { inputTranscription: { text: 'Rück' } } });
-    s.live.activity(false);
-    s.receive({ serverContent: { outputTranscription: { text: 'Ich ' } } });
-    s.receive({ toolCall: { functionCalls: [{ id: 'tool', name: 'read', args: {} }] } });
+    await s.listen({ ...input, tools: [read] });
+    const speak = (transcript: string, source: 'user' | 'model', text: string) => {
+      s.receive(google.transcriptStart(transcript, source));
+      s.receive(google.delta(transcript, text));
+    };
+    speak('tr_0', 'user', 'Rück');
+    speak('tr_1', 'model', 'Ich ');
+    s.receive(google.call('tool', 'read'));
     expect(s.events.at(-1)).toMatchObject({ type: 'toolRequested', callId: 'tool' });
-    s.receive({
-      serverContent: { outputTranscription: { text: 'lese.' }, generationComplete: true },
-    });
-    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
-    s.receive({ serverContent: { inputTranscription: { text: 'meldung' } } });
-    expect(s.events.at(-1)).toMatchObject({ inputId: 'gemini_1_0_in', text: 'meldung' });
-    s.receive({ serverContent: { interimInputTranscription: { text: 'Einen' } } });
-    s.receive({ serverContent: { inputTranscription: { text: 'Einen Moment.' } } });
-    s.receive({ serverContent: { outputTranscription: { text: 'Lange' } } });
-    s.receive({ serverContent: { interrupted: true, turnComplete: true } });
-    s.receive({ serverContent: { outputTranscription: { text: 'Neu.' }, turnComplete: true } });
-    expect(s.events.filter((event) => event.type === 'outputTurn')).toMatchObject([
-      { responseId: 'gemini_1_0', interrupted: false },
-      { responseId: 'gemini_1_1', interrupted: true },
-      { responseId: 'gemini_1_2', interrupted: false },
-    ]);
+    s.receive(google.delta('tr_1', 'lese.'));
+    s.receive(google.status('idle'));
+    s.receive(google.delta('tr_0', 'meldung'));
+    expect(s.events.at(-1)).toMatchObject({ inputId: 'gemini_1_tr_0_in', text: 'meldung' });
+    s.receive(google.transcriptStart('tr_2', 'user'));
+    s.receive(google.delta('tr_2', 'Einen', 'interim'));
+    s.receive(google.delta('tr_2', 'Einen Moment.'));
+    speak('tr_3', 'model', 'Lange');
+    s.receive(google.interrupted);
+    speak('tr_4', 'model', 'Neu.');
+    s.receive(google.status('idle'));
+    expect(
+      s
+        .ofType('transcript')
+        .filter(({ role }) => role === 'assistant')
+        .map(({ responseId }) => responseId),
+    ).toEqual(['gemini_1_0', 'gemini_1_0', 'gemini_1_1', 'gemini_1_2']);
     expect(
       threadItems(store.conversations.history(id), {}, conversationId).map((row) => row.text),
     ).toEqual(['Rückmeldung', 'Ich lese.', 'Einen Moment.', 'Lange', 'Neu.']);
@@ -606,133 +480,218 @@ test('Gemini projects independent input across generation and turn boundaries', 
   }
 });
 
-test('streaming resampling keeps duration, polarity and carry across packet boundaries', () => {
-  const one = new GeminiInput(),
-    split = new GeminiInput();
-  const samples = new Int16Array([-3000, 0, 3000, -32768, -32768, -32768]);
-  expect(split.convert(samples.slice(0, 1))).toBe('');
-  const first = split.convert(samples.slice(1, 4));
-  const second = split.convert(samples.slice(4));
-  expect(atob(first) + atob(second)).toBe(atob(one.convert(samples)));
-  const raw = atob(first);
-  const view = new DataView(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer);
-  expect([view.getInt16(0, true), view.getInt16(2, true)]).toEqual([-2000, 2000]);
+test('Gemini reports the start, end and interruption of each answer once', async () => {
+  const s = geminiFixture();
+  await s.start();
+  const offset = s.events.length;
+  s.receive(google.audioStart);
+  s.receive(google.audioStart);
+  s.receive(google.status('requires_action'));
+  s.receive(google.status('idle'));
+  s.receive(google.audioStart);
+  s.receive(google.interrupted);
+  s.receive(google.status('idle'));
+  expect(s.events.slice(offset).map(({ type }) => type)).toEqual([
+    'outputStarted',
+    'outputEnded',
+    'outputStarted',
+    'outputInterrupted',
+  ]);
+  s.live.close();
 });
 
 test('only observed modalities on the priced model contribute to the displayed estimate', () => {
-  const usage = {
-    promptTokenCount: 100000,
-    responseTokenCount: 10000,
-    promptTokensDetails: [
-      { modality: 'TEXT', tokenCount: 10000 },
-      { modality: 'AUDIO', tokenCount: 90000 },
-    ],
-    responseTokensDetails: [
-      { modality: 'TEXT', tokenCount: 1000 },
-      { modality: 'AUDIO', tokenCount: 9000 },
-    ],
-  };
-  const priced = 'gemini-4-live';
-  expect(geminiUsage(usage, priced).estimatedUsd).toBeCloseTo(0.39);
-  const unknown = geminiUsage(usage, 'custom-live');
+  const usage = totals({ text: 10000, audio: 90000 }, { text: 1000, audio: 9000 });
+  const priced = 'gemini-live-1';
+  const report = (value: object, model: string = priced) => new GeminiUsage().report(value, model);
+  expect(report(usage)?.estimatedUsd).toBeCloseTo(0.39);
+  expect(report(usage)).not.toHaveProperty('pricingGap');
+  const unknown = report(usage, 'custom-live')!;
   expect(unknown).not.toHaveProperty('estimatedUsd');
   expect(unknown).not.toHaveProperty('priceVersion');
   expect(unknown.limitEstimateUsd).toBeCloseTo(0.39);
   expect(unknown.inputTokens).toBe(100000);
 
-  const partial = geminiUsage(
-    {
-      promptTokenCount: 10000,
-      responseTokenCount: 10000,
-      responseTokensDetails: [{ modality: 'TEXT', tokenCount: 10000 }],
-      thoughtsTokenCount: 1000,
-      totalTokenCount: 22000,
-    },
-    priced,
-  );
-  expect(partial.estimatedUsd).toBeCloseTo(0.045);
+  const partial = report({
+    total_input_tokens: 10000,
+    total_output_tokens: 10000,
+    output_tokens_by_modality: [{ modality: 'TEXT', tokens: 10000 }],
+    total_thought_tokens: 1000,
+    total_tokens: 22000,
+  })!;
+  // Thinking is billed as text output.
+  expect(partial.estimatedUsd).toBeCloseTo(0.0495);
   expect(partial.pricingGap).toBe('token_pricing_incomplete');
-  expect(partial.limitEstimateUsd).toBeCloseTo(0.099);
-  expect(geminiUsage({ totalTokenCount: 10000 }, priced)).toMatchObject({
+  expect(partial.outputTokens).toBe(11000);
+  expect(partial.limitEstimateUsd).toBeCloseTo(0.0915);
+  expect(report({ total_tokens: 10000 })).toMatchObject({
     totalTokens: 10000,
     limitEstimateUsd: 0.12,
     pricingGap: 'token_pricing_incomplete',
   });
-  expect(geminiUsage({}, priced)).not.toHaveProperty('estimatedUsd');
-  expect(geminiUsage({ totalTokenCount: 0 }, priced).estimatedUsd).toBe(0);
+  // Rows without a count or of another modality add nothing.
+  expect(
+    report({
+      total_input_tokens: 10,
+      input_tokens_by_modality: [{ modality: 'text' }, { modality: 'image', tokens: 10 }],
+    })?.tokens,
+  ).toMatchObject({ input: { text: 0, audio: 0 } });
+  expect(report({})).toBeUndefined();
+  expect(report({ total_tokens: 0 })).toBeUndefined();
+});
+
+test('running totals become the step since the last report, per interaction', () => {
+  const usage = new GeminiUsage();
+  const first = totals({ text: 100 }, { audio: 40 }, 7);
+  expect(usage.report(first, 'gemini-live-1')).toMatchObject({
+    inputTokens: 100,
+    outputTokens: 47,
+    totalTokens: 147,
+  });
+  expect(usage.report(first, 'gemini-live-1')).toBeUndefined();
+  expect(usage.report(totals({ text: 160 }, { audio: 90 }, 7), 'gemini-live-1')).toMatchObject({
+    tokens: { input: { text: 60, audio: 0 }, output: { text: 0, audio: 50 }, thoughts: 0 },
+    totalTokens: 110,
+  });
+  usage.reset();
+  expect(usage.report(first, 'gemini-live-1')).toMatchObject({ totalTokens: 147 });
 });
 
 test('cached Gemini input is priced at the cached rate only when fully classified', () => {
   const report = {
-    promptTokenCount: 100000,
-    cachedContentTokenCount: 80000,
-    totalTokenCount: 100000,
-    promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 100000 }],
-    cacheTokensDetails: [{ modality: 'AUDIO', tokenCount: 80000 }],
+    ...totals({ audio: 100000 }, {}),
+    total_cached_tokens: 80000,
+    cached_tokens_by_modality: [{ modality: 'audio', tokens: 80000 }],
   };
-  const priced = geminiUsage(report, 'gemini-live-1');
+  const usage = (value: object, model = 'gemini-live-1') => new GeminiUsage().report(value, model)!;
+  const priced = usage(report);
   expect(priced.estimatedUsd).toBeCloseTo(0.072, 9);
   expect(priced.limitEstimateUsd).toBeCloseTo(0.072, 9);
   expect(priced.priceVersion).toBe('2026-12-24');
   expect(priced).not.toHaveProperty('pricingGap');
-  for (const [usage, model] of [
-    [{ ...report, cacheTokensDetails: undefined }, 'gemini-live-1'],
-    [{ ...report, cacheTokensDetails: [{ modality: 'AUDIO', tokenCount: 1 }] }, 'gemini-live-1'],
-    [{ ...report, cacheTokensDetails: [{ modality: 'TEXT', tokenCount: 80000 }] }, 'gemini-live-1'],
-    [report, 'gemini-4-live'],
-  ] as const) {
-    const unknown = geminiUsage(usage, model);
-    expect(unknown).not.toHaveProperty('estimatedUsd');
+  for (const cached of [
+    [],
+    [{ modality: 'audio', tokens: 1 }],
+    [{ modality: 'text', tokens: 80000 }],
+  ]) {
+    const unknown = usage({ ...report, cached_tokens_by_modality: cached });
+    // Without the cached share the input stays out of the estimate.
+    expect(unknown.estimatedUsd).toBe(0);
     expect(unknown.pricingGap).toBe('token_pricing_incomplete');
     expect(unknown.limitEstimateUsd).toBeCloseTo(0.3, 9);
   }
+  const other = usage(report, 'custom-live');
+  expect(other).not.toHaveProperty('estimatedUsd');
+  expect(other.limitEstimateUsd).toBeCloseTo(0.3, 9);
 });
 
-test('Gemini rejects hosted tools and missing model, ignores stale socket callbacks and reports transport failures', () => {
-  const s = fixture();
-  expect(() => s.live.connect({ ...input, model: '' })).toThrow();
+test('a usage report that ends the session stops the handling of its status', async () => {
+  const s = geminiFixture();
+  await s.listen();
+  s.receive(google.audioStart);
+  s.live.subscribe((event) => {
+    if (event.type === 'usage') s.live.close();
+  });
+  s.receive(google.status('failed', totals({ text: 10 }, {})));
+  expect(s.ofType('closed')).toEqual([
+    { type: 'closed', providerGen: 1, reason: 'close_requested' },
+  ]);
+});
+
+test('Gemini rejects hosted tools and a missing model, and reports refused and broken messages', async () => {
+  const s = geminiFixture();
+  expect(() => s.live.connect({ ...input, model: '' })).toThrow('requires a model');
   expect(() => s.live.connect({ ...input, hostedTools: [{ type: 'web_search' }] })).toThrow(
     'local tools only',
   );
-  s.start();
-  const old = s.connections[0]!.events;
-  s.live.connect({ ...input, providerGen: 2 });
-  s.ready();
-  const count = s.events.length;
-  old.open();
-  old.message('{}');
-  old.closed();
-  old.error();
-  expect(s.events).toHaveLength(count);
-  s.connections[1]!.events.message('invalid json');
-  expect(s.events.at(-1)).toMatchObject({ type: 'error', code: 'invalid_provider_event' });
-  s.receive({ error: { message: 'do not expose provider details' } });
+  expect(() => s.live.connect({ ...input, options: {} })).toThrow('local tools only');
+  s.live.connect(input);
+  await s.live.negotiate(sdpOffer);
+  s.receive(google.error('do not expose provider details'));
   expect(s.events.at(-1)).toMatchObject({
     type: 'error',
     code: 'provider_error',
     message: 'provider_error',
   });
-  s.receive({
-    serverContent: {
-      modelTurn: {
-        parts: [{ inlineData: { mimeType: 'audio/pcm', data: btoa('x') } }, { text: 'ignored' }],
-      },
-    },
-  });
+  s.receive(google.connected);
+  s.live.connect({ ...input, providerGen: 2 });
+  await s.live.negotiate(sdpOffer);
+  const events = s.events.length;
+  s.receive(google.connected, 1);
+  expect(s.events).toHaveLength(events);
+  s.live.providerEvent(s.connection(), 'invalid json', false);
   expect(s.events.at(-1)).toMatchObject({ type: 'error', code: 'invalid_provider_event' });
-  s.congest();
-  expect(s.live.sendAudio(packet(undefined, 2))).toBe(false);
-  s.connections[1]!.events.error();
-  expect(s.events.at(-1)).toMatchObject({ type: 'closed', reason: 'transport_error' });
-  s.connections[1]!.events.closed();
-  expect(
-    s.events.filter((event) => event.type === 'closed' && event.providerGen === 2),
-  ).toHaveLength(1);
+  // A new or unknown message type changes nothing.
+  const known = s.events.length;
+  s.receive({ event_type: 'interaction.something_new' });
+  expect(s.events).toHaveLength(known);
+  s.live.close();
+  s.live.close();
+  expect(s.ofType('closed').filter(({ providerGen }) => providerGen === 2)).toHaveLength(1);
+});
+
+test.each([
+  [google.cancelled, 'transport_closed'],
+  [google.completed, 'transport_closed'],
+  [google.status('completed'), 'transport_closed'],
+  [google.status('cancelled'), 'transport_closed'],
+  [google.status('failed'), 'provider_failed'],
+])('an end that Google reports closes the call without another cancel: %j', async (end, reason) => {
+  const s = geminiFixture();
+  await s.listen();
+  s.receive(end);
+  expect(s.ofType('closed')).toEqual([{ type: 'closed', providerGen: 1, reason }]);
+  s.time.advance(60000);
+  expect(s.sockets).toHaveLength(0);
+  expect(s.time.pending).toBe(0);
+});
+
+test('typed text, progress and own answers need a connected peer', async () => {
+  const s = geminiFixture();
+  const typed = envelope(s.time, 'typed', 'typed', 'Hallo');
+  const progress = profileText('Still working.');
+  expect(s.live.sendText(typed)).toBe(false);
+  expect(s.live.appendAssistant(undefined, typed)).toBe(false);
+  expect(() => s.live.inject(progress, 'silent')).toThrow('disconnected');
+  s.live.readyToneEnded();
+  await s.start();
+  // Nothing is said before the caller has heard the ready tone, nor while an answer runs.
+  s.live.toolProgress(progress);
+  s.live.readyToneEnded();
+  s.live.toolProgress(progress);
+  s.live.toolProgress(progress);
+  expect(s.commands()).toEqual([said([progress], 'queue')]);
+  const offset = s.events.length;
+  expect(s.live.sendText(typed)).toBe(true);
+  expect(s.commands(offset)).toEqual([said(['Hallo'])]);
+  expect(s.live.appendAssistant(undefined, envelope(s.time, 'answer', 'typed', 'Yes.'))).toBe(true);
+  s.receive(google.status('idle'));
+  s.time.advance(0);
+  expect(s.commands().at(-1)).toEqual(
+    said([JSON.stringify({ assistantReply: { role: 'assistant', text: 'Yes.' } })], 'silent'),
+  );
   s.live.close();
 });
 
-test('relay clears the playback epoch on provider interruption and ends a limited session without retry', () => {
-  const s = fixture();
+test('a tool update reaches only a connected session of a known model', async () => {
+  const s = geminiFixture();
+  expect(s.live.updateTools([read])).toBe('next-call');
+  await s.listen();
+  expect(s.live.updateTools([read])).toBe('sent');
+  expect(s.commands()).toEqual([
+    { event_type: 'interaction.update', tools: [{ type: 'function', ...read }] },
+  ]);
+  s.receive(google.call('new', 'read'));
+  expect(s.ofType('toolRequested')).toMatchObject([{ callId: 'new' }]);
+  s.receive(google.reconnect);
+  expect(s.live.updateTools([])).toBe('next-call');
+  await s.listen({ ...input, model: 'custom-live' });
+  expect(s.live.updateTools([read])).toBe('next-call');
+  s.live.close();
+});
+
+test('relay clears the playback epoch on provider interruption and ends a limited session without retry', async () => {
+  const s = geminiFixture();
   const { store } = harness(undefined, s.time.clock),
     id = store.resume('/test').id;
   const config = effectiveConfig(
@@ -753,8 +712,8 @@ test('relay clears the playback epoch on provider interruption and ends a limite
     ],
     false,
   );
-  expect(resolvedLive(config.values.profile).transport).toBe('websocket');
-  const selected = configuredLive(config.values, s.factory);
+  expect(resolvedLive(config.values.profile).transport).toBe('webrtc');
+  const selected = configuredLive(config.values);
   expect(selected.capabilities.toolMode).toBe('native');
   expect(() =>
     configuredLive({
@@ -764,7 +723,7 @@ test('relay clears the playback epoch on provider interruption and ends a limite
         live: { adapter: 'gemini-live', adapters: { 'gemini-live': { transport: 'webrtc' } } },
       },
     }),
-  ).toThrow('Invalid adapter setting: transport');
+  ).toThrow('Delete the line "transport = ..." from [profile.live.adapters.gemini-live]');
   const relay = new VoiceRelay({
     store,
     sessionId: id,
@@ -778,38 +737,53 @@ test('relay clears the playback epoch on provider interruption and ends a limite
     digest: { hash: (t) => t },
     token: () => 'token',
   });
-  const sent: string[] = [];
+  const sent: { type: string; data?: string }[] = [];
   let closed = 0;
   const link = {
     send: (data: string | Uint8Array) => {
-      if (typeof data === 'string') sent.push(data);
+      if (typeof data === 'string') sent.push(JSON.parse(data) as { type: string });
       return true;
     },
     close() {
       closed++;
     },
   };
+  const state = () => store.snapshot(id).session;
+  const control = (value: object) => {
+    const { clientGen, providerGen, playbackEpoch } = state();
+    relay.receive(link, JSON.stringify({ clientGen, providerGen, playbackEpoch, ...value }));
+  };
+  const forward = (value: object) =>
+    control({ type: 'provider_event', connection: 1, data: JSON.stringify(value) });
   try {
     relay.attach(link);
-    relay.receive(link, JSON.stringify({ type: 'hello', version: 1, newStart: true }));
-    s.ready();
-    const epoch = store.snapshot(id).session.playbackEpoch;
-    s.receive({ serverContent: { interrupted: true } });
-    expect(store.snapshot(id).session.playbackEpoch).toBe(epoch + 1);
-    expect(sent.map((v) => JSON.parse(v) as object)).toContainEqual({
+    relay.receive(
+      link,
+      JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
+    );
+    expect(sent.at(-1)).toMatchObject({
+      type: 'rtc.offer_requested',
+      channel: { label: 'events', connection: 1 },
+    });
+    control({ type: 'webrtc_offer', sdp: sdpOffer });
+    await tick();
+    forward(google.connected);
+    const epoch = state().playbackEpoch;
+    forward(google.interrupted);
+    expect(state().playbackEpoch).toBe(epoch + 1);
+    expect(sent).toContainEqual({
       type: 'connection',
       reason: 'provider_generation',
       providerGen: 1,
       playbackEpoch: epoch + 1,
-    });
-    // Periodic refresh sends only when the state changes.
-    s.time.advance(61000);
-    expect(s.connections[0]!.sent).toHaveLength(2);
-    s.receive({ usageMetadata: { promptTokenCount: 400000 } });
+    } as never);
+    forward(google.status('in_progress', totals({ audio: 400000 }, {})));
     expect(relay.callActive).toBe(false);
     expect(closed).toBe(1);
+    // The page is told to say the farewell before the server cancels on its own.
+    expect(sent.map(({ type }) => type)).toContain('rtc.close_requested');
     s.time.advance(10000);
-    expect(s.connections).toHaveLength(1);
+    expect(s.requests).toHaveLength(2);
     expect(store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);
   } finally {
     relay.close();
@@ -864,148 +838,93 @@ test('Gemini defaults resolve only its own environment key, with explicit refere
   expect(reads).toEqual(['GEMINI_API_KEY', 'EXPLICIT_GEMINI']);
 });
 
-test('local Gemini detection sends bounded speech prefix and client boundaries, provider mode ignores them', () => {
-  const s = fixture();
-  s.live.activity(true);
-  s.live.connect({ ...input, interruptionSource: 'local', prefixPaddingMs: 2000 });
-  s.ready();
-  expect(s.connections[0]!.sent[0]).toMatchObject({
-    setup: {
-      realtimeInputConfig: {
-        automaticActivityDetection: { disabled: true },
-      },
-    },
-  });
-  for (let i = 0; i < 20; i++) s.live.sendAudio(packet(new Int16Array(480).fill(100)));
-  expect(s.connections[0]!.sent).toHaveLength(1);
-  s.live.activity(false);
-  s.live.activity(true);
-  s.live.activity(true);
-  expect(s.connections[0]!.sent[1]).toEqual({ realtimeInput: { activityStart: {} } });
-  const prefix = s.connections[0]!.sent[2] as { realtimeInput: { audio: { data: string } } };
-  expect(atob(prefix.realtimeInput.audio.data)).toHaveLength(6400);
-  s.live.sendAudio(packet());
-  s.live.activity(false);
-  expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityEnd: {} } });
-  s.live.activity(true); // empty prefix is not resent
-  expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityStart: {} } });
-  s.live.close();
-  s.start();
-  const before = s.connections[1]!.sent.length;
-  s.live.activity(true);
-  s.live.activity(false);
-  expect(s.connections[1]!.sent).toHaveLength(before);
-  s.live.close();
-});
-
-test('provider detection values are independent and completed turn spans cover all output fragments', () => {
-  const s = fixture();
-  s.live.connect({
-    ...input,
+test('provider detection values are sent independently and only when set', async () => {
+  const s = geminiFixture();
+  const bare = { ...input };
+  delete bare.voice;
+  await s.start({
+    ...bare,
+    language: 'de-DE',
     startSensitivity: 'high',
     endSensitivity: 'low',
-    prefixPaddingMs: 200,
+    prefixPaddingMs: 0,
     silenceDurationMs: 500,
   });
-  s.ready();
-  expect(s.connections[0]!.sent[0]).toMatchObject({
-    setup: {
-      realtimeInputConfig: {
-        automaticActivityDetection: {
-          startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-          endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
-          prefixPaddingMs: 200,
-          silenceDurationMs: 500,
-        },
-      },
+  expect(s.requests[0]!.body).toHaveProperty('generation_config', {
+    speech_config: [{ language: 'de-DE' }],
+    audio_config: {
+      start_of_speech_sensitivity: 'high',
+      end_of_speech_sensitivity: 'low',
+      prefix_padding_ms: 0,
+      silence_duration_ms: 500,
     },
   });
-  for (const text of ['Eine ', 'lange ', 'Antwort.'])
-    s.receive({
-      serverContent: {
-        outputTranscription: { text },
-        modelTurn: {
-          parts: [{ inlineData: { mimeType: 'audio/pcm', data: btoa('\0'.repeat(480)) } }],
-        },
-      },
-    });
-  s.receive({ serverContent: { generationComplete: true } });
-  expect(s.events.filter((e) => e.type === 'outputTurn')).toHaveLength(0);
-  s.receive({ serverContent: { turnComplete: true } });
-  expect(s.events.filter((e) => e.type === 'outputTurn')).toEqual([
-    {
-      type: 'outputTurn',
-      providerGen: 1,
-      responseId: 'gemini_1_0',
-      startPosition: 0,
-      endPosition: 720,
-      interrupted: false,
-    },
-  ]);
+  await s.start(bare);
+  expect(s.requests.at(-2)!.body).not.toHaveProperty('generation_config');
   s.live.close();
 });
 
-test('a pending or active turn blocks corrections and append until a confirmed idle boundary', () => {
-  const s = fixture();
-  const { store } = harness(undefined, s.time.clock);
-  const id = store.create('/test').id;
-  try {
-    s.start();
-    const text = externalEnvelope(store, id, {
-      id: 'typed',
-      source: 'fixture',
-      kind: 'typed',
-      time: s.time.clock.now(),
-      text: 'Hallo',
-    });
-    expect(s.live.sendText(text)).toBe(true);
-    const sent = s.connections[0]!.sent;
-    const offset = sent.length;
-    const correction = profileText('Listen to the user.');
-    s.live.inject(profileText('Context'), 'silent');
-    expect(s.live.steer(correction)).toBe(false);
-    expect(s.events.at(-1)).toMatchObject({ type: 'steerResult', transportResult: 'unavailable' });
-    s.receive({ serverContent: { outputTranscription: { text: 'Hello' } } });
-    s.live.cancelResponse();
-    expect(s.live.steer(correction)).toBe(false);
-    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } });
-    s.time.advance(0);
-    expect(sent).toHaveLength(offset);
-    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
-    s.time.advance(0);
-    expect(sent.at(-1)).toMatchObject({ clientContent: { turnComplete: false } });
-    expect(s.live.steer(correction)).toBe(true);
-    expect(s.events.at(-1)).toMatchObject({ type: 'steerResult', transportResult: 'accepted' });
-  } finally {
-    s.live.close();
-    store.close();
-  }
+test('a pending or active turn blocks corrections and context until a confirmed idle status', async () => {
+  const s = geminiFixture();
+  await s.listen();
+  s.receive(google.status('idle'));
+  const typed = envelope(s.time, 'typed', 'typed', 'Hallo');
+  expect(s.live.sendText(typed)).toBe(true);
+  const offset = s.events.length;
+  const correction = profileText('Listen to the user.');
+  const context = profileText('Context');
+  s.live.inject(context, 'silent');
+  expect(s.live.steer(correction)).toBe(false);
+  expect(s.events.at(-1)).toMatchObject({ type: 'steerResult', transportResult: 'unavailable' });
+  s.receive(google.status('in_progress'));
+  s.receive(google.audioStart);
+  s.live.cancelResponse();
+  expect(s.live.steer(correction)).toBe(false);
+  s.receive(google.audioStop);
+  s.time.advance(0);
+  expect(s.commands(offset)).toEqual([]);
+  s.receive(google.status('idle'));
+  s.time.advance(0);
+  expect(s.commands(offset)).toEqual([said([context], 'silent')]);
+  expect(s.live.steer(correction, { interruptionId: 'cut', responseId: 'gemini_1_0' })).toBe(true);
+  expect(s.commands().at(-1)).toEqual(said([correction], 'silent'));
+  expect(s.events.at(-1)).toMatchObject({
+    type: 'steerResult',
+    transportResult: 'accepted',
+    interruptionId: 'cut',
+    responseId: 'gemini_1_0',
+    providerAcceptance: 'unknown',
+    bytes: correction.length,
+  });
+  s.receive(google.reconnect);
+  expect(s.live.steer(correction)).toBe(false);
+  expect(s.events.at(-1)).toMatchObject({ transportResult: 'rejected' });
+  s.live.close();
 });
 
 for (const change of ['expiry', 'correction'] as const) {
-  test(`Gemini drops a queued notice after ${change} before sending any spoken content`, () => {
-    const s = fixture();
+  test(`Gemini drops a queued notice after ${change} before sending any spoken content`, async () => {
+    const s = geminiFixture();
     const f = messagesFixture();
     try {
-      s.start();
-      s.receive({ serverContent: { outputTranscription: { text: 'Still speaking.' } } });
+      await s.listen();
+      s.receive(google.audioStart);
       const delivery = new AttentionPlayback({ attention: f.attention, live: s.live });
-      const input = {
+      const notice = {
         sender: 'External program',
         priority: 'now',
         key: 'location',
         text: 'Earlier office',
         ...(change === 'expiry' && { expires_in: 1 }),
       };
-      const old = f.messages.notify(input);
-      const offset = s.connections[0]!.sent.length;
+      const old = f.messages.notify(notice);
       expect(delivery.inject('now')).toBe(true);
       expect(f.messages.get(old.message.id).attempts[0]?.state).toBe('pending');
       if (change === 'expiry') f.time.advance(1000);
-      else f.messages.notify({ ...input, text: 'Current office' });
-      s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+      else f.messages.notify({ ...notice, text: 'Current office' });
+      s.receive(google.status('idle'));
       s.time.advance(0);
-      expect(s.connections[0]!.sent).toHaveLength(offset);
+      expect(s.commands()).toEqual([]);
       expect(f.messages.get(old.message.id).attempts[0]?.state).toBe('interrupted');
     } finally {
       s.live.close();
@@ -1014,64 +933,71 @@ for (const change of ['expiry', 'correction'] as const) {
   });
 }
 
-test('barge-in, speech end and the interrupted turn do not release an append into the next user turn', () => {
-  const s = fixture();
-  s.start();
-  const sent = s.connections[0]!.sent;
-  s.receive({ serverContent: { outputTranscription: { text: 'First answer.' } } });
-  s.receive({ serverContent: { interrupted: true } });
-  s.live.inject(profileText('Say this later.'), 'spoken');
+test('barge-in, speech end and late input do not release context into the next user turn', async () => {
+  const s = geminiFixture();
+  await s.listen();
+  s.receive(google.audioStart);
+  s.receive(google.transcriptStart('tr_1', 'user'));
+  s.receive(google.interrupted);
+  const later = profileText('Say this later.');
+  s.live.inject(later, 'spoken');
   s.time.advance(0);
-  expect(sent).toHaveLength(1);
   s.live.activity(true);
-  expect(s.live.sendAudio(packet())).toBe(true);
+  s.receive(google.status('idle'));
+  s.time.advance(0);
   s.live.activity(false);
-  s.receive({ serverContent: { turnComplete: true } });
+  s.receive(google.status('in_progress'));
+  s.receive(google.delta('tr_1', 'Stop.'));
+  s.receive(google.audioStart);
   s.time.advance(0);
-  expect(sent).toHaveLength(2);
-  s.receive({ serverContent: { outputTranscription: { text: 'The next answer.' } } });
+  expect(s.commands()).toEqual([]);
+  s.receive(google.status('idle'));
   s.time.advance(0);
-  expect(sent).toHaveLength(2);
-  s.receive({ serverContent: { turnComplete: true } });
-  s.time.advance(0);
-  expect(sent.at(-1)).toMatchObject({ clientContent: { turnComplete: true } });
+  expect(s.commands()).toEqual([said([later], 'queue')]);
   s.live.close();
 });
 
-test('cancelling the last tool releases context that was waiting solely for tool calls', () => {
-  const s = fixture();
-  s.start();
-  const sent = s.connections[0]!.sent;
-  s.receive({
-    toolCall: {
-      functionCalls: [
-        { id: 'one', name: 'read' },
-        { id: 'two', name: 'read' },
-      ],
-    },
-  });
-  s.live.inject(profileText('Ready after cancellation.'), 'silent');
+test('context waits until every running tool call has its result', async () => {
+  const s = geminiFixture();
+  await s.listen({ ...input, tools: [read] });
+  s.receive(google.status('idle'));
+  s.receive(google.call('one', 'read', { item: 1 }));
+  s.receive(google.call('two', 'read', { item: 2 }));
+  const later = profileText('Ready after the results.');
+  s.live.inject(later, 'silent');
   s.time.advance(0);
-  expect(sent).toHaveLength(1);
-  s.receive({ toolCallCancellation: { ids: ['one'] } });
+  expect(s.commands()).toEqual([]);
+  const result = envelope(s.time, 'result', 'result', '{"status":"succeeded"}');
+  s.live.submitToolResult('one', result);
+  s.receive(google.status('idle'));
   s.time.advance(0);
-  expect(sent).toHaveLength(1);
-  s.receive({ toolCallCancellation: { ids: ['two'] } });
+  expect(s.commands()).toHaveLength(1);
+  s.live.submitToolResult('two', result);
+  s.receive(google.status('idle'));
   s.time.advance(0);
-  expect(sent.at(-1)).toMatchObject({ clientContent: { turnComplete: false } });
+  expect(s.commands().at(-1)).toEqual(said([later], 'silent'));
   s.live.close();
 });
 
-test('Gemini local defaults really use LOW Silero sensitivity and preserve explicit choices', async () => {
+test('a tool result of an old provider session is dropped', async () => {
+  const s = geminiFixture();
+  await s.listen({ ...input, tools: [read] });
+  s.receive(google.call('call', 'read'));
+  const result = envelope(s.time, 'result', 'result', '{"status":"succeeded"}');
+  s.live.submitToolResult('call', result, 0);
+  expect(s.commands()).toEqual([]);
+  s.live.close();
+  s.live.submitToolResult('call', result, 1);
+  expect(s.commands()).toEqual([]);
+});
+
+test('Gemini defaults use LOW Silero sensitivity and preserve explicit choices', async () => {
   const { welcomeFrame } = await import('../../packages/server/src/ingress/relay-output');
   const { store, db } = harness();
   const session = store.create('/test');
   const profile = effectiveConfig([], false).values.profile;
   profile.prompt = 'Fixture prompt';
-  profile.live = {
-    adapter: 'gemini-live',
-    adapters: { 'gemini-live': { interruptionSource: 'local' } },
-  };
+  profile.live = { adapter: 'gemini-live', adapters: { 'gemini-live': {} } };
   const welcome = () =>
     welcomeFrame(session, { profile, resolved: resolvedLive(profile) }, 'token', false);
   expect(welcome().detector.startThreshold).toBe(0.8);
@@ -1083,16 +1009,19 @@ test('Gemini local defaults really use LOW Silero sensitivity and preserve expli
   db.close();
 });
 
-test('local speech ends on microphone pause, client loss and provider shutdown', () => {
+test('local speech ends on microphone pause, client loss and provider shutdown', async () => {
   for (const cause of ['paused', 'off', 'detach', 'finish'] as const) {
-    const s = fixture();
+    const s = geminiFixture();
     const h = harness(undefined, s.time.clock),
       id = h.store.create('/test').id;
     const profile = effectiveConfig([], false).values.profile;
     profile.prompt = 'Fixture prompt';
-    profile.live = {
-      adapter: 'gemini-live',
-      adapters: { 'gemini-live': { interruptionSource: 'local' } },
+    profile.live = { adapter: 'gemini-live', adapters: { 'gemini-live': {} } };
+    const speech: boolean[] = [];
+    const activity = s.live.activity.bind(s.live);
+    s.live.activity = (speaking) => {
+      speech.push(speaking);
+      activity(speaking);
     };
     const relay = new VoiceRelay({
       store: h.store,
@@ -1107,44 +1036,64 @@ test('local speech ends on microphone pause, client loss and provider shutdown',
       token: () => 'token',
     });
     const link = { send: () => true, close() {} };
+    const control = (value: object) => {
+      const { clientGen, providerGen, playbackEpoch } = h.store.snapshot(id).session;
+      relay.receive(link, JSON.stringify({ clientGen, providerGen, playbackEpoch, ...value }));
+    };
     try {
       relay.attach(link);
-      relay.receive(link, JSON.stringify({ type: 'hello', version: 1, newStart: true }));
-      s.ready();
-      const state = h.store.snapshot(id).session;
-      const generations = {
-        clientGen: state.clientGen,
-        providerGen: state.providerGen,
-        playbackEpoch: state.playbackEpoch,
-      };
       relay.receive(
         link,
-        JSON.stringify({
-          type: 'activity',
-          ...generations,
-          speaking: true,
-          probability: 1,
-          time: 0,
-        }),
+        JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
       );
-      expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityStart: {} } });
+      control({ type: 'webrtc_offer', sdp: sdpOffer });
+      await tick();
+      control({ type: 'provider_event', connection: 1, data: JSON.stringify(google.connected) });
+      control({ type: 'activity', speaking: true, probability: 1, time: 0 });
+      expect(speech.at(-1)).toBe(true);
       // A healthy microphone diagnostic must not end speech.
-      relay.receive(
-        link,
-        JSON.stringify({ type: 'diagnostic', ...generations, time: 1, microphoneState: 'on' }),
-      );
-      expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityStart: {} } });
+      control({ type: 'diagnostic', time: 1, microphoneState: 'on' });
+      expect(speech.at(-1)).toBe(true);
       if (cause === 'detach') relay.detach(link);
       else if (cause === 'finish') relay.receive(link, JSON.stringify({ type: 'finish' }));
-      else
-        relay.receive(
-          link,
-          JSON.stringify({ type: 'diagnostic', ...generations, time: 2, microphoneState: cause }),
-        );
-      expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityEnd: {} } });
+      else control({ type: 'diagnostic', time: 2, microphoneState: cause });
+      expect(speech.at(-1)).toBe(false);
     } finally {
       relay.close();
       h.store.close();
     }
   }
+});
+
+test('a listener can unsubscribe', async () => {
+  const s = geminiFixture();
+  const events: LiveEvent[] = [];
+  const stop = s.live.subscribe((event) => events.push(event));
+  stop();
+  await s.start();
+  expect(events).toEqual([]);
+  s.live.close();
+});
+
+test('calls of one step are requested together, so the server can order them', async () => {
+  const s = geminiFixture();
+  await s.listen({ ...input, tools: [{ name: 'read', description: 'Read', parameters: {} }] });
+  const send = (value: object) =>
+    s.live.providerEvent(s.connection(), JSON.stringify(value), false);
+  // Recorded from Google: `requires_action` can arrive between two parallel calls.
+  send(google.call('one', 'read', { item: 1 }));
+  send(google.status('requires_action'));
+  s.time.advance(100);
+  send(google.call('two', 'read', { item: 2 }));
+  s.time.advance(149);
+  expect(s.ofType('toolRequested')).toEqual([]);
+  s.time.advance(1);
+  expect(s.ofType('toolRequested')).toMatchObject([
+    { callId: 'one', batchSize: 2, toolRoundId: 'one' },
+    { callId: 'two', batchSize: 2, toolRoundId: 'one' },
+  ]);
+  send(google.call('three', 'read', { item: 3 }));
+  s.live.close();
+  s.time.advance(150);
+  expect(s.ofType('toolRequested')).toHaveLength(2);
 });

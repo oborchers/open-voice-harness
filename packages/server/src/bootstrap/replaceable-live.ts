@@ -167,6 +167,7 @@ export function runtimeLive(
       liveAdapter(selection, {
         sockets: ports.liveSockets,
         webRtc: ports.webRtc,
+        http: ports.liveHttp,
         timers: ports.liveScheduler,
         secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
         delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),

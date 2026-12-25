@@ -26,6 +26,11 @@ import { isGeminiModel } from './gemini-models';
 
 export { geminiLiveCapabilities } from './gemini-capabilities';
 
+// Calls of one step arrive as separate messages within a few milliseconds.
+export const geminiStepWindowMs = 150;
+
+type Requested = Extract<LiveEvent, { type: 'toolRequested' }>;
+
 /** Live audio, tool calls and context for one provider session. Audio goes to Google directly. */
 export class GeminiLive implements LiveAdapter {
   readonly capabilities = geminiLiveCapabilities;
@@ -35,11 +40,16 @@ export class GeminiLive implements LiveAdapter {
   private readonly usage = new GeminiUsage();
   private readonly tools = new GeminiTools();
   private readonly context: GeminiContext;
+  private step: Requested[] = [];
+  private cancelStep: (() => void) | undefined;
   private contextLimit: number | undefined;
   private declared: LiveTool[] = [];
   private steerSequence = 0;
 
-  constructor(sessions: GeminiInteractions, scheduler: Scheduler) {
+  constructor(
+    sessions: GeminiInteractions,
+    private readonly scheduler: Scheduler,
+  ) {
     this.link = new GeminiLink(sessions, scheduler, {
       emit: (event) => this.emit(event),
       connected: () => this.connected(),
@@ -144,7 +154,22 @@ export class GeminiLive implements LiveAdapter {
     if (reply) this.link.deliver(reply);
     if (!requested) return;
     this.context.tools(true);
-    this.emit(requested);
+    this.step.push(requested);
+    this.cancelStep?.();
+    this.cancelStep = this.scheduler.after(geminiStepWindowMs, () => this.requestStep());
+  }
+  /** The server orders and checks the calls of one step together, so it gets them as one batch. */
+  private requestStep(): void {
+    const step = this.dropStep();
+    for (const event of step)
+      this.emit(step.length > 1 ? { ...event, batchSize: step.length } : event);
+  }
+  private dropStep(): Requested[] {
+    this.cancelStep?.();
+    this.cancelStep = undefined;
+    const step = this.step;
+    this.step = [];
+    return step;
   }
 
   inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode, admit?: () => boolean): void {
@@ -235,6 +260,7 @@ export class GeminiLive implements LiveAdapter {
     const providerGen = this.link.generation;
     this.output.ended();
     this.context.close();
+    this.dropStep();
     this.tools.clear();
     this.link.close();
     this.emit(geminiClosed(providerGen, reason));

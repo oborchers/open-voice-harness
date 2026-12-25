@@ -10,8 +10,8 @@ tested builds `aae29642` and `b04dfcd7` came shortly before the v0.10.0 tag:
 - The hangup tone with the phone in silent mode
 - A notice left between two calls, read once at the start of the next call
 
-Still open are Chrome, the Home Screen launch, WebSocket, Gemini Live, the lock
-screen, Bluetooth and switching between apps.
+Still open are Chrome, the Home Screen launch, Gemini Live, the lock screen,
+Bluetooth and switching between apps.
 
 Use an authenticated Open Voice Harness instance over HTTPS. Record the release
 tag or exact commit of the build you use. Get approval before starting a call that can incur
@@ -20,7 +20,7 @@ provider charges. Use synthetic phrases and keep one call open at a time.
 In Chrome, test the site in a tab. Then use **Share → Add to Home Screen**,
 enable **Open as Web App** if offered, and launch the new OVH icon. In each
 launch mode test GPT-Live (WebRTC) and, where configured, Gemini Live
-(WebSocket). Record the browser identifier and observed features for each launch.
+(WebRTC). Record the browser identifier and observed features for each launch.
 Use Safari as a comparison if a Chrome run fails. Record the Home Screen launch
 mode and browser identifier separately.
 

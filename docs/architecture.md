@@ -111,7 +111,7 @@ in the server.
 | Adapter     | Connection                                                        | Tool path                       |
 | ----------- | ----------------------------------------------------------------- | ------------------------------- |
 | GPT-Live    | WebRTC.                                                           | Responses or Client delegation. |
-| Gemini Live | WebSocket relay.                                                  | Native function calls.          |
+| Gemini Live | WebRTC, with the data channel passed through the page.           | Native function calls.          |
 | Fake        | In-process fixture. The browser keeps the call silent.            | Provider-free local tests.      |
 
 The [checked Live capability matrix](live-capabilities.md) records provider
@@ -121,10 +121,11 @@ Agent Client Protocol (ACP). The check compares capabilities with offline wire
 evidence. The [release listening checklist](release-listening-checklist.md)
 covers the separate acoustic and mobile evidence.
 
-On WebRTC, the server creates the provider session and owns the control channel.
-The browser negotiates media and receives allowlisted transcript events. On the
-Gemini WebSocket relay, the browser sends and receives audio through OVH. The browser
-stops local playback on interruption. Delivery records only handoff, model acceptance and interruption;
+On WebRTC, the server creates the provider session and owns control. The browser
+negotiates media and receives allowlisted transcript events. GPT-Live's control
+runs over a server sideband. Gemini Live has none, so the page passes its data
+channel to the server, which decides everything. The browser stops local playback
+on interruption. Delivery records only handoff, model acceptance and interruption;
 playback uncertainty stays in the transcript. See [playback and idle behavior](playback-idle.md).
 
 ## Tools and effects

@@ -134,10 +134,13 @@ function priced(step: Totals, model: string, cached: LiveUsageModality | undefin
     output: step.outputBy,
     thoughts: step.thoughts,
   };
+  const known = classified(step.inputBy) + classified(step.outputBy) + step.thoughts > 0;
   return {
-    priceVersion: geminiPricing.version,
-    estimatedUsd: price(tokens, cached ?? none()),
-    ...(incomplete || !cached ? { pricingGap: 'token_pricing_incomplete' } : {}),
+    // Without one classified token there is nothing to price, and no estimate of zero.
+    ...(known
+      ? { priceVersion: geminiPricing.version, estimatedUsd: price(tokens, cached ?? none()) }
+      : {}),
+    ...(incomplete || !cached ? { pricingGap: 'token_pricing_incomplete' as const } : {}),
   };
 }
 

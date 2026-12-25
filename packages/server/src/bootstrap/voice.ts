@@ -3,6 +3,7 @@ import { conversationSummary, summaryModelId } from './summary';
 import type { Store } from '@ovh/core';
 import type {
   LiveAdapter,
+  LiveAdapterPorts,
   AttentionSignal,
   LiveSocketFactory,
   RuntimeConfig,
@@ -34,6 +35,7 @@ export function liveAdapter(
   overrides: {
     sockets?: LiveSocketFactory | undefined;
     webRtc?: WebRtcProvider | undefined;
+    http?: LiveAdapterPorts['http'] | undefined;
     secret: SlotResolver;
     timers?: Scheduler | undefined;
     dispatcher?: ClientDispatcherPorts | undefined;
@@ -45,7 +47,7 @@ export function liveAdapter(
     scheduler: overrides.timers ?? scheduler,
     digest,
     socket: (options) => overrides.sockets ?? liveSockets(options),
-    http: liveHttp,
+    http: overrides.http ?? liveHttp,
     secret: overrides.secret,
     ...(overrides.webRtc ? { webRtc: overrides.webRtc } : {}),
     ...(overrides.dispatcher ? { dispatcher: overrides.dispatcher } : {}),

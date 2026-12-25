@@ -358,14 +358,14 @@ test('Gemini gets the restored wording after an answer that an undo interrupted'
   const edit = { action: 'edit', ...noFields, id: artifactId, revision: 1 };
   await call('edit', { ...edit, edits: [{ old: 'old', new: 'new' }] });
 
-  const inlineData = { mimeType: 'audio/pcm;rate=24000', data: 'AAAAAA==' };
-  peer.emit({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
+  peer.emit({ event_type: 'output.audio.start', stream_id: 'out' });
   const before = peer.frames.length;
   expect((await s.undo(artifactId, 2)).status).toBe(200);
   // The end of the answer also refreshes the state, which names the text only.
-  peer.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
-  const sent = () => JSON.stringify(peer.frames.slice(before).map((frame) => frame.clientContent));
-  await until(s.runtime, () => (sent().includes('revision') ? true : undefined));
+  peer.status('idle');
+  const sent = () => JSON.stringify(peer.inputs(before));
+  // The input reaches this peer through the page, after the server recorded it.
+  for (let tries = 0; !sent().includes('revision') && tries < 400; tries++) await Bun.sleep(5);
   await Bun.sleep(50);
   expect(sent()).toContain('The old wording.');
 });

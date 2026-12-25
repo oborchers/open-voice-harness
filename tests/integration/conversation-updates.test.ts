@@ -55,7 +55,7 @@ function setup(
   textModel?: ModelProvider,
   mcpUrl?: URL,
   betweenCalls = true,
-  geminiModel = 'gemini-4-live',
+  geminiModel = 'gemini-live-1',
 ) {
   const google = adapter === 'gemini-live';
   const model = google
@@ -66,7 +66,6 @@ prompt="Help the caller with stored conversation updates."
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-${google ? 'transport = "websocket"' : ''}
 betweenCallMessagesSpoken=${betweenCalls}
 ${model}
 [profile.agents.worker]
@@ -87,6 +86,8 @@ url="${mcpUrl}mcp"`,
   const gemini = geminiPeer();
   const agents: FinishingAgent[] = [];
   let summaryRequests = 0;
+  const utterances = new Map<string, ReturnType<typeof gemini.listen>>();
+  const calls = new Set<string>();
   const launch = () => {
     const runtime = start(options, {
       liveSockets: google ? gemini.factory : gpt.factory,
@@ -126,9 +127,13 @@ url="${mcpUrl}mcp"`,
     token,
     summaryRequests: () => summaryRequests,
     frames: () => (google ? gemini.frames : gpt.requests),
-    emit: (value: object) => gemini.emit(value),
+    status: (value: string) => gemini.status(value),
     user(text: string, contribution?: string) {
-      if (google) gemini.emit({ serverContent: { inputTranscription: { text } } });
+      if (google && contribution) {
+        const utterance = utterances.get(contribution) ?? gemini.listen();
+        utterances.set(contribution, utterance);
+        utterance.add(text);
+      } else if (google) gemini.input(text);
       else
         gpt.receive({
           type: 'session.input_transcript.delta',
@@ -137,33 +142,32 @@ url="${mcpUrl}mcp"`,
         });
     },
     nextUserContribution() {
-      if (google) {
-        const inlineData = { mimeType: 'audio/pcm;rate=24000', data: btoa('\x01\0'.repeat(240)) };
-        gemini.emit({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
-        gemini.emit({
-          serverContent: { turnComplete: true, interimInputTranscription: { text: '...' } },
-        });
-      }
+      if (google) gemini.status('idle');
     },
     playRecap(text: string) {
       const data = btoa('\x01\0'.repeat(240));
       if (google) {
-        gemini.emit({
-          serverContent: {
-            outputTranscription: { text },
-            modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] },
-          },
-        });
+        gemini.say(text);
       } else {
         gpt.receive({ type: 'session.output_transcript.delta', delta: text });
         gpt.receive({ type: 'session.output_audio.delta', delta: data });
       }
     },
     confirmStop() {
-      if (google) gemini.emit({ serverContent: { interrupted: true, turnComplete: true } });
+      if (google) {
+        gemini.emit({ event_type: 'output.interrupted' });
+        gemini.status('idle');
+      }
     },
     async tool(id: string, name: string, input: JsonValue) {
       if (google) {
+        // Gemini repeats a call under a new ID. A repeat the test means as new follows new speech.
+        const request = JSON.stringify([name, input]);
+        if (calls.has(request)) {
+          gemini.listen().stop();
+          gemini.status('idle');
+        }
+        calls.add(request);
         const result = gemini.result(id);
         gemini.call({ id, name, args: input });
         return (await result).response.output;
@@ -400,8 +404,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       });
 
       const recap = 'The tests finished, and one question is still open.';
-      // Relayed audio is recorded per packet, reflected WebRTC output as activity only.
-      const output = adapter === 'gemini-live' ? 'playback.received' : 'live.outputActivity';
+      // Audio reaches the device directly, so the server records that output took place.
+      const output = adapter === 'gemini-live' ? 'live.outputStarted' : 'live.outputActivity';
       const chunks = runtime.store.eventCount(a, output);
       app.playRecap(recap);
       await until(() => runtime.store.eventCount(a, output) === chunks + 1);
@@ -441,7 +445,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       expect(runtime.store.record(outdated.message.id)?.state).toBe('expired');
       const entries = await history(runtime, a);
       expect(entries.find(({ text }) => text === recap)).toMatchObject({
-        hearing: adapter === 'gemini-live' ? 'interrupted' : 'uncertain',
+        hearing: 'uncertain',
       });
       expect(entries.filter((entry) => entry.toolEvent?.kind === 'agent_result')).toMatchObject([
         { taskId, text: answer, hearing: 'uncertain', toolEvent: { state: 'completed' } },
@@ -1463,42 +1467,28 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
   }, 10000);
 }
 
-test.each(['gemini-live-1', 'gemini-4-live'])(
-  '%s restores a silent update in a fresh session instead of resuming past it',
-  async (model) => {
-    const app = setup('gemini-live', undefined, undefined, true, model);
-    await client(app.runtime.url, cleanup);
-    const session = app.runtime.store.events(0)[0]!.sessionId;
-    // Recent speech, so the call may recover, followed by the end of the model turn.
-    app.user('Hello');
-    app.emit({ serverContent: { turnComplete: true } });
-    app.emit({ sessionResumptionUpdate: { resumable: true, newHandle: 'before-the-text' } });
-    const before = app.frames().length;
-    const created = await fetch(new URL('v1/artifacts', app.runtime.url), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${app.token}` },
-      body: JSON.stringify({
-        conversation_id: conversationId(session),
-        title: 'Plan',
-        text: 'The workshop moved to the north room.',
-      }),
-    });
-    expect(created.ok).toBe(true);
-    // The wording reaches the model silently, after the handle.
-    await until(() => JSON.stringify(app.frames().slice(before)).includes('north room'));
-    const handover = app.frames().length;
-    // Too little time left to wait for another handle.
-    app.emit({ goAway: { timeLeft: '1s' } });
-    await until(() =>
-      app
-        .frames()
-        .slice(handover)
-        .some((frame) => 'clientContent' in frame),
-    );
-    const fresh = app.frames().slice(handover);
-    expect(fresh[0]).toMatchObject({ setup: { sessionResumption: {} } });
-    expect(JSON.stringify(fresh[0])).not.toContain('before-the-text');
-    expect(JSON.stringify(fresh)).toContain('north room');
-  },
-  15000,
-);
+test('a silent update is restored in a fresh session after the old one is lost', async () => {
+  const app = setup('gemini-live');
+  await client(app.runtime.url, cleanup);
+  const session = app.runtime.store.events(0)[0]!.sessionId;
+  // Recent speech, so the call may recover, followed by the end of the model turn.
+  app.user('Hello');
+  app.status('idle');
+  const before = app.frames().length;
+  const created = await fetch(new URL('v1/artifacts', app.runtime.url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${app.token}` },
+    body: JSON.stringify({
+      conversation_id: conversationId(session),
+      title: 'Plan',
+      text: 'The workshop moved to the north room.',
+    }),
+  });
+  expect(created.ok).toBe(true);
+  await until(() => JSON.stringify(app.frames().slice(before)).includes('north room'));
+  const handover = app.frames().length;
+  app.status('failed');
+  const fresh = () => app.frames().slice(handover);
+  await until(() => JSON.stringify(fresh()).includes('north room'));
+  expect(fresh()[0]).toHaveProperty('setup');
+}, 15000);

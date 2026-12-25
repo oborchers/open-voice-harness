@@ -176,13 +176,13 @@ async function eventually(predicate: () => boolean) {
 function voicePeer(adapter: string) {
   if (adapter === 'gemini-live') {
     const peer = geminiPeer();
-    const input = (text: string) => peer.emit({ serverContent: { inputTranscription: { text } } });
-    const answer = (text: string) =>
-      peer.emit({ serverContent: { outputTranscription: { text }, turnComplete: true } });
+    const input = (...texts: string[]) => peer.input(...texts);
+    const answer = (text: string) => peer.answer(text);
     return { factory: peer.factory, input, answer, disconnect: undefined };
   }
   const peer = provider();
-  const input = (delta: string) => peer.receive({ type: 'session.input_transcript.delta', delta });
+  const input = (...deltas: string[]) =>
+    deltas.forEach((delta) => peer.receive({ type: 'session.input_transcript.delta', delta }));
   const answer = (delta: string) =>
     peer.receive({ type: 'session.output_transcript.delta', delta });
   return { factory: peer.factory, input, answer, disconnect: peer.disconnect };
@@ -566,8 +566,7 @@ conversation_title_model="text"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-${adapter === 'gpt-live' ? '' : 'transport = "websocket"'}
-${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"' : 'model="gemini-4-live"'}
+${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"' : 'model="gemini-live-1"'}
 ${textRoute}`);
     const peer = voicePeer(adapter);
     const title = Promise.withResolvers<string>();
@@ -586,7 +585,7 @@ ${textRoute}`);
       const voice = await client(app.url, cleanup);
       const question =
         'Die Druckerei sucht neues Papier. Kannst du mir dazu bitte ein paar Vorschläge machen?';
-      for (const fragment of question.match(/\S+\s*/gu)!) peer.input(fragment);
+      peer.input(...question.match(/\S+\s*/gu)!);
       peer.answer('Kornblumenblau passt.');
       expect(endpoint.requests).toHaveLength(1);
       await hangUp(voice);

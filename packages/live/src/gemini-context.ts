@@ -81,8 +81,8 @@ export class GeminiContext {
     if (!pending) this.schedule();
   }
 
-  boundary(interrupted = false): void {
-    if (this.speaking || (interrupted && this.userTurn)) return;
+  boundary(): void {
+    if (this.speaking) return;
     this.userTurn = false;
     this.idle = true;
     this.schedule();

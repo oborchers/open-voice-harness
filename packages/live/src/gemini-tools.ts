@@ -45,7 +45,7 @@ function answer(id: string, name: string, outcome: Outcome): GeminiFunctionResul
  */
 export class GeminiTools {
   private scope = '';
-  private offered = new Set<string>();
+  private readonly offered = new Set<string>();
   private readonly seen = new Set<string>();
   private readonly calls = new Map<string, Call>();
   private round = '';
@@ -56,11 +56,13 @@ export class GeminiTools {
 
   open(input: LiveConnect): void {
     this.clear();
+    this.offered.clear();
     this.offer(input.tools);
     this.scope = `gemini-live:${input.providerGen}:${++nextSession}`;
   }
+  /** A declaration that was replaced during the call may still be called. */
   offer(tools: readonly LiveTool[] = []): void {
-    this.offered = new Set(tools.map(({ name }) => name));
+    for (const { name } of tools) this.offered.add(name);
   }
   clear(): void {
     this.calls.clear();

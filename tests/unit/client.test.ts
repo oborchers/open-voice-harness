@@ -421,7 +421,7 @@ test('context snapshots survive transport renewal and reset for a new provider g
     type: 'context',
     providerGen: 1,
     adapter: 'gemini-live',
-    model: 'gemini-4-live',
+    model: 'gemini-live-1',
     receivedAt: '2026-12-14T12:00:00Z',
     reading: { source: 'prompt-estimate', ratio: 0.5, limit: 131072 },
   };

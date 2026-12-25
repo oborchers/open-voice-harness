@@ -299,7 +299,7 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   configVersion: 1,
   protocolRevision: geminiLiveCapabilities.protocolRevision,
   transports: ['webrtc'],
-  audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'input-resample' },
+  audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'none' },
   interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
     {

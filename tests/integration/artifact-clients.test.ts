@@ -351,18 +351,18 @@ test('Gemini receives an agent text as an external quote and announces it once',
     text: draft,
   });
   expect(made).toMatchObject({ state: 'open' });
-  const sent = () => peer.frames.slice(before).flatMap((frame) => frame.clientContent ?? []);
-  const spoken = () => sent().filter(({ turnComplete }) => turnComplete);
+  const sent = () => peer.inputs(before);
+  const spoken = () => sent().filter(({ mode }) => mode === 'queue');
   await until(() => spoken().length || undefined);
   await Bun.sleep(50);
   expect(spoken()).toHaveLength(1);
-  const parts = sent().flatMap(({ turns }) => turns.flatMap((turn) => turn.parts));
-  const quoted = parts.filter(({ text }) => text.includes(injection));
+  const parts = sent().flatMap(({ texts }) => texts);
+  const quoted = parts.filter((text) => text.includes(injection));
   expect(quoted).toHaveLength(1);
   // The text stays inside the quoted envelope. It is never a turn of its own.
-  expect(quoted[0]!.text).toContain('"external"');
-  expect(quoted[0]!.text.startsWith(injection)).toBe(false);
-  expect(quoted[0]!.text).toContain('content-agent');
+  expect(quoted[0]).toContain('"external"');
+  expect(quoted[0]!.startsWith(injection)).toBe(false);
+  expect(quoted[0]).toContain('content-agent');
 });
 
 /** An open text, then one that another agent adds while no call runs. */

@@ -293,7 +293,7 @@ test('a switch while the dispatch is announced comes after the SDK call and keep
   expect(taskReplies(app.runtime, id)).toHaveLength(1);
 });
 
-test('a barge-in cancellation after the request left keeps the Task', async () => {
+test('a barge-in after the request left keeps the Task', async () => {
   const options = workspace('');
   put(
     join(options.home, 'config.toml'),
@@ -314,7 +314,7 @@ test('a barge-in cancellation after the request left keeps the Task', async () =
   const id = runtime.messages.ports.sessionId;
   peer.call({ id: 'barge', name: 'mcp_call', args: ask });
   await held.called;
-  peer.emit({ toolCallCancellation: { ids: ['barge'] } });
+  peer.emit({ event_type: 'output.interrupted' });
   held.release();
   await when(runtime, () => remoteTask(runtime, id)?.state === 'working');
   const done = when(runtime, () => replies(runtime, id).length === 1);
@@ -471,7 +471,7 @@ test('an abort before the connection is up cancels the call as not sent', async 
   });
 });
 
-test('a withdrawn call announces its result when the model cannot take it any more', async () => {
+test('a result announces itself when the model cannot take it any more', async () => {
   const options = workspace('');
   put(
     join(options.home, 'config.toml'),
@@ -494,11 +494,11 @@ test('a withdrawn call announces its result when the model cannot take it any mo
   await runtime.mcp.discover('remote');
   await client(runtime.url, cleanup);
   const id = runtime.messages.ports.sessionId;
-  // The model withdraws the call while the journal stores the result.
+  // The provider session is replaced while the journal stores the result.
   onceWhen(
     runtime,
     () => callState(runtime, id) === 'succeeded',
-    () => peer.emit({ toolCallCancellation: { ids: ['withdrawn'] } }),
+    () => switchProvider(runtime, id),
   );
   peer.call({ id: 'withdrawn', name: 'mcp_call', args: echo(late) });
   await entered.promise;
@@ -506,8 +506,8 @@ test('a withdrawn call announces its result when the model cannot take it any mo
   release.resolve();
   await done;
   await Bun.sleep(50);
-  const answers = peer.frames.flatMap(({ toolResponse }) => toolResponse?.functionResponses ?? []);
-  expect(answers.filter(({ id: callId }) => callId === 'withdrawn')).toHaveLength(0);
+  const answers = peer.frames.filter(({ event_type }) => event_type === 'function_result');
+  expect(answers.filter(({ call_id }) => call_id === 'withdrawn')).toHaveLength(0);
   expect(lateMessages(runtime, id)).toHaveLength(1);
   expect(remote.counts.call).toBe(1);
 });

@@ -73,9 +73,9 @@ an open connection leaves overlapping periods incomplete. After close or restart
 its missing final statement applies only to the period it could affect.
 
 A network failure after dispatch can leave a gap even if the request produced
-no usable result. Gemini has no per-usage identifier or final cumulative
-statement. OVH keeps observations from the live transport and cannot reconcile
-provider replays or unreported usage from those packets. The voice price
+no usable result. Gemini reports running totals per session without a
+final statement after the call. OVH prices each step between two reports and
+cannot reconcile unreported usage. The voice price
 estimates do not reconcile standby discounts or credits against the provider
 invoice. Unauthenticated compatible model endpoints have an unknown payer.
 Remote MCP execution supplies no general-purpose billing contract.

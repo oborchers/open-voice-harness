@@ -19,6 +19,22 @@ export const rtcWelcome: AudioWelcome = {
   earcons: false,
   strings: {},
 };
+export function fakeDataChannel() {
+  const channel = {
+    readyState: 'open' as RTCDataChannelState,
+    binaryType: 'blob' as BinaryType,
+    sent: [] as string[],
+    onmessage: null as ((event: MessageEvent<string | ArrayBuffer>) => void) | null,
+    onclose: null as (() => void) | null,
+    send(data: string) {
+      channel.sent.push(data);
+    },
+    receive(data: string | ArrayBuffer) {
+      channel.onmessage?.({ data } as MessageEvent<string | ArrayBuffer>);
+    },
+  };
+  return channel;
+}
 export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const time = virtualTime();
   const order: string[] = [];
@@ -105,8 +121,12 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
         expect(source).toBe(stream);
         order.push('track');
       },
+      channel: undefined as ReturnType<typeof fakeDataChannel> | undefined,
+      ondatachannel: null as ((event: RTCDataChannelEvent) => void) | null,
       createDataChannel(name: string) {
         order.push(name);
+        peer.channel = fakeDataChannel();
+        return peer.channel as unknown as RTCDataChannel;
       },
       createOffer() {
         order.push('offer');

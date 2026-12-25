@@ -49,8 +49,8 @@ test('a shared language reaches both folders, and a trusted override resets to t
 
   async function speech(url: string, peer: ReturnType<typeof geminiPeer>) {
     await client(url, local);
-    return (peer.frames[0]?.setup as { generationConfig: { speechConfig?: unknown } })
-      .generationConfig.speechConfig;
+    const body = peer.frames[0]?.setup as { generation_config?: { speech_config?: unknown } };
+    return body.generation_config?.speech_config;
   }
 
   try {
@@ -68,7 +68,7 @@ test('a shared language reaches both folders, and a trusted override resets to t
         origin: 'global-settings',
       });
       await settings(url, { scope: 'project', language: 'fr-FR' }, 400);
-      expect(await speech(url, peer)).toEqual({ languageCode: 'de-DE' });
+      expect(await speech(url, peer)).toEqual([{ language: 'de-DE' }]);
     });
     trust({ ...options, cwd: second });
     await visit(second, async (url) => {
@@ -88,7 +88,7 @@ test('a shared language reaches both folders, and a trusted override resets to t
         value: 'fr-FR',
         origin: 'project-settings',
       });
-      expect(await speech(url, peer)).toEqual({ languageCode: 'fr-FR' });
+      expect(await speech(url, peer)).toEqual([{ language: 'fr-FR' }]);
       const reset = await settings(url, { scope: 'project', language: null });
       expect(reset.language).toMatchObject({ value: 'de-DE', origin: 'global-settings' });
     });
@@ -97,7 +97,7 @@ test('a shared language reaches both folders, and a trusted override resets to t
         value: 'de-DE',
         origin: 'global-settings',
       });
-      expect(await speech(url, peer)).toEqual({ languageCode: 'de-DE' });
+      expect(await speech(url, peer)).toEqual([{ language: 'de-DE' }]);
       await settings(url, { scope: 'global', language: null });
     });
     await visit(second, async (url, peer) => {

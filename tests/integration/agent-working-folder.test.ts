@@ -338,7 +338,6 @@ const gemini = `
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
 model="gemini-3.1-flash-live-preview"
-transport="websocket"
 `;
 
 for (const adapter of ['Gemini Live', 'GPT-Live Responses'] as const) {
@@ -364,7 +363,7 @@ for (const adapter of ['Gemini Live', 'GPT-Live Responses'] as const) {
     const setup = useGemini ? google.frames[0]?.setup : openai.requests[0]?.['session'];
     if (useGemini) {
       expect(setup).toMatchObject({
-        generationConfig: { speechConfig: { languageCode: 'de-DE' } },
+        generation_config: { speech_config: [{ language: 'de-DE' }] },
       });
     } else {
       expect(setup).toHaveProperty(

@@ -1,14 +1,14 @@
 import { expect, test } from 'bun:test';
 import { externalEnvelope, profileText } from '@ovh/core';
-import type { LiveEvent } from '@ovh/core/contracts';
 import { GeminiTools } from '../../packages/live/src/gemini-tools';
 import { geminiSetup } from '../../packages/live/src/gemini-setup';
+import { geminiFixture, geminiInput, google } from './gemini-fixture';
 import { harness } from './helpers';
 
 const input = {
   instructions: profileText('Speak clearly.'),
   history: [],
-  model: 'gemini-4-live',
+  model: 'gemini-live-1',
   providerGen: 7,
   voice: 'Kore',
 };
@@ -18,72 +18,94 @@ const parameters = {
   required: ['note'],
   additionalProperties: false,
 };
+const tools = ['read', 'other'].map((name) => ({ name, description: name, parameters }));
+
+function results(clock = harness()) {
+  const { store } = clock;
+  const id = store.create('/test').id;
+  return {
+    close: () => store.close(),
+    result: (status: string) =>
+      externalEnvelope(store, id, {
+        id: status,
+        source: 'fixture',
+        time: '2026-12-11T00:00:00Z',
+        kind: 'tool_result',
+        text: JSON.stringify({ status, result: 'external' }),
+      }),
+  };
+}
 
 test('setup preserves the JSON Schema and forwards language only when supplied', () => {
-  const { setup } = geminiSetup({
+  const setup = geminiSetup({
     ...input,
     language: 'de-DE',
     tools: [{ name: 'read', description: 'Read', parameters }],
   });
-  expect(setup.generationConfig.speechConfig?.languageCode).toBe('de-DE');
+  expect(setup.generation_config?.speech_config).toEqual([{ voice: 'Kore', language: 'de-DE' }]);
   expect(setup.tools).toEqual([
-    {
-      functionDeclarations: [
-        {
-          name: 'read',
-          description: 'Read',
-          parametersJsonSchema: parameters,
-          behavior: 'NON_BLOCKING',
-        },
-      ],
-    },
+    { type: 'function', name: 'read', description: 'Read', parameters },
   ]);
-  expect(geminiSetup(input).setup.generationConfig.speechConfig).not.toHaveProperty('languageCode');
+  expect(geminiSetup(input).generation_config?.speech_config).toEqual([{ voice: 'Kore' }]);
+  // A language that Google does not document stays out of the speech settings.
+  expect(geminiSetup({ ...input, language: 'tlh' }).generation_config?.speech_config).toEqual([
+    { voice: 'Kore' },
+  ]);
+  expect(geminiSetup(input)).not.toHaveProperty('tools');
 });
 
-test('native calls keep their identity, suppress duplicates and discard cancelled results', () => {
-  const { store } = harness();
-  const id = store.create('/test').id;
-  const events: LiveEvent[] = [];
-  const tools = new GeminiTools((event) => events.push(event));
-  const result = (status: string) =>
-    externalEnvelope(store, id, {
-      id: status,
-      source: 'fixture',
-      time: '2026-12-11T00:00:00Z',
-      kind: 'tool_result',
-      text: JSON.stringify({ status, result: 'external' }),
-    });
-  const calls = {
-    functionCalls: [
-      { id: 'one', name: 'read', args: { note: null } },
-      { id: 'one', name: 'duplicate' },
-      { id: '', name: 'invalid' },
-      { id: 'two', name: 'other' },
-    ],
-  };
+test('calls keep their identity, run once per ID and refuse what was not offered', () => {
+  const adapter = new GeminiTools();
+  const f = results();
   try {
-    tools.open(input);
-    tools.request(calls, 7, 'turn');
-    tools.request(calls, 7, 'turn');
-    expect(events).toHaveLength(2);
-    expect(events[0]).toMatchObject({
-      type: 'toolRequested',
-      callId: 'one',
-      callScope: expect.stringMatching(/^gemini-live:/) as unknown,
-      responseId: 'turn',
-      batchSize: 2,
-      arguments: '{"note":null}',
+    adapter.open({ ...input, tools });
+    const first = adapter.request(google.call('one', 'read', { note: null }), 7, 'turn');
+    expect(first).toEqual({
+      event: {
+        type: 'toolRequested',
+        providerGen: 7,
+        callId: 'one',
+        callScope: expect.stringMatching(/^gemini-live:7:/) as string,
+        responseId: 'turn',
+        name: 'read',
+        arguments: '{"note":null}',
+        toolRoundId: 'one',
+      },
     });
-    expect(events[1]).toMatchObject({ callId: 'two', batchSize: 2 });
-    tools.cancel({ ids: ['one', 'missing', 'one'] }, 7);
-    expect(events[2]).toEqual({ type: 'toolCancelled', providerGen: 7, callId: 'one' });
-    expect(tools.result('one', result('succeeded'))).toBeUndefined();
-    expect(tools.result('two', result('succeeded'))!.toolResponse.functionResponses[0]).toEqual({
-      id: 'two',
-      name: 'other',
-      response: {
-        output: {
+    for (const ignored of [
+      google.call('one', 'read', { note: null }),
+      google.call('one', 'other'),
+      google.call('', 'read'),
+      google.call('unnamed', ''),
+    ])
+      expect(adapter.request(ignored, 7, 'turn')).toEqual({});
+    for (const [id, name, args] of [
+      ['unknown', 'delete', {}],
+      ['list', 'read', []],
+      ['text', 'read', 'note'],
+      ['number', 'read', 4],
+    ] as const)
+      expect(adapter.request(google.call(id, name, args), 7, 'turn')).toEqual({
+        reply: {
+          event_type: 'function_result',
+          call_id: id,
+          name,
+          is_error: true,
+          result: { error: 'invalid_call' },
+        },
+      });
+    // A missing argument object means a call without arguments.
+    const second = adapter.request({ call_id: 'two', name: 'other' }, 7, 'turn');
+    expect(second.event).toMatchObject({ callId: 'two', arguments: '{}', toolRoundId: 'one' });
+    expect(adapter.hasPending).toBe(true);
+    expect(adapter.result('missing', f.result('succeeded'))).toEqual([]);
+    expect(adapter.result('two', f.result('succeeded'))).toEqual([
+      {
+        event_type: 'function_result',
+        call_id: 'two',
+        name: 'other',
+        is_error: false,
+        result: {
           status: 'succeeded',
           result: 'external',
           id: 'succeeded',
@@ -92,55 +114,109 @@ test('native calls keep their identity, suppress duplicates and discard cancelle
           kind: 'tool_result',
         },
       },
-      scheduling: 'WHEN_IDLE',
-    });
-    expect(tools.result('two', result('succeeded'))).toBeUndefined();
-    for (const status of ['denied', 'unavailable', 'failed', 'timeout', 'unknown']) {
-      tools.open(input);
-      tools.request(calls, 7, 'another turn');
-      expect(tools.result('one', result(status))!.toolResponse.functionResponses[0]).toMatchObject({
-        id: 'one',
-        name: 'read',
-        response: { output: { status, result: 'external' }, error: status },
-        scheduling: 'WHEN_IDLE',
-      });
-    }
-    const scopes = events.flatMap((event) =>
-      event.type === 'toolRequested' && event.callId === 'one' ? [event.callScope] : [],
-    );
-    expect(new Set(scopes).size).toBe(6);
+    ]);
+    expect(adapter.result('two', f.result('succeeded'))).toEqual([]);
+    expect(adapter.result('one', f.result('succeeded'))).toHaveLength(1);
+    expect(adapter.hasPending).toBe(false);
   } finally {
-    store.close();
+    f.close();
   }
 });
 
-test('legacy Gemini omits non-blocking declarations and models without scheduling omit it', () => {
-  const legacy = 'gemini-3.1-flash-live-preview';
-  const tools = [{ name: 'read', description: 'Read', parameters }];
-  expect(
-    geminiSetup({ ...input, model: legacy, tools }).setup.tools?.[0]?.functionDeclarations[0],
-  ).not.toHaveProperty('behavior');
-  const { store } = harness();
+test('only a succeeded or pending outcome is reported without an error', () => {
+  const adapter = new GeminiTools();
+  const f = results();
+  const scopes: string[] = [];
   try {
-    const id = store.create('/test').id;
-    const result = externalEnvelope(store, id, {
-      id: 'pending',
-      source: 'fixture',
-      time: '2026-12-11T00:00:00Z',
-      kind: 'tool_result',
-      text: '{"status":"pending"}',
-    });
-    const adapter = new GeminiTools(() => {});
-    for (const model of [legacy, 'gemini-3.8-live-extended-thinking']) {
-      adapter.open({ ...input, model });
-      expect(adapter.canSpeakWhilePending).toBe(model !== legacy);
-      adapter.request({ functionCalls: [{ id: 'read', name: 'read' }] }, 7, 'turn');
-      const reply = adapter.result('read', result)?.toolResponse.functionResponses[0];
-      expect(reply).toMatchObject({ response: { output: { status: 'pending' } } });
-      expect(reply).not.toHaveProperty('scheduling');
-      expect(reply?.response).not.toHaveProperty('error');
+    for (const status of [
+      'succeeded',
+      'pending',
+      'denied',
+      'unavailable',
+      'failed',
+      'timeout',
+      'unknown',
+    ]) {
+      adapter.open({ ...input, tools });
+      const { event } = adapter.request(google.call('one', 'read'), 7, 'another turn');
+      scopes.push(event!.callScope);
+      expect(adapter.result('one', f.result(status))).toMatchObject([
+        {
+          call_id: 'one',
+          name: 'read',
+          is_error: status !== 'succeeded' && status !== 'pending',
+          result: { status, result: 'external' },
+        },
+      ]);
     }
+    expect(new Set(scopes).size).toBe(7);
   } finally {
-    store.close();
+    f.close();
   }
+});
+
+test('a repeated call under a new ID gets the outcome of the first and never runs again', () => {
+  const adapter = new GeminiTools();
+  const f = results();
+  const args = { order: '4712', filter: { open: true, tags: ['a', null] } };
+  const reordered = { filter: { tags: ['a', null], open: true }, order: '4712' };
+  const ask = (id: string, value: object = args, name = 'read') =>
+    adapter.request(google.call(id, name, value), 7, 'turn');
+  try {
+    adapter.open({ ...input, tools });
+    expect(ask('first').event).toMatchObject({ callId: 'first' });
+    // Still running: the repeat waits for the same outcome.
+    expect(ask('repeat', reordered)).toEqual({});
+    expect(ask('different', { order: '4713' }).event).toMatchObject({ callId: 'different' });
+    expect(ask('elsewhere', args, 'other').event).toMatchObject({ callId: 'elsewhere' });
+    expect(adapter.result('repeat', f.result('succeeded'))).toEqual([]);
+    expect(adapter.result('first', f.result('succeeded')).map(({ call_id }) => call_id)).toEqual([
+      'first',
+      'repeat',
+    ]);
+    // Answered, without new input in between: the stored answer goes out again.
+    expect(ask('later').reply).toMatchObject({
+      call_id: 'later',
+      name: 'read',
+      is_error: false,
+      result: { status: 'succeeded' },
+    });
+    adapter.newInput();
+    expect(ask('again').event).toMatchObject({ callId: 'again' });
+    // New input keeps a running call, so its repeat still joins it.
+    adapter.newInput();
+    expect(ask('during')).toEqual({});
+    adapter.clear();
+    expect(adapter.result('again', f.result('succeeded'))).toEqual([]);
+    expect(ask('first').event).toMatchObject({ callId: 'first' });
+  } finally {
+    f.close();
+  }
+});
+
+test('the stand-in repeats a call: the page sends one request and both IDs their result', async () => {
+  const s = geminiFixture();
+  const f = results();
+  await s.listen({ ...geminiInput, tools });
+  // Recorded from Google: the same order is asked again under a new ID.
+  s.receive(google.call('call_1', 'read', { order: '4712' }));
+  s.receive(google.status('requires_action'));
+  s.receive(google.call('call_2', 'read', { order: '4712' }));
+  expect(s.ofType('toolRequested')).toHaveLength(1);
+  s.live.submitToolResult('call_1', f.result('succeeded'));
+  expect(s.commands()).toMatchObject([
+    { event_type: 'function_result', call_id: 'call_1', result: { result: 'external' } },
+    { event_type: 'function_result', call_id: 'call_2', result: { result: 'external' } },
+  ]);
+  s.receive(google.call('call_3', 'read', { order: '4712' }));
+  expect(s.commands().at(-1)).toMatchObject({ call_id: 'call_3', is_error: false });
+  s.receive(google.call('call_4', 'delete'));
+  expect(s.commands().at(-1)).toMatchObject({ call_id: 'call_4', is_error: true });
+  expect(s.ofType('toolRequested')).toHaveLength(1);
+  // After the caller spoke, the same request is a new call.
+  s.receive(google.transcriptStart('tr_1', 'user'));
+  s.receive(google.call('call_5', 'read', { order: '4712' }));
+  expect(s.ofType('toolRequested')).toHaveLength(2);
+  s.live.close();
+  f.close();
 });

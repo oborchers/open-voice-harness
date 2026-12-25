@@ -97,7 +97,8 @@ changing how you work.
 3. Speak. With the default WebRTC transport, the tab exchanges audio directly
    with the live model. The harness attaches to the same session through a
    sideband for control, delegation and tools, so provider keys stay on the
-   server. With Gemini Live, the harness relays the audio instead.
+   server. With Gemini Live, the audio runs directly too, and the tab passes
+   Google's control messages to the harness.
    The model answers while it keeps listening. If you talk over it, the tab
    stops the playback as soon as your first words are recognized. Gemini Live
    can also decide by itself that you interrupted.
@@ -327,9 +328,7 @@ sample consumed in that render block. Entries with no known match have null IDs.
 For example, play the recorded relay stream with
 `ffplay -f s16le -ar 24000 -ac 1 ./hearing-test/relay-24000.s16le`.
 
-Gemini's WebSocket capture includes the provider PCM at the relay and the
-browser worklet's output after local attenuation. GPT-Live's WebRTC media goes
-directly to the browser. The browser taps its decoded track before the audio
+WebRTC media goes directly to the browser. The browser taps its decoded track before the audio
 element applies volume, muting or device routing. The WebRTC stream has no
 sample-level turn or response IDs. Microphone and speaker-device output are
 outside both recordings.
@@ -666,9 +665,8 @@ the scan and their limits. See also [runtime setup and contracts](docs/runtime-c
 
 ## Voice models
 
-GPT-Live uses WebRTC. Google Gemini Live uses WebSocket
-with native tools, turn-boundary session resumption, and Google's default
-context compression for long calls. Start with the [Gemini Live example](examples/gemini-live).
+GPT-Live and Gemini Live use WebRTC. Gemini Live runs
+native tools and Google's automatic context compression for long calls. Start with the [Gemini Live example](examples/gemini-live).
 See the [capability matrix](docs/live-capabilities.md) for what each adapter
 supports and the [credential guide](docs/runtime-contract.md#provider-secret-references)
 for the separate provider keys.

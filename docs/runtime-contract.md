@@ -530,7 +530,7 @@ deadline off.
 A page that unloads sends `leaving` instead of `finish` and keeps its resume token in the
 tab's session storage. A reload reads the token and resumes the same call with a
 `resume-only` hello and keeps the call ID and conversation. Over the relayed socket transport it
-keeps the provider session. A direct WebRTC peer cannot be resumed, so that transport replaces
+keeps the provider session. A direct WebRTC peer cannot be resumed, so WebRTC replaces
 its provider session once, as after any client replacement. Closing the tab clears the
 storage. If the provider reports `remote_hangup` after the browser disconnects within an active
 leave or grace deadline, the relay
@@ -772,7 +772,7 @@ silent hosted work because its creation-time timeout cannot be changed through
 the established adapter contract. Pending work still prevents local closure and
 provider recreation after that pause. Independent agents continue while Live is closed.
 User VAD activity and non-silent provider output reset the quiet interval.
-The WebSocket player reports rendered output through the existing `media_output`
+The relay's PCM player reports rendered output through the existing `media_output`
 control. A nonempty queue can contain continuous provider silence, so queue depth
 alone is used only as a conservative fallback until this observation arrives.
 `profile.player.outputSilenceRms` defaults to 0.001 (minus 60 dBFS, RMS relative
@@ -784,7 +784,7 @@ These are software defaults, not a measured audibility guarantee for every devic
 The configured idle interval starts after the client observes output end.
 Provider arrivals use the same RMS floor and cannot establish rendered delivery.
 
-The WebSocket player grows its queue to keep provider bursts in order. If
+The relay's PCM player grows its queue to keep provider bursts in order. If
 measured render delay exceeds `profile.player.backlogMs` (default 500 ms),
 it can catch up by skipping whole 10 ms blocks containing only zero samples.
 It skips at most the observed delay and keeps its target reserve. Nonzero
@@ -2829,15 +2829,20 @@ with a real microphone or a paid speech model.
 
 ### WebRTC signaling and browser media
 
-GPT-Live uses WebRTC only, with server-side signaling and sideband control. A
-profile that still names `transport` or `audioFormat` for GPT-Live is
-rejected, and the error names the line to delete. A saved browser settings block
-for GPT-Live with either value is ignored as a whole. Its saved model and voice
+GPT-Live and Gemini Live use WebRTC only, with server-side signaling. A
+profile that still names `transport` or `audioFormat` for GPT-Live, or
+`transport`, `interruptionSource` or `model = "gemini-4-live"` for Gemini
+Live, is rejected, and the error names the lines to delete. A saved browser
+settings block with such a value is ignored as a whole. Its saved model and voice
 no longer apply, the profile values count, and the server logs
-`Ignoring saved Live settings for gpt-live.` A client must bring a
+`Ignoring saved Live settings for <adapter>.` A client must bring a
 WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
 existing shared microphone, Silero detector and earcons. The authenticated control link still owns
 the lease, tools and conversation lifecycle.
+
+GPT-Live has a server-side sideband. Google attaches one transport to a session,
+so for Gemini Live the page passes its data channel to the server. See
+[forwarded data channel](#forwarded-data-channel).
 
 The existing authenticated `/v1/audio` WebSocket carries signaling:
 
@@ -3564,7 +3569,7 @@ duration only ducks, for both providers. No duration limit stops the
 response, because ambient noise would cut words from it. Set
 `player.stopConfirmation = "none"` to disable the confirmation wait and stop at
 local onset. Providers that offer native interruption keep that capability,
-including explicit Gemini activity.
+such as Gemini's own detection.
 
 Speech clears identify their evidence as `transcript` or `local`.
 The relay uses a received user transcript to confirm provider steering. It
@@ -3848,12 +3853,11 @@ do not establish support for in-call model updates.
   [OpenAI model cards](https://developers.openai.com/api/docs/models/all)
 - Gemini follows every `models.list` page and requires
   `bidiGenerateContent`. Normal calling excludes specialized translation,
-  transcription and robotics models before grouping by numeric major.
-  Gemini 4 Live supersedes older suitable generations when present. Gemini
-  Live 1 has no numbered generation and is recommended by its exact ID beside
-  them. It is the default.
+  transcription and robotics models before grouping by numeric major, and
+  `gemini-4-live`, which Google offers only for the old WebSocket API. Gemini
+  Live 1 has no numbered generation and is recommended by its exact ID. It is
+  the default.
   [Gemini models](https://aistudio.google.com/api-reference/models/list-models)
-  [Gemini 4 Live](https://aistudio.google.com/docs/models/gemini-4-live)
   [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1)
   [Live translation](https://aistudio.google.com/api-reference/live#TranslationConfig)
   [Live transcription](https://aistudio.google.com/docs/models/gemini-transcribe-live-1)
@@ -3959,7 +3963,7 @@ again. `GET` and `PUT` report the effective `language.value` and
 `language.origin`, plus `language.preferences` for editing the saved values
 independently. The effective value is omitted when the provider default applies.
 An unset language adds no language instruction or provider language field.
-Gemini sends `speechConfig.languageCode` for supported codes. GPT-Live carries
+Gemini sends `speech_config` with the language for supported codes. GPT-Live carries
 the language instruction in its session instructions.
 
 The Device page lists available microphones and shows the saved choice. System
@@ -4055,80 +4059,66 @@ independently of the provider's speech wake threshold. GPT-Live handles active
 turn detection internally.
 The runtime adds no provider-specific instruction to suppress spoken listening cues.
 
-Gemini `outputTurn` events identify a source audio range
-`[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the
-same response ID and provider generation. Gemini sends text and audio without
-guaranteed alignment. A playback receipt can confirm rendering through the end
-of an uninterrupted range, which updates the transcript to `played` using the
-same sequence. The status describes the audio range. The words it contains
-remain unverified. Incomplete playback stays `uncertain`. Receipts report
-deliberately trimmed quiet samples as `quietTrimmed`, a subset of `discarded`.
-[Gemini Live API](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent)
-
 GPT-Live transcripts stay `uncertain`. The Live Sessions API does not document
 an end-of-playback event tied to an assistant transcript. Its WebRTC transport
 provides aggregate playback observations without response sample positions.
 [Live sideband WebSocket](https://developers.openai.com/api/reference/resources/live/sideband-websocket)
 
 Gemini offers the enabled tool catalog through native function declarations.
-Its logical session scopes call IDs for journal deduplication. GPT-Live keeps
+Its logical session scopes call IDs for journal deduplication. Gemini can repeat
+a call under a new ID. A repeat with the same name and arguments, while the first
+runs or right after its result without new user input, gets the stored answer and
+is not executed again. GPT-Live keeps
 its tool correlation across provider generations. Cancellation before the
 handler records `cancelled`. Cancellation after the handler starts records
 `unknown` and suppresses the response. Accepted agent tasks keep their own
 lifecycle.
 
-The adapter batches context in order at an observed turn boundary. A spoken
-batch asks the model to respond. Silent context waits for the next input.
-`live.injectSent` records WebSocket transport acceptance. Gemini sends no acknowledgement,
-so this send accepts the delivery attempt for the model. Open approvals remain available
-through the task status tools and the web interface.
+The adapter batches context in order at an observed pause. A spoken batch is
+queued behind the current answer, and after a new connection it first waits until
+the browser has played the ready tone, at most four seconds. Silent context goes
+as silent input. `live.injectSent` records that the input was handed to the page.
+Gemini sends no acknowledgement, so this send accepts the delivery attempt for the
+model. Open approvals remain available through the task status tools and the web
+interface.
 
-### Gemini transport renewal and context compression
+### Forwarded data channel
 
-Gemini setup enables `sessionResumption` and `contextWindowCompression` with
-`slidingWindow: {}`. Google sets the compression trigger at 80% of the model
-window and defaults the target to half of that trigger. The provider keeps the
-system instructions. Without compression Google limits audio-only sessions to
-15 minutes. A socket usually lasts around 10 minutes, independently of the
-logical session. Sources checked 2026-12-12.
-[Session management](https://aistudio.google.com/docs/live-api/session-management)
-[Compression settings](https://aistudio.google.com/api-reference/live#ContextWindowCompressionConfig)
-[Sliding window](https://aistudio.google.com/api-reference/live#SlidingWindow)
+The server creates the Gemini interaction with its API key and exchanges the SDP
+(`POST /v1beta/interactions`, then `…/{id}:webrtc`), so no key or token reaches
+the browser. `rtc.offer_requested` then carries `channel`: the label, a
+connection number, the text that marks an interrupted and a resumed answer and a
+farewell message. The page opens that channel, listens on the channel Google
+opens with the same label too, and sends every message as a `provider_event`
+control with `clientGen`, `providerGen`, the connection number and the unchanged
+data. A long message is split, with `more` set on all but the last part. The
+server accepts the control only from the client that holds the call, for the
+current generations and connection, and ignores event types it does not handle. A
+function call must name an offered tool and carry an object as arguments, and it
+passes the same validation, hooks and approvals as any other call.
 
-The adapter needs a nonempty, current handle marked resumable and an observed
-turn boundary with no speech, pending turn, output, or open tool call.
-Google documents data loss when an older handle is used during generation
-or tool execution. A context update sent after a handle, also a silent one,
-makes that handle unusable too. Google keeps handles valid for up to two hours
-after termination.
-OVH drops a cached handle after two hours without a new update.
-On `GoAway`, OVH waits for a safe boundary up to two seconds before the
-advertised disconnect. It then uses the existing recovery path if no safe
-boundary is available. If the socket closes first, OVH checks the same
-conditions. It tries the new socket once and waits up to five seconds for
-`setupComplete`. A close code records what the socket reported. Code 1008 can
-occur on client inactivity without a prior `GoAway`. OVH applies the same
-resumption rules to that close.
-[Resumption updates](https://aistudio.google.com/api-reference/live#SessionResumptionUpdate)
-[Inactivity timeout](https://aistudio.google.com/docs/live-api/session-management#inactivity-timeout)
+The server answers with `rtc.command`, whose `data` the page sends unchanged.
+Without `data` it only shows that the server is there, every three seconds. A
+page that hears nothing for ten seconds sends the farewell and closes its peer.
+The count starts again after a script pause, such as a locked screen. The page
+also mutes the remote audio at an interrupted answer, without waiting for the
+server, and unmutes at the next answer.
 
-`live.transportRenewed` records the phase, reason, and milliseconds of
-microphone audio dropped during the gap. This measure covers microphone audio
-only. Plain typed input stays queued until the connection is ready, the
-message is cancelled, or the call ends. A failure includes its cause. The
-session report lists them under `transportRenewals`. The same provider generation,
-response IDs, audio segments and positions continue after a successful renewal.
-The adapter sends the current local speech start once if the caller is speaking
-when the socket returns. There is no second `ready` event.
+At the end of a call, the page sends the farewell and closes its peer after two
+seconds at the latest. The server also cancels the interaction over a short
+WebSocket connection that carries no audio, retrying every two seconds while
+Google says that another client is connected. A page that was killed kept its
+session for about 45 seconds in tests. A page whose scripts stand still while its
+media connection stays up cannot be cancelled this way.
 
-A fresh session adds the trusted history boundary to its system instructions.
-After setup it sends the state brief, summary, agent history and retained
-conversation as quoted material in one `clientContent` update. It sets
-`turnComplete: false` so restoration alone does not request speech. With a
-resumption handle it sends no restoration update. A ratio drop in Gemini prompt
-usage can indicate compression. The report labels this inference `compression`.
-[Client content](https://aistudio.google.com/api-reference/live#BidiGenerateContentClientContent)
-[Prompt usage](https://aistudio.google.com/api-reference/live#LiveUsageMetadata)
+Google can drain a server with `interaction.requires_reconnection`. The page
+then negotiates a new peer for the same interaction. A lost network or a replaced
+browser creates a new interaction with restored history, and the old one is
+cancelled in the background. History reaches a new interaction as silent input.
+The server adds the trusted history boundary to the system instructions.
+
+[Live Interactions](https://aistudio.google.com/docs/live-api/live-interactions),
+checked 2026-12-24.
 
 `profile.summary.api_key = "env:OPENAI_API_KEY"` selects an independent OpenAI summary credential.
 

@@ -20,7 +20,6 @@ import type {
   CodingAgentTokenResult,
   JsonValue,
   LiveAuthorization,
-  LiveSocketFactory,
   McpResultPage,
   McpSettings,
   SetupInput,
@@ -29,7 +28,7 @@ import type {
 } from '@ovh/core/contracts';
 import { LinuxKeychainUnavailable } from '../../packages/server/src/platform/secrets';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
-import { client, geminiPeer as toolGeminiPeer, provider as toolGptPeer } from './live-tool-helper';
+import { client, geminiPeer, provider as toolGptPeer } from './live-tool-helper';
 import { cleanup as mcpCleanup, httpPeer, put } from './mcp-helpers';
 import { answer, taskServer, taskId } from './mcp-task-peer';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
@@ -105,25 +104,6 @@ function fixture(options = home(), overrides: NonNullable<Parameters<typeof star
   return { runtime, options, calls, keys, route, post, restart, profile };
 }
 
-function geminiPeer() {
-  const payloads: { setup?: { model?: string; tools?: unknown } }[] = [];
-  const sockets: LiveSocketFactory = {
-    open(events) {
-      queueMicrotask(() => events.open());
-      return {
-        send(data) {
-          const payload = JSON.parse(data) as (typeof payloads)[number];
-          payloads.push(payload);
-          if (payload.setup) events.message(JSON.stringify({ setupComplete: {} }));
-          return true;
-        },
-        close() {},
-      };
-    },
-  };
-  return { sockets, payloads };
-}
-
 function webRtcPeer(toolPeer?: ReturnType<typeof toolGptPeer>) {
   const sessions: object[] = [];
   const webRtc: WebRtcProvider = {
@@ -178,10 +158,11 @@ function gptCall(base: string) {
 function mcpVoiceFixture(adapter: SetupInput['provider']) {
   const gpt = toolGptPeer();
   const rtc = webRtcPeer(gpt);
-  const gemini = toolGeminiPeer();
+  const gemini = geminiPeer();
   const fixtureOptions = fixture(home(), {
     webRtc: rtc.webRtc,
     liveSockets: gemini.factory,
+    liveHttp: gemini.factory.http,
     hasProgram: (name) => name === 'pi' || name === 'npx',
   });
   const isGpt = adapter === 'gpt-live';
@@ -459,7 +440,11 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
   test(`empty home configures ${provider} over HTTP and restarts ready`, async () => {
     const peer = geminiPeer();
     const rtc = webRtcPeer();
-    const f = fixture(home(), { liveSockets: peer.sockets, webRtc: rtc.webRtc });
+    const f = fixture(home(), {
+      liveSockets: peer.factory,
+      liveHttp: peer.factory.http,
+      webRtc: rtc.webRtc,
+    });
     const startupPort = f.runtime.config.values.server.port;
     const startupOrigin = f.runtime.config.origins['server.port'];
     const blocked = await fetch(new URL('/v1/audio', f.runtime.url));
@@ -499,15 +484,14 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     expect(f.runtime.sources.mcpServers).toEqual([]);
     if (provider === 'gemini-live') {
       await client(f.runtime.url, cleanup);
-      expect(peer.payloads[0]?.setup).toMatchObject({ model: 'models/gemini-live-1' });
-      expect(JSON.stringify(peer.payloads[0]?.setup?.tools)).toContain('"name":"skills_list"');
-      expect(JSON.stringify(peer.payloads[0]?.setup?.tools)).toContain('"name":"skill_load"');
-      expect(JSON.stringify(peer.payloads[0]?.setup)).toContain(
+      expect(peer.frames[0]?.setup).toMatchObject({ model: 'gemini-live-1' });
+      expect(JSON.stringify(peer.frames[0]?.setup?.tools)).toContain('"name":"skills_list"');
+      expect(JSON.stringify(peer.frames[0]?.setup?.tools)).toContain('"name":"skill_load"');
+      expect(JSON.stringify(peer.frames[0]?.setup)).toContain(
         'Reply in the language the user speaks',
       );
       expect(f.runtime.config.values.profile.live.adapters?.[provider]).toMatchObject({
         voice: 'Kore',
-        interruptionSource: 'provider',
         startSensitivity: 'low',
         endSensitivity: 'high',
         prefixPaddingMs: 100,
@@ -560,9 +544,7 @@ function initialToolNames(adapter: SetupInput['provider'], payload: unknown): st
     adapter === 'gpt-live'
       ? (payload as { delegation: { responses: { tools: Declaration[] } } }).delegation.responses
           .tools
-      : (payload as { tools: { functionDeclarations: Declaration[] }[] }).tools.flatMap(
-          ({ functionDeclarations }) => functionDeclarations,
-        );
+      : (payload as { tools: Declaration[] }).tools;
   return declared.flatMap(({ name }) => (name ? [name] : [])).sort();
 }
 

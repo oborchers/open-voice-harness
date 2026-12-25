@@ -507,13 +507,12 @@ test('the same path works with the Gemini provider: the reply is silent context 
   server.set('completed');
   time.advance(1000);
   await Bun.sleep(150);
-  peer.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+  peer.status('idle');
+  // The boundary reaches the server through the page before the timers move.
+  await Bun.sleep(50);
   time.advance(1500);
   await Bun.sleep(100);
-  const parts = () =>
-    peer.frames.flatMap(
-      ({ clientContent }) => clientContent?.turns.flatMap(({ parts }) => parts) ?? [],
-    );
+  const parts = () => peer.inputs().flatMap(({ texts }) => texts.map((text) => ({ text })));
   const payloads = parts().filter(({ text }) => text.includes(answer));
   expect(payloads).toHaveLength(1);
   expect(JSON.parse(payloads[0]!.text)).toMatchObject({
@@ -521,14 +520,10 @@ test('the same path works with the Gemini provider: the reply is silent context 
   });
   expect(parts().filter(({ text }) => text.includes('already in your context'))).toHaveLength(1);
   // Gemini takes both in one turn at the idle boundary: the reply as context, then the pointer.
-  const turns = peer.frames
-    .map(({ clientContent }) => clientContent)
-    .filter((content) =>
-      content?.turns.some(({ parts }) => parts.some(({ text }) => text.includes(answer))),
-    );
+  const turns = peer.inputs().filter((input) => input.texts.some((text) => text.includes(answer)));
   expect(turns).toHaveLength(1);
-  expect(turns[0]!.turnComplete).toBe(true);
-  const texts = turns[0]!.turns.flatMap(({ parts }) => parts.map(({ text }) => text));
+  expect(turns[0]!.mode).toBe('queue');
+  const { texts } = turns[0]!;
   expect(texts.findIndex((text) => text.includes(answer))).toBeLessThan(
     texts.findIndex((text) => text.includes('already in your context')),
   );

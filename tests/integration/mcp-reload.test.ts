@@ -292,7 +292,7 @@ base_url="http://127.0.0.1:1/v1"
   expect(f.calls).toEqual(['new']);
 });
 
-for (const model of ['gemini-live-1', 'gemini-4-live', 'gemini-3.1-flash-live-preview']) {
+for (const model of ['gemini-live-1', 'gemini-3.1-flash-live-preview']) {
   test(`${model} reports only the declarations sent on the open call`, async () => {
     const liveUpdate = model !== 'gemini-3.1-flash-live-preview';
     const peer = geminiPeer();
@@ -303,7 +303,6 @@ prompt="Catalog fixture"
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
 model="${model}"
-transport="websocket"
 `,
       { liveSockets: peer.factory },
     );
@@ -321,18 +320,16 @@ transport="websocket"
         { name: 'last', direct: liveUpdate ? 'sent' : 'next-call', generic: 'current-call' },
       ],
     });
-    const updates = peer.frames.filter((frame) => frame.contextUpdate);
+    const updates = peer.frames.filter(({ event_type }) => event_type === 'interaction.update');
     expect(updates).toHaveLength(liveUpdate ? 1 : 0);
     if (liveUpdate) {
-      const names = updates[0]?.contextUpdate?.tools.tools[0]?.functionDeclarations.map(
-        ({ name }) => name,
-      );
+      const names = updates[0]?.tools?.map(({ name }) => name);
       expect(names).toContain('a__new');
       expect(names).toContain('b__echo');
       expect(names).not.toContain('a__old');
     }
     expect(peer.frames.filter((frame) => frame.setup)).toHaveLength(1);
-    expect(peer.frames.filter((frame) => frame.clientContent?.turnComplete)).toHaveLength(0);
+    expect(peer.inputs().filter(({ mode }) => mode === 'queue')).toHaveLength(0);
     f.finish();
     const result = peer.result('new');
     peer.call({
@@ -366,7 +363,7 @@ prompt="Reconnect fixture"
 [profile.live]
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
-model="gemini-4-live"
+model="gemini-live-1"
 `,
             { liveSockets: gemini.factory },
           );
@@ -387,7 +384,7 @@ model="gemini-4-live"
     await f.reload('a');
     await f.reload('b');
     const first = await client(f.app.url, cleanup);
-    const held = invoke('held', 'a__old');
+    void invoke('held', 'a__old');
     await f.running;
     const address = new URL('/v1/settings/mcp', f.app.url);
     const list = async () => (await (await fetch(address)).json()) as McpSettings;
@@ -413,35 +410,32 @@ model="gemini-4-live"
       resumeToken: first.welcome!.resumeToken!,
     });
     // Over WebRTC the new browser brings its own media peer and gets a new provider session.
-    const sessions = adapter === 'gpt-live' ? 2 : 1;
     expect(resumed.welcome).toMatchObject({
       resumed: true,
-      providerGen: first.welcome!.providerGen + sessions - 1,
+      providerGen: first.welcome!.providerGen + 1,
     });
-    expect(setups()).toBe(sessions);
+    expect(setups()).toBe(2);
     f.finish();
-    if (adapter === 'gemini-live')
-      expect(await held).toMatchObject({
-        status: 'succeeded',
-        result: { structuredContent: { tool: 'old' } },
-      });
-    else {
-      // The new session never made the call, so the result reaches it as a quoted message.
-      const quoted = () =>
-        gptPeer.requests.find(
-          (frame) =>
-            frame['type'] === 'session.commentary.append' &&
-            String(frame['content']).includes('a__old'),
-        );
-      for (let tries = 0; !quoted() && tries < 500; tries++) await Bun.sleep(10);
-      const envelope = JSON.parse(String(quoted()?.['content'])) as { external: { text: string } };
-      const { quote } = JSON.parse(envelope.external.text) as { quote: string };
-      expect(JSON.parse(quote)).toMatchObject({
-        status: 'succeeded',
-        result: { structuredContent: { tool: 'old' } },
-      });
-      expect(f.app.store.calls(f.app.store.events(0)[0]!.sessionId)[0]?.state).toBe('succeeded');
-    }
+    // The new session never made the call, so the result reaches it as a quoted message.
+    const quoted = () =>
+      adapter === 'gemini-live'
+        ? gemini
+            .inputs()
+            .flatMap(({ texts }) => texts)
+            .find((text) => text.includes('a__old'))
+        : (gptPeer.requests.find(
+            (frame) =>
+              frame['type'] === 'session.commentary.append' &&
+              String(frame['content']).includes('a__old'),
+          )?.['content'] as string | undefined);
+    for (let tries = 0; !quoted() && tries < 500; tries++) await Bun.sleep(10);
+    const envelope = JSON.parse(String(quoted())) as { external: { text: string } };
+    const { quote } = JSON.parse(envelope.external.text) as { quote: string };
+    expect(JSON.parse(quote)).toMatchObject({
+      status: 'succeeded',
+      result: { structuredContent: { tool: 'old' } },
+    });
+    expect(f.app.store.calls(f.app.store.events(0)[0]!.sessionId)[0]?.state).toBe('succeeded');
     expect((await invoke('stale-a', 'a__old')).status).not.toBe('succeeded');
     expect(await invoke('still-b', 'b__echo', { text: 'Still available' })).toMatchObject({
       status: 'succeeded',

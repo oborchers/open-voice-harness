@@ -1,4 +1,4 @@
-export { GeminiLive, geminiLiveCapabilities } from './gemini-live';
+export { GeminiLive, geminiLiveCapabilities, geminiStepWindowMs } from './gemini-live';
 export { GeminiInteractions, geminiLiveUrl } from './gemini-webrtc-provider';
 export { liveLanguages } from './languages';
 export { GptLive } from './gpt-live';

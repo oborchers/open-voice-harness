@@ -270,7 +270,7 @@ test('the imported browser values retain their precedence and later writes leave
   const originalUnlock = readFileSync(oldUnlock, 'utf8');
   const oldBrowser = settingsPath(home, cwd, 'one');
   const projectPrefs = join(home, 'state/preferences/projects', `${digest.hash(cwd)}.toml`);
-  const model = 'gemini-4-live';
+  const model = 'gemini-live-1';
   for (const name of ['one', 'two']) {
     put(
       profilePath(home, name),
@@ -389,15 +389,8 @@ enabled=[]
     const connection = await client(url, cleanup);
     try {
       expect(peer.frames[0]?.setup).toMatchObject({
-        model: `models/${model}`,
-        generationConfig: {
-          speechConfig: {
-            languageCode: 'de-DE',
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Puck' },
-            },
-          },
-        },
+        model,
+        generation_config: { speech_config: [{ voice: 'Puck', language: 'de-DE' }] },
       });
     } finally {
       connection.ws.close();

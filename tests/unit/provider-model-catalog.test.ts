@@ -111,7 +111,7 @@ test('Gemini follows pages before grouping and removes purpose-incompatible mode
       const names =
         urls.length === 1
           ? ['gemini-2.5-live', 'gemini-5-live-translate', 'gemini-transcribe-live-1']
-          : ['gemini-4-live', 'gemini-4-live', 'gemini-robotics-er-live'];
+          : ['gemini-6-live', 'gemini-6-live', 'gemini-4-live', 'gemini-robotics-er-live'];
       return {
         models: [
           ...names.map((name) => ({
@@ -127,7 +127,9 @@ test('Gemini follows pages before grouping and removes purpose-incompatible mode
   });
   expect(urls).toHaveLength(2);
   expect(new URL(urls[1]!).searchParams.get('pageToken')).toBe('next & page');
-  expect(latestModelGeneration(models)).toEqual(['gemini-4-live']);
+  // Google lists gemini-4-live only for the removed WebSocket API.
+  expect(models).toEqual(['gemini-2.5-live', 'gemini-6-live']);
+  expect(latestModelGeneration(models)).toEqual(['gemini-6-live']);
   const ports = {
     secret: () => () => '',
     get: () => Promise.resolve({ models: [], nextPageToken: 'same' }),

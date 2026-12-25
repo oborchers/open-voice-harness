@@ -36,11 +36,13 @@ function rejectRemoved(
       (!fields.has(key) && ['transport', 'audioFormat', 'interruptionSource'].includes(key)) ||
       (key === 'model' && value === removedGeminiModel),
   );
-  if (!removed.length) return;
-  const lines = removed.map(([key, value]) => `${key} = ${JSON.stringify(value)}`);
+  const [first, ...rest] = removed;
+  if (!first) return;
+  const block = `[profile.live.adapters.${descriptor.id}]`;
+  const lines = removed.map(([key, value]) => `${key} = ${JSON.stringify(value)}`).join(', ');
   throw new InputError(
-    `Delete from [profile.live.adapters.${descriptor.id}]: ${lines.join(', ')}. ` +
-      'This adapter always uses WebRTC and the provider detects interruptions.',
+    `${rest.length ? `Delete from ${block}: ${lines}.` : `Delete the line "${first[0]} = ..." from ${block}.`} ` +
+      'This adapter always uses WebRTC.',
   );
 }
 
