@@ -52,7 +52,7 @@ function identifier(value: unknown): string {
 type Forms = readonly [prompt: string, progress: string, past: string];
 
 const descriptions: ReadonlyMap<string, Forms> = new Map([
-  ['mcp_list', ['List MCP servers', 'Listing MCP servers', 'Listed MCP servers']],
+  ['mcp_discover', ['Search tools', 'Searching tools', 'Searched tools']],
   ['skills_list', ['List skills', 'Listing skills', 'Listed skills']],
   ['artifact', ['Update the shown text', 'Updating the shown text', 'Updated the shown text']],
   ['agent_list', ['List agents', 'Listing agents', 'Listed agents']],

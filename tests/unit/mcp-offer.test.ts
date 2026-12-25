@@ -205,6 +205,37 @@ test('a refused replacement never drops a tool of OVH', async () => {
   expect(names(f.owner.toolOffer()?.tools)).toEqual(['mcp_discover']);
 });
 
+test('a found tool is direct only when the running call takes its declaration', async () => {
+  for (const [status, direct] of [
+    ['current-call', true],
+    ['sent', true],
+    ['next-call', false],
+  ] as const) {
+    let available = [tool('mcp_call')];
+    const f = call(
+      () => available,
+      () => status,
+    );
+    f.connect(available);
+    available = [tool('mcp_call'), tool('a__found')];
+    expect([...(await f.voice.offerFound(['a__found']))]).toEqual(direct ? ['a__found'] : []);
+  }
+});
+
+test('a tool that the provider refused is called through mcp_call', async () => {
+  let available = [tool('mcp_call')];
+  const f = call(
+    () => available,
+    (_tools, rejected) => {
+      rejected();
+      return 'current-call';
+    },
+  );
+  f.connect(available);
+  available = [tool('mcp_call'), tool('a__bad')];
+  expect([...(await f.voice.offerFound(['a__bad']))]).toEqual([]);
+});
+
 test('connected tools without room stay out of the start and of every replacement', async () => {
   let available = [tool('read'), tool('a__large')];
   const sent: string[][] = [];

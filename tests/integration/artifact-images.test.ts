@@ -56,7 +56,7 @@ url="${server.url}mcp"
   const peer = provider();
   const runtime = start(options, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.load('sessions');
   await client(runtime.url, cleanup);
   const tool = async (name: string, args: JsonValue) => {
     const response = await post(runtime.url, 'tools/call', { name, arguments: args }, false, auth);

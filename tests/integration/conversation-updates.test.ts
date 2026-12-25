@@ -1330,7 +1330,7 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
     const previous = await submit('previous-build');
     finishAgents(app, owner, previous, 'Earlier build had 3 failing tests.');
     const wanted = await submit('requested-build');
-    await runtime.mcp.discover('sessions');
+    await runtime.mcp.load('sessions');
     const receipt = await app.tool('initial-question', 'mcp_call', {
       name: 'sessions__ask_session',
       arguments: JSON.stringify({ name: 'research', text: 'Which build?' }),

@@ -221,6 +221,9 @@ export class EffectExecution {
         status,
         error: internal ? internalToolError : failureMessage(error),
       };
+      // A name that no tool has gets the same answer as an unknown tool of a connected server.
+      const unknown = entry || internal ? undefined : this.executor.unknownTool?.();
+      if (unknown) [status, result] = ['failed', unknown];
     }
     this.checkpoint(epoch, context);
     const transient = name === 'status';

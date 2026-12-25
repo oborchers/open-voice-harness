@@ -381,7 +381,7 @@ test('the optional MCP client port discovers a configured server before its firs
   const runtime = start(options, {
     agents: {
       mcp: {
-        discover: (server) => {
+        load: (server) => {
           order.push('discover:' + server);
           return Promise.resolve();
         },

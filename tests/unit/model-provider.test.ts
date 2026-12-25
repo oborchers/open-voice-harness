@@ -99,7 +99,10 @@ test('canonical schemas remain unavailable to Live effects and unknown keywords 
     name: 'effect',
     input: {},
   });
-  expect(JSON.parse(valid!.text)).toMatchObject({ status: 'unavailable' });
+  expect(JSON.parse(valid!.text)).toMatchObject({
+    status: 'failed',
+    result: { delivery: 'not_sent' },
+  });
   const result = await gate.run({
     scope: 'local',
     providerCallId: 'invalid',
@@ -107,7 +110,10 @@ test('canonical schemas remain unavailable to Live effects and unknown keywords 
     name: 'effect',
     input: { value: 'no' },
   });
-  expect(JSON.parse(result!.text)).toMatchObject({ status: 'unavailable' });
+  expect(JSON.parse(result!.text)).toMatchObject({
+    status: 'failed',
+    result: { delivery: 'not_sent' },
+  });
   expect(effects).toBe(0);
   store.close();
 });

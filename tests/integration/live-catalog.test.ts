@@ -48,7 +48,7 @@ async function liveCatalog() {
   );
   cleanup.push(() => mcp.close());
   mcp.install(tools, { invoke: () => Promise.reject(new Error('No effects')) });
-  await mcp.discover('remote', undefined, undefined, ['echo']);
+  await mcp.discover({ server: 'remote', query: 'echo' });
   return JSON.stringify(tools.definitions());
 }
 
@@ -76,9 +76,9 @@ test('canonical-only MCP schemas use the generic call with canonical validation'
   );
   const app = start(options);
   cleanup.push(() => app.close());
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   const direct = await app.tools.invoke('remote__unsupported', {});
-  expect(JSON.parse(direct.text)).toMatchObject({ status: 'unavailable' });
+  expect(JSON.parse(direct.text)).toMatchObject({ result: { delivery: 'not_sent' } });
   const wrapped = await app.tools.invoke('mcp_call', {
     name: 'remote__unsupported',
     arguments: '{}',

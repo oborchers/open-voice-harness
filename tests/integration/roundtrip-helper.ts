@@ -62,7 +62,7 @@ export async function roundtrip(
     remoteTaskTiming: time,
   });
   cleanup.push(() => runtime.close());
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.load('sessions');
   let voice: Awaited<ReturnType<typeof client>> | undefined;
   const connect = async () => (voice = await client(runtime.url, cleanup));
   if (config.connect !== false) await connect();

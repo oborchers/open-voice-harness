@@ -322,12 +322,13 @@ export class TypedConversation {
     const turn = this.context.turn(model, message);
     const exchanges: ModelExchange[] = [];
     const allowed = this.options.policy?.();
-    const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
     const task = taskText(message.input.text || 'Respond to the attached external material.');
     let answer = '';
     for (let step = 0; ; step++) {
       const chunks: string[] = [];
       let position = answer.length;
+      // Read for each step, so that a tool that a search just found can be called next.
+      const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
       const response = await turn({ instructions, task, exchanges, tools }, signal, (delta) => {
         if (signal.aborted || !delta) return;
         const text = !chunks.length && answer ? '\n\n' + delta : delta;

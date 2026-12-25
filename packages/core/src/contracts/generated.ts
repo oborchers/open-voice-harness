@@ -4449,26 +4449,17 @@ export interface McpLayer {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "McpListInput".
- */
-export interface McpListInput {}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpDiscoverInput".
  */
 export interface McpDiscoverInput {
   /**
-   * Server name exactly as mcp_list shows it.
+   * Words for what you need, in the language of the tool names and descriptions, mostly English, also when the conversation is in another language. An empty string lists names.
    */
-  server: string;
+  query: string;
   /**
-   * nextCursor of the last catalog page. Omit to start at the first page.
+   * Server name exactly as mcp_discover lists it. Omit to search every server.
    */
-  cursor?: string;
-  /**
-   * Names of the tools to describe in full, copied from the catalog. Omit to list a catalog page instead.
-   */
-  tools?: string[];
+  server?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4486,7 +4477,7 @@ export interface McpTaskCancelInput {
  */
 export interface McpServerInput {
   /**
-   * Server name exactly as mcp_list shows it.
+   * Server name exactly as mcp_discover lists it.
    */
   server: string;
 }
@@ -4496,7 +4487,7 @@ export interface McpServerInput {
  */
 export interface McpContextInput {
   /**
-   * Server name exactly as mcp_list shows it.
+   * Server name exactly as mcp_discover lists it.
    */
   server: string;
   /**

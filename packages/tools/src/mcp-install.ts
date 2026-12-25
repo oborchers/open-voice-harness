@@ -22,13 +22,10 @@ function parseArguments({ name, arguments: text }: { name: string; arguments: st
 }
 
 export function installMcpTools(tools: Tools, port: McpToolsPort): void {
-  tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(port.list()), 'mcp:catalog');
   tools.registerTool(
     mcpDefinitions.mcp_discover,
-    (input, signal) => {
-      const args = input as unknown as McpDiscoverInput;
-      return port.discover(args.server, signal, args.cursor ?? undefined, args.tools ?? undefined);
-    },
+    (input, signal, context) =>
+      port.discover(input as unknown as McpDiscoverInput, signal, context),
     'mcp:catalog',
   );
   tools.registerTool(

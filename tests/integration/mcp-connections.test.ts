@@ -195,7 +195,7 @@ test('enable, authenticate, and disable one server while its original voice call
   ]);
   expect((await api.reload('a')).status).toBe(404);
   expect(await app.mcp.accepts('a__echo', {})).toBe(false);
-  expect(await app.mcp.discover('a')).toEqual({ status: 'unavailable' });
+  expect(await app.mcp.load('a')).toEqual({ status: 'unavailable' });
   expect(await app.mcp.accepts('b__echo', {})).toBe(true);
   f.finish();
   expect(await held).toContain('"peer":"A"');

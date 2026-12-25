@@ -125,7 +125,7 @@ async function markUnread(runtime: Runtime) {
 
 async function sendTyped() {
   const app = setup();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const id = app.runtime.messages.ports.sessionId;
   await type(app.runtime, id, 'Ask research which build to use.');
   return { app, id };
@@ -196,7 +196,7 @@ test('deleting the conversation of a typed request drops its reply like a call',
 
 test('cancelling a typed request after it left still collects the reply', async () => {
   const app = setup();
-  await app.runtime.mcp.discover('sessions');
+  await app.runtime.mcp.load('sessions');
   const id = app.runtime.messages.ports.sessionId;
   const held = app.server.hold();
   const sent = await request(app.runtime, `/${conversationId(id)}/messages`, 'POST', {

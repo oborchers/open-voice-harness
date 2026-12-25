@@ -45,7 +45,7 @@ const mcp = (tool: string, args: object): Step => ({
 });
 const discover = (server: string, tool: string): Step => ({
   name: 'mcp_discover',
-  args: { server, cursor: null, tools: [tool] },
+  args: { server, query: tool },
 });
 const show = (text: string): Step => ({
   name: 'artifact',

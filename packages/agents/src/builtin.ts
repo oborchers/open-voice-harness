@@ -105,9 +105,6 @@ export class BuiltinAgent implements AgentBackend {
         this.capabilities.maxConcurrentTasks
     )
       throw new Error('Builtin concurrency limit');
-    const tools = structuredClone(this.ports.tools()).filter(
-      (tool) => !tool.name.startsWith('agent_') && !['answer', 'approval_mode'].includes(tool.name),
-    );
     const run: Run = {
       input,
       controller: new AbortController(),
@@ -128,7 +125,7 @@ export class BuiltinAgent implements AgentBackend {
       run.stop = this.ports.scheduler.after(this.ports.limits.taskTimeoutMs, () =>
         abortLoop(this.ports, run, 'task_timeout'),
       );
-    void this.work(run, tools, instructions);
+    void this.work(run, instructions);
     return this.acceptance(input.taskId);
   }
   private acceptance(taskId: TaskId): AgentAcceptance {
@@ -148,7 +145,12 @@ export class BuiltinAgent implements AgentBackend {
     }
     return 'requested';
   }
-  private async work(run: Run, tools: LiveTool[], instructions: ProfileText): Promise<void> {
+  private tools(): LiveTool[] {
+    return structuredClone(this.ports.tools()).filter(
+      (tool) => !tool.name.startsWith('agent_') && !['answer', 'approval_mode'].includes(tool.name),
+    );
+  }
+  private async work(run: Run, instructions: ProfileText): Promise<void> {
     await Promise.resolve();
     if (run.done) return;
     let outcome: LoopOutcome;
@@ -157,7 +159,7 @@ export class BuiltinAgent implements AgentBackend {
       run.result.state = 'running';
       this.emit(run, { type: 'progress' });
       const model = this.ports.taskModel?.(run.input) ?? this.ports.model;
-      outcome = await builtinLoop({ ...this.ports, model, instructions }, run, tools, {
+      outcome = await builtinLoop({ ...this.ports, model, instructions }, run, () => this.tools(), {
         usage: (usage) => {
           run.result.usage = usage;
           this.emit(run, { type: 'progress' });

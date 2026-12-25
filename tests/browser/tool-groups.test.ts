@@ -7,7 +7,7 @@ import { startTestRuntime } from '../fixtures/runtime';
 import { geminiPeer, provider } from '../integration/live-tool-helper';
 import { localMediaPeer } from './rtc-peer';
 
-const tools = ['mcp_list', 'skills_list', 'agent_list', 'missing_tool'];
+const tools = ['mcp_discover', 'skills_list', 'agent_list', 'missing_tool'];
 const layouts = [
   { adapter: 'gpt-live', device: 'desktop', width: 1440, height: 900 },
   { adapter: 'gemini-live', device: 'mobile', width: 390, height: 844 },
@@ -41,7 +41,7 @@ adapter = "none"
     const calls = names.map((name, index) => ({
       id: `${id}-${index}`,
       name,
-      args: name === 'skills_list' ? { offset: 0 } : {},
+      args: name === 'skills_list' ? { offset: 0 } : name === 'mcp_discover' ? { query: '' } : {},
     }));
     if (gemini) native.call(...calls);
     else {
@@ -110,7 +110,7 @@ for (const layout of layouts) {
       if (mobile) round('first', tools.slice(0, 2));
       else {
         round('first-0', [tools[0]!]);
-        await page.getByText('Listing MCP servers', { exact: true }).waitFor();
+        await page.getByText('Searching tools', { exact: true }).waitFor();
         round('first-1', [tools[1]!]);
       }
       const groups = page.locator('[data-tool-group]');
@@ -122,12 +122,12 @@ for (const layout of layouts) {
       const first = groups.filter({ hasText: '4 tool calls' });
       await first.getByText('2 failed', { exact: true }).waitFor();
       say('speech-1', 'Now check the other tools.');
-      round('second', ['mcp_list', 'agent_list']);
+      round('second', ['mcp_discover', 'agent_list']);
       await groups.filter({ hasText: '2 tool calls' }).waitFor();
       expect(await groups.count()).toBe(2);
 
       const summary = first.locator(':scope > summary');
-      await summary.getByText('Listing MCP servers, Listed skills …', { exact: true }).waitFor();
+      await summary.getByText('Searching tools, Listed skills …', { exact: true }).waitFor();
       say('speech-2', 'One last check.');
       round('third', ['agent_list']);
       const single = page

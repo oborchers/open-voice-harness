@@ -131,7 +131,7 @@ test('core gate commits denial without an effect and maps unavailable and invali
   expect(h.store.calls(h.sessionId)[0]?.state).toBe('denied');
   expect(h.sequence).not.toContain('handler');
   for (const [providerCallId, name, input, status] of [
-    ['missing', 'absent', {}, 'unavailable'],
+    ['missing', 'absent', {}, 'failed'],
     ['invalid', 'effect', { extra: true }, 'failed'],
   ] as const) {
     expect(

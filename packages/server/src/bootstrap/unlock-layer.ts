@@ -192,7 +192,7 @@ function layerOf(draft: Draft, previous: ConfigLayer): ConfigLayer {
 
 export function mcpToolGrants(tools: NonNullable<CapabilityChange['tools']>): string[] {
   return [
-    ...(tools.mcp_discover ? ['mcp_discover', 'mcp_list'] : []),
+    ...(tools.mcp_discover ? ['mcp_discover'] : []),
     ...(tools.mcp_call ? ['mcp_call'] : []),
     ...(tools.mcp_discover || tools.mcp_call || tools.status ? ['status'] : []),
   ];

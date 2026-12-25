@@ -20,7 +20,7 @@ function start(sequence: number, providerGen?: number, toolRoundId?: string) {
 }
 
 // The four calls seen in GPT-Live, with synthetic response and call IDs and no private results.
-const gptLiveCalls = ['skill_load', 'mcp_list', 'mcp_discover', 'sessions'].flatMap((tool, i) => {
+const gptLiveCalls = ['skill_load', 'mcp_discover', 'mcp_call', 'sessions'].flatMap((tool, i) => {
   const sequence = i * 2 + 1;
   const call = start(sequence, 1, JSON.stringify([1, 'gpt-live', `resp_fixture_${i}`]));
   const toolEvent = {
@@ -46,7 +46,7 @@ test('successive GPT-Live responses produce one group live and in history', () =
   for (const row of [running[0]!, restored[0]!]) {
     expect(
       row.calls?.map((call) => toolDescription(call.toolEvent!, call.toolStart!.detail)),
-    ).toEqual(['Loaded skill ovh', 'Listed MCP servers', 'Called mcp_discover', 'Sessions']);
+    ).toEqual(['Loaded skill ovh', 'Searched tools', 'Called mcp_call', 'Sessions']);
   }
 });
 
@@ -136,11 +136,11 @@ test('tool descriptions use a checked argument, a metadata title, or the tool na
 });
 
 test('descriptions use one form per state and constrain foreign names and titles', () => {
-  const event = { kind: 'tool_result', tool: 'mcp_list' } as const;
-  expect(toolDescription({ ...event, state: 'input_required' }, '')).toBe('List MCP servers');
-  expect(toolDescription({ ...event, state: 'running' }, '')).toBe('Listing MCP servers');
-  expect(toolDescription({ ...event, state: 'waiting_reply' }, '')).toBe('Listed MCP servers');
-  expect(toolDescription({ ...event, state: 'failed' }, '')).toBe('Listing MCP servers');
+  const event = { kind: 'tool_result', tool: 'mcp_discover' } as const;
+  expect(toolDescription({ ...event, state: 'input_required' }, '')).toBe('Search tools');
+  expect(toolDescription({ ...event, state: 'running' }, '')).toBe('Searching tools');
+  expect(toolDescription({ ...event, state: 'waiting_reply' }, '')).toBe('Searched tools');
+  expect(toolDescription({ ...event, state: 'failed' }, '')).toBe('Searching tools');
   expect(
     toolDescription({ ...event, tool: 'agent_submit', state: 'completed', source: 'worker' }, ''),
   ).toBe('Assigned a task to worker');

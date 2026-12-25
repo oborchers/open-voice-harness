@@ -57,6 +57,8 @@ export function mcpCatalogs<R>(
       return run(server, false);
     },
     refresh: background,
+    /** The result of the running load of a server, or of a new one. */
+    join: async (server: string) => runs.get(server)?.work ?? run(server, true),
     /** A load that is already running is left as it is. */
     loadMissing(): void {
       for (const server of mcp.unloaded()) if (!runs.has(server)) background(server);

@@ -2,6 +2,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { conversationId } from '@ovh/core';
 import type { JsonValue } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
@@ -292,7 +293,7 @@ args=${JSON.stringify([stdioFixture, 'imported', marker])}`,
   const app = launch(options);
   await Bun.sleep(100);
   expect(existsSync(marker)).toBe(false);
-  expect(await app.mcp.discover('imported')).toMatchObject({ status: 'announcement required' });
+  expect(await app.mcp.load('imported')).toMatchObject({ status: 'announcement required' });
 });
 
 test('a catalog read with another account is never offered', async () => {
@@ -364,5 +365,115 @@ test('a page read with another account never replaces the catalog', async () => 
   const app = launch(options);
   await loaded(app, 'desk');
   [name, switching] = ['stale_page', true];
-  expect(await app.mcp.discover('desk')).toMatchObject({ status: 'catalog changed' });
+  expect(await app.mcp.load('desk')).toMatchObject({ status: 'catalog changed' });
+});
+
+test.each(['gpt', 'gemini'] as const)(
+  '%s gets the found tool into its offer before the search result and can call it',
+  async (adapter) => {
+    const options = workspace(adapter === 'gpt' ? gpt : gemini);
+    const warehouse = httpPeer({ tools: small(60, 40) });
+    servers(options, { warehouse: warehouse.url });
+    const openai = provider();
+    const google = geminiPeer();
+    const app = start(options, {
+      liveSockets: adapter === 'gpt' ? openai.factory : google.factory,
+    });
+    cleanup.push(() => app.close());
+    await loaded(app, 'warehouse');
+    await client(app.url, cleanup);
+    const frames = adapter === 'gpt' ? openai.requests : google.frames;
+    const result = adapter === 'gpt' ? openai.result('search') : google.result('search');
+    const before = frames.length;
+    if (adapter === 'gpt') openai.call('search', 'mcp_discover', { query: 'tool_7' });
+    else google.call({ id: 'search', name: 'mcp_discover', args: { query: 'tool_7' } });
+    const text = JSON.stringify(await result);
+    const sent = frames.slice(before).map((frame) => JSON.stringify(frame));
+    const update = sent.findIndex((frame) => frame.includes('"name":"warehouse__tool_7"'));
+    // The result frame of each provider, not the declarations that also speak of a search.
+    const kind = adapter === 'gpt' ? '"response.item.create"' : '"toolResponse"';
+    const answer = sent.findIndex((frame) => frame.includes(kind));
+    expect(update).toBeGreaterThanOrEqual(0);
+    expect(update).toBeLessThan(answer);
+    expect(text).toContain('direct');
+    expect(text).not.toContain('\\"call\\":\\"mcp_call');
+    const called = adapter === 'gpt' ? openai.result('use') : google.result('use');
+    if (adapter === 'gpt') openai.call('use', 'warehouse__tool_7', { id: 'r1' });
+    else google.call({ id: 'use', name: 'warehouse__tool_7', args: { id: 'r1' } });
+    await called;
+    expect(warehouse.counts.call).toBe(1);
+  },
+  20_000,
+);
+
+test('a search without a match says how to search again and lists a short catalog', async () => {
+  const options = workspace();
+  servers(options, { desk: httpPeer({ tools: [ask] }).url });
+  const app = launch(options);
+  await loaded(app, 'desk');
+  expect(await app.mcp.discover({ query: 'Lieferschein' })).toMatchObject({
+    total: 0,
+    hits: [],
+    next: expect.stringContaining('mostly English'),
+    names: ['desk__ask_session'],
+    servers: [{ name: 'desk', status: 'ready', tools: 1 }],
+  });
+});
+
+test('a search waits only briefly for a catalog and reports that it is loading', async () => {
+  const listed = Promise.withResolvers<void>();
+  cleanup.push(listed.resolve);
+  const options = workspace();
+  servers(options, {
+    desk: httpPeer({ tools: [ask] }).url,
+    slow: httpPeer({ tools: [ask], listGate: listed.promise }).url,
+  });
+  const app = launch(options);
+  await loaded(app, 'desk');
+  expect(await app.mcp.discover({ query: 'session' })).toMatchObject({
+    total: 1,
+    hits: [{ name: 'desk__ask_session' }],
+    servers: [{ name: 'desk' }, { name: 'slow', status: 'loading' }],
+  });
+  listed.resolve();
+  await loaded(app, 'slow');
+  expect(await app.mcp.discover({ query: 'session' })).toMatchObject({ total: 2 });
+}, 20_000);
+
+test('a typed turn can call in its next step what its search found', async () => {
+  const options = workspace();
+  const warehouse = httpPeer({ tools: small(60, 40) });
+  servers(options, { warehouse: warehouse.url });
+  const offered: boolean[] = [];
+  const answered = Promise.withResolvers<void>();
+  const app = start(options, {
+    textModel: {
+      turn(input) {
+        offered.push(input.tools.some(({ name }) => name === 'warehouse__tool_7'));
+        const calls = [
+          { name: 'mcp_discover', input: { query: 'tool_7' } },
+          { name: 'warehouse__tool_7', input: { id: 'r1' } },
+        ];
+        const call = calls[input.exchanges.length];
+        if (!call) answered.resolve();
+        return Promise.resolve(
+          call
+            ? { text: '', finish: 'tools' as const, toolCalls: [call] }
+            : { text: 'Done', finish: 'stop' as const, toolCalls: [] },
+        );
+      },
+    },
+  });
+  cleanup.push(() => app.close());
+  await loaded(app, 'warehouse');
+  const id = conversationId(app.store.events(0)[0]!.sessionId);
+  const response = await fetch(new URL(`/v1/conversations/${id}/messages`, app.url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'search' },
+    body: JSON.stringify({ text: 'Read record r1.' }),
+  });
+  expect(response.status).toBe(200);
+  await answered.promise;
+  expect(offered).toEqual([false, true, true]);
+  expect(warehouse.counts.call).toBe(1);
 });

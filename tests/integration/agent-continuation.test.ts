@@ -280,7 +280,7 @@ async function externalPermission(
 }
 async function submitRemote(child: RecoveryProcess) {
   expect(
-    await invoke(child, 'discover-sessions', 'mcp_discover', { server: 'sessions' }),
+    await invoke(child, 'discover-sessions', 'mcp_discover', { server: 'sessions', query: '' }),
   ).toMatchObject({ status: 'succeeded' });
   const accepted = await invoke(child, 'check-project', 'mcp_call', remoteCommand);
   expect(accepted).toMatchObject({ status: 'succeeded', result: { taskId: remoteTaskId } });

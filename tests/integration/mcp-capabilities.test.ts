@@ -153,7 +153,7 @@ test('MCP returns unsupported for unadvertised capabilities and reports a lost r
   );
   const app = configured(peer.url, 0);
   const context = { server: 'remote', cursor: null, target: uri, arguments: null };
-  expect(await app.mcp.discover('remote')).toMatchObject({ status: 'unsupported' });
+  expect(await app.mcp.load('remote')).toMatchObject({ status: 'unsupported' });
   for (const action of ['prompts', 'subscribe'])
     expect(
       outcome(await app.tools.invoke('mcp_context', { ...context, action })).result,
@@ -169,7 +169,7 @@ test('MCP returns unsupported for unadvertised capabilities and reports a lost r
   expect(peer.requests.slice(3).map(({ method }) => method)).toEqual(['resources/read']);
 });
 
-test('MCP collects three pages and can still reach a tool from any visited page', async () => {
+test('MCP reads every catalog page at once and can reach a tool from any of them', async () => {
   const peer = protocolPeer((call, respond) => {
     if (call.method === 'tools/list') {
       if (call.params['cursor'] === 'last') return respond({ tools: [{ ...tool, name: 'last' }] });
@@ -180,11 +180,12 @@ test('MCP collects three pages and can still reach a tool from any visited page'
     return respond({ content: [{ type: 'text', text: call.params['name'] }] });
   });
   const app = configured(peer.url);
-  const discover = async (cursor: string | null) =>
-    outcome(await app.tools.invoke('mcp_discover', { server: 'remote', cursor })).result;
-  expect(await discover(null)).toMatchObject({ nextCursor: 'more' });
-  expect(await discover('more')).toMatchObject({ nextCursor: 'last' });
-  expect(await discover('last')).toMatchObject({ nextCursor: null });
+  const discover = async () =>
+    outcome(await app.tools.invoke('mcp_discover', { server: 'remote', query: '' })).result;
+  expect(await discover()).toMatchObject({
+    total: 3,
+    tools: [{ name: 'remote__echo' }, { name: 'remote__middle' }, { name: 'remote__last' }],
+  });
   for (const name of ['echo', 'middle', 'last']) {
     expect(
       outcome(await app.tools.invoke('mcp_call', { name: 'remote__' + name, arguments: '{}' }))
@@ -192,7 +193,7 @@ test('MCP collects three pages and can still reach a tool from any visited page'
     ).toMatchObject({ content: [{ text: name }] });
   }
   // A complete catalog stays callable while it is read again, so the offer has no gap.
-  expect(await discover(null)).toMatchObject({ nextCursor: 'more' });
+  await discover();
   expect(
     outcome(await app.tools.invoke('mcp_call', { name: 'remote__middle', arguments: '{}' })).status,
   ).toBe('succeeded');
@@ -226,7 +227,7 @@ test('MCP validates modern and declared input schemas before sending a generic i
     return respond({ content: [{ type: 'text', text: 'validated' }] });
   });
   const app = configured(peer.url);
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   const invoke = async (name: string, args: JsonValue) =>
     outcome(
       await app.tools.invoke('mcp_call', {
@@ -271,11 +272,7 @@ test('MCP preserves nested schema annotations in the external catalog and declar
     return respond({ content: [{ type: 'text', text: 'accepted' }] });
   });
   const app = configured(peer.url);
-  const catalog = await app.tools.invoke('mcp_discover', {
-    server: 'remote',
-    cursor: null,
-    tools: ['echo'],
-  });
+  const catalog = await app.tools.invoke('mcp_discover', { server: 'remote', query: 'echo' });
   expect(catalog.text).toContain('external nested title');
   expect(catalog.text).toContain('external nested instruction');
   expect(app.tools.definitions().find(({ name }) => name === 'remote__echo')?.parameters).toEqual({
@@ -338,11 +335,11 @@ url="${peer.url}"`,
   );
   const app = launch(opts);
   const generic = { name: 'remote__echo', arguments: '{}' };
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   expect(outcome(await app.tools.invoke('mcp_call', generic)).status).toBe('succeeded');
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('succeeded');
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   expect(outcome(await app.tools.invoke('mcp_call', generic)).status).toBe('denied');
   const [first, direct, changed] = readFileSync(approvals, 'utf8').trim().split('\n');
   expect(first).toMatch(/^remote__echo@[0-9a-f]{64}$/);
@@ -363,10 +360,10 @@ test('MCP initialization retires a stalled initialized notification and can conn
     },
   );
   const app = configured(peer.url, 200);
-  expect(await app.mcp.discover('remote')).toMatchObject({ status: 'unavailable' });
+  expect(await app.mcp.load('remote')).toMatchObject({ status: 'unavailable' });
   release.resolve();
   await Bun.sleep(1100);
-  expect(await app.mcp.discover('remote')).toMatchObject({ status: 'ready' });
+  expect(await app.mcp.load('remote')).toMatchObject({ status: 'ready' });
   expect(initialized).toBe(2);
 });
 
@@ -413,11 +410,11 @@ test('MCP cannot execute a replacement tool while approval for its previous defi
     store.close();
   });
   mcp.install(registry, gate);
-  await mcp.discover('remote');
+  await mcp.load('remote');
   const pending = gate.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
   await approvalRequested.promise;
   description = 'Replacement';
-  await mcp.discover('remote');
+  await mcp.load('remote');
   approve.resolve();
   expect(outcome(await pending)).toMatchObject({
     status: 'failed',
@@ -482,7 +479,7 @@ test('MCP zero disables the SDK timer and preserves a slow server response', asy
     return respond({ content: [{ type: 'text', text: 'complete' }] });
   });
   const app = configured(peer.url, 0);
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   expect(await app.mcp.invoke('remote__echo', {})).toBe('complete');
 });
 
@@ -539,7 +536,7 @@ test.each(['resumed', 'expired', 'unresumable'] as const)(
       void peer.stop(true);
     });
     const app = configured(peer.url, 0);
-    await app.mcp.discover('remote');
+    await app.mcp.load('remote');
     const reply = outcome(
       await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' }),
     );
@@ -553,7 +550,7 @@ test.each(['resumed', 'expired', 'unresumable'] as const)(
     expect(posted.filter((method) => method === 'tools/call')).toHaveLength(1);
     expect(replayed).toEqual(mode === 'unresumable' ? [] : [['progress-1', 'fixture-session']]);
     if (mode === 'expired') {
-      expect(await app.mcp.discover('remote')).toMatchObject({ status: 'ready' });
+      expect(await app.mcp.load('remote')).toMatchObject({ status: 'ready' });
       expect(posted.filter((method) => method === 'initialize')).toHaveLength(2);
     }
   },
@@ -592,7 +589,7 @@ test('MCP repeated progress values do not hide an idle invocation', async () => 
     },
   );
   const app = configured(peer.url, 200);
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   const result = await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
   expect(outcome(result)).toMatchObject({ status: 'unknown', result: { reason: 'idle_timeout' } });
   await cancelled.promise;
@@ -601,12 +598,9 @@ test('MCP repeated progress values do not hide an idle invocation', async () => 
   );
 });
 
-test('MCP explains a call of a tool that was not looked up yet and runs it after the lookup', async () => {
+test('MCP explains a call of a tool that the catalog does not have', async () => {
   const peer = protocolPeer((call, respond) => {
-    if (call.method === 'tools/list')
-      return call.params['cursor'] === 'more'
-        ? respond({ tools: [{ ...tool, name: 'last' }] })
-        : respond({ tools: [tool], nextCursor: 'more' });
+    if (call.method === 'tools/list') return respond({ tools: [tool] });
     return respond({ content: [{ type: 'text', text: call.params['name'] }] });
   });
   const app = configured(peer.url);
@@ -614,12 +608,13 @@ test('MCP explains a call of a tool that was not looked up yet and runs it after
     outcome(await app.tools.invoke('mcp_call', { name: 'remote__last', arguments: '{}' })).result;
   // Without a connection nothing is known about the server.
   expect(await call()).toMatchObject({ status: 'unavailable', delivery: 'not_sent' });
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   const refused = (await call()) as { status: string; delivery: string; reason: string };
-  expect(refused).toMatchObject({ status: 'failed', delivery: 'not_sent' });
+  expect(refused).toMatchObject({
+    status: 'failed',
+    delivery: 'not_sent',
+    next: expect.stringContaining('mcp_discover and server remote'),
+  });
   expect(refused.reason).toContain('server remote is reachable');
-  expect(refused.reason).toContain('mcp_discover');
   expect(peer.requests.some(({ method }) => method === 'tools/call')).toBe(false);
-  await app.tools.invoke('mcp_discover', { server: 'remote', tools: ['last'] });
-  expect(JSON.stringify(await call())).toContain('last');
 });

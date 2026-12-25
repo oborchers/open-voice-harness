@@ -2585,15 +2585,39 @@ session and expire on session close or when the 32 MiB result buffer needs the
 space. A missing reference reports expiry. Reading a page never repeats an
 upstream call.
 
-`mcp_list` reports server status and catalog revisions without connecting.
-`mcp_discover(server, cursor)` connects to one server and returns a page. Start
-with `cursor = null` and pass each `nextCursor` until it is null. A large page
-uses `status` to retrieve all descriptors, including their descriptions and
-schemas. Visited pages keep their qualified names active within the current
-catalog revision. An advertised tools list change clears the active catalog and
-reads it again. A restart from a null cursor clears a partly read catalog. A
-complete catalog stays in place while its pages are read again, and the last
-page removes what is gone.
+### Searching the connected tools
+
+`mcp_discover(query, server?)` is the one search over the tools of every
+selected server. Words in `query` are matched against tool names, server names,
+argument names and descriptions, and rare words count more. Catalogs are often
+English, so the model is told to search in the language of the catalog.
+
+The answer holds the five best matches with their full description and input
+schema, the total number of matches, and every server with its status and number
+of tools. A list larger than 64 KiB comes with a `resultId` that `status` pages
+through. A search without a match says how to search again and, while there are
+at most 40 tools, names them all. With an empty query the answer lists every name
+with one sentence, of one server when `server` is given.
+
+Found tools get a direct declaration before the answer is returned. Each match
+says how to call it: `direct` by its name, or `mcp_call` when the running voice
+connection cannot take it until the next one, refused it, or cannot declare it.
+Typed chat and the built-in agent read their tool list for each model step, so a
+match can be called in the next one.
+
+A search starts the catalogs that are not loaded yet and waits up to 3 seconds. A
+server that takes longer is reported as `loading` and goes on loading. Asking a
+server for its names with an empty query reads its catalog again. An imported
+executable is not started by a general search. A search that names the server
+announces the command first, and the next one starts it.
+
+A catalog is read with all its pages and replaces the earlier one at once. An
+advertised tools list change clears it and reads it again. A repeated cursor
+fails the read. `changes` in a server's entry counts resource and prompt
+revisions.
+
+A call to a name that no tool has returns `failed` with `delivery: not_sent`, the
+reason and the next step. No other tool is called in its place.
 
 ### Tools offered from the start
 
@@ -2601,12 +2625,13 @@ A conversation loads the catalogs of its selected servers when it is prepared.
 It loads a server again when the server reports a changed list, becomes
 reachable, is enabled or selected, or when another account signed in. A call
 that becomes ready loads what is still missing. Nothing waits for these loads.
-They use the permission and `pre_tool` hooks of `mcp_discover`. An imported
+They use the permission and `pre_tool` hooks of `mcp_discover`, with the server
+and an empty query as input. An imported
 executable is never started by them. Configured stdio programs are.
 
 The tools of connected servers are offered directly, after all tools of OVH,
-within 32 KiB of declarations and 128 declarations in total. Tools looked up by
-name come first, newest first. Then whole catalogs in configured order, each
+within 32 KiB of declarations and 128 declarations in total. Tools that a search
+found come first, newest first. Then whole catalogs in configured order, each
 only if all of it fits. Tools of OVH are never displaced and do not count
 against the 32 KiB. A catalog that arrives during a call is sent to it, also
 after a provider renewed the connection. A provider that refuses a replacement
@@ -2633,12 +2658,12 @@ one-value `enum`. A tool with `$ref`, `oneOf`, `allOf`, `not`, a tuple, an array
 without `items`, a combination at the root or more than 32 KiB of declaration
 has no direct declaration and is called through `mcp_call`.
 
-`mcp_call(name, arguments)` invokes any tool from the visited pages. Both ways
+`mcp_call(name, arguments)` invokes any tool of a loaded catalog. Both ways
 validate the arguments against the server's full schema and name the failing
 field. The default
 dialect is JSON Schema 2020-12. Explicit draft-07 schemas also work. Hooks
-receive the qualified name and decoded arguments. Include `mcp_list`,
-`mcp_discover`, `mcp_call`, `mcp_context`, `status` and `mcp_auth` when a
+receive the qualified name and decoded arguments. Include `mcp_discover`,
+`mcp_call`, `mcp_context`, `status` and `mcp_auth` when a
 profile allowlist should expose all MCP actions.
 
 `mcp_context` lists resources, resource templates and prompts with the server's
@@ -2684,7 +2709,7 @@ lost remains `unknown`. A local recovery failure reports `delivery: not_sent`.
 The assistant must report missing or uncertain delivery and must not promise
 later delivery without a saved task. Recovery does not resend old answers or
 approvals, renew the voice call, select a conversation or restart other servers.
-`mcp_list` remains a local status read. Authentication failures require a valid
+Authentication failures require a valid
 grant through the existing sign-in flow. The client's reconnect backoff remains
 in force.
 

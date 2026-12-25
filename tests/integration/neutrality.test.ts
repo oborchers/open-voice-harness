@@ -261,7 +261,7 @@ test('example profile proves every core seam in a real process with empty HOME a
     JSON.stringify(await call(child, 'skill_load', { name: 'greeting', resource: null })),
   ).toContain('Say hello and explain');
   for (const server of ['fixture', 'second']) {
-    await call(child, 'mcp_discover', { server });
+    await call(child, 'mcp_discover', { server, query: '' });
     expect(
       JSON.stringify(
         await call(child, 'mcp_call', {

@@ -186,6 +186,7 @@ export function toolServices(
   installSourceTools(tools, store, sessionId, ruleState.skillCatalog);
   const hostedTools = searchCatalog(profile, tools, backends);
   const catalogs = mcpCatalogs(mcp, mcpReload(mcp, boundary, approval, profile.tools?.enabled));
+  mcp.loadWith(catalogs.join);
   return {
     reloadMcpTools: catalogs.request,
     mcpCatalogs: catalogs,

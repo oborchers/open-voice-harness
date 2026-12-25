@@ -48,7 +48,8 @@ test.each(['generic', 'direct', 'port'])(
     const app = launch(f.options);
     await loaded(app, 'remote', 'healthy');
     await f.peer.expire(() => app.mcp.list());
-    for (let count = 0; count < 3; count++) await app.tools.invoke('mcp_list', {});
+    for (let count = 0; count < 3; count++)
+      await app.tools.invoke('mcp_discover', { query: 'echo' });
     expect(f.peer.counts.initialize).toBe(1);
     const result =
       route === 'port'
@@ -70,7 +71,7 @@ test.each(['generic', 'direct', 'port'])(
   },
 );
 
-test('simultaneous authorized accesses share one paginated recovery without sharing actions', async () => {
+test('simultaneous authorized accesses share one recovery without sharing actions', async () => {
   const f = fixture();
   const app = launch(f.options);
   await loaded(app, 'remote');
@@ -121,7 +122,7 @@ process.exit(call.qualifiedName === ${JSON.stringify(denied === 'action' ? 'remo
     const app = launch(f.options);
     // A denied discovery also keeps the startup load from reading the catalog.
     if (denied === 'action') await loaded(app, 'remote');
-    else await app.mcp.discover('remote');
+    else await app.mcp.load('remote');
     await f.peer.expire(() => app.mcp.list());
     const result = outcome(
       await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' }),
@@ -152,7 +153,7 @@ test.each(['offline', 'auth'])(
       failure === 'offline' ? 'unavailable' : 'needs auth',
     );
     const requests = { ...f.peer.counts };
-    await app.tools.invoke('mcp_list', {});
+    await app.tools.invoke('mcp_discover', { query: 'echo' });
     expect(f.peer.counts).toEqual(requests);
     expect(f.peer.counts.call).toBe(0);
     expect(
@@ -175,11 +176,11 @@ test('a remote action accepted before loss stays unknown and is never replayed b
   );
   expect(result).toMatchObject({ status: 'unknown', result: { status: 'unknown' } });
   expect(f.peer.counts.call).toBe(1);
-  await app.tools.invoke('mcp_list', {});
+  await app.tools.invoke('mcp_discover', { query: 'echo' });
   await Bun.sleep(30);
   expect(f.peer.counts.initialize).toBe(1);
   expect(
-    outcome(await app.tools.invoke('mcp_discover', { server: 'remote', cursor: null })).status,
+    outcome(await app.tools.invoke('mcp_discover', { server: 'remote', query: '' })).status,
   ).toBe('succeeded');
   expect(f.peer.counts).toMatchObject({ initialize: 2, list: 2, call: 1 });
 });
@@ -226,41 +227,6 @@ responsesModel="fixture"`,
   ).toContain('Do not promise later delivery without a saved task');
   expect(f.healthy.counts.call).toBe(1);
   expect(f.peer.counts.call).toBe(1);
-});
-
-test('a direct call joining on page two keeps its handler and its own permission check', async () => {
-  const f = fixture();
-  const app = launch(f.options);
-  await loaded(app, 'remote');
-  await f.peer.expire(() => app.mcp.list());
-  expect(app.tools.definitions().map(({ name }) => name)).toContain('remote__echo');
-  f.peer.catalog([tool('first'), tool('echo')]);
-  const release = Promise.withResolvers<void>();
-  let page = 0;
-  const discovery = app.mcp.discover.bind(app.mcp);
-  const started = Promise.withResolvers<void>();
-  // Hold page two after page one has replaced the active catalog.
-  const held = spyOn(app.mcp, 'discover').mockImplementation(async (...args) => {
-    if (++page === 2) {
-      started.resolve();
-      await release.promise;
-    }
-    return discovery(...args);
-  });
-  try {
-    const first = app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
-    await started.promise;
-    const second = app.tools.invoke('remote__echo', {});
-    release.resolve();
-    expect((await Promise.all([first, second])).map(outcome)).toMatchObject([
-      { status: 'succeeded' },
-      { status: 'succeeded' },
-    ]);
-    expect(f.peer.counts).toMatchObject({ initialize: 2, list: 3, call: 2 });
-  } finally {
-    held.mockRestore();
-    release.resolve();
-  }
 });
 
 test('cancelling the first caller does not cancel another authorized recovery waiter', async () => {
@@ -334,10 +300,10 @@ url="${peer.url}"
 oauth=true`,
     );
     const app = launch(options);
-    expect(await app.mcp.discover('remote')).toMatchObject({ status: 'needs auth' });
+    expect(await app.mcp.load('remote')).toMatchObject({ status: 'needs auth' });
     const login = (await app.mcp.login('remote')) as { authorizationUrl: string };
     await fetch(login.authorizationUrl);
-    await app.mcp.discover('remote');
+    await app.mcp.load('remote');
     // The new sign-in makes the conversation read the catalog on its own as well.
     for (let tries = 0; peer.counts.list < 2 && tries < 500; tries++) await Bun.sleep(5);
     await loaded(app, 'remote');
@@ -387,7 +353,7 @@ test('standalone execution port recovers a lost session without a voice registry
     mcpRuntime(options.cwd, join(options.home, 'state')),
   );
   cleanup.push(() => mcp.close());
-  await mcp.discover('remote');
+  await mcp.load('remote');
   await peer.expire(() => mcp.list());
   expect(await mcp.invoke('remote__echo', {})).toBe('delivered');
   expect(peer.counts).toMatchObject({ initialize: 2, list: 2, call: 1 });
@@ -482,10 +448,11 @@ test('a cyclic recovery catalog stops without dispatching the authorized action'
   expect(f.peer.counts).toMatchObject({ initialize: 2, list: 4, call: 0 });
 });
 
-test('discovery reports invalid replay declarations in status and logs after catalog pagination', async () => {
+test('discovery reports invalid replay declarations in status and logs for the whole catalog', async () => {
   const peer = recoveryPeer();
   peer.catalog([tool('echo'), tool('later')]);
-  // Without the discovery permission, no load at the start reads the catalog first.
+  // Without the discovery permission, no load at the start reads the catalog first. An old
+  // allowlist with the removed mcp_list still starts.
   const options = workspace('[profile.tools]\nenabled=["mcp_list"]');
   put(
     join(options.home, 'mcp.toml'),
@@ -498,15 +465,12 @@ idempotency_keys={echo="wrong_key", later="also_wrong", absent="request_id"}
   );
   const app = launch(options);
   const warnings = () => (app.mcp.list() as { warnings?: string[] }[])[0]?.warnings ?? [];
-  const first = (await app.mcp.discover('remote')) as { nextCursor: string };
-  expect(warnings()).toEqual([
-    'idempotency_keys: tool "echo" has no input argument "wrong_key"; lost receipts remain unknown.',
-  ]);
-  await app.mcp.discover('remote', undefined, first.nextCursor);
+  await app.mcp.load('remote');
   expect(warnings()).toHaveLength(3);
+  expect(warnings()).toContain(
+    'idempotency_keys: tool "echo" has no input argument "wrong_key"; lost receipts remain unknown.',
+  );
   expect(warnings().join(' ')).toContain('tool "absent" is missing from the catalog');
-  const status = outcome(await app.tools.invoke('mcp_list', {})).result as { warnings: string[] }[];
-  expect(status[0]?.warnings).toEqual(warnings());
   const logged = app.store
     .events(0)
     .filter(({ type }) => type === 'mcp.stderr')

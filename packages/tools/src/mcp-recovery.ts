@@ -1,4 +1,4 @@
-import type { JsonValue, ToolInvocation } from '@ovh/core/contracts';
+import type { JsonValue, McpDiscoverInput, ToolInvocation } from '@ovh/core/contracts';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ValidateFunction } from 'ajv';
 import type { McpClient } from './mcp-client';
@@ -8,7 +8,7 @@ function fields(value: JsonValue): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-type Discover = (server: string, signal?: AbortSignal, cursor?: string) => Promise<JsonValue>;
+type Discover = (input: McpDiscoverInput, signal?: AbortSignal) => Promise<JsonValue>;
 interface Recovery {
   controller: AbortController;
   work: Promise<JsonValue | undefined>;
@@ -42,36 +42,24 @@ export class McpRecovery {
     }
     return waitForRecovery(pending, signal);
   }
+  /** A search with an empty query reads the whole catalog of the named server. */
   private async recoverCatalog(server: McpClient, signal?: AbortSignal) {
-    const cursors = new Set<string>();
-    let cursor: string | null = null;
-    do {
-      const input = { server: server.source.name, cursor };
-      const result = this.gate
-        ? (JSON.parse(
-            (await this.gate.invoke('mcp_discover', input, undefined, true, signal)).text,
-          ) as {
-            status: string;
-            result: JsonValue;
-          })
-        : {
-            status: 'succeeded',
-            result: await this.discover(input.server, signal, cursor ?? undefined),
-          };
-      if (result.status !== 'succeeded')
-        return {
-          status: result.status === 'denied' ? 'failed' : result.status,
-          reason: 'MCP catalog recovery was not authorized or failed',
-        };
-      const page = fields(result.result);
-      if (page['status'] !== 'ready')
-        return { status: page['status'] === 'needs auth' ? 'needs auth' : 'unavailable' };
-      cursor = typeof page['nextCursor'] === 'string' ? page['nextCursor'] : null;
-      if (cursor !== null) {
-        if (cursors.has(cursor)) return { status: 'failed', reason: 'MCP repeated cursor' };
-        cursors.add(cursor);
-      }
-    } while (cursor !== null);
+    const input = { server: server.source.name, query: '' };
+    const result = this.gate
+      ? (JSON.parse(
+          (await this.gate.invoke('mcp_discover', input, undefined, true, signal)).text,
+        ) as { status: string; result: JsonValue })
+      : { status: 'succeeded', result: await this.discover(input, signal) };
+    if (result.status !== 'succeeded') {
+      const reason = result.status === 'failed' ? fields(result.result)['reason'] : undefined;
+      return {
+        status: result.status === 'denied' ? 'failed' : result.status,
+        reason: reason ?? 'MCP catalog recovery was not authorized or failed',
+      };
+    }
+    const { status } = fields(result.result);
+    if (status !== 'ready')
+      return { status: status === 'needs auth' ? 'needs auth' : 'unavailable' };
   }
 }
 

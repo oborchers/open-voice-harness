@@ -44,23 +44,28 @@ test('lazy stdio and HTTP discovery route duplicate names, wrap descriptions and
   const app = launch(opts);
   expect(existsSync(marker)).toBe(false);
   expect(peer.counts.initialize).toBe(0);
-  expect(outcome(await app.tools.invoke('mcp_list', {})).result).toMatchObject([
+  expect(app.mcp.list()).toMatchObject([
     { name: 'local', status: 'idle' },
     { name: 'remote', status: 'idle' },
   ]);
-  const local = await app.tools.invoke('mcp_discover', { server: 'local' });
+  const local = await app.tools.invoke('mcp_discover', { server: 'local', query: '' });
   expect(local.text).toContain('local__echo');
   expect(local.text).not.toContain('inputSchema');
-  const described = await app.tools.invoke('mcp_discover', { server: 'local', tools: ['echo'] });
+  const described = await app.tools.invoke('mcp_discover', { server: 'local', query: 'echo' });
   expect(described.text).toContain('tool_description');
   expect(described.text).toContain('inputSchema');
   expect(existsSync(marker)).toBe(true);
   const remote = await app.tools.invoke('mcp_discover', {
     server: 'remote',
-    tools: ['remote__echo', 'unsupported'],
+    query: 'echo unsupported',
   });
   expect(remote.text).toContain('remote__echo');
-  expect(remote.text).toContain('Unsupported provider schema');
+  expect(outcome(remote).result).toMatchObject({
+    hits: [
+      { name: 'remote__echo', call: 'direct' },
+      { name: 'remote__unsupported', call: 'mcp_call' },
+    ],
+  });
   const first = await app.tools.invoke('mcp_call', {
     name: 'local__echo',
     arguments: JSON.stringify({ text: 'one' }),
@@ -89,7 +94,7 @@ test('lazy stdio and HTTP discovery route duplicate names, wrap descriptions and
   expect(outcome(await app.tools.invoke('remote__echo', { text: 'direct' })).status).toBe(
     'succeeded',
   );
-  await app.mcp.discover('remote'); // replacement preserves the registry's unique names
+  await app.mcp.load('remote'); // replacement preserves the registry's unique names
   const descriptions = app.store
     .events(0)
     .filter(
@@ -112,15 +117,15 @@ test('dead HTTP and hanging stdio servers do not block startup or a healthy serv
   );
   const app = launch(opts);
   const now = performance.now();
-  const pending = app.mcp.discover('dead');
-  expect(await app.mcp.discover('good')).toMatchObject({ status: 'ready' });
+  const pending = app.mcp.load('dead');
+  expect(await app.mcp.load('good')).toMatchObject({ status: 'ready' });
   expect(await pending).toEqual({ status: 'unavailable' });
   expect(performance.now() - now).toBeLessThan(1500);
   const deadRequests = dead.counts.requests;
-  expect(await app.mcp.discover('dead')).toEqual({ status: 'unavailable' });
+  expect(await app.mcp.load('dead')).toEqual({ status: 'unavailable' });
   expect(dead.counts.requests).toBe(deadRequests);
-  expect(await app.mcp.discover('hang')).toEqual({ status: 'unavailable' });
-  expect(await app.mcp.discover('absent')).toEqual({ status: 'unavailable' });
+  expect(await app.mcp.load('hang')).toEqual({ status: 'unavailable' });
+  expect(await app.mcp.load('absent')).toEqual({ status: 'unavailable' });
   expect(await app.mcp.login('absent')).toEqual({ status: 'unavailable' });
   expect(await app.mcp.login('good')).toEqual({ status: 'unavailable' });
 });
@@ -142,12 +147,12 @@ test('Codex import is read-only, native entries win, untrusted project entries a
   expect(app.sources.mcpServers[0]?.source).toBe('global');
   expect(app.sources.diagnostics?.join()).toContain('unsupported fields env');
   expect(app.sources.diagnostics?.join()).not.toContain('do-not-log-this-value');
-  expect(await app.mcp.discover('imported')).toMatchObject({
+  expect(await app.mcp.load('imported')).toMatchObject({
     status: 'announcement required',
     command: process.execPath,
   });
   expect(existsSync(marker)).toBe(false);
-  expect(await app.mcp.discover('imported')).toMatchObject({ status: 'ready' });
+  expect(await app.mcp.load('imported')).toMatchObject({ status: 'ready' });
   expect(existsSync(marker)).toBe(true);
   expect(readFileSync(path, 'utf8')).toBe(text);
   expect(statSync(path).mtimeMs).toBe(before);
@@ -195,7 +200,7 @@ test('pre_tool sees the qualified MCP target and can deny effects, while disable
     `config_version=1\n[[pre_tool]]\ncommand=${JSON.stringify(process.execPath)}\nargs=${JSON.stringify([hook])}`,
   );
   const app = launch(opts);
-  await app.tools.invoke('mcp_discover', { server: 'remote' });
+  await app.tools.invoke('mcp_discover', { server: 'remote', query: '' });
   const denied = await app.tools.invoke('mcp_call', {
     name: 'remote__echo',
     arguments: '{"text":"no effect"}',
@@ -259,20 +264,16 @@ url="${broken.url}"`,
   const app = launch(opts);
   await loaded(app, 'paged', 'filtered', 'disabled', 'broken');
   const read = paged.counts.list;
-  expect(await app.mcp.discover('future')).toEqual({ status: 'unavailable' });
-  expect(await app.mcp.discover('missing')).toEqual({ status: 'needs auth' });
-  expect(await app.mcp.discover('paged')).toMatchObject({
+  expect(await app.mcp.load('future')).toEqual({ status: 'unavailable' });
+  expect(await app.mcp.load('missing')).toEqual({ status: 'needs auth' });
+  expect(await app.mcp.load('paged')).toMatchObject({
     status: 'ready',
-    nextCursor: 'next-page',
-  });
-  expect(paged.counts.list - read).toBe(1);
-  expect(await app.mcp.discover('paged', undefined, 'next-page')).toMatchObject({
-    nextCursor: null,
+    tools: [{ name: 'paged__echo' }],
   });
   expect(paged.counts.list - read).toBe(2);
-  expect(await app.mcp.discover('filtered')).toMatchObject({ tools: [] });
-  expect(await app.mcp.discover('disabled')).toMatchObject({ tools: [] });
-  const discoveries = await Promise.all([app.mcp.discover('broken'), app.mcp.discover('broken')]);
+  expect(await app.mcp.load('filtered')).toMatchObject({ tools: [] });
+  expect(await app.mcp.load('disabled')).toMatchObject({ tools: [] });
+  const discoveries = await Promise.all([app.mcp.load('broken'), app.mcp.load('broken')]);
   expect(discoveries).toMatchObject([{ status: 'ready' }, { status: 'ready' }]);
   const failure = await app.tools.invoke('broken__echo', { text: 'fail' });
   expect(outcome(failure).status).toBe('failed');
@@ -294,13 +295,12 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
   const app = launch(opts);
   // The load at the start reads two pages of the cyclic catalog before it gives up.
   for (let tries = 0; cyclic.counts.list < 2 && tries < 500; tries++) await Bun.sleep(5);
-  expect(await app.mcp.discover('cyclic')).toMatchObject({ nextCursor: 'next-page' });
-  expect(await app.mcp.discover('cyclic', undefined, 'next-page')).toMatchObject({
+  expect(await app.mcp.load('cyclic')).toMatchObject({
     status: 'failed',
     reason: 'MCP repeated cursor',
   });
   expect(cyclic.counts.list).toBe(4);
-  const catalog = await app.mcp.discover('oversized');
+  const catalog = await app.mcp.load('oversized');
   // A list of names stays in one piece instead of reaching the model in pages.
   expect((catalog as { tools: unknown[] }).tools).toHaveLength(1001);
   expect(catalog).not.toHaveProperty('resultId');
@@ -333,7 +333,7 @@ test('standalone MCP port can discover and route without a voice registry', asyn
     mcpRuntime(opts.cwd, join(opts.home, 'state')),
   );
   cleanup.push(() => mcp.close());
-  expect(await mcp.discover('standalone')).toMatchObject({ status: 'ready' });
+  expect(await mcp.load('standalone')).toMatchObject({ status: 'ready' });
   expect(await mcp.invoke('standalone__echo', { text: 'direct port' })).toMatchObject({
     label: 'http',
   });
@@ -348,7 +348,7 @@ test('stdio application errors keep the child available for the next healthy cal
     `config_version=1\n${stdio('local', join(opts.root, 'started'))}`,
   );
   const app = launch(opts);
-  await app.mcp.discover('local');
+  await app.mcp.load('local');
   const failed = await app.tools.invoke('mcp_call', {
     name: 'local__echo',
     arguments: '{"text":"rpc-error"}',
@@ -408,23 +408,21 @@ test('oversized catalog entries stay complete and are callable through the gener
     `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
   );
   const app = launch(opts);
-  const named = ['large_description', 'large_schema'];
-  const catalog = (await readMcpPages(
-    app,
-    await app.mcp.discover('remote', undefined, undefined, named),
-  )) as {
-    tools: { description: string }[];
-    unavailable: { reason: string }[];
+  const found = (await app.mcp.discover({ server: 'remote', query: 'large' })) as {
+    hits: unknown;
   };
-  expect(catalog).toMatchObject({
-    tools: [
-      { name: 'remote__large_description' },
-      { name: 'remote__large_schema', inputSchema: largeSchema },
-    ],
-    unavailable: [{ name: 'remote__large_schema' }],
-  });
-  expect(catalog.tools[0]?.description).toContain(description);
-  expect(catalog.unavailable[0]?.reason).toContain('use mcp_call');
+  const hits = (await readMcpPages(app, found.hits)) as {
+    name: string;
+    description: string;
+    inputSchema: unknown;
+    call: string;
+  }[];
+  expect(hits.map(({ name, call }) => [name, call])).toEqual([
+    ['remote__large_description', 'direct'],
+    ['remote__large_schema', 'mcp_call'],
+  ]);
+  expect(hits[0]?.description).toContain(description);
+  expect(hits[1]?.inputSchema).toEqual(largeSchema);
   expect(
     outcome(
       await app.tools.invoke('mcp_call', {
@@ -453,12 +451,12 @@ test('large MCP results page all blocks and structured data, with one remote inv
     `config_version=1\n[servers.large]\ntransport="http"\nurl="${large.url}"\n[servers.oversized]\ntransport="http"\nurl="${oversized.url}"`,
   );
   const app = launch(opts);
-  await app.mcp.discover('large');
+  await app.mcp.load('large');
   const response = outcome(await app.tools.invoke('large__echo', { text: 'result' }));
   expect(response.status).toBe('succeeded');
   expect(await readMcpPages(app, response.result)).toEqual(result);
   expect(large.counts.call).toBe(1);
-  await app.mcp.discover('oversized');
+  await app.mcp.load('oversized');
   expect(outcome(await app.tools.invoke('oversized__echo', { text: 'result' }))).toMatchObject({
     status: 'unknown',
     result: { reason: 'connection_lost' },
@@ -493,7 +491,7 @@ test('builtin discovers a user MCP and calls its canonical schema through the sa
             ? {
                 text: '',
                 finish: 'tools',
-                toolCalls: [{ name: 'mcp_discover', input: { server: 'remote' } }],
+                toolCalls: [{ name: 'mcp_discover', input: { server: 'remote', query: '' } }],
               }
             : calls === 2
               ? {
@@ -560,7 +558,7 @@ test('MCP cancellation reaches HTTP without closing another task call or the ser
     `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"\ntimeout_ms=86400000`,
   );
   const app = launch(opts);
-  await app.tools.invoke('mcp_discover', { server: 'remote' });
+  await app.tools.invoke('mcp_discover', { server: 'remote', query: '' });
   const pending = app.tools.invoke('mcp_call', {
     name: 'remote__echo',
     arguments: '{"text":"cancel"}',

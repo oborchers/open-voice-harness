@@ -21,7 +21,7 @@ test('direct MCP agent invocation uses the gate without a provider journal and r
   );
   const app = launch(opts);
   const sessionId = app.store.snapshot(app.store.resume(opts.cwd).id).session.id;
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   expect(app.store.calls(sessionId)).toEqual([]);
   expect(await app.mcp.invoke('remote__echo', { text: 'background effect' })).toMatchObject({
     label: 'http',

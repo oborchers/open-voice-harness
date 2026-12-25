@@ -59,7 +59,7 @@ base_url="http://127.0.0.1:1"
       `config_version=1\n[servers.demo]\ntransport="http"\nurl="${peer.url}"\n`,
     );
     const steps = [
-      call('mcp_discover', { server: 'demo', cursor: null }),
+      call('mcp_discover', { server: 'demo', query: '' }),
       call('mcp_call', { name: 'demo__capture', arguments: '{}' }),
     ];
     const app = startTestRuntime(options, {

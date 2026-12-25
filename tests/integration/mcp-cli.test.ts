@@ -177,7 +177,7 @@ transport="extension"
   const output = spyOn(console, 'log').mockImplementation(() => {});
   cleanup.push(() => output.mockRestore());
   const run = (...args: string[]) => main(['mcp', ...args, '--home', options.home]);
-  const discover = () => app.mcp.discover('chief');
+  const discover = () => app.mcp.load('chief');
   expect(await discover()).toMatchObject({ status: 'needs auth' });
   await run('list');
   expect(output.mock.calls.flat()).toEqual([
@@ -277,7 +277,7 @@ url="${peer.url}"`,
   const app = launch(options);
   const login = (await app.mcp.login('chief')) as { authorizationUrl: string };
   expect((await fetch(login.authorizationUrl)).status).toBe(200);
-  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'ready' });
+  expect(await app.mcp.load('chief')).toMatchObject({ status: 'ready' });
   testingRefresh = true;
   peer.expire();
   const subprocess = Bun.spawn(
@@ -296,7 +296,7 @@ url="${peer.url}"`,
     if (subprocess.exitCode === null) subprocess.kill();
   });
   const [discovery, output, exit] = await Promise.all([
-    app.mcp.discover('chief'),
+    app.mcp.load('chief'),
     new Response(subprocess.stdout).text(),
     subprocess.exited,
   ]);
@@ -333,8 +333,8 @@ url="${peer.url}"`,
   const app = launch(options);
   const login = (await app.mcp.login('chief')) as { authorizationUrl: string };
   expect((await fetch(login.authorizationUrl)).status).toBe(200);
-  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'ready' });
-  const status = () => (app.mcp.list() as { status: string }[])[0]!.status;
+  expect(await app.mcp.load('chief')).toMatchObject({ status: 'ready' });
+  const status = () => (app.mcp.list() as unknown as { status: string }[])[0]!.status;
   const call = async () => {
     const input = { name: 'chief__echo', arguments: '{"text":"hi"}' };
     return (await app.tools.invoke('mcp_call', input)).text;
@@ -375,7 +375,7 @@ test('parallel service calls share a refresh even when the provider takes over t
       runtime,
     );
     cleanup.push(() => client.close());
-    return client.discover();
+    return client.freshCatalog(new AbortController().signal);
   };
   peer.expire();
   const [first, second] = await Promise.all([connect(), connect()]);
@@ -467,7 +467,7 @@ url="${peer.url}"`,
   await main(['mcp', 'logout', 'chief', '--home', options.home]);
   expect((await fetch(login.authorizationUrl)).status).toBe(400);
   expect(peer.counts.token).toBe(0);
-  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'needs auth' });
+  expect(await app.mcp.load('chief')).toMatchObject({ status: 'needs auth' });
 });
 
 test('abandoned registrations and busy callback ports cannot block a new login', async () => {
@@ -510,5 +510,5 @@ url="${peer.url}"`,
   expect(readFileSync(join(options.home, 'state/oauth/chief.json'), 'utf8')).toBe(previousGrant);
   expect((await fetch(retry.authorization)).status).toBe(200);
   expect(peer.counts.register).toBe(3);
-  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'ready' });
+  expect(await app.mcp.load('chief')).toMatchObject({ status: 'ready' });
 });

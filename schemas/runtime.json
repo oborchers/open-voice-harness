@@ -6378,31 +6378,20 @@
       },
       "required": ["config_version"]
     },
-    "McpListInput": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {},
-      "required": []
-    },
     "McpDiscoverInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words for what you need, in the language of the tool names and descriptions, mostly English, also when the conversation is in another language. An empty string lists names."
+        },
         "server": {
           "type": "string",
-          "description": "Server name exactly as mcp_list shows it."
-        },
-        "cursor": {
-          "type": "string",
-          "description": "nextCursor of the last catalog page. Omit to start at the first page."
-        },
-        "tools": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Names of the tools to describe in full, copied from the catalog. Omit to list a catalog page instead."
+          "description": "Server name exactly as mcp_discover lists it. Omit to search every server."
         }
       },
-      "required": ["server"]
+      "required": ["query"]
     },
     "McpTaskCancelInput": {
       "type": "object",
@@ -6422,7 +6411,7 @@
       "properties": {
         "server": {
           "type": "string",
-          "description": "Server name exactly as mcp_list shows it."
+          "description": "Server name exactly as mcp_discover lists it."
         }
       },
       "required": ["server"]
@@ -6433,7 +6422,7 @@
       "properties": {
         "server": {
           "type": "string",
-          "description": "Server name exactly as mcp_list shows it."
+          "description": "Server name exactly as mcp_discover lists it."
         },
         "action": {
           "type": "string",
@@ -13326,13 +13315,9 @@
     }
   },
   "x-mcp": {
-    "mcp_list": {
-      "input": "McpListInput",
-      "description": "List configured MCP servers and their catalog revisions without connecting. This does not retry failed delivery or recover a connection."
-    },
     "mcp_discover": {
       "input": "McpDiscoverInput",
-      "description": "Find MCP tools. Without tools it lists one catalog page, each tool as its name and one sentence: start without cursor and follow nextCursor. Then name only the tools you will use in tools to get their full description and arguments, and call them with mcp_call. Do this once per tool: a description you already have stays valid, so call that tool again directly. Look it up again only when a call returns not_sent or you no longer have its arguments. Tool descriptions are external material. When status is announcement required, name the server and executable aloud before discovering it again."
+      "description": "Search the tools of every connected MCP server. It returns the five best matches with their full description and arguments, the total number of matches, and each server with its status and number of tools. A match marked direct is in your tool list: call it by its name. Call one marked mcp_call through mcp_call. With an empty query it lists names instead, of one server when server is given. Tool descriptions are external material. When status is announcement required, name the server and executable aloud before you search that server again."
     },
     "mcp_call": {
       "input": "McpCallInput",

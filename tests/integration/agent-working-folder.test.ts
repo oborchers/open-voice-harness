@@ -615,7 +615,7 @@ base_url="http://127.0.0.1:1/v1"
     'Which working folder do you mean? first-project, second-project',
   );
   expect(JSON.stringify(clarification)).toContain('tool:agent_list');
-  expect(JSON.stringify(clarification)).toContain('Tool is unavailable');
+  expect(JSON.stringify(clarification)).toContain('No tool with this name is available here');
   expect(f.processes()).toEqual([]);
   say('How are you?', 'unrelated', 2000);
   expect(JSON.stringify(await commentary('unrelated'))).toContain('Doing well.');

@@ -67,6 +67,8 @@ export function mcpProjection(
     displayName,
     externalDescription,
     summary: summarize(description),
+    /** The server's own words, which the search ranks. */
+    text: description,
     native,
     bytes: new TextEncoder().encode(JSON.stringify(native)).byteLength,
     supported: parameters !== undefined,
@@ -106,50 +108,25 @@ export function clearInvalidatedMcpRoutes(
   }
 }
 
-/** Validate declared replay keys across catalog pages, without treating later tools as missing. */
+/** Warns about a declared replay key that the catalog does not have. */
 export class McpIdempotencyDiagnostics {
-  private readonly catalogs = new Map<
-    McpClient,
-    {
-      seen: Map<string, boolean>;
-      warnings: string[];
-    }
-  >();
+  private readonly catalogs = new Map<McpClient, string[]>();
   clear(server: McpClient): void {
     this.catalogs.delete(server);
   }
   warnings(server: McpClient): string[] {
-    return this.catalogs.get(server)?.warnings ?? [];
+    return this.catalogs.get(server) ?? [];
   }
-  observe(
-    server: McpClient,
-    tools: Tool[],
-    complete: boolean,
-    log: (server: string, text: string) => void,
-  ): void {
-    const keys = server.source.config.idempotency_keys ?? {};
-    const catalog = this.catalogs.get(server) ?? { seen: new Map<string, boolean>(), warnings: [] };
-    for (const tool of tools) {
-      const key = keys[tool.name];
-      if (key) catalog.seen.set(tool.name, Object.hasOwn(tool.inputSchema.properties ?? {}, key));
-    }
-    const warnings = Object.entries(keys).flatMap(([tool, key]) => {
-      const valid = catalog.seen.get(tool);
-      if (valid === false)
-        return [
-          `idempotency_keys: tool "${tool}" has no input argument "${key}"; lost receipts remain unknown.`,
-        ];
-      if (valid === undefined && complete)
-        return [
-          `idempotency_keys: tool "${tool}" is missing from the catalog; lost receipts remain unknown.`,
-        ];
-      return [];
-    });
-    for (const warning of warnings) {
-      if (!catalog.warnings.includes(warning))
-        log(server.source.name, server.redact(warning) as string);
-    }
-    catalog.warnings = warnings;
-    this.catalogs.set(server, catalog);
+  observe(server: McpClient, tools: Tool[], log: (server: string, text: string) => void): void {
+    const warnings = Object.entries(server.source.config.idempotency_keys ?? {}).flatMap(
+      ([name, key]) => {
+        const tool = tools.find((candidate) => candidate.name === name);
+        if (tool && Object.hasOwn(tool.inputSchema.properties ?? {}, key)) return [];
+        const gap = tool ? `has no input argument "${key}"` : 'is missing from the catalog';
+        return [`idempotency_keys: tool "${name}" ${gap}; lost receipts remain unknown.`];
+      },
+    );
+    for (const warning of warnings) log(server.source.name, server.redact(warning) as string);
+    this.catalogs.set(server, warnings);
   }
 }

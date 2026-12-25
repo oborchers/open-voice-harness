@@ -17,7 +17,7 @@ test('OAuth PKCE callback, state check, refresh and restart keep credentials out
     `config_version=1\n[servers.private]\ntransport="http"\nurl="${peer.url}"\noauth=true`,
   );
   const app = launch(opts);
-  const discover = () => app.tools.invoke('mcp_discover', { server: 'private' });
+  const discover = () => app.tools.invoke('mcp_discover', { server: 'private', query: '' });
   expect(outcome(await discover()).result).toEqual({ status: 'needs auth' });
   expect(peer.counts.register).toBe(0);
   const firstCounts = { ...peer.counts };
@@ -70,7 +70,7 @@ test('OAuth PKCE callback, state check, refresh and restart keep credentials out
   // Avoid closing the already closed Store during cleanup.
   cleanup.pop();
   const restarted = launch(opts);
-  expect(await restarted.mcp.discover('private')).toMatchObject({ status: 'ready' });
+  expect(await restarted.mcp.load('private')).toMatchObject({ status: 'ready' });
   expect(await restarted.mcp.invoke('private__echo', { text: 'restart' })).not.toEqual({
     status: 'needs auth',
   });
@@ -86,13 +86,13 @@ test('corrupt OAuth grants can be replaced by login and provider interruption pr
   );
   put(join(opts.home, 'state/oauth/private.json'), '{broken grant');
   const app = launch(opts);
-  expect(await app.mcp.discover('private')).toMatchObject({ status: 'needs auth' });
+  expect(await app.mcp.load('private')).toMatchObject({ status: 'needs auth' });
   const login = (await app.mcp.login('private')) as { authorizationUrl: string };
   expect(login.authorizationUrl).toContain('code_challenge');
   const sessionId = app.store.events(0)[0]!.sessionId;
   app.store.connect(parseId('ses', sessionId), 'provider');
   expect((await fetch(login.authorizationUrl)).status).toBe(200);
-  expect(await app.mcp.discover('private')).toMatchObject({ status: 'ready' });
+  expect(await app.mcp.load('private')).toMatchObject({ status: 'ready' });
   app.store.connect(parseId('ses', sessionId), 'provider');
   expect(await app.mcp.invoke('private__echo', { text: 'after generation change' })).toMatchObject({
     label: 'http',
@@ -117,7 +117,7 @@ test('provider-generation changes retain a pending background MCP result', async
     `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
   );
   const app = launch(opts);
-  await app.mcp.discover('remote');
+  await app.mcp.load('remote');
   const pending = app.mcp.invoke('remote__echo', { text: 'background' });
   await request;
   app.store.connect(app.store.events(0)[0]!.sessionId, 'provider');

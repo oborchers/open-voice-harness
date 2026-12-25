@@ -84,7 +84,7 @@ const call = (name: string, input: unknown): ModelStep => ({
   toolCalls: [{ id: name, name, input: input as ModelStep['toolCalls'][number]['input'] }],
 });
 const captureSteps = () => [
-  call('mcp_discover', { server: 'shot', cursor: null }),
+  call('mcp_discover', { server: 'shot', query: '' }),
   call('mcp_call', { name: 'shot__capture', arguments: '{}' }),
 ];
 

@@ -111,8 +111,8 @@ url="${remote.url}"`,
       hearing: 'received',
       text: typed,
     });
-    await runtime.mcp.discover('fixture');
-    await runtime.mcp.discover('diagnostic');
+    await runtime.mcp.load('fixture');
+    await runtime.mcp.load('diagnostic');
     await client(runtime.url, cleanup);
     await peer.invoke('direct', 'fixture__echo', { text: invented }, spoken);
     await peer.invoke(
@@ -162,7 +162,7 @@ test('the offline typed tool path calls a server without any user transcript pro
   });
   cleanup.push(() => runtime.close());
   const conversation = runtime.store.session(runtime.messages.ports.sessionId).conversationId;
-  await runtime.mcp.discover('fixture', undefined, undefined, ['echo']);
+  await runtime.mcp.discover({ server: 'fixture', query: 'echo' });
   const response = await fetch(new URL(`v1/conversations/${conversation}/messages`, runtime.url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'typed-proof' },
