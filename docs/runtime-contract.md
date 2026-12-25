@@ -2590,15 +2590,52 @@ upstream call.
 with `cursor = null` and pass each `nextCursor` until it is null. A large page
 uses `status` to retrieve all descriptors, including their descriptions and
 schemas. Visited pages keep their qualified names active within the current
-catalog revision. An advertised tools list change or an explicit restart from a
-null cursor clears the active catalog.
+catalog revision. An advertised tools list change clears the active catalog and
+reads it again. A restart from a null cursor clears a partly read catalog. A
+complete catalog stays in place while its pages are read again, and the last
+page removes what is gone.
 
-A bounded set of provider-compatible qualified functions fits in the direct
-provider catalog. This projection has a 48 KiB descriptor budget per server.
-Schema annotations such as titles and descriptions stay in the external catalog
-page. The projection preserves schema constraints. `mcp_call(name, arguments)`
-invokes any tool from the visited pages, including schemas that need the generic route.
-It validates the JSON argument string against the canonical schema. The default
+### Tools offered from the start
+
+A conversation loads the catalogs of its selected servers when it is prepared.
+It loads a server again when the server reports a changed list, becomes
+reachable, is enabled or selected, or when another account signed in. A call
+that becomes ready loads what is still missing. Nothing waits for these loads.
+They use the permission and `pre_tool` hooks of `mcp_discover`. An imported
+executable is never started by them. Configured stdio programs are.
+
+The tools of connected servers are offered directly, after all tools of OVH,
+within 32 KiB of declarations and 128 declarations in total. Tools looked up by
+name come first, newest first. Then whole catalogs in configured order, each
+only if all of it fits. Tools of OVH are never displaced and do not count
+against the 32 KiB. A catalog that arrives during a call is sent to it, also
+after a provider renewed the connection. A provider that refuses a replacement
+keeps the previous offer, and the refused declarations stay out for the rest of
+the conversation. Without room in the startup instructions a call starts without
+connected tools.
+
+When an offer leaves tools out, the description of `mcp_discover` says so: it
+names each such server with the number of tools, asks to search them before
+saying that something cannot be found or done, and quotes up to 200 characters
+of the server's own `instructions`, description or title, marked as external
+content, for at most 8 servers. The note follows every replacement of the offer
+and is the same for every provider.
+
+The permission for `mcp_call` in `profile.tools.enabled` covers these direct
+tools, and so does their own qualified name. Client delegation in read-only mode
+offers none of them.
+
+One keyword a provider does not take can fail a session setup, so a declaration
+keeps only `type`, `title`, `description`, `properties`, `required`,
+`additionalProperties`, `items`, `anyOf`, `enum`, `default`, length and number
+limits, and the formats `date-time`, `date` and `time`. `const` becomes a
+one-value `enum`. A tool with `$ref`, `oneOf`, `allOf`, `not`, a tuple, an array
+without `items`, a combination at the root or more than 32 KiB of declaration
+has no direct declaration and is called through `mcp_call`.
+
+`mcp_call(name, arguments)` invokes any tool from the visited pages. Both ways
+validate the arguments against the server's full schema and name the failing
+field. The default
 dialect is JSON Schema 2020-12. Explicit draft-07 schemas also work. Hooks
 receive the qualified name and decoded arguments. Include `mcp_list`,
 `mcp_discover`, `mcp_call`, `mcp_context`, `status` and `mcp_auth` when a
@@ -2839,7 +2876,8 @@ from the same row. The operation uses the profile’s discovery permissions and
 `pre_tool` hook. For an imported executable, the first action discloses the
 executable and a second action can start it.
 
-The refreshed routes are available to `mcp_call` if that tool is offered in
+The refreshed routes are [offered directly](#tools-offered-from-the-start) and
+available to `mcp_call` if that tool is offered in
 the current call. Integrations that use the conversation’s shared `McpCall`
 port use the same routes. Agents with their own connections retain their own
 discovery and authorization. A catalog change leaves calls already dispatched

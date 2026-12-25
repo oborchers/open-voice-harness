@@ -55,7 +55,7 @@ export class ToolDispatcher {
         scheduler: Scheduler;
         profile(): RuntimeConfig['profile'];
         result(name: string, result: ExternalEnvelope): void;
-        warmCatalog(): void;
+        loadCatalogs(): void;
       };
       allowed?: (name: string, input: JsonValue) => boolean;
       resolveInput?: ToolInputResolver;
@@ -90,7 +90,7 @@ export class ToolDispatcher {
       return;
     if (event.type === 'ready') {
       this.generation = event.providerGen;
-      this.options.background?.warmCatalog();
+      this.options.background?.loadCatalogs();
     } else if (event.type === 'closed')
       this.interrupt(true, ['expired', 'renewal', 'go_away'].includes(event.reason ?? ''));
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)

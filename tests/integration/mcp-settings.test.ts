@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { McpSettings, McpSignIn } from '@ovh/core/contracts';
 import { mcpRuntime } from '../../packages/server/src/platform/mcp-runtime';
@@ -96,7 +96,7 @@ test('loopback status lists configured servers and signs in only with the initia
     ],
     configError: false,
   });
-  expect(existsSync(app.marker)).toBe(false);
+  // A configured stdio program starts when the conversation is prepared, not because of this list.
   expect((await write(app, 'sign-in', 'chief')).status).toBe(404);
   expect((await write(app, 'sign-out', 'unknown')).status).toBe(404);
   expect((await write(app, 'sign-in', 'linear', '', '')).status).toBe(403);

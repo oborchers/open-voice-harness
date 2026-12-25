@@ -2,7 +2,8 @@ import type { ValidateFunction } from 'ajv';
 import type { JsonValue, McpServerConfig } from '@ovh/core/contracts';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpClient } from './mcp-client';
-import { providerSchema, type Tools } from './registry';
+import type { Tools } from './registry';
+import { declarableSchema } from './mcp-schema';
 import { toolSummaryChars } from './context-limits';
 
 export function selectedTool(config: McpServerConfig, name: string): boolean {
@@ -54,10 +55,11 @@ export function mcpProjection(
   const externalDescription =
     existing.description ?? registry?.externalDescription(existing.source, description);
   if (externalDescription) descriptor['description'] = externalDescription;
+  const parameters = declarableSchema(descriptor['inputSchema']!);
   const native = {
     name,
     description: externalDescription ?? description,
-    parameters: withoutAnnotations(descriptor['inputSchema']!),
+    parameters: parameters ?? {},
   };
   return {
     readOnly,
@@ -67,28 +69,8 @@ export function mcpProjection(
     summary: summarize(description),
     native,
     bytes: new TextEncoder().encode(JSON.stringify(native)).byteLength,
-    supported: providerSchema(tool.inputSchema),
+    supported: parameters !== undefined,
   };
-}
-
-function withoutAnnotations(schema: JsonValue): JsonValue {
-  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return schema;
-  const result = { ...schema };
-  delete result['description'];
-  delete result['title'];
-  const properties = result['properties'];
-  if (properties && typeof properties === 'object' && !Array.isArray(properties))
-    result['properties'] = Object.fromEntries(
-      Object.entries(properties).map(([name, value]) => [name, withoutAnnotations(value)]),
-    );
-  const items = result['items'];
-  if (items !== undefined) result['items'] = withoutAnnotations(items);
-  const additional = result['additionalProperties'];
-  if (typeof additional === 'object')
-    result['additionalProperties'] = withoutAnnotations(additional);
-  const alternatives = result['anyOf'];
-  if (Array.isArray(alternatives)) result['anyOf'] = alternatives.map(withoutAnnotations);
-  return result;
 }
 
 /** Old direct handlers remain guarded while a paginated recovery is in progress. */

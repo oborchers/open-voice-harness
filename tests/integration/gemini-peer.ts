@@ -35,7 +35,11 @@ export type GeminiFrame = {
  * A stand-in for Google's Live Interactions API, shaped after recorded conversations: the two HTTP
  * requests, the data channel messages and the control socket that cancels an interaction.
  */
-export function geminiPeer(observe?: (frame: GeminiFrame) => void) {
+export function geminiPeer(
+  observe?: (frame: GeminiFrame) => void,
+  /** A held peer connects only once the test emits `interaction.connected`. */
+  held: () => boolean = () => false,
+) {
   const frames: GeminiFrame[] = [];
   /** The interaction of every SDP exchange, one for each peer. */
   const exchanges: string[] = [];
@@ -51,7 +55,7 @@ export function geminiPeer(observe?: (frame: GeminiFrame) => void) {
   const answer = registerPeer({
     attach(attached) {
       page = attached;
-      page.emit({ event_type: 'interaction.connected' });
+      if (!held()) page.emit({ event_type: 'interaction.connected' });
       for (const event of waiting.splice(0)) page.emit(event);
     },
     command(data) {

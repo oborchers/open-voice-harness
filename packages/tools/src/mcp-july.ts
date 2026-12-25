@@ -22,6 +22,8 @@ const capabilitiesKey = 'io.modelcontextprotocol/clientCapabilities';
 /** July MCP discovers capabilities before any session initialization. */
 export class JulyClient extends Client {
   private capabilities: ReturnType<Client['getServerCapabilities']>;
+  private info: ReturnType<Client['getServerVersion']>;
+  private guidance: ReturnType<Client['getInstructions']>;
   constructor() {
     super(clientInfo);
   }
@@ -35,10 +37,18 @@ export class JulyClient extends Client {
       return false;
     this.capabilities =
       (result['capabilities'] as ReturnType<Client['getServerCapabilities']>) ?? {};
+    this.info = result['serverInfo'] as ReturnType<Client['getServerVersion']>;
+    this.guidance = result['instructions'] as ReturnType<Client['getInstructions']>;
     return true;
   }
   override getServerCapabilities() {
     return this.capabilities;
+  }
+  override getServerVersion() {
+    return this.info;
+  }
+  override getInstructions() {
+    return this.guidance;
   }
   get supportsTasks(): boolean {
     return hasTaskServerCapabilityV2(this.capabilities);

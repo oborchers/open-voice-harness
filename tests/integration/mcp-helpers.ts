@@ -23,6 +23,12 @@ export function launch(opts: ReturnType<typeof workspace>) {
   cleanup.push(() => runtime.close());
   return runtime;
 }
+/** The catalog that a conversation loads on its own when it is prepared. */
+export async function loaded(app: ReturnType<typeof launch>, ...servers: string[]) {
+  const missing = () => servers.some((server) => !app.mcp.catalog(server));
+  for (let tries = 0; missing() && tries < 500; tries++) await Bun.sleep(5);
+  if (missing()) throw new Error(`No catalog of ${servers.join(', ')}`);
+}
 export function outcome(envelope: { text: string }) {
   return JSON.parse(envelope.text) as { status: string; result: JsonValue };
 }
@@ -44,8 +50,10 @@ export function httpPeer(
       nextCursor?: string;
     } | null;
     capabilities?: JsonValue;
+    instructions?: string;
     result?: JsonValue | ((name: string | undefined, args: JsonValue | undefined) => JsonValue);
     callGate?: Promise<void>;
+    listGate?: Promise<void>;
     onCall?: (args: JsonValue | undefined) => void;
     onMethod?: (method: string, params: JsonValue | undefined) => void;
     agentAttachments?: boolean;
@@ -229,9 +237,11 @@ export function httpPeer(
           protocolVersion: value.params!.protocolVersion,
           capabilities: options.capabilities ?? { tools: {} },
           serverInfo: { name: 'http-fixture', version: '1' },
+          ...(options.instructions ? { instructions: options.instructions } : {}),
         };
       } else if (value.method === 'tools/list') {
         counts.list++;
+        await options.listGate;
         if (options.listTools) {
           const result = options.listTools(value.params?.cursor);
           return Response.json({
@@ -286,7 +296,10 @@ export function httpPeer(
             },
             {
               name: 'unsupported',
-              inputSchema: { type: 'object', properties: { optional: { type: 'string' } } },
+              inputSchema: {
+                type: 'object',
+                properties: { either: { oneOf: [{ type: 'string' }, { type: 'number' }] } },
+              },
             },
           ],
         };

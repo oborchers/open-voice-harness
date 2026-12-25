@@ -28,6 +28,8 @@ import { builtinApproval } from './builtin-approval';
 import { diagnosedMcp, installMcpTools, mcpReload, type RemoteTaskTiming } from './tools-mcp';
 import { installSourceTools, searchCatalog, sourceTools } from './tools-sources';
 import type { McpConnections } from './mcp-connections';
+import { mcpCatalogs } from './mcp-loading';
+import { namingUndeclared } from './mcp-search-note';
 
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;
@@ -170,8 +172,7 @@ export function toolServices(
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
-  const mcpServices = diagnosedMcp(loaded, sources, store, sessionId, ports);
-  const { mcp, closeMcp, remoteTasks } = mcpServices;
+  const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId, ports);
   let gate: EffectGate;
   const stopWatching = installMcpTools(mcp, tools, () => gate, { sources, loaded, connections });
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
@@ -184,8 +185,10 @@ export function toolServices(
   const ruleState = sourceTools(tools, { rules, skills }, local.catalog, config, diagnostic);
   installSourceTools(tools, store, sessionId, ruleState.skillCatalog);
   const hostedTools = searchCatalog(profile, tools, backends);
+  const catalogs = mcpCatalogs(mcp, mcpReload(mcp, boundary, approval, profile.tools?.enabled));
   return {
-    reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
+    reloadMcpTools: catalogs.request,
+    mcpCatalogs: catalogs,
     envelope: (text: string) => contextEnvelope(boundary, text),
     tools,
     beforePermission: permissionBoundary(boundary),
@@ -199,6 +202,7 @@ export function toolServices(
       gate = effectGate;
       return bindTools(tools, gate, () => {
         stopWatching?.();
+        catalogs.close();
         closeMcp();
         gate.close();
         runtime.close();
@@ -211,7 +215,17 @@ export function toolServices(
     ruleState,
     runtime,
     hostedTools,
-    voiceTools: { definitions: () => tools.definitions(), hostedTools, ...ruleState.voice },
+    voiceTools: { ...offeredTools(tools, mcp), hostedTools, ...ruleState.voice },
+  };
+}
+
+function offeredTools(tools: Tools, mcp: McpTools) {
+  return {
+    named: namingUndeclared((offered) => mcp.undeclared(offered)),
+    definitions: () => tools.definitions(),
+    connected: (name: string) => tools.connected(name),
+    /** Set when the running connection started without connected tools for lack of room. */
+    room: { exceeded: false },
   };
 }
 

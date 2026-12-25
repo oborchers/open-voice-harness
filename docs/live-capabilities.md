@@ -102,7 +102,7 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Without `functionStrict`, a function with optional fields says `strict: false`, because the API [turns an omitted `strict` into strict mode][openai-strict], which makes every field mandatory. `functionStrict = true` requires every field and lets optional ones be `null`. All calls still use the local argument validator. |
 | Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
-| Reload MCP tools | [Live tool list replacement][openai-tools] | Responses declarations are replaced through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another explicit reload can retry an unconfirmed update. |
+| Reload MCP tools | [Live tool list replacement][openai-tools] | Responses declarations are replaced through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another reload can retry an unconfirmed update. Refused declarations stay out for the conversation. |
 | Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1, 1.1 and 1.2 receive `assistantReply` context, separate from external notices. A short spoken response in the model’s own words is always requested. | There is no mid-call assistant-role item command on this endpoint. Commentary plus a profile instruction requests a short response without reading the answer verbatim. The provider may repeat any appended context. Checked 2026-12-19. |
 | Context updates | [Acknowledged][openai-context] | Acknowledged |  |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
@@ -274,6 +274,18 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Context compression | [Automatic on the server][gemini-interactions] | Automatic on the server | Google sets the trigger and target. Google documentation checked 2026-12-24. |
 | Usage | [Running totals in status updates][gemini-interactions] | Delta tokens | Each report is priced as the step since the last one, with the recorded Gemini Live tariff, thinking as text output and [cached input rates][gemini-pricing] on `gemini-live-1`. The tokens of an aborted answer can be missing. OVH keeps unavailable prices and unclassified usage visible. Checked 2026-12-24. |
 
+### Schemas of connected tools
+
+Both providers get the same [reduced schema](runtime-contract.md#tools-offered-from-the-start).
+OpenAI documents strict mode and says to send `strict: false` otherwise; which
+keywords a non-strict function refuses is mostly reported, not documented. Google
+documents the keywords of a
+[structured output schema](https://ai.google.dev/gemini-api/docs/structured-output)
+and not what `parametersJsonSchema` of a function declaration does with others.
+The limit of 128 declarations is
+[documented for Vertex](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/function-calling)
+and reported for OpenAI. Checked 2026-12-25 without a request to a model.
+
 ### Measured Gemini Live behaviour
 
 Measured with the [tool choice probe](tool-choice-probe.md), not taken from provider
@@ -297,9 +309,9 @@ OVH can bound without losing content:
 
 - `mcp_discover` lists a catalog as one name and sentence per tool. Full
   descriptions come only for named tools.
-- The last 16 named tools, up to 32 KiB, keep a direct declaration, and an
-  explicit reload fills the free slots. Every other discovered tool stays
-  callable through `mcp_call`.
+- [Connected tools are offered directly](runtime-contract.md#tools-offered-from-the-start)
+  from the start of a conversation, up to 32 KiB. Every other tool stays callable
+  through `mcp_call`.
 
 This slows the growth but sets no ceiling. Results, model output and repeated
 reads still add up. Only a new provider session empties the backend history.

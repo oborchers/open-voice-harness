@@ -14,6 +14,7 @@ import {
   put,
   workspace,
   stdioFixture,
+  loaded,
 } from './mcp-helpers';
 
 afterEach(() => {
@@ -109,7 +110,7 @@ test('idle session loss and real recovery appear in the offline report without s
   const app = launch(opts);
   const invoke = async () =>
     outcome(await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' }));
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   expect((await invoke()).status).toBe('succeeded');
   const lost = Promise.withResolvers<void>();
   cleanup.push(

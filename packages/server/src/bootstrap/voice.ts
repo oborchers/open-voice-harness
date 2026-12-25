@@ -27,7 +27,7 @@ import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { clientToolAllowed } from './client-policy';
-import { instructionCore, planLiveInstructions } from './live-instructions';
+import { instructionCore, planWithConnected } from './live-instructions';
 import type { instructionSources } from './live-instructions';
 
 export function liveAdapter(
@@ -66,6 +66,9 @@ export function voiceRelay(
     language?: string | undefined;
     definitions(): LiveTool[];
     hostedTools: HostedTool[];
+    connected?(name: string): boolean;
+    room?: { exceeded: boolean };
+    named?(tools: LiveTool[]): LiveTool[];
     instructions(): ReturnType<typeof instructionSources>;
     startCall(): void;
     finishCall?(): void;
@@ -120,15 +123,35 @@ export function voiceRelay(
       const timestamp = resolved.summary
         ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
         : undefined;
-      const { connection } = planLiveInstructions(
-        instructionCore(loaded, timestamp),
-        tools.instructions(),
-        resolved,
-        available,
-      );
+      const connection = plannedConnection(tools, instructionCore(loaded, timestamp), available);
       return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
     },
   });
+}
+
+/** Plans one provider connection and notes whether connected tools found no room in it. */
+function plannedConnection(
+  tools: {
+    resolved: ResolvedLive;
+    instructions(): ReturnType<typeof instructionSources>;
+    connected?(name: string): boolean;
+    room?: { exceeded: boolean };
+    named?(tools: LiveTool[]): LiveTool[];
+  },
+  core: ReturnType<typeof instructionCore>,
+  available: ReturnType<typeof voiceToolCatalog>,
+) {
+  const connected = ({ name }: LiveTool) => tools.connected?.(name) === true;
+  const { connection } = planWithConnected(
+    core,
+    tools.instructions(),
+    tools.resolved,
+    available,
+    (name) => tools.connected?.(name) === true,
+  );
+  if (tools.room)
+    tools.room.exceeded = available.tools.some(connected) && !connection.tools?.some(connected);
+  return tools.named ? { ...connection, tools: tools.named(connection.tools ?? []) } : connection;
 }
 
 function voiceHooks(
@@ -162,7 +185,12 @@ function recordingProfile(profile: RuntimeConfig['profile'], parts: { text: stri
 
 export function voiceToolCatalog(
   profile: RuntimeConfig['profile'],
-  tools: { resolved: ResolvedLive; definitions(): LiveTool[]; hostedTools: HostedTool[] },
+  tools: {
+    resolved: ResolvedLive;
+    definitions(): LiveTool[];
+    hostedTools: HostedTool[];
+    connected?(name: string): boolean;
+  },
 ) {
   const { offerTools, needsDispatcher, hostedTools } = tools.resolved;
   if (!offerTools) return { tools: [], hostedTools: [] };
@@ -172,7 +200,14 @@ export function voiceToolCatalog(
       .definitions()
       .filter(
         (tool) =>
-          !needsDispatcher || clientToolAllowed(profile, tool, tools.resolved.readOnlyTools),
+          !needsDispatcher ||
+          clientToolAllowed(
+            profile,
+            tool,
+            tools.resolved.readOnlyTools,
+            undefined,
+            tools.connected?.(tool.name),
+          ),
       ),
     hostedTools: hosted,
   };
