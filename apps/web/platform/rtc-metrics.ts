@@ -99,6 +99,19 @@ export class RtcMetrics {
     this.previous = new Map(rows.map((r) => [r.id, { ...r }]));
     return result;
   }
+  /** The receive delay since the last sample, for a decision that cannot wait for the next one. */
+  buffered(stats: RTCStatsReport): number | undefined {
+    let row: Row | undefined;
+    stats.forEach((entry: Row) => {
+      if (entry.type === 'inbound-rtp' && entry.kind === 'audio') row ??= entry;
+    });
+    const old = row && this.previous.get(row.id);
+    if (!row || !old) return;
+    const emitted = delta(row, old, 'jitterBufferEmittedCount');
+    const buffered = ratio(delta(row, old, 'jitterBufferDelay'), emitted, 1000);
+    // No buffer of a call holds more; a wrong value must not keep the answer silent.
+    return buffered === undefined ? undefined : Math.min(buffered, 3000);
+  }
   private inbound(row: Row, result: Metrics, interval: number | undefined): void {
     const old = this.previous.get(row.id);
     const emitted = delta(row, old, 'jitterBufferEmittedCount');

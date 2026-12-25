@@ -214,6 +214,7 @@ test('the RTC peer forwards the provider’s channel with its generations and mu
     { type: 'provider_event', ...generations, data: 'x' },
   ]);
   peer.channel!.receive(audioStart);
+  await settleRtc();
   expect(f.audios[0]!.muted).toBe(false);
   f.rtc.command('{"event_type":"input"}');
   expect(peer.channel!.sent).toEqual(['{"event_type":"input"}']);

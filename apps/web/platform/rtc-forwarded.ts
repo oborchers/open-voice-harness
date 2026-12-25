@@ -1,4 +1,5 @@
 import type { AudioControl, RtcEventChannel, Scheduler } from '@ovh/core/contracts';
+import { RtcCut } from './rtc-cut';
 import { RtcFirstSound } from './rtc-first-sound';
 import { RtcProviderChannel } from './rtc-provider-channel';
 
@@ -8,6 +9,7 @@ export interface ForwardedPorts {
   send(control: AudioControl): void;
   generations(): { clientGen: number; providerGen: number; playbackEpoch: number };
   mute(muted: boolean): void;
+  buffered(stats: RTCStatsReport): number | undefined;
   /** The connection to the provider cannot go on. */
   failed(): void;
 }
@@ -19,6 +21,7 @@ export interface ForwardedPorts {
 export class RtcForwarded {
   private provider: RtcProviderChannel | undefined;
   private first: RtcFirstSound | undefined;
+  private cut: RtcCut | undefined;
   private speaking = false;
 
   constructor(private readonly ports: ForwardedPorts) {}
@@ -38,6 +41,12 @@ export class RtcForwarded {
           this.speaking,
         )
       : undefined;
+    const cut = new RtcCut({
+      scheduler: this.ports.scheduler,
+      now: this.ports.now,
+      mute: this.ports.mute.bind(this.ports),
+      buffered: async () => this.ports.buffered(await peer.getStats()),
+    });
     const provider = new RtcProviderChannel(peer, events, {
       scheduler: this.ports.scheduler,
       now: this.ports.now,
@@ -50,11 +59,13 @@ export class RtcForwarded {
           ...(more ? { more } : {}),
         }),
       mute: (muted) => {
-        this.ports.mute(muted);
-        if (!muted) first?.starts();
+        if (muted) return cut.interrupted();
+        cut.resumed();
+        first?.starts();
       },
       silent: failed,
     });
+    this.cut = cut;
     this.first = first;
     this.provider = provider;
   }
@@ -77,6 +88,8 @@ export class RtcForwarded {
     this.provider = undefined;
     this.first?.close();
     this.first = undefined;
+    this.cut?.close();
+    this.cut = undefined;
     const close = () => peer.close();
     if (!provider) close();
     else if (replaced) provider.replaced(close);

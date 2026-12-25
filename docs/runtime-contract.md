@@ -4101,6 +4101,8 @@ At the first resumed answer of a connection the page sends no microphone signal
 4 seconds without audible sound. Speech that the page detects ends this at once,
 and so does a new microphone. Capture runs on. A page with manual detection cannot
 hear the user itself and holds nothing.
+After an interrupted answer the page stays silent until the rest has left its
+receive buffer, so the next answer is not preceded by the old one.
 
 The server answers with `rtc.command`, whose `data` the page sends unchanged.
 Without `data` it only shows that the server is there, every three seconds. A
