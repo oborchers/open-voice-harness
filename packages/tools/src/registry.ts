@@ -98,8 +98,14 @@ export class Tools implements ToolRegistration, EffectExecutor {
     private readonly boundary: ToolBoundary,
     private readonly enabled?: string[],
   ) {}
-  register(definition: LiveTool, handler: Entry['handler']): void {
+  register(
+    definition: LiveTool,
+    handler: Entry['handler'],
+    accepts?: LiveTool['parameters'],
+  ): void {
     this.registerTool(definition, handler, `tool:${definition.name}`);
+    const entry = this.entries.get(definition.name);
+    if (entry && accepts) entry.validate = this.ajv.compile(accepts as AnySchema);
   }
   registerTool(
     definition: LiveTool,
