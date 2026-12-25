@@ -26,6 +26,12 @@ function replaceDataPeerAnswer() {
       provider.onicecandidate = ({ candidate }) => {
         if (candidate) found.push(candidate);
       };
+      // Chromium decodes a received track, and counts its energy, only while something plays it.
+      provider.ontrack = ({ track }) => {
+        const sink = new Audio();
+        sink.srcObject = new MediaStream([track]);
+        void sink.play();
+      };
       const own = provider.createDataChannel('events');
       own.onopen = () => void view.providerOpened(fixture);
       view.providerSend = (data) => own.send(new TextEncoder().encode(data));
