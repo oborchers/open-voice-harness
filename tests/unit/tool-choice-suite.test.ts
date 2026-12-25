@@ -337,14 +337,14 @@ test('scores when the model took up the new tool and whether it kept the removed
   expect(right('15:00', 'Oak')).toBe(false);
 });
 
-test('GPT-Live audio activity and an announced handoff keep a turn open', () => {
+test('an announced handoff keeps a turn open, GPT-Live audio activity alone does not', () => {
   let emit!: (event: LiveEvent) => void;
   const { seen } = record({
     store: { subscribe: () => () => {} },
     live: { subscribe: (listener: typeof emit) => (emit = listener) },
   } as unknown as Runtime);
   emit({ type: 'outputActivity', providerGen: 1, observation: 'observed' });
-  expect(seen.heardAt).toBeGreaterThan(0);
+  expect(seen.heardAt).toBe(0);
   const event = (eventType: string) =>
     emit({ type: 'providerEvent', providerGen: 1, eventType, delegationId: 'one' });
   event('session.delegation.created');
