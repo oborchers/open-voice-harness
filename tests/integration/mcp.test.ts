@@ -15,6 +15,7 @@ import {
   stdio,
   httpPeer,
   stdioFixture,
+  loaded,
 } from './mcp-helpers';
 
 afterEach(() => {
@@ -256,17 +257,19 @@ transport="http"
 url="${broken.url}"`,
   );
   const app = launch(opts);
+  await loaded(app, 'paged', 'filtered', 'disabled', 'broken');
+  const read = paged.counts.list;
   expect(await app.mcp.discover('future')).toEqual({ status: 'unavailable' });
   expect(await app.mcp.discover('missing')).toEqual({ status: 'needs auth' });
   expect(await app.mcp.discover('paged')).toMatchObject({
     status: 'ready',
     nextCursor: 'next-page',
   });
-  expect(paged.counts.list).toBe(1);
+  expect(paged.counts.list - read).toBe(1);
   expect(await app.mcp.discover('paged', undefined, 'next-page')).toMatchObject({
     nextCursor: null,
   });
-  expect(paged.counts.list).toBe(2);
+  expect(paged.counts.list - read).toBe(2);
   expect(await app.mcp.discover('filtered')).toMatchObject({ tools: [] });
   expect(await app.mcp.discover('disabled')).toMatchObject({ tools: [] });
   const discoveries = await Promise.all([app.mcp.discover('broken'), app.mcp.discover('broken')]);
@@ -289,12 +292,14 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
     `config_version=1\n[servers.cyclic]\ntransport="http"\nurl="${cyclic.url}"\n[servers.oversized]\ntransport="http"\nurl="${oversized.url}"`,
   );
   const app = launch(opts);
+  // The load at the start reads two pages of the cyclic catalog before it gives up.
+  for (let tries = 0; cyclic.counts.list < 2 && tries < 500; tries++) await Bun.sleep(5);
   expect(await app.mcp.discover('cyclic')).toMatchObject({ nextCursor: 'next-page' });
   expect(await app.mcp.discover('cyclic', undefined, 'next-page')).toMatchObject({
     status: 'failed',
     reason: 'MCP repeated cursor',
   });
-  expect(cyclic.counts.list).toBe(2);
+  expect(cyclic.counts.list).toBe(4);
   const catalog = await app.mcp.discover('oversized');
   // A list of names stays in one piece instead of reaching the model in pages.
   expect((catalog as { tools: unknown[] }).tools).toHaveLength(1001);

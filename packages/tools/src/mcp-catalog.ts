@@ -2,7 +2,6 @@ import type { JsonValue, McpContextInput } from '@ovh/core/contracts';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpError, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import {
-  abortable,
   contextRequest,
   failureReason,
   lostResponse,
@@ -13,48 +12,24 @@ import { transportErrors, type McpReadPort } from './mcp-client-port';
 import { mcpFailureEvidence } from './mcp-observation';
 
 export class McpCatalog {
-  private warmed: ReturnType<McpCatalog['fetchPage']> | undefined;
   readonly changes = { tools: 0, resources: 0, prompts: 0 };
   constructor(
     private readonly port: McpReadPort,
     private readonly onToolsChanged?: () => void,
   ) {}
-  clear(): void {
-    this.warmed = undefined;
-  }
   watch(client: Client): void {
     watchMcpCatalog(client, this.changes, () => {
       this.port.observation('catalog', { reason: 'catalog_changed' });
-      this.warmed = undefined;
       this.onToolsChanged?.();
     });
-  }
-  warmCatalog(): void {
-    if (this.warmed) return;
-    const warm = this.fetchPage();
-    this.warmed = warm;
-    const discard = () => {
-      if (this.warmed === warm) this.warmed = undefined;
-    };
-    void warm.then((page) => {
-      if (!('tools' in page)) discard();
-    }, discard);
   }
   async discover(cursor?: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
     if (!this.port.connecting) this.port.syncGrant();
-    if (cursor === undefined && this.warmed) {
-      const warm = this.warmed;
-      const page = await abortable(warm, signal);
-      if (this.warmed === warm) {
-        this.warmed = undefined;
-        if ('tools' in page) return page;
-      }
-    }
     return this.fetchPage(cursor, signal);
   }
   async freshCatalog(signal: AbortSignal) {
-    this.warmed = undefined;
+    if (!this.port.connecting) this.port.syncGrant();
     const tools: Tool[] = [];
     const cursors = new Set<string>();
     let cursor: string | undefined;

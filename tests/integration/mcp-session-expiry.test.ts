@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { cleanup, launch, outcome, put, workspace } from './mcp-helpers';
+import { cleanup, launch, outcome, put, workspace, loaded } from './mcp-helpers';
 import { recoveryPeer, tool } from './mcp-recovery-helper';
 import type { McpObservation } from '@ovh/core/contracts';
 import { client, provider } from './live-tool-helper';
@@ -31,7 +31,7 @@ test.each(['generic', 'direct', 'port'])(
   '%s call rejected by an expired session recovers within the same invocation',
   async (route) => {
     const { peer, app } = fixture();
-    await app.mcp.discover('remote');
+    await loaded(app, 'remote');
     peer.rejectCalls();
     const reply =
       route === 'port'
@@ -54,7 +54,7 @@ test.each(['generic', 'direct', 'port'])(
 
 test('expiry of the idle stream keeps a direct tool available for transparent recovery', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote', undefined, undefined, ['echo']);
+  await loaded(app, 'remote');
   await peer.expire(() => app.mcp.list());
   expect(app.tools.definitions().map(({ name }) => name)).toContain('remote__echo');
   expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('succeeded');
@@ -82,7 +82,7 @@ oauth=true`,
     );
   grant('fixture-access-first');
   const app = launch(options);
-  await app.mcp.discover('remote', undefined, undefined, ['echo']);
+  await loaded(app, 'remote');
   grant('fixture-access-renewed');
   await peer.expire(() => app.mcp.list());
   expect(outcome(await app.tools.invoke('mcp_list', {})).result).toMatchObject([
@@ -100,7 +100,7 @@ oauth=true`,
 
 test('a catalog read rejected by an expired session fails as repeatable, not as an outage', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   peer.rejectList();
   expect(await app.mcp.discover('remote')).toEqual({
     status: 'failed',
@@ -114,7 +114,7 @@ test('a catalog read rejected by an expired session fails as repeatable, not as 
 
 test('a catalog read cut off by an expired event stream fails as repeatable', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   const released = Promise.withResolvers<void>();
   const started = peer.holdList(released.promise);
   const pending = app.tools.invoke('mcp_discover', { server: 'remote', cursor: null });
@@ -129,7 +129,7 @@ test('a catalog read cut off by an expired event stream fails as repeatable', as
 
 test('a second session rejection stops after one retry with proof of no action', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   peer.rejectCalls(2);
   expect(outcome(await app.tools.invoke('remote__echo', {}))).toMatchObject({
     status: 'unavailable',
@@ -142,7 +142,7 @@ test.each([400, 503])(
   'HTTP %s gives no non-delivery proof and is never retried',
   async (status) => {
     const { peer, app } = fixture();
-    await app.mcp.discover('remote');
+    await loaded(app, 'remote');
     peer.rejectCalls(1, status);
     expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('unknown');
     expect(peer.counts).toMatchObject({ initialize: 1, list: 1, refused: 1, call: 0 });
@@ -151,7 +151,7 @@ test.each([400, 503])(
 
 test('recovery after a rejected call checks the approved definition before dispatch', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   peer.rejectCalls();
   peer.catalog([tool('echo', 'Changed action')]);
   expect(outcome(await app.tools.invoke('remote__echo', {}))).toMatchObject({
@@ -163,7 +163,7 @@ test('recovery after a rejected call checks the approved definition before dispa
 
 test('HTTP diagnostics retain the exchange and a bounded response without credentials or raw session IDs', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   peer.rejectCalls(
     1,
     400,
@@ -190,7 +190,7 @@ test('HTTP diagnostics retain the exchange and a bounded response without creden
 
 test('GET expiry diagnostics distinguish the stream from a rejected tool call', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   await peer.expire(() => app.mcp.list());
   const failure = app.store
     .events(0)
@@ -220,7 +220,7 @@ url="${peer.url}"`,
   const live = provider();
   const app = start(options, { liveSockets: live.factory });
   cleanup.push(() => app.close());
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   const audio = await client(app.url, cleanup);
   const sessionId = app.store.conversations.selected(options.cwd)!;
   peer.rejectCalls();
@@ -239,7 +239,7 @@ test.each(['disconnect', 'timeout'] as const)(
   'a POST %s keeps the outcome unknown without replay',
   async (mode) => {
     const { peer, app } = fixture({}, 'timeout_ms=50');
-    await app.mcp.discover('remote');
+    await loaded(app, 'remote');
     peer.failReply(mode);
     expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('unknown');
     expect(peer.counts).toMatchObject({ initialize: 1, list: 1, call: 1, refused: 0 });
@@ -248,7 +248,7 @@ test.each(['disconnect', 'timeout'] as const)(
 
 test('HTTP 404 without an established session ID is never replayed', async () => {
   const { peer, app } = fixture({ session: false });
-  await app.mcp.discover('remote');
+  await loaded(app, 'remote');
   peer.rejectCalls();
   expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('unknown');
   expect(peer.counts).toMatchObject({ initialize: 1, list: 1, call: 0, refused: 1 });

@@ -25,28 +25,46 @@ interface Offer {
 }
 function replaceableToolOffer(observer?: ToolOfferObserver) {
   let offer: Offer | undefined;
+  /** The last declarations the provider took. A refusal falls back to them. */
+  let confirmed: LiveTool[] = [];
+  /** Declarations the provider refused. They stay out for this conversation. */
+  const refused = new Set<string>();
+  const admitted = (tools: LiveTool[]) =>
+    tools.filter((tool) => !refused.has(JSON.stringify(tool)));
   return {
     get: () => offer,
+    admitted,
     set(tools?: LiveTool[]) {
       offer = tools ? { tools, unconfirmed: new Map() } : undefined;
+      confirmed = tools ?? [];
     },
+    forgetRefusals: () => refused.clear(),
     async update(adapter: LiveAdapter, tools: LiveTool[], changed: string[]) {
       const previous = offer;
       if (!previous) return 'next-call';
       let applied: Offer | undefined;
+      const base = confirmed;
+      const known = new Set(base.map((tool) => JSON.stringify(tool)));
+      const added = tools.filter((tool) => !known.has(JSON.stringify(tool)));
       const affected = new Set([...previous.unconfirmed.keys(), ...changed]);
-      const status =
-        (await adapter.updateTools?.(tools, () => {
-          if (applied && offer === applied) {
-            for (const name of affected) applied.unconfirmed.set(name, 'next-call');
-            observer?.changed(previous.tools, tools, 'rejected');
-          }
-        })) ?? 'next-call';
+      // Each update has its own refusal, which can arrive late and after the acknowledgment.
+      const rejected = () => {
+        // Only a connected schema is foreign. A tool of OVH, such as the search, is never dropped.
+        for (const tool of added) if (tool.name.includes('__')) refused.add(JSON.stringify(tool));
+        if (applied && offer === applied) {
+          const unconfirmed = new Map([...affected].map((name) => [name, 'next-call' as const]));
+          offer = { tools: base, unconfirmed };
+          confirmed = base;
+        }
+        observer?.changed(previous.tools, tools, 'rejected');
+      };
+      const status = (await adapter.updateTools?.(tools, rejected)) ?? 'next-call';
       if (offer !== previous) return 'next-call';
       observer?.changed(previous.tools, tools, status);
       if (status !== 'next-call') {
         const unconfirmed = new Map<string, 'sent'>();
         if (status === 'sent') for (const name of affected) unconfirmed.set(name, 'sent');
+        else confirmed = tools;
         offer = applied = { tools, unconfirmed };
       }
       return status;
@@ -110,9 +128,10 @@ export function replaceableLive(
     },
 
     connect(input, recording) {
-      offer.set(input.tools ?? []);
-      observer?.opened(input, current.adapterId);
-      current.adapter.connect(input, recording);
+      const connection = input.tools ? { ...input, tools: offer.admitted(input.tools) } : input;
+      offer.set(connection.tools ?? []);
+      observer?.opened(connection, current.adapterId);
+      current.adapter.connect(connection, recording);
     },
     inject: (input, mode) => current.adapter.inject(input, mode),
     sendAudio: (frame) => current.adapter.sendAudio(frame),
@@ -137,6 +156,7 @@ export function replaceableLive(
     resolved: () => current.resolved,
     profile: () => current.profile,
     toolOffer: offer.get,
+    admitted: offer.admitted,
     updateToolOffer: (tools: LiveTool[], changed: string[]) =>
       offer.update(current.adapter, tools, changed),
     refresh() {
@@ -145,6 +165,7 @@ export function replaceableLive(
       current.adapter.close();
       current = next;
       offer.set();
+      offer.forgetRefusals();
       bindOptionalPorts(adapter, current.adapter);
       unsubscribe = subscribe(next);
     },

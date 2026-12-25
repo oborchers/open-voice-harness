@@ -266,3 +266,40 @@ requests were typed into the running call.
 - The offer change was not measured with typed requests.
 
 About 0.10 USD was spent on these runs.
+
+### 2026-12-25, Gemini Live 1 and GPT-Live 1.1, after DR-2006
+
+Commit `99db8103`, with the connected tools offered from the start of the conversation and the
+search tool naming the servers with more. Compared with `main` at `606854f1`.
+
+Gemini Live 1, spoken requests, 2 runs each:
+
+| Kind    | Runs | Right result |
+| ------- | ---- | ------------ |
+| session | 2    | 2            |
+| own     | 2    | 2            |
+| catalog | 2    | 2            |
+| none    | 2    | 2            |
+
+- One catalog run was refused once for a wrong field and then succeeded.
+- On `99bb7e50`, spoken and typed requests all passed, and in 2 of 2 offer changes the model
+  called the new tool in the same turn.
+- Before DR-2006, asking a session passed in 0 of 8 runs.
+
+GPT-Live 1.1:
+
+| Requests       | session | own | catalog |
+| -------------- | ------- | --- | ------- |
+| typed          | 2/2     | 2/2 | 2/2     |
+| spoken German  | 2/2     | 1/1 | 2/2     |
+| spoken English | -       | -   | 2/2     |
+
+- Spoken English session and own tool runs together passed 13 of 16, on `main` also 13 of 16.
+  The misses are almost always an announcement without a handoff (DR-2022).
+- On `99bb7e50`, before the search tool named the servers with tools that are not declared, the
+  large catalog passed in 0 of 4 runs: the reasoning model took a small direct tool and did not
+  search. With the note it passed in 6 of 6.
+- A session question used about 33,500 tokens of the reasoning model instead of 60,000, and the
+  English answer ended after about 7 s instead of 10 s.
+
+The budget of 32 KiB for connected declarations stays for now.

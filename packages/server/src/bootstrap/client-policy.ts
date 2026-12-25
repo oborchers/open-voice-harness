@@ -8,10 +8,14 @@ export function clientToolAllowed(
   tool: LiveTool,
   readOnly = false,
   input?: JsonValue,
+  /** A tool of a connected server, which the permission for mcp_call covers too. */
+  connected = false,
 ): boolean {
   const operation = tool.name === 'agent_working_folder' ? 'agent_submit' : tool.name;
   if (operation !== 'agent_submit' && tool.effect === 'read') return true;
-  if (readOnly || !profile.tools?.enabled?.includes(operation)) return false;
+  const enabled = profile.tools?.enabled ?? [];
+  const granted = enabled.includes(operation) || (connected && enabled.includes('mcp_call'));
+  if (readOnly || !granted) return false;
   return operation !== 'agent_submit' || submissionAllowed(profile, input);
 }
 
