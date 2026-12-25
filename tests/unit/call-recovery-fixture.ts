@@ -21,7 +21,7 @@ import { harness } from './helpers';
 import { virtualTime } from './time';
 
 /** A provider that negotiates WebRTC, whose events the test can send. */
-export class ScriptedLive extends FakeLive {
+class ScriptedLive extends FakeLive {
   readonly injected: { text: string; mode: InjectionMode; audible: boolean }[] = [];
   /** Whether the caller can hear and be heard at this moment. */
   audible: () => boolean = () => false;
@@ -47,7 +47,7 @@ export class ScriptedLive extends FakeLive {
   }
 }
 
-export type RecoveryLive = LiveAdapter & Pick<ScriptedLive, 'injected' | 'audible' | 'say'>;
+type RecoveryLive = LiveAdapter & Pick<ScriptedLive, 'injected' | 'audible' | 'say'>;
 
 interface Provider {
   name: string;
