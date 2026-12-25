@@ -43,6 +43,8 @@ export const installAssets = [
 export const compressedVoiceAssets = new Set([
   'vad/silero_vad_v6.3.onnx',
   'ort/ort-wasm-simd-threaded.wasm',
+  'pdf/pdf.min.mjs',
+  'pdf/pdf.worker.min.mjs',
 ]);
 
 export function webFileVersion(directory: string): string {

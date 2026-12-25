@@ -19,6 +19,10 @@ export const shippedAssets = [
   'vad/silero_vad_v6.3.onnx',
   'ort/ort-wasm-simd-threaded.mjs',
   'ort/ort-wasm-simd-threaded.wasm',
+  'pdf/pdf.min.mjs',
+  'pdf/pdf.worker.min.mjs',
+  'pdf/wasm/openjpeg.wasm',
+  'pdf/standard_fonts/LiberationSans-Regular.ttf',
   ...['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].map(
     (name) => `earcons/${name}.wav`,
   ),

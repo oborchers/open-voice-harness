@@ -22,8 +22,10 @@ export interface ArtifactToolPorts {
     change: { revision: number } & ({ edits: Edits } | { text: string }),
   ): Changed;
   undo(artifact: Artifact, revision: number): Changed;
-  /** The model got this part of the text, in UTF-16 code units. */
-  read(artifact: Artifact, from: number, to: number): void;
+  /** The model got this part of a text of that length, in UTF-16 code units. */
+  read(artifact: Artifact, from: number, to: number, length: number): void;
+  /** The text read from the file of a file artifact, or undefined when it has none. */
+  documentText(artifact: Artifact): string | undefined;
   /** The complete text of a finished result, or undefined while there is none. */
   resultText(id: string): string | undefined;
 }
@@ -55,18 +57,25 @@ function create(ports: ArtifactToolPorts, input: ArtifactInput): JsonValue {
 }
 
 const pageLength = 16_000;
+const noText =
+  'No readable text was found in this file. Hand its file ID to agent_submit to have it read.';
 
+/** A file is read from its document; its artifact holds only a summary of it. */
 function page(ports: ArtifactToolPorts, artifact: Artifact, offset: number) {
   const { id, data, state } = artifact;
-  const { text, end } = textPage(data.text, offset, pageLength);
-  ports.read(artifact, offset, end);
+  const { file } = data;
+  const source = file ? (ports.documentText(artifact) ?? '') : data.text;
+  const { text, end } = textPage(source, offset, pageLength);
+  ports.read(artifact, offset, end, source.length);
   return {
     artifactId: id,
     title: data.title,
+    ...(file && { fileId: file.id, mediaType: file.mediaType }),
+    ...(file && !source && { note: noText }),
     text,
     state,
     revision: data.revision,
-    nextOffset: end < data.text.length ? end : null,
+    nextOffset: end < source.length ? end : null,
   };
 }
 

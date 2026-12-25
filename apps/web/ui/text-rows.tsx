@@ -12,8 +12,28 @@ function changedAt(time: string) {
     : at.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+/** The one line under the name of a text or file: shown, unread, from whom and when. */
+export function TextMeta({
+  text: { revision, changedBy, updatedAt, unread },
+  shown,
+}: {
+  text: ArtifactSummary;
+  shown: boolean;
+}) {
+  const sender =
+    changedBy.kind === 'client' && `${revision === 1 ? 'From' : 'Changed by'} ${changedBy.name}`;
+  return (
+    <span className="block text-xs wrap-anywhere text-muted">
+      {shown && <span className="font-semibold text-ink">Shown · </span>}
+      {unread && <span className="font-semibold text-accent">Unread · </span>}
+      {sender && `${sender} · `}
+      <time dateTime={updatedAt}>{changedAt(updatedAt)}</time>
+    </span>
+  );
+}
+
 function TextRow({
-  text: { title, revision, changedBy, updatedAt, unread },
+  text,
   shown,
   open,
 }: {
@@ -22,8 +42,6 @@ function TextRow({
   /** `byKey` is set when the row was chosen with the keyboard. */
   open: (byKey: boolean) => void;
 }) {
-  const sender =
-    changedBy.kind === 'client' && `${revision === 1 ? 'From' : 'Changed by'} ${changedBy.name}`;
   return (
     <li className="border-b border-line last:border-b-0">
       <button
@@ -34,13 +52,8 @@ function TextRow({
       >
         <FileText aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted" />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium wrap-anywhere">{title}</span>
-          <span className="block text-xs wrap-anywhere text-muted">
-            {shown && <span className="font-semibold text-ink">Shown · </span>}
-            {unread && <span className="font-semibold text-accent">Unread · </span>}
-            {sender && `${sender} · `}
-            <time dateTime={updatedAt}>{changedAt(updatedAt)}</time>
-          </span>
+          <span className="block text-sm font-medium wrap-anywhere">{text.title}</span>
+          <TextMeta text={text} shown={shown} />
         </span>
       </button>
     </li>
@@ -58,6 +71,8 @@ export function TextRows({
   shown: string | undefined;
   open: (id: string, byKey: boolean) => void;
 }) {
+  // A file is listed under Files.
+  const texts = list?.filter((text) => !text.file);
   return (
     <>
       {failed && (
@@ -74,11 +89,11 @@ export function TextRows({
           <Skeleton className="w-40" />
         </div>
       )}
-      {!!list?.length && (
+      {!!texts?.length && (
         <>
           <h3 className="pt-1 text-xs font-semibold text-muted">Texts</h3>
           <ul aria-label="Conversation texts">
-            {list.map((text) => (
+            {texts.map((text) => (
               <TextRow
                 key={text.id}
                 text={text}

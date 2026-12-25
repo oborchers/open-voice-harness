@@ -1,5 +1,5 @@
 import { diagnosticSecrets } from '../platform/diagnostic-secrets';
-import { initializeSchema, runtimeSchemaVersion, Store, Tokens, type FileKind } from '@ovh/core';
+import { initializeSchema, runtimeSchemaVersion, Store, Tokens } from '@ovh/core';
 import { openRuntimeDatabase } from '../platform/database';
 import { logRuntimeFailure } from '../platform/process-diagnostics';
 import { clock, digest, identity, newToken } from '../platform/runtime';
@@ -7,7 +7,9 @@ import { configuration, type LaunchOptions } from './configuration';
 
 const schema = { version: runtimeSchemaVersion, initialize: initializeSchema };
 
-export function openState(path: string, fileKind?: FileKind) {
+type FilePorts = Pick<ConstructorParameters<typeof Store>[3], 'fileKind' | 'removeFile'>;
+
+export function openState(path: string, files: FilePorts = {}) {
   try {
     return openRuntimeDatabase(path, schema, (db) => ({
       db,
@@ -15,7 +17,7 @@ export function openState(path: string, fileKind?: FileKind) {
         digest,
         scrub: diagnosticSecrets,
         logFailure: logRuntimeFailure,
-        fileKind,
+        ...files,
       }),
     }));
   } catch (error) {

@@ -51,6 +51,7 @@ function readableFile(path: string): AttachmentAvailability {
 
 /** The longest display name a receiver is asked to accept. */
 const nameLimit = 200;
+export const deletedFileError = 'This file was deleted';
 /** The most references one call carries. */
 export const forwardedAttachmentLimit = 10;
 
@@ -95,6 +96,7 @@ export class AttachmentFiles implements ConversationAttachments {
     input: { name: string; mediaType: string; sender?: string },
     bytes: Uint8Array,
   ): ConversationAttachment {
+    if (this.deleted(session, id)) throw new InputError(deletedFileError);
     if (this.availability(session, id) === 'available') return this.metadata(session, id);
     const conversationId = parseId('conv', session.replace(/^ses_/, 'conv_'));
     const value: ConversationAttachment = {
@@ -127,6 +129,8 @@ export class AttachmentFiles implements ConversationAttachments {
   private async keepText(path: string, mediaType: string): Promise<void> {
     try {
       const text = await extractDocumentText({ bytes: readFileSync(path), mediaType });
+      // Deleted while it was read: nothing of it comes back.
+      if (existsSync(`${path}.deleted`)) return;
       writeFileSync(`${path}.txt.tmp`, text ?? '', { mode: 0o600 });
       renameSync(`${path}.txt.tmp`, `${path}.txt`);
     } catch {
@@ -140,6 +144,21 @@ export class AttachmentFiles implements ConversationAttachments {
     } catch {
       return undefined;
     }
+  }
+  /**
+   * Removes one file with its extracted text for good. A mark stays, so that a late or
+   * repeated upload cannot bring the same ID back.
+   */
+  discard(session: SessionId, id: AttachmentId): void {
+    const path = this.path(session, id);
+    mkdirSync(this.folder(session), { recursive: true, mode: 0o700 });
+    writeFileSync(`${path}.deleted`, '', { mode: 0o600 });
+    this.forget(path);
+    for (const suffix of ['.json', '', '.txt', '.txt.tmp'])
+      rmSync(`${path}${suffix}`, { force: true });
+  }
+  deleted(session: SessionId, id: AttachmentId): boolean {
+    return existsSync(`${this.path(session, id)}.deleted`);
   }
   /** The metadata appears last and whole, so a file that has it is complete. */
   private write(session: SessionId, value: ConversationAttachment, bytes: Uint8Array): void {
@@ -184,9 +203,15 @@ export class AttachmentFiles implements ConversationAttachments {
       return unshown('Image not shown: it could not be saved.');
     }
   }
+  /** A cache never answers for a deleted file: another instance may have deleted it. */
+  private cached(session: SessionId, id: AttachmentId): Cached | undefined {
+    const key = this.path(session, id);
+    if (this.deleted(session, id)) this.forget(key);
+    return this.cache.get(key);
+  }
   metadata(session: SessionId, id: AttachmentId): ConversationAttachment {
     const key = this.path(session, id);
-    const prior = this.cache.get(key);
+    const prior = this.cached(session, id);
     if (prior) {
       this.remember(key, prior);
       return prior.attachment;
@@ -240,7 +265,7 @@ export class AttachmentFiles implements ConversationAttachments {
   source(session: SessionId, id: AttachmentId) {
     const attachment = this.metadata(session, id);
     const location = this.path(session, id);
-    const prior = this.cache.get(location)?.data;
+    const prior = this.cached(session, id)?.data;
     const data = prior ?? readFileSync(location).toString('base64');
     if (prior === undefined && data.length <= cacheBytes)
       this.remember(location, { attachment, data });

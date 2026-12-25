@@ -6,6 +6,11 @@ Model license: apps/web/vendor/SILERO-LICENSE.txt in the source distribution.
 ONNX Runtime Web 1.22.0: MIT, copyright (c) Microsoft Corporation.
 Source: https://github.com/microsoft/onnxruntime
 
+PDF.js 6.5.438 (web/pdf): Apache-2.0, copyright (c) Mozilla Foundation.
+Source: https://github.com/mozilla/pdf.js
+Its image decoders (JBIG2, OpenJPEG, qcms) and the Foxit and Liberation standard
+fonts keep their own licences. The texts are beside the files in web/pdf.
+
 Development test fixtures (not runtime assets)
 
 tests/fixtures/vad/generate.py and *.wav: MIT.

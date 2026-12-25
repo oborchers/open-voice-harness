@@ -65,13 +65,25 @@ A text the model or the user put on screen to read during the conversation.
 - **Body:** formatted text that keeps its line breaks and scrolls on its own.
 - **Images:** an image of the same conversation fills the width of the text in a box of fixed height, so nothing moves while it loads. The box itself is not drawn. A tap enlarges it, as in the conversation. Every other address stays its description and loads nothing. A file that is gone leaves a quiet note.
 - **Pager:** with more than one text in the conversation, a row under the text steps to the previous and next one, with the position ("2 of 5"), in the order of the list. The order stays while the text is on screen, so a text that changes meanwhile keeps its place. At an end the button stays in its place and is inactive. Stepping opens a text like any other way.
-- **List:** every text of the conversation is in "Texts and files", the last written first. Its meta line says whether it is shown or unread, names another sender and gives the time. A tap opens it; on a phone the page closes.
+- **List:** every text of the conversation is in "Texts and files" under "Texts", the last written first. Its meta line says whether it is shown or unread, names another sender and gives the time. A tap opens it; on a phone the page closes.
 - **Phone:** it covers the history only. The call keys stay visible and usable, so it is no modal drawer. During a call they are smaller and carry no words, and the input field makes room unless it holds an unsent message or a question. Its close control is an X, not Back, and the browser's Back closes it. The covered history is inert.
 - **Desktop:** it stands on the right, 30 rem wide and at most 45% of the window. An area opened afterwards, such as Tasks or Inbox, lies in front of it until that area closes.
 - **Full screen call:** stays free. The text is there on the way back.
 - **Card:** in the transcript the call that opened the text is a card with its title. A tap opens it again. Such a card is never folded into a group of tool calls.
 - **Unread:** a text that another agent wrote or changed is in the inbox under "Texts" until the user had it on screen or the model had its wording.
 - **Focus:** a text the model opens takes no focus.
+
+### File artifact
+
+A PDF or HTML file of the conversation is an artifact too: one per file, stored closed. It never opens by itself.
+
+- **Head:** the title, "Download file", "Delete file" and "Close file". A file is never edited, so Undo and Copy are not there. The title is the file name unless the sender gave one.
+- **Pager:** once a file is among the artifacts, the position reads "Item 2 of 5" and the buttons "Previous item" and "Next item", so that it is never taken for a page number.
+- **PDF:** pages under each other, fit to the width of the sheet. One button in the corner switches between "Zoom in" (200%) and "Fit width". Links, forms, search and text selection are left to the download.
+- **HTML:** the summary; the file is downloaded with the key in the head. Nothing of the file runs.
+- **List:** one row per file under "Files", not under "Texts", with the same meta line as a text. A tap on the name or on the file in a message opens the sheet.
+- **Delete:** "Delete file" asks "Delete file?" and says that the file also leaves the messages it came with. There the chip reads "File deleted"; a card becomes the line "File deleted".
+- **Unread:** a file that another agent showed counts as read only once its content was on screen or the model had read its whole text. The summary alone is never a read.
 
 ### Side areas
 

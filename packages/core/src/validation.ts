@@ -225,6 +225,8 @@ export const parseArtifactChange = (value: unknown) =>
   assertValid(validators.ArtifactChange, value, 'artifact change');
 export const parseArtifactLookup = (value: unknown) =>
   assertValid(validators.McpArtifactLookup, value, 'artifact lookup');
+export const parseArtifactRead = (value: unknown) =>
+  assertValid(validators.McpArtifactRead, value, 'artifact lookup');
 
 export const parseFileUpload = (value: unknown) =>
   assertValid(validators.FileUpload, value, 'file upload');

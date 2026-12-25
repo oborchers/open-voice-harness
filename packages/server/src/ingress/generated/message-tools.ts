@@ -178,7 +178,7 @@ export const messageTools = [
   {
     name: 'artifact_create',
     description:
-      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation.',
+      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. file_id shows a PDF or HTML file that file_upload stored there, with text as its summary; it does not open by itself and cannot be edited. Make HTML self-contained, without content from the internet.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -190,7 +190,17 @@ export const messageTools = [
           pattern: '\\S',
           description: 'Short heading of the text.',
         },
-        text: { type: 'string', description: 'Markdown text to show.' },
+        text: {
+          type: 'string',
+          description:
+            'Markdown text to show. With file_id it is the summary of the file and may be left out.',
+        },
+        file_id: {
+          type: 'string',
+          pattern: '^upl_[0-9A-HJKMNP-TV-Z]{26}$',
+          description:
+            'A PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one.',
+        },
         sender: {
           type: 'string',
           minLength: 1,
@@ -199,16 +209,25 @@ export const messageTools = [
         },
         idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
       },
-      required: ['conversation_id', 'title', 'text'],
+      required: ['conversation_id', 'title'],
     },
   },
   {
     name: 'artifact_read',
-    description: 'Read a shown text and its revision by the artifact ID from the request.',
+    description:
+      'Read a shown text and its revision by the artifact ID from the request. For a file it returns the file ID, the summary and one page of its document text.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: { artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' } },
+      properties: {
+        artifact_id: { type: 'string', pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$' },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          description:
+            'For a file: where to continue its document text, the next_offset of the last page.',
+        },
+      },
       required: ['artifact_id'],
     },
   },
@@ -254,7 +273,7 @@ export const messageTools = [
   {
     name: 'artifact_delete',
     description:
-      'Delete a shown text for good, only when the user asked for it. Files it shows stay.',
+      'Delete a shown text or file for good, only when the user asked for it. Images that a text shows stay. Deleting a file artifact deletes the file everywhere.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

@@ -14,7 +14,7 @@ interface TypedReplyOptions {
   store: Store;
   session: SessionId;
   live: Pick<LiveAdapter, 'appendAssistant'>;
-  files: Pick<ConversationAttachments, 'metadata'>;
+  files: Pick<ConversationAttachments, 'metadata' | 'availability'>;
   now(): string;
   audio(): { callState: { ready: boolean } };
   spokenReply?(): string;
@@ -64,10 +64,12 @@ export function typedReply(
         time: options.now(),
         text: JSON.stringify({
           text: message.input.text,
-          attachments: (message.input.attachments ?? []).map((id) => {
-            const { kind, name, mediaType } = options.files.metadata(session, id);
-            return { kind, name, mediaType };
-          }),
+          attachments: (message.input.attachments ?? [])
+            .filter((id) => options.files.availability(session, id) !== 'missing')
+            .map((id) => {
+              const { kind, name, mediaType } = options.files.metadata(session, id);
+              return { kind, name, mediaType };
+            }),
         }),
       });
   const response = externalEnvelope(store, session, {

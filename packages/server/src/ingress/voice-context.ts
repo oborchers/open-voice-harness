@@ -22,18 +22,25 @@ function openCalls(store: Store, id: SessionId): object[] {
 const briefText = 16_000;
 
 export function artifactBrief({ id, data }: Artifact, withText: boolean) {
-  const { title, revision, changedBy, text } = data;
+  const { title, revision, changedBy, text, file } = data;
   return {
     id,
     title,
     revision,
     changedBy,
-    ...(!withText ? {} : text.length <= briefText ? { text } : { textOmitted: true }),
+    ...(file && { file }),
+    ...(!withText ? {} : briefWording(text, !!file)),
   };
+}
+/** A file is named with its summary. Its document is read with artifact open. */
+function briefWording(text: string, file: boolean) {
+  if (file) return { summary: text.slice(0, briefText) };
+  return text.length <= briefText ? { text } : { textOmitted: true };
 }
 /** What a state that carries this text stands for as a read. A later "unread" choice stays. */
 export function briefRead(artifact: Artifact | undefined) {
-  if (!artifact || artifact.data.text.length > briefText) return [];
+  // The summary of a file is never a read of it.
+  if (!artifact || artifact.data.file || artifact.data.text.length > briefText) return [];
   return artifactRead(artifact).map((read) => ({ ...read, keepChoice: true }));
 }
 /** The text on screen. Refreshes name it only, so its wording is not sent again and again. */

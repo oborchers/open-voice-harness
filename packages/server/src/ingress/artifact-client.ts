@@ -17,6 +17,8 @@ export interface ClientArtifacts {
   create(sender: ArtifactSender, input: ArtifactCreate): { id: ArtifactId; revision: number };
   /** Undefined for an unknown ID and for another working folder alike. */
   read(id: string): Artifact | undefined;
+  /** One page of the text read from a file artifact, empty when there is none. */
+  document(artifact: Artifact, offset: number): { text: string; nextOffset: number | null };
   /** Removes the text for good. False for an unknown ID and for another working folder alike. */
   remove(id: string, by?: 'user' | 'client'): boolean;
   /** `revision` is the one this change made, also when it is replayed. */

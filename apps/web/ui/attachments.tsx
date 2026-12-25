@@ -1,8 +1,9 @@
-import { FileText, ImageOff } from 'lucide-react';
+import { FileText, FileX, ImageOff } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { localAttachmentId } from '@ovh/core/contracts';
 import type { ThreadItem } from '../state/thread';
+import { ArtifactOpener } from './artifact-card';
 import { Button } from './button';
 import { cn } from './cn';
 import { useLayer } from './layers';
@@ -71,12 +72,43 @@ export function Picture({
   );
 }
 
-/** A returned image that was not stored, with the reason. */
-function Unshown({ problem }: { problem: string }) {
+const fileChip = 'flex items-center gap-2 overflow-hidden rounded-2xl bg-soft px-3 py-2 text-sm';
+
+/** A PDF or HTML file opens its sheet. Any other file is downloaded. */
+function FileChip({ item, id }: { item: Attachment; id: string | undefined }) {
+  const sheets = useContext(ArtifactOpener);
+  const { reference, name } = item;
+  const artifact = id && sheets?.files.get(id);
+  const content = (
+    <>
+      <FileText className="size-4 shrink-0 text-muted" />
+      <span className="truncate">{name}</span>
+    </>
+  );
+  if (artifact)
+    return (
+      <button
+        type="button"
+        className={cn(fileChip, 'min-h-11 max-w-full cursor-pointer')}
+        onClick={() => sheets!.open(artifact)}
+      >
+        {content}
+      </button>
+    );
+  return (
+    <a {...(id ? { href: reference, download: name } : {})} className={fileChip}>
+      {content}
+    </a>
+  );
+}
+
+/** A file that was deleted, or an image that was not stored, with the reason. */
+function Unshown({ problem, deleted = false }: { problem: string; deleted?: boolean }) {
+  const Icon = deleted ? FileX : ImageOff;
   return (
     // A span, because it also stands inside a paragraph of a text.
     <span className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2 text-sm text-muted">
-      <ImageOff aria-hidden="true" className="size-4 shrink-0" />
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
       {problem}
     </span>
   );
@@ -98,22 +130,16 @@ export function Attachments({
       className={cn('flex max-w-[85%] flex-wrap gap-2', side === 'end' && 'justify-end')}
     >
       {items.map((item) => {
-        const { kind, reference, name, problem } = item;
-        const own = !!conversation && !!localAttachmentId(reference, conversation);
+        const { kind, reference, problem } = item;
+        const id = conversation ? localAttachmentId(reference, conversation) : undefined;
         return (
           <li key={reference} className="min-w-0">
             {problem ? (
-              <Unshown problem={problem} />
-            ) : own && kind === 'image' ? (
+              <Unshown problem={problem} deleted={reference.startsWith('ovh:deleted/')} />
+            ) : id && kind === 'image' ? (
               <Picture {...item} />
             ) : (
-              <a
-                {...(own ? { href: reference, download: name } : {})}
-                className="flex items-center gap-2 overflow-hidden rounded-2xl bg-soft px-3 py-2 text-sm"
-              >
-                <FileText className="size-4 shrink-0 text-muted" />
-                <span className="truncate">{name}</span>
-              </a>
+              <FileChip item={item} id={id} />
             )}
           </li>
         );

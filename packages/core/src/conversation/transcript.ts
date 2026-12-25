@@ -60,6 +60,11 @@ export class Transcript {
     for (const [ordinal, attachment] of attachments.entries())
       insert.run(id, attachment, sequence, ordinal);
   }
+  forgetModelAttachment(id: SessionId, attachment: AttachmentId): void {
+    this.db
+      .query('DELETE FROM model_attachments WHERE session_id=? AND attachment_id=?')
+      .run(id, attachment);
+  }
   modelAttachmentIds(id: SessionId, before: number): AttachmentId[] {
     const rows = this.db
       .query(

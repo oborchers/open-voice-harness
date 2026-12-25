@@ -12,9 +12,9 @@ import { conversationRuntimes } from '../conversation-runtimes';
 import { messageRouting } from '../message-routing';
 import { agentJobs } from '../agent-jobs';
 import { clientArtifacts } from '../client-artifacts';
-import { clientFiles } from '../client-files';
 import { configuredTitles } from '../title-model';
-import { attachmentFiles, createOwnedRuntime } from './owned-runtime';
+import { createOwnedRuntime } from './owned-runtime';
+import { fileServices } from './file-services';
 
 /** Validates a configuration now and builds its runtime when called. */
 export function activation(parts: {
@@ -81,10 +81,10 @@ function assembleRuntime(
   const { store, session } = state;
   const { browserAuth, earcons, settings, registry, admission, cleanup } = context;
   const voicePorts = bindVoicePorts(ports, registry, admission, loaded);
-  const attachments = attachmentFiles(loaded);
-  const files = clientFiles(store, loaded, attachments);
+  const { attachments, files } = fileServices(loaded, store, cleanup);
   const artifacts: ReturnType<typeof clientArtifacts> = clientArtifacts({
     store,
+    files: attachments,
     folder: loaded.cwd,
     current: () => runtimes.id(),
     use: (id, operation) => runtimes.use(id, operation),
@@ -141,9 +141,7 @@ function assembleRuntime(
     apiOptions,
     runtimes,
     close() {
-      stopTitles();
-      admission.close();
-      runtimes.close();
+      for (const close of cleanup) close();
     },
   };
 }

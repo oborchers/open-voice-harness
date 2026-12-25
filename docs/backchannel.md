@@ -307,10 +307,16 @@ changes nothing and returns the current text, so the second writer in a race can
 again and overwrites nothing. `idempotency_key` recognises a repeat before the revision is
 checked. The REST routes are in the [conversation API](conversations-api.md#shown-texts).
 
+`artifact_create` with `file_id` instead of `text` shows a PDF or HTML file that
+`file_upload` stored in the conversation, as
+[a file artifact](conversations-api.md#files-as-artifacts). Make an HTML file
+self-contained.
+
 `artifact_delete` takes `artifact_id` and removes that text for good, as
 [described there](conversations-api.md#shown-texts). It needs no revision and cannot be
 undone: a token holder can destroy any text of the working folder whose ID it knows. The
-tool is for the user's explicit wish only. Files that the text shows stay.
+tool is for the user's explicit wish only. Images that a text shows stay; a file artifact
+takes its file with it.
 
 During a call of that conversation the model receives the new or changed text silently,
 with its ID, revision and sender, as external content. A new text is also announced once

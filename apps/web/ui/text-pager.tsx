@@ -18,7 +18,7 @@ function useSteadyOrder(texts: ArtifactSummary[] | undefined) {
   return next;
 }
 
-/** To the text before and after the shown one, in the order of the list. */
+/** To the text or file before and after the shown one, in the order of the list. */
 export function TextPager({
   texts,
   shown,
@@ -31,6 +31,9 @@ export function TextPager({
   const order = useSteadyOrder(texts);
   const at = order.indexOf(shown);
   if (at < 0 || order.length < 2) return null;
+  // With a file among them, a bare "2 of 2" would read as a page number.
+  const mixed = !!texts?.some((text) => text.file);
+  const noun = mixed ? 'item' : 'text';
   // An end keeps its button, and with it the focus of someone who paged there.
   const step = (label: string, to: string | undefined, Icon: typeof ChevronLeft) => (
     <IconButton
@@ -44,14 +47,15 @@ export function TextPager({
   );
   return (
     <nav
-      aria-label="Texts"
+      aria-label={mixed ? 'Items' : 'Texts'}
       className="flex shrink-0 items-center justify-center gap-2 border-t border-line"
     >
-      {step('Previous text', order[at - 1], ChevronLeft)}
+      {step(`Previous ${noun}`, order[at - 1], ChevronLeft)}
       <p role="status" className="min-w-16 text-center text-sm text-muted tabular-nums">
+        {mixed && 'Item '}
         {at + 1} of {order.length}
       </p>
-      {step('Next text', order[at + 1], ChevronRight)}
+      {step(`Next ${noun}`, order[at + 1], ChevronRight)}
     </nav>
   );
 }
