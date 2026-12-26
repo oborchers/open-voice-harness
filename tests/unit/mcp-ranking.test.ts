@@ -81,6 +81,7 @@ const drive = catalog('google-drive', {
   get_file_metadata: 'Get the metadata of a file.',
   get_file_permissions: 'List who can access a file.',
   list_recent_files: 'List the files that were used last.',
+  list_drives: 'List the shared drives.',
   read_file_content: 'Read a file as text.',
   search_files: 'Search files by name or text.',
 });
@@ -123,7 +124,9 @@ test.each(asked)('%s: "%s" finds %s', (server, query, tool) => {
   const wanted = `${server}__${tool}`;
   // With the server chosen, its name changes nothing.
   expect(first(servers[server], query)).toContain(wanted);
-  expect(first(servers[server], `${server} ${query}`)).toEqual(first(servers[server], query));
+  expect(rankTools(servers[server], `${server} ${query}`)).toEqual(
+    rankTools(servers[server], query),
+  );
   // Without a choice, its name leads there.
   expect(first(all, `${server} ${query}`)).toContain(wanted);
 });
@@ -131,7 +134,8 @@ test.each(asked)('%s: "%s" finds %s', (server, query, tool) => {
 const names = (tools: typeof all, query: string) => rankTools(tools, query).map(({ tool }) => tool);
 
 test('verbs of one group count the same, and a singular word finds what a plural does', () => {
-  expect(names(linear, 'get issue')).toEqual(names(linear, 'list issues'));
+  expect(names(linear, 'get issues')).toEqual(names(linear, 'list issues'));
+  expect(names(linear, 'get issue')).toEqual(names(linear, 'get issues'));
   expect(names(linear, 'remove issues')[0]).toBe('DeleteIssue');
 });
 
@@ -149,6 +153,21 @@ test('a general verb after the first one is a thing', () => {
   });
   for (const query of ['get project update', 'get project updates'])
     expect(names(projects, query)[0]).toBe('ListProjectUpdates');
+});
+
+test('a later verb of the same group is a thing too', () => {
+  const contacts = catalog('crm', {
+    GetContacts: 'Get contacts.',
+    ListContacts: 'List all contacts.',
+    GetContactLists: 'Get the groups that contacts are sorted into.',
+  });
+  for (const query of ['get contact list', 'get contact lists'])
+    expect(names(contacts, query)[0]).toBe('GetContactLists');
+});
+
+test('a server name in another form asks for that thing', () => {
+  expect(names(drive, 'list drives')[0]).toBe('list_drives');
+  expect(names(drive, 'list shared drives')[0]).toBe('list_drives');
 });
 
 test('a name without a verb is told apart by the verb of its description', () => {

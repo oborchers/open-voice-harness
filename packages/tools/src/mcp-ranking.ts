@@ -51,18 +51,30 @@ function matches(word: string, token: string): boolean {
 interface Query {
   /** The things that are asked for. */
   things: string[];
-  /** What to do with them, as general verbs. */
-  actions: string[];
+  /** The group of the general verb that says what to do with them. */
+  action: number | undefined;
 }
 
-function parse(query: string): Query {
-  const terms = [...new Set(words(query))].filter((word) => !ignored.has(word));
-  // The first general verb says what to do. One of another group is a thing, as in get the update.
-  const group = verbs.get(terms.find((word) => verbs.has(word)) ?? '');
-  const acts = (word: string) => group !== undefined && verbs.get(word) === group;
+/**
+ * The written name of the only server among the tools tells no tool from another, so it is left out
+ * when the words ask for something else. Another form, such as calendars, asks for that thing.
+ */
+function withoutServer(tools: readonly Ranked[], terms: string[]): string[] {
+  const servers = new Set(tools.map(({ server }) => server));
+  const label = servers.size === 1 ? words([...servers][0]!) : [];
+  if (!label.every((word) => terms.includes(word))) return terms;
+  const rest = terms.filter((word) => !label.includes(word));
+  return rest.some((word) => !verbs.has(word)) ? rest : terms;
+}
+
+function parse(tools: readonly Ranked[], query: string): Query {
+  const written = [...new Set(words(query))].filter((word) => !ignored.has(word));
+  const terms = withoutServer(tools, written);
+  // The first general verb says what to do. A later one is a thing, as in get the contact list.
+  const action = terms.find((word) => verbs.has(word));
   return {
-    things: [...new Set(terms.filter((word) => !acts(word)).map(singular))],
-    actions: terms.filter(acts),
+    things: [...new Set(terms.filter((word) => word !== action).map(singular))],
+    action: verbs.get(action ?? ''),
   };
 }
 
@@ -73,34 +85,32 @@ function ownName(tool: Ranked, server: string[]): string[] {
   return start > 0 ? all.slice(start) : all;
 }
 
-function read<T extends Ranked>(tool: T, { things, actions }: Query) {
+/** A name starts with what the tool does, so a verb that is asked for as a thing comes later. */
+const past = (thing: string, tokens: string[]) => (verbs.has(thing) ? tokens.slice(1) : tokens);
+
+function read<T extends Ranked>(tool: T, { things, action }: Query) {
   const server = forms(tool.server);
   const name = ownName(tool, server);
-  const nameForms = name.map(singular);
-  const groups = new Set(actions.map((action) => verbs.get(action)!));
+  const tokens = name.map(singular);
   const own = new Set(name.flatMap((word) => verbs.get(word) ?? []));
+  const acts = action !== undefined && own.has(action);
   // Whoever asks to read does not look for a tool that writes, so its name says less.
-  const writes = [...groups].join() === String(reading) && own.size > 0 && !own.has(reading);
-  const asked = name.filter(
+  const writes = action === reading && own.size > 0 && !acts;
+  const asked = new Set(
+    things.flatMap((thing) => past(thing, tokens).filter((token) => matches(thing, token))),
+  );
+  const named = name.filter(
     (word, index) =>
-      groups.has(verbs.get(word) ?? -1) ||
-      things.some((thing) => matches(thing, nameForms[index]!)),
+      (verbs.get(word) === action && action !== undefined) || asked.has(tokens[index]!),
   );
   const described = tool.fields.concat(tool.text).flatMap(forms);
   // A verb counts by the name. Elsewhere it is part of a sentence, unless the name has none.
-  const action = [...groups].some((group) => own.has(group))
-    ? 1
-    : own.size === 0 && described.some((word) => groups.has(verbs.get(word) ?? -1))
-      ? 0.25
-      : 0;
+  const elsewhere = own.size === 0 && described.some((word) => verbs.get(word) === action);
   return {
     tool,
-    action,
+    action: acts ? 1 : action !== undefined && elsewhere ? 0.25 : 0,
     // A short name that says just what was asked for is worth more than a long one.
-    name: {
-      tokens: nameForms,
-      weight: writes ? 1 : 2 * (1 + asked.length / Math.max(name.length, 1)),
-    },
+    name: { tokens, weight: writes ? 1 : 2 * (1 + named.length / Math.max(name.length, 1)) },
     server: { tokens: server, weight: 2 },
     fields: { tokens: tool.fields.flatMap(forms), weight: 1.5 },
     // A name such as search or fetch says nothing about its things. The description does.
@@ -111,15 +121,11 @@ function read<T extends Ranked>(tool: T, { things, actions }: Query) {
 type Document<T extends Ranked> = ReturnType<typeof read<T>>;
 
 /** Adds what each thing tells about each tool, and returns how rare the found things are. */
-function scoreThings<T extends Ranked>(
-  documents: Document<T>[],
-  things: string[],
-  nameOnly: ReadonlySet<string>,
-): number[] {
+function scoreThings<T extends Ranked>(documents: Document<T>[], things: string[]): number[] {
   return things.flatMap((thing) => {
     const found = documents.flatMap((document) => {
       const { name, server, fields, text } = document;
-      const zones = nameOnly.has(thing) ? [name] : [name, server, fields, text];
+      const zones = [{ ...name, tokens: past(thing, name.tokens) }, server, fields, text];
       const zone = zones.find(({ tokens }) => tokens.some((token) => matches(thing, token)));
       return zone ? [{ document, weight: zone.weight }] : [];
     });
@@ -130,21 +136,11 @@ function scoreThings<T extends Ranked>(
   });
 }
 
-/**
- * The words of the only server among the tools. They tell no tool from another, so they count only
- * where a name holds them, such as calendar in list_calendars.
- */
-function chosenServer(tools: readonly Ranked[], { things, actions }: Query): Set<string> {
-  const servers = new Set(tools.map(({ server }) => server));
-  const alone = things.length + actions.length === 1;
-  return new Set(servers.size === 1 && !alone ? forms([...servers][0]!) : []);
-}
-
 /** Best first, without the tools that share no word with the query. Ties keep their order. */
 export function rankTools<T extends Ranked>(tools: readonly T[], query: string): T[] {
-  const asked = parse(query);
+  const asked = parse(tools, query);
   const documents = tools.map((tool) => read(tool, asked));
-  const rarities = scoreThings(documents, asked.things, chosenServer(tools, asked));
+  const rarities = scoreThings(documents, asked.things);
   // A verb weighs as much as a thing in a description, so less than one in a name.
   const verbWeight = rarities.length
     ? rarities.reduce((sum, rarity) => sum + rarity, 0) / rarities.length
