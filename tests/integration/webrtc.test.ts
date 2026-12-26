@@ -331,7 +331,9 @@ responsesModel="test-backend"
   const app = startTestRuntime(config, {
     webRtc: rtc.provider,
     textModelHttp: (url, init) => {
-      expect(String(url)).toBe('https://api.openai.com/v1/responses');
+      expect(url instanceof Request ? url.url : url.toString()).toBe(
+        'https://api.openai.com/v1/responses',
+      );
       if (typeof init?.body !== 'string') throw new Error('Expected model JSON');
       bodies.push(init.body);
       return Promise.resolve(

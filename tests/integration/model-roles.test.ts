@@ -130,14 +130,14 @@ const fixtureSummary = '{"conversation":"Local fixture summary","important":""}'
 function providerModels(peer?: { url: string }) {
   const requests: { url: string; body: Record<string, unknown> }[] = [];
   const summaries: Record<string, unknown>[] = [];
-  const http: NonNullable<Ports['textModelHttp']> = (url, init) => {
+  const http: NonNullable<Ports['textModelHttp']> = (input, init) => {
+    const url = input instanceof Request ? input.url : input.toString();
     const body = JSON.parse(init!.body as string) as Record<string, unknown>;
-    requests.push({ url: String(url), body });
+    requests.push({ url, body });
     const summary = /json_schema|responseJsonSchema/.test(init!.body as string);
     if (summary) summaries.push(body);
     const text = summary ? fixtureSummary : 'Fixture title';
-    if (String(url).includes('googleapis.com'))
-      return Promise.resolve(geminiReply(String(url), text));
+    if (url.includes('googleapis.com')) return Promise.resolve(geminiReply(url, text));
     if (!summary && peer) return fetch(`${peer.url}/responses`, init);
     return Promise.resolve(openAiReply(text));
   };

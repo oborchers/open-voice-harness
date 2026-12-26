@@ -36,7 +36,7 @@ test('an old profile names every line to change at once', () => {
     }),
   ).toThrow(
     'Titles and summaries now use the provider in profile.live.adapter. ' +
-      'Delete from [profile.summary]: adapter, model, api_key, store. ' +
+      'Remove from [profile.summary]: adapter, model, api_key, store. ' +
       'Replace conversation_title_model = "text" with conversation_titles = true.',
   );
   expect(load({ conversation_title_model: 'summary' })).toThrow(
@@ -46,9 +46,9 @@ test('an old profile names every line to change at once', () => {
     'Replace conversation_title_model = "off" with conversation_titles = false.',
   );
   expect(load({ summary: { adapter: 'none' } })).toThrow(
-    'Delete adapter = "none" from [profile.summary] and set enabled = false there.',
+    'Remove adapter = "none" from [profile.summary] and set enabled = false there.',
   );
-  expect(load({ summary: { adapter: 'none' } })).not.toThrow('Delete from');
+  expect(load({ summary: { adapter: 'none' } })).not.toThrow('Remove from');
   for (const key of [
     'credentialSource',
     'reasoningEffort',
@@ -57,7 +57,7 @@ test('an old profile names every line to change at once', () => {
     'outputUsdPerMillion',
     'contextWindowTokens',
   ])
-    expect(load({ summary: { [key]: 1 } })).toThrow(`Delete from [profile.summary]: ${key}.`);
+    expect(load({ summary: { [key]: 1 } })).toThrow(`Remove from [profile.summary]: ${key}.`);
   expect(
     load({
       conversation_titles: false,

@@ -7,13 +7,7 @@ import {
   profileText,
   taskText,
 } from '@ovh/core';
-import type {
-  ExternalEnvelope,
-  ModelProvider,
-  ModelStep,
-  ModelTurn,
-  SummaryResult,
-} from '@ovh/core/contracts';
+import type { ExternalEnvelope, ModelStep, ModelTurn, SummaryResult } from '@ovh/core/contracts';
 import {
   backgroundModels,
   FakeSummarizer,
@@ -43,7 +37,7 @@ function modelSummarizer(
 ) {
   const answer = (input: ModelTurn) => Promise.resolve(turn(input));
   return new ModelSummarizer({
-    provider: { turn: answer } as unknown as ModelProvider,
+    provider: { turn: answer },
     model: 'gpt-6-luna',
     instructions: profileText(summaryInstructions),
     task: taskText('Compact the conversation.'),
@@ -523,7 +517,7 @@ test('the summary request carries the schema to each provider and no tools', asy
       key: () => Promise.resolve('unused'),
       http: (url, init) => {
         requests.push({
-          url: String(url),
+          url: url instanceof Request ? url.url : url.toString(),
           body: JSON.parse(init!.body as string) as Record<string, unknown>,
         });
         return Promise.resolve(Response.json(providerReplies[adapter]));
@@ -595,7 +589,7 @@ test('a rejected summary request keeps its retry delay and is not billed', async
   expect(await failure(503)).toMatchObject({ chargeable: false, retryable: true });
 });
 
-test('an incomplete answer or missing usage saves no summary', async () => {
+test('an incomplete answer or missing usage saves no summary', () => {
   const input = internalEnvelope({ id: 'input', time: '2026-12-10T12:00:00Z', text: '{}' });
   const signal = new AbortController().signal;
   const run = (result: ModelStep) => modelSummarizer(() => result).summarize(input, signal);

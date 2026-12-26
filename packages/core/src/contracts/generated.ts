@@ -2335,7 +2335,7 @@ export interface SummaryConfig {
    */
   maxUsdPerHour?: number;
   /**
-   * Output limit of one summary. Omit for the provider default; with a cost limit, Gemini then uses 8192.
+   * Output limit of one summary. Omit for the provider default. With a cost limit, some providers then get a lower limit.
    */
   maxOutputTokens?: number;
 }

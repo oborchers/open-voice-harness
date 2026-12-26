@@ -79,13 +79,13 @@ const retiredSummaryKeys = [
 const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
   ({ summary }) => {
     if (summary?.['adapter'] !== 'none') return;
-    return 'Delete adapter = "none" from [profile.summary] and set enabled = false there.';
+    return 'Remove adapter = "none" from [profile.summary] and set enabled = false there.';
   },
   ({ summary }) => {
     const present = retiredSummaryKeys.filter(
       (key) => summary && Object.hasOwn(summary, key) && summary[key] !== 'none',
     );
-    if (present.length) return `Delete from [profile.summary]: ${present.join(', ')}.`;
+    if (present.length) return `Remove from [profile.summary]: ${present.join(', ')}.`;
   },
   ({ conversation_title_model: titles }) => {
     if (titles === undefined) return;

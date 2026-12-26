@@ -36,7 +36,6 @@ export const testSeconds: Readonly<Record<string, number>> = {
   'tests/integration/mcp-unreachable.test.ts': 19,
   'tests/integration/agent-continuation.test.ts': 17,
   'tests/integration/oidc.test.ts': 17,
-  'tests/integration/summary-enablement.test.ts': 14,
   'tests/integration/audio.test.ts': 14,
   'tests/integration/call-roundtrip.test.ts': 14,
   'tests/integration/conversation-updates.test.ts': 13,

@@ -53,7 +53,7 @@ test('an old summary profile stops the start before any state and names the line
     expect(() => {
       runtime = start({ cwd: folder, home, port: 0 });
     }).toThrow(
-      'Delete from [profile.summary]: adapter, model. Replace conversation_title_model = "off" with conversation_titles = false.',
+      'Remove from [profile.summary]: adapter, model. Replace conversation_title_model = "off" with conversation_titles = false.',
     );
     expect(existsSync(join(home, 'state/runtime.sqlite'))).toBe(false);
   } finally {
@@ -223,7 +223,7 @@ test('an old summary profile stops the start before any state and names the line
     expect(() => {
       runtime = start({ cwd: folder, home, port: 0 });
     }).toThrow(
-      'Delete from [profile.summary]: adapter, model. Replace conversation_title_model = "off" with conversation_titles = false.',
+      'Remove from [profile.summary]: adapter, model. Replace conversation_title_model = "off" with conversation_titles = false.',
     );
     expect(existsSync(join(home, 'state/runtime.sqlite'))).toBe(false);
   } finally {

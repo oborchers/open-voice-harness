@@ -59,6 +59,7 @@ responsesModel = "gpt-6-luna"`;
     `config_version=1
 [profile]
 prompt = "Browser fixture"
+conversation_titles = false
 ${voice}
 `,
   );
