@@ -200,6 +200,9 @@ export function disturbedTable(results: DisturbedResult[]): string {
       return [
         [`${provider} ${flow}-${language}`, verdict, ...failures, ...stopped].join(' '),
         ...Object.entries(heard ?? {}).map(([part, text]) => `    ${part}: "${text ?? ''}"`),
+        ...Object.entries(result.misheard ?? {}).map(
+          ([part, text]) => `    first transcription, ${part}: "${text ?? ''}"`,
+        ),
         ...errors.map((error) => `  error: ${error}`),
       ];
     })

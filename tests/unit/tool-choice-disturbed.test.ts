@@ -10,7 +10,7 @@ import {
 } from '../live/tool-choice/disturbed-judge';
 import { monthsIn, monthSentence } from '../live/tool-choice/months';
 import { flowRuns } from '../live/tool-choice/flows';
-import type { DisturbedResult } from '../live/tool-choice/disturbed';
+import { twice, type DisturbedResult } from '../live/tool-choice/disturbed';
 
 const count = (from: number, to: number, language: 'de' | 'en' = 'de') =>
   Array.from({ length: to - from }, (_, i) => monthSentence(language, from + i)).join(' ');
@@ -148,6 +148,20 @@ test.each([
   ['does not answer the next question', { answer: 'Ja.' }, ['no_new_answer']],
 ])('fails a lost connection when the call %s', (_, change, failures) => {
   expect(judgeReconnect(reconnected(change))).toEqual({ hit: false, failures });
+});
+
+test.each([
+  [['Spion für sich.', 'Das sind 42.'], true, 2],
+  [['Spion für sich.', 'Spion für sich.'], false, 2],
+  [['Das sind 42.'], true, 1],
+])('transcribes a failed run a second time: %p', async (answers, hit, times) => {
+  let asked = 0;
+  const outcome = await twice(
+    () => Promise.resolve({ before: count(0, 4), after: count(3, 12), answer: answers[asked++]! }),
+    ({ before, after, answer = null }) => judgeReconnect(reconnected({ before, after, answer })),
+  );
+  expect([outcome.judged.hit, asked]).toEqual([hit, times]);
+  expect(outcome.misheard !== undefined).toBe(hit && times === 2);
 });
 
 test('counts a disturbed run only when it reached its disturbance', () => {

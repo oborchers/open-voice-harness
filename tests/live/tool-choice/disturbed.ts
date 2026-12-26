@@ -59,6 +59,8 @@ export interface DisturbedResult extends CallRecord, Verdict {
   language: Language;
   input: InputMode;
   heard?: HeardParts;
+  /** The first transcription, when only the second one of the same recordings passed. */
+  misheard?: HeardParts;
   /** How long the old answer went on after the caller began to speak. Null: it did not stop. */
   stoppedMs?: number | null;
   marks: Mark[];
@@ -163,6 +165,22 @@ async function listen(ears: Ears, part: string, samples: Int16Array): Promise<st
   });
 }
 
+/**
+ * A verdict against the run gets a second transcription of the same recordings, as the first
+ * answer does, so one misheard word does not count as the model's fault.
+ */
+export async function twice(
+  hear: () => Promise<HeardParts>,
+  judge: (heard: HeardParts) => Verdict,
+): Promise<{ heard: HeardParts; judged: Verdict; misheard?: HeardParts }> {
+  const heard = await hear();
+  const judged = judge(heard);
+  if (judged.hit !== false) return { heard, judged };
+  const again = await hear();
+  const second = judge(again);
+  return second.hit ? { heard: again, judged: second, misheard: heard } : { heard, judged };
+}
+
 interface Recorded {
   call: CallRecord;
   marks: Mark[];
@@ -246,23 +264,21 @@ async function runInterrupt(request: DisturbedRequest): Promise<DisturbedResult>
   const { times, capture, marks } = recorded;
   const ears: Ears = { request, errors: [], costUsd: 0 };
   const connections = capture?.connections;
-  let heard: HeardParts | undefined;
-  if (connections && times.reached)
-    heard = {
+  const run = { provider, language, marks, ...times };
+  const judge = (parts: HeardParts) => judgeInterrupt({ ...run, ...parts });
+  if (!connections || !times.reached)
+    return result('interrupt', request, recorded, ears, judge({ before: null, after: null }));
+  const { judged, ...kept } = await twice(
+    async () => ({
       before: await listen(ears, 'before', between(connections, 0, times.startedAt)),
       after: await listen(ears, 'after', between(connections, times.startedAt)),
-    };
-  const run = {
-    provider,
-    language,
-    marks,
-    ...times,
-    before: heard?.before ?? null,
-    after: heard?.after ?? null,
-  };
+    }),
+    judge,
+  );
   return {
-    ...result('interrupt', request, recorded, ears, judgeInterrupt(run)),
-    ...(heard && { heard, stoppedMs: stoppedMs(run) }),
+    ...result('interrupt', request, recorded, ears, judged),
+    ...kept,
+    stoppedMs: stoppedMs({ ...run, ...kept.heard }),
   };
 }
 
@@ -289,28 +305,22 @@ async function runReconnect(request: DisturbedRequest): Promise<DisturbedResult>
   const { times, capture, marks } = recorded;
   const ears: Ears = { request, errors: [], costUsd: 0 };
   const connections = capture?.connections;
-  let heard: HeardParts | undefined;
-  if (connections && times.reached) {
-    const later = connections.slice(1);
-    heard = {
-      before: await listen(ears, 'before', between(connections.slice(0, 1), 0, times.returnedAt)),
+  const run = { provider, language, marks, ...times };
+  const judge = ({ before, after, answer = null }: HeardParts) =>
+    judgeReconnect({ ...run, before, after, answer });
+  if (!connections || !times.reached)
+    return result('reconnect', request, recorded, ears, judge({ before: null, after: null }));
+  const first = connections.slice(0, 1);
+  const later = connections.slice(1);
+  const { judged, ...kept } = await twice(
+    async () => ({
+      before: await listen(ears, 'before', between(first, 0, times.returnedAt)),
       after: await listen(ears, 'after', between(later, 0, times.askedAt)),
       answer: await listen(ears, 'answer', between(later, times.askedAt)),
-    };
-  }
-  const judged = judgeReconnect({
-    provider,
-    language,
-    marks,
-    ...times,
-    before: heard?.before ?? null,
-    after: heard?.after ?? null,
-    answer: heard?.answer ?? null,
-  });
-  return {
-    ...result('reconnect', request, recorded, ears, judged),
-    ...(heard && { heard }),
-  };
+    }),
+    judge,
+  );
+  return { ...result('reconnect', request, recorded, ears, judged), ...kept };
 }
 
 export const runDisturbed = { interrupt: runInterrupt, reconnect: runReconnect };

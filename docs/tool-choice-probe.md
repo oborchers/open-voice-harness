@@ -169,7 +169,9 @@ What counts is what the caller could hear. The page records each connection as t
 element played it, silent while that element was muted or paused. The recording is transcribed
 again with `gpt-4o-mini-transcribe`, so these runs also need `OPENAI_API_KEY` for Gemini Live. The
 WAV files are in a folder beside the report (`<report>-disturbed/`). A run that never reached April
-or could not be transcribed counts as not checked. The times when the page played, went quiet and
+or could not be transcribed counts as not checked. A run that would fail has its recordings transcribed
+a second time, and it fails only when both transcriptions say so. The report then keeps the first one
+as `misheard` if only the second passed. The times when the page played, went quiet and
 was asked to go on are in `marks` of the report.
 
 ```sh
@@ -592,8 +594,9 @@ Commit `194a060b`, one run per provider, flow and language, 0.27 USD counted.
 | reconnect | Gemini Live 1 | 2    | 0    | heard up to February and March, the continuation began at May |
 
 In the reconnect runs the transcript had run ahead of the sound: it held April, which the caller
-never heard, and the new provider session went on after it. This is a fault of the product, not of
-the check, and is followed up in DR-2040.
+never heard, and the new provider session went on after it. This was a fault of the product, not of
+the check. DR-2040 fixed it: with that change all 4 GPT-Live runs and all 7 Gemini Live runs of this
+flow went on at the right place.
 
 ## Waiting cases of Gemini Live
 
