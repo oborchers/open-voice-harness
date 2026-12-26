@@ -39,6 +39,9 @@ const progress: PlaybackProgress = {
   discarded: 6,
   concealed: 20,
 };
+
+/** The hello reports the zone of the browser. */
+const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
 function fixture(
   withCapture = false,
   diagnosticEvents?: ClientPorts['diagnosticEvents'],
@@ -574,6 +577,7 @@ test('one tap creates the device synchronously and waits for welcome, answer and
   f.network.open();
   expect(parseAudioControl(JSON.parse(f.sent[0]!))).toEqual({
     type: 'hello',
+    timeZone,
     version: 1,
     capabilities: ['rtc'],
     newStart: true,
@@ -721,6 +725,7 @@ test('network reconnect keeps one device and sends the rotated token', async () 
   const hello = JSON.parse(f.sent.at(-1)!) as unknown;
   expect(hello).toEqual({
     type: 'hello',
+    timeZone,
     version: 1,
     capabilities: ['rtc', 'resume-only'],
     resumeToken: 'resume-token',
@@ -747,6 +752,7 @@ test('a call started offline uses newStart when the network returns', async () =
   f.network.open();
   expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
     type: 'hello',
+    timeZone,
     version: 1,
     capabilities: ['rtc'],
     newStart: true,
@@ -764,6 +770,7 @@ test('a hello rejected by the socket can still start the call on retry', async (
   f.network.open();
   expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
     type: 'hello',
+    timeZone,
     version: 1,
     capabilities: ['rtc'],
     newStart: true,
@@ -829,6 +836,7 @@ for (const loss of ['before open', 'before welcome', 'after token rotation']) {
     f.network.open();
     expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
       type: 'hello',
+      timeZone,
       version: 1,
       capabilities: loss === 'before open' ? ['rtc'] : ['rtc', 'resume-only'],
       ...(loss === 'before open' ? { newStart: true } : {}),
@@ -854,7 +862,7 @@ test('explicit hangup after hello sends finish on its current link before welcom
   f.network.open();
   await f.client.finish();
   expect(f.sent.map((data) => JSON.parse(data) as unknown)).toEqual([
-    { type: 'hello', version: 1, capabilities: ['rtc'], newStart: true },
+    { type: 'hello', version: 1, capabilities: ['rtc'], newStart: true, timeZone },
     { type: 'finish' },
   ]);
   expect(f.captureStops).toBe(1);
@@ -1380,6 +1388,7 @@ test('a reloaded page resumes with the stored token and no new start', async () 
   f.network.open();
   expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
     type: 'hello',
+    timeZone,
     version: 1,
     capabilities: ['rtc', 'resume-only'],
     resumeToken: 'stored-token',

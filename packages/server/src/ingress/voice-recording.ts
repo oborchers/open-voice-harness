@@ -23,7 +23,7 @@ interface ConnectionContext {
   resolved: ResolvedLive;
   profile: RuntimeConfig['profile'];
   live: LiveAdapter;
-  input(): LiveConnect;
+  input(timeZone?: string): LiveConnect;
 }
 type Gap = LiveRecordingCheckpoint['missing'][number];
 type VoiceInput = LiveConnect & { stateBrief: ExternalEnvelope };
@@ -37,6 +37,7 @@ export function connectVoiceProvider(
     waiting(): void;
     failed(error: unknown): void;
     callId?: string | undefined;
+    timeZone?: string | undefined;
   },
 ): void {
   const { store, resolved, profile, live, sessionId } = context;
@@ -46,7 +47,7 @@ export function connectVoiceProvider(
     try {
       store.recordEvent(sessionId, 'call.startup', { phase: 'context_preparing' });
       const input = {
-        ...context.input(),
+        ...context.input(callbacks.timeZone),
         ...resolved.detection,
         providerGen,
         ...(profile.idle ? { idle: profile.idle } : {}),

@@ -51,6 +51,7 @@ export function openProvider(
     current: () => call.state.active && call.state.session.providerGen === providerGen,
     waiting: () => call.signal('restoring_conversation'),
     callId: call.guard.id,
+    timeZone: call.state.timeZone,
     failed: (error) => {
       const [failure, details] = providerStartFailure(call.options, call.state.session, error);
       call.recovery.failure(failure, 'provider.connect', details);

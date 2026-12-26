@@ -91,7 +91,8 @@ export function httpApi(
     cancelMessage: (conversation, id) =>
       json(`${base}/${conversation}/messages/${id}/cancel`, 'POST'),
     async send(conversation, input, idempotency) {
-      await json(`${base}/${conversation}/messages`, 'POST', input, idempotency);
+      const message = { ...input, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      await json(`${base}/${conversation}/messages`, 'POST', message, idempotency);
     },
     async approvalMode() {
       return (await json<{ mode: 'ask' | 'auto' }>('/v1/settings/approvals')).mode;

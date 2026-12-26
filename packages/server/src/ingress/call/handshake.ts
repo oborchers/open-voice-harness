@@ -25,6 +25,7 @@ export function hello(
     call.options.digest,
   );
   if (!claim) return;
+  call.state.timeZone = control.timeZone;
   if (newStart) call.recovery.reset();
   if (!call.state.claimed) call.options.callLifecycle?.startCall();
   if (call.state.claimed && !claim.resumed) {

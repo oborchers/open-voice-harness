@@ -279,7 +279,7 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
       this.forkContextId = source.context.id;
       this.textInput.setContextUsed(source.contextTokens);
       const token = this.token;
-      if (!this.inject(source.context, 'silent')) {
+      if (!this.inject(source.context, 'silent') || !this.appendCallTime()) {
         if (this.active && token === this.token) this.forkFailed();
         return;
       }
@@ -291,6 +291,12 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
       providerGen: this.generation,
       ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
     });
+  }
+  /** A fork keeps the instructions of its recording, and with them the time of that connection. */
+  private appendCallTime(): boolean {
+    const time = this.startupInput?.callTime;
+    const parts = time ? [`${time} This replaces any earlier call time.`] : [];
+    return this.textInput.sendStartupInstructions(parts);
   }
   protected sendStartupInstructions(): boolean {
     return this.textInput.sendStartupInstructions(this.startupInstructions);
@@ -305,9 +311,9 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
   inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean {
     return this.textInput.inject(input, mode);
   }
-  sendText(input: ExternalEnvelope, reply?: ProfileText): boolean {
+  sendText(input: ExternalEnvelope, reply?: ProfileText, context?: ProfileText): boolean {
     if (!this.responses) return false;
-    return this.textInput.sendText(input, reply, this.responses);
+    return this.textInput.sendText(input, reply, this.responses, context);
   }
   appendAssistant(
     input: ExternalEnvelope | undefined,

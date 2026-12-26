@@ -1,6 +1,7 @@
 import { storedExternalEnvelope } from '@ovh/core';
 import type { Carried, ReadRef, Store } from '@ovh/core';
 import { artifactContext } from './voice-context';
+import { localTime } from './local-time';
 import type {
   AttachmentId,
   ConversationAttachments,
@@ -63,7 +64,7 @@ export class TypedContext {
     const text = [history, ...modelHistory.lateReplies(session, before)].filter(Boolean).join(',');
     return { content: text, refs };
   }
-  private summary(message: TypedMessage, before: number): Carried<ExternalEnvelope> {
+  private summary(message: TypedMessage, before: number, zone: string): Carried<ExternalEnvelope> {
     const { store, session } = this.options;
     const history = this.history(before);
     const { summary } = store.conversation.read(session);
@@ -72,10 +73,12 @@ export class TypedContext {
     // Its members join the object below, so a conversation without texts adds nothing.
     const shown = artifactContext(store, session);
     const texts = JSON.stringify(shown.content).slice(1, -1);
+    // Stands with the message, so the instructions stay the same and the provider can cache them.
+    const now = JSON.stringify(localTime('This message is answered', this.options.now(), zone));
     return {
       content: this.envelope(
         message.id,
-        `{"history":[${history.content}]${memory}${texts && `,${texts}`},"current":${current}}`,
+        `{"history":[${history.content}]${memory}${texts && `,${texts}`},"now":${now},"current":${current}}`,
       ),
       refs: [...history.refs, ...shown.refs],
     };
@@ -113,7 +116,7 @@ export class TypedContext {
   private there(id: AttachmentId): boolean {
     return this.options.files.availability(this.options.session, id) !== 'missing';
   }
-  turn(model: ModelProvider, message: TypedMessage) {
+  turn(model: ModelProvider, message: TypedMessage, zone: string) {
     const { store, session } = this.options;
     const before = store.conversations.typedSequence(session, message.id);
     const sources = this.sources(message, before);
@@ -122,7 +125,7 @@ export class TypedContext {
       ? undefined
       : sources.map(({ load, ...source }) => ({ ...source, data: load() }));
     return async (input: ModelTurn, signal: AbortSignal, onText: (delta: string) => void) => {
-      const { content: summary, refs } = this.summary(message, before);
+      const { content: summary, refs } = this.summary(message, before, zone);
       // A tool of this turn can delete a file; the next step must not send it again.
       const left = ({ attachment }: { attachment: { id: AttachmentId } }) =>
         this.there(attachment.id);

@@ -243,6 +243,7 @@ test('a typed turn sends no file that one of its own steps deleted', async () =>
   const plain = context.turn(
     { turn: (input) => (sent.push(input.attachments!.length), Promise.resolve(done)) },
     message,
+    'UTC',
   );
   const lazy = context.turn(
     {
@@ -253,6 +254,7 @@ test('a typed turn sends no file that one of its own steps deleted', async () =>
       ),
     },
     message,
+    'UTC',
   );
   const step = () => new AbortController().signal;
   await plain({} as never, step(), () => {});

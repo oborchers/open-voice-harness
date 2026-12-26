@@ -204,6 +204,7 @@ function typedTurn(w: World, id: string): Subject {
     const turn = context.turn(
       { turn: () => Promise.resolve({ text: '', toolCalls: [], finish: 'stop' }) },
       message,
+      'UTC',
     );
     await turn({} as never, stop.signal, () => {});
   };
