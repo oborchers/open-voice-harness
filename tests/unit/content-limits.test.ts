@@ -230,10 +230,9 @@ test('usage can derive context pressure from configured context capacity', () =>
       toolMode: 'responses',
       protocolRevision: 'test',
       contextLimit: 1000,
-      audio: { encoding: 'pcm16le', sampleRate: 24000, channels: 1 },
+      audio: true,
       cancel: 'unsupported',
       resume: 'unsupported',
-      outputSpan: 'unknown',
     },
   );
   live.subscribe((event) => events.push(event));

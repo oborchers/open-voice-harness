@@ -3750,8 +3750,8 @@ attribution. The browser requests fresh counters at mute release and peer closur
 and sends those receipts without waiting for the diagnostic interval. The report
 aggregates cumulative counts per peer. Older receipts without receiver evidence
 report unknown output counts. Silence or peer closure does not confirm the end of
-an individual answer. These receipts therefore retain unknown attribution and
-uncertain hearing, even when receiver counts are available. See the
+an individual answer. Hearing therefore stays uncertain, even when receiver
+counts are available. See the
 [WebRTC statistics specification](https://www.w3.org/TR/webrtc-stats/#inboundrtpstats-dict*).
 
 Over WebRTC, the field name `rendered` in receipts and in the `clear` control promises
@@ -3981,20 +3981,23 @@ reports that update as pending, applied, rejected or saved for the next call.
 Gemini Live handles reasoning with its voice model. See the
 [Live capability matrix](live-capabilities.md) for the applicable combinations.
 
-`GET /v1/settings/rule-files` returns the next selected rule
-files and discovered, allowed skills with their load status to browser
-operators. Paths are relative to the project
-(`./`), the home used for source discovery (`~/`), or a configured skill
-directory outside those roots (`…/`). Skill symlinks show the path used for
-discovery. The response contains no rule text or diagnostic details.
+`GET /v1/settings/rule-files` is deprecated and can be removed from
+2027-01-25 (UTC) on. Use `GET /v1/settings/instructions`. Each
+`next.levels` entry with a `file` names a selected rule file:
+`next.levels[].kind`, `next.levels[].file.path` and
+`next.levels[].file.loaded`. A level with `file: null` has none. `skills`
+holds the same skill entries. Until then the old endpoint returns both as one
+list to browser operators.
 
 `GET /v1/settings/instructions` reports the loaded rule snapshot for the
 next call and new text-model requests, plus the active call snapshot if
 one exists. Each snapshot records its load time and the rule selection at
 each eligible directory. It lists existing files skipped because of priority
 and marks a selected file that could not be read. An unreadable winner still
-takes priority over the other files. The response uses the same display
-paths as the rule-files endpoint and includes the current skill inventory.
+takes priority over the other files. It includes the discovered, allowed
+skills with their load status. Paths are relative to the project (`./`),
+the home used for source discovery (`~/`), or a configured skill directory
+outside those roots (`…/`). Skill symlinks show the path used for discovery.
 
 Send `POST /v1/settings/instructions` from the browser to read local rule
 files again. This updates the next snapshot for the working folder.

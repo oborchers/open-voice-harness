@@ -14,10 +14,7 @@ const progress = (f: ReturnType<typeof fixture>): PlaybackProgress => ({
   received: 5,
   rendered: 2,
   discarded: 3,
-  missing: 0,
   concealed: 100,
-  state: 'interrupted',
-  status: 'interrupted',
 });
 const receipts = (f: ReturnType<typeof fixture>) =>
   f.store.events(0).filter((event) => event.type === 'playback.receipt');

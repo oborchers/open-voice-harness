@@ -33,11 +33,10 @@ test('RTC observes remote PCM and reports receiver samples without a source curs
   expect(f.controls.at(-1)).toMatchObject({
     type: 'receipt',
     progress: {
-      status: 'uncertain',
       received: 38400,
       rendered: 38400,
       discarded: 0,
-      evidence: { attribution: 'unknown', endConfirmed: false, rtcSamples: true },
+      evidence: { rtcSamples: true },
     },
   });
   expect(f.states[0]).toMatchObject({
