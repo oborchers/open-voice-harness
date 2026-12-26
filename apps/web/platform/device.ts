@@ -169,7 +169,7 @@ export class BrowserDevice implements VoiceDevice {
         this.events,
         this.environment.rtc ?? {
           ...rtcEnvironment,
-          silence: () => rtcSilence(this.context),
+          silence: () => rtcSilence(this.context, this.environment.element()),
           meter: (stream) =>
             rtcMeter(
               this.context,

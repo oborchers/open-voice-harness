@@ -70,6 +70,36 @@ test('the silent sound is its own element with a running track at zero gain, and
   expect(done).toHaveLength(4);
 });
 
+test('a phone that refuses to play it does not break the call', async () => {
+  const stream = { getTracks: () => [] };
+  const node = { gain: { value: 1 }, connect: () => node, disconnect() {}, start() {}, stop() {} };
+  const context = Object.assign(new EventTarget(), {
+    state: 'suspended',
+    createMediaStreamDestination: () => ({ stream }),
+    createOscillator: () => node,
+    createGain: () => node,
+  });
+  let refusals = 0;
+  const audio = {
+    setAttribute() {},
+    play: () => {
+      refusals++;
+      return Promise.reject(new DOMException('tap first', 'NotAllowedError'));
+    },
+    pause() {},
+  };
+  const silence = rtcSilence(
+    context as unknown as AudioContext,
+    audio as unknown as HTMLAudioElement,
+  );
+  silence.resume();
+  // Still suspended: nothing is tried again on its own.
+  context.dispatchEvent(new Event('statechange'));
+  await Promise.resolve();
+  expect(refusals).toBe(2);
+  silence.close();
+});
+
 test('it starts with the offer, before any voice, and stays while the voice is muted or stopped', async () => {
   const f = rtcFixture();
   await f.rtc.offer(f.stream);

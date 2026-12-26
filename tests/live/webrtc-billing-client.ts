@@ -37,7 +37,7 @@ async function run() {
       peer: () => (peer = new RTCPeerConnection()),
       audio: () => document.createElement('audio'),
       meter: (stream) => rtcMeter(context, stream),
-      silence: () => rtcSilence(context),
+      silence: () => rtcSilence(context, document.createElement('audio')),
       stream: (t) => new MediaStream([t]),
       scheduler: {
         after(ms, work) {

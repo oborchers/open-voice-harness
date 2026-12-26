@@ -87,7 +87,7 @@ async function run() {
       peer: () => local,
       audio: () => element,
       meter: (stream) => rtcMeter(context, stream),
-      silence: () => rtcSilence(context),
+      silence: () => rtcSilence(context, document.createElement('audio')),
     },
   );
   const latest = () => controls.filter((c) => c.type === 'media_output').at(-1)?.playing;

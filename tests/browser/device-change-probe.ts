@@ -76,7 +76,7 @@ async function run() {
           return peer;
         },
         audio: () => audio,
-        silence: () => rtcSilence(context),
+        silence: () => rtcSilence(context, document.createElement('audio')),
         meter: (stream) => {
           meters++;
           return rtcMeter(context, stream);

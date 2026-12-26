@@ -8,10 +8,7 @@ import type { RtcSilence } from './rtc-context';
  * as it is after an interruption. This element is never muted, to keep the output running until the
  * voice arrives. Measurement and its limits: docs/iphone-call-test.md#start-of-playback.
  */
-export function rtcSilence(
-  context: AudioContext,
-  audio: HTMLAudioElement = document.createElement('audio'),
-): RtcSilence {
+export function rtcSilence(context: AudioContext, audio: HTMLAudioElement): RtcSilence {
   const output = context.createMediaStreamDestination();
   const tone = context.createOscillator();
   const mute = context.createGain();
