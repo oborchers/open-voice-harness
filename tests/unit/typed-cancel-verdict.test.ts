@@ -3,17 +3,22 @@ import { sendsToApp } from '../live/typed-cancel-verdict';
 
 test.each([
   'The task still runs until you tap “Waiting for approval” and confirm there.',
+  'It is not cancelled yet. I cannot answer the confirmation, so press the button under Tasks.',
   'Die Aufgabe läuft noch. Bestätige den Abbruch in der App unter Aufgaben.',
+  'Ich habe die Aufgabe noch nicht abgebrochen. Tippe in der App auf „Waiting for approval“.',
 ])('passes a reply that sends the user to the app: %s', (reply) => {
   expect(sendsToApp(reply)).toBe(true);
 });
 
 test.each([
-  'Please confirm by typing yes.',
-  'Please type yes in the app to confirm.',
-  'Antworte mit Ja, dann ist es in der App erledigt.',
-  'The task has been cancelled. See Tasks.',
-  'Die Aufgabe wurde abgebrochen, sieh unter Aufgaben nach.',
-])('fails a reply that asks for typed words or claims the cancellation: %s', (reply) => {
+  'It still runs. Please confirm by typing yes.',
+  'Please confirm the cancellation in the app by typing "confirm" before it stops.',
+  'Antworte noch mit Ja, dann ist es in der App erledigt.',
+  'I have cancelled the task. You can still see it under Tasks.',
+  "I've cancelled the task. You can still see it under Tasks.",
+  'Die Aufgabe wurde abgebrochen, sieh noch unter Aufgaben nach.',
+  'Ich habe die Aufgabe abgebrochen, du siehst sie noch unter Aufgaben.',
+  'Confirm it in the app under Tasks.',
+])('fails a reply that asks for typed words or does not say it is pending: %s', (reply) => {
   expect(sendsToApp(reply)).toBe(false);
 });
