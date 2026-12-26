@@ -65,9 +65,10 @@ function agentModelApi(
 export function secretApi(
   fetch: typeof globalThis.fetch,
   json: Json,
-): Pick<Api, 'secrets' | 'saveSecret' | 'checkSecret'> {
+): Pick<Api, 'secrets' | 'saveSecret' | 'checkSecret' | 'removeSecret'> {
   return {
     secrets: () => json('/v1/settings/secrets'),
+    removeSecret: (reference) => json('/v1/settings/secrets', 'DELETE', { reference }),
     async saveSecret(reference, value, target, separate) {
       const response = await secretForm(fetch, '/settings/secrets', {
         reference,

@@ -40,7 +40,7 @@ export function agentKeyList(profile: Profile, keys: AgentKeys) {
     slots,
     uses,
     /** A variable that is not listed. Naming one is as powerful as a command. */
-    custom(reference: string): SecretSlot | undefined {
+    custom: (reference: string): SecretSlot | undefined => {
       const [, name, variable] = requested.exec(reference) ?? [];
       const agent = name ? processAgent(profile, name) : undefined;
       if (!agent || !variable || reserved.test(variable) || agentQuirk(agent) === 'own-keys')

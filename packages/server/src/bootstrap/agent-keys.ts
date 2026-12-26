@@ -1,5 +1,5 @@
 import { parseAgentKeyBindings } from '@ovh/core';
-import { AgentKeyMissing, type RuntimeConfig } from '@ovh/core/contracts';
+import { AgentKeyMissing, type AgentKeyBindings, type RuntimeConfig } from '@ovh/core/contracts';
 import type { SecretSlot } from '../ingress/provider-credentials';
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
@@ -41,7 +41,9 @@ function addedStore(home: string) {
   const read = (): Record<string, References> => {
     try {
       const stored = readLayer(path);
-      return stored === undefined ? {} : (parseAgentKeyBindings(stored).agents ?? {});
+      if (stored === undefined) return {};
+      const bindings: AgentKeyBindings = parseAgentKeyBindings(stored);
+      return bindings.agents;
     } catch {
       console.warn('Ignoring unreadable saved agent keys.');
       return {};
@@ -72,7 +74,7 @@ export function agentKeys(
     const others = Object.entries(added.of(agent)).filter(([name]) => name !== variable);
     added.save(
       agent,
-      Object.fromEntries([...others, ...(reference ? [[variable, reference]] : [])]),
+      Object.fromEntries<string>(reference ? [...others, [variable, reference] as const] : others),
     );
   };
 
@@ -109,8 +111,11 @@ export function agentKeys(
             set(agent, variable, reference);
           },
           async remove(name) {
-            if (!store.remove) throw new Error('This key store cannot delete keys');
-            await store.remove(name);
+            const stored = await store.get(name);
+            if (stored !== undefined) {
+              if (!store.remove) throw new Error('This key store cannot delete keys');
+              await store.remove(name);
+            }
             set(agent, variable, undefined);
           },
         };
@@ -123,18 +128,20 @@ export function agentKeys(
     resolve(agent, declared) {
       const references = Object.entries({ ...added.of(agent), ...declared });
       if (!references.length) return;
-      return Promise.all(
-        references.map(async ([variable, reference]) => [
-          variable,
-          await value(agent, variable, reference),
-        ]),
-      ).then((entries) => Object.fromEntries(entries) as Record<string, string>);
+      // One after the other, so that the message always names the first missing key.
+      return (async () => {
+        const values: Record<string, string> = {};
+        for (const [variable, reference] of references)
+          values[variable] = await value(agent, variable, reference);
+        return values;
+      })();
     },
     slot,
     async forget(agent) {
       for (const variable of Object.keys(added.of(agent))) {
-        const { name, open } = slot(agent, variable);
-        await open().remove!(name);
+        const key = slot(agent, variable);
+        const store = key.open();
+        await store.remove?.(key.name);
       }
     },
   };

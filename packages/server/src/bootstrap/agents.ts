@@ -1,4 +1,3 @@
-import { agentLaunchEnvironment } from '@ovh/live';
 import { InputError } from '@ovh/core/contracts';
 import {
   AgentTasks,
@@ -31,6 +30,7 @@ import type {
   ResultImageKeeper,
 } from '@ovh/core/contracts';
 import { AgentProcesses } from '../platform/agent-process';
+import { runtimeProcesses } from './agent-runtime-processes';
 import { clock, identity } from '../platform/runtime';
 import { agentBackends } from './agent-backends';
 import { agentQuirk } from './coding-agents';
@@ -157,38 +157,6 @@ export type MessageRouting = Pick<
   Messages['ports'],
   'owner' | 'route' | 'voiceTarget' | 'readVoiceStatus'
 >;
-function runtimeProcesses(
-  ports: Parameters<typeof agentRuntime>[0],
-  { closed, names }: { closed: () => boolean; names: ReadonlyMap<string, string> },
-  limit = 4,
-) {
-  const { store, sessionId } = ports;
-  return (
-    ports.adapters.processes ??
-    new AgentProcesses(
-      (launch, env, inherited, sources) =>
-        agentLaunchEnvironment(
-          launch,
-          env,
-          inherited,
-          sources,
-          ports.trustedAgentFolders?.has(launch.cwd) ?? false,
-        ),
-      {
-        limit,
-        secrets: (launch) =>
-          ports.adapters.keys?.resolve(names.get(launch.agentId)!, launch.env_secrets),
-        onProcess: (pid, event, { stderr, ...exit }) => {
-          if (closed()) return;
-          if (event === 'started') store.recordEvent(sessionId, 'agent.process.started', { pid });
-          else
-            store.diagnostic(sessionId, 'agent.process.closed', { pid, ...exit }, 'stderr', stderr);
-        },
-      },
-    )
-  );
-}
-
 function runtimeInputs(
   ports: Parameters<typeof agentRuntime>[0],
   attention: StateAttention,

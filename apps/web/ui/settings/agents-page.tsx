@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { BrowserEnv } from '../../platform/browser';
 import type { Api } from '../../platform/api';
+import { AgentKeys } from '../agent-keys';
 import { AgentModelFields } from '../agent-model-fields';
 import { Button } from '../button';
 import { useLayer } from '../layers';
@@ -47,6 +48,7 @@ function AgentPage({
       ) : (
         unread
       )}
+      {entry?.kind === 'choice' && <AgentKeys key={name} api={api} entry={entry} />}
       {advanced && (
         <details className="border-t border-line">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">

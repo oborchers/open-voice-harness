@@ -132,6 +132,10 @@ async function input(request: Request) {
   return value;
 }
 
+function jsonRequest(request: Request) {
+  return request.headers.get('content-type')?.split(';')[0]?.trim() === 'application/json';
+}
+
 function formRequest(request: Request) {
   return (
     request.headers.get('content-type')?.split(';')[0]?.trim() ===
@@ -166,6 +170,10 @@ async function listing(request: Request, options: Options, peer: string | undefi
   }
 }
 
+function writeSlot(snapshot: ProviderSnapshot, reference: string) {
+  return snapshot.slots.get(reference) ?? snapshot.custom?.(reference);
+}
+
 function resolveWrite(
   options: Options,
   body: Awaited<ReturnType<typeof input>>,
@@ -173,7 +181,7 @@ function resolveWrite(
   peer: string,
 ) {
   const snapshot = options.snapshot();
-  const slot = snapshot.slots.get(body.reference) ?? snapshot.custom?.(body.reference);
+  const slot = writeSlot(snapshot, body.reference);
   const target = writeTarget(snapshot, body.reference, slot);
   if (body.separate) {
     if (!isLocalOperator(request, options, peer)) return result('Local operator required', 403);
@@ -196,8 +204,7 @@ function resolveWrite(
 }
 
 async function check(request: Request, options: Options, valid: () => boolean): Promise<Response> {
-  if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
-    return failed('JSON content type required', 415);
+  if (!jsonRequest(request)) return failed('JSON content type required', 415);
   if (Number(request.headers.get('content-length')) > 16384)
     return failed('Request body too large', 413);
   let fields;
@@ -259,24 +266,27 @@ async function storeKey(
     return result('Key could not be saved. Check the configured store.', 500);
   }
 }
+async function removedReference(request: Request) {
+  try {
+    return parseSecretRemoval(JSON.parse(await readBody(request))).reference;
+  } catch {
+    return;
+  }
+}
+
 /** Deletes the key of an agent. Other keys can only be replaced. */
 async function removeKey(
   request: Request,
   options: Options,
-  context: { peer: string | undefined; valid(): boolean; limit: SecretWriteLimit },
+  context: { peer: string | undefined; valid: () => boolean; limit: SecretWriteLimit },
 ): Promise<Response> {
   const { peer, valid, limit } = context;
   const actor = permitted(request, options);
   if (actor instanceof Response) return failed('Settings access forbidden', actor.status);
-  if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
-    return failed('JSON content type required', 415);
+  if (!jsonRequest(request)) return failed('JSON content type required', 415);
   if (!peer || !limit.allow(peer)) return failed('Try again in one minute.', peer ? 429 : 403);
-  let reference;
-  try {
-    ({ reference } = parseSecretRemoval(JSON.parse(await readBody(request))));
-  } catch {
-    return failed('Invalid removal', 400);
-  }
+  const reference = await removedReference(request);
+  if (reference === undefined) return failed('Invalid removal', 400);
   if (!valid()) return failed('Sign-in expired', 401);
   const snapshot = options.snapshot();
   const slot = snapshot.slots.get(reference);
@@ -284,7 +294,8 @@ async function removeKey(
     return failed('This key cannot be deleted here', 400);
   if (!canWriteSlot(request, options, slot, peer)) return failed('Local operator required', 403);
   try {
-    await slot.open().remove!(slot.name);
+    const store = slot.open();
+    await store.remove?.(slot.name);
   } catch {
     return failed('The key could not be deleted. Check the configured store.', 500);
   }
