@@ -223,8 +223,18 @@ async function verifyFork(f: LiveFixture): Promise<void> {
   for (const field of ['model', 'instructions', 'input'])
     expect(wire).not.toHaveProperty('session.' + field);
   expect(wireTools(wire)).toMatchObject([{ name: 'read' }, ...wireTools(wire).slice(1)]);
-  const append = JSON.parse(peer.sent.at(-1)!) as { event_id: string; content: string };
+  const [append, time] = peer.sent
+    .slice(-2)
+    .map((raw) => JSON.parse(raw) as { type: string; event_id: string; content: string }) as [
+    { type: string; event_id: string; content: string },
+    { type: string; content: string },
+  ];
   expect(append).toMatchObject({ type: 'session.thinking.append' });
+  // The fork keeps the instructions of its recording, so the time of this connection follows.
+  expect(time).toMatchObject({
+    type: 'session.instructions.append',
+    content: 'The call time now. This replaces any earlier call time.',
+  });
   expect(JSON.parse(append.content)).toEqual({ external: context });
   expect(f.events.some((event) => event.type === 'ready' && event.providerGen === 70)).toBe(true);
   expect(lifecycle).toEqual([{ id: 'provider-child', forked: true }]);

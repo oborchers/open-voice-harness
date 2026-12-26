@@ -30,6 +30,7 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
     servers: replacementServers,
     ...(request.probe.kind === 'skill' ? { skills: probeSkills } : {}),
     turns: 1,
+    zone: request.probe.zone,
     async talk(caller) {
       await caller.say(request.probe);
     },

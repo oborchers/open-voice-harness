@@ -401,7 +401,8 @@ is needed.
 After microphone permission, open `audio.url` as a WebSocket on this origin,
 using `audio.protocol`, then send `audio.hello`. GPT-Live and Gemini Live use
 WebRTC, so the returned hello includes `rtc`; continue the existing SDP
-negotiation. For Gemini Live also forward the data channel that
+negotiation. Add `timeZone`, an IANA name such as `Europe/Berlin`, to the hello so that the model
+gets your local time. Without it, it gets the time of the server's zone. For Gemini Live also forward the data channel that
 `rtc.offer_requested` names, as described in the
 [runtime contract](runtime-contract.md#forwarded-data-channel). Microphone permission
 and SDP negotiation remain browser operations. Resume prepares the selected
@@ -570,7 +571,9 @@ that selection. The deleted conversation's content stays deleted.
 ## Typed messages and attachments
 
 `POST /v1/conversations/{id}/messages` accepts JSON with `text` and optional
-`attachments`, an array of uploaded `upl_` IDs. Supply `Idempotency-Key`.
+`attachments`, an array of uploaded `upl_` IDs, and `timeZone`, the IANA name of your zone for
+the local time that the model gets with this message. The stored message does not keep it.
+Supply `Idempotency-Key`.
 At least text or one attachment is required. Text is limited to 32,000 characters.
 The server immediately returns a `TypedMessage` with its `txt_` ID, conversation,
 input and state. A retry returns the same ID with its current state. Changed

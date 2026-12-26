@@ -188,6 +188,9 @@ test('uploads travel as base64 and a refusal keeps the server explanation', asyn
     ['/v1/conversations/conv_1/messages/txt_1', undefined],
     ['/v1/conversations/conv_1/messages/txt_1/cancel', 'key-1'],
   ]);
+  // A typed message reports the zone of the browser for the local time that the model gets.
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  expect(JSON.parse(sent[1]!.body as string)).toEqual({ text: 'hi', timeZone });
   const body = JSON.parse(sent[0]!.body as string) as { data: string };
   expect(Buffer.from(body.data, 'base64')).toEqual(Buffer.alloc(40000, 65));
   status = 400;

@@ -198,12 +198,12 @@ const during = (seen: Recording, caller: Caller): During => ({
   },
 });
 
-async function type(runtime: Runtime, session: SessionId, text: string) {
+async function type(runtime: Runtime, session: SessionId, { prompt: text, zone }: Utterance) {
   const path = `/v1/conversations/${conversationId(session)}/messages`;
   const response = await fetch(new URL(path, runtime.url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, ...(zone ? { timeZone: zone } : {}) }),
   });
   if (!response.ok) throw new Error(`The request was refused with HTTP ${response.status}`);
   return ((await response.json()) as TypedMessage).id;
@@ -211,7 +211,7 @@ async function type(runtime: Runtime, session: SessionId, text: string) {
 
 /** Returns the typed message, when there is one to look up for an error. */
 async function send(runtime: Runtime, seen: Recording, caller: Caller, utterance: Utterance) {
-  if (caller.mode === 'typed') return type(runtime, seen.session!, utterance.prompt);
+  if (caller.mode === 'typed') return type(runtime, seen.session!, utterance);
   await caller.client.speak(caller.recording(utterance));
   caller.hear?.(utterance);
   return undefined;

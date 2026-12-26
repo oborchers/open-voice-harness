@@ -29,6 +29,15 @@ function generation(input: LiveConnect): Generation {
   };
 }
 
+/**
+ * The instructions name the caller's time, but Gemini took the UTC time of the state brief, which
+ * follows them. So the caller's time comes once more, after everything else.
+ */
+function clock(callTime: NonNullable<LiveConnect['callTime']>) {
+  const text = `${callTime} That is the time now where the caller is. Say times in this zone, never as UTC, and count on from here.`;
+  return { type: 'user_input', content: [{ type: 'text', text }] };
+}
+
 /** Restored history is silent context. Every record keeps its original role inside. */
 function restoration(input: LiveConnect) {
   const briefs = [input.stateBrief, input.summaryBrief, input.historyBrief].flatMap((brief) =>
@@ -43,6 +52,7 @@ function restoration(input: LiveConnect) {
     if (first) first.content.unshift(...briefs);
     else turns.push({ type: 'user_input', content: briefs });
   }
+  if (input.callTime) turns.push(clock(input.callTime));
   return turns.length ? { input: turns, input_mode: 'silent' as const } : {};
 }
 

@@ -2205,6 +2205,10 @@
         "historyBrief": {
           "$ref": "#/$defs/ExternalEnvelope"
         },
+        "callTime": {
+          "$ref": "#/$defs/ProfileText",
+          "description": "The line with the caller's local time, which the instructions hold too. A session that keeps older instructions, as a fork of a recording does, gets it appended."
+        },
         "contextRenewalRatio": {
           "type": "number",
           "exclusiveMinimum": 0,
@@ -2964,6 +2968,10 @@
               },
               "maxItems": 16,
               "uniqueItems": true
+            },
+            "timeZone": {
+              "type": "string",
+              "description": "IANA zone of the client, such as Europe/Berlin, for the local time that the model gets. Omit it, or send an unknown name, to use the zone of the server."
             }
           },
           "required": ["type", "version"]
@@ -9998,6 +10006,10 @@
           "items": {
             "$ref": "#/$defs/AttachmentId"
           }
+        },
+        "timeZone": {
+          "type": "string",
+          "description": "IANA zone of the client, such as Europe/Berlin, for the local time that the model gets with this message. Omit it, or send an unknown name, to use the zone of the server. The stored message does not keep it."
         }
       },
       "required": ["text"]
