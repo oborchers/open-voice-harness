@@ -436,21 +436,7 @@ implementation="manual"
       await choose(main, 'Microphone', 'System default');
       await choose(main, 'Audio output', 'System default');
       await microphone.filter({ hasText: 'System default' }).waitFor();
-      await output
-        .filter({ hasText: 'System default' })
-        .waitFor()
-        .catch(async (error: unknown) => {
-          console.log(
-            'TIMING',
-            JSON.stringify({
-              output: await output.innerText(),
-              boxes: await main.getByRole('listbox').allInnerTexts(),
-              status: await main.getByRole('status').allInnerTexts(),
-              focus: await main.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)),
-            }),
-          );
-          throw error;
-        });
+      await output.filter({ hasText: 'System default' }).waitFor();
       expect(await microphone.innerText()).toBe('System default');
       expect(await output.innerText()).toBe('System default');
       await testMicrophone(main).press('Enter');
