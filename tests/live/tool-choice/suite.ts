@@ -1,5 +1,5 @@
 /** All runs of one invocation, under one cost limit. */
-import { ProbeBudget } from './budget';
+import { ProbeBudget, type Charge } from './budget';
 import type { ProbeCase } from './cases';
 import type { Connect } from './client';
 import { runFirstAnswer, type FirstAnswerResult } from './first-answer';
@@ -55,9 +55,7 @@ function missingKeys({ providers, keys, replacement, firstAnswer }: Suite): stri
   return [...new Set(wanted)].filter((name) => !keys.get(name));
 }
 
-interface Spent {
-  knownUsd: number;
-  costComplete: boolean;
+interface Spent extends Charge {
   errors: string[];
 }
 interface Job {
@@ -122,11 +120,11 @@ function answerJobs(suite: Suite, results: FirstAnswerResult[]): Job[] {
         transcribe: firstAnswer!.transcribe,
       });
       results.push(result);
-      const complete = result.answers[0]?.complete;
+      const complete = result.answer?.complete;
       const verdict = complete ? 'complete' : complete === false ? 'NOT COMPLETE' : 'NOT CHECKED';
       const spoken = voice ? ` ${voice}` : '';
       suite.progress?.(`${result.provider} first-answer-${language}${spoken} ${verdict}`);
-      return { ...result, answered: result.answers.some(({ said }) => said !== '') };
+      return { ...result, answered: Boolean(result.answer?.said) };
     },
   }));
 }
@@ -166,10 +164,10 @@ export async function runSuite(suite: Suite) {
         })
         .catch((error: unknown) => {
           // What a failed run cost is unknown, so it counts in full.
-          budget.charge(spender, 0, false, reserved);
+          budget.charge(spender, { knownUsd: 0 }, reserved);
           throw error;
         });
-      budget.charge(spender, spent.knownUsd, spent.costComplete, reserved);
+      budget.charge(spender, spent, reserved);
       failing = spent.errors.length && !spent.answered ? failing + 1 : 0;
       if (failing >= giveUpAfter) {
         aborted = 'repeated_errors';

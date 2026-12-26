@@ -118,8 +118,13 @@ for (const provider of providerIds) {
       replacement: 'faithful',
     });
     expect(result).toMatchObject({ failures: [], input: 'typed', heard: '' });
-    // Gemini has no second model to hand to.
-    if (provider === 'gemini-live') expect(result.handoffMs).toBeNull();
+    // The GPT-Live stand-in leaves a step of its reasoning model unpriced, which has no limit.
+    if (provider === 'gpt-live') expect(result.boundUsd).toBeUndefined();
+    else {
+      // Gemini has no second model to hand to, and its usage report yields an upper bound.
+      expect(result.handoffMs).toBeNull();
+      expect(result.boundUsd).toBeGreaterThanOrEqual(result.knownUsd);
+    }
   }, 30000);
 }
 
@@ -194,6 +199,7 @@ test('the command keeps the keys out of its output, its report and its child pro
       'adapters',
       'call',
       'flows',
+      'connection',
     ]);
     expect(written.runs.map((run) => run.case)).toContain('offer-de');
     const recording = Bun.spawnSync(

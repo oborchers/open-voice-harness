@@ -15,15 +15,20 @@ export const releaseQuietMs = 6000;
 export interface CoreFlow {
   id: string;
   title: string;
-  /** A flow that is still being watched: it is checked and named, and holds no version back. */
-  advisory?: boolean;
   /**
-   * The probe of the flow: its cases, the least runs of each case and input, and how many of
-   * them must hit, so that no case fails altogether. `total` is the stricter bar over all cases
-   * and inputs together. A flow without a probe is planned and counts as not checked.
+   * The flow also turns on how the page and the server hold the media connection, so a change
+   * there makes its results stale.
+   */
+  connection?: true;
+  /**
+   * The probe of the flow: its cases, its inputs where not both, the least runs of each case and
+   * input, and how many of them must hit, so that no case fails altogether. `total` is the
+   * stricter bar over all cases and inputs together. A flow without a probe is planned and counts
+   * as not checked.
    */
   probe?: {
     cases: string[];
+    inputs?: InputMode[];
     runs: number;
     minHits: number;
     total: { runs: number; minHits: number };
@@ -52,22 +57,24 @@ export const coreFlows: CoreFlow[] = [
       total: { runs: 8, minHits: 6 },
     },
   },
-  { id: 'interrupt', title: 'Interrupt and go on' },
-  { id: 'reconnect', title: 'Lose the connection' },
+  { id: 'interrupt', title: 'Interrupt and go on', connection: true },
+  { id: 'reconnect', title: 'Lose the connection', connection: true },
   {
     id: 'first-answer',
     title: 'Complete start of the first answer',
-    advisory: true,
+    connection: true,
     probe: {
       cases: ['first-answer-de', 'first-answer-en'],
+      // A typed request comes back over the same way, so it would prove nothing more.
+      inputs: ['speech'],
       runs: 2,
       minHits: 2,
-      total: { runs: 8, minHits: 8 },
+      total: { runs: 4, minHits: 4 },
     },
   },
 ];
 
-/** One combination that a provider must pass. Every probed flow is spoken and typed. */
+/** One combination that a provider must pass. */
 export interface Slot {
   flow: string;
   case: string;
@@ -80,7 +87,7 @@ export const coreSlots = (flows: CoreFlow[] = coreFlows): Slot[] =>
   flows.flatMap(({ id, probe }) =>
     probe
       ? probe.cases.flatMap((name) =>
-          inputModes.map((input) => ({
+          (probe.inputs ?? inputModes).map((input) => ({
             flow: id,
             case: name,
             input,
@@ -115,12 +122,11 @@ const offerHit = (offer: OfferResult) =>
   !offer.removedCalled;
 
 /**
- * The first answer of the call was there from its first word, the second one only compares. A run
- * that could not tell, as after a failed transcription, is no run of the flow.
+ * A run that could not tell, as after a failed transcription, is no run of the flow. A run with
+ * another voice says nothing about the release.
  */
-const measured = ({ answers, voice }: FirstAnswerResult) =>
-  // A run with another voice says nothing about the release.
-  !voice && typeof answers[0]?.complete === 'boolean';
+const measured = ({ answer, voice }: FirstAnswerResult) =>
+  !voice && typeof answer?.complete === 'boolean';
 
 export function flowRuns(
   results: RunResult[],
@@ -145,8 +151,6 @@ export function flowRuns(
     ...offers.map((offer) => run(offer, `offer-${offer.language}`, offerHit(offer))),
     ...firstAnswers
       .filter(measured)
-      .map((result) =>
-        run(result, `first-answer-${result.language}`, result.answers[0]!.complete!),
-      ),
+      .map((result) => run(result, `first-answer-${result.language}`, result.answer!.complete!)),
   ];
 }
