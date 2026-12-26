@@ -408,8 +408,9 @@ Summary input and recovery reads use transient branded envelopes.
 GPT-6 Luna has a 1,050,000-token context window and a 128,000-token output
 allowance, Gemini Helium 1,048,576 and 65,536. The strict result schema has two
 strings. The summary describes the conversation in chronological order and
-preserves unresolved requests, ongoing tasks, names and numbers in a section
-labelled `Wichtig`. Stored summaries retain the full model response. Generated
+preserves unresolved requests, ongoing tasks, names and numbers in the
+`important` string, without a heading of its own. It is written in the language
+the caller mostly speaks, about what was said rather than about its records. Stored summaries retain the full model response. Generated
 assistant text has uncertain playback.
 
 `maxUsdPerHour` is optional. When configured, SQLite reserves a conservative

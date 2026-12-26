@@ -895,6 +895,9 @@ test('the summary uses the provider output limit and persists the whole text wit
   expect(summaryInstructions).toContain('chronological prose');
   expect(summaryInstructions).toContain('current situation at the end');
   expect(summaryInstructions).toContain('unresolved user requests');
+  expect(summaryInstructions).toContain('language the caller mostly speaks');
+  expect(summaryInstructions).toContain('role user are the words of the caller');
+  expect(summaryInstructions).not.toContain('Wichtig');
   expect(summaryInstructions).not.toContain('at most 5');
   s.close();
   f.summary.close();

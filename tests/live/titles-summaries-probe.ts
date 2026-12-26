@@ -165,8 +165,21 @@ async function summary({ adapter, key }: (typeof providers)[number], conversatio
     }),
   });
   const result = parseSummaryResult(await model.summarize(input, signal()));
-  const text = `${result.summary.conversation} | Wichtig: ${result.summary.important}`;
-  return { passed: conversation.facts.every((fact) => text.includes(fact)), text };
+  const text = `${result.summary.conversation} | important: ${result.summary.important}`;
+  // "1.100" and "1,100" state the same number as "1100".
+  const numbers = text.replace(/(\d)[.,'\xa0](?=\d{3}(?!\d))/g, '$1');
+  const summaryLanguage = writtenLanguage(text);
+  const passed =
+    summaryLanguage === conversation.language &&
+    conversation.facts.every((fact) => numbers.includes(fact));
+  return { passed, summaryLanguage, text };
+}
+
+/** Frequent words of each language. Names and quoted terms of the other one do not decide. */
+function writtenLanguage(text: string): Conversation['language'] {
+  const german = text.match(/\b(der|das|und|ist|nicht|ein|eine|den|dem|mit|noch|wird|sind|zu)\b/gi);
+  const english = text.match(/\b(the|and|is|not|of|for|with|still|has|are|to|be|will)\b/gi);
+  return (german?.length ?? 0) > (english?.length ?? 0) ? 'de' : 'en';
 }
 
 const plan = providers.flatMap((provider) =>
