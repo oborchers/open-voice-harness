@@ -1,0 +1,89 @@
+---
+name: live-model-check
+description: Measure how Open Voice Harness behaves with real voice and text models, and judge the result. Use before merging a change to tools, their descriptions, the tool offer, model instructions, a live adapter, the call's media connection, typed replies, titles or summaries, for the full check before a release, and when a live model picks a wrong tool, goes silent, repeats or skips something. Covers which probe fits, how many runs, cost, how to tell a product fault from a probe fault, and where results go. Not for unit, integration or browser tests without a provider.
+---
+
+# Live model check
+
+The probes exist. This skill says which one to use and how to believe its answer. Read
+[the probe](../../../docs/tool-choice-probe.md) for options and
+[the release check](../../../docs/release-live-check.md) for flows and thresholds.
+
+## Before you spend money
+
+- Paid runs need the owner's approval, which can be standing. The limits are 5 USD per check and
+  20 USD per month. Always pass `--max-usd`. If approval or keys are missing, prepare the command
+  and stop.
+- Keys go only into the environment of the probe. Never print, log or store them.
+- Run the same command with `--replacement faithful` first. It is free and finds wiring mistakes.
+- Check the commit and the working tree of the checkout you measure, then build. Write the commit
+  down. A patch that did not apply measures the old product.
+
+## Choose the probe
+
+| Change or symptom                                    | Probe                                                      |
+| ---------------------------------------------------- | ---------------------------------------------------------- |
+| Tools, descriptions, offer, instructions, delegation | `tool-choice-probe.ts`, cases `session,own,catalog,none`   |
+| Skills, their overview or search                     | the same with `--cases skill`                              |
+| Tools that join or leave during a call               | `--offer-runs`                                             |
+| Missing first words, playback, mute, microphone gate | `--first-answer-runs`                                      |
+| Interruption, lost connection, continuing an answer  | `--interrupt-runs`, `--reconnect-runs`                     |
+| Notices after a noise, a slow tool with Gemini Live  | `bun run test:wait-live`                                   |
+| Typed messages outside a call                        | `bun run test:typed-text-live`                             |
+| Titles and summaries                                 | `bun run test:titles-summaries-live`                       |
+| Release                                              | the commands under "Before a version" in the release check |
+
+Measure **both providers**. A sentence that helps one can hurt the other.
+
+## Measure
+
+1. **Old state first.** Run the case on the commit before the change. Without that number you cannot
+   say that anything got better.
+2. **One change at a time.** Change the text or the code, not both, and keep the request the same.
+3. **Enough runs.** One run finds a broken setup. Two per case and language show a clear fault. Use
+   four to eight before you claim an improvement or decide between two wordings, and say the
+   count: "7 of 8", never "works".
+4. **German and English, spoken.** Add typed runs when typed input takes another path.
+5. **In parallel, one report each.** Two or three processes at a time. Start long runs in the
+   background and put no `timeout` around them. It ends the probe without a report.
+6. **Control cases.** After a change to instructions or tools, also run the kinds that you did not
+   mean to change.
+
+## Judge a failure
+
+Open the report and the recording before you change anything. A failed run has one of three causes:
+
+| Cause       | Signs                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Your setup  | `NOT CHECKED`, page closed, "payment required", no ready provider, wrong commit, all runs of one provider fail at once          |
+| The probe   | `heard` differs from what was asked, a number spelled differently, an answer that is right but scored wrong, an unclear request |
+| The product | the right request was heard, the offer held the tool, and the model still did something else, in more than one run              |
+
+- Fix the setup and repeat. Such a run counts neither for nor against the product.
+- When the probe is wrong, correct its rule, add a test for it, and score old and new runs by the
+  same rule.
+- When the product is wrong, name the cause from the report first: what was heard, what was offered,
+  what was called, what the page played. Then fix the cause. Do not add a sentence to the
+  instructions because a run failed once.
+- Never relax a threshold to make a check pass.
+
+## What helped before
+
+- Models use a tool that is in the offer and rarely search for one that is not. Make one search find
+  everything, and let it say what else exists.
+- A field needs a description that says when to leave it out. Required fields that a call does not
+  need get invented values.
+- Say when something applies, not only what it is.
+- Name the exact place or value. "Start again with the sentence that starts with …" worked. "Three
+  sentences back" was ignored.
+- Text runs ahead of sound. What the transcript shows was not always heard.
+- A shorter context did not make tool choice worse where the deciding sentence stayed.
+
+## Record
+
+- Put current findings into "What we know" in the probe document: date, commit, models, runs, result
+  and what follows from it. Replace a finding that no longer holds. Git keeps the old one.
+- Put the numbers into the pull request, also when there was no gain, and name what was not measured.
+- Release results go into `tests/live/results/` with `--record`, never by hand.
+- No keys, private names or real conversations in reports, fixtures or documents.
+- Say what a headless browser cannot show: a phone, a loudspeaker, a real loss of the radio.

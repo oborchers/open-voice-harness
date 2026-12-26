@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Live model check'
+  short_description: 'Measure tools, speech and recovery with real models'
+  default_prompt: 'Use $live-model-check to measure this change with both live providers and judge the result.'

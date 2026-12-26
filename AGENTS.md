@@ -224,7 +224,9 @@ nested arrays.
 
 A change to tools, their schemas, the tool offer or the instructions of a live model runs the
 [tool choice probe](docs/tool-choice-probe.md) against both providers before the merge, or says in
-the pull request why not, and records the result there. Paid runs need the owner's approval. An
+the pull request why not, and records the result there. The
+[live model check](.agents/skills/live-model-check/SKILL.md) skill says which probe fits, how many
+runs it takes and how to judge a failure. Paid runs need the owner's approval. An
 assumption about a provider counts only once it is documented or measured.
 
 Instructions to models are written once, in English. The model answers in the caller's language.
