@@ -232,9 +232,6 @@ test('a carried out call control is reported to the voice model as settled, a re
     const settled = run('off', 'call_control', { accepted: true });
     expect(settled.map(({ type }) => type)).toEqual(['session.thinking.append', ...result]);
     expect(settled[0]?.content).toContain('do not delegate it again');
-    // The voice model never sees the result, so the note about the key is repeated for it.
-    const key = run('mic', 'call_control', { accepted: true, note: 'Once you hear them, on.' });
-    expect(key[0]?.content).toBe(`${settled[0]?.content} Once you hear them, on.`);
     for (const [id, name, accepted] of [
       ['refused', 'call_control', false],
       ['other', 'read', true],

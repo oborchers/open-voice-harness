@@ -87,7 +87,9 @@ async function main(): Promise<number> {
             media: true,
           }
         : {}),
-      timing: replacement ? { ...replacementTiming, readyMs: 20000, maxMs: 15000 } : liveTiming,
+      timing: replacement
+        ? { ...replacementTiming, readyMs: 20000, maxMs: 15000, pauseMs: 500 }
+        : liveTiming,
       input: 'speech',
       recording,
       // The adapter ends a call that would pass what is left of the limit.
@@ -97,8 +99,10 @@ async function main(): Promise<number> {
     results.push(result);
     const verdict = result.hit === null ? 'NOT CHECKED' : result.hit ? 'pass' : 'FAIL';
     console.log(
-      `${provider} ${language} ${verdict} muted=${result.muted} heard=${JSON.stringify(result.heard)} answer=${JSON.stringify(result.answer)}`,
+      `${provider} ${language} ${verdict} muted=${result.muted} told=${result.told} heard=${JSON.stringify(result.heard)} answer=${JSON.stringify(result.answer)}`,
     );
+    // Without a muted microphone the run says why: what was heard, said and called.
+    if (!result.muted) console.log(`  first request: ${JSON.stringify(result.request)}`);
     for (const error of result.errors) console.log(`  ${error}`);
   }
   const full = { commit: commit.stdout.toString().trim(), results };

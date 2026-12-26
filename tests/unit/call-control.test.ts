@@ -60,21 +60,6 @@ test('only the call tool of a spoken turn lets the last words play before a hang
   ]);
 });
 
-test('a key that was pressed says what the caller can undo, a refused one says nothing', async () => {
-  const run = agentTools({ controlCall: () => true });
-  expect(await run('call_control', { action: 'microphone_off' })).toEqual({
-    accepted: true,
-    note: 'Only the caller can turn the microphone on again, with the button, and you are not told when. You hear the caller only while it is on, so once you hear them speak, it is on again.',
-  });
-  expect(await run('call_control', { action: 'sound_off' })).toEqual({
-    accepted: true,
-    note: 'The caller can turn your voice on again with the button at any time, and you are not told when. sound_on turns it on too.',
-  });
-  expect(await run('call_control', { action: 'sound_on' })).toEqual({ accepted: true });
-  const refused = agentTools({ controlCall: () => false });
-  expect(await refused('call_control', { action: 'microphone_off' })).toEqual({ accepted: false });
-});
-
 test('a task cannot choose a folder, and deferring without an ID defers every open message', async () => {
   const deferred: (string | null)[] = [];
   const run = agentTools({

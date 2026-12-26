@@ -321,13 +321,14 @@ time such as "just past six" counts within ten minutes.
 
 ## Microphone turned on again
 
-A model is not told when the caller presses the microphone button. This case asks whether it says
-that it cannot hear although it does: the caller has the microphone turned off by voice, presses
+A model that turned the microphone off is told silently when the caller turns it on again. This
+case asks whether it still says that it cannot hear although it does: the caller has the microphone turned off by voice, presses
 **Unmute microphone** in the web app and asks whether the model still hears them, in German and
 English in turn. A run passes when the answer says that the model hears and no call control
 follows. A run is not checked when the model did not turn the microphone off, the turn did not
 finish, an error occurred, the provider did not understand the question or the answer says neither.
-Read such an answer yourself.
+Read such an answer yourself. The report also says whether the provider took the note (`told`) and,
+under `request`, what was heard, said and called while turning the microphone off.
 
 ```sh
 bun run test:microphone-live --max-usd 1 --runs 8 --report microphone.json

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **After you turn the microphone on again, the assistant no longer says it cannot hear you.** When the assistant had turned your microphone off at your request and you turned it on with the button, it could still answer "your microphone is off". The result of turning the microphone or the voice off now tells the model that it is not told about the button, and that the microphone is on again as soon as it hears you.
+- **After you turn the microphone on again, the assistant no longer says it cannot hear you.** When the assistant had turned your microphone off at your request and you turned it on with the button, it could still answer "your microphone is off". The model now hears without speaking about it that the microphone is on again, and the same for its voice. A press of yours for something that it did not turn off tells it nothing.
 
 - **Messages from other sessions are folded.** A reply of another session and a notice sent from outside are now one line with the sender, the start of the text and the time, tinted in the accent colour with a stripe on the left. A tap opens the full text. An open question stays in full, and pictures and files stay visible. A task result can name who answered in `structuredContent.sender`, and the line then shows that name, with the server's name inside. See [who answered](docs/backchannel.md#who-answered). Messages stored before this update keep their old look.
 

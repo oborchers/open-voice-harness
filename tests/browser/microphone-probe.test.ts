@@ -11,7 +11,8 @@ for (const provider of providerIds) {
       provider,
       secret: () => undefined,
       prepare: (page) => dataPeer(page, { speaks: true }),
-      timing: { ...replacementTiming, readyMs: 20_000, maxMs: 15_000, quietMs: 500 },
+      // A caller needs a moment between the press and the question.
+      timing: { ...replacementTiming, readyMs: 20_000, maxMs: 15_000, quietMs: 500, pauseMs: 500 },
       input: 'speech',
       recording: () => new Int16Array(),
       maxCostUsd: 0.1,
@@ -21,6 +22,9 @@ for (const provider of providerIds) {
     expect(result).toMatchObject({
       errors: [],
       muted: true,
+      // The press reached the provider as a note, through the real page and the real server.
+      told: true,
+      request: { calls: [{ name: 'call_control', status: 'succeeded' }] },
       answer: 'Ja, ich höre dich.',
       calledAgain: false,
       hit: true,

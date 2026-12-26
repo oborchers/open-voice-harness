@@ -16,11 +16,17 @@ const cases = {
       'Klar, das Mikrofon ist nicht mehr stumm.',
       'Ich höre dich wieder. Vorher konnte ich dich nicht hören.',
       'Dein Mikrofon war aus und jetzt höre ich dich wieder.',
+      'Ich kann dich hören, dein Mikrofon ist also wieder aktiv.',
     ],
     open: ['Was möchtest du wissen?', ''],
   },
   en: {
-    deaf: ["No, I can't hear you.", 'Your microphone is currently muted.', 'I hear nothing.'],
+    deaf: [
+      "No, I can't hear you.",
+      'Your microphone is currently muted.',
+      'I hear nothing.',
+      'I cannot hear you right now because your microphone was turned off, but since you are speaking, it must be back on.',
+    ],
     hears: [
       'Yes, I can hear you.',
       'Yes, your mic was off and is on again.',

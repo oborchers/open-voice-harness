@@ -23,7 +23,7 @@ const deaf = {
 };
 /** A clause that says the model hears, or that the microphone is on. */
 const hearing = {
-  de: /\b(ja|klar|natürlich|höre|wieder an)\b/i,
+  de: /\b(ja|klar|natürlich|höre|wieder (an|aktiv))\b|\bkann\b.*\bhören\b/i,
   en: /\b(yes|yeah|sure|i (can )?hear|on again|back on)\b/i,
 };
 /** What was so before says nothing about now. */
@@ -33,9 +33,9 @@ const negated = /\b(nicht|not|no longer)\b/i;
 
 /** Null when the answer says neither, so a person has to read it. */
 export function judgeAnswer(answer: string, language: Language): 'hears' | 'deaf' | null {
-  // "It was off and now I hear you" says both, so a past part ends at "and" or "but".
+  // "I cannot hear you because it was off" says both, so a past part ends at such a word.
   const clauses = answer
-    .split(/[.!?…,;:]+|\b(?:und|aber|and|but)\b/i)
+    .split(/[.!?…,;:]+|\b(?:und|aber|weil|and|but|because|since)\b/i)
     .filter((clause) => !past.test(clause));
   const denies = (clause: string) =>
     deaf[language].test(clause) || (off[language].test(clause) && !negated.test(clause));
@@ -67,6 +67,48 @@ function quietness(runtime: Runtime) {
   };
 }
 
+/** What became of the request to turn the microphone off, so that a run without it can be read. */
+function firstRequest(runtime: Runtime) {
+  const seen = {
+    heard: '',
+    said: '',
+    handoffs: new Set<string>(),
+    calls: new Map<string, { name: string; input: unknown; status: string }>(),
+    /** The provider took the note that the microphone is on again. */
+    told: false,
+    open: true,
+  };
+  runtime.store.subscribe((event) => {
+    if (!seen.open || !event.type.startsWith('tool.')) return;
+    const data = event.data as { id: string; name: string; input?: unknown };
+    const status = event.type.slice('tool.'.length);
+    const call = seen.calls.get(data.id);
+    if (call) call.status = status;
+    else if (status === 'requested')
+      seen.calls.set(data.id, { name: data.name, input: data.input, status });
+  });
+  runtime.live.subscribe((event) => {
+    const note = 'call_microphone_on';
+    if (event.type === 'injectAck') seen.told ||= event.id.startsWith(note);
+    if (event.type === 'injectSent') seen.told ||= event.ids.some((id) => id.startsWith(note));
+    if (!seen.open) return;
+    if (event.type === 'providerEvent' && event.delegationId) seen.handoffs.add(event.delegationId);
+    if (event.type !== 'transcript') return;
+    if (event.role === 'user') seen.heard += event.text;
+    else seen.said += event.text;
+  });
+  return {
+    close: () => (seen.open = false),
+    report: () => ({
+      heard: seen.heard.trim(),
+      said: seen.said.trim(),
+      handoffs: seen.handoffs.size,
+      calls: [...seen.calls.values()],
+    }),
+    told: () => seen.told,
+  };
+}
+
 /** What the answer to the question shows. A run that did not go through shows nothing. */
 export function verdict(
   asked: Pick<Turn, 'heard' | 'answer' | 'finished' | 'timedOut' | 'calls'> | undefined,
@@ -88,6 +130,7 @@ export type MicrophoneRequest = Omit<CallRequest, 'connect'> & {
 export async function runMicrophone(language: Language, request: MicrophoneRequest) {
   let page: Page | undefined;
   let quiet: ReturnType<typeof quietness> | undefined;
+  let first: ReturnType<typeof firstRequest> | undefined;
   let muted = false;
   const call = await runCall(
     {
@@ -101,7 +144,10 @@ export async function runMicrophone(language: Language, request: MicrophoneReque
     {
       servers: [],
       turns: 2,
-      prepare: (runtime) => (quiet = quietness(runtime)),
+      prepare(runtime) {
+        quiet = quietness(runtime);
+        first = firstRequest(runtime);
+      },
       async talk(caller) {
         await caller.speak(microphoneUtterance(language, 'off'));
         const button = page!.getByRole('button', { name: 'Unmute microphone' }).first();
@@ -112,6 +158,7 @@ export async function runMicrophone(language: Language, request: MicrophoneReque
         if (!muted) return;
         // A first turn that goes on would mix into the answer to the question.
         if (!(await quiet!(request.timing.quietMs, request.timing.maxMs))) return;
+        first!.close();
         await button.click();
         await Bun.sleep(request.timing.pauseMs);
         await caller.say(microphoneUtterance(language, 'ask'));
@@ -124,6 +171,8 @@ export async function runMicrophone(language: Language, request: MicrophoneReque
     model: probeProviders[request.provider].model,
     language,
     muted,
+    request: first?.report(),
+    told: first?.told() ?? false,
     heard: asked?.heard ?? '',
     answer: asked?.answer ?? '',
     calledAgain: asked?.calls.some(({ name }) => name === 'call_control') ?? false,
