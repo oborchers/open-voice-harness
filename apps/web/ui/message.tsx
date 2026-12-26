@@ -2,17 +2,18 @@ import { groupPartByType, MessagePrimitive, useAuiState } from '@assistant-ui/re
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
 import { ChevronRight } from 'lucide-react';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
 import { groupStatus, toolDescription, toolStates } from '../state/tool-groups';
+import { AnswerHeader } from './answer-header';
 import { ArtifactCard, Deleted } from './artifact-card';
 import { Attachments } from './attachments';
-import { Button } from './button';
 import { cn } from './cn';
 import { markdownComponents, markdownPlugins } from './markdown';
 import { fadeWords, useReveal, words } from './reveal';
+import { SessionMessage } from './session-message';
 
 export interface MessageMeta {
   id: string;
@@ -30,13 +31,15 @@ export interface MessageMeta {
   /** The original answer, including whitespace omitted by the display. */
   answerText?: string;
   attachments?: Attachment[];
-  /** Another sender's message with files. */
+  /** A message from outside the runtime. */
   sender?: string;
   error?: string;
   outputLimited?: true;
   toolEvent?: ThreadItem['toolEvent'];
   calls?: ThreadItem[];
   replyTo?: string;
+  /** A question that still waits for the user. */
+  open?: true;
 }
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
 export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
@@ -260,20 +263,22 @@ function ToolReply() {
   const meta = useMeta();
   const event = meta.toolEvent!;
   return (
-    <div id={`result-${meta.id}`} tabIndex={-1} className="min-w-0 text-base break-words">
+    <SessionMessage
+      anchor={`result-${meta.id}`}
+      sender={event.sender ?? event.source ?? event.tool}
+      time={clock(meta.time)}
+      text={meta.text}
+    >
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+        {/* A reported name is only a claim, so the server that reported it stays visible. */}
         <span className="[overflow-wrap:anywhere]">
-          {[
-            event.source,
-            event.executionRoute && executionRouteLabel[event.executionRoute],
-            clock(meta.time),
-          ]
+          {[event.source, event.executionRoute && executionRouteLabel[event.executionRoute]]
             .filter(Boolean)
             .join(' · ')}
         </span>
         {meta.replyTo ? (
           <a
-            className="underline hover:text-ink"
+            className="inline-flex min-h-11 items-center underline hover:text-ink"
             href={`#tool-${meta.replyTo}`}
             onClick={(click) => {
               const { currentTarget } = click;
@@ -290,77 +295,41 @@ function ToolReply() {
           <span>{event.tool}</span>
         )}
       </div>
-      <Markdown />
+      <div className="text-base break-words">
+        <Markdown />
+      </div>
       {event.detail && (
         <details className="text-xs text-muted">
-          <summary className="cursor-pointer">Result details</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center">Result details</summary>
           <pre className="max-h-64 overflow-auto break-words whitespace-pre-wrap">
             {event.detail}
           </pre>
         </details>
       )}
-    </div>
+    </SessionMessage>
   );
 }
 
-function AnswerHeader({ meta }: { meta: MessageMeta }) {
-  const env = useContext(MessageEnv)!;
-  const { answerText } = meta;
-  const [copy, setCopy] = useState<{ status: 'copied'; text: string } | { status: 'blocked' }>();
+/** What another sender wrote into the conversation. Its files stay visible below. */
+function OutsideMessage() {
+  const meta = useMeta();
   return (
-    <>
-      <div className="flex min-h-6 flex-wrap items-center gap-x-1 text-xs text-muted">
-        <span className="[overflow-wrap:anywhere]">
-          {meta.sender ? `Message from ${meta.sender}` : (meta.source ?? 'OVH')}
-        </span>{' '}
-        {clock(meta.time)}
-        {meta.speaking && (
-          <span className="flex items-center gap-1 pl-1">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full bg-accent motion-safe:animate-pulse"
-            />
-            Speaking
-          </span>
-        )}
-        {answerText && (
-          <Button
-            variant="ghost"
-            className="text-xs"
-            aria-label="Copy answer"
-            onClick={() =>
-              void env.copy(answerText).then(
-                () => setCopy({ status: 'copied', text: answerText }),
-                () => setCopy({ status: 'blocked' }),
-              )
-            }
-          >
-            Copy
-          </Button>
-        )}
-        {answerText && (
-          <span role="status">
-            {copy?.status === 'copied' &&
-              (copy.text === answerText ? 'Copied' : 'Copied earlier text')}
-          </span>
-        )}
-      </div>
-      {answerText && copy?.status === 'blocked' && (
-        <div className="mb-2 w-full min-w-0 space-y-1">
-          <p role="alert" className="text-sm text-bad">
-            Copying was blocked. Select the answer below to copy it manually.
-          </p>
-          <textarea
-            aria-label="Answer text for manual copy"
-            readOnly
-            value={answerText}
-            rows={4}
-            onFocus={(event) => event.currentTarget.select()}
-            className="w-full rounded-lg border border-line bg-raise p-2 text-base"
-          />
+    <MessagePrimitive.Root className="flex min-w-0 flex-col items-start gap-2">
+      <SessionMessage
+        anchor={`transcript-${meta.id}`}
+        sender={meta.sender!}
+        time={clock(meta.time)}
+        text={meta.text}
+        open={meta.open}
+      >
+        <div className="text-base break-words">
+          <MessagePrimitive.Parts components={{ Text: Markdown }} />
         </div>
+      </SessionMessage>
+      {meta.attachments && (
+        <Attachments items={meta.attachments} conversation={meta.conversation} side="start" />
       )}
-    </>
+    </MessagePrimitive.Root>
   );
 }
 
@@ -375,6 +344,8 @@ function ReturnedImages() {
 
 export function AssistantMessage() {
   const meta = useMeta();
+  const env = useContext(MessageEnv)!;
+  if (meta.sender && !meta.toolEvent) return <OutsideMessage />;
   if (meta.toolEvent)
     return (
       <MessagePrimitive.Root className="flex min-w-0 flex-col gap-2">
@@ -393,13 +364,16 @@ export function AssistantMessage() {
       {...transcriptAnchor(meta.id)}
       className="flex scroll-mt-6 flex-col items-start rounded-lg focus:outline-2 focus:outline-accent"
     >
-      <AnswerHeader meta={meta} />
+      <AnswerHeader
+        env={env}
+        name={meta.source ?? 'OVH'}
+        time={clock(meta.time)}
+        speaking={meta.speaking}
+        answerText={meta.answerText}
+      />
       <div className="w-full min-w-0 text-base break-words">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
-      {meta.sender && (
-        <Attachments items={meta.attachments!} conversation={meta.conversation} side="start" />
-      )}
       {meta.outputLimited && (
         <p role="status" className="mt-2 text-xs text-muted">
           Incomplete answer: the model reached its output limit.

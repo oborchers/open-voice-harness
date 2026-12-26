@@ -216,6 +216,7 @@ function ConversationContent({
           inCall={here}
           playing={state.playing === true}
           sentCount={ws.sentCount}
+          openQuestions={ws.openQuestions}
           edges={ws.edges}
           empty={emptyText(ws, here)}
           footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} inCall={here} />}

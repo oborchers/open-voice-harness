@@ -30,6 +30,15 @@ export function completedText(result: Record<string, JsonValue>): string | undef
   return [...main, ...notes].join('\n\n') || undefined;
 }
 
+/**
+ * Who answered, as `structuredContent.sender` of the result reports it. No other field is read,
+ * and only a short identifier counts, so that free text never becomes a sender.
+ */
+export function reportedSender(result: JsonValue | undefined): string | undefined {
+  const { sender } = fields(fields(result)['structuredContent']);
+  return typeof sender === 'string' && /^[\w.-]{1,64}$/.test(sender) ? sender : undefined;
+}
+
 export function noticeText(
   callId: string,
   state: RemoteMcpTask['state'],

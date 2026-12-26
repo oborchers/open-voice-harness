@@ -14,6 +14,8 @@ export interface ThreadItem {
   toolStart?: { detail: string; providerGen?: number };
   replyReceived?: true;
   replyTo?: string;
+  /** Set with a question, to tell whether it is still open. */
+  requestId?: string;
   taskId?: string;
   remoteTask?: true;
   time: string;
@@ -22,7 +24,7 @@ export interface ThreadItem {
   /** Some of it came over the stream after the history was read. */
   fresh: boolean;
   attachments?: NonNullable<TranscriptEntry['attachments']>;
-  /** Set with the files of another sender's message. */
+  /** Set with a message from outside the runtime. */
   sender?: string;
   /** The text model stopped at its output limit. */
   outputLimited?: true;
@@ -90,6 +92,7 @@ function threadItem(
     sequence: entry.sequence,
     role: entry.role,
     ...(entry.taskId ? { taskId: entry.taskId } : {}),
+    ...(entry.requestId ? { requestId: entry.requestId } : {}),
     ...(entry.toolEvent?.state === 'waiting_reply' ? { remoteTask: true } : {}),
     ...(entry.toolEvent
       ? { toolEvent: taskExecution(entry, entry.toolEvent) }

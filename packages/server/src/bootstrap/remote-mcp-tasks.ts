@@ -19,7 +19,7 @@ import type {
   TranscriptAttachment,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
-import { detailText, fields, noticeText } from './remote-mcp-text';
+import { detailText, fields, noticeText, reportedSender } from './remote-mcp-text';
 import { nextTime, pollDelay, retryDelay, sameTask } from './remote-mcp-pace';
 import {
   confirmed,
@@ -371,6 +371,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     attachments?: TranscriptAttachment[],
   ): void {
     const { store, clock, sessionId } = this.options;
+    const sender = reportedSender(result);
     this.messages.toolResult(
       task.server,
       externalEnvelope(store, sessionId, {
@@ -384,6 +385,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         kind: 'task_reply',
         callId: parseId('call', callId),
         source: task.server,
+        ...(sender && { sender }),
         tool: task.tool,
         state,
         detail: result === undefined ? `Call ID: ${callId}` : detailText(callId, result),
