@@ -26,7 +26,7 @@ composition. `agent-task` and `tool-call` are separate domains at rank 5.
 | 5    | agent-task                   | Agent task and Result: `task_` records, `acp_output`, `acp_output_text`, `acp_result_files`.                                                                                                                                                                                                                                                          |
 | 5    | tool-call                    | Tool call, remote Model Context Protocol (MCP) tasks and effect execution: `call_` records and `hosted_results`.                                                                                                                                                                                                                                      |
 | 6    | message                      | Notice, Question, Delivery attempt, relevance, forwarding and routing queries: `msg_` and `att_` records.                                                                                                                                                                                                                                             |
-| 7    | inbox                        | Views across conversations and read state, also of texts that another sender wrote: `inbox_hidden_notices`, `inbox_read_preferences`.                                                                                                                                                                                                                 |
+| 7    | inbox                        | Views across conversations and read state, also of texts that another sender wrote: `inbox_hidden_notices`, `inbox_read_preferences`.                                                                                                                                                                                                                                                          |
 | 8    | composition                  | Assembly, cross-domain use cases, the shared transaction and central write command. Store remains the public facade.                                                                                                                                                                                                                                  |
 
 The `records` table stays shared physically. Domain ownership follows record
@@ -42,16 +42,16 @@ including Store and composition, import through that entry. An owner may import
 its own private modules directly. Tests outside core may inspect private modules.
 Cross-package code uses package exports.
 
-| Owner                                 | Paths relative to `packages/core/src`                                                                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner                                 | Paths relative to `packages/core/src`                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | kernel                                | `kernel/`, `backend-contracts.ts`, `deleted-file.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts` |
-| contracts                             | `contracts/`                                                                                                                                                                                       |
-| generated                             | `generated/`                                                                                                                                                                                       |
-| schema                                | `migrations/`, `acp-result-file.ts`                                                                                                                                                                |
-| usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                                          |
-| conversation, call, artifact, request | Each owner's named folder                                                                                                                                                                          |
-| agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                                          |
-| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`       |
+| contracts                             | `contracts/`                                                                                                                                                                    |
+| generated                             | `generated/`                                                                                                                                                                    |
+| schema                                | `migrations/`, `acp-result-file.ts`                                                                                                                                             |
+| usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                       |
+| conversation, call, artifact, request | Each owner's named folder                                                                                                                                                       |
+| agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                       |
+| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`          |
 
 Folders include files recursively, including declarations. Unknown folders and
 zero or multiple module assignments fail. Contracts, generated validation and
@@ -87,6 +87,7 @@ expiration. Composition connects those operations without upward imports.
 bound owner operations. `store.inbox` and `store.modelHistory` reference the same
 repositories as their conversation aliases. `store.messageRouting` and
 `store.toolCallQueries` expose their owner queries.
+
 `conversation-deletion.ts` owns the combined `unused()` check, retry retirement
 and deletion. Owner operations remove history, voice state, raw records, hosted
 results, events, metadata and the session in the existing order and shared

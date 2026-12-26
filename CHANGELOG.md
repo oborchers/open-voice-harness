@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Before you update:** delete `typedResponseSpoken` if a `[profile.live.adapters.*]` block has it. No release wrote or documented it, and a profile that still names it does not start. Tool names from before `answer` and `status` are no longer renamed. Version 0.14.0 rewrote saved Settings choices on start; in a profile you have not started with 0.14.0, replace them in `unlock.toml`.
 - **An unknown field in the configuration is named.** The message shows the path of the field, never its value.
 
 - **A notice is no longer lost when the connection drops in the same call.** With Gemini Live, a notice that was still waiting to be sent, for example during an answer, counted as spoken after a lost connection and was not said. It is now said once when the call continues.
