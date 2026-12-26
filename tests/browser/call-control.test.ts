@@ -215,7 +215,8 @@ function banner(page: Page) {
 function observeEarcons() {
   const paths = new WeakMap<ArrayBuffer | AudioBuffer, string>();
   const played: string[] = [];
-  Object.assign(window, { testEarcons: played });
+  const decoded: string[] = [];
+  Object.assign(window, { testEarcons: played, testDecodedEarcons: decoded });
   // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
   const bytes = Response.prototype.arrayBuffer;
   Response.prototype.arrayBuffer = async function () {
@@ -228,7 +229,10 @@ function observeEarcons() {
   AudioContext.prototype.decodeAudioData = async function (data) {
     const path = paths.get(data);
     const buffer = await decode.call(this, data);
-    if (path) paths.set(buffer, path);
+    if (path) {
+      paths.set(buffer, path);
+      decoded.push(new URL(path).pathname.split('/').at(-1)!);
+    }
     return buffer;
   };
   // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
@@ -254,6 +258,11 @@ test('a phone reconnects after offline without a socket close or a tap and plays
     const original = (await status(phone))!;
     const taskId = runningTask(fixture, original);
     const workBefore = fixture.runtime.store.record(taskId);
+    // The call sounds load beside the call. A sound that is not there yet is left out.
+    await phone.waitForFunction(() => {
+      const { testDecodedEarcons } = window as unknown as { testDecodedEarcons: string[] };
+      return ['lost.wav', 'restored.wav'].every((name) => testDecodedEarcons.includes(name));
+    });
     // Keep the socket apparently open, as Safari can during an abrupt radio loss.
     await phone.context().setOffline(true);
     await dock.getByText('Restoring connection', { exact: true }).waitFor();
@@ -1104,6 +1113,12 @@ for (const { device, width, height } of [
       await press('Start conversation');
       await dock.getByText('Listening', { exact: true }).waitFor();
       const first = (await status(page))!;
+      // The call sounds load beside the call. A sound that is not there yet is left out.
+      await page.waitForFunction(() =>
+        (window as unknown as { testDecodedEarcons: string[] }).testDecodedEarcons.includes(
+          'ended.wav',
+        ),
+      );
       const microphone = await page.evaluateHandle(
         () => (window as unknown as { testMicrophone: MediaStream }).testMicrophone.getTracks()[0]!,
       );

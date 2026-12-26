@@ -216,7 +216,7 @@ function calls(runtime: ReturnType<typeof start>, session: SessionId, name: stri
     .filter((data) => data.name === name);
 }
 
-const discover = { server: 'notes', cursor: null, tools: ['save'] };
+const discover = { server: 'notes', query: 'save' };
 const edit = (id: string) => ({
   action: 'edit',
   ...nothing,
@@ -385,7 +385,7 @@ test('typed: every way out receives the shown text, and a bad reference sends no
     () => ({ name: 'artifact', input: open(exact) }),
     () => ({
       name: 'mcp_discover',
-      input: { server: 'sessions', cursor: null, tools: ['ask_session'] },
+      input: { server: 'sessions', query: 'ask_session' },
     }),
     () => ({ name: 'mcp_discover', input: discover }),
     undefined,
@@ -415,6 +415,9 @@ test('typed: every way out receives the shown text, and a bad reference sends no
   const { runtime } = app.launch();
   const session = runtime.messages.ports.sessionId;
   const conversation = runtime.store.session(session).conversationId;
+  // A catalog that still loads in the background offers no direct tool to call.
+  await runtime.mcp.load('sessions');
+  await runtime.mcp.load('notes');
   const send = async (text: string) => {
     const response = await fetch(
       new URL(`v1/conversations/${conversation}/messages`, runtime.url),

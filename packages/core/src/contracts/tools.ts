@@ -71,6 +71,8 @@ export interface ToolService extends ToolRegistration, ToolInvocation {
 }
 export interface ToolBoundary {
   envelope(input: ExternalInput): ExternalEnvelope;
+  /** Stores everything that `work` records in one write. */
+  batch?<T>(work: () => T): T;
   now(): string;
   next(): string;
   before(

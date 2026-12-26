@@ -4,6 +4,7 @@
 
 - **Hanging up frees the page at once.** After **End**, a hang-up by voice or from the lock screen, the call bar is gone and you can start the next call right away. The microphone is off at once. The hang-up sound plays out in the background. On an iPhone, a next call that you start during the sound ends it. See [check the hang-up sound](docs/iphone-call-test.md#check-the-hang-up-sound-and-the-next-call).
 
+- **Large tool catalogs load without stalling the server.** Each tool of a connected server cost one database write while its catalog was read, which also happens when a conversation is prepared. A catalog is now stored in one write.
 - **First words on an iPhone.** An iPhone starts its audio output only when sound first arrives, so a provider that sends nothing before its first answer can lose its first words. The web app now plays a silent track on an element of its own while the media connection lasts, so the output already runs when the answer arrives. See [start of playback](docs/iphone-call-test.md#start-of-playback).
 
 - **Add OpenCode and Goose with one tap.** Settings, Agents lists them next to Claude Code, Codex and Pi when their program is installed. Neither needs Node.js, and both run with the configuration you already have. Agents that are not installed wait under **More agents** with a link to their maker; OVH installs nothing. Goose starts only with a provider and a model: a task or the agent page now says so and how to set them. Without a sign-in or key, OpenCode runs tasks on its own free models.
