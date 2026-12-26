@@ -1,10 +1,11 @@
 import type {
   EffectiveConfig,
+  ModelConfig,
   ModelRoleOverrides,
   ModelRoleSettings,
   SelectedLive,
 } from '@ovh/core/contracts';
-import { fakeSummaryAdapter } from '@ovh/live';
+import { fakeSummaryAdapter, textChoiceModels } from '@ovh/live';
 import { modelConnectionSettings } from './model-role-connections';
 import { titleCredentialReference } from './title-model';
 import { textModelConnection } from './typed-model';
@@ -12,15 +13,33 @@ import { summaryConnection, summariesEnabled, summaryModelReady } from './summar
 import { textTitleCredentialAvailable, type SummaryAccess } from './summary-access';
 import type { CatalogResult } from './live-models';
 
+/** A connection without an adapter setting that names text models lists them here. */
+function listedChoices(config: ModelConfig, catalog: CatalogResult | undefined) {
+  if (!catalog || catalog.status === 'unavailable') return;
+  const listed = catalog.status === 'ready' ? new Set(catalog.models) : undefined;
+  return textChoiceModels(config)
+    .filter(({ id }) => !listed || listed.has(id))
+    .map(({ id, label, efforts, default: defaultEffort }) => ({
+      model: id,
+      label,
+      efforts: [...efforts],
+      ...(defaultEffort ? { defaultEffort } : {}),
+    }));
+}
+
 function typedConnection(
   profile: EffectiveConfig['values']['profile'],
   live: SelectedLive,
+  catalog: CatalogResult | undefined,
 ): ModelRoleSettings['typed'] {
   const selected = textModelConnection(profile, live);
   if (!selected) return { source: 'none' };
+  const choices =
+    selected.source === 'live-adapter' ? listedChoices(selected.config, catalog) : undefined;
   return {
     source: selected.source,
     model: selected.config.model,
+    ...(choices ? { choices } : {}),
     ...(selected.source === 'live-adapter' && selected.sharesDelegation
       ? { sharedReasoning: true }
       : {}),
@@ -42,7 +61,12 @@ export function modelRoles(
   effective: EffectiveConfig,
   saved: ModelRoleOverrides | undefined,
   live: SelectedLive,
-  catalogs: { dispatcher: CatalogResult; summary: CatalogResult; access: SummaryAccess },
+  catalogs: {
+    dispatcher: CatalogResult;
+    summary: CatalogResult;
+    text: CatalogResult | undefined;
+    access: SummaryAccess;
+  },
 ): ModelRoleSettings {
   const { profile } = effective.values;
   const { access } = catalogs;
@@ -65,7 +89,7 @@ export function modelRoles(
     ...(summary ? { summary } : {}),
     summaries: summaryMode(live, profile, access.available),
     summaryEnablement: summaryEnablement(base.values.profile, profile, saved, access),
-    typed: typedConnection(profile, live),
+    typed: typedConnection(profile, live, catalogs.text),
     callControl: callControl(dispatcher, live),
     titles: {
       selected: profile.conversation_title_model ?? 'off',

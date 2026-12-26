@@ -58,6 +58,7 @@ test.each(['ready', 'unavailable', 'unchecked'] as const)(
         return Promise.resolve({ model: catalog });
       },
       forRole: () => Promise.resolve({ status: 'unchecked' }),
+      forText: () => Promise.resolve({ status: 'unchecked' }),
     };
     const definitions = new Map([['fixture', definition]]);
     for (const model of ['inherited', 'alternative'])
@@ -112,6 +113,7 @@ test.each([
     const models: ModelList = {
       forAdapter: () => Promise.reject(new Error('Invalid input must not request a catalog')),
       forRole: () => Promise.resolve({ status: 'unchecked' }),
+      forText: () => Promise.resolve({ status: 'unchecked' }),
     };
     await rejectsInput(
       validateChanges([[id, block]], new Map([['fake', fake]]), models, profile(), true),

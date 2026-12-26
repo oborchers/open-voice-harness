@@ -3006,7 +3006,11 @@ export interface AgentAcceptance {
  */
 export interface SkillsListInput {
   /**
-   * How many skills to skip. Omit to start at the first one.
+   * Words for the task, in the language of the skill descriptions. Omit to list the names.
+   */
+  query?: string;
+  /**
+   * How many results to skip, such as nextOffset. Omit to start at the first one.
    */
   offset?: number;
 }
@@ -6609,6 +6613,15 @@ export interface ModelRoleSettings {
     source: "dispatcher" | "live-adapter" | "none";
     model?: string;
     sharedReasoning?: true;
+    /**
+     * Text models of the voice provider for typed replies, when no adapter setting lists them.
+     */
+    choices?: {
+      model: string;
+      label: string;
+      efforts: string[];
+      defaultEffort?: string;
+    }[];
   };
   callControl: {
     source: "dispatcher" | "live-reasoning" | "voice";

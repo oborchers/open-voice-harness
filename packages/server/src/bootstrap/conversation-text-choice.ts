@@ -1,6 +1,7 @@
 import type { Store } from '@ovh/core';
 import type { ConversationTextModelSettings, SessionId } from '@ovh/core/contracts';
 import { InputError } from '@ovh/core/contracts';
+import { savedTextChoice } from './saved-text-choice';
 import type { typedModelRoute } from './typed-model';
 
 type Route = ReturnType<typeof typedModelRoute>;
@@ -9,13 +10,16 @@ export type TextChoiceChange = { model?: string | null; reasoningEffort?: string
 export function conversationTextChoice(
   store: Store,
   session: SessionId,
-  route: (reference?: undefined, model?: string | null, effort?: string | null) => Route,
+  route: RouteFn & { fits?: () => Parameters<typeof savedTextChoice>[2] },
   fixed: boolean,
 ) {
   const settings = (): ConversationTextModelSettings => {
     const base = route(undefined, null, null);
-    const override = store.textModels.get(session);
-    const reasoningEffort = store.textEfforts.get(session);
+    const { model: override, effort: reasoningEffort } = savedTextChoice(
+      store,
+      session,
+      route.fits?.(),
+    );
     const saved = {
       ...(override ? { override } : {}),
       ...(reasoningEffort ? { reasoningEffort } : {}),
@@ -54,9 +58,9 @@ export function conversationTextChoice(
       const { model, reasoningEffort } = change;
       if (fixed && ((model ?? null) !== null || (reasoningEffort ?? null) !== null))
         throw new InputError('This text connection uses a fixed model.');
-      const nextModel = model === undefined ? (store.textModels.get(session) ?? null) : model;
-      const saved =
-        reasoningEffort === undefined ? store.textEfforts.get(session) : reasoningEffort;
+      const current = savedTextChoice(store, session, route.fits?.());
+      const nextModel = model === undefined ? (current.model ?? null) : model;
+      const saved = reasoningEffort === undefined ? current.effort : reasoningEffort;
       const nextEffort = checkedEffort(route, nextModel, saved ?? null, {
         explicit: reasoningEffort !== undefined,
         modelChanged: model !== undefined,
@@ -65,7 +69,7 @@ export function conversationTextChoice(
         const chosen = () =>
           JSON.stringify([store.textModels.get(session), store.textEfforts.get(session)]);
         const before = chosen();
-        if (model !== undefined) store.textModels.set(session, model);
+        store.textModels.set(session, nextModel);
         store.textEfforts.set(session, nextEffort);
         if (chosen() !== before)
           store.recordEvent(session, 'config.changed', { fields: ['conversation.textModel'] });

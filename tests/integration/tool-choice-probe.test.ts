@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { probeCases } from '../live/tool-choice/cases';
+import { allCases, probeCases } from '../live/tool-choice/cases';
 import { socketClient } from '../live/tool-choice/client';
 import { providerIds } from '../live/tool-choice/providers';
 import type { Flaw } from '../live/tool-choice/evaluate';
@@ -26,7 +26,7 @@ const flaws: Record<(typeof mistakes)[number], Flaw[]> = {
 
 for (const provider of providerIds) {
   test(`${provider} completes every kind of case through the real runtime`, async () => {
-    for (const probe of probeCases) {
+    for (const probe of allCases) {
       const result = await runOnce({
         ...spoken,
         provider,
@@ -43,6 +43,8 @@ for (const provider of providerIds) {
         errors: [],
       });
       for (const name of ['agent_submit', 'mcp_call']) expect(result.offered).toContain(name);
+      // Gemini reports every step, GPT-Live only a run of its reasoning model.
+      if (provider === 'gemini-live' || probe.skill) expect(result.inputTokens).toBeGreaterThan(0);
       // The cost limit rests on what the usage ledger of the run adds up.
       expect(result.knownUsd).toBeGreaterThan(0);
     }

@@ -13947,10 +13947,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "query": {
+            "type": "string",
+            "description": "Words for the task, in the language of the skill descriptions. Omit to list the names."
+          },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many skills to skip. Omit to start at the first one."
+            "description": "How many results to skip, such as nextOffset. Omit to start at the first one."
           }
         },
         "required": []
@@ -24079,6 +24083,36 @@
               },
               "sharedReasoning": {
                 "const": true
+              },
+              "choices": {
+                "type": "array",
+                "description": "Text models of the voice provider for typed replies, when no adapter setting lists them.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "efforts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "defaultEffort": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "model",
+                    "label",
+                    "efforts"
+                  ]
+                }
               }
             },
             "required": [

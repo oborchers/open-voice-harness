@@ -17,6 +17,8 @@ function textChoices(preferences: LivePreferences) {
       .filter((choice) => !('available' in choice) || choice.available !== false)
       .map(({ model, label }) => ({ model, label }));
   if (!settings?.typedInput?.selectable) return [];
+  const listed = settings.modelRoles?.typed.choices;
+  if (listed) return listed.map(({ model, label }) => ({ model, label }));
   const adapter = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected);
   if (adapter?.catalog === 'unavailable') return [];
   return (reasoningSettings(settings)?.model.options ?? []).map(({ value, label }) => ({
@@ -26,8 +28,9 @@ function textChoices(preferences: LivePreferences) {
 }
 
 function connectionChoice(preferences: LivePreferences, model: string | undefined) {
-  const connection = preferences.settings?.modelRoles?.dispatcher;
-  return model ? connection?.choices.find((choice) => choice.model === model) : undefined;
+  const roles = preferences.settings?.modelRoles;
+  const choices = roles?.dispatcher?.choices ?? roles?.typed.choices;
+  return model ? choices?.find((choice) => choice.model === model) : undefined;
 }
 
 /** The level a shared call connection uses for a model, known before a conversation exists. */

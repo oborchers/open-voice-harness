@@ -1,9 +1,11 @@
 import type { JsonValue, ModelConfig } from '@ovh/core/contracts';
-import { responsesModels } from './responses-models';
+import { geminiTextModels } from './gemini-models';
+import { responsesEfforts, responsesModels } from './responses-models';
 
 const labels = new Map([
   ['openai', 'OpenAI'],
   ['anthropic', 'Anthropic'],
+  ['google', 'Google'],
   ['openai-compatible', 'OpenAI-compatible endpoint'],
 ]);
 
@@ -21,6 +23,38 @@ export function hasResponsesChoices(config: ModelConfig) {
 
 export function textReasoningModels(config?: ModelConfig) {
   return !config || hasResponsesChoices(config) ? responsesModels : [];
+}
+
+/** Gemini models are only known on Google's own endpoint. */
+function geminiEndpoint(config: ModelConfig) {
+  return config.adapter === 'google' && !config.base_url;
+}
+
+export interface TextChoiceModel {
+  id: string;
+  label: string;
+  efforts: readonly string[];
+  default?: string;
+}
+
+/** The models a conversation can choose for typed replies on this connection. */
+export function textChoiceModels(config: ModelConfig): readonly TextChoiceModel[] {
+  if (geminiEndpoint(config)) return geminiTextModels;
+  return hasResponsesChoices(config) ? responsesModels : [];
+}
+
+/** A saved choice made for the other provider does not apply to this connection. */
+export function fitsTextProvider(config: ModelConfig, choice: { model?: string; effort?: string }) {
+  const google = config.adapter === 'google';
+  if (choice.model !== undefined && choice.model.startsWith('gemini-') !== google) return false;
+  if (choice.effort === undefined) return true;
+  if (geminiEndpoint(config))
+    return geminiTextModels.some(({ efforts }) =>
+      efforts.some((effort) => effort === choice.effort),
+    );
+  return (
+    !hasResponsesChoices(config) || responsesEfforts.some((effort) => effort === choice.effort)
+  );
 }
 
 function object(value: JsonValue | undefined) {

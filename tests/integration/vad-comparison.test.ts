@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { afterAll, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import * as ort from 'onnxruntime-web/wasm';
@@ -8,6 +8,13 @@ import { SpeechSuspicion } from '../../apps/web/audio/speech-suspicion';
 import { SileroDetector } from '../../apps/web/audio/detector';
 import type { SpeechEvent } from '../../apps/web/audio/detector';
 import manifest from '../../apps/web/assets.lock.json';
+
+// The WASM runtime replaces the global Worker with Node's, which later files in the same
+// test process cannot use.
+const { Worker: bunWorker } = globalThis;
+afterAll(() => {
+  globalThis.Worker = bunWorker;
+});
 
 // Real, local WASM on identical PCM. No listener, microphone, network or paid provider.
 test('official v6.3 and v5 compare speech, silence, music and simulated loudspeaker echo', async () => {
