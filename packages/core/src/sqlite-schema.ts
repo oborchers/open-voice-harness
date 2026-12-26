@@ -39,7 +39,8 @@ export const transcriptInputId =
   "coalesce(json_extract(value,'$.inputId'),json_extract(value,'$.responseId'))";
 export const transcriptProviderGen = "json_extract(value,'$.providerGen')";
 
-export const runtimeSchemaVersion = migrations.length;
+export const runtimeSchemaVersion = migrations.at(-1)!.version;
+export const oldestSchemaVersion = migrations[0]!.version;
 
 export function initializeSchema(
   db: DatabasePort,
@@ -53,7 +54,8 @@ export function initializeVersionedSchema(
   steps: readonly Migration[],
   beforeUpgrade?: (version: number) => void,
 ): void {
-  const schemaVersion = steps.length;
+  const schemaVersion = steps.at(-1)!.version;
+  const oldestVersion = steps[0]!.version;
   let applied: number | undefined;
   do {
     // Read the version under the same write lock that protects the migration.
@@ -62,18 +64,15 @@ export function initializeVersionedSchema(
         user_version: number;
       };
       if (version === schemaVersion) return version;
-      if (
-        version < 0 ||
-        version > schemaVersion ||
-        (version === 0 && db.query('SELECT 1 FROM sqlite_schema LIMIT 1').get())
-      ) {
+      const empty = version === 0 && !db.query('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+      if (!empty && (version < oldestVersion || version > schemaVersion)) {
         throw new Error(
           `SQLite schema version ${version} is unsupported. Expected ${schemaVersion}. ` +
             'Keep the existing database and set state_path to a new file to start with empty state.',
         );
       }
       if (applied === undefined && version > 0) beforeUpgrade?.(version);
-      const step = steps[version]!;
+      const step = steps.find((candidate) => candidate.version > version)!;
       db.exec(step.sql);
       step.data?.(db);
       db.exec(`PRAGMA user_version = ${step.version}`);

@@ -12,20 +12,20 @@ the first. Paths below are the defaults under the OVH home (`~/.ovh` unless
 you chose another with `--home`). A `state_path` setting, a trusted
 project's `.ovh/` folder and an external key store can place data elsewhere.
 
-| Data | Default location | Saved by the upgrade backup |
-| --- | --- | --- |
-| Conversations, transcripts, tasks, tokens, inbox, files embedded in agent results | `state/runtime.sqlite` (or the file named by `state_path`) | Yes |
-| Uploaded attachment files | `state/attachments/<ses_ID>/<upl_ID>`, each with a `.json` file beside it | No. The database keeps only references |
-| Settings, profiles and credentials | `config.toml`, `profiles/`, `state/settings/`, `state/workspaces/`, `state/preferences/`, `state/cost-warnings.toml`, `state/update-check.toml`, a trusted project's `.ovh/` folder and your key store | No |
+| Data                                                                              | Default location                                                                                                                                                                                       | Saved by the upgrade backup            |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Conversations, transcripts, tasks, tokens, inbox, files embedded in agent results | `state/runtime.sqlite` (or the file named by `state_path`)                                                                                                                                             | Yes                                    |
+| Uploaded attachment files                                                         | `state/attachments/<ses_ID>/<upl_ID>`, each with a `.json` file beside it                                                                                                                              | No. The database keeps only references |
+| Settings, profiles and credentials                                                | `config.toml`, `profiles/`, `state/settings/`, `state/workspaces/`, `state/preferences/`, `state/cost-warnings.toml`, `state/update-check.toml`, a trusted project's `.ovh/` folder and your key store | No                                     |
 
 An update never moves or deletes the files in the last two rows. Only the
 database changes its format. Include these files in your own backups.
 
 ## The automatic database backup
 
-The first time a newer version opens an older database, OVH saves a copy in
+The first time a newer version upgrades an older database, OVH saves a copy in
 `<database filename>.backups` next to the database, for example
-`state/runtime.sqlite.backups/schema-4-<time>-<id>.sqlite`. A server start or
+`state/runtime.sqlite.backups/schema-21-<time>-<id>.sqlite`. A server start or
 a token command can be that first access. The number after `schema-` is the
 version the database had before the upgrade. A fresh or current database needs
 no copy. If OVH cannot save the copy, it stops before it migrates. OVH keeps
@@ -63,6 +63,8 @@ the backup with the SQLite tools of your choice. OVH has no command that
 merges two databases. To use the backup inside OVH, copy it, set `state_path`
 to the copy and start the new version. It upgrades the copy again and saves
 another backup first. This replaces the active conversations with the old ones.
+A copy below schema 21 is rejected. Start v0.14.0 with it once first, as the
+[schema version rules](runtime-contract.md#sqlite-schema-version) describe.
 
 ## Settings and the previous start
 

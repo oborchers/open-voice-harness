@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { doctor, start } from '@ovh/server';
-import { migrations } from '../../packages/core/src/migrations';
+import { runtimeSchemaVersion } from '@ovh/core';
 import { main } from '../../apps/cli';
 import { version } from '../../package.json';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
@@ -523,22 +523,21 @@ test('doctor reports a missing database table without repairing it', async () =>
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 0 });
 });
 
-test('doctor recommends migration for a version 1 database and leaves it untouched', async () => {
+test('doctor points an older database to v0.14.0 and leaves it untouched', async () => {
   const path = home();
   const statePath = join(path, 'runtime.sqlite');
   writeFileSync(join(path, 'config.toml'), 'config_version=1\nstate_path="runtime.sqlite"');
   catalogMock(() => new Response(null, { status: 503 }));
   const options = { cwd: path, home: path, port: 0 };
   using db = new Database(statePath);
-  db.exec(readFileSync('tests/fixtures/runtime-schema-v0.3.0.sql', 'utf8'));
+  db.exec('CREATE TABLE sessions (id TEXT PRIMARY KEY); PRAGMA user_version=12');
   const checks = await doctor(options);
-  const current = migrations.at(-1)!.version;
-  expectFailure(checks, `version 1, expected ${current}`);
-  expectFailure(checks, 'Start this version of OVH to save a local backup and apply migrations');
-  expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+  expectFailure(checks, 'SQLite schema version 12 is too old');
+  expectFailure(checks, 'Start OVH v0.14.0 once');
+  expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 12 });
   db.exec('PRAGMA user_version=999');
   const newer = await doctor(options);
-  expectFailure(newer, `version 999, expected ${current}`);
+  expectFailure(newer, `version 999, expected ${runtimeSchemaVersion}`);
   expectFailure(newer, 'Upgrade OVH to a version that supports this database');
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 999 });
 });

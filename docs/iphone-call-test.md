@@ -107,6 +107,9 @@ microphone first plays the sound quietly or not at all.
    sound, about two seconds after the tap.
 3. Start a call, tap **End** and tap **Start call** during the sound. Pass: the
    sound stops, the new call connects and you can hear and be heard.
+4. Open an audio file under **Texts and files**. Start a call, tap **End** and tap
+   play during the sound. Pass: you hear the whole hang-up sound and the file plays
+   through the speaker.
 
 ## Check the sound key without a provider call
 

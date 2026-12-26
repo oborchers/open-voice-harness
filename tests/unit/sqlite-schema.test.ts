@@ -1,7 +1,11 @@
+import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { oldestSchemaVersion, runtimeSchemaVersion } from '@ovh/core';
 import { migrations } from '../../packages/core/src/migrations';
 import { initializeSchema, initializeVersionedSchema } from '../../packages/core/src/sqlite-schema';
-import { database } from './helpers';
+import { describeSchema } from '../fixtures/schema-description';
+import { database, port } from './helpers';
 
 const original = {
   version: 1,
@@ -15,7 +19,8 @@ const indexCategory = { version: 3, sql: 'CREATE INDEX notes_category ON notes(c
 
 test('the SQLite migration register lists every numbered module in order', async () => {
   const versions = migrations.map(({ version }) => version);
-  expect(versions).toEqual(Array.from({ length: migrations.length }, (_, index) => index + 1));
+  expect(versions).toEqual(versions.map((_, index) => oldestSchemaVersion + index));
+  expect(versions.at(-1)).toBe(runtimeSchemaVersion);
   const modules = [...new Bun.Glob('[0-9][0-9][0-9].ts').scanSync('packages/core/src/migrations')];
   expect(modules.sort()).toEqual(
     versions.map((version) => String(version).padStart(3, '0') + '.ts'),
@@ -26,7 +31,7 @@ test('the SQLite migration register lists every numbered module in order', async
       string,
       unknown
     >;
-    const registered = migrations[version - 1];
+    const registered = migrations[version - oldestSchemaVersion];
     expect(registered?.version).toBe(version);
     expect(Object.values(module)).toContain(registered);
   }
@@ -39,6 +44,54 @@ test('the SQLite migration register lists every numbered module in order', async
     db.close();
   }
 });
+
+test('a new database has the schema that v0.14.0 created', () => {
+  const released = new Database(':memory:', { strict: true });
+  const fresh = new Database(':memory:', { strict: true });
+  try {
+    released.exec(readFileSync('tests/fixtures/runtime-v0.14.0.sql', 'utf8'));
+    for (const db of [released, fresh]) initializeSchema(port(db));
+    expect(describeSchema(fresh)).toEqual(describeSchema(released));
+    expect(fresh.query('SELECT * FROM retention').all()).toEqual([{ singleton: 1, floor: 0 }]);
+  } finally {
+    released.close();
+    fresh.close();
+  }
+});
+
+test('an empty database starts at the first step and continues through the later ones', () => {
+  const db = database();
+  try {
+    initializeVersionedSchema(db, [
+      { ...original, version: 5 },
+      { ...addCategory, version: 6 },
+    ]);
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 6 });
+    expect(db.query('SELECT * FROM notes').all()).toEqual([{ value: 'keep', category: 'general' }]);
+  } finally {
+    db.close();
+  }
+});
+
+test.each([-1, 4, 7])(
+  'a database at version %i outside the steps is rejected unchanged',
+  (found) => {
+    const db = database();
+    try {
+      db.exec(`CREATE TABLE probe (value TEXT); PRAGMA user_version=${found}`);
+      expect(() =>
+        initializeVersionedSchema(db, [
+          { ...original, version: 5 },
+          { ...addCategory, version: 6 },
+        ]),
+      ).toThrow(`SQLite schema version ${found} is unsupported. Expected 6.`);
+      expect(db.query('SELECT name FROM sqlite_schema').all()).toEqual([{ name: 'probe' }]);
+      expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: found });
+    } finally {
+      db.close();
+    }
+  },
+);
 
 test('production SQLite schema creation stays inside the numbered migration modules', async () => {
   const sources = ['packages/*/src', 'apps', 'scripts'].flatMap((root) => [

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { approvalView } from '../../apps/web/state/approvals';
-import { fileSize, mediaTypeOf } from '../../apps/web/state/attachments';
+import { fileSize, mediaTypeOf, pickerTypes } from '../../apps/web/state/attachments';
 import { callLabel, endNotice, inCall } from '../../apps/web/state/call';
 import { conversationFiles } from '../../apps/web/state/conversation-files';
 import { fields, list, text } from '../../apps/web/state/json';
@@ -435,6 +435,10 @@ test('a task shows the model and effort that its agent reported', () => {
 test('file types fall back to the extension and sizes read in plain units', () => {
   expect(mediaTypeOf('notes.MD', '')).toBe('text/markdown');
   expect(mediaTypeOf('a.bin', 'audio/x')).toBe('audio/x');
+  expect(mediaTypeOf('memo.M4A', 'audio/x-m4a')).toBe('audio/mp4');
+  expect(mediaTypeOf('memo', 'audio/x-m4a')).toBe('audio/mp4');
+  expect(pickerTypes({ mediaTypes: ['audio/mp4'] })).toBe('audio/mp4,audio/x-m4a');
+  expect(pickerTypes({ mediaTypes: ['audio/wav'] })).toBe('audio/wav');
   expect(mediaTypeOf('a', '')).toBe('application/octet-stream');
   expect([fileSize(3), fileSize(2048), fileSize(1024 * 1024 * 20), fileSize(1572864)]).toEqual([
     '3 B',

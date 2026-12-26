@@ -141,10 +141,17 @@ text's [unread inbox entry](backchannel.md#texts-on-screen).
 
 ### Files as artifacts
 
-A PDF or HTML file of a conversation has one artifact. Its `data.file` names the file with
-`id`, `name`, `mediaType` and `size`, and `data.text` holds only its summary: the sender's
-words, otherwise the first 600 characters of the text read from the file. The list of a
-conversation carries `file` too.
+A PDF, HTML, audio or video file of a conversation has one artifact. Its `data.file` names
+the file with `id`, `name`, `mediaType` and `size`, and `data.text` holds only its summary:
+the sender's words, otherwise the first 600 characters of the text read from the file. The
+list of a conversation carries `file` too.
+
+Audio and video are every type that starts with `audio/` or `video/`. OVH never reads what
+they hold, so their summary is the sender's words or empty, and `artifact_read` returns an
+empty `document`. The model learns name, type, size and those words, and is told not to
+claim anything about the content. The web app plays them in the browser's own player. It
+never starts by itself and cannot be started while this browser is in a call, also while the
+call connects again. A call that starts stops what plays.
 
 OVH creates it, closed, for every such file that appears in the conversation: one that the
 user sent, one that came with a notice and one that an agent's result holds. Those have no
@@ -671,7 +678,7 @@ internal thoughts and paths in text do not contribute result files.
 browser can refuse a file before uploading it.
 `profile.attachments.maxBytes` defaults to 20 MiB per file.
 `profile.attachments.maxPerMessage` defaults to 10. `mediaTypes` defaults to
-PNG, JPEG, WebP, GIF, PDF, plain text, Markdown, CSV, HTML, JSON and generic binary.
+PNG, JPEG, WebP, GIF, MP3, M4A (`audio/mp4`), WAV, MP4, WebM, PDF, plain text, Markdown, CSV, HTML, JSON and generic binary.
 Encoded request bytes and decoded file bytes are bounded. The server stores
 files below its local state directory, under generated conversation and upload
 IDs. Supplied filenames are metadata. Conversation deletion removes the files.

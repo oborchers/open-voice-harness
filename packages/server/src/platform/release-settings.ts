@@ -11,6 +11,9 @@ import { readLayer, writeLayer } from './runtime';
 
 const latestUrl = 'https://api.github.com/repos/oborchers/open-voice-harness/releases/latest';
 const notesUrl = 'https://github.com/oborchers/open-voice-harness/releases/tag/v';
+/** The installer of the last release that upgrades databases below the schema baseline. */
+export const baselineInstallerUrl =
+  'https://github.com/oborchers/open-voice-harness/releases/download/v0.14.0/ovh-installer.sh';
 const refreshMs = 60 * 60 * 1000;
 const dailyMs = 24 * refreshMs;
 const releaseTag = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[.\w-]+)?(?:\+[.\w-]+)?$/;

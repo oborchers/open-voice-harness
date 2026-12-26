@@ -6174,7 +6174,7 @@ export interface ArtifactAuthor1 {
   name?: string;
 }
 /**
- * The PDF or HTML file that an artifact shows. The artifact's text is then only its summary.
+ * The PDF, HTML, audio or video file that an artifact shows. The artifact's text is then only its summary.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ArtifactFile".
@@ -6246,7 +6246,7 @@ export interface ArtifactCreate {
    */
   text?: string;
   /**
-   * upl_ ID of a PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one. Omit for a text.
+   * upl_ ID of a PDF, HTML, audio or video file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one. Omit for a text.
    */
   file_id?: AttachmentId;
   /**
