@@ -3,6 +3,7 @@ import type { LiveConnect, LiveEvent, Scheduler } from '@ovh/core/contracts';
 import { validateAudioOffer } from './gpt-webrtc-provider';
 import type { GeminiInteractions } from './gemini-webrtc-provider';
 import { geminiSetup } from './gemini-setup';
+import { geminiCallVoice } from './gemini-voices';
 import { geminiProviderKeys } from './provider-events';
 import { providerDiagnostic } from './provider-diagnostic';
 import { object } from './protocol';
@@ -106,7 +107,14 @@ export class GeminiLink {
   }
   private async create(input: LiveConnect, current: () => boolean): Promise<string> {
     this.startup('provider_request');
-    const id = await this.sessions.create(geminiSetup(input), this.abort.signal, () =>
+    const { voice, replaced } = await geminiCallVoice(
+      input.voice,
+      input.language,
+      this.sessions.voices,
+    );
+    if (!current()) throw new Error('Stale WebRTC negotiation');
+    const spoken = voice ? { ...input, voice } : input;
+    const id = await this.sessions.create(geminiSetup(spoken), this.abort.signal, () =>
       this.startup('provider_authorized'),
     );
     if (!current()) {
@@ -115,6 +123,8 @@ export class GeminiLink {
     }
     this.id = id;
     this.startup('provider_session_created');
+    if (voice && replaced)
+      this.hooks.emit({ type: 'voiceReplaced', providerGen: this.generation, voice, replaced });
     return id;
   }
   private startup(phase: Extract<LiveEvent, { type: 'rtc.startup' }>['phase']): void {

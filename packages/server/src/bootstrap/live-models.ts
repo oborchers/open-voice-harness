@@ -83,7 +83,8 @@ export function liveModels(profile: Profile, options: Options) {
   };
 }
 
-async function credentialIdentity(source: Source) {
+/** Which endpoint and credential a cached list belongs to, without keeping the credential. */
+export async function credentialIdentity(source: Pick<Source, 'endpoint' | 'resolve' | 'slots'>) {
   const values = await Promise.all(
     source.slots.map(async ({ slot, required }) => {
       const value = await Promise.resolve()

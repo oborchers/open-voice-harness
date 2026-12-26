@@ -5,6 +5,7 @@ import type { VoiceRuntimePorts } from './runtime-ports';
 import type { toolServices } from './tools';
 import { activePreferredAgent } from './agent-settings';
 import { liveAdapter } from './voice';
+import { callVoices } from './live-voices';
 import { liveSecrets, workspaceSecrets } from './secrets';
 import { delegatedUsage, voiceUsage } from './live-usage';
 import { clientDispatcherPorts } from './client-dispatcher';
@@ -183,6 +184,10 @@ export function runtimeLive(
   sessionId: SessionId,
   services: ReturnType<typeof toolServices>,
 ) {
+  const voices = callVoices({
+    ...workspaceSecrets(loaded, ports.secrets),
+    ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
+  });
   const provider = replaceableLive(
     () => {
       const profile = structuredClone(loaded.config.values.profile);
@@ -195,6 +200,7 @@ export function runtimeLive(
           sockets: ports.liveSockets,
           webRtc: ports.webRtc,
           http: ports.liveHttp,
+          voices: voices(profile, selection.descriptor),
           timers: ports.liveScheduler,
           secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
           delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),

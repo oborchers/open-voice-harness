@@ -88,6 +88,7 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Speech wake and standby | [WebRTC speech wake and idle timeout][openai-context] | The configured threshold (0 to 1), and a speech wake policy with enabled standby. The threshold is omitted when unset. | Wake controls when inference starts or resumes, independently of active turn detection. |
 | Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1, 1.1 and 1.2 handle active turns. | The [create-session][openai-create] schema exposes no active speech threshold, end-of-speech silence or automatic interruption setting. Speech eagerness is a separate startup setting on 1.2. |
 | Speech eagerness | [Startup `speech_eagerness`: low, medium, high][openai-context] | Optional `speechEagerness` on 1.2. Unset sends no field. | Medium is the provider default. Immutable after startup. OVH does not offer or send it for 1.1 or 1 because their support is unverified. |
+| Voice defaults | [Documented voice languages][openai-context] | One fixed voice for a configured language without a choice. See [voices](#voices). | |
 | Built-in voices | [48 voices and documented language/regional influence][openai-context] | All 48 choices, custom voice IDs, optional BCP-47 `language` and `accent` metadata | Ten legacy voices have no published language metadata. Unspecified accents are omitted. No voice language is enforced. |
 | Video input | [GPT-Live 1.2 WebRTC video][openai-model-12] | Audio only | Gap: Video negotiation and video delegation are outside this integration. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
@@ -253,6 +254,7 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz | The browser plays the negotiated media track. |
 | Audio format conversion | Native rates above | None | The browser and Google negotiate the media. |
 | Transcript grouping | [Transcripts with IDs for both sides][gemini-interactions] | Each utterance keeps its transcript ID | Interim parts only signal that the caller speaks. A turn ends when the status is `idle` or `requires_action`, or on `output.interrupted`. |
+| Voices | [30 built-in voices][gemini-speech] and the [voice library][gemini-voices] | Both, by language, plus a custom ID. See [voices](#voices). | The library is read for one language and region at a time, because Google's list matches no bare language code. Voices of languages outside the SpeechConfig codes can only be entered by ID. Over WebRTC, eight German library voices were accepted (2026-12-26). |
 | Conversation language | [Live supported languages][gemini-languages] and the narrower [SpeechConfig language codes][gemini-speech] | The picker uses the Live list and accepts a custom tag. An explicit language goes in system instructions. OVH also sends the code in `speech_config` for documented codes. | Unset language leaves both the instruction and code out. Languages outside the SpeechConfig list use instructions alone. Sources checked 2026-12-13. |
 | Other media input | [Text and images][gemini-live] | User text | Gap: DR-1263 (Bilder und Video aus dem Chat direkt an Gemini Live im Open Voice Harness übergeben). |
 | Interruption | [Server detection over WebRTC][gemini-interactions] | Provider | Google rejects manual detection over WebRTC. The page mutes on `output.interrupted` and unmutes at the next answer. |
@@ -358,6 +360,31 @@ gate in pages up to 16 KiB, subject to `profile.tools.output_bytes`. When the
 reader is unavailable or the core prompt is too large, the call gives a local
 error with source paths and sizes. `ovh doctor` reports the planned delivery
 and identifies sources that cannot fit.
+
+## Voices
+
+Both providers describe a voice with the same fields: ID, name, language, accent and a short
+description. A field that no source states is left out. `GET /v1/settings/voices` lists them by
+language. The OpenAI list is the documented one. The Gemini list comes from
+[`voices.list`](https://ai.google.dev/api/voices) with the server's key, is kept for an hour and
+falls back to the built-in names when Google cannot be read. Neither provider offers a ready sample
+of a voice, so OVH plays none: a sample would be a paid call.
+
+A voice that you choose, or that the profile names, stays. Without a choice a call takes the voice
+of its configured language:
+
+| Provider    | Language                                | Voice                                                                                                                                                                                                                                                                             |
+| ----------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GPT-Live    | a language with a documented voice      | One fixed voice, such as `juni` for German and `gleam` for English                                                                                                                                                                                                                |
+| GPT-Live    | none configured, or no documented voice | Provider default                                                                                                                                                                                                                                                                  |
+| Gemini Live | none configured                         | `Kore`                                                                                                                                                                                                                                                                            |
+| Gemini Live | German, any region                      | `de-de-assistant-5`, chosen by ear                                                                                                                                                                                                                                                |
+| Gemini Live | every other language                    | The first voice by ID of that language and region that Google recommends for "Conversational / Edu", else the first by ID. A language without a region stands for `en-US`, `es-ES`, `fr-FR`, `pt-BR` or its only SpeechConfig code. Without a readable list the provider decides. |
+
+When Google no longer lists the library voice of a Gemini call, the call uses another voice of the
+same language and region and says so in a note on the screen. The saved choice stays as it is. A
+list that cannot be read within 2.5 seconds changes nothing. Built-in voices and own `voice_` IDs
+are not checked.
 
 ## Text inference
 
@@ -574,6 +601,7 @@ delegation.
 [gemini-pricing]: https://aistudio.google.com/docs/pricing#gemini-live-1
 [openai-languages]: https://developers.openai.com/blog/prompting-multilingual-voice-agents
 [gemini-languages]: https://aistudio.google.com/docs/live-api/capabilities#supported-languages
+[gemini-voices]: https://ai.google.dev/api/voices
 [gemini-speech]: https://aistudio.google.com/api-reference/generate-content#SpeechConfig
 
 ### Text-model answers during a call

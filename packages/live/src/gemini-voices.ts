@@ -1,0 +1,131 @@
+import type { LiveModelCatalogPorts, LiveSettingOption } from '@ovh/core/contracts';
+import { object } from './protocol';
+import { defaultVoice } from './default-voices';
+import { geminiSpeechCodes } from './languages';
+
+/** A library voice as Google lists it. `context` names what Google recommends it for. */
+export type GeminiVoice = LiveSettingOption & { context?: string };
+
+export const geminiVoicesUrl = 'https://generativelanguage.googleapis.com/v1beta/voices';
+
+/** The region that a language without one stands for, because Google's list needs a region. */
+const regions: Record<string, string> = { en: 'en-US', es: 'es-ES', fr: 'fr-FR', pt: 'pt-BR' };
+
+export function geminiVoiceLanguage(language: string): string {
+  const wanted = language.toLowerCase();
+  const base = wanted.split('-')[0]!;
+  const exact = geminiSpeechCodes.find((code) => code.toLowerCase() === wanted);
+  if (exact) return exact;
+  // Another region of a language that Google names stays as asked.
+  if (wanted !== base) return language;
+  const first = geminiSpeechCodes.find((code) => code.toLowerCase().startsWith(`${base}-`));
+  return regions[base] ?? first ?? language;
+}
+
+/**
+ * The voice of a language without a fixed one: the first voice of the same language and region that
+ * Google recommends for "Conversational / Edu", by ID, or else the first by ID.
+ */
+export function pickGeminiVoice(
+  voices: readonly GeminiVoice[],
+  language: string,
+): string | undefined {
+  const same = voices
+    .filter((voice) => voice.language?.toLowerCase() === language.toLowerCase())
+    .sort((a, b) => a.value.localeCompare(b.value, 'en', { numeric: true }));
+  const talking = same.find((voice) =>
+    voice.context?.split('|').some((part) => part.trim() === 'Conversational / Edu'),
+  );
+  return (talking ?? same[0])?.value;
+}
+
+// A library voice names its language and region first. Built-in and own voices do not.
+const libraryId = /^([a-z]{2,3})-([a-z]{2})-/;
+
+/** The voices of one language, or undefined while Google's list cannot be read. */
+export type GeminiVoiceList = (language: string) => Promise<readonly GeminiVoice[] | undefined>;
+
+export interface CallVoice {
+  voice?: string;
+  /** The library voice that Google no longer lists and that `voice` stands in for. */
+  replaced?: string;
+}
+
+/**
+ * The voice of one call. A chosen voice stays, unless it is a library voice that Google's list
+ * no longer names: then another voice of the same language takes its place. An unread list
+ * changes nothing.
+ */
+export async function geminiCallVoice(
+  chosen: string | undefined,
+  language: string | undefined,
+  voices: GeminiVoiceList | undefined,
+): Promise<CallVoice> {
+  const wanted = chosen ?? defaultVoice('gemini-live', language);
+  const as = (voice: string | undefined) => (voice ? { voice } : {});
+  const library = wanted ? libraryId.exec(wanted) : null;
+  // Built-in and own voices are not in the library.
+  if (!voices || (wanted && !library)) return as(wanted);
+  const code = library
+    ? `${library[1]}-${library[2]!.toUpperCase()}`
+    : geminiVoiceLanguage(language!);
+  const list = await voices(code);
+  if (!list?.length) return as(wanted);
+  if (!wanted) return as(pickGeminiVoice(list, code));
+  const listed = (id: string | undefined) => list.some((voice) => voice.value === id);
+  if (listed(wanted)) return { voice: wanted };
+  const fixed = defaultVoice('gemini-live', code);
+  const next = listed(fixed) ? fixed : pickGeminiVoice(list, code);
+  return next ? { voice: next, replaced: wanted } : as(wanted);
+}
+
+const stated = [
+  ['language_code', 'language'],
+  ['accent', 'accent'],
+  ['description', 'description'],
+  ['context', 'context'],
+] as const;
+
+function geminiVoice(row: unknown): GeminiVoice | undefined {
+  const voice = object(row);
+  const id = voice['id'];
+  if (typeof id !== 'string' || !id) return;
+  const name = voice['display_name'];
+  const described: GeminiVoice = {
+    value: id,
+    label: typeof name === 'string' && name ? name : id,
+  };
+  for (const [from, to] of stated) {
+    const value = voice[from];
+    if (typeof value === 'string' && value) described[to] = value;
+  }
+  return described;
+}
+
+/**
+ * Google's prebuilt voices of one language. Its list takes a code with a region only, such as
+ * `de-DE`: a bare `de` matches nothing. https://ai.google.dev/api/voices
+ */
+export async function listGeminiVoices(
+  ports: LiveModelCatalogPorts,
+  language: string,
+): Promise<GeminiVoice[]> {
+  const authorization = { header: 'x-goog-api-key', secret: ports.secret('api_key') };
+  const url = new URL(geminiVoicesUrl);
+  url.searchParams.set('type', 'prebuilt');
+  url.searchParams.set('language_code', language);
+  url.searchParams.set('page_size', '1000');
+  const voices: GeminiVoice[] = [];
+  const tokens = new Set<string>();
+  for (;;) {
+    const page = object(await ports.get(url.href, authorization));
+    const rows = page['voices'] ?? [];
+    if (!Array.isArray(rows)) throw new Error('Invalid Gemini voice list');
+    voices.push(...rows.flatMap((row) => geminiVoice(row) ?? []));
+    const token = page['next_page_token'];
+    if (typeof token !== 'string' || !token) return voices;
+    if (tokens.has(token)) throw new Error('Repeated Gemini voice page');
+    tokens.add(token);
+    url.searchParams.set('page_token', token);
+  }
+}

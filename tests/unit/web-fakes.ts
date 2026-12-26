@@ -645,6 +645,14 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         ],
       }),
     saveLiveSettings: async () => api.liveSettings(),
+    liveVoices: (adapter) =>
+      Promise.resolve({
+        adapter: adapter as 'fake',
+        language: 'en',
+        languages: ['en'],
+        voices: [],
+        catalog: 'ready',
+      }),
     setApprovalMode: async (mode) => {
       value.mode = mode;
       await Promise.resolve();

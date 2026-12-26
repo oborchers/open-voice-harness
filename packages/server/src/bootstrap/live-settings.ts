@@ -13,6 +13,7 @@ import { parseCallLimitsInput } from '@ovh/core';
 import type { configuration } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import { liveModels } from './live-models';
+import { liveVoices } from './live-voices';
 import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
 import { callLimits } from './call-limits';
@@ -44,14 +45,26 @@ export function configuredLiveSettings(
   earconPaths: Record<string, string> = {},
 ) {
   const secrets = workspaceSecrets(loaded, ports.secrets);
-  const listModels = Object.assign(
-    liveModels(loaded.config.values.profile, {
-      ...secrets,
-      ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
-    }),
-    { summaryAccess: summaryAccess(secrets) },
-  );
-  return liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
+  const options = {
+    ...secrets,
+    ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
+  };
+  const listModels = Object.assign(liveModels(loaded.config.values.profile, options), {
+    summaryAccess: summaryAccess(secrets),
+  });
+  const settings = liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
+  const listVoices = liveVoices(loaded.config.values.profile, registry, options);
+  return {
+    ...settings,
+    voices: (adapter: string, language?: string) =>
+      listVoices(
+        adapter,
+        language ??
+          (loaded.config.origins['profile.language'] === 'defaults'
+            ? undefined
+            : loaded.config.values.profile.language),
+      ),
+  };
 }
 
 export function liveSettings(

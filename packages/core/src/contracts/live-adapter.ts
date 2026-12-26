@@ -1,4 +1,5 @@
 import type {
+  LiveSettingOption,
   AdapterSettingValue,
   DetectorConfig,
   ExternalEnvelope,
@@ -151,6 +152,11 @@ export interface LiveAdapterPorts {
     request: LiveHttpRequest,
   ): Promise<{ status: number; json(): Promise<unknown>; text?(): Promise<string> }>;
   webRtc?: WebRtcProvider;
+  /** The provider's voices of one language, or undefined while they cannot be read. */
+  voices?(
+    this: void,
+    language: string,
+  ): Promise<readonly (LiveSettingOption & { context?: string })[] | undefined>;
   dispatcher?: ClientDispatcherPorts;
   delegatedUsage?(this: void, event: DelegatedUsage): void;
   lateVoiceUsage?: VoiceUsageObserver;

@@ -22,7 +22,7 @@ afterEach(async () => {
 async function render(
   field: Field,
   value: AdapterSettingValue | undefined,
-  options: { callLanguage?: string; changes?: (AdapterSettingValue | undefined)[] } = {},
+  options: { changes?: (AdapterSettingValue | undefined)[] } = {},
 ) {
   document.body.innerHTML = '<div id="root"></div>';
   await act(async () => {
@@ -33,7 +33,6 @@ async function render(
         field={field}
         value={value}
         disabled={false}
-        callLanguage={options.callLanguage}
         change={(next) => options.changes?.push(next)}
       />,
     );
@@ -47,32 +46,7 @@ const listed = () =>
     option.getAttribute('label'),
   ]);
 
-const voiceField = {
-  key: 'voice',
-  label: 'Voice',
-  kind: 'choice',
-  writable: 'browser',
-  customChoice: true,
-  options: [
-    { value: 'alloy', label: 'Alloy' },
-    { value: 'halo', label: 'Halo', language: 'en', accent: 'British' },
-    { value: 'nuri', label: 'Nuri', language: 'de' },
-    { value: 'juni', label: 'Juni', language: 'de' },
-  ],
-} as Field;
-
-test('a custom voice list puts the call language first and names the accent', async () => {
-  await render(voiceField, 'nuri', { callLanguage: 'de' });
-  expect(listed()).toEqual([
-    ['nuri', 'Nuri'],
-    ['juni', 'Juni'],
-    ['halo', 'Halo · British'],
-    ['alloy', 'Alloy'],
-  ]);
-  expect(document.querySelector<HTMLInputElement>('input')!.value).toBe('nuri');
-});
-
-test('another custom choice keeps its own order and labels', async () => {
+test('a custom choice keeps its own order and labels', async () => {
   const model = {
     key: 'model',
     label: 'Live model',
@@ -84,7 +58,7 @@ test('another custom choice keeps its own order and labels', async () => {
       { value: 'a-model', label: 'A' },
     ],
   } as Field;
-  await render(model, 'a-model', { callLanguage: 'de' });
+  await render(model, 'a-model');
   expect(listed()).toEqual([
     ['b-model', 'B'],
     ['a-model', 'A'],
@@ -92,7 +66,8 @@ test('another custom choice keeps its own order and labels', async () => {
 });
 
 test('a custom choice without options lists nothing', async () => {
-  await render({ ...voiceField, options: undefined } as unknown as Field, undefined);
+  const model = { key: 'model', label: 'Live model', kind: 'choice', customChoice: true };
+  await render({ ...model, writable: 'browser' } as Field, undefined);
   expect(listed()).toEqual([]);
 });
 

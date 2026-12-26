@@ -738,6 +738,18 @@ export type LiveEvent =
       observation: "observed";
     }
   | {
+      type: "voiceReplaced";
+      providerGen: number;
+      /**
+       * The voice that the call uses.
+       */
+      voice: string;
+      /**
+       * The voice that the provider no longer offers.
+       */
+      replaced: string;
+    }
+  | {
       type: "sessionLimit";
       providerGen: number;
       reason: "time_limit" | "cost_limit";
@@ -2792,32 +2804,7 @@ export interface LiveSettingField {
   /**
    * @minItems 1
    */
-  options?: [
-    {
-      value: string;
-      label: string;
-      /**
-       * Documented voice language as a BCP-47 tag. Omitted when unknown.
-       */
-      language?: string;
-      /**
-       * Documented regional influence. Omitted when unspecified.
-       */
-      accent?: string;
-    },
-    ...{
-      value: string;
-      label: string;
-      /**
-       * Documented voice language as a BCP-47 tag. Omitted when unknown.
-       */
-      language?: string;
-      /**
-       * Documented regional influence. Omitted when unspecified.
-       */
-      accent?: string;
-    }[]
-  ];
+  options?: [LiveSettingOption, ...LiveSettingOption[]];
   minimum?: number;
   maximum?: number;
   step?: number;
@@ -2829,6 +2816,28 @@ export interface LiveSettingField {
    * Internal units per unit shown in the browser.
    */
   displayScale?: number;
+}
+/**
+ * One choice of a setting. A voice adds what its provider states about it.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveSettingOption".
+ */
+export interface LiveSettingOption {
+  value: string;
+  label: string;
+  /**
+   * Documented voice language as a BCP-47 tag. Omitted when unknown.
+   */
+  language?: string;
+  /**
+   * Documented regional influence. Omitted when unspecified.
+   */
+  accent?: string;
+  /**
+   * The provider's short description of a voice. Omitted when it gives none.
+   */
+  description?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -7398,6 +7407,30 @@ export interface PublicConfig {
     name: string;
     origin: string;
   };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveVoiceList".
+ */
+export interface LiveVoiceList {
+  adapter: AdapterName;
+  /**
+   * The language code that the provider list was read for.
+   */
+  language: string;
+  /**
+   * The languages that can be asked for.
+   */
+  languages: string[];
+  /**
+   * The voices of the language, then the built-in voices that it does not name.
+   */
+  voices: LiveSettingOption[];
+  /**
+   * The voice of a call in the requested language for which nobody chose one. Omitted when the provider decides.
+   */
+  defaultVoice?: string;
+  catalog: ModelCatalogStatus;
 }
 /**
  * The keys that the settings added per agent, as references to the key store.

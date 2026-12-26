@@ -218,6 +218,7 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
       else if (key === 'idle_warning') values.idleWarning = detail ?? 'The call is about to end.';
       else if (key === 'provider_expiring')
         values.providerWarning = detail ?? 'The voice provider is about to disconnect.';
+      else if (key === 'voice_replaced' && detail) values.providerWarning = detail;
       else return false;
       changed();
       return true;

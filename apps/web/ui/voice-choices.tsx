@@ -1,15 +1,11 @@
+import type { LiveSettings } from '@ovh/core/contracts';
 import type { LivePreferences } from './live-preferences';
 import { adapterChange, findAdapter } from './adapter-change';
 import { PanelField } from './panel-field';
 import { SettingSelect } from './setting-select';
 import { callScope } from './reasoning-picker';
-import {
-  eagernessChoices,
-  providerDefault,
-  voiceChoices,
-  voiceSummary,
-  type VoiceOption,
-} from './voice-options';
+import { eagernessChoices, providerDefault } from './voice-options';
+import { VoicePicker, type VoiceQuery } from './voice-picker';
 
 const nextCall = 'Applies to the next call';
 
@@ -37,12 +33,6 @@ function voiceFields(preferences: LivePreferences) {
   };
 }
 
-/** The value that a cleared choice returns to, named so the first entry does not claim the provider default. */
-function inherited(value: unknown, voices: readonly VoiceOption[] = []) {
-  if (typeof value !== 'string' || !value) return undefined;
-  return voiceSummary(voices, value)?.split(' · ')[0] ?? value;
-}
-
 /** The adapter offers a voice list or a speech eagerness for the chosen model. */
 export function hasVoiceChoices(preferences: LivePreferences) {
   const { voice, eagerness } = voiceFields(preferences);
@@ -66,40 +56,55 @@ export function VoiceChoices({
     <div role="group" aria-label="Voice choices" className="space-y-3">
       {callScope(settings, inCall) !== nextCall && <p className="text-xs text-muted">{nextCall}</p>}
       <div className={voice && eagerness ? 'grid grid-cols-2 gap-3' : 'grid gap-3'}>
-        {voice && <VoiceField preferences={preferences} voice={voice} />}
+        {voice && (
+          <VoiceSetting
+            settings={current}
+            callLanguage={callLanguage(preferences)}
+            query={preferences.voiceQuery(current.descriptor.id)}
+            disabled={preferences.status.busy}
+            change={adapterChange(settings, current, preferences.save).change}
+            panelClass="order-last col-span-full"
+          />
+        )}
         {eagerness && <PauseField preferences={preferences} />}
       </div>
     </div>
   );
 }
 
-type Field = NonNullable<ReturnType<typeof voiceFields>['voice']>;
-
-function VoiceField({ preferences, voice }: { preferences: LivePreferences; voice: Field }) {
-  const { settings, current } = voiceFields(preferences);
-  if (!settings || !current) return null;
-  const { change } = adapterChange(settings, current, preferences.save);
-  const voices: readonly VoiceOption[] = voice.options ?? [];
-  const chosen = current.values['voice'];
-  const voiceId = typeof chosen === 'string' && chosen ? chosen : undefined;
+/** The voice of one provider, the same field in the call panel and in Settings. */
+export function VoiceSetting({
+  settings,
+  callLanguage,
+  query,
+  disabled,
+  change,
+  panelClass,
+}: {
+  settings: LiveSettings['adapters'][number];
+  callLanguage: string | undefined;
+  query: VoiceQuery;
+  disabled: boolean;
+  change: (key: string, value: string | undefined) => void;
+  panelClass?: string;
+}) {
+  const field = settings.descriptor.settings.find(({ key }) => key === 'voice');
+  if (!field) return null;
+  const id = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
   return (
-    <PanelField title="Voice">
-      <SettingSelect
-        label="Voice"
-        hideLabel
-        wideList
-        value={voiceId ?? providerDefault}
-        valueLabel={voiceSummary(voices, voiceId) ?? 'Default'}
-        options={voiceChoices(
-          voices,
-          callLanguage(preferences),
-          voiceId,
-          inherited(current.defaults['voice'], voices),
-        )}
-        disabled={preferences.status.busy}
-        change={(next) => change('voice', next === providerDefault ? undefined : next)}
-      />
-    </PanelField>
+    <VoicePicker
+      // Another provider has other voices and another open list.
+      key={settings.descriptor.id}
+      value={id(settings.values['voice'])}
+      listed={field.options ?? []}
+      profileVoice={id(settings.defaults['voice'])}
+      callLanguage={callLanguage}
+      query={query}
+      custom={field.customChoice === true}
+      disabled={disabled}
+      change={(value) => change('voice', value)}
+      {...(panelClass ? { panelClass } : {})}
+    />
   );
 }
 
@@ -116,7 +121,11 @@ function PauseField({ preferences }: { preferences: LivePreferences }) {
         hideLabel
         {...(set ? {} : { valueLabel: 'Default' })}
         value={set ? chosen : providerDefault}
-        options={eagernessChoices(inherited(current.defaults['speechEagerness']))}
+        options={eagernessChoices(
+          typeof current.defaults['speechEagerness'] === 'string'
+            ? current.defaults['speechEagerness']
+            : undefined,
+        )}
         disabled={preferences.status.busy}
         change={(next) => change('speechEagerness', next === providerDefault ? undefined : next)}
       />

@@ -102,7 +102,7 @@ unless `--first-answer-language` says otherwise, with the call language set to `
 ```sh
 bun run build
 bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 0 --offer-runs 0 \
-  --first-answer-runs 1 --voices Kore,de-de-assistant-1 --max-usd 0.5 --report gemini-voices.json
+  --first-answer-runs 1 --voices Kore,de-de-assistant-5 --max-usd 0.5 --report gemini-voices.json
 ```
 
 A process with one run takes about a minute, an estimate and not a measurement. Without

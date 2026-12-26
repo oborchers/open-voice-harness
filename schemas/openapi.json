@@ -10102,6 +10102,122 @@
         }
       }
     },
+    "/v1/settings/voices": {
+      "get": {
+        "operationId": "get__v1_settings_voices",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "adapter",
+            "required": true,
+            "description": "The voice provider whose voices are listed.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "description": "Language code such as de or de-DE. Omit for the configured call language.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveVoiceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/live": {
       "get": {
         "operationId": "get__v1_settings_live",
@@ -16246,6 +16362,33 @@
               "type",
               "providerGen",
               "observation"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "voiceReplaced"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "voice": {
+                "type": "string",
+                "description": "The voice that the call uses."
+              },
+              "replaced": {
+                "type": "string",
+                "description": "The voice that the provider no longer offers."
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "voice",
+              "replaced"
             ]
           },
           {
@@ -26575,6 +26718,81 @@
           "issues"
         ]
       },
+      "LiveSettingOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One choice of a setting. A voice adds what its provider states about it.",
+        "properties": {
+          "value": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Documented voice language as a BCP-47 tag. Omitted when unknown."
+          },
+          "accent": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Documented regional influence. Omitted when unspecified."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The provider's short description of a voice. Omitted when it gives none."
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ]
+      },
+      "LiveVoiceList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "$ref": "#/components/schemas/AdapterName"
+          },
+          "language": {
+            "type": "string",
+            "description": "The language code that the provider list was read for."
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The languages that can be asked for."
+          },
+          "voices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveSettingOption"
+            },
+            "description": "The voices of the language, then the built-in voices that it does not name."
+          },
+          "defaultVoice": {
+            "type": "string",
+            "description": "The voice of a call in the requested language for which nobody chose one. Omitted when the provider decides."
+          },
+          "catalog": {
+            "$ref": "#/components/schemas/ModelCatalogStatus"
+          }
+        },
+        "required": [
+          "adapter",
+          "language",
+          "languages",
+          "voices",
+          "catalog"
+        ]
+      },
       "LiveSettingField": {
         "type": "object",
         "additionalProperties": false,
@@ -26677,32 +26895,7 @@
           "options": {
             "type": "array",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "label": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "language": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Documented voice language as a BCP-47 tag. Omitted when unknown."
-                },
-                "accent": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Documented regional influence. Omitted when unspecified."
-                }
-              },
-              "required": [
-                "value",
-                "label"
-              ]
+              "$ref": "#/components/schemas/LiveSettingOption"
             },
             "minItems": 1
           },

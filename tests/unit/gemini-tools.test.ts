@@ -36,6 +36,22 @@ function results(clock = harness()) {
   };
 }
 
+test('a call without a chosen voice takes one of its language, a chosen one stays', () => {
+  const unchosen = {
+    instructions: input.instructions,
+    history: [],
+    model: input.model,
+    providerGen: input.providerGen,
+    language: 'de-DE',
+  };
+  expect(geminiSetup(unchosen).generation_config?.speech_config).toEqual([
+    { voice: 'de-de-assistant-5', language: 'de-DE' },
+  ]);
+  expect(geminiSetup({ ...input, language: 'de-DE' }).generation_config?.speech_config).toEqual([
+    { voice: 'Kore', language: 'de-DE' },
+  ]);
+});
+
 test('setup preserves the JSON Schema and forwards language only when supplied', () => {
   const setup = geminiSetup({
     ...input,
