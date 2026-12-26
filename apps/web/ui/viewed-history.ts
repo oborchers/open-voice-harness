@@ -102,6 +102,15 @@ function historyDestination(target: HistoryTarget | undefined, history: History 
 type Location = Pick<ReturnType<typeof useViewedHistory>, 'files' | 'edges'>;
 
 /** What the thread and the file list show: the window, and the whole transcript once it was read. */
+/** Only the selected conversation reports its requests. */
+function useOpenQuestions({ conversationId, requests }: SessionState, viewed: string | undefined) {
+  return useMemo(() => {
+    if (!viewed || viewed !== conversationId) return undefined;
+    const open = Object.values(requests).filter(({ state }) => state === 'open');
+    return new Set<string>(open.map(({ id }) => id));
+  }, [conversationId, requests, viewed]);
+}
+
 export function useWindowView(
   history: History | undefined,
   location: Location,
@@ -122,6 +131,7 @@ export function useWindowView(
   );
   return {
     items,
+    openQuestions: useOpenQuestions(session, viewed),
     files: { ...location.files, items: fileItems },
     // Which ends of the window have more, and what the read of them is doing.
     edges: {

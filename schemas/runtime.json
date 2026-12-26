@@ -7862,6 +7862,10 @@
           "enum": ["tool_call", "tool_result", "task_reply", "agent_call", "agent_result"]
         },
         "source": { "type": "string" },
+        "sender": {
+          "type": "string",
+          "description": "Who answered, as the server reports it. A name only, which grants nothing."
+        },
         "tool": { "type": "string" },
         "title": { "type": "string" },
         "workingFolder": {
@@ -7927,7 +7931,7 @@
         },
         "sender": {
           "type": "string",
-          "description": "Who sent the files of this message."
+          "description": "Who sent this message. Set only for a message from outside the runtime."
         },
         "attachments": {
           "type": "array",
@@ -7998,7 +8002,7 @@
         },
         "sender": {
           "type": "string",
-          "description": "Who sent the files of this message."
+          "description": "Who sent this message. Set only for a message from outside the runtime."
         },
         "attachments": {
           "type": "array",
