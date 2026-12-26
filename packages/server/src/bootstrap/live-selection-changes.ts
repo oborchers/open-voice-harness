@@ -18,19 +18,12 @@ interface Runtime {
   liveResolved(): ResolvedLive;
 }
 
-export function liveVoice(
-  adapter: string,
-  { connection, transport }: ResolvedLive,
-): LiveVoiceSelection {
-  return { adapter, transport, ...(connection.model ? { model: connection.model } : {}) };
+export function liveVoice(adapter: string, { connection }: ResolvedLive): LiveVoiceSelection {
+  return { adapter, ...(connection.model ? { model: connection.model } : {}) };
 }
 
 export function matchesVoice(current: LiveVoiceSelection, next: LiveVoiceSelection): boolean {
-  return (
-    current.adapter === next.adapter &&
-    current.model === next.model &&
-    current.transport === next.transport
-  );
+  return current.adapter === next.adapter && current.model === next.model;
 }
 
 export function liveSelectionChanges(

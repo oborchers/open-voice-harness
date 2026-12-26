@@ -21,10 +21,8 @@ import type {
   AgentEvent,
   RequestAnswer,
   PendingInput,
-  AudioHeader,
   LiveEvent,
   LiveSelectionStatus,
-  PlaybackProgress,
   ProfileText,
   ProviderCloseReason,
 } from './generated';
@@ -75,7 +73,6 @@ export interface LiveAdapter {
   ): boolean | void;
   /** Best-effort spoken status while an existing tool is still pending. */
   toolProgress?(text: ProfileText): void;
-  sendAudio(frame: AudioPacket): boolean;
   /** Submit user text to the open channel. Success means acceptance by the transport. */
   sendText?(input: ExternalEnvelope, reply?: ProfileText): boolean;
   /** Add an already displayed own answer. A reply instruction explicitly requests speech. */
@@ -85,7 +82,6 @@ export interface LiveAdapter {
     reply?: ProfileText,
   ): boolean;
   subscribe(listener: (event: LiveEvent) => void): () => void;
-  reportPlayed(progress: PlaybackProgress): void;
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
   cancelResponse(): void;
   /** Confirmed local speech boundaries, used only when the adapter selects local detection. */
@@ -105,7 +101,7 @@ export interface LiveAdapter {
     changeId: string,
     report: (status: LiveSelectionStatus) => void,
   ): Promise<LiveSelectionStatus['status']>;
-  negotiate?(offer: string, answerReady?: (sdp: string) => void): Promise<string>;
+  negotiate(offer: string, answerReady?: (sdp: string) => void): Promise<string>;
   /** A message of the provider's data channel, passed on by the page that carries the media. */
   providerEvent?(connection: number, data: string, more: boolean): void;
   /** The caller has heard the ready tone, so a first spoken line is not cut off. */
@@ -124,16 +120,6 @@ export interface LiveRecording {
 export interface LiveRecordingHistory {
   suffixLengths: number[];
   agentResults: boolean;
-}
-export interface AudioPacket {
-  header: AudioHeader;
-  samples: Int16Array;
-}
-/** Injectable media channel. Browser WebRTC can implement its own path later. */
-export interface AudioTransport {
-  send(frame: AudioPacket): boolean;
-  clear(playbackEpoch: number): void;
-  close(): void;
 }
 export interface LiveSocket {
   send(data: string): boolean;
@@ -176,7 +162,7 @@ export interface ClientLink {
   readonly localBrowser?: boolean;
   readonly caller?: string;
   readonly userAgent?: string;
-  send(data: string | Uint8Array): boolean;
+  send(data: string): boolean;
   close(): void;
 }
 export interface ClientLease {

@@ -25,10 +25,8 @@ export async function configureDetector(
     speech: (event) => {
       // Record the cause before RTC emits clear, so reports can correlate the stop.
       c.events.speech(event);
-      if (c.rtc) {
-        c.rtc.forwarded.heard(event.speaking);
-        c.rtc.speech(event.speaking && event.mode === 'barge-in');
-      } else c.post({ type: 'speech', event });
+      c.rtc?.forwarded.heard(event.speaking);
+      c.rtc?.speech(event.speaking && event.mode === 'barge-in');
     },
     error: () => c.events.error(),
     now: () => c.context.currentTime * 1000,
@@ -51,10 +49,8 @@ export async function updateDucking(c: DeviceContext): Promise<void> {
     devices,
     c.rtc?.outputSink ?? c.outputSink,
   );
-  // On an iPhone leftovers of the voice reach the detector, and ducking would follow the voice itself.
-  c.duckingAllowed = decision.duckingAllowed && !(c.tapForCapture && !c.rtc);
+  c.duckingAllowed = decision.duckingAllowed;
   c.rtc?.allowDucking(c.duckingAllowed);
-  c.post({ type: 'duck-policy', allowed: c.duckingAllowed });
   c.events.state({ ...c.state(), ...decision, duckingAllowed: c.duckingAllowed });
   applySuspicion(c);
 }
@@ -64,6 +60,5 @@ function applySuspicion(c: DeviceContext): void {
   c.duckingActive = speaking;
   const time = c.context.currentTime * 1000;
   c.events.state({ time, ducking: speaking, duckProbability: c.duckProbability });
-  if (c.rtc) c.rtc.suspect(speaking);
-  else c.post({ type: 'duck', speaking, time });
+  c.rtc?.suspect(speaking);
 }

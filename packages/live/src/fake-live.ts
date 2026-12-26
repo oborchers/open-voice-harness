@@ -1,6 +1,5 @@
 import { offlineSdpAnswer } from '@ovh/core/contracts';
 import type {
-  AudioPacket,
   ExternalEnvelope,
   HistoryItem,
   LiveAdapter,
@@ -8,11 +7,9 @@ import type {
   InjectionMode,
   ProfileText,
   LiveEvent,
-  PlaybackProgress,
 } from '@ovh/core/contracts';
 
 export const fakeLiveCapabilities = {
-  interruptionSources: [] as ('provider' | 'local')[],
   detectionSettings: [] as NonNullable<LiveAdapter['capabilities']['detectionSettings']>,
   duplex: 'full',
   protocolRevision: 'ovh.fake.v1',
@@ -25,7 +22,6 @@ export class FakeLive implements LiveAdapter {
   private connected = false;
   readonly received: ExternalEnvelope[] = [];
   private readonly listeners = new Set<(event: LiveEvent) => void>();
-  readonly progress: PlaybackProgress[] = [];
   history: HistoryItem[] = [];
   /** A test with a local media peer scripts its own SDP answer. */
   constructor(private readonly answer: string = offlineSdpAnswer) {}
@@ -52,15 +48,9 @@ export class FakeLive implements LiveAdapter {
     this.inject(answer, 'silent');
     return true;
   }
-  sendAudio(_frame: AudioPacket): boolean {
-    return false;
-  }
   subscribe(listener: (event: LiveEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
-  }
-  reportPlayed(progress: PlaybackProgress): void {
-    this.progress.push(progress);
   }
   submitToolResult(
     _callId: string,

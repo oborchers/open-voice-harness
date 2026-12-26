@@ -52,34 +52,20 @@ function capture(
 ): HearingCapture & { close(): void } {
   const exported = db.query('SELECT 1 FROM exported WHERE session=?');
   const prune = db.query('DELETE FROM chunks WHERE session=? AND received<?');
-  const source = db.query(
-    "SELECT metadata FROM chunks WHERE session=? AND source='relay' AND generation=? AND segment=?",
-  );
   const insert = db.query(`
-    INSERT INTO chunks(session, received, source, generation, segment, metadata, pcm)
-    VALUES(?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO chunks(session, received, source, generation, metadata, pcm)
+    VALUES(?, ?, ?, ?, ?, ?)
   `);
   const enabled = (id: SessionId) => !closed && !failed && !exported.get(id);
   const append = db.transaction((id: SessionId, chunk: HearingChunk, pcm: Buffer) => {
     if (!enabled(id)) return;
     const metadata: Partial<HearingChunk> = { ...chunk };
     delete metadata.pcm;
-    if (chunk.source === 'worklet' && chunk.sourceSegment !== undefined) {
-      const row = source.get(id, chunk.providerGen, chunk.sourceSegment) as {
-        metadata: string;
-      } | null;
-      if (row) {
-        const { responseId, turnId } = JSON.parse(row.metadata) as HearingChunk;
-        if (responseId !== undefined) metadata.responseId = responseId;
-        if (turnId !== undefined) metadata.turnId = turnId;
-      }
-    }
     insert.run(
       id,
       chunk.receivedAtMs,
       chunk.source,
       chunk.providerGen,
-      chunk.sourceSegment ?? null,
       JSON.stringify(metadata),
       pcm,
     );

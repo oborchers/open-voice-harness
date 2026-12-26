@@ -167,11 +167,11 @@ function publicChoice(
   supported: (key: string, value: string) => boolean,
 ): Field {
   const { key, options, ...setting } = field;
-  if (key !== 'model' && key !== 'transport' && !catalogs[key]) return field;
+  if (key !== 'model' && !catalogs[key]) return field;
   const catalog = catalogs[key];
   const models = catalog?.status === 'ready' ? catalog.models : undefined;
   const suggestions =
-    key !== 'transport' && models !== undefined
+    models !== undefined
       ? models.map((value) => ({
           value,
           label: options?.find((option) => option.value === value)?.label ?? value,
@@ -179,8 +179,7 @@ function publicChoice(
       : options;
   const usable = suggestions?.filter(({ value }) => supported(key, value)) ?? [];
   const recommended = latestModelGeneration(usable.map(({ value }) => value));
-  const choices =
-    key === 'transport' ? usable : usable.filter(({ value }) => recommended.includes(value));
+  const choices = usable.filter(({ value }) => recommended.includes(value));
   const [first, ...rest] = choices;
   return { ...setting, key, ...(first ? { options: [first, ...rest] } : {}) };
 }

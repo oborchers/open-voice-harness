@@ -225,7 +225,7 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
     },
     output(this: void, playing: boolean) {
       mobile?.output(playing);
-      // The player reports on every progress tick, only a change is news.
+      // The page reports the output repeatedly, only a change is news.
       if (playing === (values.playing === true)) return;
       if (playing) values.playing = true;
       else delete values.playing;

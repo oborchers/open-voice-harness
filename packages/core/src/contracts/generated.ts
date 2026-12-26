@@ -255,18 +255,12 @@ export type AudioControl =
       frame: number;
       rate: number;
       timeMs: number;
-      sourceSegment?: number;
-      sourcePosition?: number;
       pcm: string;
     }
   | {
       type: "hello";
       version: 1;
       resumeToken?: string;
-      lastPlayed?: {
-        segment: number;
-        samplePosition: number;
-      };
       newStart?: boolean;
       /**
        * @maxItems 16
@@ -379,19 +373,7 @@ export type AudioControl =
       providerGen: number;
       playbackEpoch: number;
       time: number;
-      renderFrame?: number;
-      requestedFrame?: number;
-      flushFrame?: number;
-      quantumFrames?: number;
       sampleRate?: number;
-      queueSamples?: number;
-      targetMs?: number;
-      underruns?: number;
-      rebufferings?: number;
-      /**
-       * Time by which available PCM is behind its local render schedule, independent of queue depth.
-       */
-      renderDelayMs?: number;
       captureRate?: number;
       channels?: number;
       baseLatencyMs?: number;
@@ -400,11 +382,6 @@ export type AudioControl =
       echoCancellation?: boolean;
       noiseSuppression?: boolean;
       autoGainControl?: boolean;
-      sourceSegment?: number;
-      sourcePosition?: number;
-      sourceSamples?: number;
-      wakePrefixSamples?: number;
-      wakeToRenderMs?: number;
       microphoneState?: "on" | "off" | "paused";
       deviceChangeReason?: "devicechange" | "track_ended" | "context_resumed";
       previousDevice?: "audioinput" | "none";
@@ -593,16 +570,6 @@ export type LiveEvent =
       expiresAt?: number;
     }
   | {
-      type: "audio";
-      providerGen: number;
-      segment: number;
-      position: number;
-      audio: string;
-      responseId?: string;
-      turnId?: number;
-      attribution: "unknown";
-    }
-  | {
       type: "transcript";
       providerGen: number;
       role: "user" | "assistant";
@@ -741,14 +708,6 @@ export type LiveEvent =
       type: "sessionLimit";
       providerGen: number;
       reason: "time_limit" | "cost_limit";
-    }
-  | {
-      type: "outputTurn";
-      providerGen: number;
-      responseId: string;
-      startPosition: number;
-      endPosition: number;
-      interrupted: boolean;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1898,14 +1857,6 @@ export interface DetectorConfig {
  * via the `definition` "PlayerConfig".
  */
 export interface PlayerConfig {
-  startupMs?: number;
-  minMs?: number;
-  maxMs?: number;
-  backlogMs?: number;
-  /**
-   * Trim only digital silence while catching up with queued audio (default true).
-   */
-  trimBacklogSilence?: boolean;
   /**
    * Rendered output RMS silence threshold, default 0.001 (-60 dBFS).
    */
@@ -2015,10 +1966,6 @@ export interface AdapterProfile {
  * via the `definition` "RecoveryConfig".
  */
 export interface RecoveryConfig {
-  /**
-   * Maximum seconds of unplayed audio to retain within the 32 MiB safety limit. Zero disables replay.
-   */
-  bufferSeconds?: number;
   briefAfterSeconds?: number;
   /**
    * Close the upstream connection after this much time without a browser. Zero disables the local deadline (default).
@@ -2118,7 +2065,6 @@ export interface IdleConfig {
   standbyAfterSeconds?: number;
   awayAfterSeconds?: number;
   activeMaxPerMinute?: number;
-  inputBufferSeconds?: number;
   /**
    * Limit wakes per hour. Zero disables the limit (default).
    */
@@ -2366,8 +2312,6 @@ export interface SummaryConfig {
  * via the `definition` "ReportConfig".
  */
 export interface ReportConfig {
-  backlogMs?: number;
-  sustainedBacklogSeconds?: number;
   silenceGraceSeconds?: number;
   wakeReadyMs?: number;
   firstWordMs?: number;
@@ -2698,10 +2642,6 @@ export interface LiveAdapterDescriptor {
   contractVersion: 1;
   configVersion: number;
   protocolRevision: string;
-  /**
-   * @minItems 1
-   */
-  transports: ["websocket" | "webrtc", ...("websocket" | "webrtc")[]];
   audio: {
     input: {
       encoding: "pcm16le";
@@ -2880,7 +2820,6 @@ export interface LiveCapabilities {
    */
   contextInjection?: "acknowledged" | "unacknowledged" | "unsupported";
   typedInput?: "acknowledged" | "text-model";
-  interruptionSources?: ("provider" | "local")[];
   detectionSettings?: ("startSensitivity" | "endSensitivity" | "prefixPaddingMs" | "silenceDurationMs")[];
 }
 /**
@@ -2934,7 +2873,6 @@ export interface LiveConnect {
   historyBoundary?: ProfileText;
   historyBrief?: ExternalEnvelope;
   contextRenewalRatio?: number;
-  interruptionSource?: "provider" | "local";
   startSensitivity?: "low" | "high";
   endSensitivity?: "low" | "high";
   prefixPaddingMs?: number;
@@ -3105,25 +3043,7 @@ export interface TaskToolResultInput {
   length?: number;
 }
 /**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AudioHeader".
- */
-export interface AudioHeader {
-  version: 1;
-  clientGen: number;
-  providerGen: number;
-  playbackEpoch: number;
-  segment: number;
-  position: number;
-  sampleRate: 24000;
-  /**
-   * Relay clock timestamp for provider PCM. Absent on microphone packets.
-   */
-  relayReceivedAtMs?: number;
-  samples: number;
-}
-/**
- * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception. Over WebRTC, rendered is computed from jitter buffer counts and the page's pause, sound and stop state.
+ * Received, rendered, discarded, missing and concealed counts are native receiver samples of the WebRTC track. Rendered is computed from jitter buffer counts and the page's pause, sound and stop state. Evidence never establishes human perception.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "PlaybackProgress".
@@ -3136,10 +3056,6 @@ export interface PlaybackProgress {
   received: number;
   rendered: number;
   discarded: number;
-  /**
-   * Subset of discarded source samples removed by quiet backlog trimming.
-   */
-  quietTrimmed?: number;
   missing: number;
   concealed: number;
   state: "running" | "suspended" | "interrupted" | "closed";
@@ -3155,8 +3071,6 @@ export interface PlaybackProgress {
      */
     rtcSamples?: true;
   };
-  samplePosition?: number;
-  positionConfidence?: "exact" | "estimated";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3297,8 +3211,6 @@ export interface AudioWelcome {
   resumed?: boolean;
   language?: string;
   hearingCapture?: boolean;
-  transport?: string;
-  interruptionSource?: "provider" | "local";
 }
 /**
  * A request to press a call key in the browser that holds the call. The microphone can only be turned off this way.
@@ -3953,7 +3865,6 @@ export interface StatusInput {
 export interface LiveVoiceSelection {
   adapter: AdapterName;
   model?: string;
-  transport: "websocket" | "webrtc";
 }
 /**
  * The current operator's call, including an audio client that can still reconnect.
@@ -3992,7 +3903,6 @@ export interface CallStatus {
 export interface LiveVoiceSelection1 {
   adapter: AdapterName;
   model?: string;
-  transport: "websocket" | "webrtc";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5514,7 +5424,6 @@ export interface ConversationUsageGroup {
   executionRoute: AgentExecutionRoute;
   provider?: string;
   model?: string;
-  transport?: "websocket" | "webrtc";
   priceVersion?: string;
   priceSource?: string;
   requests: number;
@@ -5636,7 +5545,6 @@ export interface ConversationSelection {
             string
           ];
     };
-    transport: "websocket" | "webrtc";
   };
 }
 /**
@@ -7352,7 +7260,6 @@ export interface BrowserEffectiveConfig {
   voice: {
     provider: EffectiveSetting;
     model?: EffectiveSetting;
-    transport: EffectiveSetting;
   };
   sections: {
     title: string;

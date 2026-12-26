@@ -11,7 +11,7 @@ export async function openMicrophone(c: DeviceContext): Promise<void> {
 export function attach(c: DeviceContext, stream: MediaStream): void {
   c.source?.disconnect();
   c.source = c.context.createMediaStreamSource(stream);
-  c.source.connect(c.player!);
+  c.source.connect(c.processor!);
   stream.getAudioTracks().forEach((track) => {
     track.enabled = !c.muted && !c.awaitingProvider;
     track.onmute = track.onunmute = () => {

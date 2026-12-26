@@ -1,12 +1,10 @@
 import { diagnosticMessage, LiveConnectionRejected } from '@ovh/core/contracts';
 import { idleDefaults } from '@ovh/core';
-import { captureRelayOutput, type CaptureOptions } from './hearing-capture';
-import { connectionNotice } from './voice-context';
 import type { Store } from '@ovh/core';
 import type { SessionId, LiveAdapter } from '@ovh/core/contracts';
 import type {
-  AudioPacket,
   ClientLease,
+  HearingCapture,
   AudioControl,
   AudioSignal,
   AudioWelcome,
@@ -17,40 +15,13 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 
-export function outputPacket(
-  event: Extract<LiveEvent, { type: 'audio' }>,
-  session: Session,
-  relayReceivedAtMs: number,
-  capture?: CaptureOptions,
-): AudioPacket {
-  if (capture) captureRelayOutput(capture, session, event, relayReceivedAtMs);
-  const raw = atob(event.audio);
-  const samples = Int16Array.from({ length: raw.length / 2 }, (_, i) => {
-    const n = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
-    return n > 32767 ? n - 65536 : n;
-  });
-  return {
-    header: {
-      version: 1,
-      clientGen: session.clientGen,
-      providerGen: session.providerGen,
-      playbackEpoch: session.playbackEpoch,
-      segment: event.segment,
-      position: event.position,
-      sampleRate: 24000,
-      relayReceivedAtMs,
-      samples: samples.length,
-    },
-    samples,
-  };
-}
 export function welcomeFrame(
   session: Session,
   options: {
     profile: RuntimeConfig['profile'];
-    resolved: Pick<ResolvedLive, 'interruptionSource' | 'localDetector' | 'transport'>;
+    resolved: Pick<ResolvedLive, 'localDetector'>;
     lease?: ClientLease;
-    hearingCapture?: CaptureOptions['hearingCapture'];
+    hearingCapture?: HearingCapture | undefined;
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   },
   token: string,
@@ -64,7 +35,6 @@ export function welcomeFrame(
     providerGen: session.providerGen,
     playbackEpoch: session.playbackEpoch,
     detector: resolved.localDetector,
-    interruptionSource: resolved.interruptionSource,
     player: profile.player ?? {},
     language: profile.language ?? 'en',
     earcons: profile.earcons ?? true,
@@ -73,29 +43,9 @@ export function welcomeFrame(
     earconAssets: earconAssets ?? profile.earcon_assets ?? {},
     resumeToken: token,
     resumed,
-    transport: resolved.transport,
     ...(options.lease?.current?.localBrowser && options.hearingCapture?.enabled(session.id)
       ? { hearingCapture: true }
       : {}),
-  };
-}
-
-export function audiblePacket(packet: AudioPacket, threshold: number): boolean {
-  const rms = Math.sqrt(
-    packet.samples.reduce((sum, sample) => sum + sample * sample, 0) / packet.samples.length,
-  );
-  return rms > threshold * 32768;
-}
-
-export function playbackPacket(packet: AudioPacket, session: Session): AudioPacket {
-  return {
-    ...packet,
-    header: {
-      ...packet.header,
-      clientGen: session.clientGen,
-      providerGen: session.providerGen,
-      playbackEpoch: session.playbackEpoch,
-    },
   };
 }
 
@@ -130,7 +80,6 @@ export function recordProviderOpened(
       : {}),
     ...(connection.model ? { model: connection.model } : {}),
     modalities: providerModalities(live.capabilities),
-    transport: resolved.transport,
     ...(live.capabilities.contextCompression ? { contextCompression: true } : {}),
     usdPerMinute: billing
       ? (billing.usageUsdPerMinute ?? (billing.unit === 'none' ? 0 : null))
@@ -237,14 +186,6 @@ export function voicePresence(
   };
 }
 
-export function canReplay(
-  claim: { resumed: boolean },
-  providerGen: number,
-  awayProviderGen: number | undefined,
-): boolean {
-  return claim.resumed && (awayProviderGen ?? providerGen) === providerGen;
-}
-
 export class VoiceReadyWaiters {
   private readonly waiters = new Set<(ready: boolean) => void>();
 
@@ -316,21 +257,6 @@ export function providerFailure(event: LiveEvent): ProviderFailure | undefined {
   }
 }
 
-export function recordOutput(store: Store, session: Session, packet: AudioPacket): void {
-  const { segment, position, samples, playbackEpoch } = packet.header;
-  store.recordEvent(session.id, 'playback.received', { segment, position, samples, playbackEpoch });
-}
-
-export function recordReplayGap(
-  options: { store: Store; profile: RuntimeConfig['profile'] },
-  id: SessionId,
-  gapMs: number,
-  retained: boolean,
-): string | undefined {
-  options.store.recordEvent(id, 'playback.replay_gap', { gapMs, retained });
-  return connectionNotice(options.profile, gapMs);
-}
-
 /** A safety allowance can stop a call but is not billing evidence. */
 export function reportedLiveEvent(event: LiveEvent): LiveEvent {
   if (event.type !== 'usage' || event.limitEstimateUsd === undefined) return event;
@@ -340,15 +266,10 @@ export function reportedLiveEvent(event: LiveEvent): LiveEvent {
 }
 
 /** Returns whether the event also belongs in the browser's live stream. */
-export function recordLiveEvent(
-  store: Store,
-  id: SessionId,
-  event: LiveEvent,
-  transport: ResolvedLive['transport'],
-): boolean {
+export function recordLiveEvent(store: Store, id: SessionId, event: LiveEvent): boolean {
   if (event.type === 'error') recordLiveError(store, id, event);
   else store.recordEvent(id, `live.${event.type}`, reportedLiveEvent(event));
-  if (event.type === 'paused' && transport === 'webrtc')
+  if (event.type === 'paused')
     store.usage.voiceGap(id, event.providerGen, 'standby_usage_unavailable');
   // Startup phases and reflected output activity are observations for the server only.
   return event.type !== 'rtc.startup' && event.type !== 'outputActivity';

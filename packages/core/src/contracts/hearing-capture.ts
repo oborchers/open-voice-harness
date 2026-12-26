@@ -3,7 +3,7 @@ import type { AudioControl, SessionId } from './generated';
 export type HearingPcm = Extract<AudioControl, { type: 'hearing_pcm' }>;
 
 export interface HearingChunk {
-  source: 'relay' | 'worklet' | 'webrtc-track';
+  source: 'webrtc-track';
   receivedAtMs: number;
   rate: number;
   providerGen: number;
@@ -12,10 +12,6 @@ export interface HearingChunk {
   pcm: string;
   timeMs?: number;
   frame?: number;
-  sourceSegment?: number;
-  sourcePosition?: number;
-  turnId?: number;
-  responseId?: string;
 }
 
 export interface HearingCapture {

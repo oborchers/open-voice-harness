@@ -1,4 +1,3 @@
-import { decodeAudio } from '@ovh/core/contracts';
 import type {
   AudioContext,
   AudioKey,
@@ -13,18 +12,7 @@ import { limitLine } from '../state/call';
 import type { ClientContext } from './controller-context';
 import { power } from './controller-power';
 
-export async function receive(
-  c: ClientContext,
-  value: string | Uint8Array,
-  token: number,
-): Promise<void> {
-  if (typeof value !== 'string') {
-    if (!c.welcome) return;
-    const packet = decodeAudio(value);
-    if (c.prepared) c.device?.receive(packet);
-    else c.pendingAudio.push(packet);
-    return;
-  }
+export async function receive(c: ClientContext, value: string, token: number): Promise<void> {
   const event = JSON.parse(value) as
     AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork | AudioKey;
   if (event.type === 'welcome') return acceptWelcome(c, event, token);
@@ -46,7 +34,6 @@ function acceptWelcome(c: ClientContext, event: AudioWelcome, token: number): Pr
   }
   c.welcome = event;
   c.startup.welcome(event.startupTracing === true);
-  c.ports.record?.('transport', event.transport ?? 'websocket');
   c.resumeToken = event.resumeToken;
   c.ports.resume?.write(event.resumeToken);
   c.rtcReady = false;
@@ -79,7 +66,6 @@ function peerGone(c: ClientContext, type: 'rtc.disconnected' | 'rtc.close_reques
 }
 function observeLiveActivity(c: ClientContext, event: LiveEvent | AudioContext): void {
   if (event.type === 'context') return c.ports.context?.(event);
-  c.notices.observe(event, c.phase);
   if (event.type === 'outputStarted') c.device?.announced?.();
   if (event.type !== 'transcript') return;
   if (c.everReady) c.exchange?.observe(event);
@@ -121,11 +107,8 @@ async function connection(c: ClientContext, event: AudioSignal, token: number): 
 function connectionNotice(c: ClientContext, event: AudioSignal): boolean {
   if (callWarning(event, c.device, c.ports)) return true;
   const { reason } = event;
-  if (reason === 'playback_replay_gap') {
-    c.notices.gap(c.phase === 'active');
-    return true;
-  } else if (reason !== 'restoring_conversation') return false;
-  c.notices.status(reason);
+  if (reason !== 'restoring_conversation') return false;
+  c.ports.status(reason);
   return true;
 }
 function recover(c: ClientContext): void {
@@ -133,7 +116,7 @@ function recover(c: ClientContext): void {
   c.working.interrupt();
   c.reconnecting = true;
   if (c.phase !== 'waking') c.phase = 'reconnecting';
-  c.notices.status('reconnecting');
+  c.ports.status('reconnecting');
 }
 async function generation(c: ClientContext, event: AudioSignal, token: number): Promise<void> {
   if (event.providerGen !== c.welcome!.providerGen) {
@@ -152,13 +135,10 @@ async function generation(c: ClientContext, event: AudioSignal, token: number): 
 async function configure(c: ClientContext, welcome: AudioWelcome, token: number): Promise<void> {
   const configuration = ++c.configuration;
   c.prepared = false;
-  c.pendingAudio.length = 0;
   await c.device!.configure({ ...welcome });
   if (token !== c.token || configuration !== c.configuration) return;
   c.prepared = true;
   c.startup.mark('device_configured');
-  for (const packet of c.pendingAudio) c.device?.receive(packet);
-  c.pendingAudio.length = 0;
   c.ready();
 }
 async function answer(c: ClientContext, event: AudioSignal, token: number): Promise<void> {

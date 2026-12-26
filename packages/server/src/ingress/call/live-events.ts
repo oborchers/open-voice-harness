@@ -1,10 +1,7 @@
 import type { LiveEvent } from '@ovh/core/contracts';
 import {
-  audiblePacket,
-  outputPacket,
   recordInactiveProviderEvent,
   recordLiveEvent,
-  recordOutput,
   rememberTranscript,
   providerFailure,
 } from '../relay-output';
@@ -23,14 +20,8 @@ export function event(call: CallRuntime, event: LiveEvent): void {
     recordInactiveProviderEvent(call.options.store, call.state.session.id, event);
     return;
   }
-  if (event.type === 'audio') {
-    call.idle.deliveryEvent(event);
-    output(call, event);
-    return;
-  }
   call.idle.deliveryEvent(event);
-  const { store, resolved } = call.options;
-  if (!recordLiveEvent(store, call.state.session.id, event, resolved.transport)) return;
+  if (!recordLiveEvent(call.options.store, call.state.session.id, event)) return;
   if (
     event.type === 'rtc.disconnected' &&
     !call.recovery.allow('live.rtc.disconnected', 'transport_lost', 'control')
@@ -48,7 +39,6 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
   }
   call.continuation.event(event);
   call.guard.observe(event);
-  call.turnPlayback.event(event);
   call.limits.usage(event);
   if (event.type === 'error' && event.code === 'fork_start_failed')
     return call.recovery.allow('live.error', event.code) ? openProvider(call, true) : undefined;
@@ -89,19 +79,4 @@ function providerReady(call: CallRuntime, event: Extract<LiveEvent, { type: 'rea
   call.context.start();
   call.continuation.askWhenHeard();
   call.state.pendingLine = call.context.reentry(call.state.pendingLine, call.state.gap);
-}
-
-function output(call: CallRuntime, event: Extract<LiveEvent, { type: 'audio' }>): void {
-  const packet = outputPacket(
-    event,
-    call.state.session,
-    call.options.store.voice.now(),
-    call.options,
-  );
-  if (audiblePacket(packet, call.options.profile.player?.outputSilenceRms ?? 0.001))
-    call.idle.output();
-  recordOutput(call.options.store, call.state.session, packet);
-  call.turnPlayback.audio(call.state.session);
-  call.buffer.append(packet);
-  call.channel.packet(packet, call.state.session);
 }

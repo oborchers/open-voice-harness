@@ -1,6 +1,5 @@
 import type { AudioWelcome } from '@ovh/core/contracts';
 import type { BargeInDetector } from '../audio/detector';
-import type { WorkletControl } from '../audio/bridge';
 import type { DeviceEvents, DeviceState } from '../client/ports';
 import { RtcMedia } from './rtc';
 import type { DeviceLog } from './device-log';
@@ -11,7 +10,7 @@ export interface DeviceContext {
   stream: MediaStream | undefined;
   source: MediaStreamAudioSourceNode | undefined;
   pendingStream: MediaStream | undefined;
-  player: AudioWorkletNode | undefined;
+  processor: AudioWorkletNode | undefined;
   detector: BargeInDetector | undefined;
   closed: boolean;
   rtc: RtcMedia | undefined;
@@ -31,7 +30,6 @@ export interface DeviceContext {
   state(): DeviceState;
   updateCaptureTracks(stream?: MediaStream): void;
   routeContext(): Promise<void>;
-  post(control: WorkletControl): void;
   readonly environment: DeviceEnvironment;
   readonly tapForCapture: boolean;
 }

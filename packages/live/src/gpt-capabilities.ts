@@ -56,7 +56,6 @@ export function gptModelMetadata(model: string): LiveModelMetadata {
   };
 }
 export const gptLiveCapabilities: LiveCapabilities = {
-  interruptionSources: ['local'],
   detectionSettings: ['startSensitivity'],
   duplex: 'full',
   imageInput: false,

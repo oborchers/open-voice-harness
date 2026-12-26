@@ -245,18 +245,12 @@ export function browserEffectiveConfig(
   const voice = {
     provider: setting('Provider', descriptor.label, 'profile.live.adapter'),
     ...(model === undefined ? {} : { model: setting('Model', model, prefix + 'model') }),
-    transport: setting(
-      'Transport',
-      resolved.transport === 'webrtc' ? 'WebRTC' : 'WebSocket',
-      prefix + 'transport',
-    ),
   };
   const voiceSettings = descriptor.settings.flatMap((field) => {
     const { key, label, writable } = field;
     if (
       writable !== 'browser' ||
       key === 'model' ||
-      key === 'transport' ||
       field.applies === 'next-response' ||
       !Object.hasOwn(settings, key)
     )

@@ -10,7 +10,7 @@ export interface DeviceEnvironment {
   context(): AudioContext;
   microphone(deviceId?: string): Promise<MediaStream>;
   node(context: AudioContext): AudioWorkletNode;
-  /** The media element that plays the voice on an iPhone. */
+  /** The media element that keeps an iPhone's playback open with a silent track. */
   element(): HTMLAudioElement;
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;

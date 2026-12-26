@@ -6,7 +6,6 @@ import type {
   AudioRelay,
   ClientLink,
 } from '@ovh/core/contracts';
-import { TurnPlayback } from './turn-playback';
 import { WorkSignal } from './work-signal';
 import { VoiceContinuation } from './voice-continuation';
 import { AwayDeadline } from './away-deadline';
@@ -19,14 +18,13 @@ import {
   recordPlaybackControl,
   VoiceReadyWaiters,
 } from './relay-output';
-import { RecoveryBuffer } from './recovery-buffer';
 import { VoiceRefresh } from './voice-refresh';
 import { VoiceIdle } from './voice-idle';
 import { VoiceLimits } from './voice-limits';
 import { CallGuard, CallOwnerMismatch } from './call-guard';
 import { ProviderRecovery } from './provider-recovery';
 import { captureBrowserOutput } from './hearing-capture';
-import { AudioChannel, AudioFrameError, forwardAudio } from './audio-channel';
+import { AudioChannel, AudioFrameError } from './audio-channel';
 
 import { CallState, type CallRuntime, type RelayOptions } from './call/state';
 import { hello } from './call/handshake';
@@ -41,7 +39,6 @@ export class VoiceRelay implements AudioRelay {
   private readonly idle: VoiceIdle;
   private readonly context: VoiceRefresh;
   private readonly channel: AudioChannel;
-  private readonly buffer: RecoveryBuffer;
   private readonly readyWaiters = new VoiceReadyWaiters();
   private readonly limits: VoiceLimits;
   private readonly guard: CallGuard;
@@ -49,7 +46,6 @@ export class VoiceRelay implements AudioRelay {
   private readonly away: AwayDeadline;
   private readonly unsubscribe: () => void;
   private readonly rtc: RtcRelay;
-  private readonly turnPlayback: TurnPlayback;
   private readonly work: WorkSignal;
   private readonly continuation: VoiceContinuation;
   constructor(private readonly options: RelayOptions) {
@@ -57,8 +53,6 @@ export class VoiceRelay implements AudioRelay {
       status: () => ({ active: this.state.active, ready: this.state.ready }),
       control: (control, link) =>
         control.type === 'leaving' ? this.leave(link) : this.control(control, link),
-      packet: (frame) =>
-        forwardAudio(frame, options, this.state.session.id, this.state.ready, this.idle),
       away: (reason) => this.clientAway(reason),
       retry: (error, path) => this.recovery.retry(error, path),
       exhausted: () => this.endRecovery('invalid_audio_control', 'audio_reconnects_exhausted'),
@@ -70,8 +64,6 @@ export class VoiceRelay implements AudioRelay {
       end: (reason) => this.endCall(reason, reason, 'call.deadline'),
     });
     this.recovery = this.providerRecovery();
-    this.turnPlayback = new TurnPlayback(options.store, options.sessionId);
-    this.buffer = new RecoveryBuffer(options.profile.recovery?.bufferSeconds);
     this.context = new VoiceRefresh(options, () => this.guard.holdAttention());
     this.state.session = options.store.session(options.sessionId);
     this.rtc = new RtcRelay({
@@ -106,14 +98,12 @@ export class VoiceRelay implements AudioRelay {
       channel: this.channel,
       idle: this.idle,
       context: this.context,
-      buffer: this.buffer,
       readyWaiters: this.readyWaiters,
       limits: this.limits,
       guard: this.guard,
       recovery: this.recovery,
       away: this.away,
       rtc: this.rtc,
-      turnPlayback: this.turnPlayback,
       signal: (reason, message) => this.signal(reason, message),
       interrupt: (reason, confirmedSpeech) => this.interrupt(reason, confirmedSpeech),
       limit: (reason) => this.limit(reason),
@@ -136,11 +126,10 @@ export class VoiceRelay implements AudioRelay {
     });
   }
   private voiceContinuation(): VoiceContinuation {
-    const { store, sessionId: id, profile, live } = this.options;
+    const { store, sessionId: id, profile } = this.options;
     return new VoiceContinuation({
       store,
       id,
-      enabled: !!live.negotiate,
       profile,
       scheduler: this.options.scheduler,
       ready: () => this.state.ready,
@@ -304,14 +293,9 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
     } else if (g.playbackEpoch === this.state.session.playbackEpoch) {
       this.recordControl(control);
-      if (control.type === 'receipt') this.receipt(control.progress);
+      if (control.type === 'receipt' && this.state.active)
+        this.options.store.voice.budget(this.state.session.id, true);
     }
-  }
-  private receipt(progress: Extract<AudioControl, { type: 'receipt' }>['progress']): void {
-    if (progress.samplePosition !== undefined) this.buffer.acknowledge(progress.samplePosition);
-    this.turnPlayback.receipt(progress);
-    this.options.live.reportPlayed(progress);
-    if (this.state.active) this.options.store.voice.budget(this.state.session.id, true);
   }
   private recordControl(control: AudioControl): void {
     if (control.type === 'activity') {
@@ -337,9 +321,7 @@ export class VoiceRelay implements AudioRelay {
     this.finish(reason === 'cost_limit' ? 'cost_limit' : 'time_limit', 'voice.limit', reason);
   }
   private interrupt(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: boolean): void {
-    this.turnPlayback.interrupt();
     this.idle.interrupted(reason, confirmedSpeech);
-    this.buffer.clear();
     this.options.store.recordEvent(this.state.session.id, 'playback.interrupted', {
       status: 'interrupted',
     });
@@ -362,7 +344,6 @@ export class VoiceRelay implements AudioRelay {
     closeProvider(this.call, reason);
     this.away.clear();
     this.readyWaiters.settle(false);
-    this.buffer.clear();
     this.channel.finish();
     if (this.state.claimed) this.options.store.voiceStatus(this.state.session.id, 'detached');
     this.state.claimed = false;

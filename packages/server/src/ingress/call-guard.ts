@@ -198,7 +198,6 @@ export class CallGuard {
   observe(event: LiveEvent): void {
     if (event.type === 'transcript' && event.text.trim()) this.activity(event.role === 'user');
     if (event.type === 'userActivity' && event.observation === 'observed') this.activity(true);
-    if (event.type === 'outputTurn' && event.endPosition > event.startPosition) this.activity();
     if (event.type === 'usage') this.warnExpiry(event.remainingSeconds);
   }
 

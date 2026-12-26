@@ -49,7 +49,6 @@ export class VoiceContinuation {
     private readonly options: {
       store: Store;
       id: SessionId;
-      enabled: boolean;
       profile: RuntimeConfig['profile'];
       scheduler: Scheduler;
       ready: () => boolean;
@@ -66,8 +65,7 @@ export class VoiceContinuation {
 
   /** The connection is about to be replaced. Reads what that cuts off before anything resets. */
   lost(gapMs = 0): void {
-    const { store, id, enabled } = this.options;
-    if (!enabled) return;
+    const { store, id } = this.options;
     const now = store.voice.now();
     // A continuation that was asked for and never heard is still owed.
     const cutOff =

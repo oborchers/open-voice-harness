@@ -17,17 +17,8 @@ export function modelAndVoice({ settings }: LiveAdapterInput): LiveConnectionCon
 }
 
 export function detectionSettings({ settings }: LiveAdapterInput): LiveDetection {
-  const {
-    interruptionSource,
-    startSensitivity,
-    endSensitivity,
-    prefixPaddingMs,
-    silenceDurationMs,
-  } = settings;
+  const { startSensitivity, endSensitivity, prefixPaddingMs, silenceDurationMs } = settings;
   return {
-    ...(interruptionSource === 'local' || interruptionSource === 'provider'
-      ? { interruptionSource }
-      : {}),
     ...(startSensitivity === 'low' || startSensitivity === 'high' ? { startSensitivity } : {}),
     ...(endSensitivity === 'low' || endSensitivity === 'high' ? { endSensitivity } : {}),
     ...(typeof prefixPaddingMs === 'number' ? { prefixPaddingMs } : {}),

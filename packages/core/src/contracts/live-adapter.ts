@@ -28,14 +28,9 @@ export function contextBridgeRatio(configured?: number): number {
   return Math.min(configured ?? defaultContextBridgeRatio, defaultContextBridgeRatio);
 }
 
-export type LiveTransport = LiveAdapterDescriptor['transports'][number];
 export type LiveDetection = Pick<
   LiveConnect,
-  | 'interruptionSource'
-  | 'startSensitivity'
-  | 'endSensitivity'
-  | 'prefixPaddingMs'
-  | 'silenceDurationMs'
+  'startSensitivity' | 'endSensitivity' | 'prefixPaddingMs' | 'silenceDurationMs'
 >;
 
 export type LiveConnectionConfig = Pick<LiveConnect, 'model' | 'voice' | 'options'>;
@@ -66,13 +61,11 @@ export interface ResolvedLive {
     usageEstimateKnown?: boolean;
     credentialed?: boolean;
   };
-  transport: LiveTransport;
-  interruptionSource: NonNullable<LiveDetection['interruptionSource']>;
   localDetector: DetectorConfig;
   detection: LiveDetection;
   connection: LiveConnectionConfig;
   delegationSelection?: LiveDelegationSelection;
-  /** The selected voice endpoint, model and transport support in-call delegation updates. */
+  /** The selected voice endpoint and model support in-call delegation updates. */
   delegationUpdate?: true;
   /** Credential used by the adapter’s own reasoning requests during a call. */
   delegationCredentialSlot?: string;

@@ -60,9 +60,7 @@ function shown(path: string, value: unknown): string {
   if (
     alwaysShow.includes(path) ||
     path.startsWith('saved_language.') ||
-    /^profile\.live\.adapters\.[^.]+\.(model|voice|transport|responsesModel|responsesEffort)$/.test(
-      path,
-    ) ||
+    /^profile\.live\.adapters\.[^.]+\.(model|voice|responsesModel|responsesEffort)$/.test(path) ||
     /^profile\.earcons$|^profile\.earcon_assets\./.test(path)
   )
     return JSON.stringify(value);

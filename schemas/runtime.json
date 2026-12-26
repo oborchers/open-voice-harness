@@ -1895,14 +1895,6 @@
           "type": "string",
           "minLength": 1
         },
-        "transports": {
-          "type": "array",
-          "items": {
-            "enum": ["websocket", "webrtc"]
-          },
-          "minItems": 1,
-          "uniqueItems": true
-        },
         "audio": {
           "type": "object",
           "additionalProperties": false,
@@ -2092,7 +2084,6 @@
         "contractVersion",
         "configVersion",
         "protocolRevision",
-        "transports",
         "audio",
         "interruption",
         "settings",
@@ -2210,13 +2201,6 @@
         "typedInput": {
           "enum": ["acknowledged", "text-model"]
         },
-        "interruptionSources": {
-          "type": "array",
-          "items": {
-            "enum": ["provider", "local"]
-          },
-          "uniqueItems": true
-        },
         "detectionSettings": {
           "type": "array",
           "items": {
@@ -2303,9 +2287,6 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1
-        },
-        "interruptionSource": {
-          "enum": ["provider", "local"]
         },
         "startSensitivity": {
           "enum": ["low", "high"]
@@ -2704,30 +2685,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "startupMs": {
-          "type": "number",
-          "minimum": 60,
-          "maximum": 240
-        },
-        "minMs": {
-          "type": "number",
-          "minimum": 20,
-          "maximum": 240
-        },
-        "maxMs": {
-          "type": "number",
-          "minimum": 60,
-          "maximum": 500
-        },
-        "backlogMs": {
-          "type": "number",
-          "minimum": 250,
-          "maximum": 2000
-        },
-        "trimBacklogSilence": {
-          "type": "boolean",
-          "description": "Trim only digital silence while catching up with queued audio (default true)."
-        },
         "outputSilenceRms": {
           "type": "number",
           "minimum": 0,
@@ -2767,63 +2724,6 @@
         }
       },
       "required": []
-    },
-    "AudioHeader": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "version": {
-          "const": 1
-        },
-        "clientGen": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "providerGen": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "playbackEpoch": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "segment": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "position": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "sampleRate": {
-          "const": 24000
-        },
-        "relayReceivedAtMs": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Relay clock timestamp for provider PCM. Absent on microphone packets."
-        },
-        "samples": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 24000
-        }
-      },
-      "required": [
-        "version",
-        "clientGen",
-        "providerGen",
-        "playbackEpoch",
-        "segment",
-        "position",
-        "sampleRate",
-        "samples"
-      ]
     },
     "SpeechStopEvidence": {
       "enum": ["transcript", "local"]
@@ -2866,12 +2766,6 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
-        },
-        "quietTrimmed": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "Subset of discarded source samples removed by quiet backlog trimming."
         },
         "missing": {
           "type": "integer",
@@ -2919,15 +2813,6 @@
             }
           },
           "required": ["attribution", "endConfirmed", "deviceKnown", "uninterrupted"]
-        },
-        "samplePosition": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "positionConfidence": {
-          "type": "string",
-          "enum": ["exact", "estimated"]
         }
       },
       "required": [
@@ -2943,7 +2828,7 @@
         "state",
         "status"
       ],
-      "description": "PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception. Over WebRTC, rendered is computed from jitter buffer counts and the page's pause, sound and stop state."
+      "description": "Received, rendered, discarded, missing and concealed counts are native receiver samples of the WebRTC track. Rendered is computed from jitter buffer counts and the page's pause, sound and stop state. Evidence never establishes human perception."
     },
     "IceCandidateKind": {
       "enum": ["host", "srflx", "prflx", "relay"]
@@ -3148,14 +3033,6 @@
               "type": "number",
               "minimum": 0
             },
-            "sourceSegment": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "sourcePosition": {
-              "type": "integer",
-              "minimum": 0
-            },
             "pcm": {
               "type": "string",
               "minLength": 4,
@@ -3185,23 +3062,6 @@
             },
             "resumeToken": {
               "type": "string"
-            },
-            "lastPlayed": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "segment": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
-                },
-                "samplePosition": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
-                }
-              },
-              "required": ["segment", "samplePosition"]
             },
             "newStart": {
               "type": "boolean"
@@ -3386,46 +3246,9 @@
               "type": "number",
               "minimum": 0
             },
-            "renderFrame": {
-              "type": "number",
-              "minimum": 0
-            },
-            "requestedFrame": {
-              "type": "number",
-              "minimum": 0
-            },
-            "flushFrame": {
-              "type": "number",
-              "minimum": 0
-            },
-            "quantumFrames": {
-              "type": "number",
-              "minimum": 0
-            },
             "sampleRate": {
               "type": "number",
               "minimum": 0
-            },
-            "queueSamples": {
-              "type": "number",
-              "minimum": 0
-            },
-            "targetMs": {
-              "type": "number",
-              "minimum": 0
-            },
-            "underruns": {
-              "type": "number",
-              "minimum": 0
-            },
-            "rebufferings": {
-              "type": "number",
-              "minimum": 0
-            },
-            "renderDelayMs": {
-              "type": "number",
-              "minimum": 0,
-              "description": "Time by which available PCM is behind its local render schedule, independent of queue depth."
             },
             "captureRate": {
               "type": "number",
@@ -3455,29 +3278,6 @@
             },
             "autoGainControl": {
               "type": "boolean"
-            },
-            "sourceSegment": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "sourcePosition": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "sourceSamples": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "wakePrefixSamples": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "wakeToRenderMs": {
-              "type": "number",
-              "minimum": 0
             },
             "microphoneState": {
               "enum": ["on", "off", "paused"]
@@ -3925,44 +3725,6 @@
           "additionalProperties": false,
           "properties": {
             "type": {
-              "const": "audio"
-            },
-            "providerGen": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "segment": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "position": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "audio": {
-              "type": "string"
-            },
-            "responseId": {
-              "type": "string"
-            },
-            "turnId": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "attribution": {
-              "const": "unknown"
-            }
-          },
-          "required": ["type", "providerGen", "segment", "position", "audio", "attribution"]
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "type": {
               "const": "transcript"
             },
             "providerGen": {
@@ -4393,41 +4155,6 @@
             }
           },
           "required": ["type", "providerGen", "reason"]
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "type": {
-              "const": "outputTurn"
-            },
-            "providerGen": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "responseId": {
-              "type": "string"
-            },
-            "startPosition": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "endPosition": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "interrupted": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "type",
-            "providerGen",
-            "responseId",
-            "startPosition",
-            "endPosition",
-            "interrupted"
-          ]
         }
       ]
     },
@@ -4520,12 +4247,6 @@
         },
         "hearingCapture": {
           "type": "boolean"
-        },
-        "transport": {
-          "type": "string"
-        },
-        "interruptionSource": {
-          "enum": ["provider", "local"]
         }
       },
       "required": [
@@ -4590,12 +4311,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "bufferSeconds": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 3600,
-          "description": "Maximum seconds of unplayed audio to retain within the 32 MiB safety limit. Zero disables replay."
-        },
         "briefAfterSeconds": {
           "type": "number",
           "minimum": 0,
@@ -5175,11 +4890,6 @@
         "activeMaxPerMinute": {
           "type": "number",
           "minimum": 0
-        },
-        "inputBufferSeconds": {
-          "type": "number",
-          "minimum": 1,
-          "maximum": 10
         },
         "maxWakesPerHour": {
           "type": "integer",
@@ -5955,10 +5665,9 @@
       "additionalProperties": false,
       "properties": {
         "adapter": { "$ref": "#/$defs/AdapterName" },
-        "model": { "type": "string" },
-        "transport": { "enum": ["websocket", "webrtc"] }
+        "model": { "type": "string" }
       },
-      "required": ["adapter", "transport"]
+      "required": ["adapter"]
     },
     "CallStatus": {
       "type": "object",
@@ -6846,14 +6555,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "backlogMs": {
-          "type": "number",
-          "minimum": 0
-        },
-        "sustainedBacklogSeconds": {
-          "type": "number",
-          "minimum": 0
-        },
         "silenceGraceSeconds": {
           "type": "number",
           "minimum": 0
@@ -8946,7 +8647,6 @@
         "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
         "provider": { "type": "string" },
         "model": { "type": "string" },
-        "transport": { "enum": ["websocket", "webrtc"] },
         "priceVersion": { "type": "string" },
         "priceSource": { "type": "string" },
         "requests": { "type": "number", "minimum": 0 },
@@ -9062,12 +8762,9 @@
                 }
               },
               "required": ["type", "version", "newStart"]
-            },
-            "transport": {
-              "enum": ["websocket", "webrtc"]
             }
           },
-          "required": ["url", "protocol", "hello", "transport"]
+          "required": ["url", "protocol", "hello"]
         }
       },
       "required": ["conversation", "snapshot", "audio"]
@@ -11702,10 +11399,9 @@
           "additionalProperties": false,
           "properties": {
             "provider": { "$ref": "#/$defs/EffectiveSetting" },
-            "model": { "$ref": "#/$defs/EffectiveSetting" },
-            "transport": { "$ref": "#/$defs/EffectiveSetting" }
+            "model": { "$ref": "#/$defs/EffectiveSetting" }
           },
-          "required": ["provider", "transport"]
+          "required": ["provider"]
         },
         "sections": {
           "type": "array",
@@ -13359,12 +13055,6 @@
         "response": "EarconSettings"
       }
     }
-  },
-  "x-audio-framing": {
-    "subprotocol": "ovh.audio.v1",
-    "binary": "uint32le JSON header byte length, UTF-8 AudioHeader, then exactly samples PCM16LE samples",
-    "maxHeaderBytes": 1024,
-    "maxFrameSamples": 24000
   },
   "x-builtins": {
     "bash": {

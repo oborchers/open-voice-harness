@@ -1,7 +1,7 @@
 import type { Store } from '@ovh/core';
 import type { AudioControl, ClientLink } from '@ovh/core/contracts';
 import { explicitCallStart } from '../audio-channel';
-import { canReplay, recordReplayGap, welcomeFrame } from '../relay-output';
+import { welcomeFrame } from '../relay-output';
 import { closeProvider, openProvider } from './provider-session';
 import type { CallRuntime } from './state';
 
@@ -12,10 +12,7 @@ export function hello(
 ): void {
   const expected = call.channel.expected(link);
   if (expected === undefined) return;
-  if (
-    call.options.live.negotiate &&
-    !control.capabilities?.some((capability) => capability === 'rtc')
-  ) {
+  if (!control.capabilities?.some((capability) => capability === 'rtc')) {
     call.channel.reject(link, 'client_outdated');
     return;
   }
@@ -60,21 +57,22 @@ function resumeClient(
   else call.continuation.reset();
   call.idle.start();
   call.away.clear();
-  const replay =
+  // A provider that ran through the whole disconnect keeps its playback epoch.
+  const { providerGen } = call.state.session;
+  const uninterrupted =
     call.state.active &&
-    canReplay(claim, call.state.session.providerGen, call.state.awayProviderGen);
-  // Only relayed PCM can be replayed or missed. Direct media is continued by the model instead.
-  const gap =
-    !call.options.live.negotiate &&
     claim.resumed &&
-    (!replay || !call.buffer.covers(control.lastPlayed));
-  prepareReplay(call, claim.gap, replay, gap);
+    (call.state.awayProviderGen ?? providerGen) === providerGen;
+  if (!uninterrupted) {
+    call.interrupt();
+    call.state.session = call.options.store.connect(call.state.session.id, 'playback');
+  }
+  call.state.pendingLine = undefined;
   call.state.awayAt = undefined;
   const welcome = () => {
     call.channel.send(
       JSON.stringify(welcomeFrame(call.state.session, call.options, token, claim.resumed)),
     );
-    if (gap) call.signal('playback_replay_gap');
   };
   if (replaceClientProvider(call, claim.resumed, idleClosed, welcome)) return call.work.attach();
   welcome();
@@ -84,8 +82,6 @@ function resumeClient(
     call.channel.send(
       JSON.stringify({ type: 'ready', providerGen: call.state.session.providerGen }),
     );
-    if (replay && !call.options.live.negotiate)
-      call.channel.packets(call.buffer.replay(control.lastPlayed), call.state.session);
     call.state.pendingLine = call.context.reentry(call.state.pendingLine, claim.gap);
   }
 }
@@ -97,19 +93,9 @@ function replaceClientProvider(
   welcome: () => void,
 ): boolean {
   // A replacement browser cannot resume the previous peer's direct media session.
-  if (call.options.live.negotiate && call.state.active) closeProvider(call, 'client_replaced');
+  if (call.state.active) closeProvider(call, 'client_replaced');
   if (call.state.active) return false;
   if (!resumed || idleClosed || call.recovery.allow('client.resume', 'transport_lost', 'control'))
     openProvider(call, false, welcome, idleClosed);
   return true;
-}
-
-function prepareReplay(call: CallRuntime, gapMs: number, replay: boolean, gap: boolean): void {
-  if (!replay) {
-    call.interrupt();
-    call.state.session = call.options.store.connect(call.state.session.id, 'playback');
-  }
-  call.state.pendingLine = gap
-    ? recordReplayGap(call.options, call.state.session.id, gapMs, replay)
-    : undefined;
 }

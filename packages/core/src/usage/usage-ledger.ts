@@ -151,7 +151,7 @@ export class UsageLedger {
     if (this.closed) return;
     const owner = this.evidence(connectionKey(sessionId, generation));
     if (!owner) return;
-    const { payer, provider, model, executionRoute, transport } = owner;
+    const { payer, provider, model, executionRoute } = owner;
     this.record(
       message,
       {
@@ -163,7 +163,6 @@ export class UsageLedger {
         providerGen: generation,
         ...(provider ? { provider } : {}),
         ...(model ? { model } : {}),
-        ...(transport ? { transport } : {}),
       },
       { requests: 1, includedIn: owner.id },
     );

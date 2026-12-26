@@ -1,10 +1,4 @@
-import type {
-  AgentExecutionRoute,
-  DatabasePort,
-  LiveTransport,
-  SessionId,
-  TaskId,
-} from '../contracts';
+import type { AgentExecutionRoute, DatabasePort, SessionId, TaskId } from '../contracts';
 
 export interface UsageOwner {
   source: 'voice' | 'reasoning' | 'text' | 'summary' | 'title' | 'builtin' | 'tool' | 'agent';
@@ -19,7 +13,6 @@ export interface UsageOwner {
   providerGen?: number;
   priceVersion?: string;
   priceSource?: string;
-  transport?: LiveTransport;
 }
 
 export interface UsageMeasure {

@@ -91,9 +91,8 @@ const fakeDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   validateOptions: noOptions,
   validate: (input) => input,
   resolve: (input) => ({
-    ...resolveDetection(input, detectionSettings(input), 'local'),
+    ...resolveDetection(input, detectionSettings(input)),
     connection: modelAndVoice(input),
-    transport: 'webrtc',
     capabilities: fakeLiveCapabilities,
     offerTools: true,
     hostedTools: [],
@@ -148,7 +147,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     const client = input.optionsResolved.delegation === 'client';
     const delegationSelection = responsesSelection(input.optionsResolved);
     return {
-      ...resolveDetection(input, input.detection, 'local'),
+      ...resolveDetection(input, input.detection),
       connection: input.connection,
       ...(delegationSelection
         ? {
@@ -171,7 +170,6 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
             },
           }
         : {}),
-      transport: 'webrtc',
       capabilities: gptCapabilities(input),
       offerTools: true,
       hostedTools: client ? [] : gptDescriptor.tools.hostedTools,
@@ -244,9 +242,8 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     const connection = modelAndVoice(input);
     const instructionLimit = geminiInstructionLimit(connection.model);
     return {
-      ...resolveDetection(input, detectionSettings(input), 'provider', 'low'),
+      ...resolveDetection(input, detectionSettings(input), 'low'),
       connection,
-      transport: 'webrtc',
       capabilities: {
         ...geminiLiveCapabilities,
         ...(instructionLimit === undefined ? {} : { instructionLimit }),
@@ -270,11 +267,8 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
 };
 
 function validateDetection(detection: LiveDetection, capabilities: LiveCapabilities): void {
-  const { interruptionSource, ...settings } = detection;
-  if (interruptionSource && !capabilities.interruptionSources?.includes(interruptionSource))
-    throw new Error('Unsupported interruption source');
   if (
-    Object.keys(settings).some(
+    Object.keys(detection).some(
       (key) => !capabilities.detectionSettings?.some((setting) => setting === key),
     )
   )
@@ -284,21 +278,18 @@ function validateDetection(detection: LiveDetection, capabilities: LiveCapabilit
 function resolveDetection(
   input: LiveAdapterInput,
   detection: LiveDetection,
-  source: ResolvedLive['interruptionSource'],
   defaultSensitivity?: 'low',
-): Pick<ResolvedLive, 'interruptionSource' | 'localDetector' | 'detection'> {
-  const interruptionSource = detection.interruptionSource ?? source;
+): Pick<ResolvedLive, 'localDetector' | 'detection'> {
   const sensitivity =
     input.localDetector?.startThreshold !== undefined &&
     !Object.hasOwn(input.explicitSettings, 'startSensitivity')
       ? undefined
       : (detection.startSensitivity ?? defaultSensitivity);
   return {
-    interruptionSource,
     localDetector: {
       ...(input.localDetector ?? { implementation: 'silero' }),
       ...(sensitivity ? { startThreshold: sensitivity === 'low' ? 0.8 : 0.65 } : {}),
     },
-    detection: { ...detection, interruptionSource },
+    detection,
   };
 }

@@ -130,15 +130,13 @@ function groupFor(
   groups: Map<string, ConversationUsageGroup>,
   entry: UsageEvidence,
 ): ConversationUsageGroup {
-  const { source, payer, provider, model, executionRoute, transport, priceVersion, priceSource } =
-    entry;
+  const { source, payer, provider, model, executionRoute, priceVersion, priceSource } = entry;
   const key = JSON.stringify([
     source,
     payer,
     provider,
     model,
     executionRoute,
-    transport,
     priceVersion,
     priceSource,
   ]);
@@ -150,7 +148,6 @@ function groupFor(
     executionRoute,
     ...(provider ? { provider } : {}),
     ...(model ? { model } : {}),
-    ...(transport ? { transport } : {}),
     ...(priceSource ? { priceSource } : {}),
     ...(priceVersion ? { priceVersion } : {}),
     requests: 0,

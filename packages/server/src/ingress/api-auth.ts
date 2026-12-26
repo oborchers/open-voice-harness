@@ -7,7 +7,6 @@ import type {
   AgentEvent,
   RequestAnswer,
   ApprovalSettings,
-  ResolvedLive,
   Scheduler,
 } from '@ovh/core/contracts';
 import type { BrowserAuth } from './browser-auth';
@@ -51,7 +50,7 @@ export interface ApiOptions extends BrowserPreferences {
   publicConfig?: () => PublicConfig;
   browserEffectiveConfig?: () => BrowserEffectiveConfig;
   sourceSettings?: () => SourceSettingsControl;
-  resolveLive?(): Pick<ResolvedLive, 'transport'>;
+  resolveLive?(): unknown;
   sessionId: SessionId;
   origins: Set<string>;
   openapi: object;
