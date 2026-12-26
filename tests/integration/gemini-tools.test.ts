@@ -118,7 +118,10 @@ test('Gemini sends typed text directly during a call and uses the text model for
     expect(await send('Live question')).toMatchObject({ state: 'delivered' });
     expect(provider.inputs().at(-1)).toMatchObject({
       mode: undefined,
-      texts: [expect.stringContaining('Live question')],
+      texts: [
+        expect.stringContaining('The caller typed this message on '),
+        expect.stringContaining('Live question'),
+      ],
     });
     expect(turns).toHaveLength(1);
     provider.status('idle');

@@ -2205,6 +2205,10 @@
         "historyBrief": {
           "$ref": "#/$defs/ExternalEnvelope"
         },
+        "callTime": {
+          "$ref": "#/$defs/ProfileText",
+          "description": "The line with the caller's local time, which the instructions hold too. A session that keeps older instructions, as a fork of a recording does, gets it appended."
+        },
         "contextRenewalRatio": {
           "type": "number",
           "exclusiveMinimum": 0,

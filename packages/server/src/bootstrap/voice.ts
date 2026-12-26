@@ -1,7 +1,7 @@
 import { liveVoice, matchesVoice } from './live-selection-changes';
 import { conversationSummary } from './summary';
 import { summaryModelId } from './background-roles';
-import type { Store } from '@ovh/core';
+import { profileText, type Store } from '@ovh/core';
 import type {
   LiveAdapter,
   ModelHttp,
@@ -120,7 +120,11 @@ export function voiceRelay(
       // Read for each provider connection, so a renewed one starts with the time it has.
       const time = localTime('This voice connection started', clock.now(), callerZone(timeZone));
       const connection = plannedConnection(tools, instructionCore(loaded, time), available);
-      return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
+      return {
+        ...connection,
+        callTime: profileText(time),
+        ...(tools.language ? { language: tools.language } : {}),
+      };
     },
   });
 }

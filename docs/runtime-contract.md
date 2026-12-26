@@ -89,7 +89,8 @@ The model gets the weekday, date, time, zone and UTC offset where the caller is.
 UTC times, and the same sentence tells the model to convert them. The browser reports its zone as
 `timeZone` in the audio `hello` and with each typed message. A missing or unknown name falls back
 to the zone of the server. Each provider connection gets the time at which it opens, so a renewed
-one has the time it has then. A typed message gets its own time beside the words, so the fixed
+one has the time it has then. A GPT-Live fork keeps the instructions of its recording, so it gets the
+time appended. A typed message gets its own time beside the words, so the fixed
 instructions stay the same and a provider can cache them.
 The back-channel MCP server is available at `POST /mcp`. See `docs/backchannel.md`
 for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP

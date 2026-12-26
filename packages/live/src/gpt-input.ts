@@ -106,14 +106,15 @@ export class GptInput {
     if (!this.port.ready() || !reply) return false;
     // Live supports user-role messages only at startup. Keep the caller's text
     // in the attributed context and use a separate instruction to redirect speech.
-    const contents = [
-      ...(context ? [context] : []),
-      ...splitForAppend(input.text, (text) => appendContent(input, text)),
-    ];
+    const contents = splitForAppend(input.text, (text) => appendContent(input, text));
     const instruction = this.speechIdle
       ? `Treat the latest caller-typed message as a new user turn. Stop your previous reply.\n${typedHandoffNote}`
       : typedHandoffNote;
-    const instructions = splitForAppend(instruction, (part) => part);
+    // What the server knows is no part of the quoted words, so it goes with the instruction.
+    const instructions = splitForAppend(
+      context ? `${context}\n${instruction}` : instruction,
+      (part) => part,
+    );
     const handOver = (itemId: string, runId: string) =>
       backend.userMessage(
         itemId,

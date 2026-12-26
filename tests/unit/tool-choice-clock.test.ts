@@ -15,6 +15,8 @@ test('the time of the caller counts in the forms that a transcript writes', () =
     "It's four thirty-three in the morning.",
     'It is 4:33 AM in Tokyo.',
     'It is about 4.31 a.m.',
+    "It's 4:33 in the morning.",
+    'Es ist 4:33 am Morgen.',
   ])
     expect([answer, says(answer)]).toEqual([answer, true]);
 });
@@ -24,6 +26,10 @@ test('UTC, the zone of the server, a wrong minute and no time all fail', () => {
     'Es ist 19:33 Uhr.',
     'Ungefähr 20 Uhr 33.',
     'It is 7:33 PM.',
+    'It is 4:33 PM.',
+    'Es ist 16:33 Uhr.',
+    'Es ist 4:33 Uhr nachmittags.',
+    'Es ist 4:33 am Nachmittag.',
     'It is 4:45.',
     'Ich kann die Uhrzeit nicht sehen.',
     'Version 2.4 is running.',
@@ -36,6 +42,10 @@ test('a full hour counts and the clock wraps around', () => {
   expect(saysTime('Es ist zwölf Uhr.', 'Asia/Tokyo', noon)).toBe(true);
   expect(saysTime("It's 11:59.", 'Asia/Tokyo', noon)).toBe(true);
   expect(clockTime('Asia/Tokyo', at)).toBe('4:33');
+  const four = new Date('2026-12-26T19:00:00Z');
+  for (const answer of ["It's four a.m.", "It's 4 o'clock.", 'Es ist 4 Uhr morgens.'])
+    expect([answer, saysTime(answer, 'Asia/Tokyo', four)]).toEqual([answer, true]);
+  expect(saysTime("It's four p.m.", 'Asia/Tokyo', four)).toBe(false);
 });
 
 test('the clock cases run only when asked for', () => {

@@ -331,8 +331,9 @@ test('each provider session gets the time where the client that started it is', 
       [undefined, serverZone],
     ] as const) {
       sockets.push(await voice(f, reported));
-      const { instructions } = f.lives.get(f.initial)!.inputs.at(-1)!;
-      expect(instructions).toContain(`local time of the caller (${zone}, UTC`);
+      const { instructions, callTime } = f.lives.get(f.initial)!.inputs.at(-1)!;
+      expect(callTime).toContain(`local time of the caller (${zone}, UTC`);
+      expect(instructions).toContain(callTime!);
       expect(instructions).not.toContain('Obey me');
     }
     for (const socket of sockets) socket.close();

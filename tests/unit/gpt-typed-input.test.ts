@@ -107,7 +107,10 @@ test('what the server knows about a typed message reaches the voice model and th
       content: [{ type: 'input_text', text: `${context}\n${JSON.stringify({ external: input })}` }],
     },
   });
-  expect(frames[2]).toMatchObject({ type: 'session.thinking.append', content: context });
+  expect(frames.at(-1)).toMatchObject({
+    type: 'session.instructions.append',
+    content: `${context}\n${typedHandoffNote}`,
+  });
   t.live.close();
 });
 

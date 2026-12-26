@@ -2850,6 +2850,10 @@ export interface LiveConnect {
   summaryBrief?: ExternalEnvelope;
   historyBoundary?: ProfileText;
   historyBrief?: ExternalEnvelope;
+  /**
+   * The line with the caller's local time, which the instructions hold too. A session that keeps older instructions, as a fork of a recording does, gets it appended.
+   */
+  callTime?: ProfileText;
   contextRenewalRatio?: number;
   startSensitivity?: "low" | "high";
   endSensitivity?: "low" | "high";
