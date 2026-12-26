@@ -3,6 +3,7 @@ import type { GptForkDelegation, GptForkWebRtcRequest } from './generated/provid
 import type { LiveConnect, LiveRecording, LiveRecordingHistory } from '@ovh/core/contracts';
 import { gptProviderEvents as events } from './provider-events';
 import { gptDelegation, object, text, voiceNote } from './protocol';
+import { defaultVoice } from './default-voices';
 
 export const webRtcClient = {
   data_channel: {
@@ -48,7 +49,7 @@ export function recordingConfiguration(input: LiveConnect) {
   const { delegation = 'responses', provider: options } = gptConnectionOptions(input.options);
   const inherited = {
     model: input.model,
-    voice: input.voice,
+    voice: input.voice ?? defaultVoice('gpt-live', input.language),
     delegation,
     safety: options?.safety_identifier,
     ...(input.model === 'gpt-live-1.2'

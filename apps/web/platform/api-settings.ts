@@ -108,6 +108,7 @@ export function voiceSettingsApi(
   | 'saveEarconSettings'
   | 'liveSettings'
   | 'saveLiveSettings'
+  | 'liveVoices'
   | 'callLimits'
   | 'saveCallLimits'
   | 'updateSettings'
@@ -123,6 +124,10 @@ export function voiceSettingsApi(
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
     liveSettings: (includeCatalog, refresh) => json(liveSettingsPath(includeCatalog, refresh)),
+    liveVoices: (adapter, language) =>
+      json(
+        `/v1/settings/voices?${new URLSearchParams({ adapter, ...(language ? { language } : {}) })}`,
+      ),
     saveLiveSettings: (value, includeCatalog) =>
       json(liveSettingsPath(includeCatalog), 'PUT', value),
   };

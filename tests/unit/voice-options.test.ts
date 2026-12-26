@@ -2,9 +2,8 @@ import { expect, test } from 'bun:test';
 import {
   baseLanguage,
   eagernessChoices,
-  groupVoices,
-  orderedVoices,
-  voiceChoices,
+  listLanguage,
+  voiceGroups,
   voiceSummary,
 } from '../../apps/web/ui/voice-options';
 
@@ -17,85 +16,53 @@ const voices = [
   { value: 'brise', label: 'Brise', language: 'fr' },
 ];
 
-test('voices of the call language come first, then languages by name, then voices without one', () => {
-  const groups = groupVoices(voices, 'de');
-  expect(groups.map((group) => [group.heading, group.voices.map((voice) => voice.value)])).toEqual([
-    ['German', ['nuri', 'juni']],
-    ['Chinese', ['bailin']],
-    ['English', ['halo']],
-    ['French', ['brise']],
-    ['Language not stated', ['alloy']],
-  ]);
-  expect(groups.map((group) => group.callLanguage)).toEqual([true, false, false, false, false]);
+const ids = (list: { value: string }[]) => list.map((voice) => voice.value);
+
+test('voices of the language are recommended, the others follow by language name', () => {
+  const { recommended, others } = voiceGroups(voices, 'de');
+  expect(ids(recommended)).toEqual(['nuri', 'juni']);
+  expect(ids(others)).toEqual(['bailin', 'halo', 'brise', 'alloy']);
 });
 
-test('a regional or three-letter call language still finds its voices', () => {
-  expect(groupVoices(voices, 'de-AT')[0]!.key).toBe('de');
-  expect(groupVoices(voices, 'zh-CN')[0]!.key).toBe('cmn');
+test('the region of the language comes first, and a three-letter code still matches', () => {
+  const regional = [
+    { value: 'us', label: 'Us', language: 'en-US' },
+    { value: 'gb', label: 'Gb', language: 'en-GB' },
+  ];
+  expect(ids(voiceGroups(regional, 'en-GB').recommended)).toEqual(['gb', 'us']);
+  expect(ids(voiceGroups(voices, 'zh-CN').recommended)).toEqual(['bailin']);
   expect(baseLanguage(' EN_gb ')).toBe('en');
   expect(baseLanguage('')).toBeUndefined();
 });
 
-test('an unknown or missing call language puts no group first', () => {
-  for (const language of [undefined, 'xx', 'tlh']) {
-    const groups = groupVoices(voices, language);
-    expect(groups.some((group) => group.callLanguage)).toBe(false);
-    expect(groups.map((group) => group.heading)).toEqual([
-      'Chinese',
-      'English',
-      'French',
-      'German',
-      'Language not stated',
-    ]);
-  }
-});
-
-test('a voice list without any language is a single group and keeps its order', () => {
-  const plain = [
-    { value: 'Puck', label: 'Puck' },
-    { value: 'Kore', label: 'Kore' },
+test('a search finds a voice by name, ID, language, accent or description', () => {
+  const described = [
+    ...voices,
+    { value: 'de-de-x-1', label: 'Vera', language: 'de-DE', description: 'Calm and clear' },
   ];
-  expect(groupVoices(plain, 'de').map((group) => group.voices.length)).toEqual([2]);
-  expect(orderedVoices(plain, 'de').map((voice) => voice.value)).toEqual(['Puck', 'Kore']);
-  expect(voiceChoices(plain, 'de', undefined).map((choice) => choice.value)).toEqual([
-    'default',
-    'Puck',
-    'Kore',
-  ]);
+  const found = (search: string) => {
+    const { recommended, others } = voiceGroups(described, 'de', search);
+    return ids([...recommended, ...others]);
+  };
+  expect(found('british')).toEqual(['halo']);
+  expect(found('german calm')).toEqual(['de-de-x-1']);
+  expect(found('x-1')).toEqual(['de-de-x-1']);
+  expect(found('nobody')).toEqual([]);
 });
 
-test('the choices keep the provider default first and mark the call language group', () => {
-  const choices = voiceChoices(voices, 'de', 'halo');
-  expect(choices[0]).toEqual({ value: 'default', label: 'Default' });
-  expect(choices[1]).toEqual({ value: 'nuri', label: 'Nuri', group: 'German (call language)' });
-  expect(choices.find((choice) => choice.value === 'halo')).toEqual({
-    value: 'halo',
-    label: 'Halo · British',
-    group: 'English',
-  });
-});
-
-test('a custom voice ID stays listed and selectable', () => {
-  const choices = voiceChoices(voices, 'de', 'voice_abc123');
-  expect(choices[1]).toEqual({
-    value: 'voice_abc123',
-    label: 'voice_abc123',
-    group: 'Custom voice',
-  });
-  expect(choices).toHaveLength(voices.length + 2);
-  expect(voiceSummary(voices, 'voice_abc123')).toBe('voice_abc123');
-});
-
-test('a listed voice is not duplicated as custom', () => {
-  expect(voiceChoices(voices, 'de', 'nuri').some((choice) => choice.group === 'Custom voice')).toBe(
-    false,
-  );
+test('a list starts with the language of the call', () => {
+  const codes = ['de-DE', 'en-GB', 'en-US'];
+  expect(listLanguage(codes, 'en-US')).toBe('en-US');
+  expect(listLanguage(codes, 'de')).toBe('de-DE');
+  expect(listLanguage(['de', 'en'], 'de-AT')).toBe('de');
+  expect(listLanguage(codes, 'sv')).toBe('sv');
 });
 
 test('the closed field names the voice with its accent and language', () => {
   expect(voiceSummary(voices, 'halo')).toBe('Halo · British · English');
   expect(voiceSummary(voices, 'alloy')).toBe('Alloy');
   expect(voiceSummary(voices, undefined)).toBeUndefined();
+  expect(voiceSummary(voices, 'voice_abc123')).toBe('voice_abc123');
 });
 
 test('speech eagerness is offered as the pause before a reply, with the provider default first', () => {
@@ -106,5 +73,4 @@ test('speech eagerness is offered as the pause before a reply, with the provider
 
 test('a value set by the profile is named on the first entry instead of the provider default', () => {
   expect(eagernessChoices('high')[0]!.label).toBe('Profile default (Shorter pause)');
-  expect(voiceChoices(voices, 'de', undefined, 'Halo')[0]!.label).toBe('Profile default (Halo)');
 });

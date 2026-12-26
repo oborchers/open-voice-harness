@@ -419,3 +419,73 @@ test('a rejected control handshake ends the attempts, another failure to open re
     expect(opened).toBe(attempts);
   }
 });
+
+/** Google's list: what is kept for a call, and what a fresh read gives after a refusal. */
+function voiceList(kept: string[], fresh: string[]) {
+  const reads: (boolean | undefined)[] = [];
+  const listed = (ids: string[]) =>
+    Promise.resolve(ids.map((value) => ({ value, label: value, language: 'de-DE' })));
+  return {
+    reads,
+    voices: {
+      known: () => listed(kept),
+      read: (_language: string, again?: boolean) => {
+        reads.push(again);
+        return listed(fresh);
+      },
+    },
+  };
+}
+const refused = {
+  status: 400,
+  json: () => Promise.resolve({ error: { message: 'Unknown voice' } }),
+};
+const german = { ...input, language: 'de-DE', voice: 'de-de-gone-1' };
+const spoken = (request: { body: unknown }) =>
+  (request.body as { generation_config: { speech_config: { voice: string }[] } }).generation_config
+    .speech_config[0]!.voice;
+
+/** Google refuses the first creation and takes every later one. */
+function refusingOnce(voices: Parameters<typeof geminiFixture>[1]) {
+  const s = geminiFixture(undefined, voices);
+  let creations = 0;
+  s.respond((request) => {
+    if (request.url.endsWith(':webrtc')) return Promise.resolve(ok({ answer_sdp: 'answer-sdp' }));
+    return Promise.resolve(creations++ ? ok({ id: 'interaction-2' }) : refused);
+  });
+  return s;
+}
+
+test('a refused start takes another voice once when Google no longer lists the chosen one', async () => {
+  const list = voiceList(['de-de-gone-1'], ['de-de-assistant-5']);
+  const s = refusingOnce(list.voices);
+  s.live.connect(german);
+  await s.live.negotiate(sdpOffer);
+  expect(list.reads).toEqual([true]);
+  expect(s.requests.slice(0, 2).map(spoken)).toEqual(['de-de-gone-1', 'de-de-assistant-5']);
+  expect(s.ofType('voiceReplaced')).toMatchObject([
+    { voice: 'de-de-assistant-5', replaced: 'de-de-gone-1' },
+  ]);
+  expect(s.ofType('error')).toEqual([]);
+  s.live.close();
+});
+
+test('a refused start says which voice is gone when there is no other one', async () => {
+  const s = refusingOnce(voiceList(['de-de-gone-1'], []).voices);
+  s.live.connect(german);
+  expect(await rejection(s.live.negotiate(sdpOffer))).toHaveProperty(
+    'message',
+    'Google no longer offers the voice de-de-gone-1. Choose another voice in Settings.',
+  );
+  expect(s.requests).toHaveLength(1);
+  s.live.close();
+});
+
+test('a refusal for another reason is passed on without a second attempt', async () => {
+  const s = refusingOnce(voiceList(['de-de-gone-1'], ['de-de-gone-1']).voices);
+  s.live.connect(german);
+  expect(await rejection(s.live.negotiate(sdpOffer))).toBeInstanceOf(LiveConnectionRejected);
+  expect(s.requests).toHaveLength(1);
+  expect(s.ofType('error')).toMatchObject([{ code: 'provider_rejected' }]);
+  s.live.close();
+});

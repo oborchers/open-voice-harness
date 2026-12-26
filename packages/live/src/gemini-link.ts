@@ -3,6 +3,7 @@ import type { LiveConnect, LiveEvent, Scheduler } from '@ovh/core/contracts';
 import { validateAudioOffer } from './gpt-webrtc-provider';
 import type { GeminiInteractions } from './gemini-webrtc-provider';
 import { geminiSetup } from './gemini-setup';
+import { geminiCallVoice, refusedVoice } from './gemini-voices';
 import { geminiProviderKeys } from './provider-events';
 import { providerDiagnostic } from './provider-diagnostic';
 import { object } from './protocol';
@@ -106,16 +107,44 @@ export class GeminiLink {
   }
   private async create(input: LiveConnect, current: () => boolean): Promise<string> {
     this.startup('provider_request');
-    const id = await this.sessions.create(geminiSetup(input), this.abort.signal, () =>
-      this.startup('provider_authorized'),
-    );
+    const { id, voice, replaced } = await this.createWithVoice(input, current);
     if (!current()) {
       this.end(id);
       throw new Error('Stale WebRTC negotiation');
     }
     this.id = id;
     this.startup('provider_session_created');
+    if (voice && replaced)
+      this.hooks.emit({ type: 'voiceReplaced', providerGen: this.generation, voice, replaced });
     return id;
+  }
+  private async createWithVoice(input: LiveConnect, current: () => boolean) {
+    const stale = () => {
+      if (!current()) throw new Error('Stale WebRTC negotiation');
+    };
+    const picked = geminiCallVoice(input.voice, input.language, this.sessions.voices);
+    // Without a list to look at, the interaction is requested at once.
+    const { voice, replaced } = picked instanceof Promise ? await picked : picked;
+    stale();
+    const request = (spoken: string | undefined, authorized?: () => void) => {
+      const setup = geminiSetup(spoken ? { ...input, voice: spoken } : input);
+      return this.sessions.create(setup, this.abort.signal, authorized);
+    };
+    try {
+      const id = await request(voice, () => this.startup('provider_authorized'));
+      return { id, voice, replaced };
+    } catch (error) {
+      if (!(error instanceof LiveConnectionRejected)) throw error;
+      const next = await refusedVoice(voice, this.sessions.voices);
+      stale();
+      if (!next) throw error;
+      if (!next.voice)
+        throw new LiveConnectionRejected(
+          `Google no longer offers the voice ${voice}. Choose another voice in Settings.`,
+          { cause: error.cause },
+        );
+      return { id: await request(next.voice), voice: next.voice, replaced: replaced ?? voice };
+    }
   }
   private startup(phase: Extract<LiveEvent, { type: 'rtc.startup' }>['phase']): void {
     this.hooks.emit({ type: 'rtc.startup', phase, providerGen: this.generation });

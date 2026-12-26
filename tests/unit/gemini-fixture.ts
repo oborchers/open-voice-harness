@@ -5,6 +5,7 @@ import type {
   LiveEvent,
   LiveHttpRequest,
   LiveSocketEvents,
+  ProviderVoices,
 } from '@ovh/core/contracts';
 import { sdpOffer } from '../conformance/live';
 import { virtualTime } from './time';
@@ -107,7 +108,7 @@ interface ControlSocket {
   closes: number;
 }
 
-export function geminiPorts(time = virtualTime()) {
+export function geminiPorts(time = virtualTime(), voices?: ProviderVoices) {
   const requests: LiveHttpRequest[] = [];
   const sockets: ControlSocket[] = [];
   const keys: (string | Promise<string>)[] = [];
@@ -124,6 +125,7 @@ export function geminiPorts(time = virtualTime()) {
   const sessions = new GeminiInteractions(
     {
       scheduler: time.scheduler,
+      voices,
       http(request) {
         requests.push(request);
         keys.push(request.authorization.secret());
@@ -187,8 +189,8 @@ export function geminiPorts(time = virtualTime()) {
   };
 }
 
-export function geminiFixture(time = virtualTime()) {
-  const ports = geminiPorts(time);
+export function geminiFixture(time = virtualTime(), voices?: ProviderVoices) {
+  const ports = geminiPorts(time, voices);
   const live = new GeminiLive(ports.sessions, time.scheduler);
   const events: LiveEvent[] = [];
   live.subscribe((event) => events.push(event));

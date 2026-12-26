@@ -1,7 +1,7 @@
 import type { SourceSettingsControl } from '../ingress/source-settings';
 import type { LiveSelectionChanges } from './live-selection-changes';
 import type { configuration } from './configuration';
-import type { liveSettings } from './live-settings';
+import type { configuredLiveSettings } from './live-settings';
 import type { Store } from '@ovh/core';
 import type {
   ApprovalSettings,
@@ -121,7 +121,7 @@ export function approvalSettings(
 }
 
 export function auditedSettings(
-  settings: ReturnType<typeof liveSettings>,
+  settings: ReturnType<typeof configuredLiveSettings>,
   config: EffectiveConfig,
   store: Store,
   current: () => SessionId,
@@ -161,6 +161,7 @@ export function auditedSettings(
   };
   return {
     liveSettings: {
+      voices: settings.voices,
       async get(includeCatalog?: boolean, refresh?: boolean) {
         const id = current();
         const value = await settings.get(includeCatalog, refresh);

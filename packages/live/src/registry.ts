@@ -228,7 +228,6 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     keyUrl: 'https://aistudio.google.com/api-keys',
     costNote: 'Usage charges depend on your Google AI Studio plan.',
     settings: {
-      voice: 'Kore',
       startSensitivity: 'low',
       endSensitivity: 'high',
       prefixPaddingMs: 100,

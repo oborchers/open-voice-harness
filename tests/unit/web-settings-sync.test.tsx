@@ -190,7 +190,8 @@ test('call limits follow another browser and keep the unsaved field', async () =
 test('provider settings and sounds follow another browser', async () => {
   const state = await server();
   const app = await browser(state, '/settings/voice');
-  const voice = () => control('[role=combobox][aria-label="Voice"]').dataset['value'];
+  // The voice field is a button that opens its own list.
+  const voice = () => control('button[aria-describedby$="-value"][data-value]').dataset['value'];
   expect(voice()).toBe('nuri');
   expect(labelled('Play sounds during calls').getAttribute('aria-checked')).toBe('true');
   state.live.adapters[0]!.values['voice'] = 'juni';
