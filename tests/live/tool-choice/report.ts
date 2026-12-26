@@ -83,6 +83,7 @@ export function table(results: RunResult[], summaries: Summary[]): string {
     String(result.searches),
     result.answerMs === null ? '-' : (result.answerMs / 1000).toFixed(1),
     result.knownUsd.toFixed(4),
+    String(result.inputTokens ?? '-'),
     [...result.failures, ...result.flaws.map((flaw) => `(${flaw})`)].join(' '),
   ]);
   const totals = summaries.map(
@@ -101,6 +102,7 @@ export function table(results: RunResult[], summaries: Summary[]): string {
     'search',
     'seconds',
     'usd',
+    'input tokens',
     'failures (flaws)',
   ];
   const heard = results.flatMap((result) =>

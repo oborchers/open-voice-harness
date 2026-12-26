@@ -3068,7 +3068,11 @@ export interface AgentAcceptance {
  */
 export interface SkillsListInput {
   /**
-   * How many skills to skip. Omit to start at the first one.
+   * Words for the task, in the language of the skill descriptions. Omit to list the names.
+   */
+  query?: string;
+  /**
+   * How many results to skip, such as nextOffset. Omit to start at the first one.
    */
   offset?: number;
 }

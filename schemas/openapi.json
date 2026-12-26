@@ -13975,10 +13975,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "query": {
+            "type": "string",
+            "description": "Words for the task, in the language of the skill descriptions. Omit to list the names."
+          },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many skills to skip. Omit to start at the first one."
+            "description": "How many results to skip, such as nextOffset. Omit to start at the first one."
           }
         },
         "required": []

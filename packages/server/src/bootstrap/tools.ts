@@ -184,7 +184,7 @@ export function toolServices(
   );
   const http = installHttp(tools, loaded, ports.secrets, { store, sessionId });
   const ruleState = sourceTools(tools, { rules, skills }, local.catalog, config, diagnostic);
-  installSourceTools(tools, store, sessionId, ruleState.skillCatalog);
+  installSourceTools(tools, store, sessionId, ruleState.skillCatalog, mcp);
   const hostedTools = searchCatalog(profile, tools, backends);
   const catalogs = mcpCatalogs(mcp, mcpReload(mcp, boundary, approval, profile.tools?.enabled));
   return {

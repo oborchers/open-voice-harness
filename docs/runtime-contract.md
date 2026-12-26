@@ -2413,7 +2413,17 @@ an arbitrary header byte cap. Large bodies do not enter the startup catalog.
 Invalid metadata is diagnosed and excluded.
 
 Voice, its Responses delegate and built-in task models receive the resolved
-rules and complete catalogs. Call instructions distinguish the declared tools
+rules, the agent catalog and a short overview of every skill: its name, the first
+sentence of its description, up to 80 characters, and, when there is one, the
+first later sentence that says when the skill applies, up to 120. Such a sentence
+begins with `Use`, `Applies`, `Triggers`, `Verwende`, `Verwenden`, `Nutze` or
+`Nutzen`. A description
+that already begins with one of these words shows that sentence up to 120
+characters. A sentence ends at `.`, `!` or `?` before a capital letter and is cut
+between two words. The models are told that a skill may cover more than the
+overview says.
+The path of a `SKILL.md` is listed only when `skill_load` is not offered. Call
+instructions distinguish the declared tools
 and configured runtime agents from skill metadata and native agent definitions.
 Profiles without `profile.tools.enabled` offer `skills_list` and `skill_load`
 where the provider supports tools, including client delegation. The read-only
@@ -2425,12 +2435,16 @@ The capability settings response reports the two switches in the optional
 `oasdiff` treats new names in that list as a breaking response change.
 
 The voice model can use `skill_load` to open a matching skill and follow its
-guidance within existing permissions. It can also use `read` to open the listed
-`SKILL.md` or delegate to a configured agent with access. A built-in agent's
-own `prompt` is composed with the rules and complete catalog.
-`skills_list({"offset":0})` returns
-all metadata. Its existing `nextOffset`, `truncated` and `skipped` fields remain
-`null`, `false` and `[]`. A nonzero offset returns the remaining entries.
+guidance within existing permissions. It can also delegate to a configured agent
+with access, or, without `skill_load`, use `read` to open the listed
+`SKILL.md`. A built-in agent's own `prompt` is composed with the rules and the
+same catalogs.
+
+`skills_list({"query":"who owes whom"})` returns the five best matches with
+their full descriptions and the number of matches, ranked like the search of the
+connected tools. `skills_list({})` returns 100 names. In both, `nextOffset` is
+the `offset` of the next page or `null`.
+
 Startup excludes skill bodies. `skill_load({"name":"example","resource":null})`
 loads the full body. `resource` loads a full relative file. Absolute
 resources, parent segments and symlinks escaping the real skill directory fail.
@@ -2637,7 +2651,9 @@ English, so the model is told to search in the language of the catalog.
 
 The answer holds the five best matches with their full description and input
 schema, the total number of matches, and every server with its status and number
-of tools. A list larger than 64 KiB comes with a `resultId` that `status` pages
+of tools. A search over all servers also names the three best matching skills
+under `skills`, each with its full description and `call: "skill_load"`, when
+that tool is offered. A list larger than 64 KiB comes with a `resultId` that `status` pages
 through. A search without a match says how to search again and, while there are
 at most 40 tools, names them all. With an empty query the answer lists every name
 with one sentence, of one server when `server` is given, and says that a search
@@ -4377,7 +4393,8 @@ Google can drain a server with `interaction.requires_reconnection`. The page
 then negotiates a new peer for the same interaction. A lost network or a replaced
 browser creates a new interaction with restored history, and the old one is
 cancelled in the background. History reaches a new interaction as silent input.
-The server adds the trusted history boundary to the system instructions.
+With history or a summary of it, the server adds the trusted history boundary to
+the system instructions.
 
 [Live Interactions](https://aistudio.google.com/docs/live-api/live-interactions),
 checked 2026-12-24.

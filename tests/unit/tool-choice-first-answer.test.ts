@@ -76,6 +76,7 @@ const answered = (language: 'de' | 'en', complete: boolean): FirstAnswerResult =
   turns: [],
   effects: [],
   offered: [],
+  inputTokens: null,
   errors: complete ? [] : ['late'],
   knownUsd: 0.01,
   costComplete: true,

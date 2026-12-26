@@ -41,6 +41,8 @@ export function liveInstructionMeasurement(adapter: string) {
     unit: 'estimated tokens',
     canAppend: adapter === 'gpt-live',
     includesHistoryBoundary: adapter === 'gemini-live',
+    /** False where a delegate holds the tool declarations. */
+    declaresToSpeaker: adapter === 'gemini-live',
   };
 }
 

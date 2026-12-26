@@ -209,24 +209,26 @@ base_url="${peer.url}"
     expect(toolNames).toContain('skill_load');
     expect(toolNames).not.toContain('skill-099');
     expect(toolNames).not.toContain('reviewer');
-    for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(toolNames));
+    // Only a delegate holds the declarations away from the speaking model, which then needs names.
+    for (const prompt of prompts)
+      expect(prompt.includes(JSON.stringify(toolNames))).toBe(Boolean(session));
     expect(builtin).toContain(shared);
     expect(builtin).not.toContain('LAZY_SKILL_BODY');
     expect(builtin).not.toContain('LAZY_AGENT_BODY');
     expect(builtin).toContain('TASK_SPECIFIC_INSTRUCTIONS');
     expect(app.sources.skills).toHaveLength(100);
     const skillPath = app.sources.skills.find(({ name }) => name === 'skill-099')!.path;
-    for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(skillPath));
+    // A skill opens by its name, so no path takes up room.
+    for (const prompt of prompts) expect(prompt).not.toContain(JSON.stringify(skillPath));
     const body = await app.tools.invoke('read', { path: skillPath, offset: 0, limit: 1000 });
     expect(outcome(body).status).toBe('succeeded');
     expect(body.text).toContain('LAZY_SKILL_BODY');
     expect(app.sources.agentDefinitions).toHaveLength(3);
     const list = outcome(await app.tools.invoke('skills_list', { offset: 0 })).result as {
-      skills: unknown[];
-      skipped: unknown[];
+      names: string[];
     };
-    expect(list.skills).toHaveLength(100);
-    expect(list.skipped).toEqual([]);
+    expect(list).toMatchObject({ total: 100, nextOffset: null });
+    expect(list.names).toHaveLength(100);
     expect(JSON.stringify(peer.requests[1]!.body)).toContain('LAZY_SKILL_BODY');
     expect(JSON.stringify(peer.requests[1]!.body)).toContain('tool:skill_load');
     expect(JSON.stringify(peer.requests[1]!.body)).toContain('external');
@@ -254,6 +256,8 @@ base_url="${peer.url}"
   },
 );
 
+/** Enough skills that even their short overview passes the budget of the voice model. */
+const manySkills = 600;
 function largeCatalog(backendPrompt?: string, contextLimit?: number) {
   const opts = workspace(`[profile]
 ${backendPrompt ? `backend_prompt=${JSON.stringify(backendPrompt)}` : ''}
@@ -267,7 +271,7 @@ ${contextLimit === undefined ? '' : `contextLimit=${contextLimit}`}
 enabled=["agent_list", "agent_submit", "read_live_instructions"]
 `);
   const description = 'Review the sample repository and summarize the findings. '.repeat(16);
-  for (let index = 0; index < 220; index++)
+  for (let index = 0; index < manySkills; index++)
     skill(join(opts.home, 'skills'), `fixture-${index}`, description);
   put(
     join(opts.root, '.claude/agents/reviewer.md'),
@@ -287,7 +291,7 @@ test.each(['', 'Delegation fixture'])(
     const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
     expect(instructions).toContain('Delegate questions about available capabilities');
     expect(instructions).not.toContain('follow nextOffset until null');
-    expect(instructions).not.toContain('fixture-219');
+    expect(instructions).not.toContain(`fixture-${manySkills - 1}`);
     const backend = delegation.responses.instructions;
     expect(backend).not.toContain('[Instruction source');
     expect(backend).not.toContain('follow nextOffset until null');
@@ -310,8 +314,10 @@ test.each(['', 'Delegation fixture'])(
     expect(backend.includes(catalog)).toBe(true);
     expect(catalog).toContain('complete-catalog-reviewer');
     const parsed = JSON.parse(catalog) as { skill_catalog: { skills: { name: string }[] } };
-    expect(parsed.skill_catalog.skills).toHaveLength(220);
-    expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain('fixture-219');
+    expect(parsed.skill_catalog.skills).toHaveLength(manySkills);
+    expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain(
+      `fixture-${manySkills - 1}`,
+    );
   },
 );
 
@@ -348,7 +354,7 @@ test('GPT-Live pages the complete catalog when it cannot fit in Responses startu
   const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
   for (const prompt of [instructions, delegation.responses.instructions]) {
     expect(prompt).toContain('[Instruction source 1: skill and agent catalog]');
-    expect(prompt).not.toContain('fixture-219');
+    expect(prompt).not.toContain(`fixture-${manySkills - 1}`);
   }
   const pages: string[] = [];
   let offset: number | null = 0;

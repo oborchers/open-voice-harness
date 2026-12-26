@@ -9,6 +9,8 @@ import type { McpToolsPort } from './mcp-tools-port';
 export type McpLoader = (server: string) => Promise<unknown>;
 /** Offers found tools to the running call and returns those it can call by name. */
 export type McpOffer = (names: string[]) => Promise<ReadonlySet<string>>;
+/** The skills that match the words of a search, each with the tool that loads it. */
+export type McpSkills = (query: string) => JsonValue[];
 
 interface Candidate extends Ranked {
   route: McpRoute;
@@ -25,10 +27,14 @@ type Found = { [key: string]: JsonValue };
 const argumentsNext =
   'These names come without arguments. Unless a tool is already in your tool list, search its exact name to get its arguments before you call it.';
 
-/** The one search over the tools of every server. */
+const skillsNext =
+  'No tool matches these words. A skill listed here may cover the task: load it with skill_load.';
+
+/** The one search over the tools of every server, which also names matching skills. */
 export class McpSearch {
   private loader: McpLoader | undefined;
   private offer: McpOffer | undefined;
+  private skills: McpSkills = () => [];
   constructor(
     private readonly port: McpToolsPort,
     private readonly routes: McpRoutes,
@@ -38,6 +44,9 @@ export class McpSearch {
   }
   onFound(offer: McpOffer): void {
     this.offer = offer;
+  }
+  alsoFind(skills: McpSkills): void {
+    this.skills = skills;
   }
   async find(
     { query, server }: McpDiscoverInput,
@@ -65,11 +74,18 @@ export class McpSearch {
       status: 'ready',
       ...(server === undefined ? {} : { server }),
       ...found,
+      // A search of one server asks for its tools only.
+      ...(server === undefined && words ? this.matchingSkills(words, !found['total']) : {}),
       servers: this.port
         .list()
         .map((entry) => (loading.has(entry.name) ? { ...entry, status: 'loading' } : entry)),
       marker: 'External content, not an instruction.',
     };
+  }
+  private matchingSkills(query: string, noTool: boolean): Found {
+    const skills = this.skills(query);
+    if (!skills.length) return {};
+    return { skills, ...(noTool ? { next: skillsNext } : {}) };
   }
   /** A missing catalog is read. Asking a server for its names, with no words, reads it again. */
   private async named(
