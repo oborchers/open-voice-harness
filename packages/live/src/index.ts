@@ -32,9 +32,8 @@ export { sdkModelProvider, modelTools } from './model-provider';
 export { validateResponsesEffort } from './responses-models';
 export {
   adapterModelCatalog,
-  geminiModelsUrl,
   latestModelGeneration,
-  listGeminiTextModels,
+  adapterTextCatalog,
   listOpenAiModels,
   openAiModelsUrl,
   supportedResponsesModel,

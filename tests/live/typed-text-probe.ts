@@ -28,7 +28,7 @@ const maxUsd = Number(values['max-usd']);
 const model = values.model;
 if (!(maxUsd > 0 && maxUsd <= 2) || !modelPrice(model, 0, 0))
   throw new Error(
-    'Usage: gemini-text-probe.ts --max-usd <0..2> [--model <gemini text model>] [--report <file>] [--execute]',
+    'Usage: typed-text-probe.ts --max-usd <0..2> [--model <gemini text model>] [--report <file>] [--execute]',
   );
 const maxOutputTokens = 8192;
 let reservedUsd = 0;

@@ -13,9 +13,9 @@ import { summaryConnection, summariesEnabled, summaryModelReady } from './summar
 import { textTitleCredentialAvailable, type SummaryAccess } from './summary-access';
 import type { CatalogResult } from './live-models';
 
-/** The Gemini connection has no adapter setting that names text models, so it lists them here. */
-function geminiChoices(config: ModelConfig, catalog: CatalogResult) {
-  if (config.adapter !== 'google' || catalog.status === 'unavailable') return;
+/** A connection without an adapter setting that names text models lists them here. */
+function listedChoices(config: ModelConfig, catalog: CatalogResult | undefined) {
+  if (!catalog || catalog.status === 'unavailable') return;
   const listed = catalog.status === 'ready' ? new Set(catalog.models) : undefined;
   return textChoiceModels(config)
     .filter(({ id }) => !listed || listed.has(id))
@@ -30,12 +30,12 @@ function geminiChoices(config: ModelConfig, catalog: CatalogResult) {
 function typedConnection(
   profile: EffectiveConfig['values']['profile'],
   live: SelectedLive,
-  catalog: CatalogResult,
+  catalog: CatalogResult | undefined,
 ): ModelRoleSettings['typed'] {
   const selected = textModelConnection(profile, live);
   if (!selected) return { source: 'none' };
   const choices =
-    selected.source === 'live-adapter' ? geminiChoices(selected.config, catalog) : undefined;
+    selected.source === 'live-adapter' ? listedChoices(selected.config, catalog) : undefined;
   return {
     source: selected.source,
     model: selected.config.model,
@@ -64,7 +64,7 @@ export function modelRoles(
   catalogs: {
     dispatcher: CatalogResult;
     summary: CatalogResult;
-    text: CatalogResult;
+    text: CatalogResult | undefined;
     access: SummaryAccess;
   },
 ): ModelRoleSettings {

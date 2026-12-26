@@ -8,7 +8,7 @@ import { geminiModels, geminiTextModels, removedGeminiModel } from './gemini-mod
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
 export const openAiModelsUrl = 'https://api.openai.com/v1/models';
-export const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
+const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // Exact IDs with documented Responses, text, image and function support.
 // The listing provides availability only. Effort metadata has its own matrix.
@@ -50,6 +50,12 @@ export function adapterModelCatalog(definition: RegisteredLiveAdapter):
   };
 }
 
+/** The text model list of an adapter whose settings name no text model. */
+export function adapterTextCatalog({ descriptor }: RegisteredLiveAdapter) {
+  if (descriptor.id !== 'gemini-live') return;
+  return { endpoint: `${geminiModelsUrl}?generateContent`, list: listGeminiTextModels };
+}
+
 export function supportedResponsesModel(id: string): boolean {
   return responsesModel(id) !== undefined || additionalResponsesModels.has(id);
 }
@@ -83,7 +89,7 @@ export function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promise<stri
   return listGeminiModels(ports, 'bidiGenerateContent');
 }
 
-export async function listGeminiTextModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+async function listGeminiTextModels(ports: LiveModelCatalogPorts): Promise<string[]> {
   const listed = new Set(await listGeminiModels(ports, 'generateContent'));
   return geminiTextModels.map(({ id }) => id).filter((id) => listed.has(id));
 }

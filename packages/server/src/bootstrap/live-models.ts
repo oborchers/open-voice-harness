@@ -6,9 +6,8 @@ import type {
 } from '@ovh/core/contracts';
 import {
   adapterModelCatalog,
-  geminiModelsUrl,
+  adapterTextCatalog,
   hasResponsesChoices,
-  listGeminiTextModels,
   listOpenAiModels,
   openAiModelsUrl,
 } from '@ovh/live';
@@ -76,13 +75,13 @@ export function liveModels(profile: Profile, options: Options) {
       );
     },
     /** Text models of the voice adapter's key, for typed replies without a dispatcher. */
-    forText(definition: RegisteredLiveAdapter, read: CatalogRead, active = profile) {
+    async forText(definition: RegisteredLiveAdapter, read: CatalogRead, active = profile) {
+      const catalog = adapterTextCatalog(definition);
+      if (!catalog || active.dispatcher) return;
       const { descriptor } = definition;
-      if (active.dispatcher || descriptor.id !== 'gemini-live') return Promise.resolve(unchecked);
       return cache(
         {
-          endpoint: `${geminiModelsUrl}?generateContent`,
-          list: listGeminiTextModels,
+          ...catalog,
           resolve: liveSecrets(active, descriptor, options).resolve,
           slots: descriptor.secrets,
         },

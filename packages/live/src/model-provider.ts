@@ -345,20 +345,27 @@ function providerOptions(config: ModelConfig): NonNullable<Request['providerOpti
     if (config.reasoning_effort !== undefined)
       options['google'] = geminiThinking(config.reasoning_effort, options['google'] ?? {});
   } else if (config.adapter === 'openai' || usesResponses(config)) {
-    const openai = { ...options['openai'] };
-    if (config.reasoning_effort !== undefined) openai['reasoningEffort'] = config.reasoning_effort;
-    if (config.text_verbosity !== undefined) openai['textVerbosity'] = config.text_verbosity;
-    if (config.store !== undefined) openai['store'] = config.store;
-    // The SDK otherwise requests a detailed reasoning summary when effort is set.
-    if (usesResponses(config)) {
-      if (openai['reasoningEffort'] != null) openai['reasoningSummary'] ??= null;
-      openai['passThroughUnsupportedFiles'] ??= true;
-    }
-    options['openai'] = openai;
+    options['openai'] = openAiOptions(config, options['openai']);
   } else if (config.adapter === externalAdapter) {
     options['compatible'] = externalChatOptions(config, options['compatible'] ?? {});
   }
   return options;
+}
+
+function openAiOptions(
+  config: ModelConfig,
+  configured: NonNullable<Request['providerOptions']>[string] | undefined,
+) {
+  const openai = { ...configured };
+  if (config.reasoning_effort !== undefined) openai['reasoningEffort'] = config.reasoning_effort;
+  if (config.text_verbosity !== undefined) openai['textVerbosity'] = config.text_verbosity;
+  if (config.store !== undefined) openai['store'] = config.store;
+  // The SDK otherwise requests a detailed reasoning summary when effort is set.
+  if (usesResponses(config)) {
+    if (openai['reasoningEffort'] != null) openai['reasoningSummary'] ??= null;
+    openai['passThroughUnsupportedFiles'] ??= true;
+  }
+  return openai;
 }
 
 function geminiThinking(effort: string, options: NonNullable<Request['providerOptions']>[string]) {
