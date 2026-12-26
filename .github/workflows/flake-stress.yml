@@ -5,6 +5,31 @@ on:
 permissions:
   contents: read
 jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile && bun run build
+      - run: |
+          for i in 1 2 3 4; do (while true; do dd if=/dev/zero of=/tmp/io$i bs=4k count=2000 oflag=dsync status=none; done) & done
+          measure() {
+            fails=0
+            for i in $(seq 1 15); do
+              out=$(OVH_COVERAGE_FILE=/tmp/cov.json timeout 200 bun test --preload ./tests/coverage.preload.ts tests/integration/tool-choice-probe.test.ts -t 'gpt-live fails the mistakes' 2>&1) || fails=$((fails+1))
+              echo "$out" | grep -E 'TIMING|TURN|^\((pass|fail)\)|timed out' || true
+            done
+            echo "RESULT $1 fails=$fails of 15"
+          }
+          measure deadline-5s
+          sed -i 's/maxMs: 5000,/maxMs: 25000,/' tests/live/tool-choice/session.ts
+          sed -i "s/      if (!result.finished)/      console.log('TURN', behaviour, result.finished, result.answerMs);\n      if (!result.finished)/" tests/integration/tool-choice-probe.test.ts
+          measure no-cut-off
   slow-disk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
