@@ -10,7 +10,9 @@ import type { BrowserResources } from './runtime-api';
 import { activeRuntime } from '../active-runtime';
 import { announcedAgentModels, announcedCapabilities } from '../capabilities-announced';
 import { agentModelControl } from '../agent-model-settings';
+import { agentKeys } from '../agent-keys';
 import { agentModelStore } from '../agent-model-store';
+import { workspaceSecrets } from '../secrets';
 import { settingsEvents } from '../config-audit';
 import { runtimeCapabilities } from '../capabilities';
 import { setupControl } from '../setup';
@@ -56,6 +58,11 @@ export function serverApi(
     audit: events.applied,
     hasProgram: ports.hasProgram,
     preferredAgent: ports.preferredAgent,
+    forgetKeys: (agent) => {
+      const current = holder.current();
+      const secrets = workspaceSecrets(current, ports.secrets);
+      return agentKeys(current.home, () => current.config.values.profile, secrets).forget(agent);
+    },
   });
   const setup = setupControl({
     launch: options,

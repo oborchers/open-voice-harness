@@ -36,6 +36,7 @@ import { agentBackends } from './agent-backends';
 import { agentQuirk } from './coding-agents';
 import type { AgentChoiceSource } from './agent-model-settings';
 import type { AgentModelStore } from './agent-model-store';
+import type { AgentKeys } from './agent-keys';
 import { artifactPorts } from './artifacts';
 import { capturingImages } from './agent-result-images';
 import type { AgentBackendFactory, AgentBackendInstance } from './agent-backends';
@@ -56,6 +57,7 @@ export interface AgentPorts {
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
   savedModels?: AgentModelStore;
+  keys?: AgentKeys;
 }
 interface AgentRuntimePorts {
   store: Store;
@@ -99,16 +101,19 @@ export function agentRuntime(ports: AgentRuntimePorts) {
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);
   const agents = taskService(ports, inputs, attention);
-  const processes = runtimeProcesses(ports, () => closed, ports.config.profile.agent_process_limit);
+  // A process knows its agent only by ID, and the keys are saved per name.
+  const names = new Map<string, string>();
+  const limits = { closed: () => closed, names };
+  const processes = runtimeProcesses(ports, limits, ports.config.profile.agent_process_limit);
   // A look at the options never takes a place that a task needs.
-  const probes = runtimeProcesses(ports, () => closed, 1);
+  const probes = runtimeProcesses(ports, limits, 1);
   const choices = new Map<string, AgentChoiceSource>();
   const closeProcesses = () => {
     for (const owned of [processes, probes]) if (owned instanceof AgentProcesses) owned.close();
   };
   const externals = new Map<string, AgentBackendInstance>();
   try {
-    registerBackends({ ports, agents, processes, probes, choices, externals });
+    registerBackends({ ports, agents, processes, probes, choices, externals, names });
     installAgentTools(ports, { agents, inputs, messages, delivery });
   } catch (error) {
     unsubscribeMode();
@@ -154,7 +159,7 @@ export type MessageRouting = Pick<
 >;
 function runtimeProcesses(
   ports: Parameters<typeof agentRuntime>[0],
-  closed: () => boolean,
+  { closed, names }: { closed: () => boolean; names: ReadonlyMap<string, string> },
   limit = 4,
 ) {
   const { store, sessionId } = ports;
@@ -171,6 +176,8 @@ function runtimeProcesses(
         ),
       {
         limit,
+        secrets: (launch) =>
+          ports.adapters.keys?.resolve(names.get(launch.agentId)!, launch.env_secrets),
         onProcess: (pid, event, { stderr, ...exit }) => {
           if (closed()) return;
           if (event === 'started') store.recordEvent(sessionId, 'agent.process.started', { pid });
@@ -260,7 +267,9 @@ function registerBackends({
   probes,
   choices,
   externals,
+  names,
 }: {
+  names: Map<string, string>;
   ports: Parameters<typeof agentRuntime>[0];
   agents: AgentTasks;
   processes: AgentProcess;
@@ -295,6 +304,7 @@ function registerBackends({
   });
   for (const [name, config] of Object.entries(ports.config.profile.agents ?? {})) {
     const id = parseId('agt', identity.next('agt'));
+    names.set(id, name);
     const factory = registry.get(config.backend);
     if (!factory) throw new Error('Unknown agent backend');
     const instance = factory({

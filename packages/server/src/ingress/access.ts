@@ -100,6 +100,7 @@ const operations = new Map<string, Operation>([
   ['POST /mcp', 'mcp'],
   ['GET /mcp', 'mcp'],
   ['GET /v1/settings/secrets', 'secrets'],
+  ['DELETE /v1/settings/secrets', 'secrets'],
   ['POST /v1/settings/secrets/check', 'secrets'],
   ['GET /settings/secrets', 'secrets'],
   ['POST /settings/secrets', 'secrets'],

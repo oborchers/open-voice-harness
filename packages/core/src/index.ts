@@ -80,7 +80,12 @@ export { conversationId, taskTitle, requireEffectGuarantee } from './backend-con
 export { RuntimeFailure as isRuntimeFailure } from './generated/validators.js';
 export { initializeSchema, runtimeSchemaVersion } from './sqlite-schema';
 
-export { parseProviderCredentialCheck, parseSecretWrite } from './validation';
+export {
+  parseAgentKeyBindings,
+  parseProviderCredentialCheck,
+  parseSecretRemoval,
+  parseSecretWrite,
+} from './validation';
 
 export { parseAgentActivity } from './validation';
 

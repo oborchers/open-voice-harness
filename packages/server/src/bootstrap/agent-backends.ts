@@ -230,6 +230,7 @@ function acpLaunch(
     ...(config.translate_sources ? { translate_sources: true } : {}),
     env_allow: config.env_allow ?? [],
     ...(config.env ? { env: config.env } : {}),
+    ...(config.env_secrets ? { env_secrets: config.env_secrets } : {}),
     ...(config.session_meta ? { session_meta: config.session_meta } : {}),
     ...(config.acpSession ? { acpSession: config.acpSession } : {}),
     ...selectedSources(config, sources),

@@ -19,7 +19,7 @@ import { readJson } from './request-json';
 
 export interface CapabilityControl {
   get(): CapabilitySettings;
-  set(change: CapabilityChange): CapabilitySettings;
+  set(change: CapabilityChange): Promise<CapabilitySettings>;
   apply(): CapabilitySettings;
   token(change: CodingAgentTokenChange): CodingAgentTokenResult;
   check(name: string): Promise<AgentCheck>;
@@ -65,7 +65,7 @@ export async function capabilityRoute(
       return reply(control.select(parseAgentSelection(body).agent));
     return reply(
       route.startsWith('PUT')
-        ? control.set(parseCapabilityChange(body))
+        ? await control.set(parseCapabilityChange(body))
         : control.token(parseCodingAgentTokenChange(body)),
     );
   } catch (error) {

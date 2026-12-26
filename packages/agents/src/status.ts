@@ -218,6 +218,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     ...(result.statusNotice ? { statusNotice: result.statusNotice } : {}),
     ...(result.taskGeneration === undefined ? {} : { taskGeneration: result.taskGeneration }),
     ...(result.rejectionCode ? { rejectionCode: result.rejectionCode } : {}),
+    ...(result.rejectionMessage ? { rejectionMessage: result.rejectionMessage } : {}),
     ...(result.rejectionDetail ? { rejectionDetail: { ...result.rejectionDetail } } : {}),
     ...(result.ran ? { ran: { ...result.ran } } : {}),
     ...(result.usage ? { usage: { ...result.usage } } : {}),

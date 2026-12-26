@@ -1,4 +1,4 @@
-import { parseProviderCredentialCheck, parseSecretWrite } from '@ovh/core';
+import { parseProviderCredentialCheck, parseSecretRemoval, parseSecretWrite } from '@ovh/core';
 import type { RuntimeConfig, SecretAudit } from '@ovh/core/contracts';
 import type { BrowserAuth } from './browser-auth';
 import { checkWebBoundary, localOperatorRequest } from './security';
@@ -12,6 +12,7 @@ import {
   checkCredential,
   sharedUses,
   canSeparate,
+  removable,
   type CheckRecords,
   type ProviderSnapshot,
   type SecretSlot,
@@ -46,7 +47,7 @@ function result(message: string, status = 200): Response {
 function permitted(request: Request, options: Options): string | Response {
   if (
     !checkWebBoundary(request, options.origins) ||
-    (request.method === 'POST' && !options.origins.has(request.headers.get('origin') ?? ''))
+    (request.method !== 'GET' && !options.origins.has(request.headers.get('origin') ?? ''))
   )
     return result('Foreign Host or Origin', 403);
   if (options.config.auth.mode === 'oidc') {
@@ -156,7 +157,10 @@ async function listing(request: Request, options: Options, peer: string | undefi
       },
       options.evidence,
     );
-    return Response.json(list, { headers: jsonHeaders });
+    return Response.json(
+      { ...list, customVariables: isLocalOperator(request, options, peer) },
+      { headers: jsonHeaders },
+    );
   } catch {
     return failed('Keys could not be checked. Check the configured store.', 500);
   }
@@ -169,7 +173,7 @@ function resolveWrite(
   peer: string,
 ) {
   const snapshot = options.snapshot();
-  const slot = snapshot.slots.get(body.reference);
+  const slot = snapshot.slots.get(body.reference) ?? snapshot.custom?.(body.reference);
   const target = writeTarget(snapshot, body.reference, slot);
   if (body.separate) {
     if (!isLocalOperator(request, options, peer)) return result('Local operator required', 403);
@@ -255,6 +259,39 @@ async function storeKey(
     return result('Key could not be saved. Check the configured store.', 500);
   }
 }
+/** Deletes the key of an agent. Other keys can only be replaced. */
+async function removeKey(
+  request: Request,
+  options: Options,
+  context: { peer: string | undefined; valid(): boolean; limit: SecretWriteLimit },
+): Promise<Response> {
+  const { peer, valid, limit } = context;
+  const actor = permitted(request, options);
+  if (actor instanceof Response) return failed('Settings access forbidden', actor.status);
+  if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return failed('JSON content type required', 415);
+  if (!peer || !limit.allow(peer)) return failed('Try again in one minute.', peer ? 429 : 403);
+  let reference;
+  try {
+    ({ reference } = parseSecretRemoval(JSON.parse(await readBody(request))));
+  } catch {
+    return failed('Invalid removal', 400);
+  }
+  if (!valid()) return failed('Sign-in expired', 401);
+  const snapshot = options.snapshot();
+  const slot = snapshot.slots.get(reference);
+  if (!slot || !removable(snapshot.uses?.get(reference), slot))
+    return failed('This key cannot be deleted here', 400);
+  if (!canWriteSlot(request, options, slot, peer)) return failed('Local operator required', 403);
+  try {
+    await slot.open().remove!(slot.name);
+  } catch {
+    return failed('The key could not be deleted. Check the configured store.', 500);
+  }
+  options.audit({ name: slot.name, store: slot.store, actor }, true);
+  return listing(new Request(request.url, { headers: request.headers }), options, peer);
+}
+
 export function secretSettings(options: Options) {
   const limit = new SecretWriteLimit(() => options.now());
   const checks = new SecretWriteLimit(() => options.now());
@@ -287,7 +324,10 @@ export function secretSettings(options: Options) {
     valid = () => true,
   ): Promise<Response | undefined> => {
     const path = new URL(request.url).pathname;
-    if (path === listPath) return listing(request, options, peer);
+    if (path === listPath)
+      return request.method === 'DELETE'
+        ? removeKey(request, options, { peer, valid, limit })
+        : listing(request, options, peer);
     if (path !== '/settings/secrets' && path !== checkPath) return;
     const actor = permitted(request, options);
     if (path === checkPath) {

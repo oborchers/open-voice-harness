@@ -44,7 +44,7 @@ function slotSecrets(
   for (const { slot, defaultEnv } of declarations) {
     const reference = Object.hasOwn(references, slot) ? references[slot] : undefined;
     const target = reference ?? (defaultEnv ? `env:${defaultEnv}` : undefined);
-    const configured = target ? binding(target, sources.store ?? 'bun', options) : undefined;
+    const configured = target ? secretBinding(target, sources.store ?? 'bun', options) : undefined;
     const localKey = sources.local?.(slot, configured);
     const current = () => (localKey?.exists() ? localKey.slot : configured);
     local.set(slot, current);
@@ -73,7 +73,11 @@ function slotSecrets(
   };
 }
 
-function binding(reference: string, defaultStore: string, options: SecretOptions): SecretSlot {
+export function secretBinding(
+  reference: string,
+  defaultStore: string,
+  options: SecretOptions,
+): SecretSlot {
   const match = /^(secret|env):(.+)$/.exec(reference);
   if (!match) throw new Error('Invalid credential reference');
   const [, kind, name] = match;

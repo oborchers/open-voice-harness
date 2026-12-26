@@ -1,3 +1,5 @@
+import { agentKeyList } from './agent-key-list';
+import { agentKeys, type AgentKeys } from './agent-keys';
 import { summariesEnabled } from './summary-connection';
 import type { LiveRegistry } from './live-registry';
 import {
@@ -132,9 +134,10 @@ function providerSnapshot(
   profile: RuntimeConfig['profile'],
   options: SecretOptions,
   registry: LiveRegistry,
-  ports: AccessPorts,
+  { ports, keys }: { ports: AccessPorts; keys: AgentKeys },
 ) {
-  const slots = secretSlots(profile, options, registry);
+  const agentKeyRows = agentKeyList(profile, keys);
+  const slots = new Map([...secretSlots(profile, options, registry), ...agentKeyRows.slots]);
   const resolved = resolvedProvider(profile, registry);
   const uses = new Map(
     registry.definitions.flatMap((definition) =>
@@ -164,7 +167,8 @@ function providerSnapshot(
   const title = titleCredentialReference(profile);
   const titleUse = title && slots.has(title) ? uses.get(title) : undefined;
   if (titleUse) titleUse.use += ', conversation titles';
-  return { slots, uses };
+  for (const [reference, use] of agentKeyRows.uses) uses.set(reference, use);
+  return { slots, uses, custom: agentKeyRows.custom };
 }
 
 /** A check changes the list only when its result differs from the stored one. */
@@ -197,13 +201,14 @@ export function browserPages(
   const settings = secretSettings({
     config: loaded.config.values,
     origins: context.origins,
-    snapshot: () =>
-      providerSnapshot(
-        loaded.config.values.profile,
-        workspaceSecrets(loaded, options),
-        context.registry,
-        context.ports,
-      ),
+    snapshot: () => {
+      const secrets = workspaceSecrets(loaded, options);
+      const profile = () => loaded.config.values.profile;
+      return providerSnapshot(profile(), secrets, context.registry, {
+        ports: context.ports,
+        keys: agentKeys(loaded.home, profile, secrets),
+      });
+    },
     evidence: announcedChecks(providerChecks(loaded.home), announce),
     ...(context.browserAuth ? { browserAuth: context.browserAuth } : {}),
     localNames: new Set(
