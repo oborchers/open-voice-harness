@@ -2581,12 +2581,16 @@ Cancelling one request sends an MCP cancellation notification and preserves
 unrelated requests. A remote effect can
 complete after cancellation. JSON-RPC application errors return `failed` and
 keep the connection. Unavailable connections back off from one to sixty seconds.
-A lost invocation returns `unknown` with `connection_lost`, `session_expired`
-or `idle_timeout`. A tool that declares `readOnlyHint` returns `failed` with that
+A lost invocation returns `unknown` with `connection_lost`, `session_expired`,
+`idle_timeout` or, when the server answered with an HTTP error, `http_` and the
+status code, such as `http_503`. A tool that declares `readOnlyHint` returns `failed` with that
 reason and `retryable: true` instead. HTTP resumes a response stream by event ID
 when the server provides one. Session expiry allows a later action to initialize
 a new session. An invocation with an unknown outcome is never sent again
-automatically.
+automatically, except where `idempotency_keys` declares that a repeat is safe. A
+voice or typed call to such a tool on a Tasks server then returns `dispatching`
+with the `callId`, the `reason` and a `note` instead of `unknown`, and OVH
+repeats it. See [safe recovery](mcp-clients.md#declare-safe-recovery-after-a-lost-task-receipt).
 
 A refused connection, a failed name lookup or a failed TLS or certificate
 handshake of an HTTP request proves that nothing was sent. The result is
@@ -2826,7 +2830,9 @@ current declaration too. A missing guarantee or invalid key ends recovery as
 unknown without dispatch. When that window ends without a receipt, the outcome
 is unknown. Cancellation before handoff removes the recovery entry. An abort
 after handoff, such as cancelling a typed message, preserves it because the
-request may have arrived, and recovery follows with the same key. Calls without
+request may have arrived, and recovery follows with the same key. A call that an
+abort or a restart left `unknown` becomes succeeded once the server answers the
+repeat. Calls without
 a declared guarantee retain their unknown outcome after ambiguous dispatch and
 are never replayed automatically. Omitting `idempotency_keys` or setting it to
 `{}` disables receipt recovery. Known task handles continue to use `tasks/get`

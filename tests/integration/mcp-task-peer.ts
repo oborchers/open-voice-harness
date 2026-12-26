@@ -48,6 +48,7 @@ export function taskServer(options: ServerOptions = {}) {
   let state: State = 'working';
   const taskStates = new Map<number, State>();
   let loseReceipt = false;
+  let loseEveryReceipt = false;
   const blocked = Promise.withResolvers<void>();
   const called = Promise.withResolvers<void>();
   let holdReceipt = false;
@@ -145,7 +146,8 @@ export function taskServer(options: ServerOptions = {}) {
       if (holdReceipt) await blocked.promise;
       if (options.immediate)
         return success({ resultType: 'complete', content: [{ type: 'text', text: answer }] });
-      if (loseReceipt && calls.length === 1) return new Response(null, { status: 503 });
+      if (loseEveryReceipt || (loseReceipt && calls.length === 1))
+        return new Response(null, { status: 503 });
       if (rejectRepeat && calls.length > 1) return error(-32602, 'Key unavailable');
       if (state === 'invalid') return success({ resultType: 'task', taskId });
       return success({
@@ -249,6 +251,9 @@ export function taskServer(options: ServerOptions = {}) {
     loseReceipt: (reject = false) => {
       loseReceipt = true;
       rejectRepeat = reject;
+    },
+    loseEveryReceipt: () => {
+      loseEveryReceipt = true;
     },
   };
 }

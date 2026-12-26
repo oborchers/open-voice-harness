@@ -285,7 +285,7 @@ not what it always does.
   right values, in 4 of 4 runs.
 - **Unused required fields of a schema** (measured before DR-2012, when OVH's own tools
   required every field): filled with invented values. OVH refused such calls and the model
-  corrected them. [With optional fields](tool-choice-probe.md#observed-results), no own tool call
+  corrected them. [With optional fields](tool-choice-probe.md#what-we-know), no own tool call
   was refused in 8 runs.
 
 ### Context of the Responses backend

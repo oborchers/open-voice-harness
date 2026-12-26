@@ -1,11 +1,22 @@
 import { textPage } from '@ovh/core/contracts';
-import type { JsonValue, McpTaskTarget, RemoteMcpTask, ToolCallData } from '@ovh/core/contracts';
+import type {
+  Call,
+  JsonValue,
+  McpTaskTarget,
+  RemoteMcpTask,
+  ToolCallData,
+} from '@ovh/core/contracts';
 import { resultPageSize } from './remote-mcp-text';
 
 const firstDay = 24 * 60 * 60 * 1000;
 
 export function pending(task: RemoteMcpTask): boolean {
   return ['dispatching', 'working', 'input_required'].includes(task.state);
+}
+
+/** A call that an abort or a restart left unknown is known once the server has answered. */
+export function confirmed<T extends { state?: Call['state'] }>(call: T): T {
+  return call.state === 'unknown' ? { ...call, state: 'succeeded' } : call;
 }
 
 export function source(task: McpTaskTarget): string {

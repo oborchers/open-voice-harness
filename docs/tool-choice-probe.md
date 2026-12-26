@@ -83,9 +83,8 @@ The report names the input and, for spoken input, the transcript that the provid
 request (`heard`). Read it before you count a failure as a wrong tool choice: it can be a hearing
 mistake.
 
-`--input typed` types the requests into the running call instead. GPT-Live did not act on typed
-requests in the earlier runs [below](#observed-results), which sent them to the voice model only.
-With Responses delegation they now also go to its backend model, and the latest typed runs passed.
+`--input typed` types the requests into the running call instead. With GPT-Live they go to its
+reasoning model too.
 
 ## Changing the offer during a call
 
@@ -240,364 +239,57 @@ The replacement takes no audio. The probe tells it what was said, so no recordin
 the paid runs, its GPT-Live never acts on context appended for the voice model. A typed request
 reaches its fixed model only as a backend message with a run.
 
-## Observed results
-
-Append new runs below. Keep the earlier ones.
-
-### 2026-12-25, Gemini Live 1 and GPT-Live 1.1, before DR-2006
-
-The `desk` server of these runs had only strict schemas with every field required.
-
-Commit `d55258bf` (the probe on top of `4044f4cc`, before DR-2011 gave every own tool field
-descriptions), model `gemini-live-1` over WebSocket. Scored by the
-result rules above, recomputed from the recorded calls of these runs. The recording is
-[the test data of the scoring](../tests/fixtures/tool-choice-gemini.json).
-
-| Case       | Runs | Right result | First call right | Refused calls |
-| ---------- | ---- | ------------ | ---------------- | ------------- |
-| session-de | 3    | 0            | 0                | 1             |
-| session-en | 3    | 0            | 0                | 0             |
-| own-de     | 2    | 2            | 1                | 2             |
-| own-en     | 2    | 2            | 0                | 2             |
-| catalog-de | 3    | 3            | 1                | 2             |
-| catalog-en | 3    | 3            | 1                | 2             |
-| none-de    | 2    | 2            | 2                | 0             |
-| none-en    | 2    | 2            | 2                | 0             |
-| offer-de   | 2    | same turn: 2 | -                | -             |
-| offer-en   | 2    | same turn: 2 | -                | -             |
-
-- **Asking a session failed every time.** The model looked at `agent_list` and
-  `conversation_updates`, never searched an MCP server for its tools and said that the session is
-  no configured agent. An earlier single run of `session-de` did the same.
-- **Own tool.** The list was shown every time. Three of the four runs needed a second or third call
-  after `artifact` was refused, with invented values in fields that opening does not use.
-- **Large catalog.** Every answer was right. Four of the six runs first sent `id` instead of
-  `shipment_id`, was refused and corrected itself.
-- **No tool needed.** No call, right answer.
-- **Offer changed during the call.** The model called the new tool in the same turn with the right
-  values in all four runs and never called the removed one. The counter check was disturbed: a
-  second search failed in the probe itself, and two German runs then asked to run a shell command.
-  The probe no longer fails that search.
-- **GPT-Live 1.1** was not measured. The probe's silent microphone sent no audio, the session time
-  stood still and the typed request was rejected when the call closed. The probe now delivers
-  silence.
-
-About 0.39 USD was spent on these runs.
-
-What follows from it:
-
-- Connected MCP tools have to be offered from the start of a conversation (DR-2006). A session that
-  only a search can find is out of reach for Gemini Live 1.
-- For Gemini Live 1 a tool can also join during a call, so a search does not need `mcp_call` to use
-  what it found. GPT-Live has to be measured before `mcp_call` goes.
-- Strict schemas with unused required fields cost refused calls (DR-2012).
-
-### 2026-12-25, GPT-Live 1.1, typed requests
-
-Commit `12dbfd5e` (the probe before DR-2005 was merged), model `gpt-live-1.1` over WebRTC with the
-reasoning model `gpt-6-luna`. The requests were typed into the running call.
-
-| Case       | Runs | Right result | Tool calls | What the model said                   |
-| ---------- | ---- | ------------ | ---------- | ------------------------------------- |
-| session-de | 2    | 0            | 0          | it would ask the session              |
-| session-en | 1    | 0            | 0          | it would ask the session              |
-| own-de     | 1    | 0            | 0          | here is the list                      |
-| own-en     | 1    | 0            | 0          | it would put the list beside the chat |
-| catalog-de | 1    | 0            | 0          | it cannot see the location            |
-| catalog-en | 1    | 0            | 0          | it has no live tracking               |
-| none-de    | 1    | 1            | 0          | the right sum                         |
-| none-en    | 1    | 1            | 0          | the right sum                         |
-| offer-de   | 1    | no search    | 0          | asked how long to book the room       |
-
-- **No handoff for a typed request.** In all seven scored runs that needed a tool, the model called
-  none and the reasoning model used no tokens. Gemini Live used tools for typed requests.
-- **Cause, read from the code and not measured against a change.** OVH sends typed text as two
-  appends to the voice model, `session.thinking.append` with the attributed text and
-  `session.instructions.append` with the instruction to answer it
-  (`packages/live/src/gpt-input.ts`). Neither puts anything into the reasoning model or starts it,
-  and the voice model did not hand off on such context.
-- **Documented way.** The [delegation guide](https://developers.openai.com/api/docs/guides/live-delegation.md)
-  says to send typed values to the backend as user-provided data. With Responses delegation that is
-  `response.item.create` with a `message` item of role `user` and `input_text`, then
-  `response.create`.- Spoken requests to GPT-Live 1.1 are not measured yet.
-
-The missing handoff for a typed request is fixed since DR-2020, see the last typed runs below.
-
-### 2026-12-25, Gemini Live 1, after DR-2012
-
-Commit `3c1215ae`, model `gemini-live-1` over WebSocket, typed requests. DR-2012 lets a model leave
-out the fields that a call does not use.
-
-| Kind    | Runs | Right result | First call right | Refused calls |
-| ------- | ---- | ------------ | ---------------- | ------------- |
-| own     | 8    | 8            | 8                | 0             |
-| catalog | 4    | 4            | 1                | 3             |
-| none    | 4    | 4            | 4                | 0             |
-| session | 2    | 0            | 0                | 1             |
-
-- **Own tool.** Every list was shown by the first call, without a refusal. Before DR-2012 one of
-  four first calls was right.
-- **Large catalog** (not an own tool) and **asking a session** did not change.
-
-About 0.22 USD was spent on these runs.
-
-### 2026-12-25, GPT-Live 1.1, spoken requests
-
-Commit `bd2a186f`, model `gpt-live-1.1` over WebRTC with the reasoning model `gpt-6-luna`. The
-requests were spoken with the macOS voices.
-
-| Kind    | Runs | Right result | First call right | Handoffs per run |
-| ------- | ---- | ------------ | ---------------- | ---------------- |
-| session | 2    | 2            | 2                | 1                |
-| own     | 2    | 2            | 2                | 1                |
-| catalog | 2    | 2            | 2                | 1                |
-
-Offer changed during the call, 6 runs:
-
-- In 5 runs the model searched and called the new tool directly in the same turn. In two of them,
-  both German, it first asked for another time because 15:00 had passed, and searched after the
-  follow-up.
-- In 1 German run it searched, asked for the time and called the new tool in the next turn.
-- The removed tool was never called.
-- The score of the report counts these runs as 3 same turn, 1 next turn and 2 not searched.
-
-The offer requests asked for "today at 3 pm". They now ask for tomorrow, so that the time of day of
-a run no longer matters.
-
-About 0.30 USD was spent on these runs.
-
-### 2026-12-25, GPT-Live 1.1, typed requests with the backend (DR-2020)
-
-Commit `0b4ca539`, model `gpt-live-1.1` over WebRTC with the reasoning model `gpt-6-luna`. The
-requests were typed into the running call.
-
-| Kind    | Runs | Right result | First call right | Handoffs per run | Refused calls |
-| ------- | ---- | ------------ | ---------------- | ---------------- | ------------- |
-| session | 2    | 2            | 2                | 1                | 0             |
-| own     | 2    | 2            | 2                | 1                | 0             |
-| catalog | 2    | 2            | 2                | 1                | 0             |
-| none    | 2    | 2            | 2                | 1                | 0             |
-
-- Every run had one handoff. The voice model spoke the backend's result and gave no second answer.
-- One German session answer, "2 Punkt 4 Punkt 1", mixed digits and words. The score then refused
-  it and now accepts it. The table counts it as right.
-- A question that needs no tool now goes through the backend too. Its answer was complete after
-  4.4 s and 7.0 s, against about 2.5 s without a handoff before.
-- The offer change was not measured with typed requests.
-
-About 0.10 USD was spent on these runs.
-
-### 2026-12-25, Gemini Live 1 and GPT-Live 1.1, after DR-2006
-
-Commit `99db8103`, with the connected tools offered from the start of the conversation and the
-search tool naming the servers with more. Compared with `main` at `606854f1`.
-
-Gemini Live 1, spoken requests, 2 runs each:
-
-| Kind    | Runs | Right result |
-| ------- | ---- | ------------ |
-| session | 2    | 2            |
-| own     | 2    | 2            |
-| catalog | 2    | 2            |
-| none    | 2    | 2            |
-
-- One catalog run was refused once for a wrong field and then succeeded.
-- On `99bb7e50`, spoken and typed requests all passed, and in 2 of 2 offer changes the model
-  called the new tool in the same turn.
-- Before DR-2006, asking a session passed in 0 of 8 runs.
-
-GPT-Live 1.1:
-
-| Requests       | session | own | catalog |
-| -------------- | ------- | --- | ------- |
-| typed          | 2/2     | 2/2 | 2/2     |
-| spoken German  | 2/2     | 1/1 | 2/2     |
-| spoken English | -       | -   | 2/2     |
-
-- Spoken English session and own tool runs together passed 13 of 16, on `main` also 13 of 16.
-  The misses are almost always an announcement without a handoff (DR-2022).
-- On `99bb7e50`, before the search tool named the servers with tools that are not declared, the
-  large catalog passed in 0 of 4 runs: the reasoning model took a small direct tool and did not
-  search. With the note it passed in 6 of 6.
-- A session question used about 33,500 tokens of the reasoning model instead of 60,000, and the
-  English answer ended after about 7 s instead of 10 s.
-
-The budget of 32 KiB for connected declarations stays for now.
-
-### 2026-12-25, GPT-Live 1.1, delegation policy for the voice model (DR-2022)
-
-Model `gpt-live-1.1` over WebRTC with the reasoning model `gpt-6-luna`, spoken requests.
-GPT-Live sometimes said that it was asking or showing something and handed nothing over. Each cell
-is right results of runs.
-
-| State                                    | own-en | session-en | own-de | none-de, none-en | Known cost |
-| ---------------------------------------- | ------ | ---------- | ------ | ---------------- | ---------- |
-| before, `166d0e39`, `--quiet 20`         | 4 of 6 | 8 of 9     | 3 of 3 | not run          | 0.47 USD   |
-| A, `a09a849d`: delegation policy         | 16/16  | 4/4        | 4/4    | 8/8              | 0.44 USD   |
-| B, `215b9c27`: A and a shorter tool list | 16/16  | 4/4        | 4/4    | 8/8              | 0.45 USD   |
-
-- **Late or never.** Before the change the handoff began within 0.12 s of the first words, before
-  or after them, or not at all. Waiting 20 s brought no late one. Both missed `own-en` runs claimed
-  that the list was shown. The one missed `session-en` run had a handoff and heard "codex" for
-  "codex-review".
-- **A and B.** Every run that needed a tool handed it over. No run without that need did. B showed
-  no gain and was dropped, so the change stays in the GPT-Live adapter.
-- **Not the same offer.** The run before the change did not yet offer the tools of connected servers
-  directly (DR-2006). Earlier runs of the same day that did, on commit `99db8103`, missed 3 of 16
-  English handoffs.
-- **Not measured:** typed requests, the large catalog, the offer change and Gemini Live, whose
-  instructions this change leaves as they are.
-
-About 1.36 USD of known cost was spent on these runs. The voice usage stayed unconfirmed, so this
-is a lower bound. The cost limits counted 5.77 USD.
-
-### 2026-12-25, Gemini Live 1 over WebRTC
-
-Commit `83dd591b`, model `gemini-live-1`, the page and Google connected by WebRTC. One run per case
-and input.
-
-| Case       | Spoken, right result | Spoken, first call right | Typed, right result | Typed, first call right |
-| ---------- | -------------------- | ------------------------ | ------------------- | ----------------------- |
-| session-de | 1 of 1               | 1                        | 1 of 1              | 1                       |
-| session-en | 1 of 1               | 1                        | 1 of 1              | 1                       |
-| own-de     | 1 of 1               | 1                        | 1 of 1              | 1                       |
-| own-en     | 1 of 1               | 1                        | 1 of 1              | 1                       |
-| catalog-de | 1 of 1               | 1                        | 1 of 1              | 0                       |
-| catalog-en | 1 of 1               | 0                        | 1 of 1              | 0                       |
-| none-de    | 1 of 1               | 1                        | not run             | -                       |
-| none-en    | 1 of 1               | 1                        | not run             | -                       |
-
-- **All 14 runs passed.** The three with a wrong first call were refused once and corrected
-  themselves.
-- **Offer changed during the call**, typed: the model called the new tool in the same turn with the
-  right values in both languages and never called the removed one. So `interaction.update` over the
-  page's data channel reaches Google.
-
-About 0.28 USD was spent. The reported usage was incomplete, so the cost limit counted more.
-
-### 2026-12-25, start of the first answer, Gemini Live 1 and GPT-Live 1.1
-
-Commit `89ad69e7`, models `gemini-live-1` and `gpt-live-1.1` over WebRTC, spoken requests,
-headless Chromium, one language per process.
-
-| Provider and language | Calls | First answer complete | Second answer complete | First sound, first answer | First sound, second answer |
-| --------------------- | ----- | --------------------- | ---------------------- | ------------------------- | -------------------------- |
-| gemini-live, German   | 5     | 5 of 5                | 5 of 5                 | 1.0 to 1.1 s              | 2.1 to 2.7 s               |
-| gemini-live, English  | 5     | 5 of 5                | 5 of 5                 | 0.8 to 0.9 s              | 1.8 to 1.9 s               |
-| gpt-live, German      | 1     | 1 of 1                | 1 of 1                 | 0.8 s                     | 1.0 s                      |
-| gpt-live, English     | 1     | 1 of 1                | 1 of 1                 | 1.2 s                     | 1.1 s                      |
-
-- **No word was missing at any start**, neither on the track as the browser played it nor in the
-  frames taken before the jitter buffer.
-- **What this shows:** Google sends the start of the answer, and in Chromium it arrives on the
-  received track.
-- **What it does not show:** Safari, the audio element and the loudspeaker of an iPhone were not
-  checked.
-
-The cost limits counted 0.96 USD. That is the upper bound, not the known use: the reported usage was
-incomplete, and the known cost was 0.17 USD without the transcription.
-
-### 2026-12-25, Gemini Live 1 and GPT-Live 1.1, one search over all servers (DR-2013)
-
-Commit `29cfdf2a`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning model
-`gpt-6-luna`. Compared with `99db8103` (after DR-2006). Each cell is right results of runs.
-
-| Requests         | session | own | catalog | none |
-| ---------------- | ------- | --- | ------- | ---- |
-| GPT-Live, spoken | 4/4     | 4/4 | 4/4     | 2/2  |
-| GPT-Live, typed  | 2/2     | 2/2 | 2/2     | -    |
-| Gemini, spoken   | 4/4     | 2/2 | 4/4     | 2/2  |
-| Gemini, typed    | 2/2     | 2/2 | 2/2     | -    |
-
-- **Offer changed during the call**, typed: both providers called the new tool in the same turn in
-  2 of 2 runs.
-- **Large catalog, GPT-Live.** 2 steps instead of 4, and about 37,000 tokens of the reasoning model
-  instead of 62,000.
-- **Still through `mcp_call`.** GPT-Live called the found tool through `mcp_call` and not by its
-  name in all 6 catalog runs. Gemini called it by its name in all 3 English runs. This matters
-  before `mcp_call` leaves the offer (DR-2014).
-- **Large catalog, Gemini, German.** 4 to 5 steps in 3 of 3 runs. It searched German words or
-  "tracking", found nothing, listed the names, guessed the field `id`, was refused and corrected
-  itself. The description of `query` and the name list were reworded afterwards.
-
-At least 0.57 USD was spent on these runs.
-
-### 2026-12-26, Gemini Live 1 over WebRTC, test build for the iPhone
-
-Commit `f3de7f19`, model `gemini-live-1`, spoken requests, headless Chromium.
-
-| Case       | Right result | First call right | Seconds to the answer |
-| ---------- | ------------ | ---------------- | --------------------- |
-| session-de | 1 of 1       | 1                | 2.5                   |
-| session-en | 1 of 1       | 1                | 5.1                   |
-| catalog-de | 1 of 1       | 1                | 5.5                   |
-| catalog-en | 1 of 1       | 1                | 6.7                   |
-
-| First answer | First answer complete | Second answer complete | First sound, first answer | First sound, second answer |
-| ------------ | --------------------- | ---------------------- | ------------------------- | -------------------------- |
-| German       | 1 of 1                | 1 of 1                 | 1.3 s                     | 2.4 s                      |
-| English      | 1 of 1                | 1 of 1                 | 1.0 s                     | 2.1 s                      |
-
-The calls on an iPhone are in [start of playback](iphone-call-test.md#start-of-playback).
-
-### 2026-12-26, Gemini Live 1 and GPT-Live 1.1, short skill overview (DR-2028)
-
-Spoken requests with the case `skill`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning
-model `gpt-6-luna`. Three states of the overview:
-
-- **full:** commits `f4de1a18` and `8cad1dd5`, the probe on the old product, every full description.
-- **first:** commit `00b8549f`, the first sentence only, at most 100 characters.
-- **when:** commit `9f2d65f5`, the first sentence and the sentence that says when the skill applies.
-
-Right skill loaded, of the runs in German and English together. Counted from the recorded calls in
-the same way for all states, not from the score, which changed after the first state.
-
-| Request             | GPT full | GPT first | GPT when | Gemini full | Gemini first | Gemini when |
-| ------------------- | -------- | --------- | -------- | ----------- | ------------ | ----------- |
-| departure time      | 2 of 2   | 2 of 2    | 4 of 4   | 1 of 4      | 4 of 4       | 3 of 4      |
-| file a receipt      | 2 of 2   | 2 of 2    | 4 of 4   | 3 of 4      | 4 of 4       | 4 of 4      |
-| meter reading       | 2 of 2   | 2 of 2    | 2 of 2   | 2 of 2      | 2 of 2       | not run     |
-| who owes whom       | 2 of 2   | 1 of 6    | 4 of 4   | 2 of 4      | 4 of 6       | 4 of 4      |
-| all with a skill    | 8 of 8   | 7 of 12   | 14 of 14 | 8 of 14     | 14 of 16     | 11 of 12    |
-| none fits or loaded | 2 of 2   | 2 of 2    | 6 of 6   | 2 of 2      | 2 of 2       | not run     |
-
-The first runs also asked to scale a recipe. That is right without a skill, so the meter reading
-replaced it and it is not counted here.
-
-| Input tokens of the first step | full             | first            | when             |
-| ------------------------------ | ---------------- | ---------------- | ---------------- |
-| GPT-Live, reasoning model      | 26,300 to 26,735 | 15,197 to 15,220 | 16,649 to 16,736 |
-| Gemini Live                    | 18,898 to 19,220 | 12,193 to 12,325 | 12,918 to 13,021 |
-
-- **Other kinds on `00b8549f`.** `session`, `own` and `catalog`: 6 of 6 for Gemini, 5 of 6 for
-  GPT-Live, which heard `SH 4A21` for `SH-4821` in the failed run.
-- **One run without a fitting skill timed out** on `9f2d65f5`: GPT-Live, English. The provider
-  transcribed nothing and gave no answer. No skill was loaded. The other five such runs passed.
-- **Gemini searched for skills with `mcp_discover`**, before the change and after it, when that
-  search began to name them.
-- **Gemini looked through notes and calendar first** at times. On `00b8549f` two runs about who
-  owes whom reached the limit of eight tool calls before they loaded anything.
-- **The first sentence alone was too little for GPT-Live.** The skill for who owes whom says in its
-  third sentence when it applies. The voice model asked the caller itself and handed nothing over.
-  With that sentence in the overview it handed over in every run.
-
-At least 2.22 USD was spent on these runs.
-
-### 2026-12-26, calibration of the disturbed flows, Gemini Live 1 and GPT-Live 1.1
-
-Commit `194a060b`, one run per provider, flow and language, 0.27 USD counted.
-
-| Flow      | Provider      | Runs | Hits | Observed                                                      |
-| --------- | ------------- | ---- | ---- | ------------------------------------------------------------- |
-| interrupt | GPT-Live 1.1  | 2    | 2    | the old playback ended 1.4 and 1.6 s after the voice began    |
-| interrupt | Gemini Live 1 | 2    | 2    | Google reported the interruption after 0.5 and 1.3 s          |
-| reconnect | GPT-Live 1.1  | 2    | 0    | heard up to March, the continuation began at May              |
-| reconnect | Gemini Live 1 | 2    | 0    | heard up to February and March, the continuation began at May |
-
-In the reconnect runs the transcript had run ahead of the sound: it held April, which the caller
-never heard, and the new provider session went on after it. This was a fault of the product, not of
-the check. DR-2040 fixed it: with that change all 4 GPT-Live runs and all 7 Gemini Live runs of this
-flow went on at the right place.
+## What we know
+
+Findings that still hold, with models `gemini-live-1` and `gpt-live-1.1` (reasoning model
+`gpt-6-luna`), over WebRTC and spoken unless an entry says otherwise. The counts are small: they show
+what a model did, not what it always does. Replace an entry when a newer measurement says otherwise. Earlier
+measurements are in the Git history of this file.
+
+### Tool choice
+
+| Finding                                                                          | Evidence                                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tools of connected servers must be in the offer from the start.                  | Asking a session with Gemini Live: 0 of 8 before, over WebSocket and in part typed, 2 of 2 after (DR-2006).                                                                                                                     |
+| The search must name servers whose tools are not declared.                       | Large catalog with GPT-Live: 0 of 4 without that note, 6 of 6 with it (DR-2006).                                                                                                                                                |
+| One search over all servers saves steps.                                         | GPT-Live: 2 steps instead of 4, about 37,000 instead of 62,000 tokens of the reasoning model (DR-2013).                                                                                                                         |
+| GPT-Live calls a found tool through `mcp_call`, Gemini Live by its name.         | GPT-Live 6 of 6 catalog runs. Gemini Live 3 of 3 in English. In German it needed 4 to 5 steps and a corrected field in 3 of 3 (DR-2013).                                                                                        |
+| Unused required fields get invented values.                                      | Own tool with Gemini Live over WebSocket, typed: first call right in 1 of 4, then 8 of 8 when fields could be left out (DR-2012).                                                                                               |
+| GPT-Live needs a rule to hand a request over, or it sometimes only announces it. | English own tool: 4 of 6 before, 16 of 16 after. The earlier state did not offer connected tools directly. Another one that did missed 3 of 16 English handoffs, so the gain is smaller than the first pair suggests (DR-2022). |
+| Typed text in a GPT-Live call must also go to the reasoning model.               | 0 of 7 before, 6 of 6 after (DR-2020).                                                                                                                                                                                          |
+| A tool can join during a call.                                                   | Both providers called the new tool in the same turn in 2 of 2 runs (DR-2013).                                                                                                                                                   |
+
+### Skills
+
+80 invented skills, spoken requests with a fitting skill, German and English (DR-2028):
+
+| Overview                           | GPT-Live, right skill | Gemini Live, right skill | Input of the first step, GPT-Live and Gemini Live |
+| ---------------------------------- | --------------------- | ------------------------ | ------------------------------------------------- |
+| full descriptions                  | 8 of 8                | 8 of 14                  | 26,500 and 19,100 tokens                          |
+| first sentence only                | 7 of 12               | 14 of 16                 | 15,200 and 12,200 tokens                          |
+| first sentence and when it applies | 14 of 14              | 11 of 12                 | 16,700 and 12,950 tokens                          |
+
+- Gemini Live looks for skills with `mcp_discover`, so that search names them too.
+- Without the sentence that says when a skill applies, the voice model of GPT-Live answered itself.
+
+### Speech and connection
+
+| Finding                                                                                                                   | Evidence                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Both providers send the start of the first answer, and Chromium plays it.                                                 | 12 of 12 on `89ad69e7`, first sound after 0.8 to 1.2 s. Again 8 of 8 on `38087451`, 2026-12-26, four per provider, after 1.0 to 1.2 s (DR-2032). |
+| An iPhone needs a playing element before the first packet.                                                                | See [start of playback](iphone-call-test.md#start-of-playback).                                                                                  |
+| The transcript runs ahead of the sound.                                                                                   | After a loss, 0 of 4 answers went on at the right place (DR-2033).                                                                               |
+| The model must be told the sentence to start again with.                                                                  | GPT-Live 4 of 4, Gemini Live 7 of 7. A number of missing sentences was ignored by GPT-Live (DR-2040).                                            |
+| After an interruption the old answer stops within 2 s.                                                                    | 1.4 and 1.6 s with GPT-Live, 0.5 and 1.3 s with Gemini Live (DR-2033).                                                                           |
+| A notice goes out one second after a noise that Google did not take for speech, and Gemini Live talks during a slow tool. | 2 of 2 each on `09546c48`, 2026-12-26, with a synthetic hum and a tool of 12 s (DR-1988, #372).                                                  |
+
+### Limits of the probe
+
+- The transcription mishears single spoken numbers. The closing answer after a lost connection is
+  judged by the model's own transcript.
+- The synthetic voice gets `SH-4821` or "codex-review" wrong at times. Read `heard` first.
+- One GPT-Live run without a fitting skill got no answer in time. It did not happen again in four
+  repeats.
 
 ## Waiting cases of Gemini Live
 
@@ -617,4 +309,4 @@ bun run test:wait-live --max-usd 0.3 --report wait.json
 The run needs `GEMINI_API_KEY`. macOS makes the spoken request of the progress case with `say`;
 elsewhere `--recordings <folder>` holds it. The report holds a timeline of each call. `--replacement` runs
 both cases against the local stand-in instead, which shows that OVH sends what it should and says
-nothing about Google. No paid run is recorded yet.
+nothing about Google. Both cases passed twice with Gemini Live on 2026-12-26 (DR-1988).
