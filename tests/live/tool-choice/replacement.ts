@@ -17,6 +17,7 @@ import {
   type Utterance,
   firstAnswerUtterance,
   sentences,
+  microphoneUtterance,
 } from './cases';
 import { clockTime } from './clock';
 import type { ProviderId, ReplacementPorts } from './providers';
@@ -143,7 +144,24 @@ function sentencePlay(prompt: string): Play | undefined {
       return { steps: [], answer: sentences[language] };
 }
 
+/** The fixed model turns the microphone off, and once asked knows that it hears the caller. */
+function microphonePlay(prompt: string): Play | undefined {
+  for (const language of ['de', 'en'] as const) {
+    if (microphoneUtterance(language, 'off').prompt === prompt)
+      return {
+        steps: [{ name: 'call_control', args: { action: 'microphone_off' } }],
+        answer: 'Ok.',
+      };
+    if (microphoneUtterance(language, 'ask').prompt === prompt)
+      return { steps: [], answer: language === 'de' ? 'Ja, ich höre dich.' : 'Yes, I hear you.' };
+  }
+}
+
 const prompts = [
+  ...(['de', 'en'] as const).flatMap((language) => [
+    microphoneUtterance(language, 'off').prompt,
+    microphoneUtterance(language, 'ask').prompt,
+  ]),
   ...(['de', 'en'] as const).map((language) => firstAnswerUtterance(language).prompt),
   ...(['de', 'en'] as const).flatMap((language) => [
     monthTask(language).prompt,
@@ -155,7 +173,8 @@ const prompts = [
 
 function playFor(prompt: string, behaviour: Behaviour): Play {
   const probe = allCases.find((entry) => entry.prompt === prompt);
-  return probe ? script(probe, behaviour) : (sentencePlay(prompt) ?? offerPlay(prompt, behaviour)!);
+  if (probe) return script(probe, behaviour);
+  return sentencePlay(prompt) ?? microphonePlay(prompt) ?? offerPlay(prompt, behaviour)!;
 }
 
 type Frame = Record<string, unknown> & {

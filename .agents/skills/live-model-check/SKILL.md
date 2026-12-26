@@ -33,6 +33,7 @@ The probes exist. This skill says which one to use and how to believe its answer
 | Missing first words, playback, mute, microphone gate | `--first-answer-runs`                                      |
 | Interruption, lost connection, continuing an answer  | `--interrupt-runs`, `--reconnect-runs`                     |
 | Notices after a noise, a slow tool with Gemini Live  | `bun run test:wait-live`                                   |
+| The model on the microphone after the caller's press | `bun run test:microphone-live`                             |
 | Typed messages outside a call                        | `bun run test:typed-text-live`                             |
 | Titles and summaries                                 | `bun run test:titles-summaries-live`                       |
 | Release                                              | the commands under "Before a version" in the release check |
