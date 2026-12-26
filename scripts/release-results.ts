@@ -5,6 +5,7 @@
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { coreSlots, releaseQuietMs, type FlowRun } from '../tests/live/tool-choice/flows';
+import { newSetup } from '../tests/live/tool-choice/new-setup';
 import { inputModes, type InputMode } from '../tests/live/tool-choice/speech';
 import type { Checksum } from './release-checksum';
 
@@ -113,6 +114,10 @@ export function record(reports: Report[], folder = resultsFolder): string[] {
   if (new Set(reports.map(({ stamp }) => JSON.stringify(stamp.checksum))).size > 1)
     throw new Error('The reports were made on different states of the code');
   const runs = reports.flatMap(({ stamp, runs }) => runs.map((run) => ({ ...run, ...stamp })));
+  // A comparison would replace the results of the default model.
+  const other = runs.find((run) => run.model !== newSetup(run.provider).model);
+  if (other)
+    throw new Error(`Runs with ${other.model}, not the default model, are no release result`);
   const written: string[] = [];
   for (const provider of new Set(runs.map((run) => run.provider))) {
     const groups = new Map<string, typeof runs>();

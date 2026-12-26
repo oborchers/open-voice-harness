@@ -7,6 +7,7 @@ import { start } from '@ovh/server';
 import { gptSignaling } from './transport';
 import { browserVoice, type BrowserVoice } from './browser-voice';
 import { observeProviderClose } from './provider-close';
+import { newSetup } from './tool-choice/new-setup';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 import type { AgentProcess, JsonValue, LiveSocketFactory } from '@ovh/core/contracts';
 
@@ -230,8 +231,8 @@ try {
   const report = {
     success,
     reason,
-    model: 'gpt-live-1.1',
-    voice: 'nuri',
+    model: newSetup('gpt-live').model,
+    voice: runtime.config.values.profile.live.adapters?.['gpt-live']?.voice,
     transport: 'webrtc',
     nativeAgent: '@agentclientprotocol/claude-agent-acp@0.117.1',
     elapsedMs: performance.now() - baseline,

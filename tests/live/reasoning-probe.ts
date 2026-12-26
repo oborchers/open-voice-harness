@@ -7,16 +7,17 @@ import { beforeDeadline, connectOnce, evidence } from './reasoning-evidence';
 import { browserVoice } from './browser-voice';
 import { gptSignaling } from './transport';
 import { pcmWave } from './pcm-wave';
+import { newSetup } from './tool-choice/new-setup';
 
+const gpt = newSetup('gpt-live');
 const profile = `config_version=1
 [profile]
 prompt="For every user question, delegate it to your reasoning backend once, wait for the result, and then read it aloud. Stay silent before a user request."
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-model="gpt-live-1.1"
-voice="nuri"
-responsesModel="gpt-6-luna"
+model=${JSON.stringify(gpt.model)}
+responsesModel=${JSON.stringify(gpt.settings['responsesModel'])}
 responsesEffort="low"
 maxSessionSeconds=30
 maxCostUsd=0.50
@@ -86,7 +87,7 @@ export async function probeReasoning(reportPath: string, questionPath: string): 
       { cwd: root, home: root, port: 0 },
       {
         webRtc: gptSignaling('OPENAI_API_KEY', undefined, connectOnce(provider.observe)),
-        liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+        liveModelGet: () => Promise.resolve({ data: [{ id: gpt.model }] }),
       },
     );
     cleanup.unshift(runtime.close);

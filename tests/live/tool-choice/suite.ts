@@ -47,6 +47,8 @@ export interface Suite {
   input: InputMode;
   recording: CallRequest['recording'];
   replacement?: Behaviour;
+  /** Compares another model of the one provider with its default. */
+  model?: string;
   run?: typeof runOnce;
   offer?: typeof runOffer;
   progress?(line: string): void;
@@ -204,6 +206,7 @@ export async function runSuite(suite: Suite) {
           // The adapter ends a call that would pass what is left of the limit.
           maxCostUsd: budget.limitUsd - budget.spentUsd,
           ...(suite.replacement ? { replacement: suite.replacement } : {}),
+          ...(suite.model ? { model: suite.model } : {}),
         })
         .catch((error: unknown) => {
           // What a failed run cost is unknown, so it counts in full.

@@ -14,6 +14,7 @@ import type { RunResult } from '../live/tool-choice/run';
 import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/session';
 import { record, settled, turn, type Runtime } from '../live/tool-choice/turn';
 import type { LiveEvent } from '@ovh/core/contracts';
+import { gptLiveModels } from '../../packages/live/src/gpt-capabilities';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 
 const fake = { OPENAI_API_KEY: 'sk-made-up/openai+1', GEMINI_API_KEY: 'made-up-gemini-2' };
@@ -249,6 +250,19 @@ test('the run profile keeps default approvals and always limits cost and time', 
     maxCostUsd: 0.1,
     maxSessionSeconds: 75,
   });
+});
+
+test('the run profile holds the models of a new setup, or the live model to compare', () => {
+  type Parsed = { profile: { live: { adapters: Record<string, Record<string, unknown>> } } };
+  const adapter = (provider: 'gpt-live' | 'gemini-live', model?: string) =>
+    (Bun.TOML.parse(profileToml(provider, 0.1, 60000, undefined, model)) as Parsed).profile.live
+      .adapters[provider]!;
+  expect(adapter('gpt-live')).toMatchObject({
+    model: gptLiveModels[0].value,
+    responsesModel: 'gpt-6-luna',
+  });
+  expect(adapter('gpt-live', 'gpt-live-1.1')['model']).toBe('gpt-live-1.1');
+  expect(adapter('gemini-live')['voice']).toBeUndefined();
 });
 
 test('the table names every run and the verdict per provider', () => {

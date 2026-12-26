@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { waveOf } from '../pcm-wave';
 import { captureRate, type Capture, type CapturedAudio, type Held } from './capture';
 import { firstAnswerUtterance, sentences, type Utterance } from './cases';
-import { probeProviders, type ProviderId } from './providers';
+import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest, type Runtime } from './session';
 import type { InputMode } from './speech';
 import { transcriptionUsd, type Transcribe } from './transcribe';
@@ -225,7 +225,6 @@ export async function runFirstAnswer(request: FirstAnswerRequest): Promise<First
     : undefined;
   return {
     provider: request.provider,
-    model: probeProviders[request.provider].model,
     language: request.language,
     ...(request.voice && { voice: request.voice }),
     input: request.input,

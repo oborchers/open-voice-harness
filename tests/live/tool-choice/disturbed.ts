@@ -18,7 +18,7 @@ import {
 } from './disturbed-judge';
 import { audible } from './first-answer';
 import { disturbedMonth, interjection, monthsIn, monthTask } from './months';
-import { probeProviders, type ProviderId } from './providers';
+import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest, type During, type Runtime } from './session';
 import type { InputMode } from './speech';
 import { transcriptionUsd, type Transcribe } from './transcribe';
@@ -239,7 +239,6 @@ function result(
 ): DisturbedResult {
   return {
     provider: request.provider,
-    model: probeProviders[request.provider].model,
     flow,
     language: request.language,
     input: request.input,
