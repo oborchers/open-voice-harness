@@ -75,8 +75,7 @@ async function main(): Promise<number> {
       },
       noise,
     );
-    if (!values.replacement)
-      budget.charge(provider, result.knownUsd, result.costComplete, reserved);
+    if (!values.replacement) budget.charge(provider, result, reserved);
     results.push(result);
     // The timeline is long, so it goes into the report alone.
     console.log(JSON.stringify({ ...result, timeline: undefined }, null, 2));

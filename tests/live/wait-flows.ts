@@ -242,6 +242,7 @@ export async function runWait(flow: WaitFlow, request: WaitRequest, noise: Int16
     errors: call.errors,
     knownUsd: call.knownUsd,
     costComplete: call.costComplete,
+    ...(call.boundUsd === undefined ? {} : { boundUsd: call.boundUsd }),
     timeline,
   };
 }
