@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ExternalAgentResult, TaskId } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
-import { statusArgs } from '../fixtures/tool-args';
 import { startTestRuntime } from '../fixtures/runtime';
 import { waitAgentTask } from './agent-wait';
 import { client, provider } from './live-tool-helper';
@@ -44,7 +44,12 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-pool-peer.mjs'), join(files.r
     cleanup.push(close);
     return { app, close };
   };
-  return { token, launch };
+  const runs = () =>
+    readFileSync(join(files.root, 'processes'), 'utf8')
+      .trim()
+      .split('\n')
+      .filter((line) => (JSON.parse(line) as { type: string }).type === 'prompt').length;
+  return { token, launch, runs };
 }
 
 /** An OVH whose voice model hands work to the other one over MCP. */
@@ -134,6 +139,17 @@ test('an unknown agent task outcome stays unknown for another OVH after both res
     state: 'unknown',
     result: { message: 'Task outcome unknown', data: { outcome: 'unknown' } },
   });
-  const detail = await after.runtime.tools.invoke('status', statusArgs(call!.id));
-  expect(JSON.stringify(detail)).toContain('Repeating it is not safe.');
+  // The notice that was delivered, and the entry that the conversation shows.
+  const notices = after.runtime.store
+    .messages(session)
+    .map(({ data }) => data as { originId?: string; text: string })
+    .filter(({ originId }) => originId === call!.id);
+  expect(notices).toHaveLength(1);
+  expect(notices[0]!.text).toStartWith('Task outcome could not be verified');
+  expect(notices[0]!.text).toContain('Repeating it is not safe.');
+  const reply = after.runtime.store.conversations
+    .history(session)
+    .find(({ toolEvent }) => toolEvent?.kind === 'task_reply');
+  expect(reply?.toolEvent).toMatchObject({ state: 'unknown' });
+  expect(remote.runs()).toBe(1);
 });
