@@ -20,6 +20,8 @@ import { readJson } from './request-json';
 export interface CapabilityControl {
   get(): CapabilitySettings;
   set(change: CapabilityChange): CapabilitySettings;
+  /** Deletes what the settings stored for the agents that a saved change removed. */
+  forget(change: CapabilityChange): Promise<void>;
   apply(): CapabilitySettings;
   token(change: CodingAgentTokenChange): CodingAgentTokenResult;
   check(name: string): Promise<AgentCheck>;
@@ -63,11 +65,11 @@ export async function capabilityRoute(
       return reply(await control.check(parseAgentCheck(body).agent));
     if (route.endsWith('/agent-target'))
       return reply(control.select(parseAgentSelection(body).agent));
-    return reply(
-      route.startsWith('PUT')
-        ? control.set(parseCapabilityChange(body))
-        : control.token(parseCodingAgentTokenChange(body)),
-    );
+    if (!route.startsWith('PUT')) return reply(control.token(parseCodingAgentTokenChange(body)));
+    const change = parseCapabilityChange(body);
+    const settings = control.set(change);
+    await control.forget(change);
+    return reply(settings);
   } catch (error) {
     if (error instanceof CapabilityConflict) return reply({ error: error.message }, 409);
     throw error;

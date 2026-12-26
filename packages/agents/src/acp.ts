@@ -119,6 +119,7 @@ export class AcpAgent implements AgentBackend {
     this.backendGen++;
     const token = ++this.connectionToken;
     const channel = await this.ports.process.open(input, {
+      abandoned: () => token !== this.connectionToken,
       line: (line) => {
         if (token === this.connectionToken) {
           try {

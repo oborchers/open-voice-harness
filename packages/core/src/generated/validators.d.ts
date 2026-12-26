@@ -169,6 +169,7 @@ export function ProviderCredentialCheckInput(data: unknown): data is import('../
 export function ProviderCredentialCheck(data: unknown): data is import('../contracts/generated').ProviderCredentialCheck;
 export function SecretSlotList(data: unknown): data is import('../contracts/generated').SecretSlotList;
 export function SecretWrite(data: unknown): data is import('../contracts/generated').SecretWrite;
+export function SecretRemoval(data: unknown): data is import('../contracts/generated').SecretRemoval;
 export function SecretAudit(data: unknown): data is import('../contracts/generated').SecretAudit;
 export function TaskEffectCall(data: unknown): data is import('../contracts/generated').TaskEffectCall;
 export function BuiltinLimits(data: unknown): data is import('../contracts/generated').BuiltinLimits;
@@ -351,6 +352,8 @@ export function ModelCatalogStatus(data: unknown): data is import('../contracts/
 export function LiveAdapterSettings(data: unknown): data is import('../contracts/generated').LiveAdapterSettings;
 export function LiveSettingField(data: unknown): data is import('../contracts/generated').LiveSettingField;
 export function AgentRejectionCode(data: unknown): data is import('../contracts/generated').AgentRejectionCode;
+export function AgentSecretReferences(data: unknown): data is import('../contracts/generated').AgentSecretReferences;
+export function AgentKeyBindings(data: unknown): data is import('../contracts/generated').AgentKeyBindings;
 export function AgentModelChoice(data: unknown): data is import('../contracts/generated').AgentModelChoice;
 export function AgentRunSettings(data: unknown): data is import('../contracts/generated').AgentRunSettings;
 export function AgentRejectionDetail(data: unknown): data is import('../contracts/generated').AgentRejectionDetail;

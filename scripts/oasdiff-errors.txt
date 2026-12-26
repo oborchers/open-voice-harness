@@ -7,3 +7,16 @@
 # response validator must add it. Only a file, which they could not create before, returns it.
 # Remove after the comparison baseline includes this addition.
 DR-1974 2027-01-24 PATCH /v1/artifacts/{id} added the new `view_only` enum value to the `oneOf[#/components/schemas/ArtifactRefusal]/code` response property for the response status `409`
+# DR-1998 (Schlüssel je Agent in den Einstellungen hinterlegen)
+# https://github.com/oborchers/open-voice-harness/pull/363
+# A task whose key is missing fails with the new code agent_key_missing. Only an agent with a
+# configured key, which did not exist before, returns it. Callers with a closed response
+# validator must add it. Remove after the comparison baseline includes this addition.
+DR-1998 2027-01-25 POST /v1/agents/cancel added the new `agent_key_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1998 2027-01-25 POST /v1/agents/result added the new `agent_key_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1998 2027-01-25 POST /v1/agents/status added the new `agent_key_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1998 2027-01-25 POST /v1/agents/submit added the new `agent_key_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1998 2027-01-25 POST /v1/conversations added the new `agent_key_missing` enum value to the `snapshot/tasks/items/data/rejectionCode` response property for the response status `200`
+DR-1998 2027-01-25 DELETE /v1/conversations/{id} added the new `agent_key_missing` enum value to the `tasks/items/data/rejectionCode` response property for the response status `409`
+DR-1998 2027-01-25 POST /v1/conversations/{id}/resume added the new `agent_key_missing` enum value to the `snapshot/tasks/items/data/rejectionCode` response property for the response status `200`
+DR-1998 2027-01-25 GET /v1/session added the new `agent_key_missing` enum value to the `tasks/items/data/rejectionCode` response property for the response status `200`

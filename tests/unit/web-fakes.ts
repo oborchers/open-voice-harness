@@ -564,6 +564,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         ],
       })),
     checkSecret: () => Promise.resolve({ status: 'verified' }),
+    removeSecret: () => Promise.resolve({ keys: [], providers: [] }),
     saveSecret: (reference, key) =>
       run('secret', () => void value.log.push(`secret ${reference} ${key.length}`)),
     effectiveConfig: () =>

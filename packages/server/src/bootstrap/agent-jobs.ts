@@ -96,6 +96,7 @@ function project(task: Task, page?: AgentResultInput): ExternalAgentResult {
     lastUpdatedAt: asText(data['updatedAt']),
     contentKind: 'external',
     ...(data.rejectionCode ? { rejectionCode: data.rejectionCode } : {}),
+    ...(data.rejectionMessage ? { rejectionMessage: data.rejectionMessage } : {}),
     ...(data.rejectionDetail ? { rejectionDetail: data.rejectionDetail } : {}),
     ...(data.ran ? { ran: data.ran } : {}),
   };

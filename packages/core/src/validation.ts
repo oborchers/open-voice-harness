@@ -133,6 +133,10 @@ export const parseSummaryResult = (value: unknown) =>
 export const parseProviderCredentialCheck = (value: unknown) =>
   assertValid(validators.ProviderCredentialCheckInput, value, 'provider credential check');
 
+export const parseAgentKeyBindings = (value: unknown) =>
+  assertValid(validators.AgentKeyBindings, value, 'agent key bindings');
+export const parseSecretRemoval = (value: unknown) =>
+  assertValid(validators.SecretRemoval, value, 'secret removal');
 export const parseSecretWrite = (value: unknown) =>
   assertValid(validators.SecretWrite, value, 'secret write');
 

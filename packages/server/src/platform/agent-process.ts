@@ -3,6 +3,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { commandEnvironment } from './tool-process';
+import { agentRedaction } from './agent-redaction';
 import type {
   AgentChannel,
   AgentChannelEvents,
@@ -26,18 +27,42 @@ type Report = (
     signal?: string | null | undefined;
   },
 ) => void;
+/**
+ * The values of the variables that only this process gets, read just before it starts.
+ * Undefined when the launch has none.
+ */
+export type AgentSecrets = (
+  launch: AgentLaunch,
+) => Promise<Readonly<Record<string, string>>> | undefined;
+
 /** Launch policy stays separate from ACP. Native credentials stay in their CLI store. */
 export class AgentProcesses implements AgentProcess {
   private readonly children = new Map<ChildProcessWithoutNullStreams, () => void>();
   private closed = false;
   constructor(
     private readonly launchEnvironment: AgentLaunchEnvironment,
-    private readonly options: { limit?: number; onProcess?: Report } = {},
+    private readonly options: { limit?: number; onProcess?: Report; secrets?: AgentSecrets } = {},
   ) {}
   open(launch: AgentLaunch, events: AgentChannelEvents): Promise<AgentChannel> {
+    if (this.full()) return Promise.reject(new Error('Agent process limit reached'));
+    const pending = this.options.secrets?.(launch);
+    if (!pending) return this.start(launch, events, {});
+    return pending.then((values) => {
+      // Reading a key takes a moment: the caller or a full house may have moved on.
+      if (events.abandoned?.()) throw new Error('Agent start abandoned');
+      if (this.full()) throw new Error('Agent process limit reached');
+      return this.start(launch, events, values);
+    });
+  }
+  private full(): boolean {
     const limit = this.options.limit ?? 4;
-    if (this.closed || (limit > 0 && this.children.size >= limit))
-      return Promise.reject(new Error('Agent process limit reached'));
+    return this.closed || (limit > 0 && this.children.size >= limit);
+  }
+  private start(
+    launch: AgentLaunch,
+    events: AgentChannelEvents,
+    secrets: Readonly<Record<string, string>>,
+  ): Promise<AgentChannel> {
     const cwd = realpathSync(launch.cwd);
     if (launch.configuredCwd !== undefined && cwd !== launch.cwd)
       return Promise.reject(new Error('The task working folder has changed'));
@@ -55,12 +80,16 @@ export class AgentProcesses implements AgentProcess {
       cwd,
       detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: this.launchEnvironment({ ...launch, cwd }, commandEnvironment(), process.env, {
-        readRule: (path) => readFileSync(resolve(sourcesCwd, path), 'utf8'),
-        skillPath: (path) => realpathSync(resolve(sourcesCwd, path)),
-      }),
+      env: {
+        ...this.launchEnvironment({ ...launch, cwd }, commandEnvironment(), process.env, {
+          readRule: (path) => readFileSync(resolve(sourcesCwd, path), 'utf8'),
+          skillPath: (path) => realpathSync(resolve(sourcesCwd, path)),
+        }),
+        ...secrets,
+      },
     });
-    const lifecycle = channel(child, events, (pid, event, stderr) => {
+    const redact = agentRedaction(Object.values(secrets));
+    const lifecycle = channel(child, { events, redact }, (pid, event, stderr) => {
       if (event === 'closed') this.children.delete(child);
       this.options.onProcess?.(pid, event, stderr);
     });
@@ -77,7 +106,7 @@ export class AgentProcesses implements AgentProcess {
 }
 function channel(
   child: ChildProcessWithoutNullStreams,
-  events: AgentChannelEvents,
+  { events, redact }: { events: AgentChannelEvents; redact: ReturnType<typeof agentRedaction> },
   report: Report,
 ) {
   let markClosed: () => void = () => {};
@@ -121,9 +150,14 @@ function channel(
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (data: string) => {
-    stderr = (stderr + data).slice(-8192);
+    // Redact before cutting: a value split over two chunks is whole again here.
+    stderr = redact.text(stderr + data).slice(-8192);
   });
-  frameLines(child, events, close);
+  const redacted: AgentChannelEvents = {
+    line: (line) => events.line(redact.line(line)),
+    lost: () => events.lost(),
+  };
+  frameLines(child, redacted, close);
   child.stdin.on('error', close);
   child.on('exit', close);
   child.on('close', lost);

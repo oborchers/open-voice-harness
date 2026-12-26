@@ -177,13 +177,16 @@ export abstract class TaskLifecycle {
       output: event.output ?? prior['output'] ?? '',
       ...(event.taskGeneration === undefined ? {} : { taskGeneration: event.taskGeneration }),
       ...(event.rejectionCode ? { rejectionCode: event.rejectionCode } : {}),
+      ...(event.rejectionMessage ? { rejectionMessage: event.rejectionMessage } : {}),
       ...(event.backendSessionId
         ? { backendSessionId: event.backendSessionId, startState: 'confirmed' }
         : {}),
       ...usageFields(event),
       ...choiceFields(event),
       ...activityData(event),
-      ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
+      ...(startLoss(task, event)
+        ? { startError: event.rejectionMessage ?? this.ports.startFailure }
+        : {}),
       ...taskNotice(event, prior.agent, this.ports),
     });
   }

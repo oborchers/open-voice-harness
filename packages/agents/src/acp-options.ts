@@ -49,6 +49,7 @@ export async function readAcpOptions(
       settings.update(object(value['update']));
   }, ports.scheduler);
   const channel = await ports.process.open(input, {
+    abandoned: () => abandoned.aborted,
     line: (line) => {
       try {
         rpc.receive(line);

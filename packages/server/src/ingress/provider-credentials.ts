@@ -18,12 +18,18 @@ export interface ProviderUse {
   slot: string;
   keyUrl?: string;
   local?: SecretSlot;
+  /** The configured agent whose process gets this key. */
+  agent?: string;
+  /** Nothing configures this variable yet. */
+  optional?: boolean;
   check?: (key: string) => Promise<'verified' | 'rejected' | 'inconclusive' | 'forbidden'>;
 }
 
 export interface ProviderSnapshot {
   slots: ReadonlyMap<string, SecretSlot>;
   uses?: ReadonlyMap<string, ProviderUse>;
+  /** A slot that is not listed, for a variable the operator names for an agent. */
+  custom?(reference: string): SecretSlot | undefined;
 }
 
 type Read =
@@ -129,10 +135,32 @@ export async function credentialList(
         separateKey: available && permissions.separate && canSeparate(use, slot, shared.length),
         writeTarget: writeTarget(snapshot, reference, slot),
         catalogCheck: use.check !== undefined,
+        ...agentFields(use, slot, {
+          status: current.status,
+          deletable: Boolean(slot && !shared.length && permissions.write(slot)),
+        }),
       };
     }),
   );
   return { keys: keys.flat(), providers };
+}
+
+/** Only the key of an agent can be deleted again. A 1Password item and a variable stay. */
+export function removable(use: ProviderUse | undefined, slot: SecretSlot): boolean {
+  return use?.agent !== undefined && !['env', 'op'].includes(slot.store);
+}
+
+function agentFields(
+  use: ProviderUse,
+  slot: SecretSlot | undefined,
+  { status, deletable }: { status: Read['status']; deletable: boolean },
+) {
+  if (use.agent === undefined) return {};
+  return {
+    agent: use.agent,
+    optional: use.optional === true,
+    removable: deletable && status === 'unverified' && removable(use, slot!),
+  };
 }
 
 export async function checkCredential(

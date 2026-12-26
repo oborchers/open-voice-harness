@@ -94,6 +94,12 @@ export function browserBoundary(inputs: string[]): string[] {
   );
 }
 
+// A variable that a coding agent reads is a fact about that agent, not about a voice provider.
+const agentVariables = {
+  path: 'packages/server/src/bootstrap/coding-agents.ts',
+  names: new Set(['OPENROUTER_API_KEY']),
+};
+
 export function liveProviderNeutrality(path: string, text: string): string[] {
   if (providerPath(path)) return [];
   const checked = path === 'schemas/runtime.json' ? sharedRuntimeSchema(text) : text;
@@ -101,7 +107,8 @@ export function liveProviderNeutrality(path: string, text: string): string[] {
   const errors: string[] = [];
   function visit(node: ts.Node) {
     const value = liveVocabularyNode(node);
-    const violation = value === undefined ? undefined : providerTerm(value);
+    const allowed = path === agentVariables.path && agentVariables.names.has(value ?? '');
+    const violation = value === undefined || allowed ? undefined : providerTerm(value);
     if (violation) {
       const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
       errors.push(`${path}:${line + 1}: Live provider ${violation}`);

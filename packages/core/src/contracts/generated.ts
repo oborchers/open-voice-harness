@@ -98,7 +98,8 @@ export type AgentRejectionCode =
   | "session_load_failed"
   | "session_expired"
   | "session_settings_unavailable"
-  | "session_settings_failed";
+  | "session_settings_failed"
+  | "agent_key_missing";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Record".
@@ -1089,6 +1090,10 @@ export interface TaskData {
   ran?: AgentRunSettings;
   rejectionDetail?: AgentRejectionDetail;
   rejectionCode?: AgentRejectionCode;
+  /**
+   * Why the task did not start and what to do, such as which key is missing.
+   */
+  rejectionMessage?: string;
   /**
    * Images returned by the agent during this task, as TranscriptAttachment entries.
    */
@@ -2172,6 +2177,7 @@ export interface AgentProfile {
   limits?: BuiltinLimits;
   prompt?: string;
   env_allow?: string[];
+  env_secrets?: AgentSecretReferences;
   effect_guarantee?: "opaque";
   env?: {
     [k: string]: AgentLiteral;
@@ -2286,6 +2292,15 @@ export interface BuiltinLimits {
    */
   maxConcurrentTasks?: number;
   maxCostUsd?: number;
+}
+/**
+ * Variables that only this agent process gets, each with a reference to the key store (secret:name) or to a server variable (env:NAME). Never a value.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSecretReferences".
+ */
+export interface AgentSecretReferences {
+  [k: string]: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3525,6 +3540,7 @@ export interface AgentLaunch {
   operationTimeoutMs?: number;
   ruleText?: string;
   env_allow?: string[];
+  env_secrets?: AgentSecretReferences;
   env?: {
     [k: string]: AgentLiteral;
   };
@@ -3567,6 +3583,10 @@ export interface AgentResult {
   ran?: AgentRunSettings1;
   rejectionDetail?: AgentRejectionDetail1;
   rejectionCode?: AgentRejectionCode;
+  /**
+   * Why the task did not start and what to do, such as which key is missing.
+   */
+  rejectionMessage?: string;
   statusNotice?: string;
   usage?: BuiltinUsage;
 }
@@ -3754,6 +3774,10 @@ export interface AgentEvent {
   ran?: AgentRunSettings1;
   rejectionDetail?: AgentRejectionDetail1;
   rejectionCode?: AgentRejectionCode;
+  /**
+   * Why the task did not start and what to do, such as which key is missing.
+   */
+  rejectionMessage?: string;
   usage?: BuiltinUsage;
 }
 /**
@@ -4798,6 +4822,18 @@ export interface ProviderCredential {
   writeTarget: string;
   catalogCheck: boolean;
   keyUrl?: string;
+  /**
+   * The configured agent that gets this key in its environment. The slot is the variable.
+   */
+  agent?: string;
+  /**
+   * Whether this request may delete the key with DELETE /v1/settings/secrets.
+   */
+  removable?: boolean;
+  /**
+   * A variable that the agent can use but that nothing configures yet.
+   */
+  optional?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4821,6 +4857,10 @@ export interface ProviderCredentialCheck {
 export interface SecretSlotList {
   keys: SecretSlotStatus[];
   providers?: ProviderCredential[];
+  /**
+   * Whether this request may name a new variable for the key of an agent.
+   */
+  customVariables?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4831,6 +4871,13 @@ export interface SecretWrite {
   target?: string;
   separate?: "true";
   value: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SecretRemoval".
+ */
+export interface SecretRemoval {
+  reference: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -6195,6 +6242,10 @@ export interface ExternalAgentResult {
   rejectionDetail?: AgentRejectionDetail1;
   rejectionCode?: AgentRejectionCode;
   /**
+   * Why the task did not start and what to do, such as which key is missing.
+   */
+  rejectionMessage?: string;
+  /**
    * The output is a page of newline-delimited AcpOutputEntry records.
    */
   view?: "acp";
@@ -7350,6 +7401,17 @@ export interface PublicConfig {
   selectedAdapter: {
     name: string;
     origin: string;
+  };
+}
+/**
+ * The keys that the settings added per agent, as references to the key store.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentKeyBindings".
+ */
+export interface AgentKeyBindings {
+  agents: {
+    [k: string]: AgentSecretReferences;
   };
 }
 /**

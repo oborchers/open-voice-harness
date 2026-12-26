@@ -92,10 +92,12 @@ test('secrets are posted as a form and a failed save reports its status', async 
   await api.saveSecret('ref', 'value', 'target', true);
   await api.saveSecret('ref', 'value', 'target', false);
   await api.checkSecret('ref', 'target');
+  await api.removeSecret('ref');
   expect(calls.map(line)).toEqual([
     'POST /settings/secrets',
     'POST /settings/secrets',
     'POST /v1/settings/secrets/check',
+    'DELETE /v1/settings/secrets',
   ]);
   expect(calls[0]?.body).toContain('separate=true');
   expect(calls[1]?.body).not.toContain('separate');
