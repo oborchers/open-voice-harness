@@ -68,13 +68,13 @@ prompt="Earlier Gemini profile"
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
 model="gemini-4-live"
-transport="websocket"
-interruptionSource="provider"
+transport="webrtc"
+interruptionSource="local"
 `,
     );
     expect(() => start({ home, cwd: home, port: 0 })).toThrow(
       'Delete from [profile.live.adapters.gemini-live]: model = "gemini-4-live", ' +
-        'transport = "websocket", interruptionSource = "provider". ' +
+        'transport = "webrtc", interruptionSource = "local". ' +
         'This adapter always uses WebRTC.',
     );
   } finally {

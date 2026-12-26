@@ -2996,8 +2996,11 @@ with a real microphone or a paid speech model.
 GPT-Live and Gemini Live use WebRTC only, with server-side signaling. A
 profile that still names `transport` or `audioFormat` for GPT-Live, or
 `transport`, `interruptionSource` or `model = "gemini-4-live"` for Gemini
-Live, is rejected, and the error names the lines to delete. A saved browser
-settings block with such a value is ignored as a whole. Its saved model and voice
+Live, is rejected, and the error names the lines to delete. The exception is
+`transport = "websocket"` and `interruptionSource = "provider"` for Gemini
+Live, which `ovh setup` of v0.14.0 wrote: they are ignored with a hint that they
+can be deleted. A saved browser settings block with such a setting, these
+values included, is ignored as a whole. Its saved model and voice
 no longer apply, the profile values count, and the server logs
 `Ignoring saved Live settings for <adapter>.` A client must bring a
 WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
