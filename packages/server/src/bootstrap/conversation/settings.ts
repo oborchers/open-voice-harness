@@ -44,8 +44,7 @@ export function voiceMcpReload(
   loaded: Parameters<typeof instructionCore>[0],
   ready: () => boolean,
 ) {
-  const catalog = () =>
-    voiceToolCatalog(provider.profile(), callCatalog(provider.resolved(), services));
+  const catalog = () => voiceToolCatalog(callCatalog(provider.resolved(), services));
   const fits = (tools: LiveTool[]) => {
     // What the connection started without stays out until the next one.
     if (services.voiceTools.room.exceeded) return false;

@@ -28,25 +28,25 @@ test('guarantee minimum defaults to opaque and rejects every stronger unproven r
     }
   expect(effectiveConfig([], false).values.profile.minimum_effect_guarantee).toBe('opaque');
 });
-test('credential references and delegation modes are schema-checked independently of implementation selectors', () => {
+test('credential references and adapter settings are schema-checked independently of implementation selectors', () => {
   expect(
     parseConfig({
       config_version: 1,
       profile: {
         live: {
           adapter: 'future-adapter',
-          adapters: { 'future-adapter': { delegation: 'client' } },
+          adapters: { 'future-adapter': { mode: 'custom' } },
         },
         credentials: { model: { store: 'keyring', name: 'MODEL_KEY' } },
         minimum_effect_guarantee: 'observed',
       },
-    }).profile?.live?.adapters?.['future-adapter']?.delegation,
-  ).toBe('client');
+    }).profile?.live?.adapters?.['future-adapter']?.['mode'],
+  ).toBe('custom');
   for (const profile of [
     { credentials: { model: { store: 'environment', name: 'sk_fixture_value' } } },
     { live: { adapters: { fake: { secrets: { api_key: 'sk-fixture-value' } } } } },
     { summary: { adapter: 'responses', api_key: 'sk-fixture-value' } },
-    { live: { adapter: 'fake', delegation: 'unreviewed-mode' } },
+    { live: { adapter: 'fake', unknownMode: 'unreviewed-mode' } },
     { minimum_effect_guarantee: 'best-effort' },
   ])
     expect(() => parseConfig({ config_version: 1, profile })).toThrow();

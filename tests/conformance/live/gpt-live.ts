@@ -1,10 +1,9 @@
-import { verifyBackendModels, verifyClientUpdate } from './gpt-reasoning';
+import { verifyBackendModels } from './gpt-reasoning';
 import { expect } from 'bun:test';
 import { profileText } from '@ovh/core';
 import type { LiveCase, LiveFixture, LiveProbe } from '../live';
-import { longMaterial, sdpOffer } from '../live';
+import { sdpOffer } from '../live';
 import { fitsAppend } from '../../../packages/live/src/gpt-injection';
-import { turns } from '../../builtin-helper';
 import { typedHandoffNote } from '../../../packages/live/src/protocol';
 import type {
   GptLiveOptions,
@@ -26,12 +25,7 @@ const responses = {
   hostedTools,
 } satisfies GptResponsesOptions;
 
-const delegationCases = [
-  { delegation: 'responses', variant: 'default' },
-  { delegation: 'responses', variant: 'configured' },
-  { delegation: 'responses', variant: 'off' },
-  { delegation: 'client', variant: 'default' },
-] as const;
+const variants = ['default', 'configured', 'off'] as const;
 
 const providerOptions = {
   default: { responses: { hostedTools } },
@@ -57,13 +51,12 @@ const providerOptions = {
 
 export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1'].flatMap(
   (model) =>
-    delegationCases.map(({ delegation, variant }): LiveCase => ({
+    variants.map((variant): LiveCase => ({
       settings: {
         model,
-        delegation,
         ...(variant === 'configured' ? { voice: 'nuri', wakeThreshold: 0 } : {}),
         responsesModel: 'gpt-6-luna',
-        ...(delegation === 'responses' ? { options: providerOptions[variant] } : {}),
+        options: providerOptions[variant],
       },
       ready(peer) {
         peer.receive({ type: 'session.started' });
@@ -79,7 +72,7 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1
       },
       async exercise(f, probe) {
         await verifyWire(f, probe, variant === 'configured');
-        await probe('typed-input', () => verifyTypedInput(f, delegation));
+        await probe('typed-input', () => verifyTypedInput(f));
         await probe('interruption:local', () => {
           expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
           const offset = f.peer.sent.length;
@@ -93,41 +86,26 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1
             delegation_id: null,
           });
         });
-        await probe('tools:' + delegation, () => {
+        await probe('tools:responses', () => {
           const startup = startupRequest(f);
           expect(startup).toMatchObject({
-            session: {
-              delegation:
-                delegation === 'client'
-                  ? { type: 'client' }
-                  : {
-                      type: 'responses',
-                      responses: { model: 'gpt-6-luna' },
-                    },
-            },
+            session: { delegation: { type: 'responses', responses: { model: 'gpt-6-luna' } } },
           });
-          if (delegation === 'responses') {
-            expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read' });
-          }
-          return delegation === 'client' ? clientTool(f) : responsesTool(f);
+          expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read' });
+          return responsesTool(f);
         });
-        if (delegation === 'responses') {
-          await probe('responses-options:' + variant, () =>
-            verifyOptions(startupRequest(f), variant),
-          );
-          await probe('responses-options:invalid', () => verifyInvalidOptions(f));
-          await probe('hosted:web_search', () => hostedSearch(f));
-        }
-        if (delegation === 'responses')
-          for (const { type } of hostedTools)
-            await probe('hosted:' + type, () => {
-              verifyHostedTool(f, type);
-            });
-        if (delegation === 'responses' && variant === 'configured')
-          await verifyBackendModels(f, probe);
-        if (delegation === 'client') await verifyClientUpdate(f);
+        await probe('responses-options:' + variant, () =>
+          verifyOptions(startupRequest(f), variant),
+        );
+        await probe('responses-options:invalid', () => verifyInvalidOptions(f));
+        await probe('hosted:web_search', () => hostedSearch(f));
+        for (const { type } of hostedTools)
+          await probe('hosted:' + type, () => {
+            verifyHostedTool(f, type);
+          });
+        if (variant === 'configured') await verifyBackendModels(f, probe);
         finishUsage(f);
-        await probe('fork', () => verifyFork(f, delegation));
+        await probe('fork', () => verifyFork(f));
       },
     })),
 );
@@ -147,7 +125,7 @@ function verifyBackendInput(frames: object[], input: object): void {
   ]);
 }
 
-function verifyTypedInput(f: LiveFixture, delegation: 'responses' | 'client'): void {
+function verifyTypedInput(f: LiveFixture): void {
   const { peer, live, events } = f;
   const idleReply = profileText('Answer aloud.');
   peer.receive({
@@ -166,8 +144,8 @@ function verifyTypedInput(f: LiveFixture, delegation: 'responses' | 'client'): v
         event_id: string;
       },
   );
-  const reply = delegation === 'client' ? idleReply : typedHandoffNote;
-  if (delegation === 'responses') verifyBackendInput(frames.splice(0, 2), input);
+  const reply = typedHandoffNote;
+  verifyBackendInput(frames.splice(0, 2), input);
   const instruction = frames.pop()!;
   expect(instruction).toMatchObject({
     type: 'session.instructions.append',
@@ -212,7 +190,7 @@ function verifyTypedInput(f: LiveFixture, delegation: 'responses' | 'client'): v
   }
 }
 
-async function verifyFork(f: LiveFixture, delegation: 'responses' | 'client'): Promise<void> {
+async function verifyFork(f: LiveFixture): Promise<void> {
   const { peer, live } = f;
   const source = 'stored/source';
   const context = f.envelope('History added while away.');
@@ -227,18 +205,10 @@ async function verifyFork(f: LiveFixture, delegation: 'responses' | 'client'): P
     },
     [{ role: 'user', text: 'Already in the recording.' }],
   );
-  const session =
-    delegation === 'responses'
-      ? {
-          store: true,
-          delegation: {
-            type: 'responses',
-            responses: {
-              model: 'gpt-6-luna',
-            },
-          },
-        }
-      : { store: true };
+  const session = {
+    store: true,
+    delegation: { type: 'responses', responses: { model: 'gpt-6-luna' } },
+  };
   expect(await live.negotiate(sdpOffer)).toBe('answer');
   expect(peer.requests.at(-1)).toMatchObject({
     url: 'https://api.openai.com/v1/live/sessions/stored%2Fsource/fork',
@@ -252,8 +222,7 @@ async function verifyFork(f: LiveFixture, delegation: 'responses' | 'client'): P
   const wire = peer.requests.at(-1)!.body;
   for (const field of ['model', 'instructions', 'input'])
     expect(wire).not.toHaveProperty('session.' + field);
-  if (delegation !== 'responses') expect(wire).not.toHaveProperty('session.delegation');
-  else expect(wireTools(wire)).toMatchObject([{ name: 'read' }, ...wireTools(wire).slice(1)]);
+  expect(wireTools(wire)).toMatchObject([{ name: 'read' }, ...wireTools(wire).slice(1)]);
   const append = JSON.parse(peer.sent.at(-1)!) as { event_id: string; content: string };
   expect(append).toMatchObject({ type: 'session.thinking.append' });
   expect(JSON.parse(append.content)).toEqual({ external: context });
@@ -389,42 +358,6 @@ function verifyAudio(f: LiveFixture, startup: object) {
   expect(f.events.slice(before).filter(({ type }) => type !== 'providerEvent')).toEqual([
     { type: 'outputActivity', providerGen: 7, observation: 'observed' },
   ]);
-}
-
-async function clientTool(f: LiveFixture) {
-  const { peer } = f;
-  peer.receive({
-    type: 'session.input_transcript.delta',
-    delta: 'Read the example.',
-    start_ms: 0,
-    end_ms: 100,
-  });
-  const request = {
-    type: 'session.delegation.created',
-    delegation: { id: 'delegation', target: 'client' },
-    offset_ms: 1000,
-  };
-  peer.receive(request);
-  peer.receive(request);
-  peer.advance(600);
-  await turns();
-  const [call] = verifySingleTool(f);
-  const offset = peer.sent.length;
-  f.live.submitToolResult(call!.callId, f.envelope(longMaterial), 7);
-  peer.advance(600);
-  await turns();
-  const frames = peer.sent.slice(offset);
-  expect(frames.length).toBeGreaterThan(1);
-  expect(frames.every((frame) => fitsAppend(appendContent(frame)))).toBe(true);
-  const restored = frames
-    .map((frame) => {
-      const content = appendContent(frame);
-      return (JSON.parse(content) as { external: { text: string } }).external.text;
-    })
-    .join('');
-  expect(JSON.parse(restored)).toMatchObject({ results: [{ text: longMaterial }] });
-  f.live.submitToolResult(call!.callId, f.envelope('Duplicate'), 7);
-  expect(peer.sent.slice(offset)).toEqual(frames);
 }
 
 function appendContent(frame: string): string {

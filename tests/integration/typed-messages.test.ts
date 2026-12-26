@@ -46,7 +46,6 @@ class RecordingLive extends FakeLive {
 }
 function fixture(
   options: {
-    client?: boolean;
     model?: ModelProvider;
     limits?: string;
     deny?: boolean;
@@ -61,7 +60,6 @@ function fixture(
     join(home, 'config.toml'),
     `config_version=1
 profile.conversation_titles=false
-${options.client ? '[profile.live]\nadapter="fake"\n[profile.live.adapters.fake]\ndelegation="client"\n[profile.dispatcher]\nadapter="openai-compatible"\nmodel="test"\nbase_url="http://127.0.0.1:1"' : ''}
 ${options.limits ?? ''}
 `,
   );
@@ -306,35 +304,30 @@ test('typed question is answered without a call, retained after restart and rest
   }
 });
 
-for (const client of [false, true]) {
-  test(`typed input during ${client ? 'client' : 'Responses'} delegation reaches voice context and answer stays an own assistant contribution`, async () => {
-    const f = fixture({ client });
-    try {
-      const socket = await voice(f);
-      const message = await submit(f, 'Can you see my typed test?');
-      expect((await f.complete(message.id)).state).toBe('completed');
-      expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain('callerTyped');
-      expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
-        'Can you see my typed test?',
-      );
-      expect(f.runtime.messages.list()).toEqual([]);
-      const entry = f.runtime.store.conversations
-        .history(f.initial)
-        .find((entry) => entry.role === 'assistant');
-      expect(entry).toMatchObject({
-        origin: 'typed',
-        typedMessageId: message.id,
-      });
-      expect(entry?.messageId).toBeUndefined();
-      expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
-        'Answer: Can you see my typed test?',
-      );
-      socket.close();
-    } finally {
-      f.close();
-    }
-  });
-}
+test('typed input during a call reaches voice context and answer stays an own assistant contribution', async () => {
+  const f = fixture();
+  try {
+    const socket = await voice(f);
+    const message = await submit(f, 'Can you see my typed test?');
+    expect((await f.complete(message.id)).state).toBe('completed');
+    expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain('callerTyped');
+    expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
+      'Can you see my typed test?',
+    );
+    expect(f.runtime.messages.list()).toEqual([]);
+    const entry = f.runtime.store.conversations
+      .history(f.initial)
+      .find((entry) => entry.role === 'assistant');
+    expect(entry).toMatchObject({ origin: 'typed', typedMessageId: message.id });
+    expect(entry?.messageId).toBeUndefined();
+    expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
+      'Answer: Can you see my typed test?',
+    );
+    socket.close();
+  } finally {
+    f.close();
+  }
+});
 
 test('uploads are scoped, bounded, authenticated and passed as real image/file content, then deleted with the conversation', async () => {
   const f = fixture({

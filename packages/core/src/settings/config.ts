@@ -117,10 +117,6 @@ const defaults: ConfigLayer = {
       builtin_approval_question: 'Allow {tool} in {folder} once?',
       builtin_approval_allow: 'Allow once',
       builtin_approval_deny: 'Deny',
-      client_clarify: 'Please clarify what you want me to do.',
-      client_progress: 'I am checking your request.',
-      agent_folder_preview: 'The working folder is {workingFolder}.',
-      agent_folder_choices: 'Which working folder do you mean? {candidates}',
       tool_progress: 'I am still waiting for a tool to finish.',
       tool_progress_de: 'Ich warte noch auf das Werkzeug.',
       tool_pending:

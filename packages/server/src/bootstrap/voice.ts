@@ -14,7 +14,6 @@ import type {
   LiveTool,
   HostedTool,
   WebRtcProvider,
-  ClientDispatcherPorts,
   DelegatedUsage,
   VoiceUsageObserver,
   SlotResolver,
@@ -27,7 +26,6 @@ import type { LiveSpend } from '../ingress/voice-limits';
 import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
-import { clientToolAllowed } from './client-policy';
 import { instructionCore, planWithConnected } from './live-instructions';
 import type { instructionSources } from './live-instructions';
 
@@ -40,7 +38,6 @@ export function liveAdapter(
     secret: SlotResolver;
     timers?: Scheduler | undefined;
     voices?: LiveAdapterPorts['voices'] | undefined;
-    dispatcher?: ClientDispatcherPorts | undefined;
     delegatedUsage?: ((event: DelegatedUsage) => void) | undefined;
     lateVoiceUsage?: VoiceUsageObserver | undefined;
   },
@@ -53,7 +50,6 @@ export function liveAdapter(
     secret: overrides.secret,
     ...(overrides.webRtc ? { webRtc: overrides.webRtc } : {}),
     ...(overrides.voices ? { voices: overrides.voices } : {}),
-    ...(overrides.dispatcher ? { dispatcher: overrides.dispatcher } : {}),
     ...(overrides.delegatedUsage ? { delegatedUsage: overrides.delegatedUsage } : {}),
     ...(overrides.lateVoiceUsage ? { lateVoiceUsage: overrides.lateVoiceUsage } : {}),
   });
@@ -93,7 +89,7 @@ export function voiceRelay(
   const { resolved } = tools;
   const config = loaded.config.values;
   const core = instructionCore(loaded);
-  const catalog = () => voiceToolCatalog(config.profile, tools);
+  const catalog = () => voiceToolCatalog(tools);
   return new VoiceRelay({
     store,
     sessionId,
@@ -183,34 +179,15 @@ function recordingProfile(profile: RuntimeConfig['profile'], parts: { text: stri
   });
 }
 
-export function voiceToolCatalog(
-  profile: RuntimeConfig['profile'],
-  tools: {
-    resolved: ResolvedLive;
-    definitions(): LiveTool[];
-    hostedTools: HostedTool[];
-    connected?(name: string): boolean;
-  },
-) {
-  const { offerTools, needsDispatcher, hostedTools } = tools.resolved;
+export function voiceToolCatalog(tools: {
+  resolved: ResolvedLive;
+  definitions(): LiveTool[];
+  hostedTools: HostedTool[];
+}) {
+  const { offerTools, hostedTools } = tools.resolved;
   if (!offerTools) return { tools: [], hostedTools: [] };
   const hosted = tools.hostedTools.filter((tool) => hostedTools.includes(tool.type));
-  return {
-    tools: tools
-      .definitions()
-      .filter(
-        (tool) =>
-          !needsDispatcher ||
-          clientToolAllowed(
-            profile,
-            tool,
-            tools.resolved.readOnlyTools,
-            undefined,
-            tools.connected?.(tool.name),
-          ),
-      ),
-    hostedTools: hosted,
-  };
+  return { tools: tools.definitions(), hostedTools: hosted };
 }
 
 interface ReasoningProvider {
@@ -224,7 +201,6 @@ export function activeCallModels(
   ready: () => boolean,
   provider: ReasoningProvider,
   selected: () => import('@ovh/core/contracts').LiveVoiceSelection,
-  dispatcherOverride: boolean,
 ) {
   return () => {
     if (!ready()) return {};
@@ -232,7 +208,7 @@ export function activeCallModels(
     const summary = provider.resolved().summary ? summaryModelId(provider.profile()) : undefined;
     return {
       callReasoningApplies: selectable ? ('next-response' as const) : ('next-call' as const),
-      ...callReasoning(provider, dispatcherOverride, selectable),
+      ...callReasoning(provider, selectable),
       ...(summary ? { callSummaryModel: summary } : {}),
     };
   };
@@ -240,19 +216,14 @@ export function activeCallModels(
 
 function callReasoning(
   provider: ReasoningProvider,
-  dispatcherOverride: boolean,
   selectable: boolean,
 ): Pick<import('@ovh/core/contracts').LiveSettings, 'callReasoning'> {
   const active = provider.resolved();
-  const { connection, delegationSelection, needsDispatcher } = active;
-  if (needsDispatcher && dispatcherOverride) return {};
-  const usesVoiceModel = !needsDispatcher && !delegationSelection;
+  const { connection, delegationSelection } = active;
+  const usesVoiceModel = !delegationSelection;
   const accepted = provider.current().delegationModel?.();
-  const model = needsDispatcher
-    ? provider.profile().dispatcher?.model
-    : accepted === null
-      ? undefined
-      : (accepted ?? delegationSelection?.model ?? connection.model);
+  const model =
+    accepted === null ? undefined : (accepted ?? delegationSelection?.model ?? connection.model);
   return model
     ? {
         callReasoning: {

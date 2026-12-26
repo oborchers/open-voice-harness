@@ -1,10 +1,9 @@
 import type { Store, EffectGate } from '@ovh/core';
-import type { JsonValue, SessionId, Scheduler, ToolInputResolver } from '@ovh/core/contracts';
+import type { SessionId, Scheduler, ToolInputResolver } from '@ovh/core/contracts';
 import type { runtimeLive } from '../replaceable-live';
 import type { toolServices } from '../tools';
 import type { agentRuntime } from '../agents';
 import { ToolDispatcher } from '../tool-dispatcher';
-import { clientToolAllowed } from '../client-policy';
 import { voiceRelay } from '../voice';
 import type { configuration } from '../configuration';
 import type { VoiceRuntimePorts } from '../runtime-ports';
@@ -17,22 +16,6 @@ import { callCatalog } from './catalog';
 function stopTools(services: ReturnType<typeof toolServices>, gate: EffectGate): void {
   gate.cancel();
   services.runtime.stop();
-}
-
-export function callPolicy(
-  provider: ReturnType<typeof runtimeLive>,
-  services: ReturnType<typeof toolServices>,
-) {
-  const { needsDispatcher, readOnlyTools } = provider.resolved();
-  if (!needsDispatcher) return () => true;
-  const profile = provider.profile();
-  const catalog = services.tools.modelDefinitions();
-  return (name: string, input?: JsonValue) =>
-    catalog.some(
-      (tool) =>
-        tool.name === name &&
-        clientToolAllowed(profile, tool, readOnlyTools, input, services.tools.connected(name)),
-    );
 }
 
 export function voiceDispatcher(
@@ -64,7 +47,6 @@ export function voiceDispatcher(
         if (provider.resolved().offerTools) services.mcpCatalogs.loadMissing();
       },
     },
-    allowed: (name, input) => callPolicy(provider, services)(name, input),
     resolveInput: options.resolveToolInput,
     delivered: (name) => options.delivered(name),
     tools: () => services.tools.modelDefinitions(),
