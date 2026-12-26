@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A notice is no longer lost when the connection drops in the same call.** With Gemini Live, a notice that was still waiting to be sent, for example during an answer, counted as spoken after a lost connection and was not said. It is now said once when the call continues.
 - **All voice runs over WebRTC, the old audio path is gone.** OVH no longer relays call audio. The server side audio packets, the browser's own player, the six second echo learning on the iPhone and the replay of missed audio after a reconnect are removed. Speech detection in the browser, call sounds, ducking, the hearing diagnosis, waking by speech and resuming work as before.
 - **Before you update a profile:** delete `startupMs`, `minMs`, `maxMs`, `backlogMs` and `trimBacklogSilence` from `[profile.player]`, `bufferSeconds` from `[profile.recovery]`, `inputBufferSeconds` from `[profile.idle]`, `backlogMs` and `sustainedBacklogSeconds` from `[profile.report]`, and `interruptionSource` from a GPT-Live adapter block. A profile that still names them does not start. A saved GPT-Live block that still names `interruptionSource` is ignored as a whole, so delete it from saved browser settings too.
 - **API:** the voice `transport` field is gone from conversation selection, usage groups, live voice selection and effective settings, and `transports` from the adapter descriptor.

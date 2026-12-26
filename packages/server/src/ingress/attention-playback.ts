@@ -134,10 +134,13 @@ export class AttentionPlayback {
   }
   /** End the open item and any item that never got sent. */
   release(): void {
+    this.drop('ended');
+    this.ended();
+  }
+  private drop(outcome: 'ended' | 'interrupted'): void {
     const pending = [...this.scheduled.values()].flat();
     this.scheduled.clear();
-    for (const id of pending) this.options.attention.settle?.(id, { outcome: 'ended' });
-    this.ended();
+    for (const id of pending) this.options.attention.settle?.(id, { outcome });
   }
   /** The output of the handed-off item is over. An accepted item counts as spoken. */
   ended(): void {
@@ -152,7 +155,9 @@ export class AttentionPlayback {
   disconnected(preserveRead = false): void {
     this.seen.clear();
     if (!preserveRead) this.awaiting.clear();
-    this.release();
+    // An item that was never sent was not spoken, so it may still be said in this call.
+    this.drop('interrupted');
+    this.ended();
   }
   interrupt(reason?: 'speech' | 'manual' | 'device'): void {
     const current = this.current;

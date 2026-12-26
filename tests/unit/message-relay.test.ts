@@ -507,3 +507,110 @@ test('an acknowledgement while the browser is away marks the handed-off notice r
     f.finish();
   }
 });
+
+const unacknowledged = { ...gptLiveCapabilities, contextInjection: 'unacknowledged' } as const;
+type Setup = ReturnType<typeof setup>;
+function comeBack(f: Setup, dropNoticed: boolean) {
+  const { resumeToken } = f.client.controls()[0]!;
+  if (dropNoticed) {
+    f.relay.detach(f.client.link);
+    f.time.advance(1500);
+  }
+  const next = f.newClient();
+  f.hello(next, { resumeToken });
+  // As the page does once it can play: the cut-off answer goes on first.
+  const { clientGen, providerGen, playbackEpoch } = f.state();
+  f.relay.receive(
+    next.link,
+    JSON.stringify({ type: 'audio_running', clientGen, providerGen, playbackEpoch }),
+  );
+}
+const spokenEnvelopes = (f: Setup) =>
+  f.injected.filter((part) => part.mode === 'spoken' && typeof part.text !== 'string');
+function sent(f: Setup, id: string) {
+  f.emit({
+    type: 'injectSent',
+    providerGen: f.state().providerGen,
+    ids: [id],
+    mode: 'spoken',
+  });
+}
+function speakNotice(f: Setup) {
+  f.output();
+  f.output(false);
+}
+
+const waits = {
+  'the model answers': (f: Setup) => f.output(),
+  'the caller speaks': (f: Setup) =>
+    f.control({ type: 'activity', speaking: true, probability: 1, time: 0 }),
+};
+const drops = Object.entries(waits).flatMap(([waiting, busy]) =>
+  [true, false].map((dropNoticed) => ({ waiting, busy, dropNoticed })),
+);
+for (const { waiting, busy, dropNoticed } of drops)
+  test(`a notice never sent while ${waiting} is announced once after the browser returns, drop noticed: ${dropNoticed}`, () => {
+    const f = setup(unacknowledged);
+    try {
+      // The adapter holds the notice back while someone is speaking.
+      busy(f);
+      const id = f.messages.notify(notice).message.id;
+      const attempts = () => f.messages.get(id).attempts;
+      expect(attempts()).toHaveLength(1);
+      comeBack(f, dropNoticed);
+      // The new provider first takes up the cut-off answer, then gets what waited.
+      for (let waited = 0; attempts().length < 2 && waited < 20000; waited += 250)
+        f.time.advance(250);
+      expect(attempts().map(({ state }) => state)).toEqual(['interrupted', 'pending']);
+      expect(attempts()[0]!.data).not.toHaveProperty('spoken');
+      expect(JSON.stringify(f.store.events(0))).not.toContain('message_wake_unsupported');
+      sent(f, attempts()[1]!.id);
+      speakNotice(f);
+      f.time.advance(60000);
+      expect(attempts()).toHaveLength(2);
+      expect(f.messages.get(id).message.state).toBe('accepted');
+      expect(spokenEnvelopes(f).map(({ text }) => (text as ExternalEnvelope).id)).toEqual(
+        attempts().map((attempt) => attempt.id),
+      );
+    } finally {
+      f.finish();
+    }
+  });
+
+test('hanging up with a notice that was never sent hands nothing to the closing provider', () => {
+  const f = setup(unacknowledged);
+  try {
+    f.output();
+    const id = f.messages.notify(notice).message.id;
+    f.control({ type: 'finish' });
+    expect(f.messages.get(id).attempts).toHaveLength(1);
+    expect(spokenEnvelopes(f)).toHaveLength(1);
+    expect(f.messages.get(id).message.state).toBe('queued');
+  } finally {
+    f.finish();
+  }
+});
+
+const handedOver = [
+  { name: 'sent without acknowledgements', capabilities: unacknowledged, step: sent },
+  { name: 'handed to GPT-Live', capabilities: gptLiveCapabilities, step: () => {} },
+  { name: 'accepted by GPT-Live', capabilities: gptLiveCapabilities, step: (f: Setup) => f.ack() },
+];
+for (const { name, capabilities, step } of handedOver)
+  for (const dropNoticed of [true, false])
+    test(`a notice ${name} is not repeated after the browser returns, drop noticed: ${dropNoticed}`, () => {
+      const f = setup(capabilities);
+      try {
+        f.output();
+        const id = f.messages.notify({ ...notice, priority: 'now' }).message.id;
+        f.time.advance(500);
+        const attempt = f.messages.get(id).attempts[0]!.id;
+        step(f, attempt);
+        comeBack(f, dropNoticed);
+        f.time.advance(60000);
+        expect(f.messages.get(id).attempts).toHaveLength(1);
+        expect(spokenEnvelopes(f)).toHaveLength(1);
+      } finally {
+        f.finish();
+      }
+    });

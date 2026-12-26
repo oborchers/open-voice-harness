@@ -54,14 +54,17 @@ function resumeClient(
   // Before the idle state starts over. The server often learns of a drop only from this hello.
   if (claim.resumed) call.continuation.lost(claim.gap);
   else call.continuation.reset();
-  call.idle.start();
-  call.away.clear();
   // A provider that ran through the whole disconnect keeps its playback epoch.
   const { providerGen } = call.state.session;
   const uninterrupted =
     call.state.active &&
     claim.resumed &&
     (call.state.awayProviderGen ?? providerGen) === providerGen;
+  // A browser that says hello cannot resume the previous peer's direct media session. It closes
+  // before the idle state starts over, so that nothing waiting goes to it.
+  if (call.state.active) closeProvider(call, 'client_replaced');
+  call.idle.start();
+  call.away.clear();
   if (!uninterrupted) {
     call.interrupt();
     call.state.session = call.options.store.connect(call.state.session.id, 'playback');
@@ -76,14 +79,12 @@ function resumeClient(
   call.work.attach();
 }
 
-/** A browser that says hello cannot resume the previous peer's direct media session. */
 function replaceClientProvider(
   call: CallRuntime,
   resumed: boolean,
   idleClosed: boolean,
   welcome: () => void,
 ): void {
-  if (call.state.active) closeProvider(call, 'client_replaced');
   if (!resumed || idleClosed || call.recovery.allow('client.resume', 'transport_lost', 'control'))
     openProvider(call, false, welcome, idleClosed);
 }
