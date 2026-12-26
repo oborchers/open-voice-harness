@@ -62,10 +62,7 @@ export class VoiceClient implements ClientContext {
   }
   async start(exchanged?: () => void, resumeToken?: string): Promise<void> {
     if (this.phase !== 'idle') return;
-    // A phone has one audio session, so a new call ends the last sound of the one before.
-    const sounding = this.ended?.device;
-    if (sounding?.tapForCapture) void sounding.close().catch(() => {});
-    this.ended = undefined;
+    this.endLastSound();
     if (resumeToken) [this.resumeToken, this.reconnecting] = [resumeToken, true];
     const token = ++this.token;
     this.exchange = exchanged && new FirstExchange(exchanged);
@@ -129,6 +126,15 @@ export class VoiceClient implements ClientContext {
     } catch (error) {
       if (token === this.token) await this.finish(this.ports.startFailure?.(error) ?? 'error');
     }
+  }
+  /** A phone has one audio session, so a new call ends the last sound of the one before. */
+  private endLastSound(): void {
+    const sounding = this.ended?.device;
+    this.ended = undefined;
+    if (!sounding?.tapForCapture) return;
+    // The old microphone is released before the new one is asked for.
+    sounding.stopCapture?.();
+    void sounding.close().catch(() => {});
   }
   private createDevice(token: number): VoiceDevice {
     const device = this.ports.device({

@@ -199,7 +199,7 @@ test.each(['returns undefined', 'throws synchronously'])(
   },
 );
 
-test('an ended call frees the system controls at once and the audio session after its sound', async () => {
+test('an ended call frees the system keys at once and the phone audio after its sound', async () => {
   const f = phone();
   const mobile = new MobileCall(f.window, () => {}, undefined);
   const sound = Promise.withResolvers<void>();
@@ -208,10 +208,14 @@ test('an ended call frees the system controls at once and the audio session afte
   mobile.hold(sound.promise);
   mobile.update({ phase: 'idle', status: 'ended' });
   expect(f.handlers.get('hangup')).toBeNull();
-  expect(f.media.metadata).toBeNull();
+  // Switching the microphone off before the sound would mute it on an iPhone.
+  expect(f.microphone).toEqual([]);
+  expect(f.media.playbackState).toBe('playing');
   expect(f.session.type).toBe('play-and-record');
   sound.resolve();
   await Bun.sleep(0);
+  expect(f.microphone).toEqual([false]);
+  expect(f.media.metadata).toBeNull();
   expect(f.session.type).toBe('auto');
 });
 

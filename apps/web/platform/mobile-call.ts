@@ -26,7 +26,7 @@ export class MobileCall {
   private lock: WakeLockSentinel | undefined;
   private requestingLock = false;
   private previousAudioType: string | undefined;
-  /** The last sound of an ended call, which still needs the audio session. */
+  /** The last sound of an ended call, which still needs the microphone and the audio session. */
   private sounding: Promise<unknown> | undefined;
   private readonly audio: AudioSession | undefined;
   private readonly media: CallMediaSession | undefined;
@@ -93,13 +93,13 @@ export class MobileCall {
     this.action('togglemicrophone', controls.toggleMute);
   }
 
-  /** Keeps the audio session until the ended call has played its last sound. */
+  /** Keeps the phone's audio as it is until the ended call has played its last sound. */
   hold(sound: Promise<unknown>): void {
     this.sounding = sound;
     const done = () => {
       if (this.sounding !== sound) return;
       this.sounding = undefined;
-      if (this.phase === 'idle') this.releaseSession();
+      if (this.phase === 'idle') this.releaseAudio();
     };
     void sound.then(done, done);
   }
@@ -235,12 +235,6 @@ export class MobileCall {
     this.lock = undefined;
   }
 
-  private releaseSession(): void {
-    if (this.previousAudioType === undefined) return;
-    this.setAudioType(this.previousAudioType);
-    this.previousAudioType = undefined;
-  }
-
   private action(action: Action, handler: MediaSessionActionHandler | null): void {
     try {
       this.media?.setActionHandler(action, handler);
@@ -251,11 +245,19 @@ export class MobileCall {
 
   private end(): void {
     this.releaseLock();
-    if (!this.sounding) this.releaseSession();
     actions.forEach((action) => this.action(action, null));
     this.speaking = this.muted = false;
     this.refused = undefined;
+    if (!this.sounding) this.releaseAudio();
+  }
+
+  /** The system's microphone switch and audio route wait for the last sound of the call. */
+  private releaseAudio(): void {
     this.label = '';
+    if (this.previousAudioType !== undefined) {
+      this.setAudioType(this.previousAudioType);
+      this.previousAudioType = undefined;
+    }
     if (this.media) {
       this.media.metadata = null;
       this.media.playbackState = 'none';

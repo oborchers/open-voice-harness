@@ -362,9 +362,7 @@ export class BrowserDevice implements VoiceDevice {
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
     // Only the connection sound passes `wanted`. A phone switches the microphone on right before it.
     const waiting = this.tapForCapture && wanted;
-    const still = waiting ? () => !this.closed && wanted() : undefined;
-    // The hangup sound follows the release of the microphone, which a phone needs time for.
-    return this.earcons.play(name, started, still, this.tapForCapture && name === 'ended');
+    return this.earcons.play(name, started, waiting ? () => !this.closed && wanted() : undefined);
   }
   /** Plays through the context like the other call sounds. A second media element could pause speech on iPhone. */
   workingTone(): (() => void) | undefined {
@@ -379,6 +377,13 @@ export class BrowserDevice implements VoiceDevice {
     return deviceState(this.context, this.stream);
   }
 
+  pauseCapture(): number {
+    this.capturing = false;
+    this.captureGeneration++;
+    this.muted = true;
+    this.refreshCaptureMute('capture_paused');
+    return this.context.currentTime * 1000;
+  }
   stopCapture(): number {
     this.capturing = false;
     this.captureGeneration++;

@@ -156,35 +156,6 @@ test('earcons report scheduling, natural completion and timeout without claiming
   ]);
 });
 
-test('after a released microphone the hangup tone waits until the audio clock runs steadily', async () => {
-  const session = { type: 'play-and-record' };
-  const f = fixture(session);
-  await f.earcons.configure(true, { ended: '/ended.wav' });
-  await Promise.resolve();
-  const settle = async () => {
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-  };
-  const step = async (rendered: boolean) => {
-    if (rendered) f.context.currentTime += 0.1;
-    f.time.advance(100);
-    await settle();
-  };
-  const ending = f.earcons.play('ended', undefined, undefined, true);
-  expect(session.type).toBe('playback');
-  await settle();
-  // The route change stalls the output, then the phone pauses it.
-  await step(false);
-  await step(true);
-  expect(f.sources).toHaveLength(0);
-  f.context.state = 'suspended';
-  await step(true);
-  expect(f.sources).toHaveLength(1);
-  expect(f.context.state).toBe('running');
-  f.sources[0]!.onended!();
-  await ending;
-  expect(session.type).toBe('play-and-record');
-});
-
 test('the sound of a closed device leaves the audio session to the next call', async () => {
   const session = { type: 'play-and-record' };
   const f = fixture(session);

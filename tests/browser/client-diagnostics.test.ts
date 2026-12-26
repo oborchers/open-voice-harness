@@ -276,7 +276,15 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
                 window as unknown as { diagnosticProbe: Probe }
               ).diagnosticProbe.microphone.getAudioTracks()[0]!.readyState,
           ),
-        ).toBe('ended');
+        ).toBe('live');
+        expect(
+          await page.evaluate(
+            () =>
+              (
+                window as unknown as { diagnosticProbe: Probe }
+              ).diagnosticProbe.microphone.getAudioTracks()[0]!.enabled,
+          ),
+        ).toBe(false);
       }
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       const outcome =
@@ -300,14 +308,13 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
       expect(kinds.indexOf('context-close')).toBeGreaterThan(kinds.indexOf('track-stop'));
       if (mode === 'buffer_missing') expect(kinds).not.toContain('start');
       else {
-        // The microphone is off before the sound, which keeps its context until it is over.
-        expect(kinds.indexOf('start')).toBeGreaterThan(kinds.indexOf('track-stop'));
+        expect(kinds.indexOf('track-stop')).toBeGreaterThan(kinds.indexOf('start'));
         expect(kinds.indexOf('socket-close')).toBeGreaterThan(kinds.indexOf('start'));
         if (mode === 'resume')
-          expect(kinds.indexOf('context-close')).toBeGreaterThan(kinds.indexOf('ended'));
+          expect(kinds.indexOf('track-stop')).toBeGreaterThan(kinds.indexOf('ended'));
         else
           expect(
-            events.find((event) => event.kind === 'context-close')!.time - events[0]!.time,
+            events.find((event) => event.kind === 'track-stop')!.time - events[0]!.time,
           ).toBeGreaterThan(500);
       }
     } finally {

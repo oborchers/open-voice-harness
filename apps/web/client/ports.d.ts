@@ -70,6 +70,8 @@ export interface VoiceDevice {
   setDialing?(active: boolean): void;
   /** 'device' is the page's own stop after an audio disturbance, not the person's. */
   stop(reason?: 'device'): void;
+  /** Silence capture without releasing the tracks needed by the hangup sound. */
+  pauseCapture?(): number;
   stopCapture?(): number;
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void>;
   /** One quiet working tone. Returns how to cut it off, or nothing when it stays silent. */

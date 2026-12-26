@@ -976,17 +976,17 @@ test('End frees the phone page at once and keeps the audio session until the han
     );
     const events = await recorded();
     expect(events.map(({ kind }) => kind)).toEqual([
-      'track-stop',
       'session',
       'start',
       'ended',
       'session',
+      'track-stop',
       'close',
       'session',
     ]);
-    expect(events.slice(1, 4).every((event) => event.type === 'playback')).toBe(true);
-    expect(events[3]!.time - events[2]!.time).toBeGreaterThan(events[2]!.duration! * 1000 - 100);
-    expect(events[4]!.type).toBe('play-and-record');
+    expect(events.slice(0, 3).every((event) => event.type === 'playback')).toBe(true);
+    expect(events[2]!.time - events[1]!.time).toBeGreaterThan(events[1]!.duration! * 1000 - 100);
+    expect(events[3]!.type).toBe('play-and-record');
     expect(events[6]!.type).toBe('auto');
     expect(await status(phone)).toBeNull();
   } finally {
@@ -1126,7 +1126,9 @@ for (const { device, width, height } of [
       await press('End call', dock);
       await dock.waitFor({ state: 'hidden' });
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
-      expect(await microphone.evaluate((track) => track.readyState)).toBe('ended');
+      // Nothing is captured any more. The track is released after the sound.
+      expect(await microphone.evaluate((track) => track.enabled)).toBe(false);
+      expect(await microphone.evaluate((track) => track.readyState)).toBe('live');
       await page.waitForFunction(
         () => !!(window as unknown as { hangupSound: HangupSound }).hangupSound.context,
       );
@@ -1140,6 +1142,7 @@ for (const { device, width, height } of [
         () =>
           (window as unknown as { hangupSound: HangupSound }).hangupSound.closedAfter !== undefined,
       );
+      expect(await microphone.evaluate((track) => track.readyState)).toBe('ended');
       const sound = await hangupSound(page);
       if (phone) expect(sound.closedAfter!).toBeLessThan(sound.length! - 0.5);
       else expect(sound.seconds!).toBeGreaterThan(sound.length! - 0.1);
