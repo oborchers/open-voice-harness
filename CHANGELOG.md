@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The tool search finds the obvious tool.** A request such as "linear get issues" or "linear search issues" now names `ListIssues` first. Before, it was not among the five matches, because a verb such as "get" counted more than "issues". General verbs now count less than the thing they act on, a word and its plural are the same, a short exact name beats a long one, and the name of the server you chose changes nothing. The same ranking finds skills.
+
 - **After a call you are at the end of the conversation.** Hanging up by key, by voice or from another device brings the history to its newest entry, also when you were reading further up, and you can scroll up again from there. The line "The call ended." is gone. A screen reader still hears that the call ended, and a line with a real reason, such as a lost connection or a limit, still appears.
 
 - **v0.14.0 updates to this release in one step.** OVH starts with every line that v0.14.0 accepted, keeps your conversations and your settings, and says at startup and in `ovh doctor` what you can delete. A line that changed its name is read as its successor. Reading an old line allows nothing that was off and drops no cost limit. Saved browser settings lose only the removed lines, so a saved voice and cost limit stay. The next release no longer reads these lines. Update one release after the other. See [update from the previous release](docs/runtime-contract.md#update-from-the-previous-release).
