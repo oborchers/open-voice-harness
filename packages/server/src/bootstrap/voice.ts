@@ -66,7 +66,8 @@ export function voiceRelay(
     hostedTools: HostedTool[];
     connected?(name: string): boolean;
     room?: { exceeded: boolean };
-    named?(tools: LiveTool[], changeable: boolean): LiveTool[];
+    named?(tools: LiveTool[]): LiveTool[];
+    withoutSpareCall?(tools: LiveTool[]): LiveTool[];
     instructions(): ReturnType<typeof instructionSources>;
     startCall(): void;
     finishCall?(): void;
@@ -121,12 +122,9 @@ export function voiceRelay(
       const timestamp = resolved.summary
         ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
         : undefined;
-      const connection = plannedConnection(
-        tools,
-        instructionCore(loaded, timestamp),
-        available,
-        live.updateTools !== undefined && !tools.resolved.fixedTools,
-      );
+      const changeable = live.updateTools !== undefined && !tools.resolved.fixedTools;
+      const input = instructionCore(loaded, timestamp);
+      const connection = plannedConnection(tools, input, available, changeable);
       return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
     },
   });
@@ -139,25 +137,22 @@ function plannedConnection(
     instructions(): ReturnType<typeof instructionSources>;
     connected?(name: string): boolean;
     room?: { exceeded: boolean };
-    named?(tools: LiveTool[], changeable: boolean): LiveTool[];
+    named?(tools: LiveTool[]): LiveTool[];
+    withoutSpareCall?(tools: LiveTool[]): LiveTool[];
   },
   core: ReturnType<typeof instructionCore>,
   available: ReturnType<typeof voiceToolCatalog>,
   changeable: boolean,
 ) {
   const connected = ({ name }: LiveTool) => tools.connected?.(name) === true;
-  const { connection } = planWithConnected(
-    core,
-    tools.instructions(),
-    tools.resolved,
-    available,
-    (name) => tools.connected?.(name) === true,
-  );
+  const { connection } = planWithConnected(core, tools.instructions(), tools.resolved, available, {
+    connected: (name) => tools.connected?.(name) === true,
+    // Applied before planning, so that the instructions list the tools that are really offered.
+    offered: (offer) => (changeable ? (tools.withoutSpareCall?.(offer) ?? offer) : offer),
+  });
   if (tools.room)
     tools.room.exceeded = available.tools.some(connected) && !connection.tools?.some(connected);
-  return tools.named
-    ? { ...connection, tools: tools.named(connection.tools ?? [], changeable) }
-    : connection;
+  return tools.named ? { ...connection, tools: tools.named(connection.tools ?? []) } : connection;
 }
 
 function voiceHooks(

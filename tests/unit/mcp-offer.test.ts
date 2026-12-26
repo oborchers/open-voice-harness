@@ -2,7 +2,8 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import type { JsonValue, LiveAdapter, LiveTool } from '@ovh/core/contracts';
-import { McpTools } from '@ovh/tools';
+import { McpTools, definition } from '@ovh/tools';
+import { builtinHarness, completed } from '../builtin-helper';
 import { strictFunction } from '../../packages/live/src/openai-strict';
 import { clientToolAllowed } from '../../packages/server/src/bootstrap/client-policy';
 import { planWithConnected } from '../../packages/server/src/bootstrap/live-instructions';
@@ -155,7 +156,7 @@ function call(
     (name) => name.split('__')[0],
     {
       ...(fits ? { fits } : {}),
-      ...(leavesOut ? { named: withoutSpareCall(leavesOut) } : {}),
+      ...(leavesOut ? { spare: withoutSpareCall(leavesOut) } : {}),
     },
   );
   return { owner, connect, voice };
@@ -299,7 +300,7 @@ test('instructions without room for connected tools start the call without them'
     [{ source: 'rules', text: 'Answer briefly.' }],
     limited,
     { tools, hostedTools: [] },
-    (name) => name === 'a__large',
+    { connected: (name) => name === 'a__large' },
   );
   expect(names(plan.connection.tools)).toEqual(['read']);
 });
@@ -314,6 +315,25 @@ test('client delegation allows a tool that a search found during the turn', () =
   expect(allowed('desk__ask')).toBe(false);
   definitions = [...definitions, tool('desk__ask')];
   expect(allowed('desk__ask')).toBe(true);
+});
+
+test('the built-in agent keeps the tools of a connected server called agent', async () => {
+  const offered = Promise.withResolvers<string[]>();
+  const h = builtinHarness({
+    model: {
+      turn: (turn) => {
+        offered.resolve(turn.tools.map(({ name }) => name));
+        return Promise.resolve({ ...completed, toolCalls: [] });
+      },
+    },
+  });
+  for (const name of ['agent_list', 'agent__lookup'])
+    h.registry.register({ ...definition(name, name, {}) }, () => Promise.resolve('ok'));
+  h.backend.submit(h.submission);
+  const seen = await offered.promise;
+  expect(seen).toContain('agent__lookup');
+  expect(seen).not.toContain('agent_list');
+  h.close();
 });
 
 test('the permission for mcp_call covers a connected tool in client delegation', () => {

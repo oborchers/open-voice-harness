@@ -147,7 +147,10 @@ export class BuiltinAgent implements AgentBackend {
   }
   private tools(): LiveTool[] {
     return structuredClone(this.ports.tools()).filter(
-      (tool) => !tool.name.startsWith('agent_') && !['answer', 'approval_mode'].includes(tool.name),
+      // A name with two underscores is a connected tool, also one of a server called agent.
+      (tool) =>
+        (tool.name.includes('__') || !tool.name.startsWith('agent_')) &&
+        !['answer', 'approval_mode'].includes(tool.name),
     );
   }
   private async work(run: Run, instructions: ProfileText): Promise<void> {

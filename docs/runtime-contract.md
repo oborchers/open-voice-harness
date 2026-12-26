@@ -2665,8 +2665,8 @@ A call offers `mcp_call` only while a tool that the profile allows has no
 declaration of its own, because a model with both ways takes the general one. It
 joins a running call with the first such tool and leaves it with the last one.
 Typed chat and the built-in agent apply the same rule at each model step. A
-provider adapter that cannot change the offer during a call keeps `mcp_call`
-from the start. Outside agents reach `mcp_call` as before.
+call whose model or adapter cannot change the offer keeps `mcp_call` from the
+start. Outside agents reach `mcp_call` as before.
 
 `mcp_call(name, arguments)` invokes any tool of a loaded catalog. Both ways
 validate the arguments against the server's full schema and name the failing

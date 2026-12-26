@@ -48,7 +48,9 @@ interface OfferRules {
   /** Whether the startup instructions leave room for these tools. */
   fits?: (tools: LiveTool[]) => boolean;
   /** Adds what the tools leave out. */
-  named?: (tools: LiveTool[], changeable: boolean) => LiveTool[];
+  named?: (tools: LiveTool[]) => LiveTool[];
+  /** Drops mcp_call while every tool has a declaration. */
+  spare?: (tools: LiveTool[]) => LiveTool[];
 }
 
 /** Owns the tool offer of the running call: nothing else replaces it. */
@@ -57,7 +59,7 @@ export function mcpVoiceTools(
   active: () => boolean,
   available: () => LiveTool[],
   serverFor: (tool: string) => string | undefined,
-  { fits = () => true, named = (tools) => tools }: OfferRules = {},
+  { fits = () => true, named = (tools) => tools, spare = (tools) => tools }: OfferRules = {},
 ) {
   const connected = ({ name }: LiveTool) => name.includes('__') && serverFor(name) !== undefined;
   /** What the call should offer: nothing the provider refused, nothing that leaves no room. */
@@ -65,9 +67,10 @@ export function mcpVoiceTools(
     const tools = provider.admitted(available());
     const fitting =
       !tools.some(connected) || fits(tools) ? tools : tools.filter((tool) => !connected(tool));
+    // An offer that cannot change later keeps mcp_call for what arrives.
     const changeable =
       provider.current().updateTools !== undefined && !provider.resolved().fixedTools;
-    return named(fitting, changeable);
+    return named(changeable ? spare(fitting) : fitting);
   }
   async function apply() {
     const current = active() ? provider.toolOffer() : undefined;

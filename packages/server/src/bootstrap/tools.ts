@@ -3,7 +3,6 @@ import { externalEnvelope, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
-  LiveTool,
   ForwardedAttachment,
   ResultImageKeeper,
   SessionId,
@@ -221,12 +220,9 @@ export function toolServices(
 }
 
 function offeredTools(tools: Tools, mcp: McpTools) {
-  const spared = withoutSpareCall((offered) => mcp.leavesOut(offered));
-  const noted = namingUndeclared((offered) => mcp.undeclared(offered));
   return {
-    withoutSpareCall: spared,
-    /** The offer of a call. One that cannot change later keeps mcp_call for what arrives. */
-    named: (offer: LiveTool[], changeable: boolean) => noted(changeable ? spared(offer) : offer),
+    withoutSpareCall: withoutSpareCall((offered) => mcp.leavesOut(offered)),
+    named: namingUndeclared((offered) => mcp.undeclared(offered)),
     definitions: () => tools.definitions(),
     connected: (name: string) => tools.connected(name),
     /** Set when the running connection started without connected tools for lack of room. */

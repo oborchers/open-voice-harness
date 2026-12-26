@@ -115,15 +115,24 @@ export function planWithConnected(
   sources: Part[],
   resolved: ResolvedLive,
   catalog: Catalog,
-  connected: (name: string) => boolean,
+  {
+    connected,
+    offered = (tools) => tools,
+  }: {
+    connected: (name: string) => boolean;
+    /** The offer that a set of tools makes, decided again after connected tools left it. */
+    offered?: (tools: LiveTool[]) => LiveTool[];
+  },
 ): Candidate {
+  const plan = (tools: readonly LiveTool[]) =>
+    planLiveInstructions(input, sources, resolved, { ...catalog, tools: offered([...tools]) });
   try {
-    return planLiveInstructions(input, sources, resolved, catalog);
+    return plan(catalog.tools);
   } catch (error) {
     const tools = catalog.tools.filter(({ name }) => !connected(name));
     if (!(error instanceof LiveInstructionsTooLong) || tools.length === catalog.tools.length)
       throw error;
-    return planLiveInstructions(input, sources, resolved, { ...catalog, tools });
+    return plan(tools);
   }
 }
 

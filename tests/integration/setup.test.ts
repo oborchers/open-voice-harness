@@ -315,6 +315,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       expect(offer).toContain(`"name":"${name}"`);
     // Every tool is declared, so the call has no second way to them.
     expect(offer).not.toContain('"name":"mcp_call"');
+    // Nor do the instructions list it among the callable tools.
+    expect(offer).not.toContain('\\"mcp_call\\"');
     for (const name of ['mcp_auth', 'mcp_task_cancel', 'mcp_context'])
       expect(offer).not.toContain(`"name":"${name}"`);
     const reply = await f.invoke('long', 'chosen__long_reply', {});

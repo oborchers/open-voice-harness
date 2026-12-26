@@ -62,8 +62,9 @@ export function voiceMcpReload(
       throw error;
     }
   };
-  const { named } = services.voiceTools;
-  const voice = mcpVoiceSettings(provider, services, ready, () => catalog().tools, { fits, named });
+  const { named, withoutSpareCall: spare } = services.voiceTools;
+  const rules = { fits, named, spare };
+  const voice = mcpVoiceSettings(provider, services, ready, () => catalog().tools, rules);
   services.mcpCatalogs.onChanged(() => void voice.sync());
   services.mcp.onFound(voice.offerFound);
   // A catalog that arrived while the connection was opening or renewing is sent now.
