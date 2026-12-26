@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { JsonValue } from '@ovh/core/contracts';
-import { acpReturnedFile, readAcpFrame } from '../../packages/core/src/acp-result-file';
+import { acpReturnedFile, readAcpFrame } from '../../packages/core/src/agent-task/result-file';
 import { initializeSchema } from '../../packages/core/src/sqlite-schema';
 import { database } from './helpers';
 
