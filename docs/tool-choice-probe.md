@@ -530,3 +530,22 @@ replaced it and it is not counted here.
   With that sentence in the overview it handed over in every run.
 
 At least 2.22 USD was spent on these runs.
+
+## Waiting cases of Gemini Live
+
+Two cases that the flows above do not reach, checked apart from them and not part of a release:
+
+- **noise**: the page hears two seconds of a hum that holds no words, and a notice arrives
+  meanwhile. It has to go out after the hum and be said. `--noise <file.wav>` takes a recording of
+  a real noise instead, 24 kHz mono PCM16. A run in which Google understood words, or in which the
+  page heard nothing, is reported as not conclusive.
+- **progress**: a tool takes 12 seconds. The progress text has to be sent and the model has to say
+  something while it still waits.
+
+```sh
+bun run test:wait-live --max-usd 0.3 --report wait.json
+```
+
+The run needs `GEMINI_API_KEY`. The report holds a timeline of each call. `--replacement` runs
+both cases against the local stand-in instead, which shows that OVH sends what it should and says
+nothing about Google. No paid run is recorded yet.

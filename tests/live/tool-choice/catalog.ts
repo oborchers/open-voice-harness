@@ -14,7 +14,7 @@ interface ReplacementTool {
 export interface ReplacementServer {
   name: string;
   tools: ReplacementTool[];
-  answer(tool: string, input: Record<string, unknown>): string;
+  answer(tool: string, input: Record<string, unknown>): string | Promise<string>;
 }
 
 const fields = (entries: Record<string, string>) =>
