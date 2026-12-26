@@ -189,10 +189,11 @@ export class GeminiLive implements LiveAdapter {
     this.context.appendAssistant(input, answer, reply);
     return true;
   }
-  sendText(input: ExternalEnvelope): boolean {
+  sendText(input: ExternalEnvelope, _reply?: ProfileText, context?: ProfileText): boolean {
     if (!this.link.open) return false;
     this.userInput();
-    return geminiInputs([input.text]).every((frame) => this.link.send(frame));
+    const texts = context ? [context, input.text] : [input.text];
+    return geminiInputs(texts).every((frame) => this.link.send(frame));
   }
   activity(speaking: boolean): void {
     this.context.activity(speaking);

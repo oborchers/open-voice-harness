@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The assistant tells your time, not UTC.** Asked for the time during a call, the model could read out UTC, an hour or more off. It now gets the weekday, date, time and zone where you are: the browser reports its zone when a call connects and with each typed message. Without one, the zone of the server counts. Times in notices, tasks and tool results stay in UTC, and the model is told to convert them. **API:** the audio `hello` and `POST /v1/conversations/{id}/messages` take an optional `timeZone`.
 - **The tool search finds the obvious tool.** A request such as "linear get issues" or "linear search issues" now names `ListIssues` first. Before, it was not among the five matches, because a verb such as "get" counted more than "issues". General verbs now count less than the thing they act on, a word and its plural are the same, a short exact name beats a long one, and the name of the server you chose changes nothing. The same ranking finds skills.
 
 - **On an iPhone, the sound that protects the first words now starts when you tap Start call.** It is meant for the case that you leave the app right after starting a call. This silent sound stays for the whole call and starts again when the phone pauses it. The session log shows for each answer whether it played (`silentTrack`). A computer tests only the order of events. Whether the loudspeaker plays the first word shows on an iPhone alone.

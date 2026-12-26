@@ -145,6 +145,8 @@ export interface CallPlan {
   skills?: ProbeSkill[];
   /** The most turns that `talk` takes. The time limit of the call covers all of them. */
   turns: number;
+  /** The time zone of the caller's side. */
+  zone?: string | undefined;
   /** Runs before the call, when the offer can still be extended. */
   prepare?(runtime: Runtime): void;
   talk(caller: Talk): Promise<void>;
@@ -164,7 +166,7 @@ async function converse(
   let client: Awaited<ReturnType<Connect>> | undefined;
   try {
     plan.prepare?.(runtime);
-    const connecting = request.connect(runtime.url);
+    const connecting = request.connect(runtime.url, undefined, plan.zone);
     client = await within(connecting, request.timing.readyMs, 'call').catch((error: unknown) => {
       // A caller that arrives late is closed, so no browser stays behind.
       void connecting.then((late) => late.close()).catch(() => {});
