@@ -10,16 +10,11 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 
 Local ACP folder selection uses the existing function-tool transport. Gemini
 Live declares the preview and submission when it creates the session. GPT-Live
-Responses declares both tools. GPT-Live Client delegation offers them to the
-local dispatcher when submission is enabled for the requested agent. The selected path is carried
-as tool result data. Client delegation also sends its readback as speakable
-commentary before the next tool round.
+Responses declares both tools. The selected path is carried as tool result data.
 
 The voice model controls its own call with the function tool `call_control`
 ([call control](runtime-contract.md#call-control)). Gemini Live declares it when
-it creates the session, and GPT-Live Responses declares it too. GPT-Live Client
-delegation offers it to the local dispatcher only when `tools.enabled` lists it, since it changes the call, and
-not to a read-only dispatcher. A hang-up waits for the tool result to reach the
+it creates the session, and GPT-Live Responses declares it too. A hang-up waits for the tool result to reach the
 provider and then for one second of silence on the device. It never requires a
 further response of the model. With GPT-Live Responses the adapter also tells the
 voice model silently that a carried out control is settled, because it otherwise
@@ -28,10 +23,7 @@ and Gemini Live paths. No paid call has checked the timing of a
 spoken goodbye.
 
 The project inbox uses function-tool results for GPT-Live and Gemini Live.
-Inbox reads return source quotes in small pages on request. GPT-Live Client
-delegation can read the inbox under its read-only policy. Returning an answer
-requires the existing write policy and a fresh user transcript after question
-selection. Offline peers exercise the actual tool declarations and
+Inbox reads return source quotes in small pages on request. Offline peers exercise the actual tool declarations and
 results for GPT-Live Responses and Gemini Live. A tool retrieval marks the exact
 returned revision read. A pushed message becomes read on provider acknowledgement
 or new model speech after handoff in the same call. GPT-Live uses reflected
@@ -93,17 +85,16 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Video input | [GPT-Live 1.2 WebRTC video][openai-model-12] | Audio only | Gap: Video negotiation and video delegation are outside this integration. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
-| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | Responses delegation: the backend gets a user message and a run, after a running response and open tool results. Client delegation: the voice model gets the text. Receipt covers the voice appends only. |
+| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The backend gets a user message and a run, after a running response and open tool results. Receipt covers the voice appends only. |
 | Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1, 1.1 and 1.2 send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript triggers the local stop. Local detector activity without one only ducks. Profiles can disable the confirmation wait. Browser suspicion ducks the received audio. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no general speech cancellation command. `session.output_audio.fixture.play` interrupts speech to play an external recording and mutes incoming audio during playback. OVH does not implement fixture playback. The button stops local playback. |
-| How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
-| Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On GPT-Live 1, 1.1 and 1.2, the Responses model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. A custom Live model ID can start a call if accepted by the provider. Its Responses changes apply from the next call because in-call updates are unverified. |
+| How tools run | [Responses, Client][openai-tools] | Responses | Client delegation needed a second model to choose tools, with its own permission rules that every tool change had to maintain. Decisions delegation has no use case in the voice harness. |
+| Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On GPT-Live 1, 1.1 and 1.2, the Responses model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. A custom Live model ID can start a call if accepted by the provider. Its Responses changes apply from the next call because in-call updates are unverified. |
 | Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Without `functionStrict`, a function with optional fields says `strict: false`, because the API [turns an omitted `strict` into strict mode][openai-strict], which makes every field mandatory. `functionStrict = true` requires every field and lets optional ones be `null`. All calls still use the local argument validator. |
-| Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
-| Reload MCP tools | [Live tool list replacement][openai-tools] | Responses declarations are replaced through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another reload can retry an unconfirmed update. Refused declarations stay out for the conversation. |
+| Reload MCP tools | [Live tool list replacement][openai-tools] | Responses declarations are replaced through `session.update`. | The provider acknowledges the update before Responses validation. Another reload can retry an unconfirmed update. Refused declarations stay out for the conversation. |
 | Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1, 1.1 and 1.2 receive `assistantReply` context, separate from external notices. A short spoken response in the model’s own words is always requested. | There is no mid-call assistant-role item command on this endpoint. Commentary plus a profile instruction requests a short response without reading the answer verbatim. The provider may repeat any appended context. Checked 2026-12-19. |
 | Context updates | [Acknowledged][openai-context] | Acknowledged |  |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
@@ -411,9 +402,8 @@ authorizing a local effect.
 Text inference exposes the canonical local tool catalog. Hosted provider tools
 run on the separate Live delegation path. This preserves the local effect
 gate's approvals and journal for text inference. Independent reads retain the
-existing parallel execution policy. The client dispatcher uses its tool decision
-without publishing its internal model text. The typed thread and built-in
-agent panel receive display text while inference runs.
+existing parallel execution policy. The typed thread and built-in agent panel
+receive display text while inference runs.
 
 Gemini Live sends plain typed messages over the call's data channel as an
 `input` event. Images, attachments and text outside a call use the Gemini text
@@ -479,13 +469,13 @@ conversation context window.
 
 On GPT-Live 1, 1.1 and 1.2, the [primary WebSocket][openai-wire] and the WebRTC
 [sideband][openai-sideband] accept `session.commentary.append` for spoken
-progress. The pending function output releases the Responses continuation or
-the local Client delegation round. The existing back-channel sends the result
-as speakable context, with the original result available in the conversation.
-Each append stays within the 500-token provider limit.
+progress. The pending function output releases the Responses continuation. The
+existing back-channel sends the result as speakable context, with the original
+result available in the conversation. Each append stays within the 500-token
+provider limit.
 
 The [Create session reference][openai-create] allows 0 to 800 ms for the
-automatic acknowledgement delay in both modes. OVH forwards the setting when the profile
+automatic acknowledgement delay. OVH forwards the setting when the profile
 supplies it and otherwise uses the provider default. The setting controls
 when OpenAI requests an acknowledgement. The model may speak earlier, and a
 commentary or thinking append cancels pending acknowledgements. Sources
@@ -506,10 +496,6 @@ without evidence of playback. On a continued provider session,
 a notice already sent can remain in context. For both Live adapters, a fresh
 `conversation_updates` read returns the current notices for the conversation.
 See [notice validity](backchannel.md#notice-validity-in-model-context).
-
-Set `clientReadOnly = true` in the same section to restrict Client delegation
-to tools classified as reads. Use `profile.tools.enabled` to grant named
-tools with other effects. Tool hooks still apply to every local execution.
 
 Put `store`, `safety_identifier`, `acknowledgement_delay_ms` and
 `functionStrict` in the `options` table. The `options.responses` table accepts
@@ -536,8 +522,8 @@ context, so holding audio until acknowledgement could keep it pending.
 [OpenAI context acknowledgement timing][openai-context-ack], checked on
 2026-12-12.
 
-The [search profile][search] can enable local search in either tool mode.
-To also offer OpenAI's hosted search in Responses mode, add
+The [search profile][search] can enable local search. To also offer OpenAI's
+hosted search in Responses, add
 `{ type = "web_search" }` to `options.responses.hostedTools`. The Live
 create-session reference only declares the tool type for hosted web search.
 Use a local search backend for options outside that schema.
@@ -548,10 +534,6 @@ three-second sideband replay window with stable event IDs where available
 what can be recovered from OpenAI. OVH keeps retrying the attachment to the same
 media session. The [WebRTC guide][openai-webrtc] documents waiting for ICE
 gathering and session startup. Its example uses an application timeout.
-GPT-Live transcript fragments have no completion event in the
-[primary WebSocket reference][openai-wire]. OVH waits for transcript fragments
-and uses a short quiet interval to form the candidate request for client
-delegation.
 
 [openai-wire]: https://developers.openai.com/api/reference/resources/live/primary-websocket#client-events
 [openai-strict]: https://developers.openai.com/api/docs/guides/function-calling#strict-mode

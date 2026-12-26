@@ -15,9 +15,8 @@ export const webRtcClient = {
   },
 } satisfies NonNullable<NonNullable<GptForkWebRtcRequest['session']>['client']>;
 
-function forkDelegation(input: LiveConnect): GptForkDelegation | undefined {
+function forkDelegation(input: LiveConnect): GptForkDelegation {
   const value = gptDelegation(input);
-  if (value.type !== 'responses') return;
   const { model, tools, ...settings } = value.responses;
   return {
     type: 'responses',
@@ -33,8 +32,7 @@ function forkDelegation(input: LiveConnect): GptForkDelegation | undefined {
 }
 
 function overrides(input: LiveConnect) {
-  const delegation = forkDelegation(input);
-  return { store: true, ...(delegation ? { delegation } : {}) };
+  return { store: true, delegation: forkDelegation(input) };
 }
 
 export function mediaForkConfig(input: LiveConnect): NonNullable<GptForkWebRtcRequest['session']> {
@@ -46,29 +44,26 @@ export function forkUrl(endpoint: string, id: string): string {
 }
 
 export function recordingConfiguration(input: LiveConnect) {
-  const { delegation = 'responses', provider: options } = gptConnectionOptions(input.options);
+  const { provider: options } = gptConnectionOptions(input.options);
   const inherited = {
     model: input.model,
     voice: input.voice ?? defaultVoice('gpt-live', input.language),
-    delegation,
+    // Part of the signature of stored recordings.
+    delegation: 'responses',
     safety: options?.safety_identifier,
     ...(input.model === 'gpt-live-1.2'
       ? { speechEagerness: gptConnectionOptions(input.options).speechEagerness }
       : {}),
-    delay: delegation === 'responses' ? undefined : options?.acknowledgement_delay_ms,
     // A fork keeps the instructions of its recording, so one without this note cannot continue.
-    note: delegation === 'responses' ? voiceNote : undefined,
+    note: voiceNote,
     ...recordingMedia(input),
   };
   const responses = { ...options?.responses };
   delete responses.hostedTools;
-  const overrides =
-    delegation === 'responses'
-      ? [
-          ...optionPaths(responses),
-          ...(options?.acknowledgement_delay_ms === undefined ? [] : ['acknowledgement_delay_ms']),
-        ]
-      : [];
+  const overrides = [
+    ...optionPaths(responses),
+    ...(options?.acknowledgement_delay_ms === undefined ? [] : ['acknowledgement_delay_ms']),
+  ];
   return { inherited, overrides };
 }
 

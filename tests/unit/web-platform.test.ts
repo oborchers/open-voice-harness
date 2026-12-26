@@ -356,35 +356,25 @@ test('browser facts survive refused storage and report media and page changes', 
   env.theme(false);
   expect(root.dataset['theme']).toBe('light');
 });
-test('setup progress survives a new tab and can resume progress from an older client', () => {
-  const makeStorage = () => {
-    const values = new Map<string, string>();
-    return {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key),
-    } as unknown as Storage;
-  };
-  const sessionStorage = makeStorage();
-  const localStorage = makeStorage();
-  const env = browserEnv({ sessionStorage, localStorage } as Window);
-  const reopened = browserEnv({ localStorage, sessionStorage: makeStorage() } as Window);
+test('setup progress survives a new tab and lasts for the page without storage', () => {
+  const values = new Map<string, string>();
+  const localStorage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  } as unknown as Storage;
+  const env = browserEnv({ localStorage } as Window);
+  const reopened = browserEnv({ localStorage } as Window);
   expect(env.readSetupProgress()).toBeUndefined();
-  sessionStorage.setItem('ovh.setup-progress', 'call');
-  expect(env.readSetupProgress()).toBe('call');
-  env.writeSetupProgress('microphone');
-  expect(reopened.readSetupProgress()).toBe('microphone');
-  env.writeSetupProgress('call');
-  expect(reopened.readSetupProgress()).toBe('call');
-  env.writeSetupProgress('agents');
-  expect(reopened.readSetupProgress()).toBe('agents');
+  for (const step of ['microphone', 'call', 'agents'] as const) {
+    env.writeSetupProgress(step);
+    expect(reopened.readSetupProgress()).toBe(step);
+  }
   env.writeSetupProgress();
   expect(reopened.readSetupProgress()).toBeUndefined();
-  sessionStorage.setItem('ovh.setup-progress', 'call');
-  expect(env.readSetupProgress()).toBeUndefined();
-  const unavailable = browserEnv({} as Window);
-  expect(unavailable.readSetupProgress()).toBeUndefined();
-  unavailable.writeSetupProgress('call');
+  const blocked = browserEnv({} as Window);
+  expect(blocked.readSetupProgress()).toBeUndefined();
+  blocked.writeSetupProgress('call');
+  expect(blocked.readSetupProgress()).toBe('call');
 });
 test('only folder-wide changes pass from another session', async () => {
   const frame = (seq: number, sessionId: string, type: string) =>

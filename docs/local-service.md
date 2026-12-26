@@ -66,7 +66,6 @@ the variables needed by the selected profile and enabled services.
 | `OVH_OAUTH_ENCRYPTION_KEY` | Optional remote OAuth. Set `auth.remote_oauth.encryption_key_env` to this name and supply a 32-byte key encoded as unpadded base64url. |
 | `OPENAI_API_KEY` | OpenAI Live and profiles that reference it for task or summary requests. |
 | `GEMINI_API_KEY` | Gemini Live and profiles that reference it. |
-| `DEEPSEEK_API_KEY` | DeepSeek requests in the client dispatcher example. |
 | `BRAVE_API_KEY` | Brave Search when configured with `env:BRAVE_API_KEY`. |
 | `TUNNEL_TOKEN` | Cloudflared's remotely managed tunnel. Pass it only to the cloudflared job. |
 | `OP_SERVICE_ACCOUNT_TOKEN` or `OP_CONNECT_TOKEN` | Optional 1Password CLI authentication for the private credential resolver. |

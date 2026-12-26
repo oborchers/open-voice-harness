@@ -2391,7 +2391,7 @@ function roleSettings(): ModelRoleSettings {
   return {
     dispatcher,
     typed: { source: 'dispatcher', model: 'text-default' },
-    callControl: { source: 'dispatcher', model: 'text-default' },
+    callControl: { source: 'live-reasoning', model: 'call-reasoning' },
     summaries: 'model',
     summaryEnablement: {
       enabled: true,
@@ -2447,9 +2447,7 @@ test('model settings preview the shared text role and give titles and summaries 
     return save(input);
   };
   await settings(app);
-  expect(activePanel().textContent).toContain(
-    'Also handles tool decisions from the next call. This model setting changes both uses.',
-  );
+  expect(activePanel().textContent).toContain('Call reasoning uses separate settings.');
   expect(activePanel().textContent).toContain('Attached files use the text model');
   expect(activePanel().textContent).toContain('GPT-6 Luna');
   expect(combo('Text model reasoning effort').textContent).toContain(
@@ -4314,14 +4312,6 @@ for (const code of [401, 403, 404, 500]) {
     expect(page()).not.toContain('API key verified');
   });
 }
-
-test('the app can still open on a legacy server without a setup route', async () => {
-  const app = fakes();
-  app.ports.api.setupStatus = () => Promise.reject(new ApiError(404));
-  await render(app);
-  expect(page()).toContain('What can I do for you?');
-  expect(app.env.readSetupProgress()).toBeUndefined();
-});
 
 test('setup distinguishes settings save failures from a required restart', async () => {
   const app = fakes();

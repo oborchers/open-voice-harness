@@ -94,23 +94,20 @@ export class GptInput {
     this.append([note], 'silent');
   }
   /**
-   * With Responses delegation the backend model answers typed words, as it acts on spoken ones.
-   * Without it the voice model answers them.
+   * The backend model answers typed words, as it acts on spoken ones. An empty reply leaves
+   * them to the text model.
    */
-  sendText(input: ExternalEnvelope, reply?: ProfileText, backend?: Responses): boolean {
+  sendText(input: ExternalEnvelope, reply: ProfileText | undefined, backend: Responses): boolean {
     if (!this.port.ready() || !reply) return false;
     // Live supports user-role messages only at startup. Keep the caller's text
     // in the attributed context and use a separate instruction to redirect speech.
     const contents = splitForAppend(input.text, (text) => appendContent(input, text));
-    const answer = backend ? typedHandoffNote : reply;
     const instruction = this.speechIdle
-      ? `Treat the latest caller-typed message as a new user turn. Stop your previous reply${backend ? '.' : ' and answer the new turn directly without reading the message back.'}\n${answer}`
-      : answer;
+      ? `Treat the latest caller-typed message as a new user turn. Stop your previous reply.\n${typedHandoffNote}`
+      : typedHandoffNote;
     const instructions = splitForAppend(instruction, (part) => part);
-    const handOver =
-      backend &&
-      ((itemId: string, runId: string) =>
-        backend.userMessage(itemId, runId, appendContent(input, input.text)));
+    const handOver = (itemId: string, runId: string) =>
+      backend.userMessage(itemId, runId, appendContent(input, input.text));
     return this.append(contents, 'silent', input.id, { instructions, typed: input, handOver });
   }
   appendAssistant(
@@ -172,8 +169,8 @@ export class GptInput {
       return false;
     }
   }
-  ack(id: string, offset?: number): void {
-    const injection = this.receipts.acknowledge(id, offset);
+  ack(id: string): void {
+    const injection = this.receipts.acknowledge(id);
     if (!injection) return;
     this.port.acknowledged(injection);
     this.port.emit({

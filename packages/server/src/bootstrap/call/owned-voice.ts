@@ -1,5 +1,5 @@
 import type { EffectGate } from '@ovh/core';
-import type { LiveAdapter, RuntimeConfig, JsonValue } from '@ovh/core/contracts';
+import type { LiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import type { toolServices } from '../tools';
 import type { agentRuntime } from '../agents';
 import type { ToolDispatcher } from '../tool-dispatcher';
@@ -14,7 +14,6 @@ export function ownedVoice(
     dispatcher: ToolDispatcher;
     gate: EffectGate;
     callProfile(this: void): RuntimeConfig['profile'];
-    callToolPolicy(this: void): (name: string, input?: JsonValue) => boolean;
   },
   makeAudio: () => ReturnType<typeof voiceRelay>,
   provider: { refresh(): void; changed(): boolean },

@@ -17,6 +17,9 @@ Real ACP session startup passed on macOS with
 OpenCode, Gemini, Qwen and Windows remain untested. All backends remain opaque:
 permission requests do not prove complete effect visibility or enforcement.
 
+The next three paragraphs are a historical record of the earlier PCM audio path,
+which is gone. Voice now runs over WebRTC.
+
 Two bounded programmatic voice attempts did not complete spoken acceptance.
 The first reached Claude but exhausted its native budget after the first
 response. Normal CLI settings selected a more expensive model and a large
@@ -27,9 +30,9 @@ OVH `harness_model` field uses the native environment mapping instead.
 
 The second attempt transcribed the input but created no agent task. The driver
 sent PCM without the browser's speech-activity controls. A deterministic offline
-regression reproduces provider closure during PCM input without those controls,
-and keeps it open with them. The driver now sends activity transitions. The
-second attempt's exact event trace was not retained, so this reproduction proves
+regression reproduced provider closure during PCM input without those controls,
+and kept it open with them. The driver then sent activity transitions. The
+second attempt's exact event trace was not retained, so this reproduction proved
 the driver defect without claiming it was the only cause of that attempt.
 
 The first attempt reported 0.6990386 USD of native agent cost and 46 Live seconds

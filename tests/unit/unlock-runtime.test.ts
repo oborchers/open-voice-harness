@@ -21,25 +21,19 @@ test('a failed replacement and rollback are reported as lost', () => {
   expect(() => holder.reload()).toThrow(RuntimeLost);
 });
 
-test('an explicit list keeps every offered reading tool in client delegation', () => {
+test('switching one tool off keeps every other offered tool', () => {
   const layer = unlockLayer(
     {
       profile: { live: {} } as Parameters<typeof unlockLayer>[0]['profile'],
       layer: { config_version: 1 },
-      offered: [
-        { name: 'status', effect: 'read' },
-        { name: 'mcp_call' },
-        { name: 'web_search', effect: 'read' },
-      ],
+      offered: [{ name: 'status', effect: 'read' }, { name: 'desk__ask' }],
       connected: false,
-      readingByDefault: true,
     },
     { tools: { read: false } },
   );
   const enabled = layer.profile?.tools?.enabled;
   expect(enabled).toContain('status');
-  expect(enabled).toContain('web_search');
-  expect(enabled).not.toContain('mcp_call');
+  expect(enabled).toContain('desk__ask');
+  expect(enabled).toContain('bash');
   expect(enabled).not.toContain('read');
-  expect(enabled).not.toContain('bash');
 });

@@ -12,12 +12,8 @@ import { virtualTime } from '../unit/time';
 
 const replyInstruction = "Reply aloud to the caller's typed request.";
 
-for (const { mode, reply } of [
-  { mode: 'responses', reply: replyInstruction },
-  { mode: 'client', reply: replyInstruction },
-  { mode: 'client', reply: '' },
-]) {
-  test(`GPT-Live ${mode} routes text to ${reply ? 'the live backchannel' : 'the text backend with an empty live reply'} and images to the text backend`, async () => {
+for (const reply of [replyInstruction, '']) {
+  test(`GPT-Live routes text to ${reply ? 'the live backchannel' : 'the text backend with an empty live reply'} and images to the text backend`, async () => {
     const root = mkdtempSync(join(tmpdir(), 'ovh-typed-live-'));
     const home = join(root, 'home');
     mkdirSync(home);
@@ -34,7 +30,6 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "test-backend"
-delegation = "${mode}"
 [profile.dispatcher]
 adapter="openai-compatible"
 model="fixture"
@@ -153,19 +148,17 @@ base_url="http://127.0.0.1:1"
         .slice(before)
         .find((event) => event['type'] === 'session.instructions.append')!;
       expect(instruction).toMatchObject({ delegation_id: null });
-      expect(String(instruction['content'])).toEndWith(
-        mode === 'responses' ? typedHandoffNote : reply,
-      );
+      expect(String(instruction['content'])).toEndWith(typedHandoffNote);
       const backend = peer.requests
         .slice(before)
         .filter((event) => String(event['type']).startsWith('response.'));
-      expect(backend.map((event) => event['type'])).toEqual(
-        mode === 'responses' ? ['response.item.create', 'response.create'] : [],
-      );
-      if (mode === 'responses')
-        expect(backend[0]).toMatchObject({
-          item: { role: 'user', content: [{ type: 'input_text' }] },
-        });
+      expect(backend.map((event) => event['type'])).toEqual([
+        'response.item.create',
+        'response.create',
+      ]);
+      expect(backend[0]).toMatchObject({
+        item: { role: 'user', content: [{ type: 'input_text' }] },
+      });
       expect(String(instruction['content'])).not.toContain('Can you hear this typed question?');
       peer.receive({ type: 'session.output_audio.delta', delta: btoa('4\u0012'.repeat(480)) });
       peer.receive({
@@ -278,7 +271,6 @@ model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
 responsesEffort="high"
-delegation="responses"
 [profile.dispatcher]
 adapter="openai"
 model="gpt-6-luna"

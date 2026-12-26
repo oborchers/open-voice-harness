@@ -4,7 +4,6 @@ import { effectiveConfig, profileText } from '@ovh/core';
 import type { JsonValue, LiveAdapter, LiveTool } from '@ovh/core/contracts';
 import { McpTools } from '@ovh/tools';
 import { strictFunction } from '../../packages/live/src/openai-strict';
-import { clientToolAllowed } from '../../packages/server/src/bootstrap/client-policy';
 import { planWithConnected } from '../../packages/server/src/bootstrap/live-instructions';
 import { mcpCatalogs } from '../../packages/server/src/bootstrap/mcp-loading';
 import { mcpVoiceTools } from '../../packages/server/src/bootstrap/mcp-voice-tools';
@@ -275,16 +274,4 @@ test('instructions without room for connected tools start the call without them'
     (name) => name === 'a__large',
   );
   expect(names(plan.connection.tools)).toEqual(['read']);
-});
-
-test('the permission for mcp_call covers a connected tool in client delegation', () => {
-  const profile = (enabled: string[]) => ({ tools: { enabled } }) as never;
-  const desk = tool('desk__ask');
-  const allowed = (enabled: string[], connected: boolean, readOnly = false) =>
-    clientToolAllowed(profile(enabled), desk, readOnly, undefined, connected);
-  expect(allowed(['mcp_call'], true)).toBe(true);
-  expect(allowed(['desk__ask'], true)).toBe(true);
-  expect(allowed(['mcp_call'], false)).toBe(false);
-  expect(allowed(['mcp_call'], true, true)).toBe(false);
-  expect(allowed([], true)).toBe(false);
 });

@@ -26,11 +26,11 @@ nicht automatisch.
 5. Prüfe, ob die laufende Ausgabe aufhört und die neue kurze Antwort folgt.
 6. Wiederhole eine Unterbrechung mit einer anderen Frage innerhalb derselben Sitzung.
 7. Lass eine Antwort ohne Reinsprechen laufen. Sie darf nicht grundlos abbrechen.
-8. Beende mit **End conversation**. Die Seite muss danach unten rechts wieder den Anrufknopf zeigen.
+8. Beende mit **End call**. Die Anrufleiste muss danach verschwinden.
 
 Das Mikrofon muss während der Assistentenantwort offen bleiben. Zum Unterbrechen
-ist kein Tippen nötig. Wenn der automatische Stopp ausfällt, einmal **Stop
-playback** als Gegenprobe nutzen und den automatischen Stopp als fehlgeschlagen
+ist kein Tippen nötig. Wenn der automatische Stopp ausfällt, einmal
+**Interrupt** als Gegenprobe nutzen und den automatischen Stopp als fehlgeschlagen
 melden. Ein Tastendruck ersetzt den geforderten automatischen Nachweis nicht.
 
 Nach dem Ende prüft die koordinierende Session geschlossenen Socket, beendeten
@@ -61,6 +61,4 @@ Routenwechsel bleiben ohne eigenen Gerätetest ungeprüft.
 Wiederverbindung nach 5 beziehungsweise 60 Sekunden, dauerhafte Lease,
 Pausenregel, Aufwachen mit erhaltenem erstem Wort und Meldungsaufwachen gehören zu
 DR-1119 (PR 3b: Wiederverbinden, Lease, Pausenregel und Engine-Wechsel im Sprach-Client des Open Voice Harness bauen).
-WebRTC und dessen Standby-Prüfungen gehören zu
-DR-1118 (WebRTC-Transport als zweiten Weg für GPT-Live im Sprach-Client des Open Voice Harness ergänzen).
 Die vorhandene Last-wins-Verbindung ersetzt diese Wiederherstellungsabnahme nicht.

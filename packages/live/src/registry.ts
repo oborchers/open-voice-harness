@@ -97,7 +97,6 @@ const fakeDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     capabilities: fakeLiveCapabilities,
     offerTools: true,
     hostedTools: [],
-    needsDispatcher: input.settings['delegation'] === 'client',
     summary: true,
   }),
   create: () => new FakeLive(),
@@ -126,9 +125,9 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     const connection = gptConnection(input);
     const { model } = connection;
     const optionsResolved = gptConnectionOptions(connection.options);
-    const { delegation, backendModel } = optionsResolved;
+    const { backendModel } = optionsResolved;
     if (!model) throw new Error('GPT-Live requires a model');
-    if (delegation !== 'client' && !backendModel)
+    if (!backendModel)
       throw new InputError(
         'Set responsesModel in [profile.live.adapters.gpt-live] to use Responses delegation.',
       );
@@ -145,7 +144,6 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     };
   },
   resolve(input) {
-    const client = input.optionsResolved.delegation === 'client';
     const delegationSelection = responsesSelection(input.optionsResolved);
     return {
       ...resolveDetection(input, input.detection),
@@ -173,10 +171,8 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
         : {}),
       capabilities: gptCapabilities(input),
       offerTools: true,
-      hostedTools: client ? [] : gptDescriptor.tools.hostedTools,
-      needsDispatcher: client,
-      canonicalTools: client || input.optionsResolved.provider?.functionStrict !== true,
-      ...(client && input.settings?.['clientReadOnly'] === true ? { readOnlyTools: true } : {}),
+      hostedTools: gptDescriptor.tools.hostedTools,
+      canonicalTools: input.optionsResolved.provider?.functionStrict !== true,
       ...(input.optionsResolved.provider?.store === true
         ? {
             recording: {
@@ -196,7 +192,6 @@ function gptCapabilities(config: GptConfig): LiveCapabilities {
     ...gptLiveCapabilities,
     ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
     ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
-    ...(config.optionsResolved.delegation === 'client' ? { toolMode: 'client' } : {}),
   };
 }
 
@@ -209,12 +204,10 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
     250,
     {
       ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
-      ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
       ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
     },
   );
-  if (ports.delegatedUsage && config.optionsResolved.delegation !== 'client')
-    adapter.delegatedUsage = observeDelegation(ports.delegatedUsage);
+  if (ports.delegatedUsage) adapter.delegatedUsage = observeDelegation(ports.delegatedUsage);
   if (ports.lateVoiceUsage) adapter.lateVoiceUsage = ports.lateVoiceUsage;
   return adapter;
 }
@@ -250,7 +243,6 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
       },
       offerTools: true,
       hostedTools: [],
-      needsDispatcher: false,
       textModel: {
         credentialSlot: 'api_key',
         config: { adapter: 'google', model: geminiTextModels[0].id },

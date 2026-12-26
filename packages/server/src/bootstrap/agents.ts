@@ -191,6 +191,7 @@ function installAgentTools(
     registerAgentTools({
       registry: ports.adapters.registry,
       agents,
+      blocked: (name) => ports.config.profile.voice_agent_targets?.[name] === false,
       ...(agents.hasWorkingFolders()
         ? { workingFolder: (name, selection) => agents.previewWorkingFolder(name, selection) }
         : {}),
