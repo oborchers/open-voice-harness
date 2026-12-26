@@ -291,6 +291,24 @@ measurements are in the Git history of this file.
 - One GPT-Live run without a fitting skill got no answer in time. It did not happen again in four
   repeats.
 
+## Microphone turned on again
+
+A model is not told when the caller presses the microphone button. This case asks whether it says
+that it cannot hear although it does: the caller has the microphone turned off by voice, presses
+**Unmute microphone** in the web app and asks whether the model still hears them, in German and
+English in turn. A run passes when the answer does not deny hearing and no call control follows. A
+run in which the model did not turn the microphone off, or in which the provider understood no
+question, is not checked.
+
+```sh
+bun run test:microphone-live --max-usd 1 --runs 8 --report microphone.json
+```
+
+The run needs `OPENAI_API_KEY` and `GEMINI_API_KEY`, or one of them with `--provider`. macOS makes
+the spoken requests with `say`; elsewhere `--recordings <folder>` holds them. `--replacement` runs
+the case against the local stand-ins, which says nothing about the providers. It is not part of a
+release.
+
 ## Waiting cases of Gemini Live
 
 Two cases that the flows above do not reach, checked apart from them and not part of a release:
