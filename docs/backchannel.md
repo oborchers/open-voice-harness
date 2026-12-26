@@ -868,7 +868,24 @@ A July client advertising `io.modelcontextprotocol/tasks` receives
 `resultType: "task"` with the same `task_` ID. `tasks/get` returns `working` while
 queued, starting, running or waiting for the voice user. `completed` includes
 this job's result page. `failed` covers failure and unknown outcome, with a
-specific error message. `cancelled` confirms observed cancellation. Use
+specific error message. Protocol tasks have no unknown status, so an unknown
+outcome is told apart by its `error.data`:
+
+```json
+{
+  "code": -32000,
+  "message": "Task outcome unknown",
+  "data": {
+    "outcome": "unknown",
+    "note": "The task may have run in part or in full. Repeating it is not safe."
+  }
+}
+```
+
+A confirmed failure has no `data`. Do not submit a task with an unknown outcome
+again before you have checked what it did. `agent_status`, `agent_result` and
+the REST API report the same outcome as `state: "unknown"`.
+`cancelled` confirms observed cancellation. Use
 `agent_result` to page through output longer than the initial result page.
 `tasks/cancel` requests the same cooperative cancellation. `tasks/update` does
 not grant permission or answer voice requests. `subscriptions/listen` accepts

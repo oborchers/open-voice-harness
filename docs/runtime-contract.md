@@ -2789,6 +2789,13 @@ external quote with its server, tool and call ID, and a completed turn marks tha
 inbox result read. A running or later call treats it like the reply to a voice
 request, with the rules below.
 
+A `failed` task whose `error.data.outcome` is `"unknown"` is kept as `unknown`, not
+as `failed`: the server cannot say whether the work ran. The notice says that the
+outcome could not be verified and repeats the server's `error.data.note`. OVH
+sends this data for its own
+[agent jobs](backchannel.md#agent-jobs). A `failed` task without it stays
+`failed`.
+
 The tool journal records the task ID, server, account and original conversation.
 Hanging up leaves an acknowledged task open. On startup, a due poll checks
 `tasks/get` on the original endpoint, including for an unselected conversation.

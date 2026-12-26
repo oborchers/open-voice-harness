@@ -195,7 +195,7 @@ test('MCP Tasks use the same ID, defer during a call, cancel without a process, 
   expect(polled.result).toMatchObject({
     taskId: next,
     status: 'failed',
-    error: { message: 'Task outcome unknown' },
+    error: { message: 'Task outcome unknown', data: { outcome: 'unknown' } },
   });
   expect(f.processes()).toBe(1);
 });
