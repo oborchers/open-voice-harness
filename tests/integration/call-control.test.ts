@@ -30,6 +30,11 @@ interface Voice {
   config: string;
   call(id: string, name: string, input: JsonValue): Promise<Outcome>;
   speak(): void;
+  /** What the provider got of the call's keys, and how many answers were asked for. */
+  keyNews(): string[];
+  asked(): number;
+  /** The provider reports that it is done with its turn. */
+  done(): void;
 }
 
 function gpt(): Voice {
@@ -52,6 +57,13 @@ responsesModel="test"
       return JSON.parse(external.text) as Outcome;
     },
     speak: () => peer.receive({ type: 'session.output_audio.delta', delta: speech }),
+    keyNews: () =>
+      peer.requests
+        .filter(({ type }) => type === 'session.thinking.append')
+        .map(({ content }) => String(content))
+        .filter((content) => content.includes('"source":"call"')),
+    asked: () => peer.requests.filter(({ type }) => type === 'response.create').length,
+    done: () => {},
   };
 }
 
@@ -76,6 +88,13 @@ function gemini(): Voice {
           },
         },
       }),
+    keyNews: () =>
+      peer.frames
+        .filter(({ mode }) => mode === 'silent')
+        .flatMap(({ content }) => content?.map(({ text }) => text) ?? [])
+        .filter((text) => text.includes('"source":"call"')),
+    asked: () => peer.frames.filter(({ mode }) => mode === 'queue').length,
+    done: () => peer.status('idle'),
   };
 }
 
@@ -121,8 +140,25 @@ async function browser(url: string) {
     };
     ws.send(JSON.stringify(control));
   };
-  return { ...connection, received, playing };
+  /** What the page reports of its microphone and its sound, as after a press of a button. */
+  const report = (control: { type: 'diagnostic' | 'sound'; [field: string]: unknown }) =>
+    ws.send(
+      JSON.stringify({
+        clientGen: welcome!.clientGen,
+        providerGen: welcome!.providerGen,
+        playbackEpoch: welcome!.playbackEpoch,
+        ...control,
+      }),
+    );
+  const microphone = (microphoneState: 'on' | 'paused') =>
+    report({ type: 'diagnostic', time: 0, microphoneState });
+  const sound = (off: boolean) => report({ type: 'sound', off });
+  return { ...connection, received, playing, microphone, sound };
 }
+
+/** The text of each note as the model gets it, without its envelope. */
+const news = (voice: Voice) =>
+  voice.keyNews().map((text) => (JSON.parse(text) as { external: { text: string } }).external.text);
 
 /** A WebRTC browser also gets the order to close its media peer after the call's last signal. */
 const lastSignal = (received: { type: string }[]) =>
@@ -159,6 +195,43 @@ for (const [name, voice] of [
       'sound_on',
     ]);
     expect(await active(runtime.url)).toBe(true);
+  }, 20_000);
+
+  test(`${name}: the model learns silently that a key it pressed is on again`, async () => {
+    const live = voice();
+    const { runtime } = await app(live);
+    const page = await browser(runtime.url);
+    const toggle = async () => {
+      page.microphone('paused');
+      page.microphone('on');
+      page.sound(true);
+      page.sound(false);
+      await Bun.sleep(100);
+    };
+    // The caller's own presses are no news.
+    await toggle();
+    expect(news(live)).toEqual([]);
+    await live.call('mic', 'call_control', { action: 'microphone_off' });
+    await live.call('sound', 'call_control', { action: 'sound_off' });
+    // A report that was on its way before the browser acted says nothing.
+    page.microphone('on');
+    await Bun.sleep(100);
+    expect(news(live)).toEqual([]);
+    const asked = live.asked();
+    live.done();
+    await toggle();
+    // Exactly what reaches the model.
+    expect(news(live)).toEqual([
+      '{"call":{"microphone":"on","note":"The caller\'s microphone is on again: you hear them."}}',
+      '{"call":{"sound":"on","note":"Your voice is on again: the caller hears you."}}',
+    ]);
+    expect(live.asked()).toBe(asked);
+    // Turned on by the model itself, there is nothing to tell.
+    await live.call('off', 'call_control', { action: 'sound_off' });
+    await live.call('on', 'call_control', { action: 'sound_on' });
+    live.done();
+    await toggle();
+    expect(news(live)).toHaveLength(2);
   }, 20_000);
 
   test(`${name}: the model's hang-up plays its last words and leaves running work alone`, async () => {

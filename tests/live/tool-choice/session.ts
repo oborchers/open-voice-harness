@@ -139,6 +139,8 @@ async function within<T>(work: Promise<T>, ms: number, what: string): Promise<T>
 
 interface Talk {
   say(utterance: Utterance, meanwhile?: Meanwhile): Promise<Turn>;
+  /** Speaks a request that needs no answer, so nothing waits for one. */
+  speak(utterance: Utterance): Promise<void>;
   /** The tool names that the provider was offered so far. */
   offered(): string[];
   /** What the page recorded of the call so far. */
@@ -182,6 +184,10 @@ async function converse(
     await plan.talk({
       offered: () => [...offered].sort(),
       capture: async () => client!.capture?.(),
+      async speak(utterance) {
+        await client!.speak(request.recording(utterance));
+        hear?.(utterance);
+      },
       async say(utterance, meanwhile) {
         // A turn that did not finish may still be working, so no further one is paid for.
         if (turns.at(-1)?.finished === false) throw new Error('The last turn did not finish');
