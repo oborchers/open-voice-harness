@@ -381,3 +381,18 @@ test('only a reciprocal ask record in the same session identifies a core-owned p
   expect(lookup(foreignId)).toBeUndefined();
   f.close();
 });
+
+test('the transcript names the sender of every message from outside and of no runtime notice', () => {
+  const f = messagesFixture();
+  f.messages.notify(notification);
+  f.messages.ask(question);
+  f.messages.announcement('call_00000000000000000000000001', 'fixture', 'Done.', {
+    text: 'Done.',
+  });
+  expect(f.store.conversations.history(f.sessionId).map(({ sender }) => sender)).toEqual([
+    'worker',
+    'worker',
+    undefined,
+  ]);
+  f.close();
+});

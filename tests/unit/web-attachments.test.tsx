@@ -102,6 +102,8 @@ test('a message with files names its sender and shows a picture and a download',
   });
   expect(document.body.textContent).toContain('Message from report-agent');
   expect(document.body.textContent).toContain('The chart and its report.');
+  // The files stay in view while the message is folded.
+  expect(shown()!.closest('details')).toBeNull();
   expect(shown()!.querySelector('button[aria-label="Open chart.png"]')).not.toBeNull();
   const download = shown()!.querySelector('a[download="report.pdf"]');
   expect(download?.getAttribute('href')).toBe(pdf);
