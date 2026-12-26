@@ -40,14 +40,62 @@
   <sub>Demo data with a scripted agent. Recreate it with <code>bun run generate:screenshot</code>.</sub>
 </p>
 
+## Features
+
+**Conversation**
+
+- Talk and interrupt at any time, as in a phone call. Type, or send images and files, with or without a running call.
+- A lost connection picks up again by itself, and the model finishes the sentence that was cut off.
+- Hang up, mute the microphone or silence the voice by saying so.
+- Every conversation is kept with its transcript. Search it, come back days later and go on.
+
+**Agents**
+
+- Start, steer and stop Claude Code, Codex, Pi, OpenCode and Goose by voice. Other ACP agents can be added.
+- Choose the model and the effort per agent, or say it for a single task. An agent can have a key of its own.
+- Agents reach you too: they send notices and ask questions, and your spoken answer goes back to them.
+
+**Artifacts**
+
+- Ask for a draft and it opens next to the conversation, on a phone as a sheet over the call.
+- Change it together by voice. Only the passage you mean changes, and undo takes it back.
+- Your agents work on it too: they put up texts, revise them, and send pictures and files.
+- Open PDFs and HTML reports with charts and tabs, and talk about them. HTML scripts run in a sealed frame.
+- Play audio and video files, yours or those an agent sent, when no call is running.
+- Send a text to another session, tool or agent word for word. No model retypes it.
+- Every text and file stays with its conversation until you delete it.
+
+**Inbox**
+
+- What arrives while you are away waits in one place: results, questions, notices and new texts.
+
+**Tools**
+
+- Connect MCP servers and HTTP tools, and use your own skills, hooks and rules. One search finds the right tool or skill.
+- Set which actions need your approval.
+
+**Phone**
+
+- A phone layout with the call keys always in reach. Tested by hand in Safari on an iPhone. Android is not tested yet.
+
+**Providers**
+
+- Speak with OpenAI GPT-Live (default) or Google Gemini Live. One key runs voice, typed messages and titles.
+- Pick a voice by language, with recommended voices first.
+
+**Your data**
+
+- OVH runs on your computer, on macOS or Linux. Conversations, keys and settings are stored there. Audio and conversation context go to the voice provider you choose, and agents and connected services get what you hand them.
+- One program to install, MIT licensed.
+
 <p align="center">
   <img src="assets/ovh-stack-dark.svg" width="830" alt="How OVH fits into your agent stack: you speak and listen through the web app on your phone or in your browser. OVH runs on your computer. Ready to configure: Claude Code, Codex and Pi through ACP, a built-in task loop, your MCP servers and HTTP tools, and a cloud voice model from OpenAI or Gemini Live. You build the connection from your own agents, scripts and automations: issue a token, add the MCP entry or call the REST API, and write the logic for when to notify and when to ask. Your agents do not connect to OVH by themselves.">
 </p>
 
+[Features](#features) ·
 [The problem](#do-you-have-to-look-at-the-screen) ·
 [How it works](#one-process-your-voice) ·
 [On your phone](#on-your-phone) ·
-[What you get](#what-you-get) ·
 [Install](#install-and-start) ·
 [Quickstart](#quickstart-from-source) ·
 [Agent skill](#agent-skill) ·
@@ -129,28 +177,6 @@ open.
   <img src="assets/ovh-phone-call-dark.png" width="350" alt="A voice conversation on a phone screen: the header with the call timer and the status line “codex is working”, the transcript, the call controls Mute, Sound, Interrupt and End, and the message field.">
   <img src="assets/ovh-phone-tasks-dark.png" width="350" alt="The Tasks view on a phone screen: the running task “Run the test suite” with its plan and tools.">
 </p>
-
-## What you get
-
-- **Full duplex voice.** Talk over the model. The browser tab stops playback
-  once your words are recognized, so with GPT-Live noise alone does not cut the
-  answer by default.
-  A quiet tone tells you that work goes on while nobody speaks.
-- **Agents by voice.** Delegate to Claude Code, Codex, Pi, OpenCode and Goose through ACP, run the
-  built-in task loop with the model of your choice, or connect other ACP agents
-  such as Gemini, OpenCode and Qwen from the [ACP examples](examples/acp/README.md).
-  Images from Claude Code, Codex and MCP tools appear in the conversation.
-- **Texts on screen.** The model or another agent puts a text beside the
-  conversation. You have it changed by voice, take a change back and pass it on
-  word for word. A text that arrives while you are away waits in the inbox.
-- **Local tools you control.** MCP servers, HTTP tools declared in a profile,
-  skills, hooks and rules, all run by the harness on your computer.
-- **Provider freedom.** A profile selects the voice model, the task models, the
-  search provider and the prompts. Your files stay yours.
-- **Honest records.** The harness stores the event log in SQLite and records
-  whether a message was handed to the model, accepted by it or interrupted.
-- **One executable.** Build a standalone archive for macOS or Linux with the
-  browser assets included.
 
 <p align="center">
   <img src="assets/ovh-text-dark.png" width="100%" alt="A text beside a voice conversation: the docs agent sent “Release note 2.0”, the user asks for a shorter first sentence, and the changed sentence “Version 2.0 is here.” is marked in the text. The head of the text has the buttons Undo, Copy and Close.">
