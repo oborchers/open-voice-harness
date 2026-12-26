@@ -3629,10 +3629,16 @@ test('Device settings recover microphone access and keep the selection in this b
 });
 
 test('the shipped call reads the microphone saved by this browser', async () => {
+  const node = { gain: { value: 1 }, connect: () => node, disconnect() {}, start() {}, stop() {} };
   const context = spyOn(deviceEnvironment, 'context').mockReturnValue({
     state: 'running',
     resume: () => Promise.resolve(),
     close: () => Promise.resolve(),
+    createMediaStreamDestination: () => ({ stream: null }),
+    createOscillator: () => node,
+    createGain: () => node,
+    addEventListener() {},
+    removeEventListener() {},
   } as unknown as AudioContext);
   const capture = spyOn(deviceEnvironment, 'microphone').mockRejectedValue(
     new DOMException('Denied', 'NotAllowedError'),

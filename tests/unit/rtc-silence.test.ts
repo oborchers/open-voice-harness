@@ -111,7 +111,7 @@ test('it plays again after a pause, a change of visibility and the return of the
   f.change('running');
   expect(f.plays).toBe(++plays);
   silence.resume();
-  expect(f.plays).toBe(++plays);
+  expect(f.plays).toBe(plays + 1);
   silence.close();
 });
 

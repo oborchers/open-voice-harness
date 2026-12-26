@@ -21,7 +21,7 @@ import type {
   SpeechStopEvidence,
 } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
-import type { RtcContext, RtcEnvironment } from './rtc-context';
+import type { RtcContext, RtcEnvironment, RtcPage } from './rtc-context';
 import { observe } from './rtc-stats';
 import { receipt, output, withCounts, positionBase, finalReceipt } from './rtc-receipt';
 export type { RtcEnvironment } from './rtc-context';
@@ -70,12 +70,7 @@ export class RtcMedia implements RtcContext {
     private welcome: AudioWelcome,
     readonly events: DeviceEvents,
     readonly environment: RtcEnvironment,
-    page: {
-      resumeOnTap?: boolean;
-      sink?: string | undefined;
-      log?: MediaLog;
-      silentTrack?: () => string;
-    } = {},
+    page: RtcPage = {},
   ) {
     this.silentTrack = page.silentTrack;
     this.resumeOnTap = page.resumeOnTap ?? false;

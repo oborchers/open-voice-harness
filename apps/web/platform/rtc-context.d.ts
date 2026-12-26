@@ -1,3 +1,4 @@
+import type { MediaLog } from './media-log';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
 import { RtcOutput } from './rtc-output';
@@ -26,6 +27,15 @@ export interface RtcEnvironment {
   scheduler: Scheduler;
   now(): number;
   hidden?(): boolean;
+}
+
+/** What the page around a connection brings along. */
+export interface RtcPage {
+  resumeOnTap?: boolean;
+  sink?: string | undefined;
+  log?: MediaLog;
+  /** The state of the silent track, for the report of the first sound. */
+  silentTrack?: () => string;
 }
 
 export interface RtcContext {

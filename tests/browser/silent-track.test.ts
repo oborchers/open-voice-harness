@@ -44,7 +44,7 @@ type Watched = typeof window & {
 function watchedAudio() {
   const view = window as Watched;
   view.played = [];
-  const play = HTMLMediaElement.prototype.play;
+  const play = Reflect.get<HTMLMediaElement, 'play'>(HTMLMediaElement.prototype, 'play');
   HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
     if (!view.played.some(({ element }) => element === this))
       view.played.push({ element: this, inTap: navigator.userActivation.isActive });
