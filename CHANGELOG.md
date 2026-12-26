@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **After a call you are at the end of the conversation.** Hanging up by key, by voice or from another device brings the history to its newest entry, also when you were reading further up, and you can scroll up again from there. The line "The call ended." is gone. A screen reader still hears that the call ended, and a line with a real reason, such as a lost connection or a limit, still appears.
+
 - **The release check now covers an interruption and a lost connection.** A version goes out only when, with each provider, an answer stops for a voice that speaks over it and the new question is answered, and when an answer goes on without a gap after two seconds without a network. What counts is what the caller could hear, not the transcript. A change to how the media connection is set up makes these results stale. See [release check](docs/release-live-check.md).
 
 - **One provider answers typed messages.** The separate text model (`[profile.dispatcher]`) with its own provider, key and settings is gone. Typed messages and attachments go to the voice provider's model, billed on the same key: GPT-Live's `responsesModel`, or Gemini Helium. The built-in agent keeps its own model and key. **If your text model ran elsewhere, for example on a local server, those messages now go to your voice provider.** **API:** `modelRoles.dispatcher` is gone from live settings, both read and write, and `modelRoles.typed.source` has no value `dispatcher`.

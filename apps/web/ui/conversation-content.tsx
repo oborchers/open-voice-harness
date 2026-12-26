@@ -197,6 +197,7 @@ function ConversationContent({
   return (
     <DropZone add={writable ? attach : undefined}>
       {warning}
+      <CallEndAnnouncement state={state} />
       {notice && (
         <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
           {notice}
@@ -211,6 +212,7 @@ function ConversationContent({
           destination={ws.destination}
           openingResult={ws.target !== undefined}
           inCall={here}
+          calling={ws.calling}
           playing={state.playing === true}
           sentCount={ws.sentCount}
           edges={ws.edges}
@@ -233,6 +235,16 @@ function ConversationContent({
     </DropZone>
   );
 }
+/** A normal end shows no line. A screen reader still hears it. */
+function CallEndAnnouncement({ state }: { state: Workspace['state'] }) {
+  const ended = state.phase === 'idle' && ['ended', 'call_ended'].includes(state.status);
+  return (
+    <p role="status" className="sr-only">
+      {ended ? 'Call ended' : ''}
+    </p>
+  );
+}
+
 function CallWarning({
   state,
   keepCall,
