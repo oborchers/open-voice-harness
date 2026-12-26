@@ -42,8 +42,8 @@ function useCovered(artifact: string | undefined, makeRoom: () => void) {
 const lowQuery = '(max-height: 500px)';
 
 /**
- * An HTML page keeps the sheet it was in, because moved beside the conversation it would start
- * over. A phone lying on its side shows it in the sheet, where turning keeps it.
+ * An HTML page or a player keeps the sheet it was in, because moved beside the conversation it
+ * would start over. A phone lying on its side shows it in the sheet, where turning keeps it.
  */
 function useSheet(ports: Ports, narrow: boolean, artifact: string | undefined, page: boolean) {
   const low = useMedia(ports, lowQuery);

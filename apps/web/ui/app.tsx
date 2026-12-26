@@ -1,6 +1,7 @@
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
+import { playableMedia } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
 import { Button } from './button';
@@ -196,7 +197,8 @@ function WorkspaceSettings({
 
 function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {
   const { open } = ws.artifact;
-  const panels = usePanels(ports, open?.id, open?.data.file?.mediaType === 'text/html');
+  const type = open?.data.file?.mediaType ?? '';
+  const panels = usePanels(ports, open?.id, type === 'text/html' || playableMedia(type));
   const tasksButton = useRef<HTMLButtonElement>(null);
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);

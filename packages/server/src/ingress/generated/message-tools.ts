@@ -228,7 +228,7 @@ export const messageTools = [
   {
     name: 'file_upload',
     description:
-      'Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Without upload_url the file is already stored. Uploading shows nothing to the user.',
+      'Put a file into a conversation without passing its content through a model. Compute its size in bytes and SHA-256, call this tool, then send the raw bytes to upload_url, for example with curl --data-binary @file. Never give the content as an argument. Declare M4A audio as audio/mp4. Without upload_url the file is already stored. Uploading shows nothing to the user.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -293,7 +293,7 @@ export const messageTools = [
   {
     name: 'artifact_create',
     description:
-      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. A file shown with file_id does not open by itself and cannot be edited. HTML must work on its own: it loads no other file and nothing from the internet.',
+      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. A file shown with file_id does not open by itself and cannot be edited. Audio and video get a player that never starts by itself and waits during a call; nobody listens to the file for the model, so put what matters into text. HTML must work on its own: it loads no other file and nothing from the internet.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -318,7 +318,7 @@ export const messageTools = [
           type: 'string',
           pattern: '^upl_[0-9A-HJKMNP-TV-Z]{26}$',
           description:
-            'upl_ ID of a PDF or HTML file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one. Omit for a text.',
+            'upl_ ID of a PDF, HTML, audio or video file of this conversation to show instead of a text. A file has one artifact; naming it again returns that one. Omit for a text.',
         },
         sender: {
           type: 'string',

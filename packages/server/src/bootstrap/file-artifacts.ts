@@ -1,5 +1,5 @@
 import type { Store } from '@ovh/core';
-import { parseId } from '@ovh/core/contracts';
+import { parseId, playableMedia } from '@ovh/core/contracts';
 import type {
   Artifact,
   ArtifactData,
@@ -23,15 +23,20 @@ function summary(text: string | undefined): string {
     .join('');
 }
 
-/** A complete PDF or HTML file of the conversation, as an artifact names it. */
-export function documentFile(
+/** The files with a sheet of their own: documents to read and media to play. */
+function hasSheet(mediaType: string): boolean {
+  return readableDocument(mediaType) || playableMedia(mediaType);
+}
+
+/** A complete file of the conversation with a sheet, as an artifact names it. */
+export function sheetFile(
   files: AttachmentFiles,
   session: SessionId,
   id: AttachmentId,
 ): (ArtifactFile & { sender?: string }) | undefined {
   if (files.availability(session, id) !== 'available') return;
   const { name, mediaType, size, sender } = files.metadata(session, id);
-  if (!readableDocument(mediaType)) return;
+  if (!hasSheet(mediaType)) return;
   return { id, name, mediaType, size, ...(sender ? { sender } : {}) };
 }
 
@@ -70,7 +75,7 @@ interface Options {
 }
 
 /**
- * Every PDF or HTML file that appears in a conversation gets its artifact: one that the user
+ * Every PDF, HTML, audio or video file that appears in a conversation gets its artifact: one that the user
  * sent, one that came with a message and one that an agent's result holds.
  */
 export function followFiles(options: Options): () => void {
@@ -107,7 +112,7 @@ function appeared(
   const { store, files } = options;
   const id = local.exec(reference)?.[1] as AttachmentId | undefined;
   if (!id || store.artifacts.forFile(session, id)) return;
-  const file = documentFile(files, session, id);
+  const file = sheetFile(files, session, id);
   if (!file) return;
   // A message names who sent it; a file of a tool result still names who uploaded it.
   const sender = entry.role === 'user' ? undefined : (entry.sender ?? file.sender);
@@ -117,14 +122,13 @@ function appeared(
   });
 }
 
-/** Result files live in the database. A PDF or HTML one is stored like an upload. */
+/** Result files live in the database. One with a sheet is stored like an upload. */
 async function results(options: Options, session: SessionId, entry: TranscriptEntry) {
   const { store } = options;
   const conversation = entry.conversationId;
   for (const found of store.acpOutput.files(session, conversation, entry.taskId!)) {
     const id = local.exec(found.reference)?.[1] as AttachmentId | undefined;
-    if (!id || !readableDocument(found.mediaType!) || store.artifacts.forFile(session, id))
-      continue;
+    if (!id || !hasSheet(found.mediaType!) || store.artifacts.forFile(session, id)) continue;
     await keepResult(options, session, id, entry.toolEvent?.source);
   }
 }
@@ -157,7 +161,7 @@ async function keepResult(
     const { bytes, ...input } = result;
     files.keep(session, id, { ...input, ...(sender && { sender }) }, bytes);
     await files.extract(session, id);
-    const file = documentFile(files, session, id);
+    const file = sheetFile(files, session, id);
     if (!file || store.artifacts.forFile(session, id)) return;
     const changedBy = sender
       ? { kind: 'client' as const, name: sender }

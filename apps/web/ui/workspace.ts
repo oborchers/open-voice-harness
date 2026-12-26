@@ -28,6 +28,11 @@ import { useTypedStatus } from './use-typed-status';
 import type { Deliver } from './use-draft';
 import { draftStore } from '../platform/draft-store';
 
+/** Tells the shown file whether this browser is in a call, also while it connects again. */
+function inCallTexts(shown: ReturnType<typeof useShownTexts>, inCall: boolean) {
+  return { ...shown, artifact: { ...shown.artifact, inCall } };
+}
+
 /** The conversation currently shown, the call, and the actions connecting them. */
 export function useWorkspace(ports: Ports) {
   const { state, call } = useCall(ports);
@@ -82,7 +87,7 @@ export function useWorkspace(ports: Ports) {
     state,
     call,
     calling,
-    ...shown,
+    ...inCallTexts(shown, calling || state.status === 'reload_resume'),
     ...{ signInRequired, connection },
     callStatusRevision: `${callRevision}:${session.snapshots}:${spoken}`,
     ...location,

@@ -171,12 +171,14 @@ function TextBody({
 /** A file as it looks, or the wording of a text. */
 function Body({
   api,
+  env,
   artifact,
   control,
   area,
   marks,
 }: ComponentProps<typeof TextBody> & {
   api: Ports['api'];
+  env: BrowserEnv;
   control: ComponentProps<typeof ArtifactView>['control'];
 }) {
   if (!artifact.data.file)
@@ -185,6 +187,8 @@ function Body({
     <FileBody
       key={artifact.id}
       api={api}
+      env={env}
+      inCall={control.inCall}
       artifact={artifact}
       held={control.held === artifact.id}
       start={control.start}
@@ -219,6 +223,8 @@ export function ArtifactView({
     /** The HTML file whose page waits for a tap on this screen. */
     held: string | undefined;
     start: () => void;
+    /** A call runs in this browser, also while it connects again. */
+    inCall: boolean;
   };
 }) {
   const heading = useId();
@@ -258,7 +264,14 @@ export function ArtifactView({
         show={control.show}
         page={file?.mediaType === 'text/html'}
       >
-        <Body api={ports.api} artifact={artifact} control={control} area={area} marks={marks} />
+        <Body
+          api={ports.api}
+          env={env}
+          artifact={artifact}
+          control={control}
+          area={area}
+          marks={marks}
+        />
       </PagedBody>
     </section>
   );

@@ -20,6 +20,7 @@ const byExtension: Record<string, string> = {
   pdf: 'application/pdf',
   wav: 'audio/wav',
   mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
   mp4: 'video/mp4',
   webm: 'video/webm',
   png: 'image/png',
@@ -28,10 +29,20 @@ const byExtension: Record<string, string> = {
   webp: 'image/webp',
   gif: 'image/gif',
 };
+/** What browsers call M4A, which the server knows as audio/mp4. */
+const m4a = 'audio/x-m4a';
+
 /** Browsers leave the type of many files empty. */
 export function mediaTypeOf(name: string, declared: string): string {
   const extension = name.split('.').at(-1)!.toLowerCase();
-  return byExtension[extension] ?? (declared || 'application/octet-stream');
+  const known = byExtension[extension];
+  if (known) return known;
+  return declared === m4a ? 'audio/mp4' : declared || 'application/octet-stream';
+}
+/** The types a file picker offers. Some offer M4A only under the browser's own name for it. */
+export function pickerTypes({ mediaTypes }: AttachmentPolicy): string {
+  const offered = mediaTypes!.includes('audio/mp4') ? [...mediaTypes!, m4a] : mediaTypes!;
+  return offered.join(',');
 }
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

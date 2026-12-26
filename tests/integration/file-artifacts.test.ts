@@ -18,6 +18,7 @@ import type {
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { textPdf } from '../fixtures/documents';
+import { toneWav } from '../fixtures/media';
 import { cleanup, workspace } from './mcp-helpers';
 
 afterEach(() => {
@@ -104,7 +105,17 @@ function app() {
     await until(() => !['queued', 'running'].includes(runtime.store.typed.get(id)!.state));
     return turns.at(-1)!;
   };
+  /** The same sender over the REST routes. */
+  const rest = async (path: string, body?: unknown): Promise<Reply> => {
+    const response = await fetch(new URL(path, runtime.url), {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return (await response.json()) as Reply;
+  };
   return {
+    rest,
     ...{ runtime, send, tool, upload, attach, ask, view, list, inbox },
     ...{ stored, session, conversation },
   };
@@ -158,7 +169,7 @@ test('a summary of the sender stays, and only a PDF or HTML file of the conversa
   for (const id of [picture, 'upl_01K00000000000000000000000'])
     expect(await create({ file_id: id })).toHaveProperty(
       'rpc',
-      expect.stringContaining('has no PDF or HTML file'),
+      expect.stringContaining('has no PDF, HTML, audio or video file'),
     );
   expect(await create({})).toHaveProperty('rpc', expect.stringContaining('text or file_id'));
   const made = await create({ file_id: file, text: 'Friday stays wet.' });
@@ -296,4 +307,105 @@ test('a result file of an agent gets the same sheet and the same deletion', asyn
   expect(entry.attachments).toMatchObject([{ problem: 'File deleted' }]);
   await Bun.sleep(20);
   expect(store.artifacts.all(session)).toEqual([]);
+});
+
+const clip = toneWav(0.2);
+const media = [
+  ['memo.m4a', 'audio/mp4'],
+  ['talk.mp3', 'audio/mpeg'],
+  ['demo.mp4', 'video/mp4'],
+] as const;
+
+test('over MCP an audio or video file gets a sheet, and the model learns nothing of its content', async () => {
+  const s = app();
+  const ids = [];
+  for (const [name, type] of media) ids.push((await s.upload(name, type, clip)).file_id);
+  expect(await s.list()).toEqual([]);
+  const create = { conversation_id: s.conversation(), title: 'Voice memo', file_id: ids[0]! };
+  const made = await s.tool('artifact_create', { ...create, text: 'Recorded in the garden.' });
+  expect(made).toMatchObject({ revision: 1, state: 'closed' });
+  const id = made['artifact_id'] as string;
+  expect(await s.tool('artifact_read', { artifact_id: id })).toMatchObject({
+    file_id: ids[0],
+    name: 'memo.m4a',
+    media_type: 'audio/mp4',
+    text: 'Recorded in the garden.',
+    document: '',
+    next_offset: null,
+  });
+  // A notice brings the others, and the sender's words are all there is beside the facts.
+  const notice = { text: 'Two recordings.', priority: 'pause', sender: 'writer' };
+  await s.tool('notify', { ...notice, files: ids.slice(1) });
+  await until(() => s.runtime.store.artifacts.all(s.session()).length === 3);
+  expect(await s.list()).toMatchObject([{}, {}, {}]);
+  const sheets = s.runtime.store.artifacts.all(s.session());
+  expect(sheets.filter(({ data }) => data.text === '')).toHaveLength(2);
+  expect((await s.send(`v1/artifacts/${id}`, 'DELETE')).status).toBe(200);
+  expect(existsSync(s.stored(ids[0]!))).toBe(false);
+});
+
+test('over REST a sender uploads audio, sends it with a notice and shows it', async () => {
+  const s = app();
+  const upload = async (name: string, type: string) => {
+    const sha256 = createHash('sha256').update(clip).digest('hex');
+    const fields = { name, media_type: type, size: clip.length, sha256 };
+    const made = await s.rest('v1/files', { conversation_id: s.conversation(), ...fields });
+    const sent = await fetch(made['upload_url'] as string, {
+      method: 'POST',
+      body: Buffer.from(clip),
+    });
+    expect(sent.status).toBe(200);
+    return made['file_id'] as string;
+  };
+  const first = await upload('memo.m4a', 'audio/mp4');
+  const second = await upload('demo.webm', 'video/webm');
+  const shown = await s.rest('v1/artifacts', {
+    conversation_id: s.conversation(),
+    title: 'Voice memo',
+    file_id: first,
+  });
+  expect(shown).toMatchObject({ state: 'closed', data: { file: { id: first } } });
+  const notice = { conversation_id: s.conversation(), text: 'A clip.', files: [second] };
+  await s.rest('v1/messages/notify', { ...notice, priority: 'pause', sender: 'writer' });
+  await until(() => s.runtime.store.artifacts.all(s.session()).length === 2);
+  expect((await s.list()).map(({ file }) => String(file!.id)).sort()).toEqual(
+    [first, second].sort(),
+  );
+  const found = (await s.rest(`v1/artifacts/${shown['id'] as string}`)) as unknown as Artifact;
+  expect(found.data.file).toMatchObject({ id: first, mediaType: 'audio/mp4' });
+  const bytes = await s.send(`v1/conversations/${s.conversation()}/attachments/${first}`, 'GET');
+  expect(bytes.headers.get('content-type')).toBe('audio/mp4');
+  expect(new Uint8Array(await bytes.arrayBuffer())).toEqual(clip);
+});
+
+test('a recording of the user or of an agent result has a sheet as well', async () => {
+  const s = app();
+  const { store } = s.runtime;
+  const session = s.session();
+  const own = await s.attach('memo.wav', 'audio/wav', clip);
+  await s.ask('Keep this', [own.id]);
+  await until(() => store.artifacts.all(session).length === 1);
+  expect(await s.list()).toMatchObject([{ changedBy: { kind: 'user' }, unread: false }]);
+
+  const task = parseId('task', 'task_01K00000000000000000000002');
+  const data = { agent: 'worker', title: 'Read aloud', output: 'Done.' };
+  const finishedAt = '2026-12-10T12:00:00.000Z';
+  const record = { id: task, sessionId: session, conversationId: s.conversation() };
+  store.putRecord({ ...record, state: 'completed', data: { ...data, finishedAt } });
+  const writer = store.acpOutput.writer(task, { after: () => () => undefined });
+  const content = {
+    type: 'audio',
+    mimeType: 'audio/wav',
+    data: Buffer.from(clip).toString('base64'),
+  };
+  writer.write({ phase: 'turn', update: { sessionUpdate: 'agent_message_chunk', content } });
+  writer.flush();
+  const toolEvent = { kind: 'agent_result', tool: 'agent_submit', source: 'worker' } as const;
+  store.transcript(session, {
+    ...{ role: 'agent', origin: 'agent', hearing: 'received', text: 'Done.', taskId: task },
+    toolEvent: { ...toolEvent, state: 'completed' },
+  });
+  await until(() => store.artifacts.all(session).length === 2);
+  const senders = (await s.list()).map(({ changedBy }) => changedBy);
+  expect(senders).toContainEqual({ kind: 'client', name: 'worker' });
 });
