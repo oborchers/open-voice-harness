@@ -128,7 +128,6 @@ const coreOwnership = [
       'file-deletion.ts',
       'runtime-composition.ts',
       'runtime-composition-ports.d.ts',
-      'tool-transcript.ts',
     ],
   },
 ];

@@ -43,22 +43,6 @@ function withoutRetiredReplyBridge(value: unknown, warn?: (message: string) => v
   warn?.('Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.');
   return { ...value, auth: retained };
 }
-function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
-  const adapters = config.profile?.live?.adapters;
-  if (!adapters) return config;
-  const retained = Object.fromEntries(
-    Object.entries(adapters).map(([id, block]) => {
-      const settings = { ...block };
-      // This unreleased setting no longer controls speech. Keep old files loadable.
-      delete settings.typedResponseSpoken;
-      return [id, settings];
-    }),
-  );
-  return {
-    ...config,
-    profile: { ...config.profile, live: { ...config.profile?.live, adapters: retained } },
-  };
-}
 type RetiredProfile = {
   conversation_title_model?: unknown;
   summary?: { [key: string]: unknown };
@@ -117,14 +101,26 @@ function rejectRetiredSettings(value: unknown): unknown {
     );
   return value;
 }
+type SchemaError = {
+  keyword: string;
+  instancePath: string;
+  params: { additionalProperty?: string };
+};
+/** Names an unknown field, never its value. */
+function assertConfig(value: unknown): ConfigLayer {
+  if (validators.ConfigLayer(value)) return value;
+  const { errors } = validators.ConfigLayer as { errors?: SchemaError[] };
+  // Several errors come from a union, where an unknown field in one branch can mislead.
+  const [error, another] = errors ?? [];
+  if (error?.keyword !== 'additionalProperties' || another)
+    throw new InputError('Invalid configuration');
+  const path = [...error.instancePath.split('/').slice(1), error.params.additionalProperty];
+  throw new InputError(`Invalid configuration: unknown field ${path.join('.')}`);
+}
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
-  return withoutRetiredLiveSettings(
-    validateHarnessModels(
-      assertValid(
-        validators.ConfigLayer,
-        rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
-        'configuration',
-      ),
+  return validateHarnessModels(
+    assertConfig(
+      rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
     ),
   );
 }

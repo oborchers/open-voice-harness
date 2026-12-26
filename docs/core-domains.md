@@ -51,7 +51,7 @@ Cross-package code uses package exports.
 | usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                       |
 | conversation, call, artifact, request | Each owner's named folder                                                                                                                                                       |
 | agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                       |
-| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`          |
+| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`          |
 
 Folders include files recursively, including declarations. Unknown folders and
 zero or multiple module assignments fail. Contracts, generated validation and
@@ -86,8 +86,7 @@ expiration. Composition connects those operations without upward imports.
 `store-views.ts` preserves the old conversation and voice query paths through
 bound owner operations. `store.inbox` and `store.modelHistory` reference the same
 repositories as their conversation aliases. `store.messageRouting` and
-`store.toolCallQueries` expose their owner queries. `tool-transcript.ts` re-exports
-agent-task and tool-call transcript operations for compatibility.
+`store.toolCallQueries` expose their owner queries.
 
 `conversation-deletion.ts` owns the combined `unused()` check, retry retirement
 and deletion. Owner operations remove history, voice state, raw records, hosted
