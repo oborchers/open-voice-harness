@@ -6,6 +6,7 @@ import type {
   Scheduler,
   SessionId,
 } from '@ovh/core/contracts';
+import { UnheardAnswer } from './unheard-answer';
 import { connectionNotice } from './voice-context';
 
 /** A pause between two sentences still counts as speaking, as does a player that just closed. */
@@ -44,6 +45,7 @@ export class VoiceContinuation {
   /** The provider took no request. It is tried again, but nothing else waits for it. */
   private refused = false;
   private revision = 0;
+  private readonly unheard = new UnheardAnswer();
 
   constructor(
     private readonly options: {
@@ -68,11 +70,12 @@ export class VoiceContinuation {
     const { store, id } = this.options;
     const now = store.voice.now();
     // A continuation that was asked for and never heard is still owed.
+    const speech =
+      this.playing || this.starved || this.halted || now - this.quietSince < speechGapMs;
+    if (speech) this.unheard.cut(now - gapMs);
+    else if (this.lostAt === undefined && this.askedAt === undefined) this.unheard.complete();
     const cutOff =
-      this.playing ||
-      this.starved ||
-      this.halted ||
-      now - this.quietSince < speechGapMs ||
+      speech ||
       this.unanswered ||
       this.askedAt !== undefined ||
       store.toolCallQueries.hasLiveCalls(id);
@@ -91,6 +94,7 @@ export class VoiceContinuation {
     this.revision++;
     this.halted = this.refused = false;
     this.lostAt = this.askedAt = undefined;
+    this.unheard.clear();
     this.stopWaiting();
   }
 
@@ -117,6 +121,8 @@ export class VoiceContinuation {
     if (event.type === 'outputStarted') this.done = false;
     if (event.type !== 'transcript' || !event.text.trim()) return;
     this.unanswered = event.role === 'user';
+    if (event.role === 'user') this.unheard.clear();
+    else this.unheard.spoke(this.options.store.voice.now(), event.text);
     // The old session still hears and answers while only the page's connection is gone.
     if (event.providerGen <= this.lostGen) return;
     if (event.role === 'user') return this.superseded();
@@ -132,6 +138,7 @@ export class VoiceContinuation {
   }
 
   control(control: AudioControl): void {
+    this.unheard.reported(this.options.store.voice.now());
     if (control.type === 'media_output') {
       if (control.playing) {
         this.askedAt = undefined;
@@ -183,7 +190,7 @@ export class VoiceContinuation {
     if (!ready() || !this.heard()) return;
     const now = store.voice.now();
     const gapMs = now - this.lostAt;
-    const line = connectionNotice(profile, gapMs);
+    const line = connectionNotice(profile, gapMs, this.unheard.start);
     const revision = this.revision;
     if (line && !this.options.ask(line, gapMs, () => revision === this.revision)) {
       this.refused = true;
