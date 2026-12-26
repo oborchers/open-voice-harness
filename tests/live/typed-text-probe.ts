@@ -186,16 +186,25 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
   return { name: scenario.name, passed: false, calls, signed, text: 'Too many tool rounds' };
 }
 
-/** The tools a typed message really gets, read from a local server without any model call. */
+/** The tools a typed message really gets, read from a local server without any provider call. */
 async function typedTools(cwd: string) {
   writeFileSync(
     join(cwd, 'config.toml'),
     'config_version=1\n[profile.live]\nadapter="gemini-live"\n',
   );
   const offered = Promise.withResolvers<LiveTool[]>();
+  // The local server gets a placeholder instead of the key and no way to a provider.
+  const offline = () => Promise.reject(new Error('The tool preflight makes no provider request'));
+  const placeholder = {
+    get: () => Promise.resolve('tool-preflight'),
+    set: () => Promise.reject(new Error('The tool preflight stores no secret')),
+  };
   const server = start(
     { cwd, home: cwd, port: 0 },
     {
+      secrets: { registry: new Map([['env', placeholder]]) },
+      liveHttp: offline,
+      liveModelGet: offline,
       textModel: {
         turn(input) {
           offered.resolve(input.tools);
