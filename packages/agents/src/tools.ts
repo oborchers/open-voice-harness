@@ -98,6 +98,14 @@ interface AgentToolPorts {
   };
 }
 
+/** The model is not told when the caller presses a key again, so the result says what that means. */
+const keyNotes: Partial<Record<CallControlInput['action'], string>> = {
+  microphone_off:
+    'Only the caller can turn the microphone on again, with the button, and you are not told when. You hear the caller only while it is on, so once you hear them speak, it is on again.',
+  sound_off:
+    'The caller can turn your voice on again with the button at any time, and you are not told when. sound_on turns it on too.',
+};
+
 function agentHandlers(ports: AgentToolPorts): {
   [name: string]: (
     args: { [key: string]: JsonValue },
@@ -111,9 +119,9 @@ function agentHandlers(ports: AgentToolPorts): {
       Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
     call_control: (args, context) => {
       const { action } = args as unknown as CallControlInput;
-      return Promise.resolve({
-        accepted: ports.controlCall!(action, Boolean(context?.voiceCallId)),
-      });
+      const accepted = ports.controlCall!(action, Boolean(context?.voiceCallId));
+      const note = accepted ? keyNotes[action] : undefined;
+      return Promise.resolve({ accepted, ...(note ? { note } : {}) });
     },
     agent_list: () => Promise.resolve(ports.agents.list()),
     agent_start: (args) => {

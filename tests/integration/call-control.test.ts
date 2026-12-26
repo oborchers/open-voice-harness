@@ -22,7 +22,7 @@ const speech = Buffer.from(new Int16Array(2400).fill(8000).buffer).toString('bas
 
 interface Outcome {
   status: string;
-  result: { accepted?: boolean; taskId?: TaskId };
+  result: { accepted?: boolean; note?: string; taskId?: TaskId };
 }
 /** A provider with its real adapter, behind a fake socket. */
 interface Voice {
@@ -143,11 +143,24 @@ for (const [name, voice] of [
     const live = voice();
     const { runtime } = await app(live);
     const page = await browser(runtime.url);
-    for (const action of ['microphone_off', 'sound_off', 'sound_on'])
-      expect(await live.call(action, 'call_control', { action })).toMatchObject({
-        status: 'succeeded',
-        result: { accepted: true },
-      });
+    const results = [];
+    for (const action of ['microphone_off', 'sound_off', 'sound_on']) {
+      const outcome = await live.call(action, 'call_control', { action });
+      expect(outcome.status).toBe('succeeded');
+      results.push(outcome.result);
+    }
+    // Exactly what reaches the model: a key that the caller can press again says so.
+    expect(results).toEqual([
+      {
+        accepted: true,
+        note: 'Only the caller can turn the microphone on again, with the button, and you are not told when. You hear the caller only while it is on, so once you hear them speak, it is on again.',
+      },
+      {
+        accepted: true,
+        note: 'The caller can turn your voice on again with the button at any time, and you are not told when. sound_on turns it on too.',
+      },
+      { accepted: true },
+    ]);
     expect((await live.call('on', 'call_control', { action: 'microphone_on' })).status).not.toBe(
       'succeeded',
     );

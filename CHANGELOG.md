@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **After you turn the microphone on again, the assistant no longer says it cannot hear you.** When the assistant had turned your microphone off at your request and you turned it on with the button, it could still answer "your microphone is off". The result of turning the microphone or the voice off now tells the model that it is not told about the button, and that the microphone is on again as soon as it hears you.
+
 - **The tool search finds the obvious tool.** A request such as "linear get issues" or "linear search issues" now names `ListIssues` first. Before, it was not among the five matches, because a verb such as "get" counted more than "issues". General verbs now count less than the thing they act on, a word and its plural are the same, a short exact name beats a long one, and the name of the server you chose changes nothing. The same ranking finds skills.
 
 - **On an iPhone, the sound that protects the first words now starts when you tap Start call.** It is meant for the case that you leave the app right after starting a call. This silent sound stays for the whole call and starts again when the phone pauses it. The session log shows for each answer whether it played (`silentTrack`). A computer tests only the order of events. Whether the loudspeaker plays the first word shows on an iPhone alone.

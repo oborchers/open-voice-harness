@@ -18,7 +18,10 @@ it creates the session, and GPT-Live Responses declares it too. A hang-up waits 
 provider and then for one second of silence on the device. It never requires a
 further response of the model. With GPT-Live Responses the adapter also tells the
 voice model silently that a carried out control is settled, because it otherwise
-delegates the same request again. Offline peers exercise the GPT-Live Responses
+delegates the same request again. Neither provider is told when the caller presses
+a key again. The result of `microphone_off` and `sound_off` says so, and that the
+microphone is on again once the caller is heard. GPT-Live's voice model gets the
+same words with its note. Offline peers exercise the GPT-Live Responses
 and Gemini Live paths. No paid call has checked the timing of a
 spoken goodbye.
 
