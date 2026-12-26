@@ -475,6 +475,10 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       status: () => Promise.resolve(inboxStatus(0)),
       readAll: () => Promise.resolve(inboxStatus(0)),
       setRead: (item, readState) => Promise.resolve({ ...item, readState } as InboxItem),
+      // What the user saw goes to the same fake state as a press of the read button.
+      seen: async ({ items }) => ({
+        items: await Promise.all(items.map((item) => api.inbox.setRead(item, 'read'))),
+      }),
       list: () => Promise.resolve({ items: [] }),
       detail: () => Promise.resolve(null),
       hide: () => Promise.reject(new Error('No inbox fixture configured')),

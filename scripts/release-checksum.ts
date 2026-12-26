@@ -65,8 +65,8 @@ export type Checksum = Record<ChecksumPart, string>;
 
 /** Prints the probe's tables and decides nothing. */
 const display = 'tests/live/tool-choice/report.ts';
-/** The sections of the runtime schema that declare tools of the voice model. */
-const toolSections = ['x-agent-tools', 'x-builtins', 'x-mcp'];
+/** The sections of the runtime schema that declare tools of the voice and text models. */
+const toolSections = ['x-agent-tools', 'x-builtins', 'x-mcp', 'x-typed-tools'];
 
 type Json = Record<string, unknown>;
 

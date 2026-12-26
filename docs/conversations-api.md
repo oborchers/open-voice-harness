@@ -621,6 +621,12 @@ Separate text inference uses the core effect gate
 and existing hooks, tool policies and agent permission requests. During a call,
 typed tool calls use the policy selected when the call began.
 
+Typed text is no spoken confirmation. The text model can prepare a cancellation or
+the switch to automatic approval and send a follow-up to a running task. It cannot
+answer a question, permission or confirmation: its reply points to the app, where
+the pending request has its buttons. Its instruction for tasks is
+`profile.strings.typed_task_instructions`, calls use `agent_task_instructions`.
+
 A typed tool call to an MCP Tasks server requests a task like a voice call does.
 The delayed reply appears in the conversation that sent the message, also after a
 restart, and starts no model turn and no call. The next typed message includes it

@@ -129,7 +129,7 @@ export type { UsageOwner, UsageMeasure } from './usage';
 
 export { OperatorInbox } from './inbox';
 
-export { parseInboxReadChange, parseArtifactAction } from './validation';
+export { parseInboxReadChange, parseInboxSeenReport, parseArtifactAction } from './validation';
 export {
   parseArtifactCreate,
   parseArtifactChange,
@@ -138,7 +138,8 @@ export {
 } from './validation';
 export { parseFileUpload, parseFileLookup } from './validation';
 
-export { artifactRead, markInboxRead } from './inbox';
+export { artifactRead } from './inbox';
+export type { Carried, ReadPath, ReadRef } from './inbox';
 
 export { parseBrowserDiagnosticBatch } from './validation';
 export { BrowserDiagnosticRateLimit } from './diagnostics';

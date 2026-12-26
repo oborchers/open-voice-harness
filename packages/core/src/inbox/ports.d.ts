@@ -10,15 +10,10 @@ import type {
 import type { Conversations } from '../conversation';
 import type { InboxPreferences } from './preferences';
 import type { InboxRows } from './rows';
+import type { ReadState } from './read-state';
 import type { ConversationOutcomes } from './outcomes';
 import type { RemoteMcpJournal } from '../tool-call';
 import type { VoiceState } from '../call';
-
-export interface ModelInboxReadPort {
-  transaction<T>(work: () => T): T;
-  recordEvent(id: SessionId, type: string, data: unknown): void;
-  inbox: { preferences: Pick<InboxPreferences, 'markRead'> };
-}
 
 export interface InboxDetailPort {
   remoteMcp: Pick<RemoteMcpJournal, 'read'>;
@@ -40,11 +35,13 @@ export interface OperatorInboxStorePort extends InboxDetailPort {
     | 'markAllRead'
     | 'messageSequence'
     | 'deliveryAttempt'
-  > & { preferences: Pick<InboxPreferences, 'state' | 'set'> };
+  > & {
+    preferences: Pick<InboxPreferences, 'state'>;
+    read: Pick<ReadState, 'choose' | 'seen'>;
+  };
 }
 
-export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPort {
-  putRecord(record: StateRecord): void;
+export interface ProjectInboxStorePort extends InboxDetailPort {
   record(id: string): StateRecord | undefined;
   session(id: SessionId): { folder: string };
   voice: Pick<VoiceState, 'callId'>;
@@ -52,13 +49,12 @@ export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPo
     InboxRows,
     'notices' | 'questions' | 'outcomes' | 'counts' | 'lastSequence' | 'voiceReply'
   > & {
-    preferences: Pick<InboxPreferences, 'markRead'>;
+    read: Pick<ReadState, 'retrieved'>;
   };
 }
 
-export interface ConversationUpdatesStorePort extends ModelInboxReadPort {
-  inbox: ModelInboxReadPort['inbox'] & Pick<InboxRows, 'unreadTexts'>;
-  putRecord(record: StateRecord): void;
+export interface ConversationUpdatesStorePort {
+  inbox: Pick<InboxRows, 'unreadTexts'> & { read: Pick<ReadState, 'conveyed' | 'retrieved'> };
   record(id: string): StateRecord | undefined;
   messages(id: SessionId): Message[];
   voice: Pick<VoiceState, 'lastCallEnd'>;

@@ -120,7 +120,7 @@ async function press(label: string, role = 'button') {
   });
 }
 
-test('a text in view is marked once, again after the window was hidden, and after a failure', async () => {
+test('a text in view is reported once it is visible, and again only until the server took it', async () => {
   const s = setup();
   await s.look(false);
   await render(s.app);
@@ -135,7 +135,20 @@ test('a text in view is marked once, again after the window was hidden, and afte
   expect(s.writes).toEqual(['read 1', 'read 1']);
   await s.look(false);
   await s.look(true);
-  expect(s.writes).toHaveLength(3);
+  expect(s.writes).toHaveLength(2);
+});
+
+test('a report that failed is sent again after the server came back, without a page change', async () => {
+  const s = setup();
+  s.offline(true);
+  await render(s.app);
+  await report(s.app);
+  expect(s.writes).toEqual(['read 1']);
+  s.offline(false);
+  await push(() => s.app.events().reconnected?.());
+  expect(s.writes).toEqual(['read 1', 'read 1']);
+  await push(() => s.app.events().reconnected?.());
+  expect(s.writes).toHaveLength(2);
 });
 
 test('an entry opens its text in its conversation and carries its own read control', async () => {

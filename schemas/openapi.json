@@ -5351,6 +5351,124 @@
         }
       }
     },
+    "/v1/inbox/seen": {
+      "post": {
+        "operationId": "post__v1_inbox_seen",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxSeenReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSeen"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/inbox/{id}/read-state": {
       "put": {
         "operationId": "put__v1_inbox_{id}_read-state",
@@ -17569,6 +17687,42 @@
           "task_id"
         ]
       },
+      "TypedApprovalModeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "get",
+              "ask",
+              "auto"
+            ],
+            "description": "get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app."
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "TaskFollowUpInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "task_ ID of the running task to follow up."
+          },
+          "text": {
+            "type": "string",
+            "description": "The follow-up in the user's own words."
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
       "AnswerInput": {
         "type": "object",
         "additionalProperties": false,
@@ -21302,6 +21456,72 @@
         "required": [
           "readState",
           "readRevision"
+        ]
+      },
+      "InboxVersion": {
+        "description": "One inbox entry at the content revision that was on screen.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageId"
+              },
+              {
+                "$ref": "#/components/schemas/TaskId"
+              },
+              {
+                "$ref": "#/components/schemas/CallId"
+              },
+              {
+                "$ref": "#/components/schemas/ArtifactId"
+              }
+            ]
+          },
+          "readRevision": {
+            "description": "Content revision, as the entry named it.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "readRevision"
+        ]
+      },
+      "InboxSeenReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxVersion"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "InboxSeen": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "How the reported entries stand now. Unknown entries and older revisions are left out.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "InboxCount": {

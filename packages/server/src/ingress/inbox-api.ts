@@ -1,4 +1,4 @@
-import { parseInboxReadChange, type OperatorInbox } from '@ovh/core';
+import { parseInboxReadChange, parseInboxSeenReport, type OperatorInbox } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 
@@ -38,6 +38,10 @@ export function inboxApi(inbox: OperatorInbox) {
     if (request.method === 'GET') return read(inbox, url);
     if (request.method === 'POST' && url.pathname === `${path}/read-all`)
       return valid() ? Response.json(inbox.readAll(), { headers }) : unauthorized();
+    if (request.method === 'POST' && url.pathname === `${path}/seen`) {
+      const report = parseInboxSeenReport(await readJson(request));
+      return valid() ? Response.json(inbox.seen(report), { headers }) : unauthorized();
+    }
     const match = /^\/v1\/inbox\/([^/]+)(\/(?:hide|read-state))?$/.exec(url.pathname);
     if (request.method !== 'PUT' || !match?.[2]) return;
     if (match[2] === '/read-state') {

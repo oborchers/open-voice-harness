@@ -3773,6 +3773,30 @@ export interface AgentTaskInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedApprovalModeInput".
+ */
+export interface TypedApprovalModeInput {
+  /**
+   * get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app.
+   */
+  mode: "get" | "ask" | "auto";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskFollowUpInput".
+ */
+export interface TaskFollowUpInput {
+  /**
+   * task_ ID of the running task to follow up.
+   */
+  id: string;
+  /**
+   * The follow-up in the user's own words.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AnswerInput".
  */
 export interface AnswerInput {
@@ -5320,6 +5344,40 @@ export interface InboxReadChange {
    * Content revision. Zero for messages, the exact outcome transcript sequence for results.
    */
   readRevision: number;
+}
+/**
+ * One inbox entry at the content revision that was on screen.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxVersion".
+ */
+export interface InboxVersion {
+  id: MessageId | TaskId | CallId | ArtifactId;
+  /**
+   * Content revision, as the entry named it.
+   */
+  readRevision: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxSeenReport".
+ */
+export interface InboxSeenReport {
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  items: [InboxVersion, ...InboxVersion[]];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxSeen".
+ */
+export interface InboxSeen {
+  /**
+   * How the reported entries stand now. Unknown entries and older revisions are left out.
+   */
+  items: InboxItem[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

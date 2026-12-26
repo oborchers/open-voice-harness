@@ -6,6 +6,8 @@ interface Owner {
   folders: string[];
   files: string[];
   tables?: string[];
+  /** Tables that one file of the owner writes, so that no second path grows beside it. */
+  writers?: Record<string, string>;
 }
 const { coreOwnership } = createRequire(import.meta.url)(
   '../.dependency-cruiser-ownership.cjs',
@@ -111,6 +113,7 @@ export function tableOwnershipErrors(
   if (matches.length !== 1) return [`table-ownership: ${path} has ${matches.length} owners`];
   const owner = matches[0]!.name;
   const tables = tableOwners(owners);
+  const writers = new Map(owners.flatMap((each) => Object.entries(each.writers ?? {})));
   const errors = new Set<string>();
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   function visit(node: ts.Node): void {
@@ -122,7 +125,10 @@ export function tableOwnershipErrors(
       for (const sql of strings(node))
         for (const target of sqlTargets(sql)) {
           const expected = tables.get(target.table);
-          if (
+          const writer = writers.get(target.table);
+          if (writer && writer !== path && !target.schema && owner !== 'schema')
+            errors.add(`table-ownership: ${path}: only ${writer} writes ${target.table}`);
+          else if (
             !expected ||
             (!target.schema && owner !== expected && owner !== 'composition' && owner !== 'schema')
           )

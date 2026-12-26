@@ -126,7 +126,9 @@ Both `check:fast` and full CI run the following checks:
   Duplicate table assignments and unknown write targets fail. The scanner reads
   string literals, concatenations and templates. Fixed `for...of` table lists
   resolve to their members. Unresolved dynamic write targets fail. SQL comments
-  and string values do not count as write statements. This is a static check,
+  and string values do not count as write statements. A table listed under
+  `writers` takes writes from that one file only: `inbox_read_preferences` from
+  `inbox/read-state.ts`, the owner of the read state. This is a static check,
   not general SQL data-flow analysis or a check of server platform repositories.
 - `tsconfig.core-ports.json` checks core port declarations and imports with
   `skipLibCheck: false`, without ambient dependency types.

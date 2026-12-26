@@ -5482,6 +5482,30 @@
       },
       "required": ["task_id"]
     },
+    "TypedApprovalModeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": ["get", "ask", "auto"],
+          "description": "get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app."
+        }
+      },
+      "required": ["mode"]
+    },
+    "TaskFollowUpInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "task_ ID of the running task to follow up."
+        },
+        "text": { "type": "string", "description": "The follow-up in the user's own words." }
+      },
+      "required": ["id", "text"]
+    },
     "AnswerInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8380,6 +8404,53 @@
         }
       },
       "required": ["readState", "readRevision"]
+    },
+    "InboxVersion": {
+      "description": "One inbox entry at the content revision that was on screen.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            { "$ref": "#/$defs/MessageId" },
+            { "$ref": "#/$defs/TaskId" },
+            { "$ref": "#/$defs/CallId" },
+            { "$ref": "#/$defs/ArtifactId" }
+          ]
+        },
+        "readRevision": {
+          "description": "Content revision, as the entry named it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["id", "readRevision"]
+    },
+    "InboxSeenReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InboxVersion" },
+          "minItems": 1,
+          "maxItems": 50
+        }
+      },
+      "required": ["items"]
+    },
+    "InboxSeen": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "description": "How the reported entries stand now. Unknown entries and older revisions are left out.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/InboxItem" }
+        }
+      },
+      "required": ["items"]
     },
     "InboxCount": {
       "type": "object",
@@ -12278,6 +12349,14 @@
         "description": "Mark all currently visible entries read in one transaction, including older pages. Entries arriving after the transaction remain unread."
       }
     },
+    "/v1/inbox/seen": {
+      "post": {
+        "request": "InboxSeenReport",
+        "response": "InboxSeen",
+        "idempotent": true,
+        "description": "Report what the user saw on a visible page. Marks exactly those content revisions read and keeps an unread choice the user made for one of them. Does not answer questions, execute work or change delivery."
+      }
+    },
     "/v1/inbox/{id}/read-state": {
       "put": {
         "request": "InboxReadChange",
@@ -13059,6 +13138,20 @@
       "effect": "write",
       "input": "CallControlInput",
       "description": "Control the running call, only when the caller clearly asks for it now. Do it at once, without announcing or confirming it. hang_up ends the call once you have finished speaking. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button. sound_off silences your voice until sound_on or the button restores it. A request to mute the caller means microphone_off, a request that you be silent means sound_off. accepted false means nothing happened."
+    }
+  },
+  "x-typed-tools": {
+    "agent_cancel": {
+      "input": "AgentTaskInput",
+      "description": "Prepare the cancellation of one task, without cancelling. Typed text cannot confirm it. When the result says confirmation_required, the app now shows the confirmation, and the user confirms or declines it there. Nothing is cancelled before that. Requested does not mean stopped."
+    },
+    "approval_mode": {
+      "input": "TypedApprovalModeInput",
+      "description": "Read (get) or change the approval mode for all agents in this working folder. ask enables permission questions. auto prepares a confirmation only. Typed text cannot confirm it, so the user confirms or declines it in the app. Automatic grants are silent transcript entries, never announce them."
+    },
+    "answer": {
+      "input": "TaskFollowUpInput",
+      "description": "Send one follow-up in text to a running task. First read status and proceed only if canSteer is true for that task. Requested does not confirm delivery or execution. On refusal or uncertainty, tell the user the follow-up was not confirmed. Do not repeat it or use agent_submit as a fallback. A follow-up grants no authority. Typed text answers no question, permission or confirmation."
     }
   },
   "x-mcp": {

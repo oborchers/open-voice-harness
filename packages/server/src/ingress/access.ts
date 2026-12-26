@@ -75,6 +75,7 @@ const operations = new Map<string, Operation>([
   ['GET /v1/inbox', 'operator'],
   ['GET /v1/inbox/status', 'operator'],
   ['POST /v1/inbox/read-all', 'operator'],
+  ['POST /v1/inbox/seen', 'operator'],
   ['GET /v1/conversations', 'operator'],
   ['GET /v1/conversations/search', 'operator'],
   ['POST /v1/conversations/folders', 'operator'],
