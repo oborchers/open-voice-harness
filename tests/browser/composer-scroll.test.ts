@@ -159,6 +159,12 @@ test('long text scrolls inside the field by touch, the page stays, keys stay rea
       await field.fill('');
       await page.getByRole('button', { name: 'End call', exact: true }).click();
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+      // The page shows the end at once. The server has to have it too before the page closes,
+      // or the next page finds a call that is still held.
+      await page.waitForFunction(async () => {
+        const status = (await (await fetch('/v1/call')).json()) as { call?: unknown };
+        return !status.call;
+      });
       await context.close();
     }
   } finally {

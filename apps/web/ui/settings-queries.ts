@@ -19,6 +19,14 @@ function setting<T>(key: (string | undefined)[], read: () => Promise<T>) {
 export const settingsQueries = {
   /** The folder's voice settings, with the state of a running call. */
   live: (api: Api) => setting(['folder', 'live'], () => api.liveSettings(false)),
+  /** The provider's voices of one language. The server keeps them, so a page reads them once. */
+  voices: (api: Api, adapter: string, language: string | undefined) =>
+    queryOptions({
+      queryKey: ['voices', adapter, language ?? ''],
+      queryFn: () => api.liveVoices(adapter, language),
+      staleTime: 60_000,
+      retry: false,
+    }),
   earcons: (api: Api) => setting(['folder', 'earcons'], () => api.earconSettings()),
   callLimits: (api: Api) => setting(['folder', 'call-limits'], () => api.callLimits()),
   approvalMode: (api: Api) => setting(['folder', 'approval-mode'], () => api.approvalMode()),

@@ -72,6 +72,12 @@ export async function liveSettingsRoute(
   identity: RequestIdentity,
 ): Promise<Response | undefined> {
   const { pathname, searchParams } = new URL(request.url);
+  if (pathname === '/v1/settings/voices' && request.method === 'GET') {
+    if (!options.liveSettings) throw new ServiceUnavailable('Live settings unavailable');
+    const adapter = searchParams.get('adapter') ?? '';
+    const language = searchParams.get('language') ?? undefined;
+    return json(await options.liveSettings.voices(adapter, language));
+  }
   if (pathname !== '/v1/settings/live' || !['GET', 'PUT'].includes(request.method)) return;
   const includeCatalog = searchParams.get('catalog') !== 'false';
   if (!options.liveSettings) throw new ServiceUnavailable('Live settings unavailable');

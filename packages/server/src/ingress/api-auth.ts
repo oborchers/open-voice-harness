@@ -72,6 +72,10 @@ export interface ApiOptions extends BrowserPreferences {
       value: import('@ovh/core/contracts').LiveSettingsInput,
       includeCatalog?: boolean,
     ): Promise<import('@ovh/core/contracts').LiveSettings>;
+    voices(
+      adapter: string,
+      language?: string,
+    ): Promise<import('@ovh/core/contracts').LiveVoiceList>;
   };
   approvals?: { get(): ApprovalSettings; set(value: ApprovalSettings): ApprovalSettings };
   browserAuth?: BrowserAuth;

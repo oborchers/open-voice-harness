@@ -13,6 +13,7 @@ import { parseCallLimitsInput } from '@ovh/core';
 import type { configuration } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import { liveModels } from './live-models';
+import { createVoiceCache, liveVoices } from './live-voices';
 import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
 import { callLimits } from './call-limits';
@@ -43,17 +44,30 @@ export function configuredLiveSettings(
   earconPaths: Record<string, string> = {},
 ) {
   const secrets = workspaceSecrets(loaded, ports.secrets);
-  const listModels = Object.assign(
-    liveModels(loaded.config.values.profile, {
-      ...secrets,
-      ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
-    }),
-    { backgroundAccess: backgroundAccess(secrets) },
-  );
-  return liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
+  const options = {
+    ...secrets,
+    ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
+  };
+  const listModels = Object.assign(liveModels(loaded.config.values.profile, options), {
+    backgroundAccess: backgroundAccess(secrets),
+  });
+  const settings = liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
+  const cache = ports.voiceCache ?? createVoiceCache(ports.liveModelGet);
+  const listVoices = liveVoices(cache, loaded.config.values.profile, registry, secrets);
+  return {
+    ...settings,
+    voices: (adapter: string, language?: string) =>
+      listVoices(
+        adapter,
+        language ??
+          (loaded.config.origins['profile.language'] === 'defaults'
+            ? undefined
+            : loaded.config.values.profile.language),
+      ),
+  };
 }
 
-export function liveSettings(
+function liveSettings(
   config: EffectiveConfig,
   location: SettingsLocation,
   earconPaths: Record<string, string>,

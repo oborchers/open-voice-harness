@@ -7,8 +7,9 @@ import { fakes } from './web-fakes';
 afterAll(unregisterDom);
 registerDom();
 const { act } = await import('react');
-const { mountApp } = await import('../../apps/web/ui/mount');
+const { mountApp, ServerState } = await import('../../apps/web/ui/mount');
 const { VoiceChoices, hasVoiceChoices } = await import('../../apps/web/ui/voice-choices');
+const { settingsQueries } = await import('../../apps/web/ui/settings-queries');
 
 let unmount = () => {};
 afterEach(async () => {
@@ -42,7 +43,14 @@ function settings(
           configVersion: 3,
           settings: [
             { key: 'model', label: 'Live model', kind: 'choice', writable: 'browser' },
-            { key: 'voice', label: 'Voice', kind: 'choice', writable: 'browser', options },
+            {
+              key: 'voice',
+              label: 'Voice',
+              kind: 'choice',
+              writable: 'browser',
+              customChoice: true,
+              options,
+            },
             {
               key: 'speechEagerness',
               label: 'Speech eagerness',
@@ -71,7 +79,18 @@ async function render(
   inCall = false,
 ) {
   document.body.innerHTML = '<div id="root"></div>';
+  const app = fakes();
+  app.ports.api.liveVoices = (adapter, language) =>
+    Promise.resolve({
+      adapter: adapter as 'gpt-live',
+      language: language ?? 'en',
+      languages: ['de', 'en'],
+      voices: options,
+      catalog: 'ready',
+    });
   const preferences = {
+    voiceQuery: (adapter: string) => (language: string | undefined) =>
+      settingsQueries.voices(app.ports.api, adapter, language),
     settings: value,
     save: (input: LiveSettingsInput) => {
       saved.push(input);
@@ -79,25 +98,36 @@ async function render(
     status: { busy },
   } as unknown as LivePreferences;
   await act(async () => {
-    const root = mountApp(document, fakes().ports);
+    const root = mountApp(document, app.ports);
     unmount = () => root.unmount();
-    root.render(<VoiceChoices preferences={preferences} inCall={inCall} />);
+    root.render(
+      <ServerState>
+        <VoiceChoices preferences={preferences} inCall={inCall} />
+      </ServerState>,
+    );
     await Promise.resolve();
   });
   return preferences;
 }
 const field = (label: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-const open = (label: string) =>
-  field(label)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-async function choose(label: string, option: string) {
+const option = (value: string) =>
+  document.querySelector<HTMLElement>(`[role=option][data-value="${value}"]`);
+const press = (node: HTMLElement) =>
+  node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+/** The voice list opens and chooses by click, the pause select by key. */
+async function open(label: string) {
   await act(async () => {
-    open(label);
-    await Promise.resolve();
+    if (label === 'Voice') field(label)!.click();
+    else press(field(label)!);
+    await Bun.sleep(10);
   });
-  const item = document.querySelector<HTMLElement>(`[role=option][data-value="${option}"]`)!;
+}
+async function choose(label: string, value: string) {
+  await open(label);
   await act(async () => {
-    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (label === 'Voice') option(value)!.click();
+    else press(option(value)!);
     await Promise.resolve();
   });
 }
@@ -133,20 +163,16 @@ test('choosing a voice saves it as an override of the adapter', async () => {
   ]);
 });
 
-test('the list shows the call language group first', async () => {
+test('the list recommends the voices of the call language before the others', async () => {
   await render(settings({}), []);
-  await act(async () => {
-    open('Voice');
-    await Promise.resolve();
-  });
-  const headings = [
-    ...document.querySelectorAll('[role=listbox] [role=group] > div:not([role=option])'),
-  ].map((node) => node.textContent);
-  expect(headings.map((node) => node)).toEqual([
-    'German (call language)',
-    'English',
-    'Language not stated',
+  await open('Voice');
+  const headings = [...document.querySelectorAll('[role=listbox] [role=group] > p')];
+  expect(headings.map((node) => node.textContent)).toEqual([
+    'Recommended for German',
+    'Other voices',
   ]);
+  const values = [...document.querySelectorAll<HTMLElement>('[role=option]')];
+  expect(values.map((node) => node.dataset['value'])).toEqual(['default', 'nuri', 'halo', 'alloy']);
 });
 
 test('the provider default clears the saved voice and the saved eagerness', async () => {
@@ -160,12 +186,26 @@ test('the provider default clears the saved voice and the saved eagerness', asyn
   ]);
 });
 
-test('a custom voice ID from Settings stays shown and selected', async () => {
+test('a custom voice ID stays shown, and another can be entered in the search', async () => {
   const saved: LiveSettingsInput[] = [];
   await render(settings({ voice: 'voice_abc123' }), saved);
   expect(field('Voice')!.textContent).toBe('voice_abc123');
-  await choose('Voice', 'voice_abc123');
-  expect(saved).toEqual([]);
+  await open('Voice');
+  const search = document.querySelector<HTMLInputElement>('input[aria-label="Search voices"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      search,
+      'voice_new',
+    );
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await Promise.resolve();
+  });
+  expect(option('voice_new')!.textContent).toBe('Use voice ID “voice_new”');
+  await act(async () => {
+    press(search);
+    await Promise.resolve();
+  });
+  expect(saved.at(-1)!.adapters!['gpt-live']!.values).toEqual({ voice: 'voice_new' });
 });
 
 test('choosing a pause saves speechEagerness', async () => {
@@ -179,10 +219,7 @@ test('while a save runs the fields cannot change, and after a failed save the ol
   const saved: LiveSettingsInput[] = [];
   await render(settings({ voice: 'nuri' }), saved, true);
   expect(field('Voice')!.getAttribute('aria-disabled')).toBe('true');
-  await act(async () => {
-    open('Voice');
-    await Promise.resolve();
-  });
+  await open('Voice');
   expect(document.querySelector('[role=listbox]')).toBeNull();
   expect(field('Voice')!.textContent).toBe('Nuri · German');
   expect(saved).toEqual([]);
@@ -195,12 +232,7 @@ test('a profile voice is named on the first entry, and a call in progress says t
   (value as unknown as { callReasoningApplies: string }).callReasoningApplies = 'next-response';
   (value as unknown as { callReasoning: object }).callReasoning = { model: 'x', selectable: true };
   await render(value, [], false, true);
-  await act(async () => {
-    open('Voice');
-    await Promise.resolve();
-  });
-  expect(document.querySelector('[role=option][data-value="default"]')!.textContent).toBe(
-    'Profile default (Halo)',
-  );
+  await open('Voice');
+  expect(option('default')!.textContent).toBe('Profile default (Halo)');
   expect(document.body.textContent).toContain('Applies to the next call');
 });

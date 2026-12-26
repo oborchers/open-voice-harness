@@ -141,7 +141,7 @@ export function liveLanguages(adapter: string): string[] {
 }
 
 // Gemini Live's language inventory is broader than SpeechConfig.languageCode.
-const speechCodes = [
+export const geminiSpeechCodes: readonly string[] = [
   'de-DE',
   'en-AU',
   'en-GB',
@@ -175,4 +175,4 @@ const speechCodes = [
 ];
 
 export const geminiSpeechCode = (language: string | undefined) =>
-  speechCodes.find((code) => code.toLowerCase() === language?.toLowerCase());
+  geminiSpeechCodes.find((code) => code.toLowerCase() === language?.toLowerCase());

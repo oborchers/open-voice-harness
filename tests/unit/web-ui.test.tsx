@@ -2262,7 +2262,8 @@ function switchOf(label: string): HTMLElement {
   return document.getElementById(name.htmlFor)!;
 }
 function combo(label: string): HTMLElement {
-  const node = [...activePanel().querySelectorAll<HTMLElement>('[role=combobox]')].find(
+  const fields = '[role=combobox], button[aria-describedby$="-value"]';
+  const node = [...activePanel().querySelectorAll<HTMLElement>(fields)].find(
     (item) => item.getAttribute('aria-label') === label,
   );
   if (!node) throw new Error(`No select ${label}`);
@@ -2272,7 +2273,10 @@ async function choose(label: string, value: string) {
   return chooseFrom(combo(label), value);
 }
 async function chooseFrom(trigger: HTMLElement, value: string) {
-  await openMenu(trigger);
+  // The voice list opens and chooses by click, a select by key.
+  const list = trigger.getAttribute('role') !== 'combobox';
+  if (list) await act(() => Promise.resolve(trigger.click()));
+  else await openMenu(trigger);
   await act(() => Bun.sleep(20));
   const item = [...document.querySelectorAll<HTMLElement>('[role=option]')].find(
     (node) => node.dataset['value'] === value,
@@ -2280,7 +2284,8 @@ async function chooseFrom(trigger: HTMLElement, value: string) {
   if (!item) throw new Error(`No option ${value}: ${document.body.textContent}`);
   await act(async () => {
     item.focus();
-    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (list) item.click();
+    else item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await Promise.resolve();
   });
   await settle();

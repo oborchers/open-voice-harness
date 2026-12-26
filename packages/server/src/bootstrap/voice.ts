@@ -39,6 +39,7 @@ export function liveAdapter(
     http?: LiveAdapterPorts['http'] | undefined;
     secret: SlotResolver;
     timers?: Scheduler | undefined;
+    voices?: LiveAdapterPorts['voices'] | undefined;
     dispatcher?: ClientDispatcherPorts | undefined;
     delegatedUsage?: ((event: DelegatedUsage) => void) | undefined;
     lateVoiceUsage?: VoiceUsageObserver | undefined;
@@ -51,6 +52,7 @@ export function liveAdapter(
     http: overrides.http ?? liveHttp,
     secret: overrides.secret,
     ...(overrides.webRtc ? { webRtc: overrides.webRtc } : {}),
+    ...(overrides.voices ? { voices: overrides.voices } : {}),
     ...(overrides.dispatcher ? { dispatcher: overrides.dispatcher } : {}),
     ...(overrides.delegatedUsage ? { delegatedUsage: overrides.delegatedUsage } : {}),
     ...(overrides.lateVoiceUsage ? { lateVoiceUsage: overrides.lateVoiceUsage } : {}),

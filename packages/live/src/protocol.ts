@@ -1,6 +1,7 @@
 import { gptConnectionOptions } from './adapter-settings';
 import { responsesProviderSettings } from './responses-selection';
 import { gptProviderEvents } from './provider-events';
+import { defaultVoice } from './default-voices';
 import { strictFunction } from './openai-strict';
 import type { ExternalEnvelope, LiveConnect, LiveEvent, ProfileText } from '@ovh/core/contracts';
 
@@ -115,7 +116,7 @@ export function gptDelegation(input: LiveConnect) {
 }
 
 export function startup(input: LiveConnect) {
-  const { voice } = input;
+  const voice = input.voice ?? defaultVoice('gpt-live', input.language);
   const { delegation, provider, speechEagerness } = gptConnectionOptions(input.options);
   const { store, safety_identifier } = provider ?? {};
   return {

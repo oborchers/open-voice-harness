@@ -50,6 +50,9 @@ export interface CallRequest {
   recording(utterance: Utterance): Int16Array;
   maxCostUsd: number;
   replacement?: Behaviour;
+  /** A voice of the provider instead of the probe's usual one, spoken in `language`. */
+  voice?: string;
+  language?: 'de' | 'en';
   /** The replacement also sends audio, to a page that records what it receives. */
   media?: boolean;
   /** Receives every request that reaches a replacement MCP server. */
@@ -69,22 +72,31 @@ export interface CallRecord {
   usage: object[];
 }
 
+/** Gemini takes a speech code with a region only. */
+const speechLanguages = { de: 'de-DE', en: 'en-US' } as const;
+
 /**
  * The profile that setup writes, with all tools of OVH and two agents that do nothing. Approvals
  * stay at their default, so no command or file change of a model runs on this machine.
  */
-export function profileToml(provider: ProviderId, maxCostUsd: number, maxCallMs: number): string {
+export function profileToml(
+  provider: ProviderId,
+  maxCostUsd: number,
+  maxCallMs: number,
+  chosen?: { voice: string; language: 'de' | 'en' },
+): string {
   const { model, key, settings } = probeProviders[provider];
   const values = {
     model,
     ...settings,
+    ...(chosen && { voice: chosen.voice }),
     maxSessionSeconds: Math.ceil(maxCallMs / 1000) + 15,
     // Zero means unlimited, which the probe never wants.
     ...(maxCostUsd > 0 ? { maxCostUsd } : {}),
   };
   return `config_version=1
 [profile]
-prompt="Have a natural conversation. Reply in the language the user speaks. Answer the user directly, and stay quiet when no one is speaking."
+${chosen ? `language="${speechLanguages[chosen.language]}"\n` : ''}prompt="Have a natural conversation. Reply in the language the user speaks. Answer the user directly, and stay quiet when no one is speaking."
 [profile.live]
 adapter="${provider}"
 [profile.live.adapters.${provider}]
@@ -193,7 +205,12 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     mkdirSync(cwd);
     writeFileSync(
       join(home, 'config.toml'),
-      profileToml(request.provider, request.maxCostUsd, plan.turns * request.timing.maxMs),
+      profileToml(
+        request.provider,
+        request.maxCostUsd,
+        plan.turns * request.timing.maxMs,
+        request.voice ? { voice: request.voice, language: request.language ?? 'de' } : undefined,
+      ),
     );
     let sources = 'config_version=1\n';
     for (const server of plan.servers) {

@@ -126,6 +126,16 @@ bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 0 --offer-runs
   --first-answer-runs 1 --first-answer-language de --max-usd 0.2 --report gemini-first-answer-de.json
 ```
 
+`--voices` compares voices of one provider by ear. Each run is made once per voice, in German
+unless `--first-answer-language` says otherwise, with the call language set to `de-DE` or
+`en-US`. The report names each recording. These runs are no release result.
+
+```sh
+bun run build
+bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 0 --offer-runs 0 \
+  --first-answer-runs 1 --voices Kore,de-de-assistant-5 --max-usd 0.5 --report gemini-voices.json
+```
+
 A process with one run takes about a minute, an estimate and not a measurement. Without
 `--first-answer-language` the runs alternate between German and English. Listen to a
 recording before you believe a missing word: the transcription can mishear. A run without a
