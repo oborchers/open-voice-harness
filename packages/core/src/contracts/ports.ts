@@ -222,6 +222,8 @@ export interface AgentChannel {
 export interface AgentChannelEvents {
   line(line: string): void;
   lost(): void;
+  /** Whether the caller has given up since it asked, so that no process needs to start. */
+  abandoned?(): boolean;
 }
 export interface AgentProcess {
   open(launch: AgentLaunch, events: AgentChannelEvents): Promise<AgentChannel>;

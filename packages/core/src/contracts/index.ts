@@ -24,6 +24,7 @@ export {
 } from './transcript';
 
 export { InputError } from './input-error';
+export { AgentKeyMissing } from './agent-key';
 
 export {
   contextBridgeRatio,

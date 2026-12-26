@@ -35,6 +35,7 @@ export function announcedCapabilities(
     get: () => control.get(),
     check: (name) => control.check(name),
     set: (change) => report(() => control.set(change)),
+    forget: (change) => control.forget(change),
     apply: () => report(() => control.apply()),
     select: (name) => report(() => control.select(name)),
     token: (change) => report(() => control.token(change)),

@@ -220,6 +220,111 @@
       }
     },
     "/v1/settings/secrets": {
+      "delete": {
+        "operationId": "delete__v1_settings_secrets",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretRemoval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretSlotList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "operationId": "get__v1_settings_secrets",
         "responses": {
@@ -17175,6 +17280,9 @@
               "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
             }
           },
+          "env_secrets": {
+            "$ref": "#/components/schemas/AgentSecretReferences"
+          },
           "env": {
             "type": "object",
             "propertyNames": {
@@ -17272,6 +17380,10 @@
           },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
+          },
+          "rejectionMessage": {
+            "type": "string",
+            "description": "Why the task did not start and what to do, such as which key is missing."
           },
           "statusNotice": {
             "type": "string"
@@ -17443,6 +17555,10 @@
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
           },
+          "rejectionMessage": {
+            "type": "string",
+            "description": "Why the task did not start and what to do, such as which key is missing."
+          },
           "usage": {
             "$ref": "#/components/schemas/BuiltinUsage"
           }
@@ -17538,6 +17654,9 @@
               "type": "string",
               "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
             }
+          },
+          "env_secrets": {
+            "$ref": "#/components/schemas/AgentSecretReferences"
           },
           "effect_guarantee": {
             "enum": [
@@ -19669,6 +19788,18 @@
           },
           "keyUrl": {
             "type": "string"
+          },
+          "agent": {
+            "type": "string",
+            "description": "The configured agent that gets this key in its environment. The slot is the variable."
+          },
+          "removable": {
+            "type": "boolean",
+            "description": "Whether this request may delete the key with DELETE /v1/settings/secrets."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "A variable that the agent can use but that nothing configures yet."
           }
         },
         "required": [
@@ -19738,6 +19869,10 @@
             "items": {
               "$ref": "#/components/schemas/ProviderCredential"
             }
+          },
+          "customVariables": {
+            "type": "boolean",
+            "description": "Whether this request may name a new variable for the key of an agent."
           }
         },
         "required": [
@@ -19772,6 +19907,20 @@
         "required": [
           "reference",
           "value"
+        ]
+      },
+      "SecretRemoval": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "reference"
         ]
       },
       "SecretAudit": {
@@ -22947,6 +23096,10 @@
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
           },
+          "rejectionMessage": {
+            "type": "string",
+            "description": "Why the task did not start and what to do, such as which key is missing."
+          },
           "view": {
             "const": "acp",
             "description": "The output is a page of newline-delimited AcpOutputEntry records."
@@ -25043,6 +25196,10 @@
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
           },
+          "rejectionMessage": {
+            "type": "string",
+            "description": "Why the task did not start and what to do, such as which key is missing."
+          },
           "resultAttachments": {
             "type": "array",
             "items": {
@@ -26521,7 +26678,36 @@
           "session_load_failed",
           "session_expired",
           "session_settings_unavailable",
-          "session_settings_failed"
+          "session_settings_failed",
+          "agent_key_missing"
+        ]
+      },
+      "AgentSecretReferences": {
+        "type": "object",
+        "description": "Variables that only this agent process gets, each with a reference to the key store (secret:name) or to a server variable (env:NAME). Never a value.",
+        "propertyNames": {
+          "type": "string",
+          "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+        }
+      },
+      "AgentKeyBindings": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The keys that the settings added per agent, as references to the key store.",
+        "properties": {
+          "agents": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AgentSecretReferences"
+            }
+          }
+        },
+        "required": [
+          "agents"
         ]
       },
       "AgentModelChoice": {

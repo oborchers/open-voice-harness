@@ -1,4 +1,3 @@
-import { agentLaunchEnvironment } from '@ovh/live';
 import { InputError } from '@ovh/core/contracts';
 import {
   AgentTasks,
@@ -31,11 +30,13 @@ import type {
   ResultImageKeeper,
 } from '@ovh/core/contracts';
 import { AgentProcesses } from '../platform/agent-process';
+import { runtimeProcesses } from './agent-runtime-processes';
 import { clock, identity } from '../platform/runtime';
 import { agentBackends } from './agent-backends';
 import { agentQuirk } from './coding-agents';
 import type { AgentChoiceSource } from './agent-model-settings';
 import type { AgentModelStore } from './agent-model-store';
+import type { AgentKeys } from './agent-keys';
 import { artifactPorts } from './artifacts';
 import { capturingImages } from './agent-result-images';
 import type { AgentBackendFactory, AgentBackendInstance } from './agent-backends';
@@ -56,6 +57,7 @@ export interface AgentPorts {
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
   savedModels?: AgentModelStore;
+  keys?: AgentKeys;
 }
 interface AgentRuntimePorts {
   store: Store;
@@ -99,16 +101,19 @@ export function agentRuntime(ports: AgentRuntimePorts) {
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);
   const agents = taskService(ports, inputs, attention);
-  const processes = runtimeProcesses(ports, () => closed, ports.config.profile.agent_process_limit);
+  // A process knows its agent only by ID, and the keys are saved per name.
+  const names = new Map<string, string>();
+  const limits = { closed: () => closed, names };
+  const processes = runtimeProcesses(ports, limits, ports.config.profile.agent_process_limit);
   // A look at the options never takes a place that a task needs.
-  const probes = runtimeProcesses(ports, () => closed, 1);
+  const probes = runtimeProcesses(ports, limits, 1);
   const choices = new Map<string, AgentChoiceSource>();
   const closeProcesses = () => {
     for (const owned of [processes, probes]) if (owned instanceof AgentProcesses) owned.close();
   };
   const externals = new Map<string, AgentBackendInstance>();
   try {
-    registerBackends({ ports, agents, processes, probes, choices, externals });
+    registerBackends({ ports, agents, processes, probes, choices, externals, names });
     installAgentTools(ports, { agents, inputs, messages, delivery });
   } catch (error) {
     unsubscribeMode();
@@ -152,36 +157,6 @@ export type MessageRouting = Pick<
   Messages['ports'],
   'owner' | 'route' | 'voiceTarget' | 'readVoiceStatus'
 >;
-function runtimeProcesses(
-  ports: Parameters<typeof agentRuntime>[0],
-  closed: () => boolean,
-  limit = 4,
-) {
-  const { store, sessionId } = ports;
-  return (
-    ports.adapters.processes ??
-    new AgentProcesses(
-      (launch, env, inherited, sources) =>
-        agentLaunchEnvironment(
-          launch,
-          env,
-          inherited,
-          sources,
-          ports.trustedAgentFolders?.has(launch.cwd) ?? false,
-        ),
-      {
-        limit,
-        onProcess: (pid, event, { stderr, ...exit }) => {
-          if (closed()) return;
-          if (event === 'started') store.recordEvent(sessionId, 'agent.process.started', { pid });
-          else
-            store.diagnostic(sessionId, 'agent.process.closed', { pid, ...exit }, 'stderr', stderr);
-        },
-      },
-    )
-  );
-}
-
 function runtimeInputs(
   ports: Parameters<typeof agentRuntime>[0],
   attention: StateAttention,
@@ -260,7 +235,9 @@ function registerBackends({
   probes,
   choices,
   externals,
+  names,
 }: {
+  names: Map<string, string>;
   ports: Parameters<typeof agentRuntime>[0];
   agents: AgentTasks;
   processes: AgentProcess;
@@ -295,6 +272,7 @@ function registerBackends({
   });
   for (const [name, config] of Object.entries(ports.config.profile.agents ?? {})) {
     const id = parseId('agt', identity.next('agt'));
+    names.set(id, name);
     const factory = registry.get(config.backend);
     if (!factory) throw new Error('Unknown agent backend');
     const instance = factory({

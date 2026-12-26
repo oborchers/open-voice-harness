@@ -17,6 +17,8 @@ async function withAgent(
     `config_version=1
 [auth]
 mode="none"
+[profile]
+secret_store="file"
 [profile.agents.pi]
 backend="acp"
 command=${JSON.stringify(process.execPath)}
@@ -72,6 +74,51 @@ for (const viewport of [
       expect(await model.textContent()).toContain('GPT-6.2 Sol');
       await page.getByRole('button', { name: 'All agents' }).click();
       expect(await row.textContent()).toContain('GPT-6.2 Sol · High');
+    });
+  }, 30000);
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`set and remove the key of one agent at ${viewport.width} pixels`, async () => {
+    await withAgent(viewport, async (page) => {
+      await page.getByRole('button', { name: /^Pi / }).click();
+      const section = page.getByRole('region', { name: 'Key', exact: true });
+      await section.getByText('Not set').waitFor();
+      const remove = section.getByRole('button', { name: 'Remove key OPENROUTER_API_KEY' });
+      expect(await remove.isDisabled()).toBe(true);
+      expect(await section.getByText('A sign-in stored in the agent wins').count()).toBe(1);
+
+      await section.getByRole('button', { name: 'Set key OPENROUTER_API_KEY' }).click();
+      const input = section.getByLabel('New key for OPENROUTER_API_KEY');
+      await input.fill('synthetic-browser-key');
+      await section.getByRole('button', { name: 'Save key' }).click();
+      await section.getByText('OPENROUTER_API_KEY saved.').waitFor();
+      await section.getByText('Set', { exact: true }).waitFor();
+      expect(await input.count()).toBe(0);
+      await page.reload();
+      await page.getByRole('button', { name: /^Pi / }).click();
+      await section.getByText('Set', { exact: true }).waitFor();
+      expect(await page.content()).not.toContain('synthetic-browser-key');
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+
+      await remove.click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Remove key' }).click();
+      await section.getByText('Not set').waitFor();
+
+      // A refused save says so and keeps the field for another try.
+      await page.route('**/settings/secrets', (route) =>
+        route.request().method() === 'POST' ? route.fulfill({ status: 500 }) : route.continue(),
+      );
+      await section.getByRole('button', { name: 'Set key OPENROUTER_API_KEY' }).click();
+      await input.fill('synthetic-browser-key');
+      await section.getByRole('button', { name: 'Save key' }).click();
+      await section.getByRole('alert').waitFor();
+      expect(await input.count()).toBe(1);
     });
   }, 30000);
 }

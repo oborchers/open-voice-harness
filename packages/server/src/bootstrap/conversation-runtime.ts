@@ -14,6 +14,7 @@ import { runtimeLive } from './replaceable-live';
 import { liveVoice } from './live-selection-changes';
 import { toolServices } from './tools';
 import { agentRuntime } from './agents';
+import { agentKeys } from './agent-keys';
 import { agentModelStore } from './agent-model-store';
 import { toolInputs } from './artifact-tool-input';
 import { builtinPorts } from './builtin';
@@ -162,6 +163,11 @@ function runtimeAdapters(
   const { services, gate, provider } = parts;
   const adapters = agentAdapters(services, ports.agents);
   adapters.savedModels ??= agentModelStore(loaded.home);
+  adapters.keys ??= agentKeys(
+    loaded.home,
+    () => loaded.config.values.profile,
+    workspaceSecrets(loaded, ports.secrets),
+  );
   adapters.builtin ??= builtinPorts(
     { ...services, usageStore: store },
     gate,

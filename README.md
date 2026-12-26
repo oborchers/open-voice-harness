@@ -542,7 +542,9 @@ directory (`~/.pi/agent/auth.json`). If your provider key comes from the
 environment, add only its variable name to `env_allow` in the Pi agent profile.
 OVH passes the value from its environment when it starts the adapter and does
 not store it.
-Add Pi under **Settings > Agents**, or use the example below.
+Add Pi under **Settings > Agents**, or use the example below. On its page, **Key**
+gives one agent a key of its own, such as `OPENROUTER_API_KEY`, that no other
+agent gets. See [keys per agent](docs/runtime-contract.md#keys-per-agent).
 From the checkout, append one agent example to the German voice profile:
 
 ```sh

@@ -205,6 +205,13 @@ function resultPage(result: AgentResult, offset: number, length: number) {
     nextOffset,
   };
 }
+function rejection({ rejectionCode, rejectionMessage, rejectionDetail }: AgentResult) {
+  return {
+    ...(rejectionCode ? { rejectionCode } : {}),
+    ...(rejectionMessage ? { rejectionMessage } : {}),
+    ...(rejectionDetail ? { rejectionDetail: { ...rejectionDetail } } : {}),
+  };
+}
 function resultData(result: AgentResult, maxOutput = 2000) {
   const activity = result.activity;
   return {
@@ -217,8 +224,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     state: result.state,
     ...(result.statusNotice ? { statusNotice: result.statusNotice } : {}),
     ...(result.taskGeneration === undefined ? {} : { taskGeneration: result.taskGeneration }),
-    ...(result.rejectionCode ? { rejectionCode: result.rejectionCode } : {}),
-    ...(result.rejectionDetail ? { rejectionDetail: { ...result.rejectionDetail } } : {}),
+    ...rejection(result),
     ...(result.ran ? { ran: { ...result.ran } } : {}),
     ...(result.usage ? { usage: { ...result.usage } } : {}),
     output: result.output.slice(0, maxOutput),

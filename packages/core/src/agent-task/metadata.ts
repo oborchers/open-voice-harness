@@ -18,6 +18,7 @@ function taskMetadata(value: Task['data']) {
       ? { taskGeneration: value['taskGeneration'] }
       : {}),
     ...(value.rejectionCode ? { rejectionCode: value.rejectionCode } : {}),
+    ...(value.rejectionMessage ? { rejectionMessage: value.rejectionMessage } : {}),
     ...choiceFields(value),
   };
 }

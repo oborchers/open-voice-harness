@@ -10,6 +10,13 @@ export function agentQuirk({ command, args }: Pick<AgentProfile, 'command' | 'ar
   if (started[0] === 'opencode') return 'changes-own-default';
 }
 
+/** The key variables to suggest, as far as a real run proved that the agent reads them. */
+export function agentKeyVariables(
+  profile: Pick<AgentProfile, 'command' | 'args'>,
+): readonly string[] {
+  return agentQuirk(profile) ? ['OPENROUTER_API_KEY'] : [];
+}
+
 /** The startup-verified ACP entries of examples/acp. A test keeps both identical. */
 export const codingAgents = {
   claude: {

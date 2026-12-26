@@ -4,6 +4,7 @@ import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
 import { Loaded } from './loaded';
 import { settingsQueries } from '../settings-queries';
+import { agentLabel } from '../unlock-agents';
 
 const statusText: Record<ProviderCredential['status'], string> = {
   no_reference: 'No key reference',
@@ -161,7 +162,10 @@ function CredentialDetails({ entry }: { entry: ProviderCredential }) {
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-sm font-medium">
-          {entry.provider} <span className="font-normal text-muted">({entry.use})</span>
+          {entry.agent ? agentLabel(entry.agent) : entry.provider}{' '}
+          <span className="font-normal text-muted">
+            ({entry.agent ? `${entry.use}, ${entry.slot}` : entry.use})
+          </span>
         </p>
         <p
           className={
@@ -286,7 +290,7 @@ function KeyRow({ entry, api, affected, sourceEditor, notice, report, update }: 
           save={save}
         />
       )}
-      {!['no_reference', 'unreadable', 'missing'].includes(entry.status) && (
+      {!entry.agent && !['no_reference', 'unreadable', 'missing'].includes(entry.status) && (
         <CheckAccess entry={entry} busy={busy} check={check} />
       )}
       {notice && (
@@ -383,7 +387,16 @@ function KeyList({
 export function ApiKeys({ api, signIn = '/auth/login' }: { api: Api; signIn?: string }) {
   return (
     <Loaded query={settingsQueries.secrets(api)} signIn={signIn}>
-      {(list, update) => <KeyList entries={list.providers ?? []} api={api} update={update} />}
+      {(list, update) => (
+        // A key that an agent could use but nothing configures is offered on its own page.
+        <KeyList
+          entries={(list.providers ?? []).filter(
+            ({ optional, status }) => !optional || status !== 'missing',
+          )}
+          api={api}
+          update={update}
+        />
+      )}
     </Loaded>
   );
 }

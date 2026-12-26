@@ -5228,6 +5228,7 @@
             "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
           }
         },
+        "env_secrets": { "$ref": "#/$defs/AgentSecretReferences" },
         "env": {
           "type": "object",
           "propertyNames": {
@@ -5317,6 +5318,10 @@
         },
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
+        },
+        "rejectionMessage": {
+          "type": "string",
+          "description": "Why the task did not start and what to do, such as which key is missing."
         },
         "statusNotice": {
           "type": "string"
@@ -5458,6 +5463,10 @@
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
         },
+        "rejectionMessage": {
+          "type": "string",
+          "description": "Why the task did not start and what to do, such as which key is missing."
+        },
         "usage": {
           "$ref": "#/$defs/BuiltinUsage"
         }
@@ -5549,6 +5558,7 @@
             "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
           }
         },
+        "env_secrets": { "$ref": "#/$defs/AgentSecretReferences" },
         "effect_guarantee": {
           "enum": ["opaque"]
         },
@@ -7292,7 +7302,19 @@
         "separateKey": { "type": "boolean" },
         "writeTarget": { "type": "string" },
         "catalogCheck": { "type": "boolean" },
-        "keyUrl": { "type": "string" }
+        "keyUrl": { "type": "string" },
+        "agent": {
+          "type": "string",
+          "description": "The configured agent that gets this key in its environment. The slot is the variable."
+        },
+        "removable": {
+          "type": "boolean",
+          "description": "Whether this request may delete the key with DELETE /v1/settings/secrets."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "A variable that the agent can use but that nothing configures yet."
+        }
       },
       "required": [
         "reference",
@@ -7331,7 +7353,11 @@
       "additionalProperties": false,
       "properties": {
         "keys": { "type": "array", "items": { "$ref": "#/$defs/SecretSlotStatus" } },
-        "providers": { "type": "array", "items": { "$ref": "#/$defs/ProviderCredential" } }
+        "providers": { "type": "array", "items": { "$ref": "#/$defs/ProviderCredential" } },
+        "customVariables": {
+          "type": "boolean",
+          "description": "Whether this request may name a new variable for the key of an agent."
+        }
       },
       "required": ["keys"]
     },
@@ -7356,6 +7382,14 @@
         }
       },
       "required": ["reference", "value"]
+    },
+    "SecretRemoval": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["reference"]
     },
     "SecretAudit": {
       "type": "object",
@@ -9676,6 +9710,10 @@
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
         },
+        "rejectionMessage": {
+          "type": "string",
+          "description": "Why the task did not start and what to do, such as which key is missing."
+        },
         "view": {
           "const": "acp",
           "description": "The output is a page of newline-delimited AcpOutputEntry records."
@@ -11058,6 +11096,10 @@
         "rejectionCode": {
           "$ref": "#/$defs/AgentRejectionCode"
         },
+        "rejectionMessage": {
+          "type": "string",
+          "description": "Why the task did not start and what to do, such as which key is missing."
+        },
         "resultAttachments": {
           "type": "array",
           "items": { "$ref": "#/$defs/TranscriptAttachment" },
@@ -11925,8 +11967,33 @@
         "session_load_failed",
         "session_expired",
         "session_settings_unavailable",
-        "session_settings_failed"
+        "session_settings_failed",
+        "agent_key_missing"
       ]
+    },
+    "AgentSecretReferences": {
+      "type": "object",
+      "description": "Variables that only this agent process gets, each with a reference to the key store (secret:name) or to a server variable (env:NAME). Never a value.",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+      }
+    },
+    "AgentKeyBindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The keys that the settings added per agent, as references to the key store.",
+      "properties": {
+        "agents": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/AgentSecretReferences" }
+        }
+      },
+      "required": ["agents"]
     },
     "AgentModelChoice": {
       "type": "object",
@@ -12137,6 +12204,10 @@
       }
     },
     "/v1/settings/secrets": {
+      "delete": {
+        "request": "SecretRemoval",
+        "response": "SecretSlotList"
+      },
       "get": {
         "response": "SecretSlotList"
       }

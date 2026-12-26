@@ -79,6 +79,8 @@ export interface Api {
   secrets(): Promise<SecretSlotList>;
   saveSecret(reference: string, value: string, target: string, separate: boolean): Promise<void>;
   checkSecret(reference: string, target: string): Promise<ProviderCredentialCheck>;
+  /** Deletes the key of an agent. */
+  removeSecret(reference: string): Promise<SecretSlotList>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
   ruleFiles(): Promise<RuleFiles>;
   instructions(): Promise<InstructionSettings>;
