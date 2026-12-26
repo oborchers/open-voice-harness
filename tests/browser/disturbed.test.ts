@@ -92,7 +92,8 @@ for (const [flow, provider, behaviour, failures] of cases)
     const result = await disturb(flow, provider, behaviour);
     expect({ failures: result.failures, heard: result.heard }).toMatchObject({ failures });
     expect(result.hit).toBe(failures.length === 0);
-    if (failures.length === 0) expect(result.errors).toEqual([]);
+    // While the network is gone a connection attempt may fail and be made again; it is only logged.
+    if (flow === 'interrupt' && failures.length === 0) expect(result.errors).toEqual([]);
     expect(result.transcriptionUsd).toBeGreaterThan(0);
     // Gemini reports by step, and a step cut off by the drop never, so no upper bound holds.
     expect(result.boundUsd === undefined).toBe(provider === 'gemini-live' && flow === 'reconnect');
