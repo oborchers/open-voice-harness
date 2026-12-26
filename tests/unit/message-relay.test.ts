@@ -577,6 +577,26 @@ for (const { waiting, busy, dropNoticed } of drops)
     }
   });
 
+test('a notice never sent when the provider ends the session is announced once by the next one', () => {
+  const f = setup(unacknowledged);
+  try {
+    // A call that was in use recovers from a provider that ends on its own.
+    for (const role of ['user', 'assistant'] as const)
+      f.emit({ type: 'transcript', providerGen: f.state().providerGen, role, text: 'Hello.' });
+    waits['the caller speaks'](f);
+    const id = f.messages.notify(notice).message.id;
+    const attempts = () => f.messages.get(id).attempts;
+    f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'transport_closed' });
+    for (let waited = 0; attempts().length < 2 && waited < 20000; waited += 250)
+      f.time.advance(250);
+    expect(attempts().map(({ state }) => state)).toEqual(['interrupted', 'pending']);
+    expect(attempts()[0]!.data).not.toHaveProperty('spoken');
+    expect(attempts()[1]!.data.providerGen).toBeGreaterThan(attempts()[0]!.data.providerGen);
+  } finally {
+    f.finish();
+  }
+});
+
 test('hanging up hands a never sent message from between calls to the closing provider once', () => {
   const f = setup(unacknowledged);
   try {

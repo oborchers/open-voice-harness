@@ -307,8 +307,15 @@ export class VoiceIdle {
     // A renewal can finish between two looks of the loop, so a requested hang-up notes it here.
     if (event.type === 'rtc.disconnected') this.hangUp.lost();
     this.reply.event(event);
-    this.delivery?.event(event);
+    if (event.type === 'closed') this.whileEnding(() => this.delivery?.event(event));
+    else this.delivery?.event(event);
     this.interruption.event(event);
+  }
+  /** Frees what an ending provider never sent. It waits for the next one, not for this one. */
+  private whileEnding(free: () => void): void {
+    this.injecting = true;
+    free();
+    this.injecting = false;
   }
   interrupted(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: boolean): void {
     this.interruption.stop(reason, this.outputPlaying);
@@ -323,10 +330,7 @@ export class VoiceIdle {
   }
   close(preserveRead = false): void {
     if (!preserveRead) this.hangUp.clear();
-    // Closing frees what was never sent. It waits for the next provider, not for the ending one.
-    this.injecting = true;
-    this.delivery?.disconnected(preserveRead);
-    this.injecting = false;
+    this.whileEnding(() => this.delivery?.disconnected(preserveRead));
     this.reply.reset();
     this.interruption.reset();
     this.interruption.activity(false);
