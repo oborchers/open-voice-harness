@@ -43,7 +43,6 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
     Deprecation & { input: string; description: string; effect?: string }
   >;
   'x-routes': Record<string, Record<string, Route>>;
-  'x-audio-framing': Record<string, string | number>;
 };
 const check = process.argv.includes('--check');
 const output = (path: string, value: string) => artifact(path, value, check);
@@ -62,15 +61,6 @@ const types = await compile(typed, 'RuntimeContracts', {
   unreachableDefinitions: true,
 });
 await output('packages/core/src/contracts/generated.ts', types);
-await output(
-  'packages/core/src/contracts/audio-spec.ts',
-  '/* Generated from schemas/runtime.json. Do not edit. */\nexport const audioSpec = ' +
-    JSON.stringify({
-      header: schema.$defs['AudioHeader'],
-      framing: schema['x-audio-framing'],
-    }) +
-    ' as const;\n',
-);
 await output(
   'packages/tools/src/generated/builtins.ts',
   "/* Generated from schemas/runtime.json. Do not edit. */\nimport type { LiveTool } from '@ovh/core/contracts';\nexport const builtinDefinitions: LiveTool[] = " +

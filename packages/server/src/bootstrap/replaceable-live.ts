@@ -77,8 +77,6 @@ function replaceableToolOffer(observer?: ToolOfferObserver) {
 function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
   if (current.updateDelegation) adapter.updateDelegation = current.updateDelegation.bind(current);
   else delete adapter.updateDelegation;
-  if (current.negotiate) adapter.negotiate = current.negotiate.bind(current);
-  else delete adapter.negotiate;
   if (current.appendAssistant) adapter.appendAssistant = current.appendAssistant.bind(current);
   else delete adapter.appendAssistant;
   if (current.sendText) adapter.sendText = current.sendText.bind(current);
@@ -140,8 +138,7 @@ export function replaceableLive(
       current.adapter.connect(connection, recording);
     },
     inject: (input, mode, admit) => current.adapter.inject(input, mode, admit),
-    sendAudio: (frame) => current.adapter.sendAudio(frame),
-    reportPlayed: (progress) => current.adapter.reportPlayed(progress),
+    negotiate: (sdp, answerReady) => current.adapter.negotiate(sdp, answerReady),
     submitToolResult: (id, envelope, generation) =>
       current.adapter.submitToolResult(id, envelope, generation),
     cancelResponse: () => current.adapter.cancelResponse(),

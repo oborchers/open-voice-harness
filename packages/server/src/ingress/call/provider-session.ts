@@ -19,7 +19,6 @@ export function openProvider(
     call.options.callState?.(false);
     return;
   }
-  call.buffer.clear();
   const remaining = call.limits.remaining();
   if (remaining <= 0) return call.limit();
   if (!call.limits.available()) return call.limit('cost_limit');
@@ -36,7 +35,6 @@ export function openProvider(
     call.limit(idleWake ? 'wake_limit' : 'provider_limit');
     return;
   }
-  call.turnPlayback.reset();
   call.guard.providerOpening();
   call.state.session = call.options.store.connect(call.state.session.id, 'provider', 'audio');
   call.state.active = true;

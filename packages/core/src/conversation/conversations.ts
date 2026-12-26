@@ -207,14 +207,6 @@ export class Conversations {
   append(id: SessionId, input: TranscriptInput) {
     return this.transcript.append(id, input);
   }
-  markHearing(
-    id: SessionId,
-    providerGen: number,
-    responseId: string,
-    hearing: 'played' | 'interrupted',
-  ) {
-    return this.transcript.markHearing(id, providerGen, responseId, hearing);
-  }
 }
 
 /** Called by composition at the original position in conversation deletion. */

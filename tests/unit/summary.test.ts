@@ -301,7 +301,7 @@ test('budget persists across worker restart, marks stale, reports once and recov
   f.store.close();
 });
 
-test('failure and hung summarizers leave audio usable, reserve costs and abort on finish', async () => {
+test('failure and hung summarizers leave the call usable, reserve costs and abort on finish', async () => {
   const model = new FakeSummarizer();
   let aborted = false;
   model.summarize = (_input, signal) =>
@@ -322,7 +322,16 @@ test('failure and hung summarizers leave audio usable, reserve costs and abort o
   });
   f.time.advance(5000);
   await settle();
-  f.relay.receive(c.link, new Uint8Array());
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'activity',
+      ...f.generations(),
+      speaking: false,
+      probability: 0,
+      time: 0,
+    }),
+  );
   await settle();
   expect(aborted).toBe(false);
   f.relay.receive(c.link, JSON.stringify({ type: 'finish' }));
@@ -605,7 +614,7 @@ test('streamed deltas coalesce in summary material and preserve the cursor', asy
   f.store.close();
 });
 
-test('failed summary does not interrupt PCM delivery or the provider', async () => {
+test('failed summary does not interrupt browser controls or the provider', async () => {
   const model = new FakeSummarizer();
   model.summarize = () => Promise.reject(new Error('unavailable'));
   const f = fixture({}, undefined, undefined, model);
@@ -619,9 +628,17 @@ test('failed summary does not interrupt PCM delivery or the provider', async () 
   });
   f.time.advance(5000);
   await settle();
-  const { encodeAudio } = await import('@ovh/core/contracts');
-  f.relay.receive(c.link, encodeAudio(f.pcm()));
-  expect(f.live.audio).toHaveLength(1);
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'activity',
+      ...f.generations(),
+      speaking: true,
+      probability: 1,
+      time: 0,
+    }),
+  );
+  expect(f.store.events(0).some((event) => event.type === 'playback.activity')).toBe(true);
   expect(c.closes).toBe(0);
   expect(f.live.accepts(f.state().providerGen)).toBe(true);
   f.done();
@@ -642,7 +659,7 @@ test('escaped summary fields and long prefixes retain all text in valid JSON', (
   store.close();
 });
 
-test('standby reentry with a new memory version and a buffered gap injects state only', async () => {
+test('resume from standby with a new memory version injects state only until context pressure', async () => {
   const f = fixture({ idle: { policy: 'active' } }, undefined, undefined, new FakeSummarizer());
   const c = f.client();
   f.hello(c);
@@ -655,14 +672,16 @@ test('standby reentry with a new memory version and a buffered gap injects state
   f.time.advance(10000);
   const resumed = f.client();
   f.hello(resumed, { resumeToken: 'resume-1' });
-  f.emit({ type: 'resumed', providerGen: 1, observation: 'observed' });
-  expect(f.inputs).toHaveLength(1);
+  const { providerGen } = f.state();
+  f.emit({ type: 'resumed', providerGen, observation: 'observed' });
+  // A replacement browser cannot take over the peer, so the provider session is new.
+  expect(f.inputs).toHaveLength(2);
   expect(
     f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal'),
   ).toHaveLength(0);
   f.emit({
     type: 'usage',
-    providerGen: 1,
+    providerGen,
     reporting: 'cumulative',
     estimate: false,
     contextUsageRatio: 0.95,

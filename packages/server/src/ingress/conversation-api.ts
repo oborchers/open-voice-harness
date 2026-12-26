@@ -162,7 +162,8 @@ interface ConversationApiOptions {
   searchYield?: (() => Promise<void>) | undefined;
   folder: string;
   control: ConversationControl;
-  transport: 'websocket' | 'webrtc' | (() => 'websocket' | 'webrtc');
+  /** Refuses the selection while no live model is configured. */
+  liveReady(): void;
   attachments?: ConversationAttachments | undefined;
 }
 
@@ -204,8 +205,10 @@ function mutateConversation(
 ) {
   const { store, folder, control } = options;
   const reuse = operation === 'POST:collection' && url.searchParams.get('reuseEmpty') === 'true';
-  const selection = (id: SessionId) =>
-    voiceSelection(store, folder, id, selectedTransport(options.transport));
+  const selection = (id: SessionId) => {
+    options.liveReady();
+    return voiceSelection(store, folder, id);
+  };
   let removed: SessionId | undefined, replacement: SessionId | undefined;
   let rollback: (() => void) | undefined;
   let result: unknown;
@@ -293,29 +296,14 @@ function readConversation(
   );
 }
 
-function voiceSelection(
-  store: Store,
-  folder: string,
-  id: SessionId,
-  transport: 'websocket' | 'webrtc',
-): ConversationSelection {
+function voiceSelection(store: Store, folder: string, id: SessionId): ConversationSelection {
   return {
     conversation: store.conversations.get(folder, conversationId(id)),
     snapshot: store.snapshot(id),
     audio: {
       url: '/v1/audio',
       protocol: 'ovh.audio.v1',
-      transport: transport,
-      hello: {
-        type: 'hello',
-        version: 1,
-        newStart: true,
-        ...(transport === 'webrtc' ? { capabilities: ['rtc'] } : {}),
-      },
+      hello: { type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] },
     },
   };
-}
-
-function selectedTransport(value: 'websocket' | 'webrtc' | (() => 'websocket' | 'webrtc')) {
-  return typeof value === 'function' ? value() : value;
 }

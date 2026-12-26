@@ -164,7 +164,7 @@ from audio context or packet activity.
 - iPhone model, iOS version and build, browser version and identifier, tab or
   Home Screen launch, computer browser if used
 - HTTPS access and sign-in method, tested release tag or commit, Live profile,
-  provider/model and transport
+  provider/model
 - Network and audio routes, local input level and test sound result
 - Steps tried, test words heard, audible gaps or clipped words, mute and
   full-screen controls, reconnect or return result and recovery time

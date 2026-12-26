@@ -392,7 +392,7 @@ test('an announced handoff keeps a turn open, GPT-Live audio activity alone does
     live: { subscribe: (listener: typeof emit) => (emit = listener) },
   } as unknown as Runtime);
   emit({ type: 'outputActivity', providerGen: 1, observation: 'observed' });
-  expect(seen.heardAt).toBe(0);
+  expect(seen.workedAt).toBe(0);
   const event = (eventType: string) =>
     emit({ type: 'providerEvent', providerGen: 1, eventType, delegationId: 'one' });
   event('session.delegation.created');
@@ -425,14 +425,12 @@ test('a turn notes the first words, the first handoff and why a call failed', as
 });
 
 test('an answer counts after quiet, and longer quiet when it came before the last tool', () => {
-  const state = { spoken: true, busy: false, answeredAt: 1000, workedAt: 500, heardAt: 0 };
+  const state = { spoken: true, busy: false, answeredAt: 1000, workedAt: 500 };
   expect(settled(state, 1200, 250)).toBe(false);
   expect(settled(state, 1250, 250)).toBe(true);
   const early = { ...state, answeredAt: 400 };
   expect(settled(early, 750, 250)).toBe(false);
   expect(settled(early, 1000, 250)).toBe(true);
-  // Audio that still passes keeps the turn open.
-  expect(settled({ ...state, heardAt: 1200 }, 1300, 250)).toBe(false);
   expect(settled({ ...state, busy: true }, 9000, 250)).toBe(false);
   expect(settled({ ...state, spoken: false }, 9000, 250)).toBe(false);
 });

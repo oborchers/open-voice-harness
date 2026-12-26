@@ -24,7 +24,6 @@ const isReasoning = ({ applies }: Field) => applies === 'next-response';
 
 const partOf = (field: Field): Part =>
   field.key === 'model' ||
-  field.key === 'transport' ||
   field.key === 'typedInput' ||
   field.group === 'limits' ||
   isReasoning(field)

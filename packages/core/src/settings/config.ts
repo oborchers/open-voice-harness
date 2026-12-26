@@ -10,7 +10,6 @@ export const idleDefaults = {
   standbyAfterSeconds: 5,
   awayAfterSeconds: 5,
   activeMaxPerMinute: 0,
-  inputBufferSeconds: 5,
   maxWakesPerHour: 0,
   wakeMinSeconds: 0,
   continuationTimeoutSeconds: 0,
@@ -24,8 +23,6 @@ export const reportDefaults = {
   rtcRttMs: 0,
   rtcIceConnectedMs: 1000,
 
-  backlogMs: 500,
-  sustainedBacklogSeconds: 5,
   silenceGraceSeconds: 5,
   wakeReadyMs: 2000,
   firstWordMs: 3000,

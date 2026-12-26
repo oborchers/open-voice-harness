@@ -70,12 +70,11 @@ function toolReplyFixture() {
   return { ...f, inbox, notify, read };
 }
 
-test('a remote tool reply is read on model acceptance with the speaker off', () => {
+test('a remote tool reply is read on model acceptance', () => {
   const f = toolReplyFixture();
   try {
     f.notify('completed', 'The other session answered.');
     const item = f.delivery.take('pause')!;
-    f.store.voice.setSound(f.sessionId, true);
     expect(f.read()).toBe('unread');
     const start = f.store.watermark();
     f.delivery.settle(item.attemptId, { outcome: 'accepted' });

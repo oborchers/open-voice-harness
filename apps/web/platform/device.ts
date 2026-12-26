@@ -1,11 +1,6 @@
-import type {
-  AudioPacket,
-  AudioWelcome,
-  PlaybackProgress,
-  RtcEventChannel,
-} from '@ovh/core/contracts';
+import type { AudioWelcome, PlaybackProgress, RtcEventChannel } from '@ovh/core/contracts';
 import type { BargeInDetector } from '../audio/detector';
-import type { WorkletControl, WorkletEvent } from '../audio/bridge';
+import type { WorkletEvent } from '../audio/bridge';
 import type { AudioPaths, DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { deviceState, observeContext } from './device-state';
 import { Earcons } from './earcons';
@@ -17,7 +12,6 @@ import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
 import { rtcSilence } from './rtc-silence';
 import { routeAudio } from './audio-output';
-import { VoiceElement } from './voice-element';
 import { deviceEnvironment } from './device-environment';
 import {
   openMicrophone,
@@ -40,8 +34,7 @@ export class BrowserDevice implements VoiceDevice {
   stream: MediaStream | undefined;
   source: MediaStreamAudioSourceNode | undefined;
   pendingStream: MediaStream | undefined;
-  player: AudioWorkletNode | undefined;
-  private voice: VoiceElement | undefined;
+  processor: AudioWorkletNode | undefined;
   detector: BargeInDetector | undefined;
   closed = false;
   readonly log: DeviceLog;
@@ -68,7 +61,6 @@ export class BrowserDevice implements VoiceDevice {
   private contextState: AudioContextState;
   private language = 'en';
   private hearingWelcome: AudioWelcome | undefined;
-  private positionReply: ((progress: PlaybackProgress | undefined) => void) | undefined;
   constructor(
     readonly events: DeviceEvents,
     readonly environment = deviceEnvironment,
@@ -108,9 +100,11 @@ export class BrowserDevice implements VoiceDevice {
       this.environment.audioOutput ? this.routeContext() : undefined,
     ]);
     if (this.closed) return;
-    this.player = this.environment.node(this.context);
-    this.player.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => this.message(data);
-    this.player.connect(this.context.destination);
+    this.processor = this.environment.node(this.context);
+    this.processor.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => {
+      if (!this.closed && data.type === 'vad') this.detector?.process(data.frame);
+    };
+    this.processor.connect(this.context.destination);
     this.capturing = true;
     attach(this, this.stream!);
     this.unwatch = this.environment.watchDevices?.(() => changeDevice(this, 'devicechange'));
@@ -122,10 +116,7 @@ export class BrowserDevice implements VoiceDevice {
   audioPaths(): AudioPaths {
     return {
       capture: this.muted ? 'running' : captureState(this),
-      playback:
-        this.context.state === 'running' &&
-        this.rtc?.playbackPaused() !== true &&
-        this.voice?.paused !== true,
+      playback: this.context.state === 'running' && this.rtc?.playbackPaused() !== true,
       held: (this.context.state as string) === 'interrupted',
       connection: this.rtc?.segment ?? 0,
     };
@@ -151,7 +142,7 @@ export class BrowserDevice implements VoiceDevice {
     await Promise.all(work);
   }
   private playAgain(): Promise<void> | undefined {
-    return this.rtc?.resumePlayback() ?? this.voice?.resume();
+    return this.rtc?.resumePlayback();
   }
   private recapture(reason: 'context_resumed' | 'track_ended'): Promise<void> {
     const request = replaceCapture(this, ++this.captureGeneration, reason);
@@ -162,45 +153,31 @@ export class BrowserDevice implements VoiceDevice {
   async routeContext(): Promise<void> {
     this.outputSink = await routeAudio(this.context, this.environment.audioOutput ?? '');
   }
-  post(control: WorkletControl): void {
-    this.player?.port.postMessage(control);
-  }
   async configure(welcome: AudioWelcome): Promise<void> {
     this.hearingWelcome = welcome.hearingCapture ? welcome : undefined;
     this.language = welcome.language ?? 'en';
-    if (welcome.transport === 'webrtc') {
-      this.rtc ??= new RtcMedia(
-        { ...welcome },
-        this.events,
-        this.environment.rtc ?? {
-          ...rtcEnvironment,
-          silence: () => rtcSilence(this.context, this.environment.element()),
-          meter: (stream) =>
-            rtcMeter(
-              this.context,
-              stream,
-              this.hearingWelcome ? (event) => this.hearingOutput(event) : undefined,
-            ),
-        },
-        {
-          resumeOnTap: this.tapForCapture,
-          sink: this.environment.audioOutput,
-          log: this.log.media,
-        },
-      );
-      this.rtc.configure(welcome);
-    } else if (this.tapForCapture && this.player && !this.voice) {
-      this.voice = new VoiceElement(this.context, this.player, this.environment.element(), () => {
-        this.silencePlayer();
-        this.events.health?.();
-      });
-      this.post({ type: 'learn-echo' });
-    }
-    this.post({ type: 'configure', welcome });
+    this.rtc ??= new RtcMedia(
+      { ...welcome },
+      this.events,
+      this.environment.rtc ?? {
+        ...rtcEnvironment,
+        silence: () => rtcSilence(this.context, this.environment.element()),
+        meter: (stream) =>
+          rtcMeter(
+            this.context,
+            stream,
+            this.hearingWelcome ? (event) => this.hearingOutput(event) : undefined,
+          ),
+      },
+      {
+        resumeOnTap: this.tapForCapture,
+        sink: this.environment.audioOutput,
+        log: this.log.media,
+      },
+    );
+    this.rtc.configure(welcome);
     const { clientGen, providerGen, playbackEpoch } = welcome;
     this.generations = { clientGen, providerGen, playbackEpoch };
-    // A new player starts with sound on, and so does a new connection.
-    if (!this.rtc && (this.soundOff || this.voice?.paused)) this.silencePlayer();
     this.reportSound();
     this.ducking = welcome.player.ducking;
     await Promise.all([updateDucking(this), (this.setup ??= this.configureAudio(welcome))]);
@@ -215,16 +192,6 @@ export class BrowserDevice implements VoiceDevice {
       }
     });
     await Promise.all([detector, earcons]);
-  }
-  private message(event: WorkletEvent): void {
-    if (this.closed) return;
-    if (event.type === 'position') {
-      this.positionReply?.(event.progress);
-      this.positionReply = undefined;
-    } else if (event.type === 'ducked') this.log.relay.duck(event.ducked);
-    else if (event.type === 'hearing-output') this.hearingOutput(event);
-    else if (event.type === 'vad') this.detector?.process(event.frame);
-    else if (!this.rtc) this.events.audio(event);
   }
   private hearingOutput(event: HearingOutput): void {
     // Sound that nobody hears is no hearing evidence.
@@ -251,15 +218,8 @@ export class BrowserDevice implements VoiceDevice {
   setSound(off: boolean): void {
     this.soundOff = off;
     if (off) this.silenceWorking?.();
-    if (this.rtc) this.rtc.setSound(off);
-    else this.silencePlayer();
+    this.rtc?.setSound(off);
     this.reportSound();
-  }
-  /** Nobody hears a paused element, so its samples count as little as with the sound off. */
-  private silencePlayer(): void {
-    const paused = this.voice?.paused === true;
-    this.post({ type: 'sound', off: this.soundOff || paused });
-    this.log.relay.silence(this.soundOff, paused);
   }
   /** The server decides what counts as heard or read, so it learns the key while it is off, and when it ends. */
   private reportSound(): void {
@@ -290,8 +250,7 @@ export class BrowserDevice implements VoiceDevice {
       .forEach((track) => (track.enabled = !this.muted && !this.awaitingProvider));
   }
   confirmUser(): void {
-    if (this.rtc) this.rtc.confirmUser();
-    else this.post({ type: 'confirm-speech', time: this.context.currentTime * 1000 });
+    this.rtc?.confirmUser();
   }
   disconnect(): void {
     this.rtc?.closePeer();
@@ -303,24 +262,6 @@ export class BrowserDevice implements VoiceDevice {
   /** The provider's output start, as the page received it. */
   announced(): void {
     this.rtc?.announced();
-  }
-  receive(packet: AudioPacket): void {
-    if (this.rtc) return;
-    this.events.state({
-      time: this.context.currentTime * 1000,
-      sourceSegment: packet.header.segment,
-      sourcePosition: packet.header.position,
-      sourceSamples: packet.header.samples,
-    });
-    this.post({ type: 'packet', packet, time: this.context.currentTime * 1000 });
-  }
-  position(): Promise<PlaybackProgress | undefined> {
-    if (this.rtc) return Promise.resolve(this.rtc.position());
-    if (!this.player || this.context.state !== 'running') return Promise.resolve(undefined);
-    return new Promise((resolve) => {
-      this.positionReply = resolve;
-      this.post({ type: 'position' });
-    });
   }
   finalPosition(): Promise<PlaybackProgress> | undefined {
     return this.rtc?.freshPosition();
@@ -336,20 +277,9 @@ export class BrowserDevice implements VoiceDevice {
   }
   power(state: string): void {
     this.detector?.setMode(state === 'closed' || state === 'standby' ? 'wake' : 'barge-in');
-    this.post({ type: 'power', state });
-    // Closed, the WebSocket worklet stops sending the microphone until the call wakes.
-    const sending = !this.muted && !this.awaitingProvider;
-    this.log.microphone.power(!this.rtc && state === 'closed', sending);
   }
   stop(reason?: 'device'): void {
-    if (this.rtc) {
-      this.rtc.stop(undefined, reason);
-      return;
-    }
-    this.post({
-      type: 'stop',
-      requestedFrame: Math.floor(this.context.currentTime * this.context.sampleRate),
-    });
+    this.rtc?.stop(undefined, reason);
   }
   setDialing(active: boolean): void {
     this.dialing = active && !this.closed;
@@ -402,11 +332,8 @@ export class BrowserDevice implements VoiceDevice {
     this.earcons.release();
     this.setDialing(false);
     this.disconnect();
-    this.positionReply?.(undefined);
-    this.positionReply = undefined;
     this.source?.disconnect();
-    this.voice?.close();
-    this.player?.disconnect();
+    this.processor?.disconnect();
     this.stopCapture();
     try {
       await this.detector?.close();

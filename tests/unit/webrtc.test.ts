@@ -149,7 +149,6 @@ test('WebRTC requests an offer per generation and becomes ready only after serve
   s.live.connect(input);
   expect(s.events).toEqual([{ type: 'rtc.offer_requested', providerGen: 1 }]);
   expect(s.requests).toHaveLength(0);
-  expect(s.live.sendAudio()).toBe(false);
   expect(() => s.live.inject(profileText('x'), 'silent')).toThrow('disconnected');
   let attached!: () => void;
   s.waitAttach(
@@ -245,7 +244,6 @@ test('repeated sideband reattachment deduplicates replay and delivers a held too
     'before loss',
     'new',
   ]);
-  expect(s.events.filter((e) => e.type === 'audio')).toHaveLength(0);
   expect(s.peers[1]!.sent).toHaveLength(2);
   s.live.submitToolResult(callId, envelope());
   expect(s.peers[1]!.sent).toHaveLength(2);

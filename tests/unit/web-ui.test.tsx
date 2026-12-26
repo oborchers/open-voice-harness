@@ -267,7 +267,6 @@ const knownUsageGroup: ConversationUsageGroup = {
   payer: 'operator',
   executionRoute: 'direct_model_api',
   model: 'test-model',
-  transport: 'websocket',
   measured: ['requests', 'inputTokens'],
   requests: 2,
   credits: 0,
@@ -542,7 +541,7 @@ test('status updates and live phase changes keep the current voice visible while
     title: 'Import test',
     state: 'ready',
     durationSeconds: 30,
-    voice: { adapter: 'gpt-live', model: 'gpt-live-1.1', transport: 'webrtc' },
+    voice: { adapter: 'gpt-live', model: 'gpt-live-1.1' },
   };
   await push(app.env.tick);
   await push(() => app.env.route.go('/settings/models'));
@@ -2185,7 +2184,7 @@ function changed(values: AdapterSettingsValues): LiveSettingsInput {
   return { adapters: { 'gpt-live': { configVersion: 1, values } } };
 }
 function voiceSettings(value: Fakes) {
-  const defaults = { model: 'gpt-live-1.1', voice: 'nuri', transport: 'webrtc' };
+  const defaults = { model: 'gpt-live-1.1', voice: 'nuri', pace: 'calm' };
   const initial: LiveSettings = {
     selected: 'gpt-live',
     selectedOrigin: 'global',
@@ -2200,7 +2199,10 @@ function voiceSettings(value: Fakes) {
           settings: [
             field('model', 'Live model', ['gpt-live-1.1'], ['GPT-Live 1.1']),
             field('voice', 'Voice', ['nuri', 'juni'], ['Nuri', 'Juni']),
-            field('transport', 'Transport', ['webrtc', 'websocket'], ['WebRTC', 'WebSocket']),
+            {
+              ...field('pace', 'Speaking pace', ['calm', 'brisk'], ['Calm', 'Brisk']),
+              group: 'limits',
+            },
           ],
         },
         values: { ...defaults },
@@ -2311,9 +2313,9 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   await click('Setting sources');
   expect(activePanel().textContent).toContain('Saved in Settings');
   await click('Models');
-  expect(combo('Transport').textContent).toContain('WebRTC');
-  await choose('Transport', 'websocket');
-  expect(saves.at(-1)).toEqual(changed({ voice: 'juni', transport: 'websocket' }));
+  expect(combo('Speaking pace').textContent).toContain('Calm');
+  await choose('Speaking pace', 'brisk');
+  expect(saves.at(-1)).toEqual(changed({ voice: 'juni', pace: 'brisk' }));
   await choose('Voice provider', 'fake');
   expect(saves.at(-1)).toEqual({ adapter: 'fake' });
   await choose('Voice provider', 'gpt-live');
@@ -2321,7 +2323,7 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   await click('Voice & audio');
   expect(combo('Voice').dataset['value']).toBe('juni');
   await click('Reset voice');
-  expect(saves.at(-1)).toEqual(changed({ transport: 'websocket' }));
+  expect(saves.at(-1)).toEqual(changed({ pace: 'brisk' }));
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
 
@@ -2329,7 +2331,6 @@ test('Models restores the active voice combination and explains how to set up an
   const app = fakes();
   const { initial, saves } = voiceSettings(app);
   initial.selected = 'fake';
-  initial.adapters[1]!.values.transport = 'websocket';
   initial.callReasoning = { model: 'confirmed-reasoning' };
   const call: NonNullable<CallStatus['call']> = {
     id: 'existing-call',
@@ -2337,13 +2338,11 @@ test('Models restores the active voice combination and explains how to set up an
     title: 'Release notes',
     durationSeconds: 30,
     state: 'connecting',
-    voice: { adapter: 'gpt-live', transport: 'webrtc', model: 'current-custom' },
+    voice: { adapter: 'gpt-live', model: 'current-custom' },
   };
   app.ports.api.callStatus = () => Promise.resolve({ call });
   await settings(app);
-  expect(activePanel().textContent).toContain(
-    'OpenAI GPT-Live · current-custom · WebRTC · Connecting',
-  );
+  expect(activePanel().textContent).toContain('OpenAI GPT-Live · current-custom · Connecting');
   expect(activePanel().textContent).not.toContain('confirmed-reasoning');
   call.state = 'ready';
   await push(() => app.env.tick());
@@ -3489,10 +3488,10 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   const { initial, saves } = voiceSettings(value);
   const adapter = initial.adapters[0]!;
   adapter.descriptor.settings.push(
-    field('interruptionSource', 'Detection', ['provider', 'local']),
+    field('detectionMode', 'Detection', ['provider', 'local']),
     {
       ...field('endSensitivity', 'End sensitivity', ['high', 'low']),
-      visibleWhen: { key: 'interruptionSource', value: 'provider' },
+      visibleWhen: { key: 'detectionMode', value: 'provider' },
       group: 'detection',
     },
     {
@@ -3541,7 +3540,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   });
   for (const fields of [adapter.defaults, adapter.values])
     Object.assign(fields, {
-      interruptionSource: 'provider',
+      detectionMode: 'provider',
       endSensitivity: 'high',
       prefix: 10,
       cost: 0,
@@ -3551,7 +3550,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   await choose('End sensitivity', 'low');
   expect(saves.at(-1)).toEqual(changed({ endSensitivity: 'low' }));
   await choose('Detection', 'local');
-  expect(saves.at(-1)).toEqual(changed({ endSensitivity: 'low', interruptionSource: 'local' }));
+  expect(saves.at(-1)).toEqual(changed({ endSensitivity: 'low', detectionMode: 'local' }));
   expect(activePanel().textContent).not.toContain('End sensitivity');
   await choose('Detection', 'provider');
   expect(combo('End sensitivity').dataset['value']).toBe('low');
@@ -4366,7 +4365,6 @@ test('home keeps the central voice action and configuration is only in Settings'
   expect(panel.querySelector('input, select, textarea, button')).toBeNull();
   expect(panel.textContent).toContain('OpenAI GPT-Live');
   expect(panel.textContent).toContain('gpt-live-1.1');
-  expect(panel.textContent).toContain('WebRTC');
   expect(panel.textContent).toContain('Source: Folder and profile settings');
   expect(panel.textContent).toContain('Source: unlock.toml');
   await click('Back to app');
@@ -6580,9 +6578,9 @@ test('typed call delivery appears only beside text replies and respects adapter 
   const adapter = initial.adapters[0]!;
   adapter.descriptor.settings.push({
     ...field('typedInput', 'Typed messages during a call', ['live', 'text-model']),
-    visibleWhen: { key: 'transport', value: 'websocket' },
+    visibleWhen: { key: 'pace', value: 'brisk' },
   });
-  adapter.values['transport'] = 'websocket';
+  adapter.values['pace'] = 'brisk';
   adapter.values['typedInput'] = 'live';
   await settings(app);
   expect(
@@ -6595,7 +6593,6 @@ test('typed call delivery appears only beside text replies and respects adapter 
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values['typedInput']).toBe('text-model');
   await click('Voice & audio');
   expect(activePanel().textContent).not.toContain('Typed messages during a call');
-  adapter.values['transport'] = 'webrtc';
   await click('Models');
   expect(activePanel().querySelector('[aria-label="Typed messages during a call"]')).toBeNull();
 });

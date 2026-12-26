@@ -113,7 +113,6 @@ export const geminiCases: LiveCase[] = detectionCases.map(({ variant, settings, 
     await probe('tools:native', () => verifyNativeTools(f, setup));
     await probe('audio', () => verifyAudio(f));
     await probe('interruption:provider', () => {
-      expect(f.selection.resolved.interruptionSource).toBe('provider');
       receive(f, interrupted);
       expect(events.at(-1)).toMatchObject({ type: 'outputInterrupted', observation: 'observed' });
     });
@@ -161,7 +160,7 @@ async function verifyReconnection(f: LiveFixture): Promise<void> {
   receive(f, { event_type: 'interaction.requires_reconnection' });
   expect(commands(f, offset)).toEqual([{ event_type: 'interaction.disconnect' }]);
   expect(events.at(-1)).toMatchObject({ type: 'rtc.offer_requested', providerGen: 7 });
-  expect(await live.negotiate!(sdpOffer)).toBe('answer');
+  expect(await live.negotiate(sdpOffer)).toBe('answer');
   // The new peer takes over the same interaction.
   expect(peer.requests.map(({ url }) => url.split('/v1beta')[1])).toEqual([
     '/interactions',
@@ -233,9 +232,6 @@ function verifyAudio(f: LiveFixture) {
   const { peer, live } = f;
   // Audio travels on the peer. The server sends the offer and no sound.
   expect(peer.requests[1]!.body).toEqual({ offer_sdp: sdpOffer });
-  expect(live.sendAudio({ header: { providerGen: 7 }, samples: new Int16Array(4) } as never)).toBe(
-    false,
-  );
   expect(peer.sent).toEqual([]);
   const offset = f.events.length;
   const input = f.envelope('Typed user input.');

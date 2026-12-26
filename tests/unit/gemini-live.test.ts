@@ -333,9 +333,8 @@ test.each(['connect_timeout', 'exchange_failed', 'closed'] as const)(
   },
 );
 
-test('Gemini sends only trusted setup, keeps audio on the peer and keeps both transcripts apart', async () => {
+test('Gemini sends only trusted setup and keeps both transcripts apart', async () => {
   const s = geminiFixture();
-  expect(s.live.sendAudio()).toBe(false);
   await s.start();
   expect(s.requests[0]).toMatchObject({
     url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
@@ -347,7 +346,6 @@ test('Gemini sends only trusted setup, keeps audio on the peer and keeps both tr
     system_instruction: 'Speak clearly.',
     generation_config: { speech_config: [{ voice: 'Kore' }] },
   });
-  expect(s.live.sendAudio()).toBe(false);
   const offset = s.events.length;
   s.receive(google.transcriptStart('tr_0', 'user'));
   s.receive(google.delta('tr_0', 'Hallo'));
@@ -385,11 +383,9 @@ test('Gemini sends only trusted setup, keeps audio on the peer and keeps both tr
   s.receive(google.transcriptStart('tr_2', 'model'));
   s.receive(google.delta('tr_2', 'Neu'));
   expect(s.events.at(-1)).toMatchObject({ responseId: 'gemini_1_1' });
-  s.live.reportPlayed({} as never);
   s.live.cancelResponse();
   s.live.submitToolResult('unknown', {} as never);
   s.live.close();
-  expect(s.live.sendAudio()).toBe(false);
 });
 
 test('Gemini gives each caller utterance its own input, also across an interruption', async () => {
@@ -709,7 +705,6 @@ test('relay clears the playback epoch on provider interruption and ends a limite
     ],
     false,
   );
-  expect(resolvedLive(config.values.profile).transport).toBe('webrtc');
   const selected = configuredLive(config.values);
   expect(selected.capabilities.toolMode).toBe('native');
   expect(() =>

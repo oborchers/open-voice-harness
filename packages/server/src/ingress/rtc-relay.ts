@@ -26,8 +26,7 @@ export class RtcRelay {
   control(control: AudioControl, link: ClientLink): boolean {
     if (control.type === 'webrtc_failed') {
       const { session, active } = this.options.state();
-      if (active && this.options.live.negotiate && control.playbackEpoch === session.playbackEpoch)
-        this.options.retry();
+      if (active && control.playbackEpoch === session.playbackEpoch) this.options.retry();
       return true;
     }
     if (control.type === 'provider_event') {
@@ -39,7 +38,6 @@ export class RtcRelay {
       state = o.state();
     if (
       control.playbackEpoch !== state.session.playbackEpoch ||
-      !o.live.negotiate ||
       this.offerGeneration !== state.session.providerGen
     )
       throw new AudioFrameError('WebRTC offer is out of sequence');

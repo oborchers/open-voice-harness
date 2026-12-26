@@ -20,7 +20,6 @@ import type {
   LiveRecordingHistory,
   LiveSocket,
   LiveSocketFactory,
-  PlaybackProgress,
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
@@ -35,7 +34,7 @@ import { GptRecording } from './gpt-recording';
 
 let connectionSequence = 0;
 
-export class GptLive implements LiveAdapter {
+export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
   readonly capabilities: LiveCapabilities;
   get immediateWork(): boolean {
     return (
@@ -336,9 +335,6 @@ export class GptLive implements LiveAdapter {
     this.recording?.started(session, this.forked, this.admitted);
   }
   /** Media travels between the browser and the provider. */
-  sendAudio(): boolean {
-    return false;
-  }
   inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean {
     return this.textInput.inject(input, mode);
   }
@@ -364,9 +360,6 @@ export class GptLive implements LiveAdapter {
     if (note) this.textInput.settle(note);
     this.responses?.result(callId, envelope);
     this.client?.result(callId, envelope);
-  }
-  reportPlayed(_progress: PlaybackProgress): void {
-    // Primary Live has no playback-feedback command. The OVH ledger owns receipts.
   }
   cancelResponse(): void {
     // Unsupported. Local stop sends no provider command and leaves input flowing.

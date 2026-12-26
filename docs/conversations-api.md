@@ -366,7 +366,7 @@ of provider sessions, provider usage seconds and safety-limit timers.
 A recorded zero is valid. A null value means no direct amount is available.
 `costs.complete` is false when usage collection started after the
 conversation was created or any recorded direct or unknown billing route
-has a gap. Each group identifies its provider, model and transport where
+has a gap. Each group identifies its provider and model where
 known, source, payer, execution route, and available pricing basis. The
 source is an open string so clients can retain amounts and billing routes
 when a new kind of usage is recorded.
@@ -375,8 +375,8 @@ distinguished from zero. Usage billed separately by an agent is shown under
 its own route and excluded from the direct estimate. Reported usage is
 separate from a price estimate. Provider usage can arrive after hangup.
 
-GPT-Live active seconds use the recorded rate for the priced model and
-transport. WebRTC standby is flagged when observed without a metered amount.
+GPT-Live active seconds use the recorded rate for the priced model.
+WebRTC standby is flagged when observed without a metered amount.
 Gemini Live 1 applies its standard rates to supported,
 classified tokens. Gemini Live 1 prices cached input at its cached rate when
 the report classifies it completely. The estimate can omit unclassified or
@@ -392,8 +392,7 @@ contains only typed entries. No separate session-create or session-select call
 is needed.
 
 After microphone permission, open `audio.url` as a WebSocket on this origin,
-using `audio.protocol`, then send `audio.hello`. `audio.transport` selects the
-relay's PCM client path or the WebRTC client path. GPT-Live and Gemini Live use
+using `audio.protocol`, then send `audio.hello`. GPT-Live and Gemini Live use
 WebRTC, so the returned hello includes `rtc`; continue the existing SDP
 negotiation. For Gemini Live also forward the data channel that
 `rtc.offer_requested` names, as described in the
@@ -450,15 +449,12 @@ never asks for it. Reading the recap records no playback receipt.
 
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Voice assistant text and agent results are
-initially stored as uncertain. `interrupted` means a provider turn with a
-correlated audio range was cut off, by the provider, speech, the stop control or
-a lost device, before its playback was confirmed. The stored text can run ahead
-of what was audible. A provider connection that closes during an answer also
-records `interrupted`. A lost browser connection or a missing receipt leaves
-`uncertain`, and so does every GPT-Live answer. `played` confirms uninterrupted device rendering
-through the end of the provider's correlated audio range. The correspondence
-between words and samples remains unknown. GPT-Live exposes no completed
-response audio range for this check, so its entries stay `uncertain`.
+initially stored as uncertain. Current voice adapters report no audio range for
+an answer, so voice entries stay `uncertain`. Stored history can contain
+`interrupted` or `played` from earlier versions. There, `interrupted` means an
+answer was cut off before its playback was confirmed, and `played` means
+uninterrupted device rendering through the end of its audio range. The stored
+text can run ahead of what was audible.
 See [GPT-Live playback evidence](live-capabilities.md#gpt-live-playback-evidence).
 Text answers without a call use `received` when the runtime stores them. The
 contract reserves `heard` for full content and playback evidence. Agent message

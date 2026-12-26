@@ -45,7 +45,6 @@ async function run() {
   };
   const device = new BrowserDevice(
     {
-      audio() {},
       speech() {},
       state: (state) => states.push(state),
       error() {
@@ -91,7 +90,6 @@ async function run() {
       clientGen: 1,
       providerGen: 1,
       playbackEpoch: 1,
-      transport: 'webrtc',
       detector: { implementation: 'silero' },
       player: {},
       earcons: false,
@@ -111,7 +109,7 @@ async function run() {
     probability = 0.55; // Suspicion ducks output without confirmed speech or a stop.
     await until(() => audio.volume < 0.9, 'Ducking active before device switch');
     const initial = peer.getSenders()[0]!.track!;
-    const epoch = (await device.position())!.playbackEpoch;
+    const epoch = device.rtc!.position().playbackEpoch;
     outputGroup = 'headphones';
     navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
     await until(
@@ -150,7 +148,7 @@ async function run() {
       'Resume recovered',
     );
     assert(peers === 1 && peer.signalingState === 'stable', 'Same peer and negotiation throughout');
-    assert((await device.position())!.playbackEpoch === epoch, 'Playback epoch retained');
+    assert(device.rtc!.position().playbackEpoch === epoch, 'Playback epoch retained');
     assert(meters === 1 && !audio.paused, 'Same remote meter and active output');
     assert(audio.volume < 0.9 && !audio.muted, 'Unknown groups retain ducking');
     assert(
