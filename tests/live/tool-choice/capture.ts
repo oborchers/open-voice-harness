@@ -23,6 +23,11 @@ export interface Capture {
   replaced: boolean;
   /** Set when the app's element did not play within the first second of sound. */
   held: Held | null;
+  /**
+   * What the app's element let through of each connection in turn, silent while it was held. A call
+   * that lost its connection has a second one.
+   */
+  connections: CapturedAudio[];
   errors: string[];
 }
 
@@ -42,6 +47,7 @@ interface PageCapture {
   codec: string;
   replaced: boolean;
   held: Held | null;
+  connections: PageAudio[];
   errors: string[];
 }
 type CaptureWindow = typeof window & { captured?(): Promise<PageCapture> };
@@ -55,7 +61,7 @@ function tapPeers() {
   let playedAt = 0;
   let soundAt = 0;
   let held: Held | null = null;
-  let tracks = 0;
+  const connections: { startMs: number; blocks: Float32Array[] }[] = [];
   const failed = (what: string) => (error: unknown) =>
     void errors.push(`${what}: ${String(error)}`);
   const script = (code: string) =>
@@ -109,19 +115,37 @@ function tapPeers() {
     if (soundAt && now - soundAt < 1000) held ??= holding(players.get(track));
   }
 
+  /** Keeps what the element let through, so a muted or paused answer reads as silence. */
+  function pass(
+    connection: (typeof connections)[number],
+    samples: Float32Array,
+    track: MediaStreamTrack,
+  ): void {
+    const element = players.get(track);
+    const silent = holding(element) !== null || element!.volume === 0;
+    connection.startMs ||= performance.timeOrigin + performance.now();
+    connection.blocks.push(silent ? new Float32Array(samples.length) : samples);
+  }
+
   function tap({ track, receiver }: RTCTrackEvent): void {
     if (track.kind !== 'audio') return;
-    // A second connection would mix its audio into the first.
-    if (tracks++) return void errors.push('A replaced connection was not recorded');
-    try {
-      receiver.transform = new RTCRtpScriptTransform(worker, {});
-    } catch (error) {
-      failed('encoded frames')(error);
-    }
+    // Only the first connection is recorded as it arrived, a later one only as it was played.
+    const first = !connections.length;
+    const connection = { startMs: 0, blocks: [] as Float32Array[] };
+    connections.push(connection);
+    if (first)
+      try {
+        receiver.transform = new RTCRtpScriptTransform(worker, {});
+      } catch (error) {
+        failed('encoded frames')(error);
+      }
     void context.resume();
     void loaded.then(() => {
       const node = new AudioWorkletNode(context, 'capture');
-      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => heard(data, track);
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        pass(connection, data, track);
+        if (first) heard(data, track);
+      };
       context.createMediaStreamSource(new MediaStream([track])).connect(node);
       node.connect(context.destination);
     }, failed('track tap'));
@@ -224,13 +248,18 @@ function tapPeers() {
     return whole;
   }
 
-  view.captured = async () => {
-    const whole = new Float32Array(blocks.reduce((sum, block) => sum + block.length, 0));
+  function joined(parts: Float32Array[]): Float32Array {
+    const whole = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
     let at = 0;
-    for (const block of blocks) {
-      whole.set(block, at);
-      at += block.length;
+    for (const part of parts) {
+      whole.set(part, at);
+      at += part.length;
     }
+    return whole;
+  }
+
+  view.captured = async () => {
+    const whole = joined(blocks);
     let delivered: PageAudio | null = null;
     if (frames.length)
       try {
@@ -242,8 +271,11 @@ function tapPeers() {
       played: blocks.length ? { startMs: playedAt, pcm: encode(whole) } : null,
       delivered,
       codec: frames[0]?.mime ?? '',
-      replaced: tracks > 1,
+      replaced: connections.length > 1,
       held,
+      connections: connections
+        .filter((connection) => connection.blocks.length)
+        .map(({ startMs, blocks: parts }) => ({ startMs, pcm: encode(joined(parts)) })),
       errors,
     };
   };
@@ -263,6 +295,11 @@ const audio = (source: PageAudio | null): CapturedAudio | null => {
 export async function readCapture(page: Page): Promise<Capture | undefined> {
   const captured = await page.evaluate(() => (window as CaptureWindow).captured?.());
   if (!captured) return undefined;
-  const { played, delivered, ...rest } = captured;
-  return { ...rest, played: audio(played), delivered: audio(delivered) };
+  const { played, delivered, connections, ...rest } = captured;
+  return {
+    ...rest,
+    played: audio(played),
+    delivered: audio(delivered),
+    connections: connections.map((connection) => audio(connection)!),
+  };
 }

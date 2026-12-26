@@ -5,11 +5,17 @@
 export interface Page {
   /** A message of the provider, forwarded like the page forwards it. */
   emit(event: object): void;
+  /** Sound of the provider beside its messages, at this pitch, on a peer that speaks. */
+  tone?(hz: number, ms: number): void;
+  /** Ends every sound that still runs. */
+  hush?(): void;
 }
 export interface DataPeer {
   attach(page: Page): void;
   /** A message the page sends to the provider, unchanged. */
   command(data: string): void;
+  /** The page closed the peer of this session. */
+  dropped?(): void;
 }
 
 const peers = new Map<string, DataPeer>();

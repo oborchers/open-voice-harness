@@ -66,7 +66,7 @@ export interface Answer {
 }
 
 /** About -40 dBFS: above the noise of a decoder, below any voice. */
-const audible = 328;
+export const audible = 328;
 
 interface Span {
   asked: number;

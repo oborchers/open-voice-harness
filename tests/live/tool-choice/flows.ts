@@ -3,6 +3,7 @@
  * provider. What counts as a hit is decided here, so a change of it makes recorded results stale.
  */
 import { probeCases } from './cases';
+import type { DisturbedResult } from './disturbed';
 import type { FirstAnswerResult } from './first-answer';
 import type { OfferResult } from './offer';
 import type { ProviderId } from './providers';
@@ -132,9 +133,10 @@ export function flowRuns(
   results: RunResult[],
   offers: OfferResult[],
   firstAnswers: FirstAnswerResult[] = [],
+  disturbed: DisturbedResult[] = [],
 ): FlowRun[] {
   const run = (
-    from: RunResult | OfferResult | FirstAnswerResult,
+    from: RunResult | OfferResult | FirstAnswerResult | DisturbedResult,
     name: string,
     hit: boolean,
   ): FlowRun => ({
@@ -152,5 +154,9 @@ export function flowRuns(
     ...firstAnswers
       .filter(measured)
       .map((result) => run(result, `first-answer-${result.language}`, result.answer!.complete!)),
+    // A run that never got to its disturbance, or could not be read, is no run of the flow.
+    ...disturbed
+      .filter((result) => result.hit !== null)
+      .map((result) => run(result, `${result.flow}-${result.language}`, result.hit!)),
   ];
 }

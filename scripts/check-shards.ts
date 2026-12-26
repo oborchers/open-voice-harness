@@ -7,6 +7,7 @@ export const browserShards = 4;
  * counts as `unlistedSeconds` and runs all the same.
  */
 export const testSeconds: Readonly<Record<string, number>> = {
+  'tests/browser/disturbed.test.ts': 120,
   'tests/browser/call-control.test.ts': 81,
   'tests/browser/history-scroll.test.ts': 54,
   'tests/browser/jump-to-end.test.ts': 64,

@@ -84,6 +84,11 @@ async function createOffer() {
   return peer.localDescription!.sdp;
 }
 
+/** Runs inside the page: the media of all peers ends at once, as when the network goes. */
+function closePeers() {
+  for (const peer of (window as ProbeWindow).peers) peer.close();
+}
+
 /** With a `url` the page opens the web app there and starts a conversation. */
 export async function browserVoice(
   samples: Int16Array,
@@ -129,6 +134,16 @@ export async function browserVoice(
           (window as ProbeWindow).peer!.setRemoteDescription({ type: 'answer', sdp: answer }),
         sdp,
       ),
+    /**
+     * A lost radio: the media ends without a farewell, the page is offline for `ms` and then has
+     * the network back.
+     */
+    async drop(ms: number) {
+      await page.evaluate(closePeers);
+      await page.context().setOffline(true);
+      await page.waitForTimeout(ms);
+      await page.context().setOffline(false);
+    },
     end: () => page.getByRole('button', { name: 'End call' }).first().click(),
     close: () => browser.close(),
   };

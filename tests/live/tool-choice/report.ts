@@ -1,4 +1,5 @@
 /** The JSON report and the short tables. */
+import type { DisturbedResult } from './disturbed';
 import type { Answer, FirstAnswerResult, Heard } from './first-answer';
 import type { OfferResult } from './offer';
 import type { ProviderId } from './providers';
@@ -186,5 +187,21 @@ export function firstAnswerTable(results: FirstAnswerResult[]): string {
       ...(voice && answer?.played.file ? [`    ${answer.played.file}`] : []),
       ...errors.map((error) => `  error: ${error}`),
     ])
+    .join('\n');
+}
+
+/** Per run, what became of the disturbed answer and what was heard around it. */
+export function disturbedTable(results: DisturbedResult[]): string {
+  return results
+    .flatMap((result) => {
+      const { provider, flow, language, hit, failures, stoppedMs, heard, errors } = result;
+      const verdict = hit === null ? 'NOT CHECKED' : hit ? 'pass' : 'FAIL';
+      const stopped = stoppedMs === undefined ? [] : [`stopped after ${stoppedMs ?? 'never'} ms`];
+      return [
+        [`${provider} ${flow}-${language}`, verdict, ...failures, ...stopped].join(' '),
+        ...Object.entries(heard ?? {}).map(([part, text]) => `    ${part}: "${text ?? ''}"`),
+        ...errors.map((error) => `  error: ${error}`),
+      ];
+    })
     .join('\n');
 }

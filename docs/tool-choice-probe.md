@@ -149,6 +149,37 @@ does not cover the web app, so measure again after a change of how the page rece
 The check runs in Chromium. In Playwright's WebKit the web app reports a blocked microphone with the
 probe's stand-in microphone, so a WebKit run needs its own stand-in first.
 
+## Interrupting and losing the connection
+
+`--interrupt-runs` and `--reconnect-runs` ask whether an answer survives what goes wrong while it
+is given. Each run is one call in which the model counts the twelve months, one sentence each,
+German and English in turn. They are spoken only.
+
+- **Interrupt:** at April a voice speaks over the count and asks for a sum. The page must be
+  playing then. The old answer must stop within 6 seconds of the voice, which Gemini Live reports as
+  an interruption and GPT-Live shows as the end of its playback. The caller must then hear the sum,
+  at most one month before it, no month after it and never December, in the same provider session.
+- **Lose the connection:** at April every media connection of the page closes without a farewell and
+  the page is offline for two seconds. The same call must have a provider again within 20 seconds
+  and be asked once to go on. The count must continue at the last month that was heard, one before
+  or one after it, and then month by month. After that the model answers a sum.
+
+What counts is what the caller could hear. The page records each connection as the app's playback
+element played it, silent while that element was muted or paused. The recording is transcribed
+again with `gpt-4o-mini-transcribe`, so these runs also need `OPENAI_API_KEY` for Gemini Live. The
+WAV files are in a folder beside the report (`<report>-disturbed/`). A run that never reached April
+or could not be transcribed counts as not checked. The times when the page played, went quiet and
+was asked to go on are in `marks` of the report.
+
+```sh
+bun run build
+bun tests/live/tool-choice-probe.ts --runs 0 --offer-runs 0 --interrupt-runs 2 --reconnect-runs 2 \
+  --max-usd 1 --report disturbed.json
+```
+
+This makes one run of each flow per provider and language, 8 runs. A real loss of the network can
+differ from this one, so it does not replace the check on a device.
+
 ## Paid run
 
 Build the web app once and install the browser. Put the keys only into the environment of the
