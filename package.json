@@ -41,6 +41,7 @@
     "generate:screenshot": "bun run build && bun node_modules/.bin/playwright install chromium --only-shell && bun tests/browser/readme-screenshot.ts",
     "test:agent-clients": "bun tests/live/agent-clients-probe.ts",
     "check:fast": "bun scripts/check-fast.ts",
+    "test:wait-live": "bun run build && bun tests/live/wait-probe.ts",
     "test:tool-choice": "bun run build && bun tests/live/tool-choice-probe.ts"
   },
   "devDependencies": {
