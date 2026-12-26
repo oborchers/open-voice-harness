@@ -5,6 +5,7 @@
 import type { LiveEvent } from '@ovh/core/contracts';
 import { probeCases } from './tool-choice/cases';
 import { replacementServers } from './tool-choice/catalog';
+import { browserClient } from './tool-choice/client';
 import { runCall, type CallRequest, type Runtime } from './tool-choice/session';
 
 export const waitFlows = ['noise', 'progress'] as const;
@@ -16,6 +17,10 @@ const notice = 'The kitchen window is still open.';
 const noticeSaid = /kitchen|window|küche|fenster/i;
 /** The text of `tool_progress` in the default profile. */
 const progressText = 'waiting for a tool';
+/** A status with which Google itself releases queued context. */
+const releases = ['google.idle', 'google.requires_action'];
+/** The least quiet after which a notice may follow speech, a little under the pause of one second. */
+const leastQuietMs = 950;
 
 export interface Entry {
   ms: number;
@@ -61,8 +66,21 @@ function recorder(timeline: Entry[]) {
     timeline.push({ ms: Math.round(performance.now() - from), ...entry });
 }
 
+/** Google's status updates, which the adapter does not report, as the page passes them on. */
+function status(frame: string, add: ReturnType<typeof recorder>): void {
+  if (!frame.includes('"provider_event"')) return;
+  const { data = '' } = JSON.parse(frame) as { data?: string };
+  const found = /"status":\s*"([a-z_]+)"/.exec(data)?.[1];
+  if (found) add({ what: `google.${found}` });
+}
+
 function watch(runtime: Runtime, add: ReturnType<typeof recorder>, heard: () => void): void {
+  let stored = false;
   runtime.store.subscribe((event) => {
+    if (!stored && JSON.stringify(event.data).includes(notice)) {
+      stored = true;
+      add({ what: 'notice.stored' });
+    }
     if (event.type.startsWith('tool.'))
       add({ what: event.type, text: (event.data as { id: string }).id });
     if (event.type !== 'playback.activity') return;
@@ -112,19 +130,25 @@ function judgeNoise(timeline: Entry[], real: boolean) {
   const quiet = timeline.findIndex((entry, i) => i > heard && entry.what === 'page.quiet');
   const sent = at(timeline, 'sent.notice');
   const stored = at(timeline, 'notice.stored');
+  const before = timeline.slice(0, sent < 0 ? timeline.length : sent);
+  const speech = before.filter(({ what }) => what.startsWith('page.')).at(-1);
   const google = timeline.some(({ what }) => what === 'userActivity' || what === 'transcript.user');
   const said = sent < 0 ? '' : spokenAfter(timeline, sent);
-  // A notice that arrives after the noise never had to wait for it.
+  // A notice that arrives after the noise never had to wait for it, and one that Google's own status
+  // released says nothing about the noise.
   const waited = stored >= 0 && (quiet < 0 || stored < quiet);
-  const conclusive = heard >= 0 && waited && !google;
+  const released = before.slice(Math.max(heard, 0)).some(({ what }) => releases.includes(what));
+  const conclusive = heard >= 0 && waited && !google && !released;
+  const quietMs =
+    sent >= 0 && speech?.what === 'page.quiet' ? timeline[sent]!.ms - speech.ms : null;
   return {
     conclusive,
     pageHeard: heard >= 0,
     googleHeard: google,
-    sentWhileHearing: sent >= 0 && (quiet < 0 || sent < quiet),
-    sentAfterQuietMs: quiet >= 0 && sent > quiet ? timeline[sent]!.ms - timeline[quiet]!.ms : null,
+    sentWhileHearing: sent >= 0 && speech?.what === 'page.hears',
+    sentAfterQuietMs: quietMs,
     said,
-    passed: conclusive && quiet >= 0 && sent > quiet && (!real || noticeSaid.test(said)),
+    passed: conclusive && (quietMs ?? 0) >= leastQuietMs && (!real || noticeSaid.test(said)),
   };
 }
 
@@ -164,18 +188,28 @@ const slowServers = replacementServers.map((server) => ({
   },
 }));
 
-export async function runWait(flow: WaitFlow, request: CallRequest, noise: Int16Array = hum()) {
+/** The caller is the web app in a browser. `prepare` runs in its page first, as for a stand-in. */
+export type WaitRequest = Omit<CallRequest, 'connect'> & {
+  prepare?: Parameters<typeof browserClient>[1];
+};
+
+export async function runWait(flow: WaitFlow, request: WaitRequest, noise: Int16Array = hum()) {
   const real = !request.replacement;
   const timeline: Entry[] = [];
-  let client: Awaited<ReturnType<CallRequest['connect']>> | undefined;
+  let client: Awaited<ReturnType<typeof browserClient>> | undefined;
   let url = '';
-  let posted: Promise<unknown> | undefined;
+  let posted: Promise<void> | undefined;
   const add = recorder(timeline);
   const call = await runCall(
     {
       ...request,
       async connect(address) {
-        client = await request.connect(address);
+        client = await browserClient(address, async (page) => {
+          await request.prepare?.(page);
+          page.on('websocket', (socket) =>
+            socket.on('framesent', ({ payload }) => status(String(payload), add)),
+          );
+        });
         return client;
       },
     },
@@ -186,7 +220,7 @@ export async function runWait(flow: WaitFlow, request: CallRequest, noise: Int16
         url = runtime.url;
         watch(runtime, add, () => {
           // The notice arrives while the page still hears the noise, so it has to wait.
-          if (flow === 'noise') posted ??= notify(url).then(() => add({ what: 'notice.stored' }));
+          if (flow === 'noise') posted ??= notify(url);
         });
       },
       async talk(caller) {

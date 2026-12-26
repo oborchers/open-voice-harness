@@ -9,7 +9,6 @@ import { parseArgs } from 'node:util';
 import { dataPeer } from '../browser/data-peer';
 import { pcmWave } from './pcm-wave';
 import { ProbeBudget } from './tool-choice/budget';
-import { browserClient } from './tool-choice/client';
 import { redactConsole, takeKeys } from './tool-choice/keys';
 import { probeCases } from './tool-choice/cases';
 import { probeProviders } from './tool-choice/providers';
@@ -67,7 +66,7 @@ async function main(): Promise<number> {
       {
         provider,
         secret: () => keys.get(probeProviders[provider].key),
-        connect: (url) => browserClient(url, values.replacement ? dataPeer : undefined),
+        ...(values.replacement ? { prepare: dataPeer } : {}),
         timing: { ...liveTiming, maxMs: liveTiming.maxMs + toolMs },
         input: 'speech',
         recording,
