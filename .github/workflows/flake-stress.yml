@@ -1,0 +1,41 @@
+name: Temporary flake stress
+on:
+  push:
+    branches: [fix/flaky-tests]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: catalog, file: integration/mcp.test.ts, filter: 'repeated cursor' }
+          - { name: typed, file: integration/artifact-insert.test.ts, filter: 'typed: every way out' }
+          - { name: probe, file: integration/tool-choice-probe.test.ts, filter: 'gpt-live fails the mistakes' }
+          - { name: reconnect, file: browser/call-control.test.ts, filter: 'phone reconnects after offline' }
+          - { name: device, file: browser/device-settings.test.ts, filter: 'selected audio devices' }
+          - { name: artifact, file: browser/artifact.test.ts, filter: 'comes back on phone' }
+          - { name: result-images, file: browser/result-images.test.ts, filter: 'returned image' }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile && bun run check build
+      - run: bun node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: |
+          for i in $(seq 1 $(nproc)); do yes >/dev/null & done
+          preload=""
+          case "${{ matrix.file }}" in integration/*) preload="--preload ./tests/coverage.preload.ts";; esac
+          fails=0
+          for i in $(seq 1 40); do
+            out=$(OVH_COVERAGE_FILE=/tmp/cov.json timeout 200 bun test $preload "tests/${{ matrix.file }}" -t "${{ matrix.filter }}" 2>&1) || { fails=$((fails+1)); echo "=== run $i"; echo "$out" | grep -v '^\[' | tail -60 | cut -c1-600; }
+          done
+          echo "RESULT ${{ matrix.name }} fails=$fails of 40"
+          test $fails -eq 0
