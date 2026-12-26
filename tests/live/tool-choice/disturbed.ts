@@ -32,6 +32,8 @@ type Language = Utterance['language'];
 const dropMs = 2000;
 /** How long the page may take to play what the model already says. */
 const playingMs = 3000;
+/** A silence this long after an answer tells that it has been played, not only captioned. */
+const playedOutMs = 2000;
 
 interface DisturbedRequest extends CallRequest {
   language: Language;
@@ -68,9 +70,8 @@ export interface DisturbedResult extends CallRecord, Verdict {
 interface Times {
   reached: boolean;
   playing: boolean;
-  /** When the caller began to speak over the answer and when they were done. */
+  /** When the caller began to speak over the answer. */
   startedAt: number;
-  endedAt: number;
   droppedAt: number;
   returnedAt: number;
   askedAt: number;
@@ -98,6 +99,14 @@ async function until(done: () => boolean, ms: number): Promise<boolean> {
   for (const end = performance.now() + ms; !done(); await Bun.sleep(25))
     if (performance.now() >= end) return false;
   return true;
+}
+
+/** Captions can run ahead of the sound, so the next step waits until the page has been quiet. */
+async function playedOut(marks: Mark[], ms: number): Promise<void> {
+  await until(() => {
+    const last = marks.filter(({ what }) => what === 'playing' || what === 'quiet').at(-1);
+    return last?.what !== 'playing' && Date.now() - (last?.at ?? 0) >= playedOutMs;
+  }, ms);
 }
 
 /** Waits for the fourth month and for its sound. False: the answer never got there. */
@@ -175,7 +184,6 @@ async function record(
     reached: false,
     playing: false,
     startedAt: 0,
-    endedAt: 0,
     droppedAt: 0,
     returnedAt: 0,
     askedAt: Infinity,
@@ -230,8 +238,8 @@ async function runInterrupt(request: DisturbedRequest): Promise<DisturbedResult>
       if (!(await reach(request, during, marks, times))) return;
       times.startedAt = Date.now();
       await during.speak(interjection(language));
-      times.endedAt = Date.now();
     });
+    await playedOut(marks, request.timing.maxMs);
   });
   const { times, capture, marks } = recorded;
   const ears: Ears = { request, errors: [], costUsd: 0 };
@@ -240,7 +248,7 @@ async function runInterrupt(request: DisturbedRequest): Promise<DisturbedResult>
   if (connections && times.reached)
     heard = {
       before: await listen(ears, 'before', between(connections, 0, times.startedAt)),
-      after: await listen(ears, 'after', between(connections, times.endedAt)),
+      after: await listen(ears, 'after', between(connections, times.startedAt)),
     };
   const run = {
     provider,
@@ -271,8 +279,10 @@ async function runReconnect(request: DisturbedRequest): Promise<DisturbedResult>
       );
     });
     if (!times.reached) return;
+    await playedOut(marks, request.timing.maxMs);
     times.askedAt = Date.now();
     await caller.say(question);
+    await playedOut(marks, request.timing.maxMs);
   });
   const { times, capture, marks } = recorded;
   const ears: Ears = { request, errors: [], costUsd: 0 };

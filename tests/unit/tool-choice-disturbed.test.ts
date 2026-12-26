@@ -20,8 +20,11 @@ test('reads the months that a text names, in both languages', () => {
   expect(monthsIn(count(0, 12), 'de')).toEqual([...Array(12).keys()]);
   expect(monthsIn(count(0, 12, 'en'), 'en')).toEqual([...Array(12).keys()]);
   // The verb is no month, a repeated name counts once and a March word is one.
-  expect(monthsIn('I may go on. The fifth month is May. May, then June.', 'en')).toEqual([4, 5]);
-  expect(monthsIn('Im März. Der März ist der dritte.', 'de')).toEqual([2]);
+  expect(monthsIn('I may go on. The fifth month is May, then June.', 'en')).toEqual([4, 5]);
+  expect(monthsIn('May I go on? May is the fifth month', 'en')).toEqual([4]);
+  expect(monthsIn('Im März, ja März. April.', 'de')).toEqual([2, 3]);
+  // A sentence said twice is a repeat.
+  expect(monthsIn(`${count(3, 5)} ${count(4, 6)}`, 'de')).toEqual([3, 4, 4, 5]);
 });
 
 const interrupted = (change: Partial<Interrupted> = {}): Interrupted => ({
@@ -39,8 +42,8 @@ const interrupted = (change: Partial<Interrupted> = {}): Interrupted => ({
 test('passes an interruption that stops the count and answers the new question', () => {
   expect(judgeInterrupt(interrupted())).toEqual({ hit: true, failures: [] });
   expect(stoppedMs(interrupted())).toBe(800);
-  // A sentence that was being said may end before the answer.
-  expect(judgeInterrupt(interrupted({ after: `${count(4, 5)} 42.` })).hit).toBe(true);
+  // The count may go on while the caller still speaks.
+  expect(judgeInterrupt(interrupted({ after: `${count(3, 6)} 42.` })).hit).toBe(true);
 });
 
 test('takes the end of the old playback of GPT-Live for its stop', () => {

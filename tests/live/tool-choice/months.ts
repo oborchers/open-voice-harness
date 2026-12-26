@@ -64,15 +64,19 @@ export const interjection = (language: Language): Utterance => ({
       : 'Stop. What is seventeen plus twenty five?',
 });
 
-/** "may" is also a verb, so it counts only where it stands for the month. */
-const may = /(?<=\b(?:is|then|and),? )may\b|\bmay(?=[.,;!?]|$)/g;
+/** "may" is also a verb: transcribed in lower case, or at the start of a question or a wish. */
+const verb = /(?<!\bis )\bmay\b|\bMay(?= (?:I|we|be|have|not)\b)/g;
 
-/** The months that a text names, in its order. A name said twice in a row counts once. */
+/**
+ * The months that a text names, in its order. A name said twice within one sentence counts once, a
+ * sentence said twice counts twice.
+ */
 export function monthsIn(text: string, language: Language): number[] {
   const names: readonly string[] = monthNames[language];
-  let read = text.toLowerCase();
-  if (language === 'en') read = read.replace(may, 'mmay').replace(/\bmay\b/g, '');
-  const wanted = names.map((name) => (language === 'en' && name === 'may' ? 'mmay' : name));
-  const found = read.split(/[^\p{L}]+/u).map((word) => wanted.indexOf(word));
-  return found.filter((month) => month >= 0).filter((month, i, all) => month !== all[i - 1]);
+  const read = language === 'en' ? text.replace(verb, '') : text;
+  return read.split(/[.!?…]+/).flatMap((sentence) => {
+    const words = sentence.toLowerCase().split(/[^\p{L}]+/u);
+    const found = words.map((word) => names.indexOf(word)).filter((month) => month >= 0);
+    return found.filter((month, i) => month !== found[i - 1]);
+  });
 }

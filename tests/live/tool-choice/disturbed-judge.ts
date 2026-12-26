@@ -15,6 +15,8 @@ export interface Mark {
 export const disturbanceLimits = {
   /** The longest the old answer may go on once the caller has begun to speak over it. */
   stopMs: 6000,
+  /** The months that may still come before the new answer: those said while the caller speaks. */
+  monthsBeforeAnswer: 3,
   /** The longest a call may take to have a provider again once the network is back. */
   returnMs: 20000,
 };
@@ -33,7 +35,9 @@ interface Run {
   /** The page played sound when the disturbance came. */
   playing: boolean;
   marks: Mark[];
-  /** What was heard before the disturbance and after it. Null without a transcription. */
+  /**
+   * What was heard before the disturbance came and from then on. Null without a transcription.
+   */
   before: string | null;
   after: string | null;
 }
@@ -60,14 +64,17 @@ export function stoppedMs({ provider, marks, startedAt }: Interrupted): number |
   return stop ? stop.at - startedAt : null;
 }
 
-/** What the caller hears after having spoken: the new answer, and at most the end of a sentence. */
+/**
+ * What the caller hears from the first word of their own on: the end of the old answer while they
+ * speak, then the new answer and no month any more.
+ */
 function newAnswer(after: string, language: Utterance['language']): string[] {
   const at = after.search(sum);
-  if (at < 0)
-    return ['no_new_answer', ...(monthsIn(after, language).length > 1 ? ['went_on'] : [])];
+  const old = monthsIn(at < 0 ? after : after.slice(0, at), language);
   return [
-    ...(monthsIn(after.slice(0, at), language).length > 1 ? ['went_on'] : []),
-    ...(monthsIn(after.slice(at), language).length ? ['month_after_answer'] : []),
+    ...(at < 0 ? ['no_new_answer'] : []),
+    ...(old.length > disturbanceLimits.monthsBeforeAnswer ? ['went_on'] : []),
+    ...(at >= 0 && monthsIn(after.slice(at), language).length ? ['month_after_answer'] : []),
   ];
 }
 
