@@ -56,6 +56,10 @@ command argument, log or a second credential file.
   A page whose scripts stand still while its media connection stays up cannot be
   cancelled; Google ends it after one hour without activity at the latest. The page
   itself hangs up after ten seconds without a sign of the server.
+- Typed messages outside a call, and messages with attachments, are answered by
+  `gemini-helium` with the same key. You can choose another Gemini text model
+  and thinking level per conversation. Costs follow
+  [Google's list prices](https://aistudio.google.com/docs/pricing).
 - Plain text typed during a call goes into Gemini's live session. The
   conversation records it as typed input and marks it `delivered` when the page
   is connected. Messages with attachments use the text model and show the answer

@@ -9,10 +9,10 @@ import type {
 } from '@ovh/core/contracts';
 import {
   configuredTextEffort,
-  hasResponsesChoices,
+  fitsTextProvider,
   replaceTextEffort,
   sdkModelProvider,
-  textReasoningModels,
+  textChoiceModels,
 } from '@ovh/live';
 import { dispatcherAccess, modelHttp } from '../platform/model';
 import { dispatcherSecrets, liveSecrets } from './secrets';
@@ -31,6 +31,12 @@ export function textModelConnection(profile: Profile, live?: SelectedLive) {
     descriptor: live.descriptor,
     source: 'live-adapter' as const,
   };
+}
+
+export function textModelFits(profile: Profile, live?: SelectedLive) {
+  const config = textModelConnection(profile, live)?.config;
+  if (config)
+    return (choice: { model?: string; effort?: string }) => fitsTextProvider(config, choice);
 }
 
 export function typedModelRoute(
@@ -84,16 +90,15 @@ export function typedModelRoute(
   };
 }
 
-/** Efforts come from the capability matrix, so only a known Responses model offers a choice. */
+/** Efforts come from the capability matrix, so only a known model offers a choice. */
 function textFacts(config: ModelConfig) {
-  const known = hasResponsesChoices(config)
-    ? textReasoningModels(config).find(({ id }) => id === config.model)
-    : undefined;
+  const choices = textChoiceModels(config);
+  const known = choices.find(({ id }) => id === config.model);
   const configured = configuredTextEffort(config)?.value;
   const effort = configured ?? known?.default;
   return {
     model: config.model,
-    selectable: hasResponsesChoices(config),
+    selectable: choices.length > 0,
     efforts: known ? [...known.efforts] : ([] as string[]),
     ...(effort ? { effort } : {}),
   };
@@ -102,8 +107,9 @@ function textFacts(config: ModelConfig) {
 function selectedTextConfig(base: ModelConfig, selected?: string, effort?: string): ModelConfig {
   const config = structuredClone(base);
   if (selected && selected !== config.model) {
-    const choice = textReasoningModels(config).find(({ id }) => id === selected);
-    if (!hasResponsesChoices(config))
+    const choices = textChoiceModels(config);
+    const choice = choices.find(({ id }) => id === selected);
+    if (!choices.length || !fitsTextProvider(config, { model: selected }))
       throw new InputError('This text connection does not support that model choice.');
     const configured = configuredTextEffort(config)?.value;
     if (
@@ -122,9 +128,7 @@ function selectedTextConfig(base: ModelConfig, selected?: string, effort?: strin
     delete config.output_cost_per_token;
   }
   if (effort !== undefined) {
-    const known = hasResponsesChoices(config)
-      ? textReasoningModels(config).find(({ id }) => id === config.model)
-      : undefined;
+    const known = textChoiceModels(config).find(({ id }) => id === config.model);
     if (!known?.efforts.some((value) => value === effort))
       throw new InputError(
         `This text connection does not support reasoning effort "${effort}" for ${config.model}.`,

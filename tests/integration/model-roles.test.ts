@@ -400,7 +400,7 @@ test('a configured client dispatcher is shared and Gemini starts without any add
   const voice = geminiPeer();
   const alone = fixture(gemini, { liveSockets: voice.factory });
   expect((await alone.read()).modelRoles).toMatchObject({
-    typed: { source: 'none' },
+    typed: { source: 'live-adapter', model: 'gemini-helium' },
     summaries: 'off',
     titles: { selected: 'off', available: [] },
   });

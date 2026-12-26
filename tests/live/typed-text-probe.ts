@@ -1,0 +1,303 @@
+/**
+ * Explicit paid probe for typed replies with Gemini. It sends nothing without --execute,
+ * never retries and reserves the worst-case price of each request before sending it.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { deflateSync } from 'node:zlib';
+import { conversationId, externalEnvelope, profileText, Store, taskText } from '@ovh/core';
+import { sdkModelProvider } from '@ovh/live';
+import { start } from '@ovh/server';
+import { parseId } from '@ovh/core/contracts';
+import type { JsonValue, LiveTool, ModelHttp, ModelTurn } from '@ovh/core/contracts';
+import { modelPrice } from '../../packages/live/src/model-pricing';
+import { openDatabase } from '../../packages/server/src/platform/database';
+import { clock, digest, identity } from '../../packages/server/src/platform/runtime';
+
+const { values } = parseArgs({
+  options: {
+    'max-usd': { type: 'string' },
+    model: { type: 'string', default: 'gemini-helium' },
+    report: { type: 'string' },
+    execute: { type: 'boolean', default: false },
+  },
+});
+const maxUsd = Number(values['max-usd']);
+const model = values.model;
+if (!(maxUsd > 0 && maxUsd <= 2) || !modelPrice(model, 0, 0))
+  throw new Error(
+    'Usage: typed-text-probe.ts --max-usd <0..2> [--model <gemini text model>] [--report <file>] [--execute]',
+  );
+const maxOutputTokens = 8192;
+/** Confirmed costs, plus the full reservation of every request without a usage report. */
+let spentUsd = 0;
+let openUsd = 0;
+let requests = 0;
+
+/** Bytes of the request overestimate its input tokens, images included. */
+const http: ModelHttp = (url, init) => {
+  const bytes = new TextEncoder().encode(init!.body as string).length;
+  const worst = modelPrice(model, bytes, maxOutputTokens)!.usd;
+  if (spentUsd + worst > maxUsd) throw new Error(`Cost cap USD ${maxUsd} reached`);
+  spentUsd += worst;
+  openUsd = worst;
+  requests++;
+  return fetch(url, init);
+};
+const provider = sdkModelProvider({
+  config: { adapter: 'google', model },
+  http,
+  maxRetries: 0,
+  key: () => Promise.resolve(process.env['GEMINI_API_KEY']),
+  usage: () => (usage) => {
+    if (usage.usd === undefined) return;
+    spentUsd += usage.usd - openUsd;
+    openUsd = 0;
+  },
+});
+
+const text = { type: 'string', minLength: 1 };
+/** Shapes that Model Context Protocol servers commonly send, unchanged. */
+const mcpTools: LiveTool[] = [
+  {
+    name: 'mcp__tracker__search',
+    description: 'Search the issue tracker. Returns issue IDs and titles.',
+    parameters: {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      type: 'object',
+      properties: {
+        query: text,
+        state: { anyOf: [{ enum: ['open', 'closed'] }, { type: 'null' }] },
+        limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
+        since: { type: ['string', 'null'], format: 'date-time' },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'mcp__tracker__read',
+    description: 'Read one issue by its ID. The body holds the current status.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { $ref: '#/$defs/IssueId' },
+        fields: { type: 'array', items: { enum: ['body', 'comments'] }, maxItems: 2 },
+        options: { type: 'object', propertyNames: { pattern: '^[a-z]+$' } },
+      },
+      required: ['id'],
+      $defs: { IssueId: { type: 'string', pattern: '^ISSUE-[0-9]+$' } },
+    },
+  },
+];
+
+/** A solid red 32x32 PNG. */
+function redSquare() {
+  const size = 32;
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const length = Buffer.alloc(4);
+    const crc = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    crc.writeUInt32BE(Bun.hash.crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.from([0, 0, 0, size, 0, 0, 0, size, 8, 2, 0, 0, 0]);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from('ff0000'.repeat(size), 'hex')]);
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]).toString('base64');
+}
+
+type Scenario = {
+  name: string;
+  task: string;
+  tools: LiveTool[];
+  image?: boolean;
+  /** Fake tool results by tool name. No tool runs. */
+  results?: Record<string, string>;
+  expect: RegExp;
+  calls?: string[];
+};
+
+async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store['create']>['id']) {
+  const envelope = (id: string, content: string) =>
+    externalEnvelope(store, sessionId, {
+      id,
+      source: 'builtin:probe',
+      kind: 'tool_result',
+      time: clock.now(),
+      text: content,
+    });
+  const exchanges: ModelTurn['exchanges'] = [];
+  const calls: string[] = [];
+  let signed = 0;
+  for (let step = 0; step < 4; step++) {
+    const response = await provider.turn(
+      {
+        instructions: profileText('Answer briefly. Use a tool when the answer needs it.'),
+        task: taskText(scenario.task),
+        tools: scenario.tools,
+        exchanges,
+        maxOutputTokens,
+        ...(scenario.image
+          ? {
+              attachments: [
+                {
+                  attachment: {
+                    id: parseId('upl', identity.next('upl')),
+                    conversationId: conversationId(sessionId),
+                    reference: 'attachment:probe',
+                    kind: 'image' as const,
+                    name: 'square.png',
+                    mediaType: 'image/png',
+                    size: 100,
+                  },
+                  external: envelope('image', 'square.png'),
+                  data: redSquare(),
+                },
+              ],
+            }
+          : {}),
+      },
+      AbortSignal.timeout(120_000),
+    );
+    signed += JSON.stringify(response.messages ?? []).includes('thoughtSignature') ? 1 : 0;
+    if (response.finish !== 'tools') {
+      const passed =
+        response.finish === 'stop' &&
+        scenario.expect.test(response.text) &&
+        (scenario.calls ?? []).every((name) => calls.includes(name));
+      return { name: scenario.name, passed, calls, signed, text: response.text.slice(0, 300) };
+    }
+    calls.push(...response.toolCalls.map(({ name }) => name));
+    exchanges.push({
+      response,
+      results: response.toolCalls.map(({ name }, index) =>
+        envelope(`result_${step}_${index}`, scenario.results?.[name] ?? 'No data.'),
+      ),
+    });
+  }
+  return { name: scenario.name, passed: false, calls, signed, text: 'Too many tool rounds' };
+}
+
+/** The tools a typed message really gets, read from a local server without any provider call. */
+async function typedTools(cwd: string) {
+  writeFileSync(
+    join(cwd, 'config.toml'),
+    'config_version=1\n[profile.live]\nadapter="gemini-live"\n',
+  );
+  const offered = Promise.withResolvers<LiveTool[]>();
+  // The local server gets a placeholder instead of the key and no way to a provider.
+  const offline = () => Promise.reject(new Error('The tool preflight makes no provider request'));
+  const placeholder = {
+    get: () => Promise.resolve('tool-preflight'),
+    set: () => Promise.reject(new Error('The tool preflight stores no secret')),
+  };
+  const server = start(
+    { cwd, home: cwd, port: 0 },
+    {
+      secrets: { registry: new Map([['env', placeholder]]) },
+      liveHttp: offline,
+      liveModelGet: offline,
+      textModel: {
+        turn(input) {
+          offered.resolve(input.tools);
+          return Promise.resolve({ text: 'Ready', toolCalls: [], finish: 'stop' });
+        },
+      },
+    },
+  );
+  try {
+    const session = server.store.events(0)[0]!.sessionId;
+    const sent = await fetch(
+      new URL(`/v1/conversations/${conversationId(session)}/messages`, server.url),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'probe-tools' },
+        body: JSON.stringify({ text: 'List the tools.' }),
+      },
+    );
+    if (!sent.ok) throw new Error(`Tool preflight failed with HTTP ${sent.status}`);
+    return await offered.promise;
+  } finally {
+    server.close();
+  }
+}
+
+const cwd = mkdtempSync(join(tmpdir(), 'ovh-gemini-probe-'));
+const store = new Store(openDatabase(':memory:'), clock, identity, { digest });
+const sessionId = store.create(cwd).id;
+try {
+  const tools = [...(await typedTools(cwd)), ...mcpTools];
+  const tracker = {
+    mcp__tracker__search: '[{"id":"ISSUE-42","title":"Login fails after update"}]',
+    mcp__tracker__read: '{"id":"ISSUE-42","body":"Status: fixed in build 7391."}',
+  };
+  const scenarios: Scenario[] = [
+    {
+      name: 'text de',
+      task: 'Wie heißt die Hauptstadt von Frankreich?',
+      tools: [],
+      expect: /Paris/i,
+    },
+    {
+      name: 'image en',
+      task: 'Which color is the attached square? One word.',
+      tools: [],
+      image: true,
+      expect: /red/i,
+    },
+    {
+      name: 'two tool rounds de, MCP schemas',
+      task: 'Suche im Ticketsystem den Anmeldefehler, lies das Ticket und nenne mir die Build-Nummer mit der Korrektur.',
+      tools,
+      results: tracker,
+      expect: /7391/,
+      calls: ['mcp__tracker__search', 'mcp__tracker__read'],
+    },
+    {
+      name: 'tool round en, own schemas',
+      task: 'Check with your tools which agents are available, then name them.',
+      tools,
+      results: { agent_list: '[{"name":"helper-ferret","status":"idle"}]' },
+      expect: /ferret/i,
+      calls: ['agent_list'],
+    },
+  ];
+  console.log(
+    JSON.stringify({
+      model,
+      maxUsd,
+      maxOutputTokens,
+      scenarios: scenarios.map(({ name }) => name),
+      tools: tools.map(({ name }) => name),
+      executed: values.execute,
+    }),
+  );
+  if (values.execute) {
+    if (!process.env['GEMINI_API_KEY']) throw new Error('Set GEMINI_API_KEY');
+    const results: JsonValue[] = [];
+    for (const scenario of scenarios) {
+      const result = await run(scenario, store, sessionId).catch((error: unknown) => ({
+        name: scenario.name,
+        passed: false,
+        error: error instanceof Error ? error.message.slice(0, 500) : 'Unknown error',
+      }));
+      results.push(result);
+      console.log(JSON.stringify(result));
+    }
+    const summary = { model, requests, spentUsd, results };
+    console.log(JSON.stringify({ requests, spentUsd }));
+    if (values.report) writeFileSync(values.report, JSON.stringify(summary, null, 2));
+    if (results.some((result) => !(result as { passed: boolean }).passed)) process.exitCode = 1;
+  }
+} finally {
+  store.close();
+  rmSync(cwd, { recursive: true, force: true });
+}
