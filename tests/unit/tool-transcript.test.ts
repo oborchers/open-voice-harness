@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
 import type { Call } from '@ovh/core/contracts';
-import { agentTranscript, callTranscript } from '../../packages/core/src/tool-transcript';
+import { agentTranscript } from '../../packages/core/src/agent-task';
+import { callTranscript } from '../../packages/core/src/tool-call';
 import { task } from './web-fakes';
 
 test('the tool transcript tracks live approvals and skips repeated record writes', () => {

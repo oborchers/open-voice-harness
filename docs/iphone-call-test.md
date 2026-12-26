@@ -10,7 +10,7 @@ tested builds `aae29642` and `b04dfcd7` came shortly before the v0.10.0 tag:
 - The hangup tone with the phone in silent mode
 - A notice left between two calls, read once at the start of the next call
 
-Still open are Chrome, the Home Screen launch, WebSocket, Gemini Live, the lock
+Still open are Chrome, the Home Screen launch, Gemini Live, the lock
 screen, Bluetooth and switching between apps.
 
 Use an authenticated Open Voice Harness instance over HTTPS. Record the release
