@@ -1,6 +1,7 @@
 config_version = 1
 
-# Verification: untested. Requires an installed and authenticated OpenCode CLI.
+# Verification: session startup passed with OpenCode 2.6.7 in a direct ACP client, not yet through OVH.
+# Without a sign-in or key, tasks run on OpenCode's own free models.
 [profile.agents.opencode]
 backend = "acp"
 command = "opencode"

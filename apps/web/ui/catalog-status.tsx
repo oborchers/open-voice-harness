@@ -6,6 +6,7 @@ export function CatalogStatus({
   retry,
   unavailable,
   empty,
+  reason,
 }: {
   loading: boolean;
   retry: () => void;
@@ -13,6 +14,8 @@ export function CatalogStatus({
   unavailable: boolean;
   /** The list loaded but offers nothing to choose. Shown as this text. */
   empty?: string | undefined;
+  /** Why it failed and what to do, where OVH knows it. Replaces the general line. */
+  reason?: string | undefined;
 }) {
   if (loading)
     return (
@@ -23,8 +26,8 @@ export function CatalogStatus({
   if (unavailable)
     return (
       <div className="space-y-2">
-        <p role="status" className="text-sm text-muted">
-          Couldn’t load the model list. Your current choice stays in effect.
+        <p role="status" className={reason ? 'text-sm text-warn' : 'text-sm text-muted'}>
+          {reason ?? 'Couldn’t load the model list. Your current choice stays in effect.'}
         </p>
         <Button onClick={retry}>Try again</Button>
       </div>

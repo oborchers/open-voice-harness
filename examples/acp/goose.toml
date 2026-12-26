@@ -1,0 +1,10 @@
+config_version = 1
+
+# Verification: session startup passed with Goose 1.64.0 in a direct ACP client, not yet through OVH.
+# Goose needs a provider and a model: run `goose configure`, or set GOOSE_PROVIDER and GOOSE_MODEL.
+[profile.agents.goose]
+backend = "acp"
+command = "goose"
+args = ["acp"]
+env_allow = []
+effect_guarantee = "opaque"

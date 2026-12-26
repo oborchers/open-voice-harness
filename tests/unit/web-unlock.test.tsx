@@ -142,6 +142,23 @@ test('agents are added, allowed to receive work and removed', async () => {
   ]);
 });
 
+test('agents that are not installed wait under More agents with a link to their maker', async () => {
+  const app = fakes();
+  app.capabilities.agents = [
+    { name: 'opencode', detected: true, runner: true, handWork: false },
+    { name: 'goose', detected: false, runner: true, handWork: false },
+  ];
+  await render(app, 'Agents');
+  const more = document.querySelector('details')!;
+  expect(more.open).toBe(false);
+  expect(more.textContent).toContain('Install Goose and make it available');
+  expect(more.textContent).not.toContain('OpenCode');
+  expect(more.querySelector('a')!.getAttribute('href')).toBe('https://goose-docs.ai/');
+  expect(page()).toContain('tasks run on OpenCode’s own free models.');
+  await click('Add agent OpenCode');
+  expect(changes(app)).toEqual([{ agents: { opencode: true } }]);
+});
+
 test('agent actions, checks and default choices reflect the active route', async () => {
   const app = fakes();
   const local: AgentSettingsTarget = {

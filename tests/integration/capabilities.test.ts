@@ -124,12 +124,26 @@ for (const name of ['claude', 'pi'] as const) {
   });
 }
 
+for (const name of ['opencode', 'goose'] as const) {
+  test(`adding ${name} needs no npx`, async () => {
+    const f = fixture(starter, [name]);
+    await f.change({ agents: { [name]: true } });
+    const added = (await f.settings()).agents.find((agent) => agent.name === name);
+    expect(added).toMatchObject({ detected: true, runner: true, configured: 'unlock' });
+    expect(f.runtime.config.values.profile.agents?.[name]).toMatchObject({
+      command: name,
+      args: ['acp'],
+    });
+  });
+}
+
 test('unusable requests are refused with a reason and change nothing', async () => {
   const f = fixture(starter, ['claude']);
   for (const body of [
     { agents: { claude: true } },
     { agents: { codex: true } },
     { agents: { pi: true } },
+    { agents: { goose: true } },
     { handWork: { codex: true } },
     { search: { mode: 'builtin', provider: 'searxng' } },
   ] satisfies CapabilityChange[]) {

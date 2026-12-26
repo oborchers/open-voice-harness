@@ -20,3 +20,28 @@ DR-1998 2027-01-25 POST /v1/conversations added the new `agent_key_missing` enum
 DR-1998 2027-01-25 DELETE /v1/conversations/{id} added the new `agent_key_missing` enum value to the `tasks/items/data/rejectionCode` response property for the response status `409`
 DR-1998 2027-01-25 POST /v1/conversations/{id}/resume added the new `agent_key_missing` enum value to the `snapshot/tasks/items/data/rejectionCode` response property for the response status `200`
 DR-1998 2027-01-25 GET /v1/session added the new `agent_key_missing` enum value to the `tasks/items/data/rejectionCode` response property for the response status `200`
+# DR-1999 (OpenCode und Goose in die Agentenliste aufnehmen)
+# https://github.com/oborchers/open-voice-harness/pull/364
+# A task for a Goose without provider and model fails with the new code agent_setup_missing. Only a
+# Goose agent returns it. Callers with a closed response validator must add it. Remove after the
+# comparison baseline includes this addition.
+DR-1999 2027-01-25 POST /v1/agents/cancel added the new `agent_setup_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/agents/result added the new `agent_setup_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/agents/status added the new `agent_setup_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/agents/submit added the new `agent_setup_missing` enum value to the `rejectionCode` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/conversations added the new `agent_setup_missing` enum value to the `snapshot/tasks/items/data/rejectionCode` response property for the response status `200`
+DR-1999 2027-01-25 DELETE /v1/conversations/{id} added the new `agent_setup_missing` enum value to the `tasks/items/data/rejectionCode` response property for the response status `409`
+DR-1999 2027-01-25 POST /v1/conversations/{id}/resume added the new `agent_setup_missing` enum value to the `snapshot/tasks/items/data/rejectionCode` response property for the response status `200`
+DR-1999 2027-01-25 GET /v1/session added the new `agent_setup_missing` enum value to the `tasks/items/data/rejectionCode` response property for the response status `200`
+# The agent list gained opencode and goose. A closed response validator must add both. Remove
+# after the comparison baseline includes this addition.
+DR-1999 2027-01-25 PUT /v1/settings/agent-target added the new `goose` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 PUT /v1/settings/agent-target added the new `opencode` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 GET /v1/settings/capabilities added the new `goose` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 GET /v1/settings/capabilities added the new `opencode` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 PUT /v1/settings/capabilities added the new `goose` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 PUT /v1/settings/capabilities added the new `opencode` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/settings/capabilities/apply added the new `goose` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/settings/capabilities/apply added the new `opencode` enum value to the `agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/settings/coding-agents added the new `goose` enum value to the `settings/agents/items/name` response property for the response status `200`
+DR-1999 2027-01-25 POST /v1/settings/coding-agents added the new `opencode` enum value to the `settings/agents/items/name` response property for the response status `200`
