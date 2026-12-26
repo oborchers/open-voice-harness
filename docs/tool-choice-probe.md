@@ -242,21 +242,22 @@ reaches its fixed model only as a backend message with a run.
 ## What we know
 
 Findings that still hold, with models `gemini-live-1` and `gpt-live-1.1` (reasoning model
-`gpt-6-luna`), both over WebRTC. Replace an entry when a newer measurement says otherwise. Earlier
+`gpt-6-luna`), over WebRTC and spoken unless an entry says otherwise. The counts are small: they show
+what a model did, not what it always does. Replace an entry when a newer measurement says otherwise. Earlier
 measurements are in the Git history of this file.
 
 ### Tool choice
 
-| Finding                                                                  | Evidence                                                                                                       |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Tools of connected servers must be in the offer from the start.          | Asking a session: 0 of 8 before, 2 of 2 after with Gemini Live (DR-2006).                                      |
-| The search must name servers whose tools are not declared.               | Large catalog with GPT-Live: 0 of 4 without that note, 6 of 6 with it (DR-2006).                               |
-| One search over all servers saves steps.                                 | GPT-Live: 2 steps instead of 4, about 37,000 instead of 62,000 tokens of the reasoning model (DR-2013).        |
-| GPT-Live calls a found tool through `mcp_call`, Gemini Live by its name. | 6 of 6 and 3 of 3 catalog runs (DR-2013).                                                                      |
-| Unused required fields get invented values.                              | Own tool with Gemini Live: first call right in 1 of 4, then 8 of 8 when fields could be left out (DR-2012).    |
-| GPT-Live needs a rule to hand a request over, or it only announces it.   | English own tool: 4 of 6 before, 16 of 16 after (DR-2022). Before the change no late handoff came within 20 s. |
-| Typed text in a GPT-Live call must also go to the reasoning model.       | 0 of 7 before, 6 of 6 after (DR-2020).                                                                         |
-| A tool can join during a call.                                           | Both providers called the new tool in the same turn in 2 of 2 runs (DR-2013).                                  |
+| Finding                                                                          | Evidence                                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tools of connected servers must be in the offer from the start.                  | Asking a session with Gemini Live: 0 of 8 before, over WebSocket and in part typed, 2 of 2 after (DR-2006).                                                                                                                     |
+| The search must name servers whose tools are not declared.                       | Large catalog with GPT-Live: 0 of 4 without that note, 6 of 6 with it (DR-2006).                                                                                                                                                |
+| One search over all servers saves steps.                                         | GPT-Live: 2 steps instead of 4, about 37,000 instead of 62,000 tokens of the reasoning model (DR-2013).                                                                                                                         |
+| GPT-Live calls a found tool through `mcp_call`, Gemini Live by its name.         | GPT-Live 6 of 6 catalog runs. Gemini Live 3 of 3 in English. In German it needed 4 to 5 steps and a corrected field in 3 of 3 (DR-2013).                                                                                        |
+| Unused required fields get invented values.                                      | Own tool with Gemini Live over WebSocket, typed: first call right in 1 of 4, then 8 of 8 when fields could be left out (DR-2012).                                                                                               |
+| GPT-Live needs a rule to hand a request over, or it sometimes only announces it. | English own tool: 4 of 6 before, 16 of 16 after. The earlier state did not offer connected tools directly. Another one that did missed 3 of 16 English handoffs, so the gain is smaller than the first pair suggests (DR-2022). |
+| Typed text in a GPT-Live call must also go to the reasoning model.               | 0 of 7 before, 6 of 6 after (DR-2020).                                                                                                                                                                                          |
+| A tool can join during a call.                                                   | Both providers called the new tool in the same turn in 2 of 2 runs (DR-2013).                                                                                                                                                   |
 
 ### Skills
 
@@ -273,14 +274,14 @@ measurements are in the Git history of this file.
 
 ### Speech and connection
 
-| Finding                                                                                                                   | Evidence                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Both providers send the start of the first answer, and Chromium plays it.                                                 | 8 of 8 on `38087451`, first sound after 1.0 to 1.2 s (DR-2032).                                       |
-| An iPhone needs a playing element before the first packet.                                                                | See [start of playback](iphone-call-test.md#start-of-playback).                                       |
-| The transcript runs ahead of the sound.                                                                                   | After a loss, 0 of 4 answers went on at the right place (DR-2033).                                    |
-| The model must be told the sentence to start again with.                                                                  | GPT-Live 4 of 4, Gemini Live 7 of 7. A number of missing sentences was ignored by GPT-Live (DR-2040). |
-| After an interruption the old answer stops within 2 s.                                                                    | 1.4 and 1.6 s with GPT-Live, 0.5 and 1.3 s with Gemini Live (DR-2033).                                |
-| A notice goes out one second after a noise that Google did not take for speech, and Gemini Live talks during a slow tool. | 2 of 2 each (DR-1988).                                                                                |
+| Finding                                                                                                                   | Evidence                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Both providers send the start of the first answer, and Chromium plays it.                                                 | 12 of 12 on `89ad69e7`, first sound after 0.8 to 1.2 s. Again 8 of 8 on `38087451`, 2026-12-26, four per provider, after 1.0 to 1.2 s (DR-2032). |
+| An iPhone needs a playing element before the first packet.                                                                | See [start of playback](iphone-call-test.md#start-of-playback).                                                                                  |
+| The transcript runs ahead of the sound.                                                                                   | After a loss, 0 of 4 answers went on at the right place (DR-2033).                                                                               |
+| The model must be told the sentence to start again with.                                                                  | GPT-Live 4 of 4, Gemini Live 7 of 7. A number of missing sentences was ignored by GPT-Live (DR-2040).                                            |
+| After an interruption the old answer stops within 2 s.                                                                    | 1.4 and 1.6 s with GPT-Live, 0.5 and 1.3 s with Gemini Live (DR-2033).                                                                           |
+| A notice goes out one second after a noise that Google did not take for speech, and Gemini Live talks during a slow tool. | 2 of 2 each on `09546c48`, 2026-12-26, with a synthetic hum and a tool of 12 s (DR-1988, #372).                                                  |
 
 ### Limits of the probe
 

@@ -15,7 +15,11 @@ The probes exist. This skill says which one to use and how to believe its answer
   20 USD per month. Always pass `--max-usd`. If approval or keys are missing, prepare the command
   and stop.
 - Keys go only into the environment of the probe. Never print, log or store them.
-- Run the same command with `--replacement faithful` first. It is free and finds wiring mistakes.
+- Rehearse for free where the probe can. Cases and offer runs take `--replacement faithful`, the
+  waiting cases take a plain `--replacement`. The first answer, interruption, lost connection and
+  `--record` have no rehearsal.
+- The probes for typed messages and for titles and summaries send nothing without `--execute`. Their
+  dry run ends well and has measured nothing: look for `"executed":true` or the results.
 - Check the commit and the working tree of the checkout you measure, then build. Write the commit
   down. A patch that did not apply measures the old product.
 
@@ -45,7 +49,9 @@ Measure **both providers**. A sentence that helps one can hurt the other.
    count: "7 of 8", never "works".
 4. **German and English, spoken.** Add typed runs when typed input takes another path.
 5. **In parallel, one report each.** Two or three processes at a time. Start long runs in the
-   background and put no `timeout` around them. It ends the probe without a report.
+   background and put no `timeout` around them. It ends the probe without a report. Never use
+   `--record` in parallel, because the processes overwrite each other's results. Record all reports once at the
+   end with `--record-reports`.
 6. **Control cases.** After a change to instructions or tools, also run the kinds that you did not
    mean to change.
 
@@ -84,6 +90,7 @@ Open the report and the recording before you change anything. A failed run has o
 - Put current findings into "What we know" in the probe document: date, commit, models, runs, result
   and what follows from it. Replace a finding that no longer holds. Git keeps the old one.
 - Put the numbers into the pull request, also when there was no gain, and name what was not measured.
-- Release results go into `tests/live/results/` with `--record`, never by hand.
+- Release results go into `tests/live/results/` with `--record` or `--record-reports`. Only an
+  exception that the owner approved is written by hand.
 - No keys, private names or real conversations in reports, fixtures or documents.
 - Say what a headless browser cannot show: a phone, a loudspeaker, a real loss of the radio.
