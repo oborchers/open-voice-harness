@@ -4,6 +4,8 @@ import type {
   InboxPage,
   InboxItem,
   InboxReadFilter,
+  InboxSeen,
+  InboxSeenReport,
   InboxStatus,
 } from '@ovh/core/contracts';
 
@@ -22,6 +24,7 @@ export interface InboxAccess {
     readState: 'read' | 'unread',
   ): Promise<InboxItem>;
   readAll(): Promise<InboxStatus>;
+  seen(report: InboxSeenReport): Promise<InboxSeen>;
 }
 
 export function readInbox(
@@ -47,6 +50,14 @@ export function readInbox(
       return fetch(`${base}/read-all`, { method: 'POST', credentials: 'same-origin' }).then(
         json<InboxStatus>,
       );
+    },
+    seen(report) {
+      return fetch(`${base}/seen`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(report),
+      }).then(json<InboxSeen>);
     },
     list(kind, readState, cursor, signal) {
       const params = new URLSearchParams({ kind, readState });

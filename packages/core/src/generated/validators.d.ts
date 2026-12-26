@@ -220,6 +220,9 @@ export function InboxDetail(data: unknown): data is import('../contracts/generat
 export function InboxReadState(data: unknown): data is import('../contracts/generated').InboxReadState;
 export function InboxReadFilter(data: unknown): data is import('../contracts/generated').InboxReadFilter;
 export function InboxReadChange(data: unknown): data is import('../contracts/generated').InboxReadChange;
+export function InboxVersion(data: unknown): data is import('../contracts/generated').InboxVersion;
+export function InboxSeenReport(data: unknown): data is import('../contracts/generated').InboxSeenReport;
+export function InboxSeen(data: unknown): data is import('../contracts/generated').InboxSeen;
 export function InboxCount(data: unknown): data is import('../contracts/generated').InboxCount;
 export function InboxStatus(data: unknown): data is import('../contracts/generated').InboxStatus;
 export function InboxHidden(data: unknown): data is import('../contracts/generated').InboxHidden;

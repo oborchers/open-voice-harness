@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
-import { voiceContext } from '../../packages/server/src/ingress/voice-context';
+import { connectionContext, voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { harness } from './helpers';
 
 function setup() {
@@ -17,7 +17,9 @@ function setup() {
       closed,
     });
   const context = (connecting = true) =>
-    JSON.parse(voiceContext(store, session, connecting).text) as {
+    JSON.parse(
+      (connecting ? connectionContext(store, session).content : voiceContext(store, session)).text,
+    ) as {
       artifact?: object;
       closedArtifacts?: { id: string; title: string; revision: number; changedBy: object }[];
       closedArtifactsTotal?: number;

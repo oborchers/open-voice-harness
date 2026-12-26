@@ -112,6 +112,7 @@ const coreOwnership = [
   {
     name: 'inbox',
     tables: ['inbox_hidden_notices', 'inbox_read_preferences'],
+    writers: { inbox_read_preferences: 'inbox/read-state.ts' },
     rank: 7,
     folders: ['inbox'],
     files: [],
