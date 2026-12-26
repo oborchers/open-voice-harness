@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The choice for typed messages during a call says "Text model".** It was called "Separate text model", although it is the text model of the same voice provider.
+- **API:** the documentation of `changedBy.name` of an artifact is corrected. It is the name to show, which a sender can choose with `sender`, and no confirmed identity. The behavior is unchanged.
+
 - **The example profiles use the default Live model.** They no longer name GPT-Live 1.1, so a copy of one now runs GPT-Live 1.2, like a new setup. It costs the same per minute. If your account does not list 1.2, add `model = "gpt-live-1.1"` under `[profile.live.adapters.gpt-live]`. The live probes and the release check measure the default model too, and `--model` compares another one.
 
 - **A call no longer waits for an MCP sign-in to be renewed.** When an MCP server states how long its access lasts, OVH now renews it in the last third of that time, beside the request that noticed it. That request goes on at once with the access it has. If the sign-in service is down for a moment, the old access stays in use until it expires, and OVH tries again after a pause. Only requests start a renewal, so an unused server is left alone. A refused renewal no longer deletes a newer sign-in that another OVH process stored meanwhile. A renewal by the command line or another connection no longer reconnects, which ended the requests in flight. Servers that state no lifetime behave as before. See [renewal of a sign-in](docs/mcp-clients.md#renewal-of-a-sign-in).
