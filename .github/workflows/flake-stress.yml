@@ -1,0 +1,47 @@
+name: Temporary flake stress
+on:
+  push:
+    branches: [fix/flaky-tests]
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [integration 4, browser 1, browser 2, browser 3, browser 4]
+        replica: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile && bun run check build
+      - run: bun node_modules/.bin/playwright install --with-deps chromium webkit
+      - name: Add diagnostics
+        run: |
+          python3 - <<'PY'
+          def patch(path, old, new):
+              text = open(path).read()
+              assert old in text, path
+              open(path, 'w').write(text.replace(old, new, 1))
+          patch('tests/integration/tool-choice-probe.test.ts', '      expect(result).toMatchObject({ passed: false',
+                "      if (!result.finished) console.log('TIMING', behaviour, JSON.stringify(result, (k, v) => (k === 'offered' || k === 'usage' ? undefined : v)));\n      expect(result).toMatchObject({ passed: false")
+          line = "      await output.filter({ hasText: 'System default' }).waitFor();"
+          patch('tests/browser/device-settings.test.ts', line,
+                "      await output.filter({ hasText: 'System default' }).waitFor().catch(async (error: unknown) => {\n"
+                "        console.log('TIMING', await main.content().then((html) => html.replace(/<(script|style|svg)[\\s\\S]*?<\\/\\1>/g, '').slice(-6000)));\n"
+                "        throw error;\n      });")
+          PY
+      - name: Run the shard three times
+        run: |
+          fails=0
+          for i in 1 2 3; do
+            bun run check ${{ matrix.kind }} > /tmp/out.log 2>&1 || { fails=$((fails+1)); echo "=== run $i"; grep -E 'TIMING|\(fail\)|error:|Timeout|waiting for|\.test\.ts:[0-9]+|^ *[-+] ' /tmp/out.log | cut -c1-6000 | head -60; }
+          done
+          echo "RESULT ${{ matrix.kind }} fails=$fails of 3"
