@@ -572,8 +572,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         profile: 'work',
         voice: {
           provider: { label: 'Provider', value: 'OpenAI GPT-Live', source: 'profile' },
-          model: { label: 'Model', value: 'gpt-live-1.1', source: 'defaults' },
-          transport: { label: 'Transport', value: 'WebRTC', source: 'browser-settings' },
+          model: { label: 'Model', value: 'gpt-live-1.1', source: 'browser-settings' },
         },
         sections: [
           { title: 'Voice', settings: [{ label: 'Voice', value: 'nuri', source: 'unlock' }] },

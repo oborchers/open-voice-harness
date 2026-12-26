@@ -45,3 +45,12 @@ DR-1999 2027-01-25 POST /v1/settings/capabilities/apply added the new `goose` en
 DR-1999 2027-01-25 POST /v1/settings/capabilities/apply added the new `opencode` enum value to the `agents/items/name` response property for the response status `200`
 DR-1999 2027-01-25 POST /v1/settings/coding-agents added the new `goose` enum value to the `settings/agents/items/name` response property for the response status `200`
 DR-1999 2027-01-25 POST /v1/settings/coding-agents added the new `opencode` enum value to the `settings/agents/items/name` response property for the response status `200`
+# DR-1971 (Alte PCM-Tonausgabe samt Echo-Sonderweg im Browser löschen)
+# https://github.com/oborchers/open-voice-harness/pull/371
+# Every voice call runs over WebRTC, so the field that told the voice transport is gone. No
+# operation is removed, and a client has nothing left to choose with it. Remove after the
+# comparison baseline includes this removal.
+DR-1971 2027-01-25 GET /v1/call removed the required property `call/oneOf[subschema #1]/voice/transport` from the response with the `200` status
+DR-1971 2027-01-25 POST /v1/conversations removed the required property `audio/transport` from the response with the `200` status
+DR-1971 2027-01-25 POST /v1/conversations/{id}/resume removed the required property `audio/transport` from the response with the `200` status
+DR-1971 2027-01-25 GET /v1/settings/effective removed the required property `voice/transport` from the response with the `200` status

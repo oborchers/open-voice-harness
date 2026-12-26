@@ -756,7 +756,6 @@ responsesModel="test-backend"
   await client.opened;
   client.ws.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   const welcome = (await client.next()) as AudioWelcome;
-  expect(welcome.transport).toBe('webrtc');
   expect(await client.next()).toMatchObject({ type: 'rtc.offer_requested' });
   client.ws.send(
     JSON.stringify({

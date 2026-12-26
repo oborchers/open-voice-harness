@@ -39,7 +39,6 @@ export const deviceEnvironment: DeviceEnvironment = {
     new AudioWorkletNode(context, 'ovh-audio', {
       numberOfInputs: 1,
       numberOfOutputs: 1,
-      outputChannelCount: [2],
       channelCount: 1,
       channelCountMode: 'explicit',
     }),

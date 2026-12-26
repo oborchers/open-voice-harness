@@ -86,7 +86,7 @@ test('a configured voice and reasoning change waits when it targets a different 
     const active = await f.currentCall();
     expect(active.call).toMatchObject({
       state: 'ready',
-      voice: { adapter: id, model: 'gpt-live-1.2', transport: 'webrtc' },
+      voice: { adapter: id, model: 'gpt-live-1.2' },
     });
     const next = await f.read({
       model: 'gpt-live-1',

@@ -252,7 +252,6 @@ test('browser control reports errors and audit lists changed fields without valu
     expect(
       runtime.store.events(0).find(({ type }) => type === 'provider.opened')?.data,
     ).toMatchObject({
-      transport: 'webrtc',
       modalities: { input: [], output: [] },
     });
     const options = { cwd: home, home, port: 0 };

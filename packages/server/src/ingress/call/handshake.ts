@@ -45,7 +45,6 @@ function resumeClient(
   if (!call.state.claimed) call.options.summary?.start(true);
   call.guard.claim(link, claim.resumed);
   call.state.claimed = true;
-  call.state.gap = claim.gap;
   call.channel.claim(link, call.state.session, explicitCallStart(control));
   call.options.store.voice.attached(call.state.session.id);
   call.state.session = claim.session;
@@ -67,35 +66,24 @@ function resumeClient(
     call.interrupt();
     call.state.session = call.options.store.connect(call.state.session.id, 'playback');
   }
-  call.state.pendingLine = undefined;
   call.state.awayAt = undefined;
   const welcome = () => {
     call.channel.send(
       JSON.stringify(welcomeFrame(call.state.session, call.options, token, claim.resumed)),
     );
   };
-  if (replaceClientProvider(call, claim.resumed, idleClosed, welcome)) return call.work.attach();
-  welcome();
+  replaceClientProvider(call, claim.resumed, idleClosed, welcome);
   call.work.attach();
-  call.channel.replayContext(call.state.session.providerGen);
-  if (call.state.ready) {
-    call.channel.send(
-      JSON.stringify({ type: 'ready', providerGen: call.state.session.providerGen }),
-    );
-    call.state.pendingLine = call.context.reentry(call.state.pendingLine, claim.gap);
-  }
 }
 
+/** A browser that says hello cannot resume the previous peer's direct media session. */
 function replaceClientProvider(
   call: CallRuntime,
   resumed: boolean,
   idleClosed: boolean,
   welcome: () => void,
-): boolean {
-  // A replacement browser cannot resume the previous peer's direct media session.
+): void {
   if (call.state.active) closeProvider(call, 'client_replaced');
-  if (call.state.active) return false;
   if (!resumed || idleClosed || call.recovery.allow('client.resume', 'transport_lost', 'control'))
     openProvider(call, false, welcome, idleClosed);
-  return true;
 }

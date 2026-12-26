@@ -2,7 +2,7 @@ import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
 
 export function requireLiveCapabilities(
   descriptor: LiveAdapterDescriptor,
-  cases: readonly { transport: string; model?: string; capabilities: readonly string[] }[],
+  cases: readonly { model?: string; capabilities: readonly string[] }[],
 ): void {
   const { id, settings, interruption, tools, context, resume, fork, usage } = descriptor;
   const modelOptions = settings.find(({ key }) => key === 'model')?.options;
@@ -39,19 +39,17 @@ export function requireLiveCapabilities(
         ].map((state) => 'speech-detection:' + state)
       : []),
   ];
-  for (const transport of descriptor.transports) {
-    for (const model of models) {
-      const verified = new Set(
-        cases
-          .filter((scenario) => scenario.transport === transport && scenario.model === model)
-          .flatMap(({ capabilities }) => capabilities),
+  for (const model of models) {
+    const verified = new Set(
+      cases
+        .filter((scenario) => scenario.model === model)
+        .flatMap(({ capabilities }) => capabilities),
+    );
+    const checks = model ? ['model:' + model, ...required] : required;
+    const missing = checks.find((capability) => !verified.has(capability));
+    if (missing)
+      throw new Error(
+        `Missing Live capability probe for ${id}${model ? ' with ' + model : ''}: ${missing}`,
       );
-      const checks = model ? ['model:' + model, ...required] : required;
-      const missing = checks.find((capability) => !verified.has(capability));
-      if (missing)
-        throw new Error(
-          `Missing Live capability probe for ${id} on ${transport}${model ? ' with ' + model : ''}: ${missing}`,
-        );
-    }
   }
 }

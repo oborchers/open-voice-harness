@@ -22,7 +22,7 @@ for (const reason of ['abort', 'revoke'] as const) {
         store,
         folder,
         control: { current: () => id, select() {}, remove() {} },
-        transport: 'websocket',
+        liveReady() {},
         searchYield: () => {
           yields++;
           if (reason === 'abort') signal.abort();

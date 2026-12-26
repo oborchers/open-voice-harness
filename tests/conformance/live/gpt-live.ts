@@ -81,7 +81,6 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1
         await verifyWire(f, probe, variant === 'configured');
         await probe('typed-input', () => verifyTypedInput(f, delegation));
         await probe('interruption:local', () => {
-          expect(f.selection.resolved.interruptionSource).toBe('local');
           expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
           const offset = f.peer.sent.length;
           f.live.cancelResponse();
@@ -240,7 +239,7 @@ async function verifyFork(f: LiveFixture, delegation: 'responses' | 'client'): P
           },
         }
       : { store: true };
-  expect(await live.negotiate!(sdpOffer)).toBe('answer');
+  expect(await live.negotiate(sdpOffer)).toBe('answer');
   expect(peer.requests.at(-1)).toMatchObject({
     url: 'https://api.openai.com/v1/live/sessions/stored%2Fsource/fork',
     body: {

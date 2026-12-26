@@ -410,7 +410,7 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
     voice: 'nuri',
     options: { backendModel: 'test' },
   });
-  await runtime.live.negotiate!(syntheticOffer);
+  await runtime.live.negotiate(syntheticOffer);
   await ready;
   expect(created.map(({ authorization }) => authorization)).toEqual([`Bearer ${sentinel}`]);
   const current = sockets[0]!;

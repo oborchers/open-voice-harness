@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **All voice runs over WebRTC, the old audio path is gone.** OVH no longer relays call audio. The server side audio packets, the browser's own player, the six second echo learning on the iPhone and the replay of missed audio after a reconnect are removed. Speech detection in the browser, call sounds, ducking, the hearing diagnosis, waking by speech and resuming work as before.
+- **Before you update a profile:** delete `startupMs`, `minMs`, `maxMs`, `backlogMs` and `trimBacklogSilence` from `[profile.player]`, `bufferSeconds` from `[profile.recovery]`, `inputBufferSeconds` from `[profile.idle]`, `backlogMs` and `sustainedBacklogSeconds` from `[profile.report]`, and `interruptionSource` from a GPT-Live adapter block. A profile that still names them does not start. A saved GPT-Live block that still names `interruptionSource` is ignored as a whole, so delete it from saved browser settings too.
+- **API:** the voice `transport` field is gone from conversation selection, usage groups, live voice selection and effective settings, and `transports` from the adapter descriptor.
+
 - **Hanging up frees the page at once.** After **End**, a hang-up by voice or from the lock screen, the call bar is gone and you can start the next call right away. Nothing is recorded or sent from that moment. The hang-up sound plays out in the background, and the microphone is released after it, so the phone's microphone indicator stays on for about two seconds. On an iPhone, a next call that you start during the sound ends it. See [check the hang-up sound](docs/iphone-call-test.md#check-the-hang-up-sound-and-the-next-call).
 
 - **Large tool catalogs load without stalling the server.** Each tool of a connected server cost one database write while its catalog was read, which also happens when a conversation is prepared. A catalog is now stored in one write.

@@ -300,18 +300,6 @@ export class Store {
       return entry;
     });
   }
-  markTranscript(
-    id: SessionId,
-    providerGen: number,
-    responseId: string,
-    hearing: 'played' | 'interrupted',
-  ): void {
-    this.transaction(() => {
-      const session = this.session(id);
-      for (const entry of this.conversations.markHearing(id, providerGen, responseId, hearing))
-        this.append(session, 'conversation.transcript', 'runtime', [id], entry);
-    });
-  }
   recordEvent(id: SessionId, type: string, data: unknown): void {
     this.transaction(() => this.append(this.session(id), type, 'audio', [id], data));
   }

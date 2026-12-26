@@ -2,8 +2,6 @@ import { expect } from 'bun:test';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
 
 const label = {
-  websocket: 'WebSocket',
-  webrtc: 'WebRTC',
   local: 'Local',
   provider: 'Provider',
   none: 'None',
@@ -64,7 +62,6 @@ function descriptorRows(descriptor: LiveAdapterDescriptor) {
   const models = descriptor.settings.find(({ key }) => key === 'model')?.options;
   return {
     Models: models?.map(({ value }) => value).join(', ') ?? 'None',
-    Transports: list(descriptor.transports),
     'Audio input': pcm(audio.input),
     'Audio output': pcm(audio.output),
     'Audio format conversion': label[audio.conversion],

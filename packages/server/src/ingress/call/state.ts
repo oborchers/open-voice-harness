@@ -61,8 +61,6 @@ export class CallState {
   claimed = false;
   awayAt: number | undefined;
   awayProviderGen: number | undefined;
-  pendingLine: string | undefined;
-  gap = 0;
 }
 
 export interface CallRuntime {

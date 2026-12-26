@@ -230,11 +230,11 @@ test('selection, idempotency, task results and deletion leave no restorable conv
 test('voice selection includes the WebRTC initial handshake for both providers', async () => {
   const f = fixture({ adapter: 'gpt-live' });
   const rtc = (await (await f.request('', 'POST', 'rtc')).json()) as ConversationSelection;
-  expect(rtc.audio.transport).toBe('webrtc');
   expect(rtc.audio.hello.capabilities).toEqual(['rtc']);
   const other = fixture({ adapter: 'gemini-live' });
-  const gemini = (await (await other.request('', 'POST', 'pcm')).json()) as ConversationSelection;
-  expect(gemini.audio.transport).toBe('webrtc');
+  const gemini = (await (
+    await other.request('', 'POST', 'rtc-gemini')
+  ).json()) as ConversationSelection;
   expect(gemini.audio.hello.capabilities).toEqual(['rtc']);
   f.store.close();
   other.store.close();

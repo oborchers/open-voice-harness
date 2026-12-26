@@ -95,7 +95,6 @@ export class AudioChannel {
   private readonly pending = new Map<ClientLink, number>();
   private invalidReconnects = 0;
   private lastInvalidAt = -Infinity;
-  private context: AudioContext | undefined;
   private unconfirmed = false;
   private terminalRecovery: TerminalRecovery | undefined;
   constructor(
@@ -134,8 +133,6 @@ export class AudioChannel {
       control.capabilities?.some((capability) => capability === 'resume-only') ?? false;
     try {
       const claim = store.claimVoice(sessionId, expected, { ...control, resumeOnly }, digest);
-      // A new connection starts with sound on. The browser repeats it while it is off.
-      store.voice.resetSound(sessionId);
       return claim;
     } catch (error) {
       const unavailable = error instanceof Conflict && error.message === 'resume_unavailable';
@@ -185,7 +182,7 @@ export class AudioChannel {
     const { resolved, store } = this.options;
     const model = resolved.connection.model;
     if (!model || !resolved.billing) return;
-    this.context = {
+    const context: AudioContext = {
       type: 'context',
       providerGen: event.providerGen,
       adapter: resolved.billing.adapter,
@@ -193,11 +190,7 @@ export class AudioChannel {
       receivedAt: new Date(store.voice.now()).toISOString(),
       reading: event.contextReading,
     };
-    this.send(JSON.stringify(this.context));
-  }
-
-  replayContext(providerGen: number): void {
-    if (this.context?.providerGen === providerGen) this.send(JSON.stringify(this.context));
+    this.send(JSON.stringify(context));
   }
 
   reject(link: ClientLink, reason: string): void {
@@ -237,7 +230,6 @@ export class AudioChannel {
   private sound(link: ClientLink, off: boolean): void {
     const { store, sessionId, lease } = this.options;
     if (link !== lease.current) throw new AudioFrameError('Control before hello');
-    store.voice.setSound(sessionId, off);
     store.recordEvent(sessionId, 'playback.sound', { type: 'sound', off });
   }
 

@@ -14,7 +14,7 @@ export const fakeCases: LiveCase[] = [
     async exercise({ live, peer }, probe) {
       expect(live).toBeInstanceOf(FakeLive);
       await probe('audio', async () => {
-        expect(await live.negotiate!(sdpOffer)).toBe(offlineSdpAnswer);
+        expect(await live.negotiate(sdpOffer)).toBe(offlineSdpAnswer);
       });
       await probe('tools:none', () => {
         expect(live.capabilities.toolMode).toBe('none');

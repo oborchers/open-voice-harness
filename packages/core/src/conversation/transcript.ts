@@ -102,28 +102,4 @@ export class Transcript {
       .query('UPDATE transcript SET value=?,model_value=? WHERE session_id=? AND sequence=?')
       .run(JSON.stringify(value), JSON.stringify(model), id, sequence);
   }
-  /** Settle what is still unconfirmed for one answer. A settled answer never changes again. */
-  markHearing(
-    id: SessionId,
-    providerGen: number,
-    responseId: string,
-    hearing: 'played' | 'interrupted',
-  ): TranscriptEntry[] {
-    const rows = this.db
-      .query(
-        "SELECT sequence,value FROM transcript WHERE session_id=? AND json_extract(value,'$.providerGen')=? AND json_extract(value,'$.responseId')=? AND json_extract(value,'$.role')='assistant' AND json_extract(value,'$.hearing')='uncertain'",
-      )
-      .all(id, providerGen, responseId) as Row[];
-    return rows.map((row) => {
-      const entry = {
-        ...(JSON.parse(row.value) as TranscriptEntry),
-        sequence: row.sequence,
-        hearing,
-      };
-      this.db
-        .query('UPDATE transcript SET value=? WHERE session_id=? AND sequence=?')
-        .run(JSON.stringify(entry), id, row.sequence);
-      return entry;
-    });
-  }
 }

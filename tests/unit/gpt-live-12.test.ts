@@ -22,7 +22,7 @@ for (const model of ['gpt-live-1.2', 'gpt-live-1.1'] as const) {
       });
       try {
         f.connect(7);
-        await f.live.negotiate!(sdpOffer);
+        await f.live.negotiate(sdpOffer);
         const wire = f.peer.requests[0]!.body;
         expect(wire).toHaveProperty('session.model', model);
         if (model === 'gpt-live-1.2' && speechEagerness !== undefined)
@@ -196,7 +196,7 @@ test('a silent success still tells the voice model that the request is settled',
     });
     try {
       f.connect(7);
-      await f.live.negotiate!(sdpOffer);
+      await f.live.negotiate(sdpOffer);
       return (f.peer.requests[0]!.body as ReturnType<typeof startup>).session;
     } finally {
       f.close();

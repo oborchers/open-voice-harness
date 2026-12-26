@@ -63,8 +63,6 @@ interface Recording {
   handedAt: number;
   answeredAt: number;
   workedAt: number;
-  /** When answer audio last passed the server. A WebRTC call carries none through it. */
-  heardAt: number;
   session: SessionId | undefined;
   /** Announced handoffs, and those whose reasoning response has started. */
   handoffs: Set<string>;
@@ -83,7 +81,6 @@ export function record(runtime: Runtime) {
     handedAt: 0,
     answeredAt: 0,
     workedAt: 0,
-    heardAt: 0,
     session: undefined,
     handoffs: new Set(),
     responding: new Set(),
@@ -110,9 +107,6 @@ export function record(runtime: Runtime) {
   runtime.live.subscribe((event) => {
     if (event.type === 'ready') ready();
     if (event.type === 'error') seen.errors.push(event.providerMessage ?? event.message);
-    // Not `outputActivity`: GPT-Live can send audio without a pause, silence included (see
-    // docs/playback-idle.md), so its captions tell when it has stopped speaking.
-    if (event.type === 'audio') seen.heardAt = performance.now();
     if (event.type === 'providerEvent' && event.delegationId) {
       // Every step of a handoff restarts the quiet time.
       seen.workedAt = performance.now();
@@ -121,6 +115,8 @@ export function record(runtime: Runtime) {
         seen.handedAt ||= performance.now();
       else seen.responding.add(event.delegationId);
     }
+    // Not `outputActivity`: GPT-Live can send audio without a pause, silence included, so its
+    // captions tell when it has stopped speaking.
     if (event.type !== 'transcript' || !seen.listening) return;
     if (event.role === 'user') seen.heard += event.text;
     else {
@@ -142,13 +138,12 @@ export function settled(
     busy: boolean;
     answeredAt: number;
     workedAt: number;
-    heardAt: number;
   },
   now: number,
   quietMs: number,
 ): boolean {
   if (!state.spoken || state.busy) return false;
-  const quiet = now - Math.max(state.answeredAt, state.workedAt, state.heardAt);
+  const quiet = now - Math.max(state.answeredAt, state.workedAt);
   return quiet >= (state.answeredAt >= state.workedAt ? quietMs : 2 * quietMs);
 }
 
@@ -170,7 +165,6 @@ async function answered(runtime: Runtime, seen: Recording, timing: Timing, known
       ),
       answeredAt: seen.answeredAt,
       workedAt: seen.workedAt,
-      heardAt: seen.heardAt,
     };
     if (settled(state, performance.now(), timing.quietMs)) return true;
     // An answer that is there at the deadline is scored for what it says.

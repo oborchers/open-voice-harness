@@ -53,7 +53,7 @@ Read [AGENTS.md](AGENTS.md), the [architecture](docs/architecture.md),
 - Keep production packages free of owner-specific names, paths, and hosts.
 
 A voice provider implements `LiveAdapterDefinition` and declares its model,
-transport, settings, and capabilities in its descriptor. Use the fake Live
+settings, and capabilities in its descriptor. Use the fake Live
 adapter and its [conformance probes](tests/conformance/live/fake.ts) as a
 starting point. Test each declared capability against the provider wire.
 

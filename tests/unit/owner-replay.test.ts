@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { effectiveConfig, parseEvent, profileText } from '@ovh/core';
 import { gptLiveCapabilities } from '@ovh/live';
-import { decodeAudio } from '@ovh/core/contracts';
-import { Player } from '../../apps/web/audio/player';
 import { startup } from '../../packages/live/src/protocol';
 import { Responses } from '../../packages/live/src/responses';
 import { interruptionReport } from '../../packages/server/src/ingress/report-interruptions';
@@ -19,7 +17,6 @@ const files = process.env['OVH_REPLAY_FIXTURE']
   ? [process.env['OVH_REPLAY_FIXTURE']]
   : [
       'restart',
-      'playback-idle',
       'false-stop',
       'real-interruption',
       'hosted-search',
@@ -75,98 +72,6 @@ function restart(r: Replay) {
     expect(
       r.events.some((e) => e.type === 'live.transcript' && e.data['role'] === 'assistant'),
     ).toBe(true);
-  } finally {
-    f.done();
-  }
-}
-function playback(r: Replay) {
-  const f = fixture(
-    { idle: { policy: 'auto', closeAfterSeconds: 15 } },
-    undefined,
-    gptLiveCapabilities,
-  );
-  try {
-    const c = f.client();
-    f.hello(c);
-    const player = new Player(24000);
-    player.configure(1, 1, 1);
-    const packets = r.events.filter((e) => e.type === 'playback.received');
-    expect(packets.length).toBeGreaterThan(100);
-    const origin = packets[0]!.at;
-    let next = 0,
-      cursor = c.sent.length,
-      segment = 0;
-    const output = [new Float32Array(240)];
-    // Only counts/timing are recorded. PCM and the 900 ms delivery stall are reconstructed.
-    for (let ms = 0; ms <= packets.at(-1)!.at - origin + 17000; ms += 10) {
-      while (next < packets.length && packets[next]!.at - origin <= ms) {
-        const e = packets[next++]!;
-        const samples = Int16Array.from({ length: Number(e.data['samples']) }, (_, i) =>
-          ms < 2000 ? Math.round(3000 * Math.sin((2 * Math.PI * 220 * i) / 24000)) : 0,
-        );
-        if (f.live.accepts(1))
-          f.emit({
-            type: 'audio',
-            providerGen: 1,
-            segment: segment++,
-            position: Number(e.data['position']) - Number(packets[0]!.data['position']),
-            audio: Buffer.from(samples.buffer).toString('base64'),
-            attribution: 'unknown',
-          });
-      }
-      if (ms < 2000 || ms >= 2900) {
-        for (const data of c.sent.slice(cursor))
-          if (typeof data !== 'string') player.receive(decodeAudio(data), ms);
-        cursor = c.sent.length;
-      }
-      player.render(output, ms * 24);
-      if (ms === 4000) {
-        expect(player.queuedSamples).toBeLessThanOrEqual(5760);
-        expect(player.metrics.discarded).toBeGreaterThan(0);
-        expect(player.metrics.rendered + player.metrics.discarded + player.queuedSamples).toBe(
-          player.metrics.received,
-        );
-      }
-      if (ms % 1000 === 0) {
-        const generations = { clientGen: 1, providerGen: 1, playbackEpoch: 1 };
-        f.relay.receive(
-          c.link,
-          JSON.stringify({
-            type: 'diagnostic',
-            ...generations,
-            time: ms,
-            queueSamples: player.queuedSamples,
-          }),
-        );
-        // The historical player predates media_output. Keep its queue-only observation path.
-        if (typeof player.playing === 'boolean')
-          f.relay.receive(
-            c.link,
-            JSON.stringify({
-              type: 'media_output',
-              ...generations,
-              time: ms,
-              playing: player.playing,
-            }),
-          );
-      }
-      f.time.advance(10);
-    }
-    expect(f.live.accepts(1)).toBe(false);
-    expect(c.closes).toBe(0);
-    expect(f.store.events(0).some((e) => e.type === 'idle.closed')).toBe(true);
-    f.relay.receive(
-      c.link,
-      JSON.stringify({
-        type: 'power',
-        state: 'wake',
-        clientGen: 1,
-        providerGen: 1,
-        playbackEpoch: 1,
-      }),
-    );
-    expect(f.inputs).toHaveLength(2);
-    expect(f.store.events(0).some((e) => e.type === 'idle.active')).toBe(true);
   } finally {
     f.done();
   }
@@ -299,7 +204,6 @@ function hosted(r: Replay) {
 const drivers = {
   'start-quiet': startQuiet,
   restart,
-  'playback-idle': playback,
   interruption,
   'hosted-search': hosted,
   'parrot-interruption': parrotInterruption,

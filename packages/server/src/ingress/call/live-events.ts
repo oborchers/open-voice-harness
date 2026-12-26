@@ -78,5 +78,4 @@ function providerReady(call: CallRuntime, event: Extract<LiveEvent, { type: 'rea
   call.idle.ready();
   call.context.start();
   call.continuation.askWhenHeard();
-  call.state.pendingLine = call.context.reentry(call.state.pendingLine, call.state.gap);
 }

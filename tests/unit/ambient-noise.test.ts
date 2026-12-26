@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
-import type { AudioPacket, PlayerConfig } from '@ovh/core/contracts';
+import type { PlayerConfig } from '@ovh/core/contracts';
 import { SileroDetector } from '../../apps/web/audio/detector';
-import { Player } from '../../apps/web/audio/player';
 import { SpeechSuspicion } from '../../apps/web/audio/speech-suspicion';
 import { rtcFixture, rtcWelcome, settleRtc } from './rtc-fixture';
 
@@ -75,65 +74,6 @@ async function webrtcCall(options: { fixedVolume?: boolean; player?: PlayerConfi
   };
 }
 
-async function pcmCall(config: PlayerConfig = {}) {
-  const player = new Player(24000, config);
-  player.configure(1, 1, 0);
-  const packet = (position: number): AudioPacket => ({
-    header: {
-      version: 1,
-      clientGen: 1,
-      providerGen: 1,
-      playbackEpoch: 0,
-      segment: 0,
-      position,
-      sampleRate: 24000,
-      samples: 768,
-    },
-    samples: new Int16Array(768).fill(16384),
-  });
-  let time = 0;
-  let position = 0;
-  let stoppedAt: number | undefined;
-  let gain = 0;
-  const hear = microphone({
-    speech: (speaking) => player.speech(speaking, time),
-    suspect: (speaking) => player.suspect(speaking, time),
-  });
-  const output = [new Float32Array(128)];
-  const call = {
-    player,
-    get time() {
-      return time;
-    },
-    get stoppedAt() {
-      return stoppedAt;
-    },
-    get gain() {
-      return gain;
-    },
-    confirm() {
-      player.confirmSpeech(time);
-    },
-    async frame(score: number) {
-      player.receive(packet(position), time);
-      position += 768;
-      for (let i = 0; i < 6; i++) {
-        const stop = player.render(output, (time + frameMs) * 24 - 768 + i * 128);
-        if (stop) stoppedAt ??= time;
-      }
-      gain = output[0]![127]! / 0.5;
-      time += frameMs;
-      await hear(score, time);
-    },
-    async noise(frames: number) {
-      for (let i = 0; i < frames; i++) await this.frame(noise(i));
-    },
-  };
-  // The answer is already audible when the noise starts.
-  for (let i = 0; i < seconds(0.5); i++) await call.frame(0);
-  return call;
-}
-
 test('sustained ambient noise only lowers a WebRTC answer and no audio is lost', async () => {
   const call = await webrtcCall();
   await call.noise(seconds(8));
@@ -156,18 +96,6 @@ test('with fixed element volume, as on iPhone, ambient noise never mutes the ans
   call.f.rtc.closePeer();
 });
 
-test('sustained ambient noise only lowers a WebSocket answer and every sample is played', async () => {
-  const call = await pcmCall();
-  await call.noise(seconds(8));
-  expect(call.stoppedAt).toBeUndefined();
-  expect(call.gain).toBeCloseTo(0.25);
-  expect(call.player.epoch).toBe(0);
-  expect(call.player.metrics.discarded).toBe(0);
-  expect(call.player.metrics.rendered + call.player.queuedSamples).toBe(
-    call.player.metrics.received,
-  );
-});
-
 test.each([
   [1.3, false],
   [4, false],
@@ -187,19 +115,6 @@ test.each([
   },
 );
 
-test.each([1.3, 4])(
-  'a WebSocket interruption over ambient noise stops as soon as the words arrive after %d s',
-  async (after) => {
-    const call = await pcmCall();
-    await call.noise(seconds(after));
-    expect(call.stoppedAt).toBeUndefined();
-    const heardAt = call.time;
-    call.confirm();
-    await call.frame(noise(0));
-    expect(call.stoppedAt).toBe(heardAt);
-  },
-);
-
 test('the Stop button and stopConfirmation none still stop at once over ambient noise', async () => {
   const button = await webrtcCall();
   await button.noise(seconds(4));
@@ -208,23 +123,10 @@ test('the Stop button and stopConfirmation none still stop at once over ambient 
   button.f.time.advance(15);
   expect(button.f.audios[0]!.muted).toBe(true);
   button.f.rtc.closePeer();
-  const pcmButton = await pcmCall();
-  await pcmButton.noise(seconds(4));
-  const pressedAt = pcmButton.time;
-  pcmButton.player.stop(0);
-  await pcmButton.frame(noise(0));
-  expect(pcmButton.stoppedAt).toBe(pressedAt);
-  // The packet of that frame belongs to the answer that was stopped.
-  expect(pcmButton.player.epoch).toBe(1);
-  expect(pcmButton.player.queuedSamples).toBe(0);
   const immediate = await webrtcCall({ player: { stopConfirmation: 'none' } });
   await immediate.frame(noise(0));
   expect(immediate.clears()).toEqual([]);
   await immediate.frame(noise(1));
   expect(immediate.clears()).toMatchObject([{ speechEvidence: 'local' }]);
   immediate.f.rtc.closePeer();
-  const pcm = await pcmCall({ stopConfirmation: 'none' });
-  const onset = pcm.time;
-  await pcm.noise(8);
-  expect(pcm.stoppedAt).toBeLessThanOrEqual(onset + 3 * frameMs);
 });

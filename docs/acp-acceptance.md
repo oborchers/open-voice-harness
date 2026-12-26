@@ -58,7 +58,7 @@ your secret-provider wrapper. It creates its own disposable file, uses the
 standard Claude profile and existing login, declines permission requests, caps
 the voice session at 60 seconds and the native task at three turns with a
 0.90 USD stopping threshold. That threshold cannot guarantee a pre-response
-cost ceiling. Its receipts remain uncertain because the driver has no player.
+cost ceiling. Its receipts remain uncertain, as all WebRTC receipts do.
 This probe is never part of `bun run check` and requires separate paid-run
 authorization.
 

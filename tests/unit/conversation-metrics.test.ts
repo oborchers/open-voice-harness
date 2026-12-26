@@ -28,7 +28,7 @@ test('only the viewed conversation contributes costs even when all its receipts 
       store,
       folder: '/workspace',
       control: { current: () => b, select() {}, remove() {} },
-      transport: 'websocket',
+      liveReady() {},
     });
     const direct = {
       source: 'text',

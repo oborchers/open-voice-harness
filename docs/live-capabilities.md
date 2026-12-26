@@ -54,7 +54,7 @@ stays unread. Personal read status never restricts model access to a valid notic
 | Models | None | None |  |
 | Transports | In-process | WebRTC | The browser gets a marker as SDP answer and keeps the call silent. No media peer is opened. |
 | Audio input | Mono PCM16LE at 24000 Hz | Mono PCM16LE at 24000 Hz | The descriptor declares this format. The browser sends no audio. |
-| Audio output | No generated media | Mono PCM16LE at 24000 Hz | Fixtures use this format for local audio. |
+| Audio output | No generated media | Mono PCM16LE at 24000 Hz | The descriptor declares this format. No audio is generated. |
 | Audio format conversion | None | None |  |
 | Interruption | None | None |  |
 | Stop speech from a button | No model speech | Unsupported | There is no model audio to stop. |
@@ -148,7 +148,7 @@ leaves live acceptance of `max` unconfirmed.
 ### GPT-Live playback evidence
 
 [Missing reply recovery](live-reply-recovery.md) uses an eight-second local
-activity or transcript-quiet estimate on both transports. It sends one Live
+activity or transcript-quiet estimate. It sends one Live
 instruction, preserves actual provider lifecycle observations, and can be
 disabled with an empty `profile.strings.reply_recovery`. This is not a provider
 voice-turn completion signal.
@@ -186,11 +186,11 @@ sound. Even an [audio output timestamp][web-audio-timestamp] would need a known
 final sample tied to the answer. A speech pause, delayed tail audio, and
 completed speech can all produce the same quiet reading.
 
-GPT-Live transcript entries stay `uncertain` after a local stop on either
-transport. A nonempty user transcript during a local speech candidate
-and the Stop button can clear local playback. Both the [WebRTC player](../apps/web/platform/rtc.ts) and the
-[browser controller](../apps/web/client/controller.ts) send a clear with the
-playback generation. It identifies the stream of audio the browser cleared.
+GPT-Live transcript entries stay `uncertain` after a local stop.
+A nonempty user transcript during a local speech candidate
+and the Stop button can clear local playback. The [WebRTC media path](../apps/web/platform/rtc.ts)
+then sends a clear with the playback generation through the
+[browser controller](../apps/web/client/controller.ts). It identifies the stream of audio the browser cleared.
 The [interruption handler](../packages/server/src/ingress/voice-interruption.ts)
 uses the transcript that arrived before the confirmed clear for steering. The
 fragment identifies user input, with no link to the answer it interrupted.
@@ -206,11 +206,10 @@ neither that field on transcript fragments nor an answer-specific interruption
 event. A steering command acknowledgement confirms the timeline append.
 It gives no answer ID and does not guarantee that the model acted on it.
 
-The [playback tracker](../packages/server/src/ingress/turn-playback.ts)
-uses an identified output turn to mark its text `interrupted`. Picking the
-most recent GPT-Live fragment could mark an earlier answer. Separately, marking
-an answer `played` needs evidence that the device rendered through a documented
-end of that answer.
+OVH therefore marks no stored GPT-Live answer as `interrupted` or `played`.
+Picking the most recent fragment could mark an earlier answer, and `played`
+would need evidence that the device rendered through a documented end of that
+answer.
 
 [openai-live-webrtc]: https://developers.openai.com/api/docs/guides/voice-webrtc?voice-api=live
 [openai-realtime-events]: https://developers.openai.com/api/reference/resources/realtime/server-events
@@ -238,7 +237,7 @@ Audio pricing for 1.1 remains versioned 2026-12-11. The independently checked
 0.02 USD/minute][openai-pricing], billed per second. Backend inference and tools
 are separate. The 1.2 video rate is 0.07 USD/minute and is not used by OVH.
 The documented context window remains 128000 tokens and calls last at most
-two hours. Offline conformance exercises every listed model on both transports.
+two hours. Offline conformance exercises every listed model.
 Actual 1.2 voice quality, interruptions, tool use, photo replies, notices between
 calls and reconnect still require a provider acceptance call by the operator.
 
@@ -339,7 +338,7 @@ Deferred rule files remain available through the reader.
 For other GPT-Live calls with room in the context budget, OVH sends trusted
 continuation packets after `session.started` using
 [`session.instructions.append`][openai-context]. Each packet stays within 500 tokens.
-On both transports, the context estimate counts the serialized setup
+The context estimate counts the serialized setup
 including the Responses instructions and tool declarations, plus the tokens in
 the split continuation packets. OVH uses the same budget when restoring history.
 The provider consumes these packets over time, so the startup prompt tells it to
@@ -371,7 +370,7 @@ Invalid combinations must fail before creating a provider connection.
 | Endpoint | Model selection | Transport | Settings and limits | Offline conformance |
 | --- | --- | --- | --- | --- |
 | [OpenAI Responses][text-responses] | Default for `openai`. Select any supported model ID. GPT-5.1 covers reasoning and function calls. | HTTP with server-sent events by default. Set `stream = false` for JSON. | Output tokens, reasoning effort, text verbosity, storage and sampling where the model supports it. The API has no stop sequences, seed, top-k or frequency/presence penalty fields. | `model-responses.test.ts` checks the default request, incremental text, completion, partial arguments, abort and replay with `store = false`. |
-| [GPT-Live Responses fallback][text-luna] | Uses `responsesModel` and the Live credential when no dispatcher is configured. GPT-6 Luna accepts image input. | Responses over HTTP with server-sent events for both Live voice transports. | `responsesEffort` selects reasoning effort. Separate inference uses the local tool catalog. | `typed-messages.test.ts` checks the endpoint, model, credential, reasoning, image bytes and dispatcher priority. |
+| [GPT-Live Responses fallback][text-luna] | Uses `responsesModel` and the Live credential when no dispatcher is configured. GPT-6 Luna accepts image input. | Responses over HTTP with server-sent events for Live voice. | `responsesEffort` selects reasoning effort. Separate inference uses the local tool catalog. | `typed-messages.test.ts` checks the endpoint, model, credential, reasoning, image bytes and dispatcher priority. |
 | [OpenAI Chat Completions][text-chat] | Select `api = "chat-completions"`. GPT-4.1 covers sampling and tool calls. | HTTP with server-sent events or JSON. | Sampling, penalties, seed, stop sequences and output tokens depend on the model. The endpoint has no top-k field. Use the model's documented reasoning effort and text verbosity where supported. | `model-provider.test.ts` checks the endpoint, generation fields, usage and tool exchange. |
 | [OpenRouter Chat Completions][text-openrouter] | Default with `openai-compatible`. Select a model with the required parameters and tool support, for example DeepSeek V4 Flash. | HTTP with server-sent events or JSON. | OpenRouter routes parameters according to model and provider. Use `reasoning_enabled` or `reasoning_effort` for models that accept them. | `model-provider.test.ts` checks reasoning settings, function arguments and replay of indexed reasoning details. |
 | [Ollama OpenAI endpoints][text-ollama] | Chat Completions is the default with `openai-compatible`. Opt into `api = "responses"` on a server that supports it. Choose an installed, tool-capable model, for example Gemma 4 or GPT-OSS. | HTTP with server-sent events or JSON. | Chat uses `max_tokens` and supports model-defined thinking effort. Use `store = false` on Ollama's stateless Responses endpoint. Ollama documents that stateful Responses and built-in web search are unavailable there. | `model-provider.test.ts` and `model-responses.test.ts` check both endpoints without credentials or network calls to Ollama. |

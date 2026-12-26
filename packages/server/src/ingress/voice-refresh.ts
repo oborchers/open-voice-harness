@@ -87,13 +87,6 @@ export class VoiceRefresh {
     this.refresh();
     return live.inject(resumeLine(store, id, line, gap), 'spoken', admit) !== false;
   }
-  reentry(line: string | undefined, gap: number): string | undefined {
-    if (!line || this.holdAttention()) return;
-    this.refresh();
-    const { live, store, sessionId: id } = this.options;
-    if (live.capabilities.contextInjection === 'unsupported') return line;
-    live.inject(resumeLine(store, id, line, gap), 'spoken');
-  }
   bridge(): void {
     if (this.holdAttention()) return;
     if (

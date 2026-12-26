@@ -315,7 +315,7 @@ function relayServer(world: World, live: LiveAdapter, { adapter, model }: Provid
     live,
     lease: new LastClient(),
     profile,
-    resolved: { ...resolvedLive(profile), transport: 'webrtc' },
+    resolved: resolvedLive(profile),
     input: () => ({
       instructions: profileText('prompt'),
       history: [],

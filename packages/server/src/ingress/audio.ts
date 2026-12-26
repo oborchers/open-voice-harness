@@ -293,8 +293,6 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
     } else if (g.playbackEpoch === this.state.session.playbackEpoch) {
       this.recordControl(control);
-      if (control.type === 'receipt' && this.state.active)
-        this.options.store.voice.budget(this.state.session.id, true);
     }
   }
   private recordControl(control: AudioControl): void {
@@ -309,6 +307,8 @@ export class VoiceRelay implements AudioRelay {
     this.idle.playback(control);
     this.continuation.control(control);
     recordPlaybackControl(this.options.store, this.state.session.id, control, this.options.live);
+    if (control.type === 'receipt' && this.state.active)
+      this.options.store.voice.budget(this.state.session.id, true);
   }
 
   private endRecovery(reason: Parameters<AudioChannel['stopRecovery']>[0], error: string): void {

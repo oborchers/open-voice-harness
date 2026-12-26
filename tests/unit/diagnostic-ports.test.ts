@@ -24,7 +24,7 @@ test('platform diagnostics follow connection triggers and remain active through 
       return Promise.resolve({ status: 200 });
     },
   });
-  const events: DeviceEvents = { audio() {}, speech() {}, state() {}, error() {} };
+  const events: DeviceEvents = { speech() {}, state() {}, error() {} };
   const ports: ClientPorts = {
     status() {},
     scheduler: { after: () => () => {} },
@@ -42,7 +42,6 @@ test('platform diagnostics follow connection triggers and remain active through 
       return {
         prepare: async () => {},
         configure: async () => {},
-        receive() {},
         stop() {},
         play: async () => {},
         close: () => {
@@ -71,7 +70,6 @@ test('platform diagnostics follow connection triggers and remain active through 
   expect(await wrapped.checkConnection!()).toBe(true);
   wrapped.status('active');
   socketEvents!.data(JSON.stringify({ type: 'ready' }));
-  socketEvents!.data(new Uint8Array());
   deviceEvents!.control!({ type: 'leaving' });
   deviceEvents!.control!({ type: 'webrtc_failed', clientGen: 1, providerGen: 1, playbackEpoch: 0 });
   socketEvents!.closed();
