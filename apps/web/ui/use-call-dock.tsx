@@ -78,10 +78,19 @@ function useWorkspaceCall(ports: Ports, authorized: boolean, ws: Workspace) {
 function hangUpLocal(ws: Workspace, status: Reading, local: boolean) {
   const { call } = status;
   if (!local || !call) return undefined;
-  return {
-    finish: () => finishCall(call, status, ws, true),
-    ending: ws.state.phase === 'ending',
-  };
+  return () => finishCall(call, status, ws, true);
+}
+
+/** A hang-up by voice or from the lock screen takes the call bar away as the dock's key does. */
+function useHangUpElsewhere(ws: Workspace, reading: Reading) {
+  const hungUp = ws.state.phase === 'idle' && ['ended', 'call_ended'].includes(ws.state.status);
+  const latest = useRef({ reading, live: ws.live });
+  latest.current = { reading, live: ws.live };
+  useLayoutEffect(() => {
+    const { reading, live } = latest.current;
+    if (hungUp && (reading.call?.conversationId ?? live) === live)
+      reading.endLocal(reading.call?.id, live);
+  }, [hungUp]);
 }
 
 function workspaceDock(ws: Workspace, reading: Reading) {
@@ -117,6 +126,7 @@ export function useCallDock({
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
   const activeCall = useWorkspaceCall(ports, authorized, ws);
   useReloadDeadline(ws, activeCall, ports.env);
+  useHangUpElsewhere(ws, activeCall);
   const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const reported = activeCall.call;
   const fitted = ws.calling || !!reported;

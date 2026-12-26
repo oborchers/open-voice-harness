@@ -174,6 +174,7 @@ function browserClient(
       startupClock: () => performance.timeOrigin + performance.now(),
       health,
       audioRunning: running,
+      closing: (closed) => mobile?.hold(closed),
       key,
       output,
       context,
@@ -258,7 +259,7 @@ export function createCall(
   };
   const report = (next: string, detail?: string) => {
     if (warning(next, detail)) return;
-    if (client.phase === 'idle' || client.phase === 'ending') {
+    if (client.phase === 'idle') {
       keys.reset();
       reset();
       recovery.reset();
@@ -351,7 +352,7 @@ function phoneRecovery(
 
 /** Only a phone needs a tap for its audio, and only while a call runs. */
 function phoneAudio(client: CallClient, mobile: MobileCall | undefined): AudioPaths | undefined {
-  if (!mobile?.tapForCapture || client.phase === 'idle' || client.phase === 'ending') return;
+  if (!mobile?.tapForCapture || client.phase === 'idle') return;
   const paths = client.audioPaths?.();
   return paths && { ...paths, held: paths.held || mobile.audioInterrupted() };
 }

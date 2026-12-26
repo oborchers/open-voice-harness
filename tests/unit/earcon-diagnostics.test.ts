@@ -155,3 +155,18 @@ test('earcons report scheduling, natural completion and timeout without claiming
     'timed_out',
   ]);
 });
+
+test('the sound of a closed device leaves the audio session to the next call', async () => {
+  const session = { type: 'play-and-record' };
+  const f = fixture(session);
+  await f.earcons.configure(true, { ended: '/ended.wav' });
+  await Promise.resolve();
+  session.type = 'auto';
+  const ending = f.earcons.play('ended');
+  // The next call is over too and plays its own sound, before the first one settles.
+  f.earcons.release();
+  session.type = 'playback';
+  f.sources[0]!.onended!();
+  await ending;
+  expect(session.type).toBe('playback');
+});
