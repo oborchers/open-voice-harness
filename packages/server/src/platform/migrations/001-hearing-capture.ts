@@ -5,8 +5,6 @@ export const initialHearingCaptureSchema = `
     id INTEGER PRIMARY KEY,
     session TEXT NOT NULL,
     received REAL NOT NULL,
-    source TEXT NOT NULL,
-    generation INTEGER NOT NULL,
     metadata TEXT NOT NULL,
     pcm BLOB NOT NULL
   );

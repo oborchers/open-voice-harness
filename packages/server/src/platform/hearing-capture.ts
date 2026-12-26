@@ -53,8 +53,8 @@ function capture(
   const exported = db.query('SELECT 1 FROM exported WHERE session=?');
   const prune = db.query('DELETE FROM chunks WHERE session=? AND received<?');
   const insert = db.query(`
-    INSERT INTO chunks(session, received, source, generation, metadata, pcm)
-    VALUES(?, ?, ?, ?, ?, ?)
+    INSERT INTO chunks(session, received, metadata, pcm)
+    VALUES(?, ?, ?, ?)
   `);
   const enabled = (id: SessionId) => !closed && !failed && !exported.get(id);
   const append = db.transaction((id: SessionId, chunk: HearingChunk, pcm: Buffer) => {
@@ -64,8 +64,6 @@ function capture(
     insert.run(
       id,
       chunk.receivedAtMs,
-      chunk.source,
-      chunk.providerGen,
       JSON.stringify(metadata),
       pcm,
     );
