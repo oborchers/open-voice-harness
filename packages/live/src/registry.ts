@@ -24,6 +24,7 @@ import type {
 } from '@ovh/core/contracts';
 import { fakeDescriptor, geminiDescriptor, gptDescriptor } from './adapter-descriptors';
 import { FakeLive, fakeLiveCapabilities } from './fake-live';
+import { isGeminiModel } from './gemini-models';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import {
@@ -262,6 +263,7 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
       needsDispatcher: false,
       // Gemini takes each schema as written, optional fields included.
       canonicalTools: true,
+      ...(isGeminiModel(connection.model) ? {} : { fixedTools: true as const }),
       summary: true,
     };
   },

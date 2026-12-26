@@ -317,16 +317,13 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(offer).not.toContain('"name":"mcp_call"');
     for (const name of ['mcp_auth', 'mcp_task_cancel', 'mcp_context'])
       expect(offer).not.toContain(`"name":"${name}"`);
-    const reply = await f.invoke('long', 'mcp_call', {
-      name: 'chosen__long_reply',
-      arguments: '{}',
-    });
+    const reply = await f.invoke('long', 'chosen__long_reply', {});
     expect(reply.status).toBe('succeeded');
     expect(await longResult(f, reply.result)).toMatchObject({ content: [{ type: 'text', text }] });
     expect(peer.calls).toHaveLength(1);
-    const task = await f.invoke('task', 'mcp_call', {
-      name: 'chosen__ask_session',
-      arguments: JSON.stringify({ name: 'fixture', text: 'Which build?' }),
+    const task = await f.invoke('task', 'chosen__ask_session', {
+      name: 'fixture',
+      text: 'Which build?',
     });
     expect(task).toMatchObject({ status: 'succeeded', result: { taskId } });
     const { callId } = task.result as { callId: string };

@@ -65,7 +65,9 @@ export function mcpVoiceTools(
     const tools = provider.admitted(available());
     const fitting =
       !tools.some(connected) || fits(tools) ? tools : tools.filter((tool) => !connected(tool));
-    return named(fitting, provider.current().updateTools !== undefined);
+    const changeable =
+      provider.current().updateTools !== undefined && !provider.resolved().fixedTools;
+    return named(fitting, changeable);
   }
   async function apply() {
     const current = active() ? provider.toolOffer() : undefined;

@@ -125,7 +125,7 @@ export function voiceRelay(
         tools,
         instructionCore(loaded, timestamp),
         available,
-        live.updateTools !== undefined,
+        live.updateTools !== undefined && !tools.resolved.fixedTools,
       );
       return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
     },

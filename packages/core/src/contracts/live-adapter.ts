@@ -74,6 +74,8 @@ export interface ResolvedLive {
   delegationSelection?: LiveDelegationSelection;
   /** The selected voice endpoint, model and transport support in-call delegation updates. */
   delegationUpdate?: true;
+  /** The selected model takes no change of its tools during a call. */
+  fixedTools?: true;
   /** Credential used by the adapter’s own reasoning requests during a call. */
   delegationCredentialSlot?: string;
   textModel?: { config: ModelConfig; credentialSlot: string; sharesDelegation?: true };

@@ -254,6 +254,14 @@ test('a provider that cannot change the offer keeps mcp_call for what arrives la
   for (const name of ['mcp_call', 'desk__ping']) expect(connects[0]).toContain(name);
 });
 
+test('a model that takes no tool change keeps mcp_call for what arrives later', async () => {
+  const options = workspace(gemini.replace('gemini-live-1', 'gemini-3.1-flash-live-preview'));
+  servers(options, { desk: httpPeer({ tools: [ask] }).url });
+  const tools = await startOffer('gemini', options).call('desk');
+  expect(tools.map(({ name }) => name)).toContain('desk__ask_session');
+  expect(offersCall(tools)).toBe(true);
+});
+
 test('mcp_call joins the running call with a tool that needs it', async () => {
   const listed = Promise.withResolvers<void>();
   const peer = geminiPeer();

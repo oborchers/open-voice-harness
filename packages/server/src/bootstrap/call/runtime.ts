@@ -25,13 +25,15 @@ export function callPolicy(
   const { needsDispatcher, readOnlyTools } = provider.resolved();
   if (!needsDispatcher) return () => true;
   const profile = provider.profile();
-  const catalog = services.tools.modelDefinitions();
+  // Read for each check, so that a tool that a search just found is allowed, too.
   return (name: string, input?: JsonValue) =>
-    catalog.some(
-      (tool) =>
-        tool.name === name &&
-        clientToolAllowed(profile, tool, readOnlyTools, input, services.tools.connected(name)),
-    );
+    services.tools
+      .modelDefinitions()
+      .some(
+        (tool) =>
+          tool.name === name &&
+          clientToolAllowed(profile, tool, readOnlyTools, input, services.tools.connected(name)),
+      );
 }
 
 export function voiceDispatcher(

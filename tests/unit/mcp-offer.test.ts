@@ -6,6 +6,7 @@ import { McpTools } from '@ovh/tools';
 import { strictFunction } from '../../packages/live/src/openai-strict';
 import { clientToolAllowed } from '../../packages/server/src/bootstrap/client-policy';
 import { planWithConnected } from '../../packages/server/src/bootstrap/live-instructions';
+import { callPolicy } from '../../packages/server/src/bootstrap/call/runtime';
 import { withoutSpareCall } from '../../packages/server/src/bootstrap/mcp-search-note';
 import { mcpCatalogs } from '../../packages/server/src/bootstrap/mcp-loading';
 import { mcpVoiceTools } from '../../packages/server/src/bootstrap/mcp-voice-tools';
@@ -301,6 +302,18 @@ test('instructions without room for connected tools start the call without them'
     (name) => name === 'a__large',
   );
   expect(names(plan.connection.tools)).toEqual(['read']);
+});
+
+test('client delegation allows a tool that a search found during the turn', () => {
+  let definitions = [tool('mcp_discover')];
+  const profile = { tools: { enabled: ['mcp_discover', 'mcp_call'] } };
+  const allowed = callPolicy(
+    { resolved: () => ({ needsDispatcher: true }), profile: () => profile } as never,
+    { tools: { modelDefinitions: () => definitions, connected: () => true } } as never,
+  );
+  expect(allowed('desk__ask')).toBe(false);
+  definitions = [...definitions, tool('desk__ask')];
+  expect(allowed('desk__ask')).toBe(true);
 });
 
 test('the permission for mcp_call covers a connected tool in client delegation', () => {
