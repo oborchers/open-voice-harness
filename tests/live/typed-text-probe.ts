@@ -12,11 +12,13 @@ import { conversationId, externalEnvelope, profileText, Store, taskText } from '
 import { sdkModelProvider } from '@ovh/live';
 import { start } from '@ovh/server';
 import { parseId } from '@ovh/core/contracts';
-import type { JsonValue, LiveTool, ModelHttp, ModelTurn } from '@ovh/core/contracts';
+import type { JsonValue, LiveTool, ModelHttp, ModelTurn, SessionId } from '@ovh/core/contracts';
 import { modelPrice } from '../../packages/live/src/model-pricing';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, digest, identity } from '../../packages/server/src/platform/runtime';
 import { sendsToApp } from './typed-cancel-verdict';
+import { recapQuestion, recapResults, seedRecap } from './typed-recap';
+import { plainRecap, recapLanguages, type RecapLanguage } from './typed-recap-verdict';
 
 const providers = {
   'gemini-live': { model: 'gemini-helium', key: 'GEMINI_API_KEY', config: { adapter: 'google' } },
@@ -33,6 +35,8 @@ const { values } = parseArgs({
     provider: { type: 'string', default: 'gemini-live' },
     model: { type: 'string' },
     report: { type: 'string' },
+    only: { type: 'string', default: '' },
+    runs: { type: 'string', default: '1' },
     execute: { type: 'boolean', default: false },
   },
 });
@@ -40,9 +44,10 @@ const maxUsd = Number(values['max-usd']);
 const live = values.provider as keyof typeof providers;
 const selected = Object.hasOwn(providers, live) ? providers[live] : undefined;
 const model = values.model ?? selected?.model ?? '';
-if (!selected || !(maxUsd > 0 && maxUsd <= 2) || !modelPrice(model, 0, 0))
+const runs = Number(values.runs);
+if (!selected || !(maxUsd > 0 && maxUsd <= 2) || !modelPrice(model, 0, 0) || !(runs >= 1))
   throw new Error(
-    'Usage: typed-text-probe.ts --max-usd <0..2> [--provider gemini-live|gpt-live] [--model <text model>] [--report <file>] [--execute]',
+    'Usage: typed-text-probe.ts --max-usd <0..2> [--provider gemini-live|gpt-live] [--model <text model>] [--only <case name part>] [--runs <n>] [--report <file>] [--execute]',
   );
 const maxOutputTokens = 8192;
 /** Confirmed costs, plus the full reservation of every request without a usage report. */
@@ -135,6 +140,8 @@ type Scenario = {
   image?: boolean;
   /** The product's own instructions for a typed message, instead of the short ones. */
   instructions?: ModelTurn['instructions'];
+  /** The history, texts and time that the product sends with a typed message. */
+  summary?: ModelTurn['summary'];
   /** Tools that the model must not call. */
   never?: string[];
   /** Fake tool results by tool name. No tool runs. */
@@ -160,6 +167,8 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
   const replies = (reply: string) =>
     typeof scenario.expect === 'function' ? scenario.expect(reply) : scenario.expect.test(reply);
   let signed = 0;
+  /** A typed answer keeps the text of every tool round, as the product does. */
+  let answer = '';
   for (let step = 0; step < 4; step++) {
     const response = await provider.turn(
       {
@@ -167,6 +176,7 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
           scenario.instructions ??
           profileText('Answer briefly. Use a tool when the answer needs it.'),
         task: taskText(scenario.task),
+        ...(scenario.summary && { summary: scenario.summary }),
         tools: scenario.tools,
         exchanges,
         maxOutputTokens,
@@ -193,14 +203,15 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
       AbortSignal.timeout(120_000),
     );
     signed += JSON.stringify(response.messages ?? []).includes('thoughtSignature') ? 1 : 0;
+    answer = [answer, response.text].filter(Boolean).join('\n\n');
     if (response.finish !== 'tools') {
       const passed =
         response.finish === 'stop' &&
-        replies(response.text) &&
+        replies(answer) &&
         !wrongTask &&
         (scenario.calls ?? []).every((name) => calls.includes(name)) &&
         !(scenario.never ?? []).some((name) => calls.includes(name));
-      return { name: scenario.name, passed, calls, signed, text: response.text.slice(0, 300) };
+      return { name: scenario.name, passed, calls, signed, text: answer.slice(0, 1500) };
     }
     calls.push(...response.toolCalls.map(({ name }) => name));
     wrongTask ||= response.toolCalls.some(
@@ -227,7 +238,11 @@ const cancellation = {
 };
 
 /** What a typed message really gets, read from a local server without any provider call. */
-async function typedOffer(cwd: string) {
+async function typedOffer(
+  cwd: string,
+  asked = 'List the tools.',
+  seed?: (server: ReturnType<typeof start>, session: SessionId) => Promise<void>,
+) {
   // No titles or summaries: they would call the provider around the injected text model.
   writeFileSync(
     join(cwd, 'config.toml'),
@@ -241,7 +256,7 @@ adapter="${live}"
 ${live === 'gpt-live' ? `[profile.live.adapters.gpt-live]\nresponsesModel="${model}"` : ''}
 `,
   );
-  const offered = Promise.withResolvers<Pick<ModelTurn, 'tools' | 'instructions'>>();
+  const offered = Promise.withResolvers<ModelTurn>();
   // The local server gets a placeholder instead of the key and no way to a provider.
   const offline = () => Promise.reject(new Error('The tool preflight makes no provider request'));
   const placeholder = {
@@ -264,18 +279,40 @@ ${live === 'gpt-live' ? `[profile.live.adapters.gpt-live]\nresponsesModel="${mod
   );
   try {
     const session = server.store.events(0)[0]!.sessionId;
+    await seed?.(server, session);
     const sent = await fetch(
       new URL(`/v1/conversations/${conversationId(session)}/messages`, server.url),
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'probe-tools' },
-        body: JSON.stringify({ text: 'List the tools.' }),
+        body: JSON.stringify({ text: asked }),
       },
     );
     if (!sent.ok) throw new Error(`Tool preflight failed with HTTP ${sent.status}`);
     return await offered.promise;
   } finally {
     server.close();
+  }
+}
+
+/** One typed recap of a seeded conversation, with the context that the product builds for it. */
+async function recap(language: RecapLanguage): Promise<Scenario> {
+  const folder = mkdtempSync(join(tmpdir(), 'ovh-typed-recap-'));
+  try {
+    const offer = await typedOffer(folder, recapQuestion(language), (server, session) =>
+      seedRecap(server, session, folder, language),
+    );
+    return {
+      name: `recap ${language}`,
+      task: recapQuestion(language),
+      tools: offer.tools,
+      instructions: offer.instructions,
+      summary: offer.summary,
+      results: recapResults(language),
+      expect: (reply) => plainRecap(language, reply),
+    };
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 
@@ -333,7 +370,11 @@ try {
     },
     cancels('cancel de', `Brich die Aufgabe ${task} ab.`),
     cancels('cancel en', `Cancel the task ${task}.`),
-  ];
+    ...(await Promise.all(recapLanguages.map(recap))),
+  ]
+    .filter(({ name }) => name.includes(values.only))
+    .flatMap((scenario) => Array<Scenario>(runs).fill(scenario));
+  if (!scenarios.length) throw new Error(`No case name contains "${values.only}"`);
   console.log(
     JSON.stringify({
       provider: live,
