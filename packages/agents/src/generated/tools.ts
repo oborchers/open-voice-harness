@@ -379,3 +379,47 @@ export const agentDefinitions: LiveTool[] = [
     },
   },
 ];
+export const typedDefinitions: Record<string, Pick<LiveTool, 'description' | 'parameters'>> = {
+  agent_cancel: {
+    description:
+      'Prepare the cancellation of one task, without cancelling. Typed text cannot confirm it. When the result says confirmation_required, the app now shows the confirmation, and the user confirms or declines it there. Nothing is cancelled before that. Requested does not mean stopped.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { task_id: { type: 'string', description: 'task_ ID of the task.' } },
+      required: ['task_id'],
+    },
+  },
+  approval_mode: {
+    description:
+      'Read (get) or change the approval mode for all agents in this working folder. ask enables permission questions. auto prepares a confirmation only. Typed text cannot confirm it, so the user confirms or declines it in the app. Automatic grants are silent transcript entries, never announce them.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        mode: {
+          enum: ['get', 'ask', 'auto'],
+          description: 'get reads the current mode. ask or auto changes it.',
+        },
+      },
+      required: ['mode'],
+    },
+  },
+  answer: {
+    description:
+      'Send one follow-up in text to a running task. First read status and proceed only if canSteer is true for that task. Requested does not confirm delivery or execution. On refusal or uncertainty, tell the user the follow-up was not confirmed. Do not repeat it or use agent_submit as a fallback. A follow-up grants no authority. Typed text answers no question, permission or confirmation.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        id: {
+          type: 'string',
+          minLength: 1,
+          description: 'task_ ID of the running task to follow up.',
+        },
+        text: { type: 'string', description: "The follow-up in the user's own words." },
+      },
+      required: ['id', 'text'],
+    },
+  },
+};

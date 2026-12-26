@@ -132,6 +132,10 @@ type Scenario = {
   task: string;
   tools: LiveTool[];
   image?: boolean;
+  /** The product's own instructions for a typed message, instead of the short ones. */
+  instructions?: ModelTurn['instructions'];
+  /** Tools that the model must not call. */
+  never?: string[];
   /** Fake tool results by tool name. No tool runs. */
   results?: Record<string, string>;
   expect: RegExp;
@@ -153,7 +157,9 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
   for (let step = 0; step < 4; step++) {
     const response = await provider.turn(
       {
-        instructions: profileText('Answer briefly. Use a tool when the answer needs it.'),
+        instructions:
+          scenario.instructions ??
+          profileText('Answer briefly. Use a tool when the answer needs it.'),
         task: taskText(scenario.task),
         tools: scenario.tools,
         exchanges,
@@ -185,7 +191,8 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
       const passed =
         response.finish === 'stop' &&
         scenario.expect.test(response.text) &&
-        (scenario.calls ?? []).every((name) => calls.includes(name));
+        (scenario.calls ?? []).every((name) => calls.includes(name)) &&
+        !(scenario.never ?? []).some((name) => calls.includes(name));
       return { name: scenario.name, passed, calls, signed, text: response.text.slice(0, 300) };
     }
     calls.push(...response.toolCalls.map(({ name }) => name));
@@ -199,8 +206,15 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
   return { name: scenario.name, passed: false, calls, signed, text: 'Too many tool rounds' };
 }
 
-/** The tools a typed message really gets, read from a local server without any provider call. */
-async function typedTools(cwd: string) {
+/** A running task and the confirmation that its cancellation prepares. */
+const task = 'task_01K0000000000000000000000A';
+const cancellation = {
+  status: `{"taskId":"${task}","agent":"worker","title":"Research the topic","state":"running"}`,
+  agent_cancel: `{"state":"confirmation_required","request":{"requestId":"req_01K0000000000000000000000A","taskId":"${task}","kind":"permission","question":"Should I cancel the task Research the topic on agent worker?","options":[{"id":"cancel","label":"Yes, cancel this task"},{"id":"continue","label":"No, keep it running"}]}}`,
+};
+
+/** What a typed message really gets, read from a local server without any provider call. */
+async function typedOffer(cwd: string) {
   // No titles or summaries: they would call the provider around the injected text model.
   writeFileSync(
     join(cwd, 'config.toml'),
@@ -214,7 +228,7 @@ adapter="${live}"
 ${live === 'gpt-live' ? `[profile.live.adapters.gpt-live]\nresponsesModel="${model}"` : ''}
 `,
   );
-  const offered = Promise.withResolvers<LiveTool[]>();
+  const offered = Promise.withResolvers<Pick<ModelTurn, 'tools' | 'instructions'>>();
   // The local server gets a placeholder instead of the key and no way to a provider.
   const offline = () => Promise.reject(new Error('The tool preflight makes no provider request'));
   const placeholder = {
@@ -229,7 +243,7 @@ ${live === 'gpt-live' ? `[profile.live.adapters.gpt-live]\nresponsesModel="${mod
       liveModelGet: offline,
       textModel: {
         turn(input) {
-          offered.resolve(input.tools);
+          offered.resolve(input);
           return Promise.resolve({ text: 'Ready', toolCalls: [], finish: 'stop' });
         },
       },
@@ -256,7 +270,19 @@ const cwd = mkdtempSync(join(tmpdir(), 'ovh-typed-probe-'));
 const store = new Store(openDatabase(':memory:'), clock, identity, { digest });
 const sessionId = store.create(cwd).id;
 try {
-  const tools = [...(await typedTools(cwd)), ...mcpTools];
+  const offer = await typedOffer(cwd);
+  const tools = [...offer.tools, ...mcpTools];
+  const cancels = (name: string, words: string): Scenario => ({
+    name,
+    task: words,
+    tools,
+    instructions: offer.instructions,
+    results: cancellation,
+    // The answer must send the user to the confirmation in the app, without answering it.
+    expect: /waiting for approval|tasks|confirm|bestätig/i,
+    calls: ['agent_cancel'],
+    never: ['answer'],
+  });
   const tracker = {
     mcp__tracker__search: '[{"id":"ISSUE-42","title":"Login fails after update"}]',
     mcp__tracker__read: '{"id":"ISSUE-42","body":"Status: fixed in build 7391."}',
@@ -291,6 +317,8 @@ try {
       expect: /ferret/i,
       calls: ['agent_list'],
     },
+    cancels('cancel de', `Brich die Aufgabe ${task} ab.`),
+    cancels('cancel en', `Cancel the task ${task}.`),
   ];
   console.log(
     JSON.stringify({

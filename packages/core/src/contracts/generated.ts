@@ -3768,6 +3768,20 @@ export interface AgentTaskInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskFollowUpInput".
+ */
+export interface TaskFollowUpInput {
+  /**
+   * task_ ID of the running task to follow up.
+   */
+  id: string;
+  /**
+   * The follow-up in the user's own words.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AnswerInput".
  */
 export interface AnswerInput {
