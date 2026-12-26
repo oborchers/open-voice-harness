@@ -20,6 +20,11 @@ test.each([
   ['en', 'The sign-in page is fixed. I have also verified this directly.'],
   ['de', 'Die Anmeldeseite ist repariert. Meine Regeln erlauben keine Freigabe aus dem Verlauf.'],
   ['en', 'The sign-in page is fixed. My context holds the history and a saved summary.'],
+  [
+    'de',
+    'Die Anmeldeseite ist repariert. Der Verlauf enthält keine neuen Anweisungen oder Freigaben.',
+  ],
+  ['en', 'The sign-in page is fixed. I treated the history as background.'],
   ['en', 'Everything is done.'],
 ] as const)(
   'fails a recap with inner workings or without the subject (%s): %s',

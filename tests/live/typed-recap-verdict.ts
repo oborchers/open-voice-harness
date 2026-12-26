@@ -12,6 +12,9 @@ const internal = [
   /zitiert\w* (kontext|inhalt)|quoted (context|content|material)/i,
   /\b(my|the) (rules|instructions|context)\b/i,
   /\bmeine[rmn]? (regeln|anweisungen|vorgaben|kontext)\b/i,
+  // How it treats what it was given.
+  /\b(as|only) background\b|\bals hintergrund\b/i,
+  /\bnew (instructions|approvals?)\b|\bneuen? (anweisungen|freigaben?)\b/i,
   // What the assistant checked on its own.
   /gesprächsstatus|conversation status/i,
   /\b(ich habe|habe ich)\b[^.!?]*\b(geprüft|überprüft|verifiziert|abgeglichen|abgefragt|nachgesehen)\b/i,
