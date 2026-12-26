@@ -104,6 +104,38 @@ test('a replaced access that the server still accepts stays redacted', async () 
   expect(provider.redact('first second')).toBe('[credential] [credential]');
 });
 
+test('an access stays redacted across two renewals', async () => {
+  const { state, provider, call } = fixture();
+  state.now = due;
+  await call();
+  await settle();
+  state.answer = () => Response.json(tokens('third'));
+  state.now = due * 2;
+  await call();
+  await settle();
+  await call();
+  expect(stored(state.grant)).toBe('third');
+  expect(provider.redact('first second third')).toBe('[credential] [credential] [credential]');
+});
+
+test('a renewal by another writer is taken over, a different sign-in is not', () => {
+  const { state, provider } = fixture();
+  const signIn = (name: string, accountId?: string) => ({
+    resource,
+    client: { client_id: 'fixture-client' },
+    tokens: tokens(name),
+    ...(accountId ? { accountId } : {}),
+  });
+  state.grant = signIn('second');
+  expect(provider.adoptRenewal()).toBe(true);
+  expect(provider.tokens()?.access_token).toBe('second');
+  state.grant = signIn('other', 'another-account');
+  expect(provider.adoptRenewal()).toBe(false);
+  state.grant = { resource };
+  expect(provider.adoptRenewal()).toBe(false);
+  expect(provider.tokens()?.access_token).toBe('second');
+});
+
 test('without a lifetime, without use and after the expiry nothing is renewed ahead', async () => {
   const unknown = fixture(tokens('first', null));
   unknown.state.now = due;

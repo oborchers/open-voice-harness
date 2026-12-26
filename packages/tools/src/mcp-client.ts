@@ -143,6 +143,11 @@ export class McpClient {
     if (!this.oauth) {
       this.oauth = this.authorization();
     } else if (!this.oauth.isCurrent()) {
+      // A reconnect would end the requests in flight. A renewal of the same sign-in needs none.
+      if (this.client && this.status === 'ready' && this.oauth.adoptRenewal()) {
+        this.observation('authorization', { reason: 'grant_changed' });
+        return;
+      }
       const account = this.oauth.taskAccount();
       this.disconnect();
       this.oauth = this.authorization();

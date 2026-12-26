@@ -66,6 +66,51 @@ test('two processes that renew one sign-in at the same time use the refresh toke
   expect(readFileSync(path, 'utf8')).toContain('fixture-access-refreshed-1');
 });
 
+test('a renewal by one client leaves the request of another one in flight', async () => {
+  const gate = Promise.withResolvers<void>();
+  const arrived = Promise.withResolvers<void>();
+  const { home, cwd, peer } = cliOAuth({ callGate: gate.promise, onCall: () => arrived.resolve() });
+  const path = join(home, 'state/oauth/chief.json');
+  const signIn = (expiresIn: number) =>
+    put(
+      path,
+      JSON.stringify({
+        resource: peer.url,
+        client: { client_id: 'fixture-client' },
+        tokens: {
+          access_token: 'fixture-access-initial',
+          refresh_token: 'fixture-refresh',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        },
+        expiresAt: Date.now() + expiresIn,
+      }),
+    );
+  signIn(3600000);
+  const source = {
+    name: 'chief',
+    source: 'global' as const,
+    config: { transport: 'http' as const, url: peer.url, oauth: true },
+  };
+  const runtime = mcpRuntime(cwd, join(home, 'state'));
+  const [first, second] = [new McpClient(source, runtime), new McpClient(source, runtime)];
+  cleanup.push(() => {
+    first.close();
+    second.close();
+  });
+  const signal = AbortSignal.timeout(5000);
+  expect(await first.probe(signal)).toBe('ok');
+  const held = first.call('echo', { text: 'held' }, signal);
+  await arrived.promise;
+  signIn(60000);
+  expect(await second.probe(signal)).toBe('ok');
+  while (!readFileSync(path, 'utf8').includes('refreshed') && !signal.aborted) await Bun.sleep(10);
+  expect(first.grantStatus()).toMatchObject({ signedIn: true });
+  gate.resolve();
+  expect(JSON.stringify(await held)).toContain('held');
+  expect(peer.counts).toMatchObject({ refresh: 1, initialize: 2 });
+});
+
 async function loginPrompt(stdout: ReadableStream<Uint8Array>) {
   const output = stdout.getReader();
   const decoder = new TextDecoder();

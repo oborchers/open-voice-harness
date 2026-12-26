@@ -322,8 +322,8 @@ oauth=true`,
     });
     const result = outcome(await app.tools.invoke('remote__echo', {}));
     if (account === 'same account') {
-      // A renewed token reads the expired session's catalog once and nothing else.
-      expect(peer.counts.list).toBe(3);
+      // A renewed token of the same account keeps the connection and its catalog.
+      expect(peer.counts.list).toBe(2);
       expect(result.status).toBe('succeeded');
       expect(peer.counts.call).toBe(1);
     } else {

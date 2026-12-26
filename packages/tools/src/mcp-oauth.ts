@@ -18,6 +18,7 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { JsonValue, McpRuntime, McpSource } from '@ovh/core/contracts';
 import { McpRenewal } from './mcp-renewal';
+import { holdsSuccessor, redactGrant } from './mcp-grant';
 import { selectRedirect } from './mcp-redirect';
 
 type AuthOptions = Parameters<typeof auth>[1];
@@ -46,8 +47,8 @@ export class McpOAuth implements OAuthClientProvider {
   private redirect: string;
   private staged = false;
   private readonly renewal: McpRenewal;
-  /** Still accepted by the server after an early renewal, so it stays redacted. */
-  private retired: string | undefined;
+  /** Accesses sent lately. A renewed one can still be accepted and can still be echoed. */
+  private sent: string[] = [];
 
   constructor(
     private readonly source: McpSource,
@@ -78,6 +79,18 @@ export class McpOAuth implements OAuthClientProvider {
   }
   isCurrent(): boolean {
     return this.snapshot === JSON.stringify(this.readGrant());
+  }
+  /** Takes over tokens that another writer renewed. False when the sign-in itself changed. */
+  adoptRenewal(): boolean {
+    const identity = () => [this.taskAccount(), this.clientInformation()?.client_id];
+    const before = JSON.stringify(identity());
+    const previous = this.grant;
+    const snapshot = this.snapshot;
+    this.load();
+    if (this.tokens() && JSON.stringify(identity()) === before) return true;
+    this.grant = previous;
+    this.snapshot = snapshot;
+    return false;
   }
   private persist(grant: Grant): void {
     this.runtime.writeGrant(this.source.name, grant);
@@ -153,30 +166,15 @@ export class McpOAuth implements OAuthClientProvider {
   }
   invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery'): void {
     // The loser of two renewals is refused. It must not delete the sign-in that the winner stored.
-    if (scope === 'tokens' && this.renewedElsewhere()) throw new RenewedElsewhere();
+    if (scope === 'tokens' && holdsSuccessor(this.readGrant(), this.tokens()?.refresh_token))
+      throw new RenewedElsewhere();
     if (scope === 'all') this.grant = { resource: this.source.config.url! };
     else delete this.grant[scope];
     if (scope === 'all' || scope === 'discovery') this.discovered = undefined;
     if (!this.staged) this.persist(this.grant);
   }
-  private renewedElsewhere(): boolean {
-    const stored = this.readGrant();
-    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return false;
-    const parsed = OAuthTokensSchema.safeParse(stored['tokens']);
-    const own = this.tokens()?.refresh_token;
-    const newer = parsed.success ? parsed.data.refresh_token : undefined;
-    return own !== undefined && newer !== undefined && newer !== own;
-  }
   redact(text: string): string {
-    const tokens = this.tokens();
-    const secrets = [tokens?.access_token, tokens?.refresh_token, this.grant['verifier']];
-    secrets.push(this.retired);
-    const client = this.grant['client'];
-    if (client && typeof client === 'object' && !Array.isArray(client))
-      secrets.push(client['client_secret']);
-    for (const secret of secrets)
-      if (typeof secret === 'string' && secret) text = text.split(secret).join('[credential]');
-    return text;
+    return redactGrant(this.grant, this.sent, text);
   }
 
   /** Let the SDK handle the OAuth exchange, under the same lock as CLI writes. */
@@ -188,6 +186,8 @@ export class McpOAuth implements OAuthClientProvider {
       headers.set('Authorization', `Bearer ${token}`);
       return this.runtime.fetch(input, { ...init, headers }, limits);
     };
+    if (!this.sent.includes(sent.access_token))
+      this.sent = [sent.access_token, ...this.sent].slice(0, 8);
     // Only a message to the server counts as use. A reconnecting event stream does not.
     if (init?.method === 'POST') this.renewEarly(sent);
     const response = await send(sent.access_token);
@@ -206,7 +206,6 @@ export class McpOAuth implements OAuthClientProvider {
     const expiresAt = this.grant['expiresAt'];
     if (!sent.refresh_token || !sent.expires_in || typeof expiresAt !== 'number') return;
     this.renewal.start(expiresAt, sent.expires_in * 1000, async () => {
-      this.retired = sent.access_token;
       const signal = AbortSignal.timeout(refreshLockWaitMs);
       // Asked like a sign-in, so that discovery finds the same provider as after a refusal.
       await this.renew(sent, signal, () =>

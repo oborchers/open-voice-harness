@@ -4,7 +4,7 @@ import type { JsonValue, McpRuntime, McpSource } from '@ovh/core/contracts';
 type Grant = { [key: string]: JsonValue };
 interface Selection {
   source: McpSource;
-  runtime: McpRuntime;
+  runtime: Pick<McpRuntime, 'callback'>;
   /** The grant of the running sign-in. A client registered for another address is removed. */
   grant: Grant;
   /** The grant as it was before the sign-in started. */

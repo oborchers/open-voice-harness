@@ -53,7 +53,8 @@ next message after 30 seconds tries again. After the expiry, a refused request r
 and waits, as for a server that states no lifetime.
 
 The service and the command line share one stored sign-in per server and renew it one at a
-time. A provider that refuses a refresh token ends the sign-in only when no newer one is
+time. A connected client takes over a renewal of the same sign-in without reconnecting, so
+its requests in flight go on. A provider that refuses a refresh token ends the sign-in only when no newer one is
 stored.
 
 ## Send and fetch files
