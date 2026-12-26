@@ -63,7 +63,7 @@ export function VoiceChoices({
             query={preferences.voiceQuery(current.descriptor.id)}
             disabled={preferences.status.busy}
             change={adapterChange(settings, current, preferences.save).change}
-            panelClass="order-last col-span-full"
+            compact
           />
         )}
         {eagerness && <PauseField preferences={preferences} />}
@@ -79,14 +79,14 @@ export function VoiceSetting({
   query,
   disabled,
   change,
-  panelClass,
+  compact,
 }: {
   settings: LiveSettings['adapters'][number];
   callLanguage: string | undefined;
   query: VoiceQuery;
   disabled: boolean;
   change: (key: string, value: string | undefined) => void;
-  panelClass?: string;
+  compact?: boolean;
 }) {
   const field = settings.descriptor.settings.find(({ key }) => key === 'voice');
   if (!field) return null;
@@ -103,7 +103,7 @@ export function VoiceSetting({
       custom={field.customChoice === true}
       disabled={disabled}
       change={(value) => change('voice', value)}
-      {...(panelClass ? { panelClass } : {})}
+      {...(compact ? { compact } : {})}
     />
   );
 }

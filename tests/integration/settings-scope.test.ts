@@ -53,6 +53,8 @@ test('a shared language reaches both folders, and a trusted override resets to t
     return body.generation_config?.speech_config;
   }
 
+  // German has a fixed voice, which an unreadable list leaves in place.
+  const german = [{ voice: 'de-de-assistant-5', language: 'de-DE' }];
   try {
     await visit(options.cwd, async (url, peer) => {
       expect(await speech(url, peer)).toBeUndefined();
@@ -68,7 +70,7 @@ test('a shared language reaches both folders, and a trusted override resets to t
         origin: 'global-settings',
       });
       await settings(url, { scope: 'project', language: 'fr-FR' }, 400);
-      expect(await speech(url, peer)).toEqual([{ language: 'de-DE' }]);
+      expect(await speech(url, peer)).toEqual(german);
     });
     trust({ ...options, cwd: second });
     await visit(second, async (url) => {
@@ -97,7 +99,7 @@ test('a shared language reaches both folders, and a trusted override resets to t
         value: 'de-DE',
         origin: 'global-settings',
       });
-      expect(await speech(url, peer)).toEqual([{ language: 'de-DE' }]);
+      expect(await speech(url, peer)).toEqual(german);
       await settings(url, { scope: 'global', language: null });
     });
     await visit(second, async (url, peer) => {

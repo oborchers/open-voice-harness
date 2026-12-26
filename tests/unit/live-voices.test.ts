@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import type { LiveAuthorization, RuntimeConfig } from '@ovh/core/contracts';
-import { defaultVoice, geminiCallVoice, listGeminiVoices, pickGeminiVoice } from '@ovh/live';
-import type { GeminiVoice } from '@ovh/live';
+import { defaultVoice } from '../../packages/live/src/default-voices';
+import {
+  geminiCallVoice,
+  listGeminiVoices,
+  pickGeminiVoice,
+  type GeminiVoice,
+} from '../../packages/live/src/gemini-voices';
 import { liveVoices } from '../../packages/server/src/bootstrap/live-voices';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 
@@ -138,7 +143,7 @@ test('takes a fixed voice only where one was chosen', () => {
   expect(defaultVoice('gemini-live', 'de')).toBe('de-de-assistant-5');
   expect(defaultVoice('gemini-live', 'de-CH')).toBe('de-de-assistant-5');
   expect(defaultVoice('gemini-live', 'fr-FR')).toBeUndefined();
-  expect(defaultVoice('gemini-live', undefined)).toBe('Kore');
+  expect(defaultVoice('gemini-live', undefined)).toBeUndefined();
 });
 
 const french: GeminiVoice[] = [
@@ -169,7 +174,7 @@ test('a call keeps its voice and replaces only one that Google no longer lists',
   // Built-in and own voices are not in the library, so nothing is read for them.
   for (const voice of ['Kore', 'voice_abc123'])
     expect(await geminiCallVoice(voice, 'fr', listed)).toEqual({ voice });
-  expect(await geminiCallVoice(undefined, undefined, listed)).toEqual({ voice: 'Kore' });
+  expect(await geminiCallVoice(undefined, undefined, listed)).toEqual({});
   expect(asked).toEqual([]);
   expect(await geminiCallVoice(undefined, 'fr', listed)).toEqual({ voice: 'fr-fr-agent-2' });
   expect(await geminiCallVoice('fr-fr-agent-10', 'en', listed)).toEqual({

@@ -107,11 +107,9 @@ export class GeminiLink {
   }
   private async create(input: LiveConnect, current: () => boolean): Promise<string> {
     this.startup('provider_request');
-    const { voice, replaced } = await geminiCallVoice(
-      input.voice,
-      input.language,
-      this.sessions.voices,
-    );
+    const picked = geminiCallVoice(input.voice, input.language, this.sessions.voices);
+    // Without a list to read, the interaction is requested at once.
+    const { voice, replaced } = picked instanceof Promise ? await picked : picked;
     if (!current()) throw new Error('Stale WebRTC negotiation');
     const spoken = voice ? { ...input, voice } : input;
     const id = await this.sessions.create(geminiSetup(spoken), this.abort.signal, () =>

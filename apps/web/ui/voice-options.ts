@@ -14,7 +14,8 @@ export function baseLanguage(tag: string | undefined): string | undefined {
   return base ? (aliases[base] ?? base) : undefined;
 }
 
-const names = new Intl.DisplayNames(['en'], { type: 'language' });
+// "English (United States)" beside "German (Germany)", not "American English".
+const names = new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard' });
 /** The English name of a language tag, or the tag itself when it has none. */
 export function languageName(tag: string): string {
   try {
@@ -25,13 +26,20 @@ export function languageName(tag: string): string {
 }
 
 /** A voice with its accent, as shown in a field: "Halo · British". */
-export function voiceLabel(voice: VoiceOption): string {
+function voiceLabel(voice: VoiceOption): string {
   return voice.accent ? `${voice.label} · ${voice.accent}` : voice.label;
 }
 
-/** What a list says under the name: the language, the accent and the provider's description. */
-export function voiceDetail({ language, accent, description }: VoiceOption): string {
-  return [language && languageName(language), accent, description].filter(Boolean).join(' · ');
+/**
+ * What a list says under the name: the language, the accent and the provider's description. The
+ * language that the list is already headed with is left out.
+ */
+export function voiceDetail(
+  { language, accent, description }: VoiceOption,
+  heading?: string,
+): string {
+  const named = language?.toLowerCase() === heading?.toLowerCase() ? undefined : language;
+  return [named && languageName(named), accent, description].filter(Boolean).join(' · ');
 }
 
 /** The entry of a list of languages that stands for the call language. */

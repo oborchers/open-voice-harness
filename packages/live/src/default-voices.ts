@@ -21,17 +21,15 @@ const gptDefaults: Record<string, string> = {
 };
 
 /**
- * The fixed voice of a language, or undefined where there is none. German Gemini calls use a voice
- * that was chosen by ear. Without a configured language Gemini keeps the voice OVH has always used.
- * Every other Gemini language follows the rule in `pickGeminiVoice`.
+ * The fixed voice of a configured language, or undefined where there is none. German Gemini calls
+ * use a voice that was chosen by ear. Every other Gemini language follows the rule in
+ * `pickGeminiVoice`. Without a configured language the provider decides.
  */
 export function defaultVoice(adapter: string, language: string | undefined): string | undefined {
-  const tag = language?.toLowerCase();
-  const base = tag?.split('-')[0];
-  if (adapter === 'gemini-live') {
-    if (tag === undefined) return 'Kore';
-    return base === 'de' ? 'de-de-assistant-5' : undefined;
-  }
-  if (adapter !== 'gpt-live' || tag === undefined) return;
-  return gptDefaults[tag] ?? gptDefaults[base!];
+  if (language === undefined) return;
+  const tag = language.toLowerCase();
+  const base = tag.split('-')[0]!;
+  if (adapter === 'gemini-live') return base === 'de' ? 'de-de-assistant-5' : undefined;
+  if (adapter !== 'gpt-live') return;
+  return gptDefaults[tag] ?? gptDefaults[base];
 }

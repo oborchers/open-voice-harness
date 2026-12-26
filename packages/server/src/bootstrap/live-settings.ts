@@ -67,7 +67,7 @@ export function configuredLiveSettings(
   };
 }
 
-export function liveSettings(
+function liveSettings(
   config: EffectiveConfig,
   location: SettingsLocation,
   earconPaths: Record<string, string>,

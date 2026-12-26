@@ -51,32 +51,41 @@ export interface CallVoice {
   replaced?: string;
 }
 
+const only = (voice: string | undefined): CallVoice => (voice ? { voice } : {});
+
+/** The voice itself where Google still lists it, else another of the same language. */
+function listedVoice(
+  list: readonly GeminiVoice[],
+  wanted: string | undefined,
+  language: string,
+): CallVoice {
+  if (!list.length) return only(wanted);
+  if (!wanted) return only(pickGeminiVoice(list, language));
+  const listed = (id: string | undefined) => list.some((voice) => voice.value === id);
+  if (listed(wanted)) return { voice: wanted };
+  const fixed = defaultVoice('gemini-live', language);
+  const next = listed(fixed) ? fixed : pickGeminiVoice(list, language);
+  return next ? { voice: next, replaced: wanted } : { voice: wanted };
+}
+
 /**
  * The voice of one call. A chosen voice stays, unless it is a library voice that Google's list
  * no longer names: then another voice of the same language takes its place. An unread list
- * changes nothing.
+ * changes nothing. The answer comes at once where nothing has to be read.
  */
-export async function geminiCallVoice(
+export function geminiCallVoice(
   chosen: string | undefined,
   language: string | undefined,
   voices: GeminiVoiceList | undefined,
-): Promise<CallVoice> {
+): CallVoice | Promise<CallVoice> {
   const wanted = chosen ?? defaultVoice('gemini-live', language);
-  const as = (voice: string | undefined) => (voice ? { voice } : {});
   const library = wanted ? libraryId.exec(wanted) : null;
   // Built-in and own voices are not in the library.
-  if (!voices || (wanted && !library)) return as(wanted);
+  if (!voices || (wanted && !library) || (!wanted && language === undefined)) return only(wanted);
   const code = library
     ? `${library[1]}-${library[2]!.toUpperCase()}`
     : geminiVoiceLanguage(language!);
-  const list = await voices(code);
-  if (!list?.length) return as(wanted);
-  if (!wanted) return as(pickGeminiVoice(list, code));
-  const listed = (id: string | undefined) => list.some((voice) => voice.value === id);
-  if (listed(wanted)) return { voice: wanted };
-  const fixed = defaultVoice('gemini-live', code);
-  const next = listed(fixed) ? fixed : pickGeminiVoice(list, code);
-  return next ? { voice: next, replaced: wanted } : as(wanted);
+  return voices(code).then((list) => (list ? listedVoice(list, wanted, code) : only(wanted)));
 }
 
 const stated = [
@@ -104,7 +113,7 @@ function geminiVoice(row: unknown): GeminiVoice | undefined {
 
 /**
  * Google's prebuilt voices of one language. Its list takes a code with a region only, such as
- * `de-DE`: a bare `de` matches nothing. https://ai.google.dev/api/voices
+ * `de-DE`: a bare `de` matches nothing.
  */
 export async function listGeminiVoices(
   ports: LiveModelCatalogPorts,

@@ -4,6 +4,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button } from './button';
 import { useMenuLayer } from './layers';
+import { PanelField } from './panel-field';
 import { SettingSelect } from './setting-select';
 import type { settingsQueries } from './settings-queries';
 import {
@@ -35,9 +36,8 @@ interface Props {
   disabled: boolean;
   /** Undefined clears the choice. */
   change: (value: string | undefined) => void;
-  title?: string;
-  /** Lets a grid give the open list its full width. */
-  panelClass?: string;
+  /** In the call panel: its small grey names, and a full row for the open list. */
+  compact?: boolean;
 }
 
 interface Row {
@@ -54,7 +54,7 @@ interface Section {
 /** The label of the closed field and of the entry that clears the choice. */
 function useVoiceNames({ value, listed, profileVoice, callLanguage, query }: Props) {
   const { data } = useQuery(query(callLanguage));
-  const voices = data?.voices ?? listed;
+  const voices = [...(data?.voices ?? []), ...listed];
   const named = (id: string) => voices.find((voice) => voice.value === id)?.label ?? id;
   const standard = data?.defaultVoice ? `Default (${named(data.defaultVoice)})` : 'Default';
   const inherited = profileVoice ? `Profile default (${named(profileVoice)})` : standard;
@@ -91,7 +91,7 @@ function sections(
   const row = (voice: VoiceOption): Row => ({
     value: voice.value,
     name: voice.label,
-    detail: voiceDetail(voice),
+    detail: voiceDetail(voice, list.language),
   });
   const name = languageName(list.language);
   const known = list.voices.some((voice) => voice.value === search);
@@ -111,7 +111,7 @@ function sections(
 
 /** A voice field that opens a list by language, with a search for the hundreds of voices. */
 export function VoicePicker(props: Props) {
-  const { value, disabled, title = 'Voice', panelClass = '' } = props;
+  const { value, disabled, compact = false } = props;
   const id = useId();
   const { open, onOpenChange } = useMenuLayer();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -122,36 +122,58 @@ export function VoicePicker(props: Props) {
   };
   return (
     <>
-      <div className="min-w-0 space-y-2">
-        <p id={`${id}-label`} className="text-sm font-medium">
-          {title}
-        </p>
-        <button
-          type="button"
-          ref={trigger}
-          aria-expanded={open}
-          aria-labelledby={`${id}-label`}
-          aria-describedby={`${id}-value`}
-          // Not `disabled`: the focus stays on the field while its choice is saved.
-          aria-disabled={disabled || undefined}
-          data-value={value ?? providerDefault}
-          onClick={() => {
-            if (!disabled) onOpenChange(!open);
-          }}
-          className="flex h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset aria-disabled:opacity-50"
-        >
-          <span id={`${id}-value`} className="truncate">
-            {names.shown}
-          </span>
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted" />
-        </button>
+      <div className="min-w-0">
+        <Titled title="Voice" compact={compact}>
+          <button
+            type="button"
+            ref={trigger}
+            aria-expanded={open}
+            aria-label="Voice"
+            aria-describedby={`${id}-value`}
+            // Not `disabled`: the focus stays on the field while its choice is saved.
+            aria-disabled={disabled || undefined}
+            data-value={value ?? providerDefault}
+            onClick={() => {
+              if (!disabled) onOpenChange(!open);
+            }}
+            className="flex h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset aria-disabled:opacity-50"
+          >
+            <span id={`${id}-value`} className="truncate">
+              {names.shown}
+            </span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted" />
+          </button>
+        </Titled>
       </div>
       {open && !disabled && (
-        <div className={`min-w-0 ${panelClass}`}>
+        <div ref={intoView} className={`min-w-0 ${compact ? 'order-last col-span-full' : ''}`}>
           <VoicePanel {...props} inherited={names.inherited} call={names.data} close={close} />
         </div>
       )}
     </>
+  );
+}
+
+// A stable function, so the list is brought into view once when it opens.
+const intoView = (node: HTMLElement | null) => node?.scrollIntoView?.({ block: 'nearest' });
+
+function Titled({
+  title,
+  compact,
+  children,
+}: {
+  title: string;
+  compact: boolean;
+  children: ReactNode;
+}) {
+  if (compact) return <PanelField title={title}>{children}</PanelField>;
+  return (
+    <div className="space-y-2">
+      <p aria-hidden="true" className="text-sm font-medium">
+        {title}
+      </p>
+      {children}
+    </div>
   );
 }
 
@@ -181,7 +203,8 @@ function VoicePanel(
   const choose = (row: Row | undefined) => {
     if (!row) return;
     close();
-    change(row.value === providerDefault ? undefined : row.value);
+    // Choosing what is already chosen saves nothing.
+    if (row.value !== value) change(row.value === providerDefault ? undefined : row.value);
   };
   const { active, setActive, keyDown } = useRowKeys(rows, choose, close);
   const options = [...new Set([...list.languages, list.language])]
@@ -189,15 +212,18 @@ function VoicePanel(
     .sort((a, b) => a.label.localeCompare(b.label));
   return (
     <div className="space-y-2">
-      <SettingSelect
-        label="Voices for"
-        value={list.language}
-        options={options}
-        change={(language) => {
-          list.pick(language);
-          setActive(0);
-        }}
-      />
+      <Titled title="Voices for" compact={props.compact ?? false}>
+        <SettingSelect
+          label="Voices for"
+          hideLabel
+          value={list.language}
+          options={options}
+          change={(language) => {
+            list.pick(language);
+            setActive(0);
+          }}
+        />
+      </Titled>
       <div className="overflow-hidden rounded-xl border border-line bg-raise">
         <input
           role="combobox"

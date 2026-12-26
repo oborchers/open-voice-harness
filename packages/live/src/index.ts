@@ -1,15 +1,8 @@
 export { GeminiLive, geminiLiveCapabilities, geminiStepWindowMs } from './gemini-live';
 export { GeminiInteractions, geminiLiveUrl } from './gemini-webrtc-provider';
-export { liveLanguages, geminiSpeechCodes } from './languages';
-export { defaultVoice } from './default-voices';
-export {
-  listGeminiVoices,
-  geminiVoicesUrl,
-  geminiVoiceLanguage,
-  pickGeminiVoice,
-  geminiCallVoice,
-} from './gemini-voices';
-export type { GeminiVoice, GeminiVoiceList } from './gemini-voices';
+export { liveLanguages } from './languages';
+export { voiceList, voiceSource } from './voice-catalog';
+export type { VoiceRead, VoiceSource } from './voice-catalog';
 export { GptLive } from './gpt-live';
 export { gptLiveCapabilities } from './gpt-capabilities';
 export { ClientDispatcher } from './client-dispatcher';

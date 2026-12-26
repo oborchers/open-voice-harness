@@ -104,34 +104,32 @@ for (const { adapter, profileVoice, override, viewport } of [
     await withSettings(
       '/settings/voice',
       async (page) => {
-        const voice = page
-          .locator('label')
-          .filter({ hasText: /^VoiceChoose a voice/ })
-          .locator('input');
+        const voice = page.getByRole('button', { name: 'Voice', exact: true });
+        const search = page.getByRole('combobox', { name: 'Search voices' });
+        const chosen = () => voice.getAttribute('data-value');
+        const standard = profileVoice || 'default';
         const writes: unknown[] = [];
         const isSave = (request: Request) =>
           request.method() === 'PUT' && new URL(request.url()).pathname === '/v1/settings/live';
         page.on('request', (request) => {
           if (isSave(request)) writes.push(request.postDataJSON());
         });
-        expect(await voice.inputValue()).toBe(profileVoice);
+        await voice.waitFor();
+        expect(await chosen()).toBe(standard);
         const timing = page.getByText('Changes apply to the next call in this working folder.', {
           exact: true,
         });
         expect(await timing.count()).toBe(1);
         expect(await page.locator('[aria-label="Applies to"]').count()).toBe(0);
-        await voice.press('Tab');
-        if (profileVoice) {
-          await voice.fill('');
-          await voice.press('Tab');
-          expect(await voice.inputValue()).toBe(profileVoice);
-        }
-        const saveVoice = async (value: string, key: string) => {
-          await voice.fill(value);
+        /** Opens the list, types and takes the first row with the keyboard. */
+        const pick = async (value: string) => {
+          await voice.press('Enter');
+          await search.fill(value);
           const response = page.waitForResponse((response) => isSave(response.request()));
-          await voice.press(key);
-          expect((await response).status()).toBe(200);
+          await search.press('Enter');
+          return response;
         };
+        const saveVoice = async (value: string) => expect((await pick(value)).status()).toBe(200);
         const sensitivity = page.getByRole('combobox', {
           name: adapter === 'gpt-live' ? 'Local speech sensitivity' : 'Start sensitivity',
         });
@@ -139,12 +137,15 @@ for (const { adapter, profileVoice, override, viewport } of [
         const sensitivitySaved = page.waitForResponse((response) => isSave(response.request()));
         await page.getByRole('option', { name: 'Low', exact: true }).click();
         expect((await sensitivitySaved).status()).toBe(200);
-        await saveVoice(override, 'Enter');
+        await saveVoice(override);
         await page.reload();
-        expect(await voice.inputValue()).toBe(override);
-        await saveVoice('   ', 'Tab');
+        await voice.waitFor();
+        expect(await chosen()).toBe(override);
+        // Without a search the first row clears the choice.
+        await saveVoice('');
         await page.reload();
-        expect(await voice.inputValue()).toBe(profileVoice);
+        await voice.waitFor();
+        expect(await chosen()).toBe(standard);
         expect(await timing.count()).toBe(1);
         expect(await page.locator('[aria-label="Applies to"]').count()).toBe(0);
         const other = { startSensitivity: 'low' };
@@ -156,17 +157,15 @@ for (const { adapter, profileVoice, override, viewport } of [
           if (!isSave(route.request())) return route.continue();
           await route.continue({ postData: JSON.stringify(block({ ...other, voice: 1 })) });
         });
-        await voice.fill(override);
-        const rejected = page.waitForResponse((response) => isSave(response.request()));
-        await voice.press('Enter');
-        expect((await rejected).status()).toBe(400);
+        expect((await pick(override)).status()).toBe(400);
         await page
           .getByRole('region', { name: 'Voice and turn detection' })
           .getByRole('alert')
           .filter({ hasText: `Invalid browser setting for ${adapter}: voice` })
           .waitFor();
         await page.reload();
-        expect(await voice.inputValue()).toBe(profileVoice);
+        await voice.waitFor();
+        expect(await chosen()).toBe(standard);
       },
       viewport,
       (home) =>
