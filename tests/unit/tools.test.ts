@@ -45,6 +45,16 @@ function result(envelope: { text: string }) {
   return JSON.parse(envelope.text) as { status: string; result: JsonValue };
 }
 
+test('a definition names the effect of its tool, so that a provider can tell reads apart', () => {
+  const h = setup();
+  h.tools.register({ ...describe('look'), effect: 'read' }, () => Promise.resolve(null));
+  h.tools.register({ ...describe('send'), effect: 'write' }, () => Promise.resolve(null));
+  expect(h.tools.definitions().map(({ name, effect }) => [name, effect])).toEqual([
+    ['look', 'read'],
+    ['send', 'write'],
+  ]);
+});
+
 test('registry validates before effects and logs external outcomes including failure and denial', async () => {
   const h = setup();
   let calls = 0;

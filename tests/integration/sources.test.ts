@@ -77,8 +77,7 @@ prompt="Test assistant"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-model="${gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
-${gpt ? '' : 'transport = "websocket"'}
+model="${gpt ? 'gpt-live-1.1' : 'gemini-live-1'}"
 ${gpt ? 'responsesModel="fixture"' : ''}`,
     );
     const oldRule = join(opts.cwd, 'CLAUDE.md');
@@ -822,8 +821,7 @@ prompt="Test voice"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-model="${gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
-${gpt ? '' : 'transport = "websocket"'}
+model="${gpt ? 'gpt-live-1.1' : 'gemini-live-1'}"
 ${gpt ? 'responsesModel="fixture"' : ''}`);
     const root = join(opts.cwd, '.agents/skills');
     const original = skill(
@@ -878,7 +876,7 @@ ${gpt ? 'responsesModel="fixture"' : ''}`);
     ]);
     expect(setups()).toHaveLength(1);
     expect(JSON.stringify(voice.requests)).not.toContain('response.create');
-    expect(JSON.stringify(gemini.frames)).not.toContain('realtimeInput');
+    expect(gemini.inputs()).toEqual([]);
     const token = first.welcome?.resumeToken;
     expect(token).toBeDefined();
     first.ws.close();

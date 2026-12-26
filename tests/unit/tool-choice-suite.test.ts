@@ -3,7 +3,11 @@ import { ProbeBudget } from '../live/tool-choice/budget';
 import { probeCases } from '../live/tool-choice/cases';
 import { socketClient } from '../live/tool-choice/client';
 import { redactConsole, takeKeys } from '../live/tool-choice/keys';
-import { collectToolNames, providerPorts } from '../live/tool-choice/providers';
+import {
+  collectCommandNames,
+  collectToolNames,
+  providerPorts,
+} from '../live/tool-choice/providers';
 import { scoreOffer, type OfferResult } from '../live/tool-choice/offer';
 import { offerTable, summarizeOffers, table } from '../live/tool-choice/report';
 import type { RunResult } from '../live/tool-choice/run';
@@ -193,7 +197,7 @@ test('hands the key to its own provider only, never to the replacement', async (
     'gemini-live',
     () => ((asked = true), fake.GEMINI_API_KEY),
     offered,
-    { open: () => ({ send: () => true, close() {} }) },
+    { sockets: { open: () => ({ send: () => true, close() {} }) } },
   );
   expect(await read(replaced, 'GEMINI_API_KEY')).toBe('replacement-credential');
   expect(asked).toBe(false);
@@ -204,14 +208,25 @@ test('reads every offered tool name from either provider payload', () => {
   collectToolNames(
     {
       session: { delegation: { tools: [{ type: 'function', name: 'mcp_call' }] } },
-      setup: {
-        tools: [{ functionDeclarations: [{ name: 'artifact', parametersJsonSchema: {} }] }],
-      },
+      interaction: { tools: [{ type: 'function', name: 'artifact', parameters: {} }] },
       history: [{ type: 'function_call', name: 'not_declared' }],
     },
     offered,
   );
   expect([...offered]).toEqual(['mcp_call', 'artifact']);
+});
+
+test('reads the names of an offer that changes through the page, and of no tool result', () => {
+  const offered = new Set<string>();
+  const command = (frame: object) =>
+    collectCommandNames(
+      { type: 'rtc.command', providerGen: 1, data: JSON.stringify(frame) },
+      offered,
+    );
+  command({ event_type: 'interaction.update', tools: [{ type: 'function', name: 'found' }] });
+  command({ event_type: 'function_result', result: [{ name: 'listed', parameters: {} }] });
+  collectCommandNames({ type: 'rtc.command', providerGen: 1 }, offered);
+  expect([...offered]).toEqual(['found']);
 });
 
 test('the run profile keeps default approvals and always limits cost and time', () => {
@@ -222,7 +237,6 @@ test('the run profile keeps default approvals and always limits cost and time', 
   expect(profile.profile.live.adapters['gemini-live']).toMatchObject({
     maxCostUsd: 0.1,
     maxSessionSeconds: 75,
-    transport: 'websocket',
   });
 });
 

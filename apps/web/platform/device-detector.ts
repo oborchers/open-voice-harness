@@ -25,8 +25,10 @@ export async function configureDetector(
     speech: (event) => {
       // Record the cause before RTC emits clear, so reports can correlate the stop.
       c.events.speech(event);
-      if (c.rtc) c.rtc.speech(event.speaking && event.mode === 'barge-in');
-      else c.post({ type: 'speech', event });
+      if (c.rtc) {
+        c.rtc.forwarded.heard(event.speaking);
+        c.rtc.speech(event.speaking && event.mode === 'barge-in');
+      } else c.post({ type: 'speech', event });
     },
     error: () => c.events.error(),
     now: () => c.context.currentTime * 1000,

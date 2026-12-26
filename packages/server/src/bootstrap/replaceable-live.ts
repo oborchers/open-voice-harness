@@ -83,6 +83,10 @@ function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
   else delete adapter.sendText;
   if (current.toolProgress) adapter.toolProgress = current.toolProgress.bind(current);
   else delete adapter.toolProgress;
+  if (current.providerEvent) adapter.providerEvent = current.providerEvent.bind(current);
+  else delete adapter.providerEvent;
+  if (current.readyToneEnded) adapter.readyToneEnded = current.readyToneEnded.bind(current);
+  else delete adapter.readyToneEnded;
   if (current.power) adapter.power = current.power.bind(current);
   else delete adapter.power;
   if (current.steer) adapter.steer = current.steer.bind(current);
@@ -133,7 +137,7 @@ export function replaceableLive(
       observer?.opened(connection, current.adapterId);
       current.adapter.connect(connection, recording);
     },
-    inject: (input, mode) => current.adapter.inject(input, mode),
+    inject: (input, mode, admit) => current.adapter.inject(input, mode, admit),
     sendAudio: (frame) => current.adapter.sendAudio(frame),
     reportPlayed: (progress) => current.adapter.reportPlayed(progress),
     submitToolResult: (id, envelope, generation) =>
@@ -190,6 +194,7 @@ export function runtimeLive(
         liveAdapter(selection, {
           sockets: ports.liveSockets,
           webRtc: ports.webRtc,
+          http: ports.liveHttp,
           timers: ports.liveScheduler,
           secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
           delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),

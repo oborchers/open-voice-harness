@@ -68,10 +68,6 @@ export class ProviderRecovery {
     return false;
   }
 
-  allowTransportRenewal(reason: string): boolean {
-    return this.allow('live.transportRenewed', reason, reason === 'go_away' ? 'handover' : 'loss');
-  }
-
   retry(error: string, path: string, kind?: RecoveryKind): void {
     if (!this.allow(path, error, kind)) return;
     this.actions.diagnose(error, path, this.attempts + 1);

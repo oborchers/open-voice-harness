@@ -10,6 +10,7 @@ import { loadSources } from '../../packages/server/src/bootstrap/sources';
 import { workspace, put, cleanup, outcome } from './mcp-helpers';
 import { modelPeer } from './model-peer';
 import { answerOffers } from '../fixtures/voice-offer';
+import { geminiPeer } from './live-tool-helper';
 
 const close: (() => unknown)[] = [];
 const previousNativeSkillSources = 'skill_sources=["codex","opencode","claude"]';
@@ -81,12 +82,15 @@ function voicePeer() {
       instructions: string;
       delegation: { responses: { instructions: string; tools: { name: string }[] } };
     };
-    setup?: {
-      systemInstruction: { parts: { text: string }[] };
-      tools: { functionDeclarations: { name: string }[] }[];
-    };
+    setup?: { system_instruction: string; tools: { name: string }[] };
   }[] = [];
-  const factory: LiveSocketFactory = {
+  const google = geminiPeer();
+  const factory: LiveSocketFactory & { http: typeof google.factory.http } = {
+    http: (request) => {
+      if (!request.url.endsWith(':webrtc'))
+        requests.push({ setup: request.body as (typeof requests)[number]['setup'] & object });
+      return google.factory.http(request);
+    },
     open(events) {
       queueMicrotask(() => events.open());
       return {
@@ -95,7 +99,6 @@ function voicePeer() {
           requests.push(value);
           if (value.type === 'session.start')
             events.message(JSON.stringify({ type: 'session.started' }));
-          if (value.setup) events.message(JSON.stringify({ setupComplete: {} }));
           return true;
         },
         close() {},
@@ -136,9 +139,8 @@ backend_prompt="Voice delegation"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-model="${adapter === 'gpt-live' ? 'gpt-live-1.1' : 'gemini-4-live'}"
+model="${adapter === 'gpt-live' ? 'gpt-live-1.1' : 'gemini-live-1'}"
 ${adapter === 'gpt-live' ? 'responsesModel="fixture"' : ''}
-${adapter === 'gpt-live' ? '' : 'transport = "websocket"'}
 [profile.idle]
 policy="active"
 [profile.sources]
@@ -172,7 +174,7 @@ base_url="${peer.url}"
     const { session, setup } = startup;
     const prompts = session
       ? [session.instructions, session.delegation.responses.instructions]
-      : [setup!.systemInstruction.parts.map(({ text }) => text).join('')];
+      : [setup!.system_instruction];
     const modelInput = peer.requests[0]!.body;
     const messages = modelInput['messages'] as { role: string; content: string }[];
     const builtin = messages.find((entry) => entry.role === 'system')!.content;
@@ -199,9 +201,7 @@ base_url="${peer.url}"
       expect(prompt).toContain('Configured agents: ["worker"]');
       expect(prompt).toContain('list configured agents separately');
     }
-    const declarations = session
-      ? session.delegation.responses.tools
-      : setup!.tools.flatMap(({ functionDeclarations }) => functionDeclarations);
+    const declarations = session ? session.delegation.responses.tools : setup!.tools;
     const toolNames = declarations.map(({ name }) => name);
     expect(toolNames).toContain('agent_list');
     expect(toolNames).toContain('read');

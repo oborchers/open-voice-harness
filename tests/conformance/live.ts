@@ -23,7 +23,12 @@ type LivePeer = ReturnType<typeof livePeer>;
 export type LiveProbe = (capability: string, verify: () => void | Promise<void>) => Promise<void>;
 export type LiveCase = {
   settings: AdapterProfile;
-  ready(peer: LivePeer): void;
+  /** The provider's sign that the session is open, for adapters that do not report it alone. */
+  ready(peer: LivePeer, fixture: LiveFixture): void;
+  /** Traffic of a replaced session, for providers without a socket per session. */
+  stale?(fixture: LiveFixture): void;
+  /** Where the requests of this case went, when more than the first URL counts. */
+  endpoint?(peer: LivePeer): string;
   acknowledge?(peer: LivePeer, part: Record<string, unknown>): void;
   observeInjection?(fixture: LiveFixture, position: number): void;
   exercise(fixture: LiveFixture, probe: LiveProbe): Promise<void>;
@@ -65,6 +70,14 @@ export function livePeer() {
       const fork = url.endsWith('/fork');
       requests.push({ body, url });
       if (authorization) credentials.push(Promise.resolve(authorization.secret()));
+      if (url.startsWith('https://generativelanguage.googleapis.com/'))
+        return Promise.resolve({
+          status: 200,
+          json: () =>
+            Promise.resolve(
+              url.endsWith(':webrtc') ? { answer_sdp: 'answer' } : { id: 'provider-interaction' },
+            ),
+        });
       return Promise.resolve({
         status: fork && rejectFork ? 404 : 201,
         json: () =>
@@ -221,9 +234,10 @@ async function connectFixture(fixture: LiveFixture, scenario: LiveCase, provider
   if (fixture.live.negotiate) {
     const answer = fixture.selection.descriptor.id === 'fake' ? offlineSdpAnswer : 'answer';
     expect(await fixture.live.negotiate(sdpOffer)).toBe(answer);
+    if (fixture.events.at(-1)?.type !== 'ready') scenario.ready(fixture.peer, fixture);
   } else {
     await Promise.resolve();
-    scenario.ready(fixture.peer);
+    scenario.ready(fixture.peer, fixture);
   }
   expect(fixture.events.at(-1)).toMatchObject({ type: 'ready', providerGen });
 }
@@ -308,6 +322,7 @@ export async function conformLive(
       JSON.stringify({ type: 'session.usage.updated', usage: { seconds: 99 } }),
     );
     oldSocket?.events.error();
+    scenario.stale?.(f);
     expect(f.events).toHaveLength(previousEvents);
     expect(f.live.sendAudio({ ...packet, header: { ...packet.header, providerGen: 7 } })).toBe(
       false,
@@ -321,7 +336,8 @@ export async function conformLive(
     expect(f.peer.sent).toHaveLength(sends);
     expect(f.peer.sockets.map((socket) => socket.closes)).toEqual(closes);
     const url = f.peer.requests[0]?.url ?? f.peer.urls[0];
-    const endpoint = url ? '`' + new URL(url).pathname + '`' : 'In-process';
+    const endpoint =
+      scenario.endpoint?.(f.peer) ?? (url ? '`' + new URL(url).pathname + '`' : 'In-process');
     const { model } = resolved.connection;
     return { transport: resolved.transport, ...(model ? { model } : {}), capabilities, endpoint };
   } finally {

@@ -19,8 +19,8 @@ provider charges. Use synthetic phrases and keep one call open at a time.
 
 In Chrome, test the site in a tab. Then use **Share → Add to Home Screen**,
 enable **Open as Web App** if offered, and launch the new OVH icon. In each
-launch mode test GPT-Live (WebRTC) and, where configured, Gemini Live
-(WebSocket). Record the browser identifier and observed features for each launch.
+launch mode test GPT-Live and, where configured, Gemini Live, both
+over WebRTC. Record the browser identifier and observed features for each launch.
 Use Safari as a comparison if a Chrome run fails. Record the Home Screen launch
 mode and browser identifier separately.
 
@@ -214,7 +214,12 @@ muted after an interruption, and WebKit stops the tracks of a muted element
 in the voice element lost as little after muting as one of its own, so muting is
 no proven reason for the separate element.
 
+On the same day, three calls with Gemini Live over WebRTC on the iPhone, with the
+silent track: the first word of the first answer was heard in each, interrupting
+worked and so did a request to another session. This was heard by ear, not
+recorded.
+
 Not measured: muting after sound has already played, a lock screen, another app's
-audio, Bluetooth and a real provider.
+audio and Bluetooth.
 
 [webkit-update-renderer]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/platform/mediastream/AudioTrackPrivateMediaStream.cpp

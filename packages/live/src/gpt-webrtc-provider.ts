@@ -47,7 +47,7 @@ export function gptWebRtcProvider(
     signal?: AbortSignal,
     authorized?: () => void,
   ): Promise<WebRtcSession> {
-    validateOffer(offer);
+    validateAudioOffer(offer);
     const response = await ports.http({
       url,
       authorization,
@@ -113,7 +113,7 @@ function createdMedia(created: GptWebRtcSessionResponse) {
   };
 }
 
-function validateOffer(sdp: string): void {
+export function validateAudioOffer(sdp: string): void {
   const lines = sdp.split(/\r?\n/);
   const media = lines.filter((line) => line.startsWith('m='));
   if (

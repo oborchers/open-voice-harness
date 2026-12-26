@@ -66,13 +66,9 @@ export function voiceMcpReload(
   const voice = mcpVoiceSettings(provider, services, ready, () => catalog().tools, { fits, named });
   services.mcpCatalogs.onChanged(() => void voice.sync());
   services.mcp.onFound(voice.offerFound);
-  // A catalog that arrived while the connection was opening or renewing is sent now.
+  // A catalog that arrived while the connection was opening is sent now.
   provider.adapter.subscribe((event) => {
-    if (
-      event.type === 'ready' ||
-      (event.type === 'transportRenewed' && event.phase === 'completed')
-    )
-      void voice.sync();
+    if (event.type === 'ready') void voice.sync();
   });
   services.mcpCatalogs.loadMissing();
   return voice;

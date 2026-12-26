@@ -374,7 +374,7 @@ separate from a price estimate. Provider usage can arrive after hangup.
 
 GPT-Live active seconds use the recorded rate for the priced model and
 transport. WebRTC standby is flagged when observed without a metered amount.
-Gemini Live 1 and Gemini 4 Live apply their standard rates to supported,
+Gemini Live 1 applies its standard rates to supported,
 classified tokens. Gemini Live 1 prices cached input at its cached rate when
 the report classifies it completely. The estimate can omit unclassified or
 thought tokens and, on other reports, the input of a report with cached tokens.
@@ -390,8 +390,11 @@ is needed.
 
 After microphone permission, open `audio.url` as a WebSocket on this origin,
 using `audio.protocol`, then send `audio.hello`. `audio.transport` selects the
-WebSocket PCM client path (Gemini) or the WebRTC client path. For WebRTC the returned hello
-includes `rtc`; continue the existing SDP negotiation. Microphone permission
+relay's PCM client path or the WebRTC client path. GPT-Live and Gemini Live use
+WebRTC, so the returned hello includes `rtc`; continue the existing SDP
+negotiation. For Gemini Live also forward the data channel that
+`rtc.offer_requested` names, as described in the
+[runtime contract](runtime-contract.md#forwarded-data-channel). Microphone permission
 and SDP negotiation remain browser operations. Resume prepares the selected
 conversation without starting a billable provider before the audio handshake.
 

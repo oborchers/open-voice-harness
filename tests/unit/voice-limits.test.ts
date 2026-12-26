@@ -8,7 +8,7 @@ const fakeConfig = () =>
 import type { LiveEvent } from '@ovh/core/contracts';
 import { VoiceLimits } from '../../packages/server/src/ingress/voice-limits';
 import { resolvedLive } from '../live/configured-adapter';
-import { geminiUsage } from '../../packages/live/src/gemini-usage';
+import { GeminiUsage } from '../../packages/live/src/gemini-usage';
 import { harness } from './helpers';
 import { virtualTime } from './time';
 
@@ -64,15 +64,15 @@ test('time and cost budgets apply across renewal, stop at their limit and ignore
     cached.usage({
       type: 'usage',
       providerGen: 1,
-      ...geminiUsage(
+      ...new GeminiUsage().report(
         {
-          promptTokenCount: 100000,
-          cachedContentTokenCount: 80000,
-          promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 100000 }],
-          cacheTokensDetails: [{ modality: 'AUDIO', tokenCount: 80000 }],
+          total_input_tokens: 100000,
+          total_cached_tokens: 80000,
+          input_tokens_by_modality: [{ modality: 'audio', tokens: 100000 }],
+          cached_tokens_by_modality: [{ modality: 'audio', tokens: 80000 }],
         },
         'gemini-live-1',
-      ),
+      )!,
     });
     expect(cached.available()).toBe(true);
     expect(stopped).toEqual(['cost_limit']);

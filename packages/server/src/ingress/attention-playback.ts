@@ -71,11 +71,6 @@ export class AttentionPlayback {
     };
   }
   event(event: LiveEvent): void {
-    if (
-      event.type === 'transportRenewed' &&
-      (event.phase === 'failed' || this.options.live.capabilities.resume !== 'supported')
-    )
-      this.awaiting.clear();
     this.observeSpeech(event);
     if (event.type === 'injectAck') this.acknowledge(event.id);
     if (event.type === 'injectSent') this.transportSent(event);

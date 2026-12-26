@@ -11,6 +11,7 @@ export class RtcVolume {
   private level = 1;
   private silenced = false;
   private halted = false;
+  private cut = false;
   private ducked = false;
   private reported: Intervention['action'] = 'released';
   constructor(
@@ -24,7 +25,13 @@ export class RtcVolume {
   private apply(level: number): void {
     this.level = level;
     this.audio.volume = this.silenced ? 0 : level;
-    this.audio.muted = this.silenced || this.halted;
+    this.audio.muted = this.silenced || this.halted || this.cut;
+  }
+  /** The provider dropped the current answer. Its remaining sound stays unheard. */
+  interrupted(cut: boolean): void {
+    this.cut = cut;
+    this.apply(this.level);
+    this.note(cut ? 'provider_interrupted' : 'next_answer');
   }
   /**
    * Keep the remote stream on the audio element so browser echo cancellation retains its
@@ -39,8 +46,8 @@ export class RtcVolume {
   }
   /** Reports what the element plays now. Fades are part of the release that starts them. */
   private note(reason: string): void {
-    const action =
-      this.silenced || this.stopped ? 'muted' : this.ducked ? 'lowered' : ('released' as const);
+    const muted = this.silenced || this.stopped || this.cut;
+    const action = muted ? 'muted' : this.ducked ? 'lowered' : ('released' as const);
     if (action === this.reported) return;
     this.reported = action;
     this.changed?.(action, reason);

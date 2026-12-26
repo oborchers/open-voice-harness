@@ -1,222 +1,216 @@
 import { expect } from 'bun:test';
-import { longMaterial, type LiveCase, type LiveFixture } from '../live';
+import { longMaterial, sdpOffer, type LiveCase, type LiveFixture } from '../live';
 
+// Google rejects manual detection over WebRTC, so provider detection cannot be switched off.
 const detectionCases = [
-  { variant: 'default', settings: {}, source: 'provider', detection: undefined },
+  { variant: 'default', settings: {}, detection: undefined },
   {
     variant: 'configured',
     settings: {
-      interruptionSource: 'provider',
       voice: 'Kore',
       startSensitivity: 'high',
       endSensitivity: 'low',
       prefixPaddingMs: 0,
       silenceDurationMs: 275,
     },
-    source: 'provider',
     detection: {
-      startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-      endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
-      prefixPaddingMs: 0,
-      silenceDurationMs: 275,
+      start_of_speech_sensitivity: 'high',
+      end_of_speech_sensitivity: 'low',
+      prefix_padding_ms: 0,
+      silence_duration_ms: 275,
     },
-  },
-  {
-    variant: 'off',
-    settings: { interruptionSource: 'local' },
-    source: 'local',
-    detection: { disabled: true },
   },
 ] as const;
 
-// The default case sets no model, so it also proves the shipped default.
-const models = ['gemini-live-1', 'gemini-4-live'] as const;
-const cases = models.flatMap((model) => detectionCases.map((value) => ({ ...value, model })));
+/** Data channel messages as Google sends them. */
+const connected = { event_type: 'interaction.connected' };
+const interrupted = { event_type: 'output.interrupted' };
+const status = (value: string, usage?: object) => ({
+  interaction_id: 'v1_fixture',
+  status: value,
+  ...(usage ? { usage } : {}),
+  event_type: 'interaction.status_update',
+});
 
-export const geminiCases: LiveCase[] = cases.map(
-  ({ model, variant, settings, source, detection }) => ({
-    settings: model === 'gemini-live-1' ? settings : { ...settings, model },
-    ready(peer) {
-      peer.receive({ setupComplete: {} });
-    },
-    observeInjection(f, position) {
-      expect(f.peer.sent).toHaveLength(position);
-      f.peer.advance(0);
-      expect(f.peer.sent.slice(position).map((value) => JSON.parse(value) as object)).toEqual([
-        {
-          clientContent: {
-            turns: [
-              {
-                role: 'user',
-                parts: [{ text: JSON.stringify({ external: f.envelope(longMaterial) }) }],
-              },
-            ],
-            turnComplete: false,
-          },
-        },
-      ]);
-      expect(f.events.at(-1)).toEqual({
-        type: 'injectSent',
-        providerGen: 7,
-        ids: ['large_context'],
+function connection(f: LiveFixture): number {
+  const offers = f.events.flatMap((event) =>
+    event.type === 'rtc.offer_requested' ? [event.channel!.connection] : [],
+  );
+  return offers.at(-1)!;
+}
+
+function receive(f: LiveFixture, event: object, from = connection(f)) {
+  f.live.providerEvent!(from, JSON.stringify(event), false);
+}
+
+/** The messages the page sends to Google, from the given adapter event on. */
+function commands(f: LiveFixture, from = 0) {
+  return f.events
+    .slice(from)
+    .flatMap((event) =>
+      event.type === 'rtc.command' && event.data !== undefined
+        ? [JSON.parse(event.data) as object]
+        : [],
+    );
+}
+
+export const geminiCases: LiveCase[] = detectionCases.map(({ variant, settings, detection }) => ({
+  settings,
+  ready(_peer, f) {
+    receive(f, connected);
+  },
+  stale(f) {
+    receive(f, interrupted, connection(f) - 1);
+  },
+  endpoint(peer) {
+    const paths = peer.requests.map(({ url }) =>
+      new URL(url).pathname.replace('provider-interaction', '{id}'),
+    );
+    return [...new Set(paths)].map((path) => '`' + path + '`').join(' and ');
+  },
+  observeInjection(f) {
+    const offset = f.events.length;
+    f.peer.advance(0);
+    // Nothing goes out before the caller has heard the ready tone.
+    expect(commands(f, offset)).toEqual([]);
+    f.live.readyToneEnded!();
+    f.peer.advance(0);
+    expect(commands(f, offset)).toEqual([
+      {
+        event_type: 'input',
+        content: [{ type: 'text', text: JSON.stringify({ external: f.envelope(longMaterial) }) }],
         mode: 'silent',
-      });
-    },
-    async exercise(f, probe) {
-      const { peer, events } = f;
-      expect(peer.urls[0]).toBe(
-        'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
+      },
+    ]);
+    expect(f.events.at(-1)).toEqual({
+      type: 'injectSent',
+      providerGen: 7,
+      ids: ['large_context'],
+      mode: 'silent',
+    });
+  },
+  async exercise(f, probe) {
+    const { peer, events } = f;
+    const setup = peer.requests[0]!.body;
+    await probe('model:gemini-live-1', () => {
+      expect(peer.requests[0]!.url).toBe(
+        'https://generativelanguage.googleapis.com/v1beta/interactions',
       );
-      const { setup } = JSON.parse(peer.sent[0]!) as { setup: object };
-      await probe('model:' + model, () => {
-        expect(setup).toMatchObject({
-          model: 'models/' + model,
-          systemInstruction: { parts: [{ text: 'Fixture prompt.' }] },
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-          },
+      expect(setup).toMatchObject({
+        model: 'gemini-live-1',
+        store: false,
+        system_instruction: 'Fixture prompt.',
+      });
+    });
+    await probe('context:compression', () => {
+      // Google compresses on its server. The request leaves that default in place.
+      expect(f.selection.descriptor.context.compression).toBe(true);
+      expect(Object.keys(setup)).toEqual(
+        expect.arrayContaining(['model', 'store', 'system_instruction', 'tools']) as string[],
+      );
+      expect(JSON.stringify(setup)).not.toContain('compression');
+    });
+    await probe('tools:native', () => verifyNativeTools(f, setup));
+    await probe('audio', () => verifyAudio(f));
+    await probe('interruption:provider', () => {
+      expect(f.selection.resolved.interruptionSource).toBe('provider');
+      receive(f, interrupted);
+      expect(events.at(-1)).toMatchObject({ type: 'outputInterrupted', observation: 'observed' });
+    });
+    await probe('speech-detection:' + variant, () => {
+      if (detection === undefined) expect(setup).not.toHaveProperty('generation_config');
+      else
+        expect(setup).toHaveProperty('generation_config', {
+          speech_config: [{ voice: 'Kore' }],
+          audio_config: detection,
         });
-      });
-      await probe('context:compression', () => {
-        expect(setup).toHaveProperty('contextWindowCompression', { slidingWindow: {} });
-      });
-      await probe('tools:native', () => verifyNativeTools(f, setup));
-      await probe('audio', () => verifyAudio(f, source === 'local'));
-      await probe('interruption:' + source, () => {
-        expect(f.selection.resolved.interruptionSource).toBe(source);
-        peer.receive({ serverContent: { interrupted: true } });
-        expect(events.at(-1)).toMatchObject({ type: 'outputInterrupted', observation: 'observed' });
-      });
-      await probe('speech-detection:' + variant, () => {
-        if (detection === undefined) expect(setup).not.toHaveProperty('realtimeInputConfig');
-        else
-          expect(setup).toHaveProperty('realtimeInputConfig', {
-            automaticActivityDetection: detection,
-          });
-        if (variant === 'configured')
-          expect(setup).toHaveProperty('generationConfig.speechConfig', {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
-          });
-        else expect(setup).not.toHaveProperty('generationConfig.speechConfig');
-      });
-      await probe('speech-detection:invalid', () => {
-        expect(() =>
-          f.registry.resolveLive({
-            ...f.profile,
-            live: {
-              adapter: 'gemini-live',
-              adapters: { 'gemini-live': { interruptionSource: 'provider', prefixPaddingMs: -1 } },
-            },
-          }),
-        ).toThrow('Invalid adapter setting: prefixPaddingMs');
-        expect(peer.sockets).toHaveLength(1);
-      });
-      peer.receive({
-        usageMetadata: {
-          promptTokenCount: 100,
-          responseTokenCount: 40,
-          thoughtsTokenCount: 7,
-          promptTokensDetails: [{ modality: 'TEXT', tokenCount: 60 }],
-          responseTokensDetails: [{ modality: 'TEXT', tokenCount: 10 }],
-        },
-      });
-      verifyUsage(f);
-      await probe('resume', () => verifyResumption(f));
-    },
-  }),
-);
+    });
+    await probe('speech-detection:invalid', () => verifyInvalidDetection(f));
+    receive(
+      f,
+      status('in_progress', {
+        total_tokens: 147,
+        total_input_tokens: 100,
+        input_tokens_by_modality: [{ modality: 'text', tokens: 60 }],
+        total_output_tokens: 40,
+        output_tokens_by_modality: [{ modality: 'text', tokens: 10 }],
+        total_thought_tokens: 7,
+      }),
+    );
+    verifyUsage(f);
+    await probe('resume', () => verifyReconnection(f));
+  },
+}));
 
-async function verifyResumption(f: LiveFixture): Promise<void> {
+function verifyInvalidDetection(f: LiveFixture): void {
+  const resolve = (values: Record<string, string | number>) => () =>
+    f.registry.resolveLive({
+      ...f.profile,
+      live: { adapter: 'gemini-live', adapters: { 'gemini-live': values } },
+    });
+  expect(resolve({ prefixPaddingMs: -1 })).toThrow('Invalid adapter setting: prefixPaddingMs');
+  expect(resolve({ interruptionSource: 'local' })).toThrow(
+    'Delete the line "interruptionSource = ..." from [profile.live.adapters.gemini-live]',
+  );
+  expect(f.peer.requests).toHaveLength(2);
+}
+
+async function verifyReconnection(f: LiveFixture): Promise<void> {
   const { peer, events, live } = f;
-  expect(JSON.parse(peer.sent[0]!) as object).toMatchObject({
-    setup: { sessionResumption: {} },
-  });
-  peer.receive({ goAway: { timeLeft: '10s' } });
-  expect(peer.sockets).toHaveLength(1);
-  peer.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } });
-  peer.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
-  peer.receive({ sessionResumptionUpdate: { resumable: true, newHandle: 'boundary' } });
-  expect(peer.sockets).toHaveLength(2);
-  await Promise.resolve();
-  expect(JSON.parse(peer.sent.at(-1)!) as object).toMatchObject({
-    setup: { sessionResumption: { handle: 'boundary' } },
-  });
-  const sent = peer.sent.length;
-  peer.receive({ setupComplete: {} });
-  expect(peer.sent).toHaveLength(sent);
-  expect(events.at(-1)).toMatchObject({
-    type: 'transportRenewed',
-    phase: 'completed',
-    providerGen: 7,
-  });
-  expect(events.filter(({ type }) => type === 'ready')).toHaveLength(1);
+  const offset = events.length;
+  receive(f, { event_type: 'interaction.requires_reconnection' });
+  expect(commands(f, offset)).toEqual([{ event_type: 'interaction.disconnect' }]);
+  expect(events.at(-1)).toMatchObject({ type: 'rtc.offer_requested', providerGen: 7 });
+  expect(await live.negotiate!(sdpOffer)).toBe('answer');
+  // The new peer takes over the same interaction.
+  expect(peer.requests.map(({ url }) => url.split('/v1beta')[1])).toEqual([
+    '/interactions',
+    '/interactions/provider-interaction:webrtc',
+    '/interactions/provider-interaction:webrtc',
+  ]);
+  receive(f, connected);
+  expect(events.at(-1)).toMatchObject({ type: 'ready', providerGen: 7 });
   expect(events.some(({ type }) => type === 'closed')).toBe(false);
   expect(live.sendText?.(f.envelope('New user turn.'))).toBe(true);
-  peer.receive({ sessionResumptionUpdate: { resumable: true, newHandle: 'unsafe' } });
-  peer.sockets[1]!.events.closed(1008);
-  expect(peer.sockets).toHaveLength(2);
-  expect(events.slice(-2)).toMatchObject([
-    {
-      type: 'transportRenewed',
-      phase: 'failed',
-      failure: 'unsafe_boundary',
-      providerGen: 7,
-      closeCode: 1008,
-    },
-    { type: 'closed', providerGen: 7, closeCode: 1008 },
-  ]);
 }
 
 function verifyNativeTools(f: LiveFixture, setup: object) {
   expect(f.live.capabilities.toolMode).toBe('native');
   expect(setup).toMatchObject({
     tools: [
-      {
-        functionDeclarations: [
-          { name: 'read', parametersJsonSchema: { type: 'object' }, behavior: 'NON_BLOCKING' },
-        ],
-      },
+      { type: 'function', name: 'read', description: 'Read', parameters: { type: 'object' } },
     ],
   });
-  const { peer, live, events } = f;
-  peer.receive({
-    toolCall: {
-      functionCalls: [
-        { id: 'cancelled', name: 'read', args: {} },
-        { id: 'unaffected', name: 'read', args: {} },
-      ],
-    },
-  });
+  const { live, events } = f;
+  const call = (id: string, item: number) =>
+    receive(f, {
+      call_id: id,
+      name: 'read',
+      arguments: { item },
+      event_type: 'function_call',
+    });
+  call('first', 1);
+  call('second', 2);
+  call('repeat', 1);
+  receive(f, status('requires_action'));
+  f.peer.advance(150);
   expect(events.filter(({ type }) => type === 'toolRequested')).toMatchObject([
-    { providerGen: 7, callId: 'cancelled', name: 'read', responseId: 'gemini_7_0' },
-    { providerGen: 7, callId: 'unaffected', name: 'read', responseId: 'gemini_7_0' },
+    { providerGen: 7, callId: 'first', name: 'read', responseId: 'gemini_7_0' },
+    { providerGen: 7, callId: 'second', name: 'read', responseId: 'gemini_7_0' },
   ]);
   const result = f.envelope('{"status":"succeeded","result":"ok"}');
-  const sent = peer.sent.length;
-  const cancellation = { toolCallCancellation: { ids: ['cancelled'] } };
-  peer.receive(cancellation);
-  peer.receive(cancellation);
-  expect(events.filter(({ type }) => type === 'toolCancelled')).toEqual([
-    { type: 'toolCancelled', providerGen: 7, callId: 'cancelled' },
-  ]);
-  live.submitToolResult('cancelled', result, 7);
-  expect(peer.sent).toHaveLength(sent);
-  live.submitToolResult('unaffected', result, 7);
-  expect(peer.sent).toHaveLength(sent + 1);
-  expect(JSON.parse(peer.sent.at(-1)!) as object).toMatchObject({
-    toolResponse: {
-      functionResponses: [
-        {
-          id: 'unaffected',
-          name: 'read',
-          response: {
-            output: { status: 'succeeded', result: 'ok', id: result.id, source: result.source },
-          },
-          scheduling: 'WHEN_IDLE',
-        },
-      ],
-    },
+  const offset = events.length;
+  live.submitToolResult('first', result, 7);
+  const answer = (id: string) => ({
+    event_type: 'function_result',
+    call_id: id,
+    name: 'read',
+    is_error: false,
+    result: { status: 'succeeded', result: 'ok', id: result.id, source: result.source },
   });
+  expect(commands(f, offset)).toMatchObject([answer('first'), answer('repeat')]);
+  live.submitToolResult('second', result, 7);
+  expect(commands(f, offset)).toMatchObject([answer('first'), answer('repeat'), answer('second')]);
 }
 
 function verifyUsage(f: LiveFixture) {
@@ -229,36 +223,24 @@ function verifyUsage(f: LiveFixture) {
     tokens: { input: { text: 60, audio: 0 }, output: { text: 10, audio: 0 }, thoughts: 7 },
     inputTokens: 100,
     outputTokens: 47,
-    estimatedUsd: 0.00009,
+    estimatedUsd: 0.0001215,
     pricingGap: 'token_pricing_incomplete',
   });
   expect(f.events.at(-1)).not.toHaveProperty('final');
 }
 
-function verifyAudio(f: LiveFixture, local: boolean) {
-  const { peer, live, events } = f;
-  const audio = {
-    realtimeInput: { audio: { data: btoa('4\u0012'.repeat(4)), mimeType: 'audio/pcm;rate=16000' } },
-  };
-  live.activity?.(true);
-  live.activity?.(false);
-  const realtime = peer.sent
-    .slice(1)
-    .map((payload) => JSON.parse(payload) as object)
-    .filter((payload) => Object.hasOwn(payload, 'realtimeInput'));
-  expect(realtime).toEqual(
-    local
-      ? [{ realtimeInput: { activityStart: {} } }, audio, { realtimeInput: { activityEnd: {} } }]
-      : [audio],
+function verifyAudio(f: LiveFixture) {
+  const { peer, live } = f;
+  // Audio travels on the peer. The server sends the offer and no sound.
+  expect(peer.requests[1]!.body).toEqual({ offer_sdp: sdpOffer });
+  expect(live.sendAudio({ header: { providerGen: 7 }, samples: new Int16Array(4) } as never)).toBe(
+    false,
   );
-  const data = btoa('4\u0012');
-  peer.receive({
-    serverContent: {
-      modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] },
-    },
-  });
-  expect(events.at(-1)).toMatchObject({ type: 'audio', audio: data, position: 0 });
+  expect(peer.sent).toEqual([]);
+  const offset = f.events.length;
   const input = f.envelope('Typed user input.');
   expect(live.sendText?.(input)).toBe(true);
-  expect(JSON.parse(peer.sent.at(-1)!) as object).toEqual({ realtimeInput: { text: input.text } });
+  expect(commands(f, offset)).toEqual([
+    { event_type: 'input', content: [{ type: 'text', text: input.text }] },
+  ]);
 }

@@ -8,7 +8,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { workspace, cleanup } from './mcp-helpers';
 import { main } from '../../apps/cli';
 
-test.each(['gemini-live-1', 'gemini-4-live', 'gemini-fixture-custom'])(
+test.each(['gemini-live-1', 'gemini-fixture-custom'])(
   'Gemini reports only observed usage and applies estimates only to the priced model: %s',
   async (model) => {
     const options = workspace(`
@@ -18,7 +18,6 @@ prompt="Test profile"
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
 model="${model}"
-transport="websocket"
 `);
     const callbacks: (() => void)[] = [];
     const peer = geminiPeer();
@@ -47,30 +46,15 @@ transport="websocket"
       );
       const { id } = (await typed.json()) as { id: string };
       expect(typed.status).toBe(200);
-      await new Promise<void>((resolve) => {
-        if (
-          peer.frames.some(({ realtimeInput }) =>
-            realtimeInput?.text?.includes('Count this text once'),
-          )
-        )
-          return resolve();
-        const stop = runtime.store.subscribe((event) => {
-          if (
-            peer.frames.some(({ realtimeInput }) =>
-              realtimeInput?.text?.includes('Count this text once'),
-            ) &&
-            event.type === 'conversation.message'
-          ) {
-            stop();
-            resolve();
-          }
-        });
-      });
+      const sent = () =>
+        peer.inputs().some(({ texts }) => texts.join().includes('Count this text once'));
+      // The page takes the command a moment after the server stored the message.
+      while (!sent()) await Bun.sleep(5);
       const text = readUsage(options, range).evidence.find(({ source }) => source === 'text');
       expect(text).toMatchObject({ reference: id, requests: 1, payer: 'operator' });
       expect(text?.includedIn).toBeDefined();
       expect(text?.usd).toBeUndefined();
-      peer.emit({ usageMetadata: {} });
+      peer.status('idle', {});
       const missing = readUsage(options, range);
       expect(missing.complete).toBe(false);
       const voice = missing.evidence.filter(({ source }) => source === 'voice');
@@ -81,14 +65,19 @@ transport="websocket"
       });
       expect(voice[0]).not.toHaveProperty('usd');
       expect(voice[0]).not.toHaveProperty('inputTokens');
-      peer.emit({
-        usageMetadata: {
-          promptTokenCount: 100,
-          responseTokenCount: 20,
-          promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 100 }],
-          responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 20 }],
-        },
+      peer.status('in_progress', {
+        total_tokens: 120,
+        total_input_tokens: 100,
+        input_tokens_by_modality: [{ modality: 'audio', tokens: 100 }],
+        total_output_tokens: 20,
+        output_tokens_by_modality: [{ modality: 'audio', tokens: 20 }],
       });
+      // The page forwards the report, so it arrives a moment later.
+      for (let tries = 0; tries < 200; tries++) {
+        if (readUsage(options, range).evidence.some(({ inputTokens }) => inputTokens === 100))
+          break;
+        await Bun.sleep(5);
+      }
       const measured = readUsage(options, range);
       expect(measured.evidence.filter(({ source }) => source === 'voice')).toHaveLength(2);
       const sample = measured.evidence.find(({ inputTokens }) => inputTokens === 100);
@@ -115,7 +104,7 @@ transport="websocket"
       expect(scoped.costs.complete).toBe(false);
       expect(scoped.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
         model,
-        transport: 'websocket',
+        transport: 'webrtc',
         inputTokens: 100,
         outputTokens: 20,
       });

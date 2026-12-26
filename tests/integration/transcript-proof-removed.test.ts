@@ -42,22 +42,15 @@ function gemini() {
   return {
     ...peer,
     transcript: (role: 'input' | 'output', text: string) =>
-      peer.emit({
-        serverContent: { [`${role}Transcription`]: { text }, turnComplete: role === 'output' },
-      }),
+      role === 'input' ? peer.input(text) : peer.answer(text),
     async invoke(id: string, name: string, args: JsonValue, input?: string) {
       const result = peer.result(id);
       const call = { id, name, args };
       if (input) {
-        peer.emit({
-          serverContent: {
-            inputTranscription: { text: input },
-            outputTranscription: { text: preamble },
-            turnComplete: true,
-          },
-          toolCall: { functionCalls: [call] },
-        });
-      } else peer.call(call);
+        peer.input(input);
+        peer.say(preamble);
+      }
+      peer.call(call);
       await result;
     },
   };
@@ -80,7 +73,6 @@ adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 model="test"
 voice="test"
-${adapter === 'gpt-live' ? '' : 'transport = "websocket"'}
 ${adapter === 'gpt-live' ? 'responsesModel="test"' : ''}
 `,
     );
@@ -113,6 +105,10 @@ url="${remote.url}"`,
     });
     await runtime.mcp.load('fixture');
     await runtime.mcp.load('diagnostic');
+    // Gemini calls declared tools only, so these two are looked up before the call starts.
+    if (adapter === 'gemini-live')
+      for (const server of ['fixture', 'diagnostic'])
+        await runtime.mcp.discover({ server, query: 'echo' });
     await client(runtime.url, cleanup);
     await peer.invoke('direct', 'fixture__echo', { text: invented }, spoken);
     await peer.invoke(

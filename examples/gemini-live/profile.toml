@@ -12,8 +12,6 @@ adapter = "gemini-live"
 model = "gemini-live-1"
 # Keep the hearing-test voice explicit. Blank settings use Gemini defaults.
 voice = "Kore"
-transport = "websocket"
-interruptionSource = "provider"
 # Keep the hearing-test detection settings explicit to reduce interruptions from short sounds.
 startSensitivity = "low"
 endSensitivity = "high"

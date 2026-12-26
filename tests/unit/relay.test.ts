@@ -139,7 +139,7 @@ test('a late resume preserves the provider and replays only unplayed samples', (
 test('a resumed browser receives the latest context reading from the same provider session', () => {
   const f = fixture({
     prompt: 'Synthetic voice prompt.',
-    live: { adapter: 'gemini-live', adapters: { 'gemini-live': { model: 'gemini-4-live' } } },
+    live: { adapter: 'gemini-live', adapters: { 'gemini-live': { model: 'gemini-live-1' } } },
   });
   try {
     const first = f.client();
@@ -163,7 +163,7 @@ test('a resumed browser receives the latest context reading from the same provid
       type: 'context',
       providerGen,
       adapter: 'gemini-live',
-      model: 'gemini-4-live',
+      model: 'gemini-live-1',
       receivedAt,
       reading: contextReading,
     };
@@ -384,6 +384,21 @@ test('repeated bad frames drop the socket and the browser can resume the same ca
     })),
   );
   expect(JSON.stringify(discarded)).not.toContain('private frame');
+  f.done();
+});
+
+test('a rejected control message is named by its kind, without its content', () => {
+  const f = fixture();
+  const a = f.client();
+  f.hello(a);
+  f.relay.receive(a.link, '{"type":"webrtc_stats","time":"private value"}');
+  f.relay.receive(a.link, '{"type":"private_words_here"}');
+  const discarded = f.store.events(0).filter((event) => event.type === 'audio.frame_discarded');
+  expect(discarded.map((event) => event.data)).toMatchObject([
+    { control: 'webrtc_stats', count: 1 },
+    { control: 'unknown', count: 2 },
+  ]);
+  expect(JSON.stringify(discarded)).not.toContain('private');
   f.done();
 });
 

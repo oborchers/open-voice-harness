@@ -660,7 +660,7 @@ late acknowledgement can still mark that revision read. Browser loss and resume
 retain it within the same call and provider connection. Provider disconnect or
 call end clears this correlation. Transport renewal keeps unacknowledged
 handoffs only when the adapter supports preserved session context and renewal
-succeeds, as with Gemini's checkpoint resumption. Otherwise a later
+succeeds, as when Gemini moves a session to a new peer. Otherwise a later
 acknowledgement cannot read those handoffs. Late acknowledgements for displaced
 attempts update only read state. The delivery stage and the read state follow
 the same event, the model's acceptance.
@@ -720,8 +720,8 @@ can still occur in historical turns or a summary. A new text request gets
 up-to-date validity in its context. The voice model uses a fresh
 `conversation_updates` notice read when a request depends on a notice.
 Previously delivered text in a running GPT-Live or Gemini Live session can
-stay in the provider's context. Gemini can also carry it across transport
-renewal. The tool result provides the current state at the time of the read.
+stay in the provider's context. Gemini can also carry it across a new peer
+of the same session. The tool result provides the current state at the time of the read.
 Gemini checks a queued notice again before sending it at the next idle boundary.
 The runtime does not retract provider context or guarantee that a model
 follows the tool instructions.

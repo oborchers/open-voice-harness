@@ -26,6 +26,7 @@ import { fakeDescriptor, geminiDescriptor, gptDescriptor } from './adapter-descr
 import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
+import { GeminiInteractions } from './gemini-webrtc-provider';
 import {
   gptDelegationUpdateSupported,
   gptLiveCapabilities,
@@ -219,9 +220,6 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
   return adapter;
 }
 
-export const geminiSocketUrl =
-  'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
-
 const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   descriptor: geminiDescriptor,
   listModels: listGeminiLiveModels,
@@ -229,9 +227,7 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     keyUrl: 'https://aistudio.google.com/api-keys',
     costNote: 'Usage charges depend on your Google AI Studio plan.',
     settings: {
-      transport: 'websocket',
       voice: 'Kore',
-      interruptionSource: 'provider',
       startSensitivity: 'low',
       endSensitivity: 'high',
       prefixPaddingMs: 100,
@@ -242,8 +238,6 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   validateOptions: noOptions,
   validate(input) {
     validateDetection(detectionSettings(input), geminiLiveCapabilities);
-    if (input.settings['transport'] !== 'websocket')
-      throw new InputError('Gemini Live uses WebSocket.');
     return input;
   },
   resolve(input) {
@@ -252,7 +246,7 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     return {
       ...resolveDetection(input, detectionSettings(input), 'provider', 'low'),
       connection,
-      transport: 'websocket',
+      transport: 'webrtc',
       capabilities: {
         ...geminiLiveCapabilities,
         ...(instructionLimit === undefined ? {} : { instructionLimit }),
@@ -267,9 +261,9 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   },
   create: (_config, ports) =>
     new GeminiLive(
-      ports.socket({
-        url: geminiSocketUrl,
-        authorization: { header: 'x-goog-api-key', secret: ports.secret('api_key') },
+      new GeminiInteractions(ports, {
+        header: 'x-goog-api-key',
+        secret: ports.secret('api_key'),
       }),
       ports.scheduler,
     ),

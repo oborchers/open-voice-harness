@@ -14,12 +14,15 @@ import { MobileCall } from '../../apps/web/platform/mobile-call';
 import { checkBrowserConnection, watchBrowserNetwork } from '../../apps/web/platform/network';
 import type { CallState } from '../../apps/web/state/call';
 import { resolvedLive } from '../live/configured-adapter';
+import { sdpOffer } from '../conformance/live';
+import { ScriptedGemini } from './call-recovery-gemini';
+import { fakeDataChannel } from './rtc-fixture';
 import { webkitAudio, type WebKitAudio } from '../fixtures/webkit-audio';
 import { harness } from './helpers';
 import { virtualTime } from './time';
 
 /** A provider that negotiates WebRTC, whose events the test can send. */
-export class ScriptedLive extends FakeLive {
+class ScriptedLive extends FakeLive {
   readonly injected: {
     text: string;
     mode: InjectionMode;
@@ -59,9 +62,33 @@ export class ScriptedLive extends FakeLive {
   }
 }
 
-/** A second provider is one more entry. */
-export const providers: { name: string; live: () => ScriptedLive }[] = [
-  { name: 'scripted WebRTC provider', live: () => new ScriptedLive() },
+type RecoveryLive = LiveAdapter & Pick<ScriptedLive, 'injected' | 'audible' | 'say' | 'hangUp'>;
+
+interface Provider {
+  name: string;
+  adapter: string;
+  model: string;
+  /** The browser's offer, which this provider has to accept. */
+  offer: string;
+  live(time: ReturnType<typeof virtualTime>): RecoveryLive;
+}
+
+/** A further provider is one more entry. */
+export const providers: Provider[] = [
+  {
+    name: 'scripted WebRTC provider',
+    adapter: 'fake',
+    model: 'fake',
+    offer: 'offer',
+    live: () => new ScriptedLive(),
+  },
+  {
+    name: 'Gemini Live',
+    adapter: 'gemini-live',
+    model: 'gemini-live-1',
+    offer: sdpOffer,
+    live: (time) => new ScriptedGemini(time),
+  },
 ];
 
 const digest = { hash: (value: string) => `digest:${value}` };
@@ -89,7 +116,7 @@ interface Peer {
 }
 
 /** Peers connect as soon as they have the answer, and only the test breaks them. */
-function peerFactory(media: { dead: boolean }) {
+function peerFactory(offer: string, media: { dead: boolean }) {
   const peers: Peer[] = [];
   function makePeer() {
     let samples = 0;
@@ -101,7 +128,7 @@ function peerFactory(media: { dead: boolean }) {
       connectionState: 'new' as RTCPeerConnectionState,
       iceConnectionState: 'new' as RTCIceConnectionState,
       iceGatheringState: 'complete' as RTCIceGatheringState,
-      localDescription: { type: 'offer', sdp: 'offer' },
+      localDescription: { type: 'offer', sdp: offer },
       onicecandidate: null,
       oniceconnectionstatechange: null as (() => void) | null,
       onconnectionstatechange: null as (() => void) | null,
@@ -119,8 +146,8 @@ function peerFactory(media: { dead: boolean }) {
           },
         },
       ],
-      createDataChannel() {},
-      createOffer: () => Promise.resolve({ type: 'offer' as const, sdp: 'offer' }),
+      createDataChannel: () => fakeDataChannel(),
+      createOffer: () => Promise.resolve({ type: 'offer' as const, sdp: offer }),
       setLocalDescription: () => Promise.resolve(),
       setRemoteDescription() {
         const remote = { kind: 'audio' } as MediaStreamTrack;
@@ -266,7 +293,7 @@ function deviceEnvironment(
 }
 
 /** The relay behind a socket that the test can cut in either direction. */
-function relayServer(world: World, live: LiveAdapter) {
+function relayServer(world: World, live: LiveAdapter, { adapter, model }: Provider) {
   const { store, ids } = harness(undefined, world.time.clock);
   /** A notice that waits to be spoken, once a test puts it there. */
   const notices = { count: 0, arrived: (_priority: 'pause') => {} };
@@ -280,7 +307,7 @@ function relayServer(world: World, live: LiveAdapter) {
   };
   const id = store.resume('/test').id;
   const defaults = effectiveConfig([], false).values.profile;
-  const profile = { ...defaults, live: { adapter: 'fake', adapters: { fake: {} } } };
+  const profile = { ...defaults, live: { adapter, adapters: { [adapter]: {} } } };
   let tokens = 0;
   const relay = new VoiceRelay({
     store,
@@ -293,9 +320,10 @@ function relayServer(world: World, live: LiveAdapter) {
       instructions: profileText('prompt'),
       history: [],
       providerGen: 0,
-      model: 'fake',
+      model,
       voice: 'fake',
-      options: {},
+      // Gemini takes no connection options.
+      ...(adapter === 'fake' ? { options: {} } : {}),
     }),
     scheduler: world.scheduler,
     digest,
@@ -326,10 +354,10 @@ function network(world: World, relay: VoiceRelay) {
     document: world.phone.document,
     navigator: { onLine: true },
   });
-  const state = { lose: [] as string[], connections: 0, stalledChecks: false };
+  const state = { lose: [] as string[], connections: 0, stalledChecks: false, dead: 0 };
   let cut: () => void = () => {};
   const connect: ClientPorts['connect'] = (events) => {
-    state.connections++;
+    const connection = ++state.connections;
     let open = view.navigator.onLine;
     const deliver = (work: () => void) => queueMicrotask(() => open && work());
     const server: ClientLink = {
@@ -341,7 +369,7 @@ function network(world: World, relay: VoiceRelay) {
           queueMicrotask(() => cut());
           return true;
         }
-        deliver(() => events.data(data));
+        if (connection !== state.dead) deliver(() => events.data(data));
         return true;
       },
       // A socket delivers what was sent before it closes, so the close waits its turn.
@@ -378,6 +406,11 @@ function network(world: World, relay: VoiceRelay) {
     state,
     connect,
     online,
+    /** The current socket delivers nothing any more, and nobody answers a check. */
+    die() {
+      state.stalledChecks = true;
+      state.dead = state.connections;
+    },
     /** The server and the browser both see the socket end. */
     cut: () => cut(),
     watch: (changed: (online: boolean, stale?: boolean) => void) =>
@@ -392,13 +425,14 @@ function network(world: World, relay: VoiceRelay) {
   };
 }
 
-export function recoveryFixture(live = providers[0]!.live()) {
+export function recoveryFixture(provider = providers[0]!) {
   const time = virtualTime();
+  const live = provider.live(time);
   const scheduler = Object.assign(time.scheduler, { random: () => 1 });
   const phone = webkitAudio();
   const world: World = { time, scheduler, phone, voice: 0, dead: false };
-  const { peers, peer } = peerFactory(world);
-  const { relay, store, runTool, notify } = relayServer(world, live);
+  const { peers, peer } = peerFactory(provider.offer, world);
+  const { relay, store, runTool, notify } = relayServer(world, live, provider);
   const net = network(world, relay);
   const devices: Devices = { elements: [], contexts: [] };
   const environment = deviceEnvironment(world, peer, devices);

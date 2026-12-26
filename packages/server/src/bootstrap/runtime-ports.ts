@@ -41,6 +41,8 @@ export interface RuntimePorts {
   live?: (id: SessionId) => LiveAdapter;
   dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
   liveSockets?: LiveSocketFactory;
+  /** Test seam for the provider's HTTP requests. */
+  liveHttp?: import('@ovh/core/contracts').LiveAdapterPorts['http'];
   webRtc?: WebRtcProvider;
   searchHttp?: import('@ovh/core/contracts').SearchHttp;
   searchBackends?: ReadonlyMap<string, SearchBackend>;

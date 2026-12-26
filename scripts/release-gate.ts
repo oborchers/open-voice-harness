@@ -79,18 +79,23 @@ function providerReport(provider: string, slots: Slot[], file: ProviderResults, 
       lines: [`${provider}: NOT CHECKED, no result recorded for any of ${slots.length} checks`],
     };
   const judged = slots.map((slot) => ({ slot, verdict: judge(slot, file, now) }));
+  const advisory = new Set(coreFlows.filter((flow) => flow.advisory).map((flow) => flow.id));
+  const holding = judged.filter(({ slot }) => !advisory.has(slot.flow));
   const count = (state: State) => judged.filter(({ verdict }) => verdict.state === state).length;
-  const totals = missedTotals(judged);
+  const totals = missedTotals(holding);
   const cost = file.results.reduce((sum, result) => sum + result.costUsd, 0);
   const excepted = count('excepted');
   return {
-    blocked: count('blocked') > 0 || totals.length > 0,
+    blocked: holding.some(({ verdict }) => verdict.state === 'blocked') || totals.length > 0,
     lines: [
       `${provider}: ${count('passed')} of ${slots.length} checks passed` +
         `${excepted ? `, ${excepted} excepted` : ''}, recorded cost ${cost.toFixed(2)} USD`,
       ...judged
         .filter(({ verdict }) => verdict.state !== 'passed')
-        .map(({ slot, verdict }) => `  ${slot.case} ${slot.input}: ${verdict.reason}`),
+        .map(({ slot, verdict }) => {
+          const note = advisory.has(slot.flow) ? ' (holds no version back yet)' : '';
+          return `  ${slot.case} ${slot.input}: ${verdict.reason}${note}`;
+        }),
       ...totals,
     ],
   };

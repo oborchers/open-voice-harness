@@ -62,13 +62,17 @@ export class CallStartup {
     tone: 'ready' | 'restored',
     current: () => boolean,
   ): Promise<void> {
-    if (tone === 'restored') return device.play(tone, undefined, current);
-    let started = false;
-    const mark = () => {
-      started = true;
-      if (current()) this.mark('ready_tone_started');
-    };
-    await device.play(tone, mark, current);
-    if (!started && current()) this.mark('ready_tone_skipped');
+    if (tone === 'restored') await device.play(tone, undefined, current);
+    else {
+      let started = false;
+      const mark = () => {
+        started = true;
+        if (current()) this.mark('ready_tone_started');
+      };
+      await device.play(tone, mark, current);
+      if (!started && current()) this.mark('ready_tone_skipped');
+    }
+    // The server holds a first spoken line until the tone is over.
+    if (current()) this.mark('ready_tone_ended');
   }
 }

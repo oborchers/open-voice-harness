@@ -34,8 +34,7 @@ const gemini = `
 [profile.live]
 adapter = "gemini-live"
 [profile.live.adapters.gemini-live]
-transport = "websocket"
-model = "gemini-4-live"
+model = "gemini-live-1"
 `;
 const dispatcher = `
 [profile.dispatcher]
@@ -276,7 +275,7 @@ test('Gemini Live works independently and title changes require model-specific e
     textModelHttp: (_url, init) => fetch(`${text.url}/responses`, init),
   });
   const first = await f.read();
-  expect(first.modelRoles?.callControl).toEqual({ source: 'voice', model: 'gemini-4-live' });
+  expect(first.modelRoles?.callControl).toEqual({ source: 'voice', model: 'gemini-live-1' });
   expect(first.modelRoles?.titles.available).toEqual(['text', 'summary']);
   expect((await f.settings({ modelRoles: { dispatcher: { model: 'gpt-6.2-sol' } } })).status).toBe(
     400,
@@ -329,11 +328,9 @@ test('Gemini Live works independently and title changes require model-specific e
   expect(text.requests[0]?.body['model']).toBe('gpt-6.2-sol');
   expect(text.requests[0]?.body['reasoning']).toBeUndefined();
   await client(f.app.url, cleanup);
-  expect(voice.frames[0]?.setup).toMatchObject({ model: 'models/gemini-4-live' });
-  voice.emit({ serverContent: { inputTranscription: { text: 'Comparing printer prices' } } });
-  voice.emit({
-    serverContent: { outputTranscription: { text: 'Use the local estimate.' }, turnComplete: true },
-  });
+  expect(voice.frames[0]?.setup).toMatchObject({ model: 'gemini-live-1' });
+  voice.input('Comparing printer prices');
+  voice.answer('Use the local estimate.');
   await waitFor(() => memory.requests[0]);
   expect(memory.requests[0]).toMatchObject({ model: 'gpt-6-luna', reasoning: { effort: 'high' } });
   const localTitle = f.app.store.conversations.get(f.folder, conversationId(f.session));
@@ -408,7 +405,7 @@ test('a configured client dispatcher is shared and Gemini starts without any add
     titles: { selected: 'off', available: [] },
   });
   await client(alone.app.url, cleanup);
-  expect(voice.frames[0]?.setup).toMatchObject({ model: 'models/gemini-4-live' });
+  expect(voice.frames[0]?.setup).toMatchObject({ model: 'gemini-live-1' });
 });
 
 test('calendar warnings follow live role changes and do not dispatch model work', async () => {

@@ -25,9 +25,7 @@ import { carriedOut, typedReply } from './typed-reply';
 import { allowedInBatch, appendAnswer, cancellable } from './typed-conversation-run';
 
 function voiceReady(event: LiveEvent): boolean {
-  return (
-    event.type === 'ready' || (event.type === 'transportRenewed' && event.phase === 'completed')
-  );
+  return event.type === 'ready';
 }
 
 interface SentMessage {

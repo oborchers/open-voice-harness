@@ -54,7 +54,6 @@ const callStatusEvents = new Set([
   'call.client',
   'session.voice',
   'live.ready',
-  'live.transportRenewed',
   'provider.close_requested',
   'config.changed',
 ]);

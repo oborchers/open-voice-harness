@@ -14399,6 +14399,42 @@
           "kind"
         ]
       },
+      "RtcEventChannel": {
+        "description": "A data channel whose messages the page passes to the server and back, unchanged.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "connection": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Separates the messages of an old peer from the current one."
+          },
+          "mute": {
+            "type": "string",
+            "description": "A message containing this silences the remote audio."
+          },
+          "unmute": {
+            "type": "string",
+            "description": "A message containing this restores it."
+          },
+          "farewell": {
+            "type": "string",
+            "description": "The page sends this before it gives up the peer."
+          }
+        },
+        "required": [
+          "label",
+          "connection",
+          "mute",
+          "unmute",
+          "farewell"
+        ]
+      },
       "CallStartMark": {
         "description": "Browser observation timed from the initial call gesture. Candidate metadata excludes addresses and credentials.",
         "type": "object",
@@ -14426,7 +14462,8 @@
               "ice_first_candidate",
               "provider_ready",
               "ready_tone_started",
-              "ready_tone_skipped"
+              "ready_tone_skipped",
+              "ready_tone_ended"
             ]
           },
           "atMs": {
@@ -14536,6 +14573,46 @@
             },
             "required": [
               "type"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A message of the forwarded data channel. Parts with more set are joined in order.",
+            "properties": {
+              "type": {
+                "const": "provider_event"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "connection": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "data": {
+                "type": "string"
+              },
+              "more": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch",
+              "connection",
+              "data"
             ]
           },
           {
@@ -15541,56 +15618,6 @@
             "additionalProperties": false,
             "properties": {
               "type": {
-                "const": "transportRenewed"
-              },
-              "providerGen": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "phase": {
-                "enum": [
-                  "started",
-                  "completed",
-                  "failed"
-                ]
-              },
-              "reason": {
-                "enum": [
-                  "go_away",
-                  "transport_closed",
-                  "transport_error"
-                ]
-              },
-              "droppedInputMs": {
-                "type": "number",
-                "minimum": 0
-              },
-              "closeCode": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "failure": {
-                "enum": [
-                  "unsafe_boundary",
-                  "setup_timeout",
-                  "setup_failed",
-                  "closed"
-                ]
-              }
-            },
-            "required": [
-              "type",
-              "providerGen",
-              "phase",
-              "reason",
-              "droppedInputMs"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
                 "const": "contextOmitted"
               },
               "providerGen": {
@@ -16084,8 +16111,50 @@
             "additionalProperties": false,
             "properties": {
               "type": {
+                "const": "rtc.offer_requested"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "channel": {
+                "$ref": "#/components/schemas/RtcEventChannel"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A message for the data channel of the peer. Without data it only shows that the server is there.",
+            "properties": {
+              "type": {
+                "const": "rtc.command"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "data": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
                 "enum": [
-                  "rtc.offer_requested",
                   "rtc.close_requested",
                   "rtc.disconnected"
                 ]

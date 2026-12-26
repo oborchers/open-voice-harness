@@ -40,7 +40,7 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
         .replace('adapter = "gpt-live"', 'adapter = "gemini-live"')
         .replace(
           '[profile.live.adapters.gpt-live]',
-          '[profile.live.adapters.gemini-live]\nmodel = "gemini-4-live"\ntransport = "websocket"\n\n[profile.live.adapters.gpt-live]',
+          '[profile.live.adapters.gemini-live]\nmodel = "gemini-live-1"\n\n[profile.live.adapters.gpt-live]',
         )
     : example;
   writeFileSync(
@@ -149,6 +149,8 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
     );
   const call = async (name: string, args: JsonValue, id: string) => {
     if (gemini) {
+      // Every request of the caller is new input, so the same arguments are a new call.
+      gemini.input('Go on.');
       const result = gemini.result(id);
       gemini.call({ id, name, args });
       return (await result).response.output;
