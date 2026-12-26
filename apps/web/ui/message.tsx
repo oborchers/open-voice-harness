@@ -41,6 +41,7 @@ export interface MessageMeta {
   replyTo?: string;
   /** A question that still waits for the user. */
   open?: true;
+  inbox?: ThreadItem['inbox'];
 }
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
 export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
@@ -128,7 +129,7 @@ export function UserMessage() {
 }
 
 function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
-  const { id, calls, toolEvent, time } = useMeta();
+  const { id, calls, toolEvent, time, inbox } = useMeta();
   if (toolEvent!.artifactDeleted)
     return <Deleted anchor={id} time={clock(time)} file={!!toolEvent!.fileDeleted} />;
   if (toolEvent!.artifactId)
@@ -148,6 +149,7 @@ function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
         event={toolEvent!}
         detail={argsText}
         input={calls?.[0]?.toolStart?.detail ?? ''}
+        inbox={inbox}
       />
     </div>
   );
@@ -192,6 +194,7 @@ function ToolGroup() {
             event={call.toolEvent!}
             detail={part.argsText}
             input={call.toolStart!.detail}
+            inbox={call.inbox}
           />
         );
       }}
@@ -218,6 +221,7 @@ function ToolReply() {
       sender={event.sender ?? event.source ?? event.tool}
       time={clock(meta.time)}
       text={meta.text}
+      inbox={meta.inbox}
     >
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
         {/* A reported name is only a claim, so the server that reported it stays visible. */}
@@ -271,6 +275,7 @@ function OutsideMessage() {
         time={clock(meta.time)}
         text={meta.text}
         open={meta.open}
+        inbox={meta.inbox}
       >
         <div className="text-base break-words">
           <MessagePrimitive.Parts components={{ Text: Markdown }} />

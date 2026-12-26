@@ -139,8 +139,8 @@ for what each integration supports today.
   task, including work delegated to an external system.
 - **Read state** belongs to the inbox and holds per entry and version. A version
   is read once the model accepted its content for the user, by announcing it,
-  fetching it or answering with it, or once the user saw it on a visible page, as
-  an opened text or an opened inbox entry. Handing content off is not enough where
+  fetching it or answering with it, or once the user saw it on a visible page: as
+  its row in the opened conversation, as an opened text or as an opened inbox entry. Handing content off is not enough where
   the provider reports acceptance. A title alone and a partly read text do not
   count. Only the user marks an entry unread, and that choice holds until the next
   version or until the user marks it read. Reading answers no question and approves
