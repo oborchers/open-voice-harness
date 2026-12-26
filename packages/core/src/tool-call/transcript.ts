@@ -96,7 +96,8 @@ function callOutcome(
 }
 
 function mcpCallState(taskState: string | undefined) {
-  return taskState === 'working' || taskState === 'input_required' ? 'waiting_reply' : 'completed';
+  const open = ['dispatching', 'working', 'input_required'];
+  return open.includes(taskState ?? '') ? 'waiting_reply' : 'completed';
 }
 
 /** The agent call a failed non-live tool call stands for. A follow-up is an answer to a task. */
