@@ -20,7 +20,7 @@ import type {
 import { AgentKeyMissing } from '@ovh/core/contracts';
 import { AcpAgent } from './acp';
 import { AcpAdmission } from './acp-admission';
-import { AcpStartupError } from './acp-session';
+import { AcpStartupError, AgentSetupMissing } from './acp-session';
 
 type Member = {
   input: AgentSubmission;
@@ -238,8 +238,9 @@ export class AcpPool implements AgentBackend {
       member.result.rejectionCode = error.code;
       if (error.detail) member.result.rejectionDetail = error.detail;
     }
-    if (error instanceof AgentKeyMissing) {
-      member.result.rejectionCode = 'agent_key_missing';
+    if (error instanceof AgentKeyMissing || error instanceof AgentSetupMissing) {
+      member.result.rejectionCode =
+        error instanceof AgentKeyMissing ? 'agent_key_missing' : 'agent_setup_missing';
       member.result.rejectionMessage = error.message;
     }
     this.settle(member, 'failed');

@@ -9274,7 +9274,7 @@
       "enum": ["skills_list", "skill_load"]
     },
     "CodingAgentKind": {
-      "enum": ["claude", "codex", "pi"]
+      "enum": ["claude", "codex", "pi", "opencode", "goose"]
     },
     "CapabilitySearchChoice": {
       "type": "object",
@@ -9382,6 +9382,12 @@
             },
             "pi": {
               "type": "boolean"
+            },
+            "opencode": {
+              "type": "boolean"
+            },
+            "goose": {
+              "type": "boolean"
             }
           }
         },
@@ -9400,6 +9406,12 @@
               "type": "boolean"
             },
             "pi": {
+              "type": "boolean"
+            },
+            "opencode": {
+              "type": "boolean"
+            },
+            "goose": {
               "type": "boolean"
             }
           }
@@ -12082,7 +12094,8 @@
         "session_expired",
         "session_settings_unavailable",
         "session_settings_failed",
-        "agent_key_missing"
+        "agent_key_missing",
+        "agent_setup_missing"
       ]
     },
     "AgentSecretReferences": {
@@ -12252,6 +12265,10 @@
       "description": "What the agent offered just now, read from a session without a prompt.",
       "properties": {
         "status": { "enum": ["listed", "failed"] },
+        "detail": {
+          "type": "string",
+          "description": "Why the read failed and what to do, when OVH knows it."
+        },
         "models": { "type": "array", "items": { "$ref": "#/$defs/AgentOfferedValue" } },
         "efforts": { "type": "array", "items": { "$ref": "#/$defs/AgentOfferedValue" } }
       },

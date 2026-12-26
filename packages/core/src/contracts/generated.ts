@@ -99,7 +99,8 @@ export type AgentRejectionCode =
   | "session_expired"
   | "session_settings_unavailable"
   | "session_settings_failed"
-  | "agent_key_missing";
+  | "agent_key_missing"
+  | "agent_setup_missing";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Record".
@@ -862,7 +863,7 @@ export type CapabilitySkillTool = "skills_list" | "skill_load";
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CodingAgentKind".
  */
-export type CodingAgentKind = "claude" | "codex" | "pi";
+export type CodingAgentKind = "claude" | "codex" | "pi" | "opencode" | "goose";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilitySearchSelection".
@@ -6030,6 +6031,8 @@ export interface CapabilityChange {
     claude?: boolean;
     codex?: boolean;
     pi?: boolean;
+    opencode?: boolean;
+    goose?: boolean;
   };
   voiceWork?: {
     [k: string]: boolean;
@@ -6038,6 +6041,8 @@ export interface CapabilityChange {
     claude?: boolean;
     codex?: boolean;
     pi?: boolean;
+    opencode?: boolean;
+    goose?: boolean;
   };
   search?: CapabilitySearchSelection;
 }
@@ -7495,6 +7500,10 @@ export interface AgentOptionsInput {
  */
 export interface AgentOptions {
   status: "listed" | "failed";
+  /**
+   * Why the read failed and what to do, when OVH knows it.
+   */
+  detail?: string;
   models: AgentOfferedValue[];
   efforts: AgentOfferedValue[];
 }

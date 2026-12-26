@@ -1817,7 +1817,9 @@ The key goes to this process only. That is no protection against hostile local
 processes, which run with the rights of the server, and the agent can pass the
 key on to its own MCP processes. A sign-in stored in Pi or OpenCode wins over the
 key. Goose also needs `GOOSE_PROVIDER` and `GOOSE_MODEL`, in `env` or in its own
-configuration.
+configuration. Without them it opens no session: the task fails with
+`rejectionCode: "agent_setup_missing"`, and `rejectionMessage` and the agent page
+say what to set.
 
 The agent page lists `OPENROUTER_API_KEY` for Pi, OpenCode and Goose, plus what
 the profile declares. `GET /v1/settings/secrets` reports each key as set or

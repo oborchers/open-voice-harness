@@ -103,3 +103,17 @@ unless the profile selects a model advertised by the adapter. See the
 
 [pi-adapter]: https://github.com/svkozak/pi-acp/tree/0f7cafcf761949d6b9a5d2d8e9a4d90a279066f1
 [pi-rpc]: https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/docs/rpc.md
+
+### OpenCode and Goose
+
+Both speak ACP v1 themselves: `opencode acp` and `goose acp`. The rows below come
+from runs of OpenCode 2.6.7 and Goose 1.64.0 with a direct ACP client, not from
+tasks through OVH. Each agent uses its own configuration.
+
+| Capability                       | OpenCode                                                                                                                                                                         | Goose                                                                                                                                |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Start, status, result and cancel | Standard ACP session creation, prompt, streamed updates and cancellation.                                                                                                        | The same. A session needs a provider and a model in Goose's configuration or in `GOOSE_PROVIDER` and `GOOSE_MODEL`, also with a key. |
+| Model, thinking and resume       | Advertised settings and `loadSession`. Thinking levels only for models that have them. Without a configured `model`, a model set for a task stays the default of later sessions. | Advertised settings and `loadSession`. The first list can be short while it loads. No `xhigh` level.                                 |
+| Questions and approvals          | Asks only where its configuration says `ask`. A refused request ends the whole turn as cancelled.                                                                                | The default mode runs tools without asking. Asks only with `GOOSE_MODE=approve` or its configuration.                                |
+| Tools and context                | Runs its tools locally and connects the MCP servers that OVH declares. These processes see the agent's environment, including a key.                                             | The same.                                                                                                                            |
+| Sign-in and keys                 | Without a sign-in or key it runs on OpenCode's own free models. A stored sign-in wins over a key from OVH.                                                                       | A key from the environment wins over a stored one. A key alone starts no session.                                                    |

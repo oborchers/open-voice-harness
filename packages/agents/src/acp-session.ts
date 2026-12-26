@@ -9,7 +9,7 @@ import type {
   JsonValue,
 } from '@ovh/core/contracts';
 import { matchChoice, type Offered } from './model-match';
-import { object, text } from './rpc';
+import { AcpRemoteError, object, text } from './rpc';
 
 type Fields = Record<string, JsonValue>;
 type Capture = (entry: AcpOutputEntry) => void;
@@ -42,6 +42,24 @@ export class AcpStartupError extends Error {
   ) {
     super(code, options);
   }
+}
+
+/** Goose opens no session before it knows a provider and a model, whatever key it has. */
+export class AgentSetupMissing extends Error {
+  constructor(options?: ErrorOptions) {
+    super(
+      'Goose needs a provider and a model. Run “goose configure” on the computer that runs Open ' +
+        'Voice Harness, or set GOOSE_PROVIDER and GOOSE_MODEL for this agent in the profile.',
+      options,
+    );
+  }
+}
+
+/** Names a refused new session where the agent's error says what is missing. */
+export function sessionRefused(error: unknown): unknown {
+  const missing =
+    error instanceof AcpRemoteError && /\bGOOSE_(PROVIDER|MODEL)\b/.test(error.message);
+  return missing ? new AgentSetupMissing({ cause: error }) : error;
 }
 
 export const initializeParams = {
