@@ -182,12 +182,11 @@ export class McpOAuth implements OAuthClientProvider {
     const sent = this.tokens();
     if (!sent) return this.runtime.fetch(input, init, limits);
     const send = (token: string) => {
+      if (!this.sent.includes(token)) this.sent = [token, ...this.sent].slice(0, 8);
       const headers = new Headers(init?.headers);
       headers.set('Authorization', `Bearer ${token}`);
       return this.runtime.fetch(input, { ...init, headers }, limits);
     };
-    if (!this.sent.includes(sent.access_token))
-      this.sent = [sent.access_token, ...this.sent].slice(0, 8);
     // Only a message to the server counts as use. A reconnecting event stream does not.
     if (init?.method === 'POST') this.renewEarly(sent);
     const response = await send(sent.access_token);

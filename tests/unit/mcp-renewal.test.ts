@@ -118,6 +118,19 @@ test('an access stays redacted across two renewals', async () => {
   expect(provider.redact('first second third')).toBe('[credential] [credential] [credential]');
 });
 
+test('an access that only the repeat after a refusal carried stays redacted', async () => {
+  const { state, provider, call } = fixture();
+  state.server = (access) => (access === 'first' ? 401 : 204);
+  await call();
+  state.grant = {
+    resource,
+    client: { client_id: 'fixture-client' },
+    tokens: tokens('third'),
+  };
+  expect(provider.adoptRenewal()).toBe(true);
+  expect(provider.redact('first second third')).toBe('[credential] [credential] [credential]');
+});
+
 test('a renewal by another writer is taken over, a different sign-in is not', () => {
   const { state, provider } = fixture();
   const signIn = (name: string, accountId?: string) => ({
