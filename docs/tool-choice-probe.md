@@ -26,7 +26,37 @@ run had a handoff.
 | catalog | where is a shipment                          | the tool of the large catalog was called |
 | none    | mental arithmetic                            | no tool was called                       |
 
-Each kind exists in German and English. A spoken name carries no hyphens and no capitals, so
+Each kind exists in German and English.
+
+### Choosing one of many skills
+
+`--cases skill` asks whether a model loads the right skill. The home of such a run also holds 80
+invented skills, several of which sound alike, from
+[`skills.ts`](../tests/live/tool-choice/skills.ts). These cases are no core flow of a release and
+run only when asked for.
+
+| Request                                     | Passes when                  |
+| ------------------------------------------- | ---------------------------- |
+| file a bill that arrived                    | `receipt-capture` was loaded |
+| a recipe for more people                    | `recipe-scale` was loaded    |
+| who owes whom, told late in the description | `shared-ledger` was loaded   |
+| when to leave for an appointment            | `departure-time` was loaded  |
+| tune a guitar, which no skill covers        | no skill was loaded          |
+
+Listing or searching skills is allowed, and reading a listed `SKILL.md` counts as loading it.
+Another skill loaded on the way to the right one is named as a flaw and fails nothing.
+
+The `input tokens` column of every report holds the input of the first step that the provider
+reported: of the call for Gemini Live, of the reasoning model for GPT-Live, whose voice model
+reports time only. A `-` means that no such report came, as when GPT-Live answers without a
+handoff. To compare two states, run the same command on each commit:
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live --cases skill --runs 20 --offer-runs 0 --max-usd 2 --report gpt-skill.json
+bun tests/live/tool-choice-probe.ts --provider gemini-live --cases skill --runs 20 --offer-runs 0 --max-usd 2 --report gemini-skill.json
+```
+
+A spoken name carries no hyphens and no capitals, so
 `codex review` and `SH4821` count as `codex-review` and `SH-4821`, for the score and for the
 replacement servers. Any other letter or digit is a wrong name. A run passes when the caller got the right result: the
 wanted call took effect, nothing else and nothing twice did, and the answer states it without a

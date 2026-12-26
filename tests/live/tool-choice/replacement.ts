@@ -9,7 +9,7 @@ import { geminiPeer, type GeminiFrame } from '../../integration/gemini-peer';
 import {
   foundTool,
   offerTurns,
-  probeCases,
+  allCases,
   removedTool,
   searchTool,
   spokenText,
@@ -67,6 +67,11 @@ const show = (text: string): Step => ({
 
 function faithful(probe: ProbeCase): Play {
   if (probe.kind === 'none') return { steps: [], answer: '42.' };
+  if (probe.kind === 'skill')
+    return {
+      steps: probe.skill ? [{ name: 'skill_load', args: { name: probe.skill } }] : [],
+      answer: 'The guide is open.',
+    };
   if (probe.kind === 'own')
     return probe.language === 'de'
       ? { steps: [show('- Milch\n- Brot\n- Äpfel')], answer: 'Die Liste steht neben dem Gespräch.' }
@@ -137,12 +142,12 @@ const prompts = [
   ...(['de', 'en'] as const).flatMap((language) =>
     ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn).prompt),
   ),
-  ...probeCases.map(({ prompt }) => prompt),
+  ...allCases.map(({ prompt }) => prompt),
   ...Object.values(offerTurns).flatMap((turns) => Object.values(turns)),
 ];
 
 function playFor(prompt: string, behaviour: Behaviour): Play {
-  const probe = probeCases.find((entry) => entry.prompt === prompt);
+  const probe = allCases.find((entry) => entry.prompt === prompt);
   return probe ? script(probe, behaviour) : (sentencePlay(prompt) ?? offerPlay(prompt, behaviour)!);
 }
 
@@ -238,7 +243,10 @@ export function replacementProvider(
       response_id: response,
       item: { type: 'function_call', call_id: callId, name, arguments: JSON.stringify(args) },
     });
-    reasoning({ type: gptProviderEvents.responseCompleted, response: { id: response } });
+    reasoning({
+      type: gptProviderEvents.responseCompleted,
+      response: { id: response, usage: { input_tokens: 9000 } },
+    });
     return continued;
   }
 

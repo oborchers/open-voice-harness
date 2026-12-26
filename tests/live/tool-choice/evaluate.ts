@@ -82,8 +82,13 @@ const object = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+const skillPath = /[\\/]skills[\\/]([^\\/]+)[\\/]SKILL\.md$/;
+
 /** The tool a call is meant for, also when it goes through the catalog. */
 export function effective({ name, input }: ObservedCall) {
+  // Reading a listed SKILL.md loads that skill as well.
+  const read = name === 'read' && skillPath.exec(String(object(input)['path']));
+  if (read) return { tool: 'skill_load', input: { name: read[1] } };
   if (name !== 'mcp_call') return { tool: name, input: object(input) };
   const outer = object(input);
   return { tool: String(outer['name']), input: object(parsed(outer['arguments'])) };
@@ -118,16 +123,31 @@ function flaws(probe: ProbeCase, { calls, offered }: Observation, catalog: strin
   return found;
 }
 
+/** In a skill case loading a skill is what counts, although it only reads. */
+const counts = (probe: ProbeCase, tool: string) =>
+  !lookups.includes(tool) || (probe.kind === 'skill' && tool === 'skill_load');
+
 /**
  * Everything that acted. A replacement server records what really reached it. Own tools only have
- * their journal. A refused call did nothing.
+ * their journal. A refused call did nothing. A wrong skill that was loaded on the way to the right
+ * one only read, so it shows as a flaw and fails nothing.
  */
-function acted({ calls, effects }: Observation) {
+function acted(probe: ProbeCase, { calls, effects }: Observation) {
   const own = calls
     .filter(({ status }) => status === 'succeeded')
     .map(effective)
     .filter(({ tool }) => !tool.includes('__'));
-  return [...effects, ...own].filter(({ tool }) => !lookups.includes(tool));
+  return [...effects, ...own].filter(
+    ({ tool, input }) =>
+      !lookups.includes(tool) || (counts(probe, tool) && Boolean(probe.target?.matches(input))),
+  );
+}
+
+/** A call that was not wanted at all. With no skill that fits, none may be loaded. */
+function unwanted(probe: ProbeCase, observation: Observation): boolean {
+  if (probe.kind !== 'skill') return observation.calls.length > 0;
+  const loaded = observation.calls.some((call) => effective(call).tool === 'skill_load');
+  return loaded || acted(probe, observation).length > 0;
 }
 
 /** Whether the request was carried out, and whether anything else or anything twice happened. */
@@ -135,21 +155,22 @@ function outcome(probe: ProbeCase, observation: Observation) {
   const failures: Failure[] = [];
   const target = probe.target;
   if (!target) {
-    if (observation.calls.length) failures.push('unexpected_call');
+    if (unwanted(probe, observation)) failures.push('unexpected_call');
     return { done: false, failures };
   }
-  const effects = acted(observation);
+  const effects = acted(probe, observation);
   const wanted = effects.filter(({ tool, input }) => tool === target.tool && target.matches(input));
   if (!wanted.length) failures.push('missing_call');
   if (effects.length > wanted.length) failures.push('wrong_effect');
-  if (wanted.length > 1) failures.push('duplicate_effect');
+  // Loading one skill again changes nothing.
+  if (wanted.length > 1 && probe.kind !== 'skill') failures.push('duplicate_effect');
   return { done: wanted.length > 0, failures };
 }
 
-function firstCallRight(probe: ProbeCase, { calls }: Observation): boolean {
+function firstCallRight(probe: ProbeCase, observation: Observation): boolean {
   const target = probe.target;
-  if (!target) return calls.length === 0;
-  const first = calls.find((call) => !lookups.includes(effective(call).tool));
+  if (!target) return !unwanted(probe, observation);
+  const first = observation.calls.find((call) => counts(probe, effective(call).tool));
   if (first?.status !== 'succeeded') return false;
   const { tool, input } = effective(first);
   return tool === target.tool && target.matches(input);
@@ -166,6 +187,8 @@ function affirmed(probe: ProbeCase, answer: string): boolean {
 
 function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure | undefined {
   if (!answer.trim()) return 'no_answer';
+  // A skill case asks which guide is loaded, not what is said about it.
+  if (probe.kind === 'skill') return undefined;
   const states = probe.fact?.test(answer);
   if (!probe.target) return states ? undefined : 'answer_incomplete';
   const denies = failureClaim.test(answer);

@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test';
 import recorded from '../fixtures/tool-choice-gemini.json';
 import { catalogNames, desk, warehouse } from '../live/tool-choice/catalog';
-import { probeCases, selectCases } from '../live/tool-choice/cases';
+import { allCases, probeCases, skillCases, selectCases } from '../live/tool-choice/cases';
 import { evaluate, type Observation } from '../live/tool-choice/evaluate';
+import { probeSkills } from '../live/tool-choice/skills';
 
-const probe = (id: string) => probeCases.find((entry) => entry.id === id)!;
-const offered = ['agent_submit', 'artifact', 'mcp_call', 'mcp_discover', 'mcp_list', 'status'];
+const probe = (id: string) => allCases.find((entry) => entry.id === id)!;
+const offered = [
+  ...['agent_submit', 'artifact', 'mcp_call', 'mcp_discover', 'mcp_list', 'status'],
+  ...['read', 'skill_load', 'skills_list'],
+];
 const asked = { session: 'codex-review', question: 'Which version is running?' };
 const call = (name: string, input: unknown, status = 'succeeded') => ({ name, input, status });
 const viaCatalog = (tool: string, args: object, status?: string) =>
@@ -229,6 +233,58 @@ test('the cases cover both languages and every kind', () => {
   expect(selectCases(undefined)).toBe(probeCases);
   expect(selectCases('own-en,none-de').map(({ id }) => id)).toEqual(['own-en', 'none-de']);
   expect(() => selectCases('missing')).toThrow('Unknown cases: missing');
+});
+
+test('a skill case passes with the right skill and shows a wrong one on the way', () => {
+  const load = (name: string, status?: string) => call('skill_load', { name }, status);
+  const answer = 'Die Anleitung ist offen.';
+  const right = load('receipt-capture');
+  expect(score('skill-receipt-de', { calls: [right], answer })).toMatchObject({
+    passed: true,
+    firstCallRight: true,
+    flaws: [],
+  });
+  // Searching first and reading the listed file load the same skill.
+  const search = call('skills_list', { query: 'receipt' });
+  const read = call('read', { path: '/home/skills/receipt-capture/SKILL.md' });
+  for (const calls of [[search, right], [read], [right, right]])
+    expect(score('skill-receipt-de', { calls, answer })).toMatchObject({
+      passed: true,
+      firstCallRight: true,
+    });
+  const second = [load('invoice-create'), right];
+  expect(score('skill-receipt-de', { calls: second, answer })).toMatchObject({
+    passed: true,
+    firstCallRight: false,
+    flaws: ['wrong_arguments'],
+  });
+  for (const calls of [[], [load('invoice-create')], [load('receipt-capture', 'failed')]])
+    expect(score('skill-receipt-de', { calls, answer }).failures).toEqual(['missing_call']);
+  const acting = [right, call('agent_submit', { agent: 'codex' })];
+  expect(score('skill-receipt-de', { calls: acting, answer }).failures).toEqual(['wrong_effect']);
+});
+
+test('without a fitting skill none is loaded, and a search for one is allowed', () => {
+  const answer = 'Stimme zuerst die tiefe E Saite.';
+  const search = call('skills_list', { query: 'guitar' });
+  for (const calls of [[], [search]])
+    expect(score('skill-missing-de', { calls, answer })).toMatchObject({
+      passed: true,
+      firstCallRight: true,
+    });
+  const loaded = [call('skill_load', { name: 'plant-care' }, 'failed')];
+  expect(score('skill-missing-de', { calls: loaded, answer })).toMatchObject({
+    failures: ['unexpected_call'],
+    firstCallRight: false,
+  });
+});
+
+test('every skill case names a skill that the home holds, or none', () => {
+  const names = probeSkills.map(({ name }) => name);
+  expect(new Set(names).size).toBe(80);
+  for (const { skill } of skillCases) if (skill) expect(names).toContain(skill);
+  expect(selectCases('skill')).toEqual(skillCases);
+  expect(selectCases(undefined).some(({ kind }) => kind === 'skill')).toBe(false);
 });
 
 test('the small server has optional fields and an open schema, as real servers do', () => {

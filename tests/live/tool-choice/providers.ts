@@ -10,7 +10,7 @@ import type {
   WebRtcProvider,
 } from '@ovh/core/contracts';
 import type { start } from '@ovh/server';
-import { geminiProviderKeys } from '../../../packages/live/src/provider-events';
+import { geminiProviderKeys, gptProviderEvents } from '../../../packages/live/src/provider-events';
 import { liveHttp } from '../../../packages/server/src/platform/provider';
 import { socketWebRtc } from '../../fixtures/rtc-provider';
 import { gptSignaling } from '../transport';
@@ -57,10 +57,37 @@ export function collectToolNames(value: unknown, names: Set<string>): void {
   for (const child of Object.values(entry)) collectToolNames(child, names);
 }
 
-function observed(factory: LiveSocketFactory, names: Set<string>): LiveSocketFactory {
+/** Receives the input tokens of each step or response that a provider reports. */
+export type ReadInput = (tokens: number) => void;
+
+/** The input of a finished response of GPT-Live's reasoning model. Its voice model reports none. */
+function reasoningInput(data: string): number | undefined {
+  const packet = JSON.parse(data) as {
+    type?: string;
+    event?: { type?: string; response?: { usage?: { input_tokens?: number } } };
+  };
+  if (packet.type !== gptProviderEvents.responseEvent) return;
+  if (packet.event?.type !== gptProviderEvents.responseCompleted) return;
+  return packet.event.response?.usage?.input_tokens;
+}
+
+function observed(
+  factory: LiveSocketFactory,
+  names: Set<string>,
+  read?: ReadInput,
+): LiveSocketFactory {
   return {
     open(events) {
-      const socket = factory.open(events);
+      const socket = factory.open({
+        open: () => events.open(),
+        message(data) {
+          const tokens = reasoningInput(data);
+          if (tokens) read?.(tokens);
+          events.message(data);
+        },
+        closed: (...args) => events.closed(...args),
+        error: (...args) => events.error(...args),
+      });
       return {
         send(data) {
           collectToolNames(JSON.parse(data) as unknown, names);
@@ -107,6 +134,11 @@ function observedHttp(
   };
 }
 
+/** Gemini reports the input of each step as usage of the call. */
+export function collectInput(event: LiveEvent, read: ReadInput): void {
+  if (event.type === 'usage' && event.inputTokens) read(event.inputTokens);
+}
+
 /** Gemini's later offer goes through the page, so it shows only as a command of the call. */
 export function collectCommandNames(event: LiveEvent, names: Set<string>): void {
   if (event.type !== 'rtc.command' || event.data === undefined) return;
@@ -132,6 +164,7 @@ export function providerPorts(
   secret: () => string | undefined,
   names: Set<string>,
   replacement?: ReplacementPorts,
+  onInput?: ReadInput,
 ): Ports {
   const { key } = probeProviders[id];
   const value = () => (replacement ? 'replacement-credential' : secret());
@@ -153,10 +186,10 @@ export function providerPorts(
     return { secrets, liveHttp: http, ...(replacement && { liveSockets: replacement.sockets }) };
   }
   if (replacement) {
-    const socket = observed(replacement.sockets, names);
+    const socket = observed(replacement.sockets, names, onInput);
     const media = answering(socketWebRtc(socket), replacement.answer);
     return { secrets, webRtc: observedSessions(media, names) };
   }
-  const signaling = gptSignaling(read, undefined, (factory) => observed(factory, names));
+  const signaling = gptSignaling(read, undefined, (factory) => observed(factory, names, onInput));
   return { secrets, webRtc: observedSessions(signaling, names) };
 }
