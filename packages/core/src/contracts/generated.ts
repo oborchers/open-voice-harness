@@ -464,6 +464,10 @@ export type AudioControl =
          */
         soundMs?: number;
         /**
+         * State of the silent track that keeps the phone's output running, when `soundMs` was measured: `playing`, or why it did not play: `paused`, `starting` or the name of the refusal.
+         */
+        silentTrack?: string;
+        /**
          * Packets the receiver discarded since the previous report.
          */
         packetsDiscarded?: number;
