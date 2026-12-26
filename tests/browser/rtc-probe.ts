@@ -9,7 +9,6 @@ const welcome: AudioWelcome = {
   clientGen: 1,
   providerGen: 1,
   playbackEpoch: 1,
-  transport: 'webrtc',
   detector: { implementation: 'manual' },
   player: {},
   earcons: false,
@@ -79,7 +78,6 @@ async function run() {
       error: () => {
         errors++;
       },
-      audio: () => {},
       speech: () => {},
     },
     {

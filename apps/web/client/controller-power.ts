@@ -2,12 +2,12 @@ import type { ClientContext } from './controller-context';
 
 export function power(c: ClientContext, state: string): void {
   if (state === 'message_wake_unsupported') {
-    c.notices.status(state);
+    c.ports.status(state);
     return;
   }
   if (state === 'closed' || state === 'standby') idlePower(c, state);
   else activePower(c, state);
-  c.notices.status(state);
+  c.ports.status(state);
 }
 function idlePower(c: ClientContext, state: string): void {
   c.output(false);
@@ -30,7 +30,7 @@ function activePower(c: ClientContext, state: string): void {
     c.device?.power?.('active');
     void c.device?.play('wake').catch(() => c.finish('error'));
   } else if (state === 'active') {
-    if (c.welcome?.transport === 'webrtc' && !c.rtcEstablished()) return;
+    if (c.welcome && !c.rtcEstablished()) return;
     if (c.phase === 'standby') void c.device?.play('wake').catch(() => c.finish('error'));
     c.phase = 'active';
     c.providerReady = true;

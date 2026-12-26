@@ -63,8 +63,9 @@ function stubReceivedVoice() {
     .value as () => Promise<RTCStatsReport>;
   RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection) {
     const report = await stats.call(this);
-    if (!view.providerSpeaking) return report;
-    samples += 4800;
+    // After the first words the receiver stays in the report, so the page sees it fall silent.
+    if (view.providerSpeaking) samples += 4800;
+    else if (!samples) return report;
     const row = {
       id: 'fixture-voice',
       type: 'inbound-rtp',

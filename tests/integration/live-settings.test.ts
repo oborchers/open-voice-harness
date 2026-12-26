@@ -115,7 +115,6 @@ test('Live choices persist per folder and profile, including custom provider val
     expect(previous.values).toMatchObject({
       model: 'gpt-live-1.1',
       voice: 'nuri',
-      interruptionSource: 'local',
       startSensitivity: 'high',
     });
     expect(previous.origins.voice).toBe('global');
@@ -248,7 +247,6 @@ test('voice and language update on the next call in the same conversation', asyn
     expect(f.providers[1]?.inputs.at(-1)?.voice).toBe('flitz');
     expect(f.providers[1]?.inputs.at(-1)?.instructions).toContain('Speak in the language "de-DE".');
     expect(f.runtime.live).not.toBe(original);
-    expect(second.welcome.transport).toBe('webrtc');
     expect(second.welcome.earcons).toBe(false);
     expect(second.welcome.earconAssets['ended']).toBe('');
     second.ws.close();
@@ -656,7 +654,6 @@ voice = "Kore"
   }
   const gpt = fixtureRuntime();
   try {
-    expect(state(await gpt.read()).values.interruptionSource).toBe('local');
     expect((await gpt.request(patch({ interruptionSource: 'provider' }))).status).toBe(400);
     expect((await gpt.request(patch({ silenceDurationMs: 100 }))).status).toBe(400);
     expect((await gpt.request(patch({ startSensitivity: 'low' }))).status).toBe(200);

@@ -26,7 +26,6 @@ export function connectBrowser(
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   const Socket = environment.Socket;
   const socket = new Socket(url, 'ovh.audio.v1');
-  socket.binaryType = 'arraybuffer';
   socket.onopen = () => events.open();
   socket.onclose = (event) => {
     if (event?.code === 4401) environment.signIn?.();
@@ -41,14 +40,13 @@ export function connectBrowser(
       })
       .catch(() => {});
   };
-  socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) =>
-    events.data(typeof data === 'string' ? data : new Uint8Array(data));
+  socket.onmessage = ({ data }: MessageEvent<string>) => events.data(data);
   return {
     send(data) {
-      const bytes = typeof data === 'string' ? data.length * 3 : data.byteLength;
+      const bytes = data.length * 3;
       if (socket.readyState !== Socket.OPEN || socket.bufferedAmount + bytes > 8 * 1024 * 1024)
         return false;
-      socket.send(typeof data === 'string' ? data : new Uint8Array(data));
+      socket.send(data);
       return true;
     },
     close: () => socket.close(),

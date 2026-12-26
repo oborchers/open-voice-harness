@@ -2,11 +2,9 @@ import { AttentionPlayback, injectAttentionSnapshot } from './attention-playback
 import { VoiceInterruption } from './voice-interruption';
 import { VoiceReplyWatchdog } from './voice-reply-watchdog';
 import { PendingHangUp } from './hang-up';
-import { WakeInput } from './wake-input';
 import { IdlePolicy, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
-  AudioPacket,
   LiveEvent,
   AttentionSignal,
   AudioControl,
@@ -27,7 +25,6 @@ export class VoiceIdle {
   private lastActivity: number;
   private speaking = false;
   private outputPlaying = false;
-  private outputObserved = false;
   private devicePlaying = false;
   private injecting = false;
   private pending: 'now' | 'pause' | 'silent' | undefined;
@@ -37,7 +34,6 @@ export class VoiceIdle {
   private running = false;
   private unsupportedReported = false;
   private standbyRequested = false;
-  private readonly wakeInput: WakeInput;
   power = 'active';
   readonly hangUp = new PendingHangUp(() => this.now());
   constructor(
@@ -78,7 +74,6 @@ export class VoiceIdle {
       abandoned: () => this.delivery?.abandonInterruption(),
     });
     this.settings = { ...idleDefaults, ...options.profile.idle };
-    this.wakeInput = new WakeInput({ ...options, bufferSeconds: this.settings.inputBufferSeconds });
     this.policy = new IdlePolicy(options.live.capabilities.idleCapabilities, options.profile.idle);
     this.lastActivity = this.now();
     this.unsubscribe = options.attention?.subscribe((priority) => {
@@ -213,7 +208,6 @@ export class VoiceIdle {
       ) > 0
     )
       return;
-    this.wakeInput.open();
     this.wakeAt = this.now();
     this.firstAudio = false;
     this.readyMeasured = false;
@@ -221,16 +215,12 @@ export class VoiceIdle {
     this.options.signal('waking');
     this.options.openProvider();
   }
-  input(packet: AudioPacket): boolean {
-    return this.wakeInput.input(packet, this.power === 'waking');
-  }
   ready(): void {
     if (this.power === 'waking') {
       this.recordReady();
       this.transition('active');
       this.options.signal('active');
     }
-    this.wakeInput.flush();
     this.activity();
     if (this.pending) this.deliver();
   }
@@ -255,20 +245,11 @@ export class VoiceIdle {
     this.reply.playback(control);
     if (control.type === 'interruption_released') this.interruption.reset('released');
     if (control.type === 'media_output') {
-      this.outputObserved = true;
-      if (control.playing && this.options.live.negotiate) this.output();
-      else if (control.playing || this.outputPlaying) this.activity();
+      if (control.playing) this.output();
+      else if (this.outputPlaying) this.activity();
       if (this.devicePlaying && !control.playing) this.delivery?.ended();
       this.devicePlaying = control.playing;
       this.outputPlaying = control.playing;
-    }
-    if (
-      control.type === 'diagnostic' &&
-      !this.outputObserved &&
-      control.queueSamples !== undefined
-    ) {
-      this.outputPlaying = control.queueSamples > 0;
-      if (this.outputPlaying) this.activity();
     }
     if (control.type === 'clear') this.outputPlaying = false;
   }
@@ -347,11 +328,10 @@ export class VoiceIdle {
     this.interruption.reset();
     this.interruption.activity(false);
     this.running = false;
-    this.wakeInput.clear();
     this.standbyRequested = false;
     this.cancel?.();
     this.cancel = undefined;
-    this.speaking = this.outputPlaying = this.outputObserved = this.devicePlaying = false;
+    this.speaking = this.outputPlaying = this.devicePlaying = false;
   }
   dispose(): void {
     this.close();

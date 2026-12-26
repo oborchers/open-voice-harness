@@ -185,7 +185,6 @@ function isSpeech(event: LiveEvent): boolean {
   return (
     event.type === 'outputStarted' ||
     event.type === 'outputActivity' ||
-    (event.type === 'audio' && event.audio.length > 0) ||
     (event.type === 'transcript' && event.role === 'assistant' && event.text.trim().length > 0)
   );
 }

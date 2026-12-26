@@ -1,21 +1,18 @@
 import { Conflict, parseAudioControl } from '@ovh/core';
-import { decodeAudio, encodeAudio, InputError } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
 import type {
   AudioContext,
   AudioControl,
-  AudioPacket,
   ClientLease,
   ClientLink,
   Digest,
-  LiveAdapter,
   LiveEvent,
   ResolvedLive,
   Session,
   SessionId,
 } from '@ovh/core/contracts';
 
-import { reportedLiveEvent, connectionSignal, playbackPacket } from './relay-output';
+import { reportedLiveEvent, connectionSignal } from './relay-output';
 
 export class AudioFrameError extends Error {
   /** The kind of a rejected control message. Its content is never kept. */
@@ -71,16 +68,6 @@ function controlKind(value: unknown): string {
   return typeof type === 'string' && Object.hasOwn(controlKinds, type) ? type : 'unknown';
 }
 
-function readAudioPacket(data: Uint8Array) {
-  try {
-    return decodeAudio(data);
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new AudioFrameError('Malformed PCM header JSON');
-    if (!(error instanceof InputError)) throw error;
-    throw new AudioFrameError(error.message);
-  }
-}
-
 /** Count a burst of invalid frames per socket without accumulating isolated errors. */
 class AudioFrameErrors {
   private readonly times = new WeakMap<ClientLink, number[]>();
@@ -108,7 +95,6 @@ export class AudioChannel {
   private readonly pending = new Map<ClientLink, number>();
   private invalidReconnects = 0;
   private lastInvalidAt = -Infinity;
-  private context: AudioContext | undefined;
   private unconfirmed = false;
   private terminalRecovery: TerminalRecovery | undefined;
   constructor(
@@ -116,12 +102,11 @@ export class AudioChannel {
       store: Store;
       lease: ClientLease;
       sessionId: SessionId;
-      resolved: Pick<ResolvedLive, 'billing' | 'connection' | 'transport'>;
+      resolved: Pick<ResolvedLive, 'billing' | 'connection'>;
     },
     private readonly relay: {
       status(): { active: boolean; ready: boolean };
       control(control: AudioControl, link: ClientLink): void;
-      packet(frame: AudioPacket): void;
       away(reason: DisconnectReason): void;
       retry(error: string, path: string): void;
       exhausted(): void;
@@ -148,8 +133,6 @@ export class AudioChannel {
       control.capabilities?.some((capability) => capability === 'resume-only') ?? false;
     try {
       const claim = store.claimVoice(sessionId, expected, { ...control, resumeOnly }, digest);
-      // A new connection starts with sound on. The browser repeats it while it is off.
-      store.voice.resetSound(sessionId);
       return claim;
     } catch (error) {
       const unavailable = error instanceof Conflict && error.message === 'resume_unavailable';
@@ -184,7 +167,7 @@ export class AudioChannel {
   }
 
   /** Whether the attached browser took the frame. */
-  send(data: string | Uint8Array): boolean {
+  send(data: string): boolean {
     const link = this.options.lease.current;
     if (!link) return false;
     if (link.send(data)) return true;
@@ -193,20 +176,13 @@ export class AudioChannel {
     return false;
   }
 
-  packet(packet: AudioPacket, session: Session): void {
-    if (this.options.lease.current) this.send(encodeAudio(playbackPacket(packet, session)));
-  }
-  packets(packets: AudioPacket[], session: Session): void {
-    for (const packet of packets) this.packet(packet, session);
-  }
-
   sendLive(event: LiveEvent): void {
     this.send(JSON.stringify(reportedLiveEvent(event)));
     if (event.type !== 'usage' || !event.contextReading) return;
     const { resolved, store } = this.options;
     const model = resolved.connection.model;
     if (!model || !resolved.billing) return;
-    this.context = {
+    const context: AudioContext = {
       type: 'context',
       providerGen: event.providerGen,
       adapter: resolved.billing.adapter,
@@ -214,11 +190,7 @@ export class AudioChannel {
       receivedAt: new Date(store.voice.now()).toISOString(),
       reading: event.contextReading,
     };
-    this.send(JSON.stringify(this.context));
-  }
-
-  replayContext(providerGen: number): void {
-    if (this.context?.providerGen === providerGen) this.send(JSON.stringify(this.context));
+    this.send(JSON.stringify(context));
   }
 
   reject(link: ClientLink, reason: string): void {
@@ -231,23 +203,16 @@ export class AudioChannel {
   receive(link: ClientLink, data: string | Uint8Array): void {
     const { lease } = this.options;
     if (link !== lease.current && !this.pending.has(link)) return;
-    let path = typeof data === 'string' ? 'receive.control' : 'receive.pcm';
+    let path = 'receive.control';
     try {
-      if (typeof data === 'string') {
-        const control = readAudioControl(data);
-        path += `.${control.type}`;
-        if (control.type === 'hello' && this.terminalRecovery && !explicitCallStart(control))
-          return this.reject(link, this.terminalRecovery);
-        if (control.type !== 'hello') this.confirmWelcome(link);
-        if (control.type === 'sound') return this.sound(link, control.off);
-        this.relay.control(control, link);
-        return;
-      }
-      if (link !== lease.current) throw new AudioFrameError('Audio before hello');
-      const frame = readAudioPacket(data);
-      this.confirmWelcome(link);
-      path = 'receive.pcm.forward';
-      this.relay.packet(frame);
+      if (typeof data !== 'string') throw new AudioFrameError('Binary frames are not accepted');
+      const control = readAudioControl(data);
+      path += `.${control.type}`;
+      if (control.type === 'hello' && this.terminalRecovery && !explicitCallStart(control))
+        return this.reject(link, this.terminalRecovery);
+      if (control.type !== 'hello') this.confirmWelcome(link);
+      if (control.type === 'sound') return this.sound(link, control.off);
+      this.relay.control(control, link);
     } catch (error) {
       if (error instanceof AudioFrameError) this.discard(link, path, error);
       else this.fail(link, path);
@@ -265,7 +230,6 @@ export class AudioChannel {
   private sound(link: ClientLink, off: boolean): void {
     const { store, sessionId, lease } = this.options;
     if (link !== lease.current) throw new AudioFrameError('Control before hello');
-    store.voice.setSound(sessionId, off);
     store.recordEvent(sessionId, 'playback.sound', { type: 'sound', off });
   }
 
@@ -304,13 +268,12 @@ export class AudioChannel {
     link?: ClientLink,
     detail?: { count?: number | undefined; control?: string | undefined },
   ): void {
-    const { store, sessionId, resolved, lease } = this.options;
+    const { store, sessionId, lease } = this.options;
     store.recordEvent(sessionId, type, {
       path,
       error,
       state: link ? (link === lease.current ? 'attached' : 'pending') : 'away',
       ...this.relay.status(),
-      transport: resolved.transport,
       ...(detail?.count === undefined ? {} : { count: detail.count }),
       ...(detail?.control === undefined ? {} : { control: detail.control }),
     });
@@ -335,17 +298,4 @@ export class AudioChannel {
 
 export function explicitCallStart(control: Extract<AudioControl, { type: 'hello' }>): boolean {
   return control.newStart === true && !control.resumeToken;
-}
-
-export function forwardAudio(
-  frame: AudioPacket,
-  options: { store: Store; live: LiveAdapter },
-  id: SessionId,
-  ready: boolean,
-  idle: { input(frame: AudioPacket): boolean },
-): void {
-  const { clientGen, providerGen, playbackEpoch } = frame.header;
-  if (idle.input(frame)) return;
-  if (ready && options.store.accepts(id, { clientGen, providerGen, playbackEpoch }))
-    options.live.sendAudio(frame);
 }

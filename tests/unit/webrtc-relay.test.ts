@@ -347,8 +347,6 @@ test('WebRTC durable attention is accepted by the model and finishes when the ou
       concealed: 0,
       state: 'running',
       status: 'uncertain',
-      samplePosition: 100,
-      positionConfidence: 'exact',
       evidence: {
         attribution: 'unknown',
         endConfirmed: false,
@@ -522,7 +520,6 @@ test('RTC remote-stream observations feed the new idle policy without queue or r
   expect(media.controls.at(-2)).toMatchObject({ type: 'media_output', playing: false });
   for (let i = 0; i < 6; i++) {
     c.send({ type: 'media_output', ...f.generations(), playing: false, time: i * 1000 });
-    c.send({ type: 'diagnostic', ...f.generations(), queueSamples: 24000, time: i * 1000 });
     f.time.advance(1000);
   }
   expect(c.sent.some((event) => event['power'] === 'closed')).toBe(true);

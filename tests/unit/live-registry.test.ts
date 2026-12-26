@@ -23,16 +23,14 @@ test('the three built-in adapters supply valid descriptors with unique IDs', () 
   expect(() => liveRegistry([definitions[0]!])).toThrow('Duplicate Live adapter: fake');
 });
 
-test('the welcome frame uses the registered adapter’s resolved transport and detector', () => {
+test('the welcome frame uses the registered adapter’s resolved detector', () => {
   const fixture = liveRegistry().resolveLive(fakeConfig().values.profile);
   const extra = registerLiveAdapter({
-    descriptor: { ...fixture.descriptor, id: 'fixture', transports: ['webrtc'] },
+    descriptor: { ...fixture.descriptor, id: 'fixture' },
     validate: ({ settings }) => settings,
     resolve: (connection) => ({
       ...fixture.resolved,
       connection,
-      transport: 'webrtc',
-      interruptionSource: 'provider',
       localDetector: { implementation: 'silero', startThreshold: 0.91 },
     }),
     create: () => new FakeLive(),
@@ -46,8 +44,6 @@ test('the welcome frame uses the registered adapter’s resolved transport and d
     expect(
       welcomeFrame(store.create('/test'), { profile, resolved }, 'fixture', false),
     ).toMatchObject({
-      transport: 'webrtc',
-      interruptionSource: 'provider',
       detector: { implementation: 'silero', startThreshold: 0.91 },
     });
   } finally {

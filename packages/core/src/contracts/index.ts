@@ -2,8 +2,6 @@ export type * from './generated';
 export { runtimeErrorClass } from './runtime-failure';
 export type * from './ports';
 export type * from './live-adapter';
-export { encodeAudio, decodeAudio } from './audio';
-export { audioSpec } from './audio-spec';
 export { localAttachmentId, parseId } from './ids';
 export type { IdTypes } from './ids';
 export type * from './tools';

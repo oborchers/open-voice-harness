@@ -44,8 +44,7 @@ export function connectVoiceProvider(
   const start = (source?: LiveRecordingCheckpoint) => {
     if (!callbacks.current()) return;
     try {
-      if (live.negotiate)
-        store.recordEvent(sessionId, 'call.startup', { phase: 'context_preparing' });
+      store.recordEvent(sessionId, 'call.startup', { phase: 'context_preparing' });
       const input = {
         ...context.input(),
         ...resolved.detection,
@@ -61,8 +60,7 @@ export function connectVoiceProvider(
             profile: context.recordingProfile?.() ?? input.instructions,
           })
         : undefined;
-      if (live.negotiate)
-        store.recordEvent(sessionId, 'call.startup', { phase: 'context_prepared' });
+      store.recordEvent(sessionId, 'call.startup', { phase: 'context_prepared' });
       openVoiceUsage(context, input, callbacks.callId);
       live.connect(input, recording);
     } catch (error) {
@@ -102,7 +100,6 @@ function openVoiceUsage(
       sessionId,
       providerGen: input.providerGen,
       provider: billing.adapter,
-      transport: resolved.transport,
       ...(input.model ? { model: input.model } : {}),
       ...(callId ? { reference: callId } : {}),
       ...recordedPrice(billing, profileRate),

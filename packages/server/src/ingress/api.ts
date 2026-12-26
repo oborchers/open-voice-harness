@@ -148,9 +148,9 @@ function apiState(options: ApiOptions) {
       store: options.store,
       folder,
       control,
-      transport: () => {
+      liveReady: () => {
         if (!options.resolveLive) throw new ServiceUnavailable('Live setup required');
-        return options.resolveLive().transport;
+        options.resolveLive();
       },
       attachments: options.conversationInputs?.attachments,
       searchYield: options.searchYield,

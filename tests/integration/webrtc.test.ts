@@ -273,7 +273,6 @@ test('WebRTC reports its voice and waits for acknowledgment before reporting a r
   const status = (await (await fetch(new URL('/v1/call', app.url))).json()) as CallStatus;
   expect(status.call?.voice).toEqual({
     adapter: 'gpt-live',
-    transport: 'webrtc',
     model: 'gpt-live-1.1',
   });
   expect(rtc.requests).toHaveLength(1);
@@ -599,7 +598,6 @@ test('real signaling sends the answer before sideband readiness and keeps SDP ou
   await b.opened;
   b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const welcome = (await b.until('welcome')) as unknown as AudioWelcome;
-  expect(welcome.transport).toBe('webrtc');
   expect(welcome.hearingCapture).toBe(true);
   await b.until('rtc.offer_requested');
   expect(p.requests).toHaveLength(0);
@@ -678,7 +676,6 @@ test('real signaling sends the answer before sideband readiness and keeps SDP ou
   const directory = join(config.cwd, 'export');
   exportHearingCapture(config.home, session, directory, { sessionId: session });
   expect(readFileSync(join(directory, 'webrtc-track-48000.s16le'))).toEqual(Buffer.from([0, 32]));
-  expect(readFileSync(join(directory, 'audio.jsonl'), 'utf8')).not.toContain('relay-');
   expect(app.store.conversations.history(session).at(-1)).toMatchObject({
     role: 'assistant',
     text: 'reply',
@@ -704,7 +701,6 @@ test('voice-only quickstart sends no tools in the WebRTC provider payload', asyn
   await b.opened;
   b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const welcome = await b.until('welcome');
-  expect(welcome['transport']).toBe('webrtc');
   expect(welcome['hearingCapture']).toBeUndefined();
   await b.until('rtc.offer_requested');
   b.send({
@@ -754,7 +750,6 @@ test('fresh example profile signals over WebRTC', async () => {
   await b.opened;
   b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const w = await b.until('welcome');
-  expect(w['transport']).toBe('webrtc');
   await b.until('rtc.offer_requested');
   b.send({
     type: 'webrtc_offer',

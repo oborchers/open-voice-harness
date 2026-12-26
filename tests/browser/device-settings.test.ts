@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import type { CallStatus, LiveSocketFactory, WebRtcProvider } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
-import { relayDefinition, RelayLive } from '../fixtures/relay-live';
 import { answerOffer } from './rtc-peer';
 
 interface AudioProbe {
@@ -142,13 +141,6 @@ function fakeProvider(peer: Page) {
   let opens = 0;
   let catalogReads = 0;
   const providerErrors: string[] = [];
-  class CountedRelay extends RelayLive {
-    override connect(input: Parameters<RelayLive['connect']>[0]): void {
-      opens++;
-      starts++;
-      super.connect(input);
-    }
-  }
   const liveSockets: LiveSocketFactory = {
     open(events) {
       opens++;
@@ -197,7 +189,6 @@ function fakeProvider(peer: Page) {
     },
   };
   return {
-    relay: relayDefinition(() => new CountedRelay()),
     ports: {
       liveSockets,
       webRtc,
@@ -295,171 +286,157 @@ async function startCallFromSettings(page: Page) {
   await page.getByRole('combobox', { name: 'Microphone', exact: true }).waitFor();
 }
 
-// The fixture adapter relays PCM through the server, GPT-Live connects its media in the browser.
-for (const adapter of ['relay', 'gpt-live'] as const) {
-  test(`local tests and a ${adapter} call use the browser's selected audio devices`, async () => {
-    const home = mkdtempSync(join(tmpdir(), 'ovh-browser-device-'));
-    const browser = await chromium.launch({ timeout: 5000 });
-    const main = await browser.newPage({
-      viewport: { width: 1200, height: 900 },
-      colorScheme: 'light',
-    });
-    const other = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      colorScheme: 'dark',
-      hasTouch: true,
-    });
-    const observer = await other.newPage();
-    const peer = await other.newPage();
-    const provider = fakeProvider(peer);
-    const pageErrors: string[] = [];
-    main.on('pageerror', (error) => pageErrors.push(error.message));
-    observer.on('pageerror', (error) => pageErrors.push(error.message));
-    writeFileSync(
-      join(home, 'config.toml'),
-      `config_version=1
+test("local tests and a gpt-live call use the browser's selected audio devices", async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ovh-browser-device-'));
+  const browser = await chromium.launch({ timeout: 5000 });
+  const main = await browser.newPage({
+    viewport: { width: 1200, height: 900 },
+    colorScheme: 'light',
+  });
+  const other = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    colorScheme: 'dark',
+    hasTouch: true,
+  });
+  const observer = await other.newPage();
+  const peer = await other.newPage();
+  const provider = fakeProvider(peer);
+  const pageErrors: string[] = [];
+  main.on('pageerror', (error) => pageErrors.push(error.message));
+  observer.on('pageerror', (error) => pageErrors.push(error.message));
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
 [profile]
 earcons=false
 [profile.live]
-adapter="${adapter}"
-${adapter === 'gpt-live' ? '[profile.live.adapters.gpt-live]\nmodel="gpt-live-1.1"\nresponsesModel="fake"' : ''}
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+responsesModel="fake"
 [profile.detector]
 implementation="manual"
 `,
+  );
+  const runtime = startTestRuntime({ home, cwd: home, port: 0 }, provider.ports);
+  try {
+    await main.addInitScript(simulateAudio, true);
+    await observer.addInitScript(simulateAudio, false);
+    for (const page of [main, observer, peer]) page.setDefaultTimeout(7500);
+    await peer.route('**/peer-fixture', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Loopback peer</title>' }),
     );
-    const runtime = startTestRuntime(
-      { home, cwd: home, port: 0 },
-      {
-        ...provider.ports,
-        ...(adapter === 'relay' ? { liveDefinitions: [provider.relay] } : {}),
-      },
+    await peer.goto(runtime.url + 'peer-fixture');
+    await main.goto(runtime.url + 'settings/device');
+    await exerciseLocalTools(main);
+    expect(await currentCall(main)).toBeNull();
+    expect(provider.evidence()).toEqual({
+      opens: 0,
+      starts: 0,
+      catalogReads: 0,
+      providerErrors: [],
+    });
+    expect(
+      runtime.store
+        .events(0)
+        .filter(({ type }) => ['call.started', 'conversation.transcript'].includes(type)),
+    ).toEqual([]);
+
+    await observer.goto(runtime.url + 'settings/device');
+    const otherMicrophone = observer.getByRole('combobox', { name: 'Microphone', exact: true });
+    await otherMicrophone.waitFor();
+    expect(await otherMicrophone.innerText()).toBe('System default');
+    await otherMicrophone.press('Enter');
+    const option = observer.getByRole('option', { name: /Built-in microphone with a long/ });
+    await option.waitFor();
+    expect(
+      await option.evaluate((node) => {
+        const menu = node.closest('[role=listbox]')!;
+        const text = node.querySelector('span')!;
+        return (
+          menu.getBoundingClientRect().right <= innerWidth &&
+          text.getBoundingClientRect().width <= node.clientWidth
+        );
+      }),
+    ).toBe(true);
+    await observer.keyboard.press('Escape');
+    expect(
+      await observer.getByRole('combobox', { name: 'Audio output', exact: true }).count(),
+    ).toBe(0);
+    await observer.getByText('Your browser manages audio output.', { exact: false }).waitFor();
+
+    await main.goto(runtime.url + 'settings/device');
+    const microphone = main.getByRole('combobox', { name: 'Microphone', exact: true });
+    const output = main.getByRole('combobox', { name: 'Audio output', exact: true });
+    await output.waitFor();
+    expect(await microphone.innerText()).toBe('Headset microphone');
+    expect(await output.innerText()).toBe('Headset output');
+
+    await startCallFromSettings(main);
+    const call = (await currentCall(main))!;
+    expect(call).not.toBeNull();
+    expect(await testMicrophone(main).isEnabled()).toBe(false);
+    expect(await main.getByRole('meter', { name: 'Input level' }).count()).toBe(0);
+    expect(await main.getByText('Microphone off', { exact: true }).count()).toBe(0);
+    await main.getByText('End the call before testing the microphone.', { exact: true }).waitFor();
+    expect(await observeAudio(main)).toMatchObject({ inputs: ['headset-in'], liveTracks: 1 });
+    await main.waitForFunction(() =>
+      (window as ProbeWindow).audioProbe.outputs.some(
+        (entry) => entry.kind === 'element' && entry.id === 'headset-out',
+      ),
     );
-    try {
-      await main.addInitScript(simulateAudio, true);
-      await observer.addInitScript(simulateAudio, false);
-      for (const page of [main, observer, peer]) page.setDefaultTimeout(7500);
-      await peer.route('**/peer-fixture', (route) =>
-        route.fulfill({ contentType: 'text/html', body: '<title>Loopback peer</title>' }),
-      );
-      await peer.goto(runtime.url + 'peer-fixture');
-      await main.goto(runtime.url + 'settings/device');
-      await exerciseLocalTools(main);
-      expect(await currentCall(main)).toBeNull();
-      expect(provider.evidence()).toEqual({
-        opens: 0,
-        starts: 0,
-        catalogReads: 0,
-        providerErrors: [],
-      });
-      expect(
-        runtime.store
-          .events(0)
-          .filter(({ type }) => ['call.started', 'conversation.transcript'].includes(type)),
-      ).toEqual([]);
+    await devicesChanged(main, true, false);
+    await main.waitForFunction(() => {
+      const { inputs, tracks } = (window as ProbeWindow).audioProbe;
+      return inputs.at(-1) === '' && tracks.length === 2 && tracks[0]?.readyState === 'ended';
+    });
+    expect(await observeAudio(main)).toMatchObject({
+      inputs: ['headset-in', 'headset-in', ''],
+      liveTracks: 1,
+    });
+    expect(
+      (await observeAudio(main)).outputs.filter((item) => item.kind === 'element').at(-1)?.id,
+    ).toBe('headset-out');
+    expect((await currentCall(main))?.id).toBe(call.id);
+    expect(provider.evidence()).toMatchObject({ opens: 1, starts: 1, providerErrors: [] });
 
-      await observer.goto(runtime.url + 'settings/device');
-      const otherMicrophone = observer.getByRole('combobox', { name: 'Microphone', exact: true });
-      await otherMicrophone.waitFor();
-      expect(await otherMicrophone.innerText()).toBe('System default');
-      await otherMicrophone.press('Enter');
-      const option = observer.getByRole('option', { name: /Built-in microphone with a long/ });
-      await option.waitFor();
-      expect(
-        await option.evaluate((node) => {
-          const menu = node.closest('[role=listbox]')!;
-          const text = node.querySelector('span')!;
-          return (
-            menu.getBoundingClientRect().right <= innerWidth &&
-            text.getBoundingClientRect().width <= node.clientWidth
-          );
-        }),
-      ).toBe(true);
-      await observer.keyboard.press('Escape');
-      expect(
-        await observer.getByRole('combobox', { name: 'Audio output', exact: true }).count(),
-      ).toBe(0);
-      await observer.getByText('Your browser manages audio output.', { exact: false }).waitFor();
-
-      await main.goto(runtime.url + 'settings/device');
-      const microphone = main.getByRole('combobox', { name: 'Microphone', exact: true });
-      const output = main.getByRole('combobox', { name: 'Audio output', exact: true });
-      await output.waitFor();
-      expect(await microphone.innerText()).toBe('Headset microphone');
-      expect(await output.innerText()).toBe('Headset output');
-
-      await startCallFromSettings(main);
-      const call = (await currentCall(main))!;
-      expect(call).not.toBeNull();
-      expect(await testMicrophone(main).isEnabled()).toBe(false);
-      expect(await main.getByRole('meter', { name: 'Input level' }).count()).toBe(0);
-      expect(await main.getByText('Microphone off', { exact: true }).count()).toBe(0);
-      await main
-        .getByText('End the call before testing the microphone.', { exact: true })
-        .waitFor();
-      expect(await observeAudio(main)).toMatchObject({ inputs: ['headset-in'], liveTracks: 1 });
-      const kind = adapter === 'gpt-live' ? 'element' : 'context';
-      await main.waitForFunction(
-        (kind) =>
-          (window as ProbeWindow).audioProbe.outputs.some(
-            (entry) => entry.kind === kind && entry.id === 'headset-out',
-          ),
-        kind,
-      );
-      await devicesChanged(main, true, false);
-      await main.waitForFunction(() => {
-        const { inputs, tracks } = (window as ProbeWindow).audioProbe;
-        return inputs.at(-1) === '' && tracks.length === 2 && tracks[0]?.readyState === 'ended';
-      });
-      expect(await observeAudio(main)).toMatchObject({
-        inputs: ['headset-in', 'headset-in', ''],
-        liveTracks: 1,
-      });
-      expect(
-        (await observeAudio(main)).outputs.filter((item) => item.kind === kind).at(-1)?.id,
-      ).toBe('headset-out');
-      expect((await currentCall(main))?.id).toBe(call.id);
-      expect(provider.evidence()).toMatchObject({ opens: 1, starts: 1, providerErrors: [] });
-
-      await main.getByRole('button', { name: 'End call', exact: true }).click();
-      await main
-        .getByRole('button', { name: 'End call', exact: true })
-        .waitFor({ state: 'hidden' });
-      await main.goto(runtime.url + 'settings/device');
-      await devicesChanged(main, true, true);
-      await microphone.filter({ hasText: 'Saved microphone unavailable' }).waitFor();
-      await output.filter({ hasText: 'Saved output unavailable' }).waitFor();
-      await testMicrophone(main).press('Enter');
-      await main.getByRole('button', { name: 'Stop microphone test', exact: true }).press('Enter');
-      expect(await observeAudio(main)).toMatchObject({
-        inputs: ['headset-in', ''],
-        liveTracks: 0,
-      });
-      await main.getByRole('button', { name: 'Play test sound', exact: true }).press('Enter');
-      await main.getByText('Playing on the system default.', { exact: false }).waitFor();
-      expect((await observeAudio(main)).outputs).toEqual([
-        { kind: 'context', id: 'headset-out' },
-        { kind: 'context', id: '' },
-      ]);
-      await choose(main, 'Microphone', 'System default');
-      await choose(main, 'Audio output', 'System default');
-      await microphone.filter({ hasText: 'System default' }).waitFor();
-      await output.filter({ hasText: 'System default' }).waitFor();
-      expect(await microphone.innerText()).toBe('System default');
-      expect(await output.innerText()).toBe('System default');
-      await testMicrophone(main).press('Enter');
-      await main.getByRole('button', { name: 'Stop microphone test', exact: true }).press('Enter');
-      expect((await observeAudio(main)).inputs).toEqual(['headset-in', '', '']);
-      await main.getByRole('button', { name: 'Play test sound', exact: true }).press('Enter');
-      await main.waitForFunction(() => (window as ProbeWindow).audioProbe.outputs.length === 3);
-      expect((await observeAudio(main)).outputs.at(-1)).toEqual({ kind: 'context', id: '' });
-      expect(pageErrors).toEqual([]);
-    } finally {
-      runtime.close();
-      await browser.close();
-      rmSync(home, { recursive: true, force: true });
-    }
-  }, 35_000);
-}
+    await main.getByRole('button', { name: 'End call', exact: true }).click();
+    await main.getByRole('button', { name: 'End call', exact: true }).waitFor({ state: 'hidden' });
+    await main.goto(runtime.url + 'settings/device');
+    await devicesChanged(main, true, true);
+    await microphone.filter({ hasText: 'Saved microphone unavailable' }).waitFor();
+    await output.filter({ hasText: 'Saved output unavailable' }).waitFor();
+    await testMicrophone(main).press('Enter');
+    await main.getByRole('button', { name: 'Stop microphone test', exact: true }).press('Enter');
+    expect(await observeAudio(main)).toMatchObject({
+      inputs: ['headset-in', ''],
+      liveTracks: 0,
+    });
+    await main.getByRole('button', { name: 'Play test sound', exact: true }).press('Enter');
+    await main.getByText('Playing on the system default.', { exact: false }).waitFor();
+    expect((await observeAudio(main)).outputs).toEqual([
+      { kind: 'context', id: 'headset-out' },
+      { kind: 'context', id: '' },
+    ]);
+    await choose(main, 'Microphone', 'System default');
+    await choose(main, 'Audio output', 'System default');
+    await microphone.filter({ hasText: 'System default' }).waitFor();
+    await output.filter({ hasText: 'System default' }).waitFor();
+    expect(await microphone.innerText()).toBe('System default');
+    expect(await output.innerText()).toBe('System default');
+    await testMicrophone(main).press('Enter');
+    await main.getByRole('button', { name: 'Stop microphone test', exact: true }).press('Enter');
+    expect((await observeAudio(main)).inputs).toEqual(['headset-in', '', '']);
+    await main.getByRole('button', { name: 'Play test sound', exact: true }).press('Enter');
+    await main.waitForFunction(() => (window as ProbeWindow).audioProbe.outputs.length === 3);
+    expect((await observeAudio(main)).outputs.at(-1)).toEqual({ kind: 'context', id: '' });
+    expect(pageErrors).toEqual([]);
+  } finally {
+    runtime.close();
+    await browser.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 35_000);
 
 test('the next call limits show the effective source across browsers and can be turned off', async () => {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-call-limits-'));

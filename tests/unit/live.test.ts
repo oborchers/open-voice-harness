@@ -7,14 +7,14 @@ import {
 } from '../../packages/live/src/gpt-injection';
 import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
-import { GptLive, FakeLive, gptLiveCapabilities } from '@ovh/live';
-import { RelayLive } from '../fixtures/relay-live';
+import { GptLive, GptWebRtc, FakeLive, gptLiveCapabilities } from '@ovh/live';
+import { socketWebRtc } from '../fixtures/rtc-provider';
+import { syntheticOffer } from '../fixtures/voice-offer';
 import type {
-  LiveAdapter,
+  LiveSocketFactory,
   LiveConnect,
   LiveEvent,
   LiveSocketEvents,
-  AudioPacket,
   HistoryItem,
 } from '@ovh/core/contracts';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
@@ -36,24 +36,11 @@ const input: LiveConnect = {
   voice: 'nuri',
   options: { backendModel: 'test-backend' },
 };
-const packet: AudioPacket = {
-  header: {
-    version: 1,
-    clientGen: 1,
-    providerGen: 1,
-    playbackEpoch: 0,
-    segment: 0,
-    position: 0,
-    sampleRate: 24000,
-    samples: 2,
-  },
-  samples: new Int16Array([-1234, 2345]),
-};
 function scripted() {
   const connections: { events: LiveSocketEvents; sent: object[]; closes: number }[] = [];
   let backpressure = false;
   let throwSend = false;
-  const live = new GptLive({
+  const factory: LiveSocketFactory = {
     open(events) {
       const connection = { events, sent: [] as object[], closes: 0 };
       connections.push(connection);
@@ -72,7 +59,8 @@ function scripted() {
         },
       };
     },
-  });
+  };
+  const live = new GptLive(factory);
   const events: LiveEvent[] = [];
   live.subscribe((event) => events.push(event));
   const receive = (value: object) => connections.at(-1)!.events.message(JSON.stringify(value));
@@ -83,6 +71,7 @@ function scripted() {
   };
   return {
     live,
+    factory,
     events,
     connections,
     receive,
@@ -220,32 +209,43 @@ test('a thrown instruction send is recorded as rejected without a success claim'
   s.live.close();
 });
 for (const ending of ['assistant', 'user'] as const) {
-  test(`End then Start restores ${ending}-ended history without requesting speech`, () => {
+  test(`End then Start restores ${ending}-ended history without requesting speech`, async () => {
     const time = virtualTime();
     const { store } = harness(undefined, time.clock);
     const id = store.resume('/test').id;
     const script = scripted();
+    const digest = { hash: (text: string) => text };
+    const live = new GptWebRtc(socketWebRtc(script.factory), time.scheduler, digest, 1000);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
     const profile = fakeConfig().values.profile;
     let tokenSequence = 0;
     const relay = new VoiceRelay({
       store,
       sessionId: id,
-      live: script.live,
+      live,
       lease: new LastClient(),
       profile,
       resolved: resolvedLive(profile),
       input: () => input,
       scheduler: time.scheduler,
-      digest: { hash: (text) => text },
+      digest,
       token: () => `test-token-${++tokenSequence}`,
     });
-    const begin = () => {
+    const begin = async () => {
       const link = { send: () => true, close() {} };
+      const send = (control: object) => relay.receive(link, JSON.stringify(control));
       relay.attach(link);
-      relay.receive(link, JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+      send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+      const { clientGen, providerGen, playbackEpoch } = store.session(id);
+      send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: syntheticOffer });
+      await settle();
       const socket = script.connections.at(-1)!;
       socket.events.open();
+      await settle();
       script.receive({ type: 'session.started', session: {} });
+      await settle();
       return { link, socket };
     };
     const history: HistoryItem[] = [
@@ -254,7 +254,7 @@ for (const ending of ['assistant', 'user'] as const) {
       ...(ending === 'user' ? [{ role: 'user' as const, text: 'What is happening now?' }] : []),
     ];
     try {
-      const first = begin();
+      const first = await begin();
       for (const item of history)
         script.receive({
           type:
@@ -264,8 +264,9 @@ for (const ending of ['assistant', 'user'] as const) {
           delta: item.text,
         });
       relay.receive(first.link, JSON.stringify({ type: 'finish' }));
-      const observed = script.events.length;
-      const restarted = begin();
+      const events: LiveEvent[] = [];
+      live.subscribe((event) => events.push(event));
+      const restarted = await begin();
       const start = restarted.socket.sent[0] as {
         session: {
           input: { type: string; role: string; content: { type: string; text: string }[] }[];
@@ -293,11 +294,7 @@ for (const ending of ['assistant', 'user'] as const) {
         content: [{ text: 'Glad to hear it.' }],
       });
       expect(restarted.socket.sent).toHaveLength(1);
-      expect(
-        script.events
-          .slice(observed)
-          .filter((event) => ['audio', 'transcript'].includes(event.type)),
-      ).toEqual([]);
+      expect(events.filter((event) => event.type === 'transcript')).toEqual([]);
       relay.receive(restarted.link, JSON.stringify({ type: 'finish' }));
     } finally {
       relay.close();
@@ -305,46 +302,18 @@ for (const ending of ['assistant', 'user'] as const) {
     }
   });
 }
-for (const kind of ['relay', 'gpt-live']) {
-  test(`shared LiveAdapter port contract: ${kind} waits for ready and fences audio`, () => {
-    const script = scripted();
-    const live: LiveAdapter = kind === 'relay' ? new RelayLive() : script.live;
-    // Only a relay provider takes audio through the server.
-    const relayed = kind === 'relay';
-    const events: LiveEvent[] = [];
-    const stop = live.subscribe((event) => events.push(event));
-    expect(live.sendAudio(packet)).toBe(false);
-    live.connect(input);
-    if (kind === 'gpt-live') {
-      expect(live.sendAudio(packet)).toBe(false);
-      script.connections[0]!.events.open();
-      script.receive({ type: 'session.started', session: {} });
-    }
-    expect(events[0]?.type).toBe('ready');
-    expect(live.sendAudio(packet)).toBe(relayed);
-    expect(live.sendAudio({ ...packet, header: { ...packet.header, providerGen: 0 } })).toBe(false);
-    live.inject(profileText('trusted context'), 'silent');
-    const count = script.connections[0]?.sent.length;
-    live.cancelResponse();
-    expect(script.connections[0]?.sent.length).toBe(count);
-    live.reportPlayed({
-      clientGen: 1,
-      providerGen: 1,
-      playbackEpoch: 0,
-      segment: 0,
-      received: 2,
-      rendered: 2,
-      discarded: 0,
-      missing: 0,
-      concealed: 0,
-      state: 'running',
-      status: 'uncertain',
-    });
-    stop();
-    live.close();
-    expect(live.sendAudio(packet)).toBe(false);
-  });
-}
+test('GPT-Live waits for session.started before ready and a cancel sends no command', () => {
+  const s = scripted();
+  s.live.connect(input);
+  s.connections[0]!.events.open();
+  expect(s.events).toEqual([]);
+  s.receive({ type: 'session.started', session: {} });
+  expect(s.events[0]?.type).toBe('ready');
+  const sent = s.connections[0]!.sent.length;
+  s.live.cancelResponse();
+  expect(s.connections[0]!.sent).toHaveLength(sent);
+  s.live.close();
+});
 test('GPT-Live preserves startup roles and separates state context from speech history', () => {
   const s = scripted();
   s.live.connect({
@@ -419,78 +388,6 @@ test('output and transcript observations retain uncertainty, reject malformed ev
   old.events.open();
   expect(s.events).toHaveLength(count);
   s.live.close();
-});
-test('a local stop leaves GPT-Live transcript fragments uncertain', () => {
-  const script = scripted();
-  const time = virtualTime();
-  const { store } = harness(undefined, time.clock);
-  const id = store.resume('/test').id;
-  const profile = effectiveConfig(
-    [
-      {
-        name: 'test',
-        value: {
-          config_version: 1,
-          profile: {
-            live: {
-              adapter: 'gpt-live',
-              adapters: { 'gpt-live': { responsesModel: 'test-backend' } },
-            },
-          },
-        },
-      },
-    ],
-    false,
-  ).values.profile;
-  const relay = new VoiceRelay({
-    store,
-    sessionId: id,
-    live: script.live,
-    lease: new LastClient(),
-    profile,
-    resolved: resolvedLive(profile),
-    input: () => input,
-    scheduler: time.scheduler,
-    digest: { hash: (text) => text },
-    token: () => 'test-token',
-  });
-  const link = { send: () => true, close() {} };
-  const send = (control: object) => relay.receive(link, JSON.stringify(control));
-  const fragment = (eventId: string, delta: string, startMs: number, endMs: number) =>
-    script.receive({
-      type: 'session.output_transcript.delta',
-      event_id: eventId,
-      delta,
-      start_ms: startMs,
-      end_ms: endMs,
-    });
-  try {
-    relay.attach(link);
-    send({ type: 'hello', version: 1, newStart: true });
-    script.connections[0]!.events.open();
-    script.receive({ type: 'session.started', session: {} });
-    fragment('first', 'The answer', 0, 100);
-    script.receive({ type: 'session.output_audio.delta', delta: 'ANAA0A==' });
-    const { clientGen, providerGen, playbackEpoch } = store.session(id);
-    send({
-      type: 'clear',
-      clientGen,
-      providerGen,
-      playbackEpoch: playbackEpoch + 1,
-      rendered: 0,
-      discarded: 2,
-      reason: 'manual',
-    });
-    expect(store.session(id).playbackEpoch).toBe(playbackEpoch + 1);
-    fragment('late', ' continues.', 100, 200);
-    expect(store.conversations.history(id)).toMatchObject([
-      { role: 'assistant', text: 'The answer', hearing: 'uncertain' },
-      { role: 'assistant', text: ' continues.', hearing: 'uncertain' },
-    ]);
-  } finally {
-    relay.close();
-    store.close();
-  }
 });
 test('injections acknowledge acceptance only, no command is invented for playback or cancel', () => {
   const s = scripted();

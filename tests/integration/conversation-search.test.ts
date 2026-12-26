@@ -1,11 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
-import { RelayLive } from '../fixtures/relay-live';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { conversationId } from '@ovh/core';
-import { encodeAudio } from '@ovh/core/contracts';
 import type {
-  AudioPacket,
   ConversationSearchPage,
   ConversationSelection,
   ConversationView,
@@ -242,21 +239,13 @@ test('folder-scoped search survives restart and a deleted hit cannot open anothe
   }
 });
 
-test('the server forwards call audio while a large conversation search is waiting to continue', async () => {
+test('the server handles call input while a large conversation search is waiting to continue', async () => {
   const options = workspace();
   const paused = Promise.withResolvers<void>();
-  const received = Promise.withResolvers<AudioPacket>();
+  const received = Promise.withResolvers<void>();
   let resume = () => {};
   let arm = false;
-  const live = new (class extends RelayLive {
-    override sendAudio(packet: AudioPacket) {
-      const accepted = super.sendAudio(packet);
-      if (accepted) received.resolve(packet);
-      return accepted;
-    }
-  })();
   const app = startTestRuntime(options, {
-    live: () => live,
     liveScheduler: {
       after(milliseconds, work) {
         if (arm && milliseconds === 0) {
@@ -286,22 +275,20 @@ test('the server forwards call audio while a large conversation search is waitin
       arm = true;
       const result = search(app, 'wortzeichen!?', '&limit=1');
       await paused.promise;
+      app.store.subscribe((event) => {
+        if (event.type === 'playback.media_output') received.resolve();
+      });
       active.ws.send(
-        encodeAudio({
-          header: {
-            version: 1,
-            clientGen,
-            providerGen,
-            playbackEpoch,
-            segment: 0,
-            position: 0,
-            sampleRate: 24000,
-            samples: 2,
-          },
-          samples: new Int16Array([200, -200]),
+        JSON.stringify({
+          type: 'media_output',
+          clientGen,
+          providerGen,
+          playbackEpoch,
+          time: 0,
+          playing: true,
         }),
       );
-      expect((await received.promise).samples).toEqual(new Int16Array([200, -200]));
+      await received.promise;
       resume();
       const page = await result;
       expect(page.hits).toHaveLength(1);

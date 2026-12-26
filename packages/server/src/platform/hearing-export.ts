@@ -42,8 +42,6 @@ function writeTracks(
         index,
         JSON.stringify({
           ...chunk,
-          turnId: chunk.turnId ?? null,
-          responseId: chunk.responseId ?? null,
           file,
           byteOffset: track.offset,
           samples: pcm.byteLength / 2,

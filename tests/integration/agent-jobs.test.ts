@@ -50,7 +50,6 @@ adapter="fake"
 agents=["worker"]
 require_idle_voice=${idle}
 [profile.recovery]
-bufferSeconds=0
 briefAfterSeconds=0
 graceSeconds=0.05
 [profile.approvals]

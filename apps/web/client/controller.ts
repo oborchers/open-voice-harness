@@ -1,20 +1,13 @@
-import type {
-  AudioControl,
-  AudioPacket,
-  AudioWelcome,
-  PlaybackProgress,
-} from '@ovh/core/contracts';
+import type { AudioControl, AudioWelcome } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 import { browserErrorControls, endPlan } from './call-controls';
 import { callHello, Reconnect } from './reconnect';
 import { captureOff, finishCallAudio } from './call-finish';
 import { receive } from './controller-signaling';
 import { power } from './controller-power';
-import { audio } from './controller-playback';
 import type { ClientContext } from './controller-context';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
-import { CallNotices } from './call-notices';
 import { WorkingTone } from './working-tone';
 import type { AudioPaths, ClientPorts, VoiceDevice } from './ports';
 
@@ -33,23 +26,18 @@ export class VoiceClient implements ClientContext {
   providerReady = false;
   everReady = false;
   configuration = 0;
-  readonly pendingAudio: AudioPacket[] = [];
   rtcReady = false;
   localCapture = false;
-  readonly notices: CallNotices;
   readonly working: WorkingTone;
-  stopReason: 'manual' | 'device' | undefined;
   /** The connection whose audio was last waited for. */
   private heard: { generation: string; running: Promise<void> } | undefined;
   lastSpeech: SpeechEvent | undefined;
-  lastProgress: PlaybackProgress | undefined;
   /** The call that just ended, which may still send its finish and play its last sound. */
   private ended: { device: VoiceDevice | undefined; link: Reconnect | undefined } | undefined;
   readonly startup: CallStartup;
   exchange: FirstExchange | undefined;
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' = 'idle';
   constructor(readonly ports: ClientPorts) {
-    this.notices = new CallNotices(ports);
     this.working = new WorkingTone({
       scheduler: ports.scheduler,
       now: () => ports.startupClock?.() ?? Date.now(),
@@ -71,10 +59,9 @@ export class VoiceClient implements ClientContext {
     this.prepared = false;
     this.everReady = false;
     this.heard = undefined;
-    this.notices.reset();
     this.working.reset();
     this.providerReady = false;
-    this.notices.status('starting');
+    this.ports.status('starting');
     this.stopDiagnostics =
       this.ports.diagnosticEvents?.((kind, message, id) => this.diagnostic(kind, message, id)) ??
       (() => {});
@@ -90,20 +77,7 @@ export class VoiceClient implements ClientContext {
       }
       this.startup.mark('conversation_selected');
       this.link = new Reconnect(this.ports, {
-        open: (current) => {
-          if (this.device?.position) {
-            void this.device
-              .position()
-              .then((progress) => {
-                if (!current()) return;
-                if (progress) this.lastProgress = progress;
-                this.opened(token);
-              })
-              .catch(() => {
-                if (current()) return this.finish('error');
-              });
-          } else this.opened(token);
-        },
+        open: () => this.opened(token),
         data: (value) => {
           if (token === this.token)
             void receive(this, value, token).catch(() => this.finish('error'));
@@ -116,7 +90,7 @@ export class VoiceClient implements ClientContext {
           this.device?.rtcProviderReady?.(false);
           this.providerReady = false;
           this.phase = 'reconnecting';
-          this.notices.status('reconnecting');
+          this.ports.status('reconnecting');
           if (this.everReady && !this.reconnecting) void this.device?.play('lost').catch(() => {});
           this.reconnecting =
             this.everReady || !!this.resumeToken || this.link?.attemptedHello === true;
@@ -145,14 +119,10 @@ export class VoiceClient implements ClientContext {
         if (control.type === 'clear') this.welcome.playbackEpoch = control.playbackEpoch;
         this.send(control);
       },
-      audio: (event) => {
-        if (token === this.token) audio(this, event);
-      },
       speech: (event) => {
         if (token !== this.token || !this.welcome) return;
         this.lastSpeech = event;
         this.working.user(event.speaking);
-        if (event.speaking && this.phase === 'active') this.notices.spoken();
         if (event.speaking && this.phase === 'standby') {
           this.send({ type: 'power', state: 'wake', ...this.generations() });
           power(this, 'waking');
@@ -172,24 +142,8 @@ export class VoiceClient implements ClientContext {
           this.send({ type: 'diagnostic', ...this.generations(), ...state });
           if (state.audioState && state.audioState !== 'running') {
             this.output(false);
-            this.stopReason = 'device';
             device.stop('device');
-            this.notices.status(state.audioState);
-            if (this.lastProgress)
-              this.send({
-                type: 'receipt',
-                progress: {
-                  ...this.lastProgress,
-                  state: state.audioState,
-                  status: 'uncertain',
-                  evidence: {
-                    attribution: 'unknown',
-                    endConfirmed: false,
-                    deviceKnown: false,
-                    uninterrupted: false,
-                  },
-                },
-              });
+            this.ports.status(state.audioState);
           }
         }
       },
@@ -229,12 +183,7 @@ export class VoiceClient implements ClientContext {
     this.startup.socketOpened();
     this.diagnosticCount = 0;
     this.link?.hello(
-      callHello(
-        !!(this.device?.offer && this.device.answer),
-        this.reconnecting,
-        this.resumeToken,
-        this.lastProgress,
-      ),
+      callHello(!!(this.device?.offer && this.device.answer), this.reconnecting, this.resumeToken),
     );
   }
   generations() {
@@ -252,17 +201,16 @@ export class VoiceClient implements ClientContext {
   }
 
   ready(): void {
-    const rtc = this.welcome?.transport === 'webrtc';
-    if (!this.prepared || !this.providerReady || (rtc && !this.rtcEstablished())) return;
+    if (!this.prepared || !this.providerReady || !this.rtcEstablished()) return;
     const running = this.audioRunning();
-    if (!['starting', 'reconnecting', ...(rtc ? ['waking'] : [])].includes(this.phase)) return;
+    if (!['starting', 'reconnecting', 'waking'].includes(this.phase)) return;
     this.setDialing(false);
     this.phase = 'active';
     this.everReady = true;
     this.localCapture = false;
     this.device?.power?.('active');
     this.link?.connected();
-    this.notices.connected(this.welcome?.strings['ready'] ?? 'ready');
+    this.ports.status(this.welcome?.strings['ready'] ?? 'ready');
     const tone = this.reconnecting ? 'restored' : 'ready';
     this.reconnecting = false;
     const token = this.token;
@@ -310,7 +258,6 @@ export class VoiceClient implements ClientContext {
     if (this.welcome) this.send({ type: 'keep_call', ...this.generations() });
   }
   stopPlayback(): void {
-    this.stopReason = 'manual';
     this.device?.stop();
   }
   private haltCapture(device: typeof this.device, reason: string): void {
@@ -324,7 +271,6 @@ export class VoiceClient implements ClientContext {
     // The device's reports are dropped once the call ends, so the open one leaves first.
     this.device?.reportReception?.();
     const token = ++this.token;
-    this.notices.reset();
     this.working.reset();
     this.exchange = undefined;
     this.phase = 'idle';
@@ -346,10 +292,7 @@ export class VoiceClient implements ClientContext {
     this.device = undefined;
     this.link = undefined;
     this.welcome = undefined;
-    this.lastProgress = undefined;
-    this.pendingAudio.length = 0;
     this.lastSpeech = undefined;
-    this.stopReason = undefined;
     this.ended = { device, link };
     const closed = finishCallAudio({
       device,
@@ -361,8 +304,8 @@ export class VoiceClient implements ClientContext {
       everReady: this.everReady,
     });
     this.ports.closing?.(closed);
-    this.notices.status(reason, message);
+    this.ports.status(reason, message);
     // A newer call owns the status line.
-    if (!(await closed) && token === this.token) this.notices.status('error');
+    if (!(await closed) && token === this.token) this.ports.status('error');
   }
 }

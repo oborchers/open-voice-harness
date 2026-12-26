@@ -45,12 +45,10 @@ function browser(url: string) {
     headers: { 'User-Agent': 'OVH audio test browser' },
   });
   answerOffers(socket);
-  socket.binaryType = 'arraybuffer';
   const queue: unknown[] = [];
   const waiting: ((value: unknown) => void)[] = [];
   socket.onmessage = ({ data }) => {
-    const value: unknown =
-      typeof data === 'string' ? JSON.parse(data) : new Uint8Array(data as ArrayBuffer);
+    const value: unknown = JSON.parse(data as string);
     const pending = waiting.shift();
     if (pending) pending(value);
     else queue.push(value);
@@ -154,12 +152,11 @@ test('real socket enforces origin, authentication and subprotocol before attachi
   cleanup.push(() => protectedRuntime.close());
   expect((await fetch(protectedRuntime.url + 'v1/audio')).status).toBe(401);
 });
-test('adapter and transport registry reject unknown implementations before opening a listener', () => {
+test('adapter registry rejects unknown implementations before opening a listener', () => {
   const opts = options();
   const path = join(opts.home, 'config.toml');
   for (const fields of [
     '[profile.live]\nadapter="unknown"',
-    '[profile.live]\nadapter="gpt-live"\ntransport="unknown"',
     '[profile.live]\nadapter="gpt-live"',
   ]) {
     writeFileSync(path, `config_version=1\n${fields}\n`);
@@ -242,11 +239,8 @@ test('a large socket burst drains in order without losing or resending frames', 
     authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach(link) {
-        for (let index = 0; index < count; index++) {
-          const frame = new Uint8Array(48000);
-          new DataView(frame.buffer).setUint16(0, index);
-          expect(link.send(frame)).toBe(true);
-        }
+        for (let index = 0; index < count; index++)
+          expect(link.send(String(index).padEnd(16000))).toBe(true);
       },
       detach() {},
       revoke() {},
@@ -258,13 +252,11 @@ test('a large socket burst drains in order without losing or resending frames', 
     void server.stop(true);
   });
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/v1/audio`, 'ovh.audio.v1');
-  answerOffers(socket);
   cleanup.push(() => socket.close());
-  socket.binaryType = 'arraybuffer';
   const received = await new Promise<number[]>((resolve, reject) => {
     const indices: number[] = [];
-    socket.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-      indices.push(new DataView(data).getUint16(0));
+    socket.onmessage = ({ data }: MessageEvent<string>) => {
+      indices.push(Number(data));
       if (indices.length === count) resolve(indices);
     };
     socket.onclose = () => reject(new Error('WebSocket closed before queued frames drained'));
@@ -281,7 +273,7 @@ test('a stalled TCP receiver reaches the send queue limit', async () => {
     authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach(link) {
-        const frame = new Uint8Array(48000);
+        const frame = ' '.repeat(16000);
         let sent = 0;
         while (sent < 1024 && link.send(frame)) sent++;
         if (sent < 1024) link.close();
@@ -352,7 +344,7 @@ test('audio WebSocket sends a protocol ping before the configured idle deadline'
   expect(disabled.frames).toEqual([]);
 }, 12_000);
 
-test('real socket resumes with a rotated token and same provider, while old-generation receipts fail', async () => {
+test('real socket resumes with a rotated token and a new provider, while old-generation receipts fail', async () => {
   // Exercise the real listener and relay without unrelated bootstrap work or wall-clock expiry.
   const f = relayFixture();
   cleanup.push(() => f.done());
@@ -394,7 +386,7 @@ test('real socket resumes with a rotated token and same provider, while old-gene
       type: 'hello',
       version: 1,
       resumeToken: first.resumeToken,
-      lastPlayed: { segment: 0, samplePosition: 0 },
+      capabilities: ['rtc'],
     }),
   );
   const resumed = (await b.next()) as AudioWelcome;
@@ -402,7 +394,7 @@ test('real socket resumes with a rotated token and same provider, while old-gene
   expect(resumed).toMatchObject({
     resumed: true,
     clientGen: first.clientGen + 1,
-    providerGen: first.providerGen,
+    providerGen: first.providerGen + 1,
     playbackEpoch: first.playbackEpoch,
   });
   expect(resumed.resumeToken).not.toBe(first.resumeToken);

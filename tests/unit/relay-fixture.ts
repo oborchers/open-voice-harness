@@ -6,7 +6,6 @@ import { effectiveConfig, profileText } from '@ovh/core';
 import type {
   ClientLink,
   LiveEvent,
-  AudioPacket,
   LiveConnect,
   RuntimeConfig,
   LiveCapabilities,
@@ -94,24 +93,22 @@ export function fixture(
   };
   const state = () => store.snapshot(session.id).session;
   function client(caller?: string) {
-    const sent: (string | Uint8Array)[] = [];
+    const sent: string[] = [];
     const value = {
       link: undefined as unknown as ClientLink,
       sent,
       closes: 0,
       blocked: false,
       controls: () =>
-        sent
-          .filter((data): data is string => typeof data === 'string')
-          .map(
-            (data) =>
-              JSON.parse(data) as {
-                type: string;
-                resumeToken?: string;
-                reason?: string;
-                message?: string;
-              },
-          ),
+        sent.map(
+          (data) =>
+            JSON.parse(data) as {
+              type: string;
+              resumeToken?: string;
+              reason?: string;
+              message?: string;
+            },
+        ),
     };
     value.link = {
       ...(caller ? { caller } : {}),
@@ -127,25 +124,18 @@ export function fixture(
     relay.attach(value.link);
     return value;
   }
-  const pcm = (position = 0): AudioPacket => ({
-    header: {
-      version: 1,
-      clientGen: state().clientGen,
-      providerGen: state().providerGen,
-      playbackEpoch: state().playbackEpoch,
-      segment: 0,
-      position,
-      sampleRate: 24000,
-      samples: 2,
-    },
-    samples: new Int16Array([100, -100]),
+  const generations = () => ({
+    clientGen: state().clientGen,
+    providerGen: state().providerGen,
+    playbackEpoch: state().playbackEpoch,
   });
+  let browser: ClientLink | undefined;
   return {
     store,
     live,
     relay,
     state,
-    pcm,
+    generations,
     client,
     inputs,
     injected,
@@ -153,18 +143,27 @@ export function fixture(
     emit(event: LiveEvent) {
       emit(event);
     },
-    output(position = 0) {
-      emit({
-        type: 'audio',
-        providerGen: state().providerGen,
-        segment: 0,
-        position,
-        audio: 'ZACc/w==',
-        attribution: 'unknown',
-      });
+    /** The browser of the last `hello` reports whether the provider audio is audible. */
+    output(playing = true) {
+      relay.receive(
+        browser!,
+        JSON.stringify({ type: 'media_output', ...generations(), time: 0, playing }),
+      );
     },
-    hello(c: ReturnType<typeof client>, extra = {}) {
-      relay.receive(c.link, JSON.stringify({ type: 'hello', version: 1, ...extra }));
+    hello(
+      c: ReturnType<typeof client>,
+      { capabilities = [], ...extra }: { capabilities?: string[]; [key: string]: unknown } = {},
+    ) {
+      browser = c.link;
+      relay.receive(
+        c.link,
+        JSON.stringify({
+          type: 'hello',
+          version: 1,
+          capabilities: ['rtc', ...capabilities],
+          ...extra,
+        }),
+      );
     },
     done() {
       relay.close();

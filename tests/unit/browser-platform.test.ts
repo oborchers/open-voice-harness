@@ -5,6 +5,7 @@ import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { VoiceClient } from '../../apps/web/client/controller';
 import { virtualTime } from './time';
+import { offlineSdpAnswer } from '@ovh/core/contracts';
 import { Earcons } from '../../apps/web/platform/earcons';
 import { connectBrowser, signInPath } from '../../apps/web/platform/network';
 import { createCall } from '../../apps/web/platform/call';
@@ -16,7 +17,7 @@ import {
 } from '../../apps/web/platform/microphones';
 import type { DeviceEvents, DeviceState, ClientPorts } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
-import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
+import type { WorkletEvent } from '../../apps/web/audio/bridge';
 import type { AudioWelcome, AudioControl } from '@ovh/core/contracts';
 
 const settle = async () => {
@@ -40,9 +41,7 @@ function missing(device: BrowserDevice): boolean {
 }
 
 function fixture() {
-  const controls: WorkletControl[] = [];
   const states: DeviceState[] = [];
-  const audio: WorkletEvent[] = [];
   const speech: SpeechEvent[] = [];
   let changed = () => {};
   let unwatched = 0;
@@ -65,9 +64,6 @@ function fixture() {
   };
   const port = {
     onmessage: undefined as ((event: { data: WorkletEvent }) => void) | undefined,
-    postMessage(control: WorkletControl) {
-      controls.push(control);
-    },
   };
   const node = {
     port,
@@ -163,7 +159,6 @@ function fixture() {
     asset: () => Promise.resolve(new ArrayBuffer(1)),
   };
   const events: DeviceEvents = {
-    audio: (value) => audio.push(value),
     speech: (value) => speech.push(value),
     state: (value) => states.push(value),
     error() {
@@ -179,9 +174,7 @@ function fixture() {
     },
     environment,
     events,
-    controls,
     states,
-    audio,
     speech,
     track,
     stream,
@@ -224,8 +217,10 @@ test('the sound key keeps the working tone silent', async () => {
   expect(device.workingTone()).toBeUndefined();
 });
 
-test('microphone and relay output changes are reported with their reason', async () => {
+test('microphone and output changes are reported with their reason', async () => {
   const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
   const device = new BrowserDevice(f.events, f.environment);
   const reported = () =>
     f.states.flatMap(({ intervention }) =>
@@ -234,123 +229,148 @@ test('microphone and relay output changes are reported with their reason', async
   await device.prepare();
   try {
     await device.configure(welcome);
+    await device.offer();
+    await device.answer('answer');
+    device.rtcProviderReady(true);
     device.mute(true);
     device.mute(false);
-    // The worklet reports when its ducking really lowers and releases the voice.
-    f.emit({ type: 'ducked', ducked: true });
-    // Sound off outranks ducking, and ducking that ends meanwhile releases nothing.
     device.setSound(true);
-    f.emit({ type: 'ducked', ducked: false });
-    f.emit({ type: 'ducked', ducked: true });
     device.setSound(false);
-    f.emit({ type: 'ducked', ducked: false });
-    // A closed standby stops sending, and waking a muted caller releases nothing.
-    device.power('closed');
-    device.mute(true);
-    device.power('active');
-    device.mute(false);
     device.pauseCapture();
     device.stopCapture();
   } finally {
     await device.close();
   }
   expect(reported()).toEqual([
+    'microphone paused awaiting_provider',
+    'microphone released provider_ready',
     'microphone paused user_mute',
     'microphone released user_unmute',
-    'output lowered speech_suspected',
     'output muted sound_off',
-    'output lowered sound_on',
-    'output released suspicion_over',
-    'microphone paused standby',
-    'microphone paused user_mute',
-    'microphone released user_unmute',
+    'output released sound_on',
     'microphone paused capture_paused',
     'microphone paused capture_stopped',
   ]);
 });
 
-test('worklet output is sent only after the local hearing-test opt-in', async () => {
-  const f = fixture();
-  const controls: AudioControl[] = [];
-  const device = new BrowserDevice(
-    { ...f.events, control: (event) => controls.push(event) },
-    f.environment,
+/** The device's own media environment over stubbed browser globals, so its meter opens the tap. */
+function browserRtc(f: ReturnType<typeof fixture>) {
+  const rtc = rtcFixture(f.stream);
+  const taps: { onmessage: ((event: { data: unknown }) => void) | null; close(): void }[] = [];
+  const node = () => ({ connect: <T>(next: T) => next, disconnect() {} });
+  Object.assign(f.context, {
+    createGain: () => ({ ...node(), gain: { value: 1 } }),
+    createAnalyser: () => ({ ...node(), fftSize: 2048, getFloatTimeDomainData() {} }),
+    createOscillator: () => ({ ...node(), start() {}, stop() {} }),
+    createMediaStreamSource: node,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  Object.assign(f.element, { setAttribute() {} });
+  const stubs: Record<string, unknown> = {
+    RTCPeerConnection: class {
+      constructor() {
+        return rtc.environment.peer();
+      }
+    },
+    RTCRtpReceiver: {},
+    AudioWorkletNode: class {
+      readonly port = { onmessage: null, close() {} };
+      constructor() {
+        taps.push(this.port);
+        return Object.assign(this, node());
+      }
+    },
+    document: { createElement: () => rtc.environment.audio(), hidden: false },
+  };
+  const saved = Object.keys(stubs).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
   );
-  await device.prepare();
-  try {
-    const event = {
-      type: 'hearing-output' as const,
-      pcm: Uint8Array.of(0, 32),
-      frame: 24000,
-      rate: 24000,
-      progress: undefined,
-    };
-    f.emit(event);
-    expect(controls).toHaveLength(0);
-    await device.configure({ ...welcome, hearingCapture: true });
-    f.emit(event);
-    f.emit({
-      ...event,
-      progress: {
-        clientGen: 1,
-        providerGen: 1,
-        playbackEpoch: 1,
-        segment: 7,
-        samplePosition: 51,
-        received: 51,
-        rendered: 51,
-        discarded: 0,
-        missing: 0,
-        concealed: 0,
-        state: 'running',
-        status: 'uncertain',
-      },
-    });
-    expect(controls[0]?.type === 'hearing_pcm' && controls[0].timeMs).toBeGreaterThan(0);
-    expect(controls).toMatchObject([
-      { type: 'hearing_pcm', pcm: 'ACA=', rate: 24000, frame: 24000 },
-      { type: 'hearing_pcm', sourceSegment: 7, sourcePosition: 51 },
-    ]);
-  } finally {
-    await device.close();
+  Object.assign(globalThis, stubs);
+  return {
+    /** Opens the media connection, whose remote track gets the hearing tap. */
+    async connect(device: BrowserDevice) {
+      await device.offer();
+      const peer = rtc.peers.at(-1)!;
+      peer.ontrack?.({ track: rtc.track, streams: [f.stream] });
+    },
+    heard() {
+      const data = {
+        type: 'hearing-output',
+        pcm: Uint8Array.of(0, 32),
+        frame: 24000,
+        rate: 24000,
+      };
+      taps.at(-1)?.onmessage?.({ data });
+    },
+    get taps() {
+      return taps.length;
+    },
+    restore() {
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    },
+  };
+}
+
+test('the voice is recorded only after the local hearing-test opt-in', async () => {
+  for (const hearingCapture of [false, true]) {
+    const f = fixture();
+    const browser = browserRtc(f);
+    const controls: AudioControl[] = [];
+    const device = new BrowserDevice(
+      { ...f.events, control: (event) => controls.push(event) },
+      f.environment,
+    );
+    try {
+      await device.prepare();
+      await device.configure({ ...welcome, hearingCapture });
+      await browser.connect(device);
+      expect(browser.taps).toBe(hearingCapture ? 1 : 0);
+      browser.heard();
+      const heard = controls.filter((control) => control.type === 'hearing_pcm');
+      expect(heard).toMatchObject(
+        hearingCapture ? [{ pcm: 'ACA=', rate: 24000, frame: 24000 }] : [],
+      );
+      if (hearingCapture) expect(heard[0]!.timeMs).toBeGreaterThan(0);
+    } finally {
+      await device.close();
+      browser.restore();
+    }
   }
 });
 
-test('the sound key reaches the worklet and the server, repeats after a new connection and drops hearing evidence while off', async () => {
+test('the sound key reaches the server, repeats after a new connection and drops hearing evidence while off', async () => {
   const f = fixture();
+  const browser = browserRtc(f);
   const controls: AudioControl[] = [];
   const device = new BrowserDevice(
     { ...f.events, control: (event) => controls.push(event) },
     f.environment,
   );
-  await device.prepare();
   try {
+    await device.prepare();
     await device.configure({ ...welcome, hearingCapture: true });
+    await browser.connect(device);
     const sounds = () => controls.filter((control) => control.type === 'sound');
     // A call that starts with sound on tells the server nothing.
     expect(sounds()).toEqual([]);
     device.setSound(true);
-    expect(f.controls.at(-1)).toMatchObject({ type: 'sound', off: true });
     expect(sounds()).toMatchObject([{ type: 'sound', off: true }]);
-    f.emit({
-      type: 'hearing-output',
-      pcm: Uint8Array.of(0, 32),
-      frame: 24000,
-      rate: 24000,
-      progress: undefined,
-    });
+    browser.heard();
     expect(controls.filter((control) => control.type === 'hearing_pcm')).toHaveLength(0);
     // The next connection configures the device again and repeats the state while it is off.
     await device.configure({ ...welcome, hearingCapture: true });
     expect(sounds()).toHaveLength(2);
-    expect(f.controls.filter((control) => control.type === 'sound')).toHaveLength(2);
     device.setSound(false);
-    expect(f.controls.at(-1)).toMatchObject({ type: 'sound', off: false });
     expect(sounds().at(-1)).toMatchObject({ type: 'sound', off: false });
     await device.configure({ ...welcome, hearingCapture: true });
     expect(sounds()).toHaveLength(3);
   } finally {
     await device.close();
+    browser.restore();
   }
 });
 
@@ -360,7 +380,6 @@ test('one context and one stream feed the worklet, Silero, earcons and actual de
   await device.prepare();
   await device.configure(welcome);
   expect(f.counts.connected).toBe(2);
-  expect(f.controls[0]).toMatchObject({ type: 'configure' });
   expect(f.states[0]).toMatchObject({
     audioState: 'running',
     sampleRate: 48000,
@@ -379,23 +398,7 @@ test('one context and one stream feed the worklet, Silero, earcons and actual de
     mode: 'barge-in',
     time: 1000,
   });
-  f.emit({ type: 'mic', samples: new Int16Array(480), segment: 0, position: 0 });
-  expect(f.audio.at(-1)?.type).toBe('mic');
-  device.receive({
-    header: {
-      version: 1,
-      clientGen: 1,
-      providerGen: 1,
-      playbackEpoch: 1,
-      segment: 0,
-      position: 0,
-      sampleRate: 24000,
-      samples: 1,
-    },
-    samples: new Int16Array([100]),
-  });
   device.stop();
-  expect(f.controls.at(-1)).toEqual({ type: 'stop', requestedFrame: 48000 });
   await device.play('ready');
   f.context.state = 'suspended';
   f.context.onstatechange?.();
@@ -518,7 +521,7 @@ test('empty per-tone paths never fetch or decode an asset and other tones still 
   expect(loaded).toEqual(['/earcons/custom/ended.wav']);
 });
 test('browser socket uses secure transport, keeps buffered input ordered and exposes lifecycle observations', () => {
-  const values: (string | Uint8Array)[] = [];
+  const values: string[] = [];
   let opened = 0;
   let ended = 0;
   const sockets: FakeSocket[] = [];
@@ -530,14 +533,14 @@ test('browser socket uses secure transport, keeps buffered input ordered and exp
     onopen: (() => void) | undefined;
     onclose: (() => void) | undefined;
     onerror: (() => void) | undefined;
-    onmessage: ((event: { data: string | ArrayBuffer }) => void) | undefined;
+    onmessage: ((event: { data: string }) => void) | undefined;
     constructor(
       readonly url: URL,
       readonly protocol: string,
     ) {
       sockets.push(this);
     }
-    send(data: string | Uint8Array) {
+    send(data: string) {
       values.push(data);
     }
     close() {
@@ -548,7 +551,7 @@ test('browser socket uses secure transport, keeps buffered input ordered and exp
     open() {
       opened++;
     },
-    data(value: string | Uint8Array) {
+    data(value: string) {
       values.push(value);
     },
     closed() {
@@ -567,20 +570,18 @@ test('browser socket uses secure transport, keeps buffered input ordered and exp
     socket.readyState = 1;
     socket.onopen?.();
     expect(link.send('hello')).toBe(true);
-    expect(link.send(new Uint8Array([1]))).toBe(true);
     socket.bufferedAmount = 96001;
     expect(link.send('queued after high water')).toBe(true);
     socket.bufferedAmount = 8 * 1024 * 1024;
     expect(link.send('buffer is genuinely full')).toBe(false);
     socket.onmessage?.({ data: 'welcome' });
-    socket.onmessage?.({ data: new ArrayBuffer(1) });
     socket.onerror?.();
     socket.onclose?.();
     link.close();
   }
   expect(opened).toBe(2);
   expect(ended).toBe(4);
-  expect(values).toHaveLength(10);
+  expect(values).toHaveLength(6);
 });
 test('browser platform defaults request browser processing and allow a device-rate fallback', async () => {
   const f = fixture();
@@ -773,7 +774,7 @@ test('browser microphone access lists named inputs while capture is open and rel
   microphoneDevices({} as Navigator).watch(() => {})();
 });
 
-test('reconfigure retains one model and capture; cursor requests come from the worklet and settle on close', async () => {
+test('reconfigure retains one model and capture until close', async () => {
   const f = fixture();
   let loads = 0;
   f.environment.model = () => {
@@ -781,37 +782,12 @@ test('reconfigure retains one model and capture; cursor requests come from the w
     return Promise.resolve(f.model);
   };
   const device = new BrowserDevice(f.events, f.environment);
-  expect(await device.position()).toBeUndefined();
   await device.prepare();
   await device.configure(welcome);
   await device.configure({ ...welcome, clientGen: 2, providerGen: 2, playbackEpoch: 2 });
   expect(loads).toBe(1);
   expect(f.counts.stopped).toBe(0);
-  const waiting = device.position();
-  expect(f.controls.at(-1)).toEqual({ type: 'position' });
-  const progress = {
-    clientGen: 2,
-    providerGen: 2,
-    playbackEpoch: 2,
-    segment: 7,
-    samplePosition: 300,
-    received: 400,
-    rendered: 300,
-    discarded: 0,
-    missing: 0,
-    concealed: 0,
-    state: 'running' as const,
-    status: 'uncertain' as const,
-  };
-  f.emit({ type: 'position', progress });
-  expect(await waiting).toEqual(progress);
-  f.emit({ type: 'position', progress });
-  f.context.state = 'suspended';
-  expect(await device.position()).toBeUndefined();
-  f.context.state = 'running';
-  const closing = device.position();
   await device.close();
-  expect(await closing).toBeUndefined();
   expect(f.counts.released).toBe(1);
 });
 test('hard-budget announcement uses the supplied profile text with local speech', async () => {
@@ -867,17 +843,12 @@ test('power switches the existing detector to wake mode without another model or
   expect(f.speech.some((event) => event.mode === 'wake' && event.speaking)).toBe(true);
   device.power('active');
   device.power('standby');
-  expect(f.controls.filter((control) => control.type === 'power')).toEqual([
-    { type: 'power', state: 'closed' },
-    { type: 'power', state: 'active' },
-    { type: 'power', state: 'standby' },
-  ]);
   await device.close();
   expect(f.counts.released).toBe(1);
   expect(f.counts.stopped).toBe(1);
 });
 
-test('profile-selected RTC shares BrowserDevice capture with Silero and suppresses PCM ledger events', async () => {
+test('profile-selected RTC shares BrowserDevice capture with Silero', async () => {
   const f = fixture();
   const rtc = rtcFixture(f.stream);
   f.environment.rtc = rtc.environment;
@@ -893,7 +864,7 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   };
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   expect(await device.offer()).toBe('offer');
   rtc.peers[0]!.ontrack?.({ track: rtc.track, streams: [f.stream] });
   await device.answer('answer');
@@ -908,7 +879,7 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   expect(order).toContain('speech');
   expect(order).not.toContain('clear');
   expect(rtc.audios[0]!.muted).toBe(false);
-  expect((await device.position())?.discarded).toBe(0);
+  expect(device.rtc!.position().discarded).toBe(0);
   device.confirmUser();
   expect(order).toContain('clear');
   rtc.time.advance(15);
@@ -928,25 +899,9 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   for (let i = 0; i < 8; i++) await rtc.tick();
   await rtc.tick(true);
   expect(rtc.audios[0]!.muted).toBe(false);
-  f.emit({ type: 'mic', samples: new Int16Array(480), segment: 0, position: 0 });
-  expect(f.audio).toEqual([]);
-  device.receive({
-    header: {
-      version: 1,
-      clientGen: 1,
-      providerGen: 1,
-      playbackEpoch: 1,
-      segment: 0,
-      position: 0,
-      sampleRate: 24000,
-      samples: 1,
-    },
-    samples: new Int16Array([100]),
-  });
-  expect((await device.position())?.status).toBe('uncertain');
   device.power('standby');
   device.stop();
-  await device.configure({ ...welcome, transport: 'webrtc', providerGen: 2 });
+  await device.configure({ ...welcome, providerGen: 2 });
   expect(rtc.peers[0]!.closes).toBe(1);
   await device.close();
   expect(f.counts.stopped).toBe(1);
@@ -1122,7 +1077,7 @@ test('a WebRTC offer keeps its input muted through the answer until the provider
   f.environment.rtc = rtc.environment;
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   expect(f.track.enabled).toBe(true);
   await device.offer();
   expect(f.track.enabled).toBe(false);
@@ -1159,7 +1114,7 @@ test('hangup pauses capture and recovery while retaining microphone and RTC peer
   f.environment.rtc = rtc.environment;
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   await device.offer();
   await device.answer('answer');
   device.rtcProviderReady(true);
@@ -1191,7 +1146,7 @@ test('muting while a replacement microphone is being swapped in silences it too'
   f.environment.rtc = rtc.environment;
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   await device.offer();
   let done!: () => void;
   rtc.peers[0]!.sender.replaceTrack = () =>
@@ -1251,7 +1206,7 @@ test('devicechange replaces RTC capture and Silero input, retaining peer, mute, 
   });
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   await device.offer();
   const peer = rtc.peers[0]!;
   peer.ontrack?.({ track: rtc.track, streams: [f.stream] });
@@ -1259,7 +1214,7 @@ test('devicechange replaces RTC capture and Silero input, retaining peer, mute, 
   await rtc.tick(true);
   device.stop();
   rtc.time.advance(15);
-  const cursor = await device.position();
+  const cursor = device.rtc!.position();
   const next = replacement();
   f.waitMic(Promise.resolve(next.stream));
   f.change();
@@ -1273,7 +1228,7 @@ test('devicechange replaces RTC capture and Silero input, retaining peer, mute, 
   expect(rtc.audios).toHaveLength(1);
   expect(rtc.audios[0]!.muted).toBe(true);
   expect(contextSink).toBe('headset');
-  expect(await device.position()).toEqual(cursor);
+  expect(device.rtc!.position()).toEqual(cursor);
   expect(f.states.at(-1)).toMatchObject({
     deviceChangeReason: 'devicechange',
     previousDevice: 'audioinput',
@@ -1384,7 +1339,7 @@ test('ending during RTC replaceTrack stops both old and pending capture synchron
   f.environment.rtc = rtc.environment;
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   await device.offer();
   let done!: () => void;
   rtc.peers[0]!.sender.replaceTrack = () =>
@@ -1413,7 +1368,7 @@ test('output sink rejection preserves capture success diagnostics and attempts b
   Object.assign(f.context, { setSinkId: () => Promise.reject(new Error('Output reset denied')) });
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   await device.offer();
   device.rtcProviderReady(true);
   let outputAttempts = 0;
@@ -1445,7 +1400,7 @@ test('a successful superseded RTC swap remains live when the newer capture reque
   f.environment.rtc = rtc.environment;
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   await device.offer();
   device.rtcProviderReady(true);
   const sender = rtc.peers[0]!.sender;
@@ -1477,7 +1432,7 @@ test('a successful superseded RTC swap remains live when the newer capture reque
   expect(next.stopped).toBe(1);
 });
 
-test('independent suspicion reaches PCM before confirmed speech, using one inference', async () => {
+test('independent suspicion ducks before confirmed speech, using one inference', async () => {
   const f = fixture();
   let value = 0.55;
   let calls = 0;
@@ -1488,11 +1443,12 @@ test('independent suspicion reaches PCM before confirmed speech, using one infer
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
   await device.configure(welcome);
+  const ducks = () => f.states.flatMap((s) => (s.ducking === undefined ? [] : [s.ducking]));
   f.emit({ type: 'vad', frame: new Float32Array(512) });
   await settle();
   f.emit({ type: 'vad', frame: new Float32Array(512) });
   await settle();
-  expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: true, time: 1000 });
+  expect(ducks()).toEqual([true]);
   expect(f.states.some((s) => s.ducking === true && s.duckProbability === 0.55)).toBe(true);
   expect(f.speech).toHaveLength(0);
   value = 0.9;
@@ -1506,7 +1462,7 @@ test('independent suspicion reaches PCM before confirmed speech, using one infer
     f.emit({ type: 'vad', frame: new Float32Array(512) });
     await settle();
   }
-  expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: false, time: 1000 });
+  expect(ducks()).toEqual([true, false]);
   f.emit({ type: 'vad', frame: new Float32Array(512) });
   await settle();
   expect(f.speech.at(-1)?.speaking).toBe(true);
@@ -1514,7 +1470,7 @@ test('independent suspicion reaches PCM before confirmed speech, using one infer
   await device.close();
 });
 
-test('device policy suppresses PCM suspicion, reevaluates active suspicion on switch and preserves confirmed speech', async () => {
+test('device policy suppresses suspicion, reevaluates active suspicion on switch and preserves confirmed speech', async () => {
   const f = fixture();
   f.settings.groupId = 'microphone';
   let outputGroup = 'headphones';
@@ -1527,29 +1483,29 @@ test('device policy suppresses PCM suspicion, reevaluates active suspicion on sw
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
   await device.configure(welcome);
+  const ducks = () => f.states.flatMap((s) => (s.ducking === undefined ? [] : [s.ducking]));
   const frame = async () => {
     f.emit({ type: 'vad', frame: new Float32Array(512) });
     await settle();
   };
   await frame();
   await frame();
-  expect(f.controls.filter((c) => c.type === 'duck')).toEqual([]);
+  expect(ducks()).toEqual([]);
   expect(
     f.states.some((s) => s.duckingDeviceReason === 'different_group' && s.duckingAllowed === false),
   ).toBe(true);
   outputGroup = 'microphone';
   f.change();
   await settle();
-  expect(f.controls).toContainEqual({ type: 'duck', speaking: true, time: 1000 });
+  expect(ducks()).toEqual([true]);
   outputGroup = 'headphones';
   f.change();
   await settle();
-  expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: false, time: 1000 });
+  expect(ducks()).toEqual([true, false]);
   probability = 0.9;
   await frame();
   await frame();
   expect(f.speech.at(-1)?.speaking).toBe(true);
-  expect(f.controls.at(-1)).toMatchObject({ type: 'speech', event: { speaking: true } });
   await device.close();
 });
 
@@ -1588,10 +1544,10 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   expect(captures).toBe(1);
   resume();
   await started;
-  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.configure(welcome);
   await device.offer();
   device.disconnect();
-  await device.configure({ ...welcome, transport: 'webrtc', providerGen: 2 });
+  await device.configure({ ...welcome, providerGen: 2 });
   await device.offer();
   expect(captures).toBe(1);
   expect(rtc.peers[1]!.sender.track).toBe(f.track as unknown as MediaStreamTrack);
@@ -1691,6 +1647,7 @@ test('a real device and controller reach ready while non-dialing sound downloads
       });
     return new Promise(() => {});
   };
+  f.environment.rtc = rtcFixture(f.stream).environment;
   f.context.createBufferSource = () => {
     const source = {
       buffer: null as AudioBuffer | null,
@@ -1742,6 +1699,16 @@ test('a real device and controller reach ready while non-dialing sound downloads
   expect(playing[0]!.loop).toBe(true);
   expect(paths).toHaveLength(7);
   expect(client.phase).toBe('starting');
+  network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 1 }));
+  await settle();
+  network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'webrtc_answer',
+      providerGen: 1,
+      sdp: offlineSdpAnswer,
+    }),
+  );
   network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
   expect(client.phase).toBe('active');
@@ -1749,63 +1716,26 @@ test('a real device and controller reach ready while non-dialing sound downloads
   await client.finish();
 });
 
-test('an iPhone plays the voice of a WebSocket call through a media element', async () => {
-  const f = fixture();
-  let health = 0;
-  const events = { ...f.events, health: () => health++ };
-  const phone = new BrowserDevice(events, f.environment, true);
-  await phone.prepare();
-  await phone.configure(welcome);
-  expect(f.element).toMatchObject({ srcObject: f.stream, paused: false });
-  // Leftovers of the voice must not turn the voice down.
-  expect(f.controls).toContainEqual({ type: 'duck-policy', allowed: false });
-  const learning = () => f.controls.filter(({ type }) => type === 'learn-echo').length;
-  expect(learning()).toBe(1);
-  expect(missing(phone)).toBe(false);
-  // The phone pauses the element, for example for another call.
-  await settle();
-  const before = health;
-  f.element.pause();
-  await settle();
-  expect(health).toBe(before + 1);
-  expect(missing(phone)).toBe(true);
-  // What nobody hears does not count as played, also after a reconnect.
-  expect(f.controls.at(-1)).toEqual({ type: 'sound', off: true });
-  f.controls.length = 0;
-  await phone.configure(welcome);
-  expect(f.controls).toContainEqual({ type: 'sound', off: true });
-  await phone.resumeAudio();
-  // A reconnect in the same call does not hide the microphone again.
-  expect(learning()).toBe(0);
-  await settle();
-  expect(f.controls.at(-1)).toEqual({ type: 'sound', off: false });
-  await phone.resumeAudio();
-  expect(f.element.paused).toBe(false);
-  expect(missing(phone)).toBe(false);
-  await phone.close();
-  expect(f.element).toMatchObject({ srcObject: null, paused: true });
-
-  const g = fixture();
-  const desktop = new BrowserDevice(g.events, g.environment);
-  await desktop.prepare();
-  await desktop.configure(welcome);
-  expect(g.element.srcObject).toBeNull();
-  expect(g.controls).not.toContainEqual({ type: 'learn-echo' });
-  expect(g.controls).toContainEqual({ type: 'duck-policy', allowed: true });
-  await desktop.close();
-});
-
 test('an iPhone that refuses to play the voice offers to resume the audio', async () => {
   const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  const audio = () => rtc.environment.audio();
+  f.environment.rtc = {
+    ...rtc.environment,
+    audio: () =>
+      Object.assign(audio(), {
+        play: () => Promise.reject(new DOMException('Refused', 'NotAllowedError')),
+      }),
+  };
   let health = 0;
-  f.element.play = () => Promise.reject(new DOMException('Refused', 'NotAllowedError'));
   const phone = new BrowserDevice({ ...f.events, health: () => health++ }, f.environment, true);
   await phone.prepare();
   await phone.configure(welcome);
+  await phone.offer();
+  rtc.peers[0]!.ontrack?.({ track: rtc.track, streams: [f.stream] });
   await settle();
   expect(health).toBe(1);
   expect(missing(phone)).toBe(true);
-  const sound = f.controls.filter(({ type }) => type === 'sound');
-  expect(sound.at(-1)).toEqual({ type: 'sound', off: true });
+  expect(f.counts.errors).toBe(0);
   await phone.close();
 });

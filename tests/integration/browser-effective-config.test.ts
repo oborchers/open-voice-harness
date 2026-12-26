@@ -72,7 +72,6 @@ api_key="env:${keyName}"
     expect(initial.voice).toEqual({
       provider: { label: 'Provider', value: 'OpenAI GPT-Live', source: 'profile' },
       model: { label: 'Model', value: 'gpt-live-1.1', source: 'profile' },
-      transport: { label: 'Transport', value: 'WebRTC', source: 'defaults' },
     });
     const rows = initial.sections.flatMap(({ settings }) => settings);
     expect(rows).toContainEqual({
@@ -103,7 +102,7 @@ api_key="env:${keyName}"
       value: 'Unlimited',
       source: 'profile',
     });
-    expect((await select('first-config-call')).audio.transport).toBe('webrtc');
+    await select('first-config-call');
 
     const updated = await fetch(new URL('/v1/settings/live', base), {
       method: 'PUT',
@@ -122,11 +121,6 @@ api_key="env:${keyName}"
     });
     expect(updated.status).toBe(200);
     const effective = await get();
-    expect(effective.voice.transport).toEqual({
-      label: 'Transport',
-      value: 'WebRTC',
-      source: 'defaults',
-    });
     const effectiveRows = effective.sections.flatMap(({ settings }) => settings);
     expect(effectiveRows).toContainEqual({
       label: 'Reasoning model',
@@ -159,7 +153,7 @@ api_key="env:${keyName}"
       value: 'Medium (provider default)',
       source: 'browser-settings',
     });
-    expect((await select('second-config-call')).audio.transport).toBe('webrtc');
+    await select('second-config-call');
     expect((await fetch(endpoint, { headers: { Authorization: `Bearer ${agent}` } })).status).toBe(
       403,
     );

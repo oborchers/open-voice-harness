@@ -447,9 +447,6 @@ test('call labels and end notices', () => {
   expect(inCall('idle')).toBe(false);
   expect(inCall('standby')).toBe(true);
   expect(callLabel({ phase: 'active', status: 'ready' })).toBe('Listening');
-  expect(callLabel({ phase: 'active', status: 'playback_latency_fault' })).toBe(
-    'Playback is lagging',
-  );
   expect(endNotice({ phase: 'idle', status: 'client_outdated' })).toContain('Reload');
   expect(endNotice({ phase: 'idle', status: 'ended' })).toBeUndefined();
   expect(endNotice({ phase: 'active', status: 'error' })).toBeUndefined();

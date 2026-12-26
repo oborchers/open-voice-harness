@@ -7,8 +7,8 @@ export function browserHearingPcm(
   contextTime: number,
   now = Date.now(),
 ): HearingPcm {
-  const { frame, rate, pcm, progress } = event;
-  const { clientGen, providerGen, playbackEpoch } = progress ?? welcome;
+  const { frame, rate, pcm } = event;
+  const { clientGen, providerGen, playbackEpoch } = welcome;
   return {
     type: 'hearing_pcm',
     clientGen,
@@ -18,9 +18,6 @@ export function browserHearingPcm(
     rate,
     timeMs: now + (frame / rate - contextTime) * 1000,
     pcm: btoa(String.fromCharCode(...pcm)),
-    ...(progress?.samplePosition === undefined
-      ? {}
-      : { sourceSegment: progress.segment, sourcePosition: progress.samplePosition }),
   };
 }
 

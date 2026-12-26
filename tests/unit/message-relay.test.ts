@@ -58,8 +58,6 @@ function setup(capabilities: LiveCapabilities = gptLiveCapabilities) {
       concealed: 0,
       missing: 0,
       segment: 7,
-      samplePosition: 100,
-      positionConfidence: 'exact',
       status: 'uncertain',
       state: 'running',
       evidence: {
@@ -345,18 +343,11 @@ test('unacknowledged Live delivery still hands a spoken notification to the prov
 
 test('notify during output waits for a pause; the acknowledgement and the end of output complete it', () => {
   const f = setup();
-  f.emit({
-    type: 'audio',
-    providerGen: f.state().providerGen,
-    segment: 1,
-    position: 0,
-    audio: '6APoAw==',
-    attribution: 'unknown',
-  });
+  f.output();
   const message = f.messages.notify(notice);
   f.time.advance(1000);
   expect(f.injected).toEqual([]);
-  f.control({ type: 'diagnostic', time: 0, queueSamples: 0 });
+  f.output(false);
   f.time.advance(500);
   expect(f.injected.length).toBeGreaterThan(0);
   f.ack();
@@ -367,22 +358,8 @@ test('notify during output waits for a pause; the acknowledgement and the end of
     state: 'pending',
     data: { accepted: true },
   });
-  f.emit({
-    type: 'audio',
-    providerGen: f.state().providerGen,
-    segment: 7,
-    position: 0,
-    audio: btoa('\0'.repeat(200)),
-    attribution: 'unknown',
-  });
-  expect(
-    f.store
-      .events(0)
-      .filter((event) => event.type === 'playback.received')
-      .at(-1)?.data,
-  ).toMatchObject({ segment: 7, samples: 100 });
   f.receipt();
-  expect(f.live.progress).toHaveLength(2);
+  expect(f.store.events(0).filter((event) => event.type === 'playback.receipt')).toHaveLength(2);
   f.control({ type: 'media_output', time: 600, playing: true });
   f.control({ type: 'media_output', time: 1200, playing: false });
   expect(f.messages.get(message.message.id).message.state).toBe('accepted');
@@ -510,18 +487,14 @@ test('the relay marks a handed-off notice read when the model acknowledges it, n
   }
 });
 
-test('a browser resume in the same call retains the handed-off revision for model reads', () => {
+test('an acknowledgement while the browser is away marks the handed-off notice read', () => {
   const f = setup();
   try {
     const inbox = new OperatorInbox(f.store, '/test', f.time.clock);
     const message = f.messages.notify(notice);
     f.time.advance(500);
-    const token = f.client.controls()[0]!.resumeToken;
-    const providerGen = f.state().providerGen;
     f.relay.detach(f.client.link);
     f.time.advance(1500);
-    f.hello(f.newClient(), { resumeToken: token });
-    expect(f.state().providerGen).toBe(providerGen);
     expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('unread');
     f.ack();
     expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('read');

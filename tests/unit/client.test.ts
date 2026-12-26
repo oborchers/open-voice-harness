@@ -1,12 +1,7 @@
 import { expect, test } from 'bun:test';
 import { parseAudioControl } from '@ovh/core';
-import { decodeAudio, encodeAudio, retryDelay } from '@ovh/core/contracts';
-import type {
-  AudioContext,
-  AudioWelcome,
-  AudioPacket,
-  PlaybackProgress,
-} from '@ovh/core/contracts';
+import { retryDelay } from '@ovh/core/contracts';
+import type { AudioContext, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import { virtualTime } from './time';
 import { rtcFixture } from './rtc-fixture';
 import { VoiceClient } from '../../apps/web/client/controller';
@@ -48,7 +43,6 @@ const progress: PlaybackProgress = {
   status: 'uncertain',
 };
 function fixture(
-  withPosition = false,
   withCapture = false,
   diagnosticEvents?: ClientPorts['diagnosticEvents'],
   startup?: { connected: boolean; playTone: boolean },
@@ -60,7 +54,6 @@ function fixture(
   const output: boolean[] = [];
   let health = 0;
   let audioResumes = 0;
-  let cursor = Promise.resolve<PlaybackProgress | undefined>(undefined);
   let finalPosition: Promise<PlaybackProgress> | undefined;
   const spoken: string[] = [];
   const time = virtualTime();
@@ -70,7 +63,7 @@ function fixture(
   let fails = '';
   let prepare = Promise.resolve();
   let configure = Promise.resolve();
-  const sent: (string | Uint8Array)[] = [];
+  const sent: string[] = [];
   const states: string[] = [];
   const plays: string[] = [];
   const connectionSounds: (() => boolean)[] = [];
@@ -79,7 +72,6 @@ function fixture(
   const dialing: boolean[] = [];
   const providerCapture: boolean[] = [];
   const powers: string[] = [];
-  const packets: AudioPacket[] = [];
   let creates = 0;
   let closes = 0;
   let stops = 0;
@@ -127,7 +119,6 @@ function fixture(
       const own = ++creates;
       return {
         ...(phone ? { tapForCapture: true } : {}),
-        ...(withPosition ? { position: () => cursor } : {}),
         finalPosition: () => finalPosition,
         audioPaths: () => ({
           capture: 'running' as const,
@@ -175,9 +166,6 @@ function fixture(
         configure() {
           return configure;
         },
-        receive(packet) {
-          packets.push(packet);
-        },
         power(state) {
           powers.push(state);
         },
@@ -221,8 +209,14 @@ function fixture(
       };
     },
   });
+  /** The media answer of the current provider connection, without which no call gets ready. */
+  const answer = (providerGen = 1) =>
+    network.data(
+      JSON.stringify({ type: 'connection', reason: 'webrtc_answer', providerGen, sdp: 'answer' }),
+    );
   return {
     client,
+    answer,
     keys,
     records,
     context,
@@ -253,9 +247,6 @@ function fixture(
     deferOffer(value: Promise<string | undefined>) {
       offer = value;
     },
-    cursor(value: Promise<PlaybackProgress | undefined>) {
-      cursor = value;
-    },
     finalPosition(value: Promise<PlaybackProgress>) {
       finalPosition = value;
     },
@@ -276,7 +267,6 @@ function fixture(
       networkChanged?.(true, true);
     },
     powers,
-    packets,
     get audio() {
       return audio;
     },
@@ -306,6 +296,7 @@ function fixture(
       network.open();
       network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
       network.data(JSON.stringify(welcome));
+      answer();
       await settle();
     },
   };
@@ -334,6 +325,7 @@ for (const resumed of [false, true]) {
     f.time.advance(1000);
     f.network.open();
     f.network.data(JSON.stringify({ ...welcome, clientGen: 2, resumed }));
+    f.answer();
     f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
     await settle();
     old.data(JSON.stringify({ type: 'transcript', providerGen: 1, role: 'user', text: 'Old' }));
@@ -473,11 +465,11 @@ test('context snapshots survive transport renewal and reset for a new provider g
 
 test('the initial ready tone requires active ICE and records its actual scheduling', async () => {
   const startup = { connected: false, playTone: true };
-  const f = fixture(false, false, undefined, startup);
+  const f = fixture(false, undefined, startup);
   await f.client.start();
   f.time.advance(50);
   f.network.open();
-  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc', startupTracing: true }));
+  f.network.data(JSON.stringify({ ...welcome, startupTracing: true }));
   f.network.data(
     JSON.stringify({ type: 'connection', reason: 'webrtc_answer', providerGen: 1, sdp: 'answer' }),
   );
@@ -530,10 +522,11 @@ test('the initial ready tone requires active ICE and records its actual scheduli
 
 test('a missing tone produces a skip observation, while older servers get no startup controls', async () => {
   for (const startupTracing of [true, false]) {
-    const f = fixture(false, false, undefined, { connected: true, playTone: false });
+    const f = fixture(false, undefined, { connected: true, playTone: false });
     await f.client.start();
     f.network.open();
     f.network.data(JSON.stringify({ ...welcome, startupTracing }));
+    f.answer();
     f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
     await settle();
     const controls = f.sent.map((raw) => parseAudioControl(JSON.parse(String(raw))));
@@ -548,7 +541,7 @@ test('a missing tone produces a skip observation, while older servers get no sta
 });
 test('browser diagnostics use the current control connection and remove the listeners on finish', async () => {
   let report: Parameters<NonNullable<ClientPorts['diagnosticEvents']>>[0] | undefined;
-  const f = fixture(false, false, (record) => {
+  const f = fixture(false, (record) => {
     report = record;
     record('error', 'Before welcome', 'early');
     return () => {
@@ -573,47 +566,30 @@ test('browser diagnostics use the current control connection and remove the list
   expect(report).toBeUndefined();
 });
 
-test('one tap creates device synchronously, waits for both readiness signals and sends framed microphone PCM', async () => {
+test('one tap creates the device synchronously and waits for welcome, answer and provider readiness', async () => {
   const f = fixture();
   const starting = f.client.start();
   expect(f.counts.creates).toBe(1);
-  f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
   f.audio.state({ time: 0, audioState: 'running' });
   await starting;
   await f.client.start();
   expect(f.counts.creates).toBe(1);
   f.network.open();
-  expect(parseAudioControl(JSON.parse(f.sent[0] as string))).toEqual({
+  expect(parseAudioControl(JSON.parse(f.sent[0]!))).toEqual({
     type: 'hello',
     version: 1,
     capabilities: ['rtc'],
     newStart: true,
   });
-  f.network.data(new Uint8Array(0));
   f.network.data(JSON.stringify(welcome));
+  f.answer();
   await settle();
   expect(f.client.phase).toBe('starting');
-  f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
-  expect(f.sent).toHaveLength(1);
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
   expect(f.client.phase).toBe('active');
   expect(f.plays).toEqual(['ready']);
   expect(f.states.at(-1)).toBe('profile-ready');
-  const samples = new Int16Array([100, -100]);
-  f.audio.audio({ type: 'mic', samples, segment: 7, position: 480 });
-  const packet = decodeAudio(f.sent.at(-1) as Uint8Array);
-  expect(packet.samples).toEqual(samples);
-  expect(packet.header).toMatchObject({
-    clientGen: 1,
-    providerGen: 1,
-    playbackEpoch: 1,
-    segment: 7,
-    position: 480,
-  });
-  f.network.data(encodeAudio(packet));
-  await settle();
-  expect(f.packets).toEqual([packet]);
   f.client.stopPlayback();
   await f.client.finish();
   f.client.stopPlayback();
@@ -624,105 +600,31 @@ test('one tap creates device synchronously, waits for both readiness signals and
   f.audio.error();
   expect(f.client.phase).toBe('idle');
 });
-test('clear and receipts preserve actual counts, never fabricate heard, and contain actual flush frames', async () => {
+test('device controls reach the server, a clear moves the epoch and media output reaches the page', async () => {
   const f = fixture();
   await f.start();
-  f.audio.audio({
-    type: 'stop',
-    stop: {
-      epoch: 2,
-      requestedFrame: 120,
-      speechEvidence: 'transcript',
-      flushFrame: 128,
-      sampleRate: 24000,
-      progress: { ...progress, playbackEpoch: 2, status: 'interrupted' },
-    },
-  });
-  f.audio.audio({
-    type: 'progress',
-    rate: 24000,
-    frame: 24000,
-    quantum: 128,
-    queue: 120,
-    renderDelayMs: 650,
-    targetMs: 120,
-    playing: false,
-    progress: { ...progress, playbackEpoch: 2 },
-    metrics: {
-      received: 10,
-      rendered: 4,
-      discarded: 6,
-      missing: 0,
-      concealed: 20,
-      underruns: 1,
-      rebufferings: 1,
-    },
-  });
-  const controls = f.sent
-    .filter((data): data is string => typeof data === 'string')
-    .map((data) => parseAudioControl(JSON.parse(data)));
-  expect(controls).toContainEqual({
+  const generations = { clientGen: 1, providerGen: 1, playbackEpoch: 2 };
+  const clear = {
     type: 'clear',
-    clientGen: 1,
-    providerGen: 1,
-    playbackEpoch: 2,
+    ...generations,
     rendered: 4,
     discarded: 6,
     reason: 'speech',
     speechEvidence: 'transcript',
-  });
-  expect(
-    controls.some(
-      (control) =>
-        control.type === 'diagnostic' && control.flushFrame === 128 && control.sampleRate === 24000,
-    ),
-  ).toBe(true);
-  expect(
-    controls.some(
-      (control) =>
-        control.type === 'diagnostic' &&
-        control.time === 1000 &&
-        control.underruns === 1 &&
-        control.renderDelayMs === 650,
-    ),
-  ).toBe(true);
-  expect(controls).toContainEqual({
-    type: 'media_output',
-    clientGen: 1,
-    providerGen: 1,
-    playbackEpoch: 2,
-    time: 1000,
-    playing: false,
-  });
-  expect(JSON.stringify(controls)).not.toContain('heard');
-  expect(f.states.at(-1)).toBe('playback_latency_fault');
-  f.audio.audio({
-    type: 'progress',
-    rate: 24000,
-    frame: 48000,
-    quantum: 128,
-    queue: 30865,
-    renderDelayMs: 0,
-    targetMs: 120,
-    playing: false,
-    progress: { ...progress, playbackEpoch: 2 },
-    metrics: {
-      received: 10,
-      rendered: 4,
-      discarded: 6,
-      missing: 0,
-      concealed: 20,
-      underruns: 1,
-      rebufferings: 1,
-    },
-  });
-  expect(f.states.at(-1)).toBe('active');
+  } as const;
+  const output = { type: 'media_output', ...generations, time: 1000, playing: true } as const;
+  f.audio.control!(clear);
+  f.audio.control!(output);
   f.audio.speech({ speaking: true, probability: 0.9, time: 1000, mode: 'barge-in' });
+  const controls = f.sent.map((data) => parseAudioControl(JSON.parse(data)));
+  expect(controls).toContainEqual(clear);
+  expect(controls).toContainEqual(output);
+  expect(controls.at(-1)).toMatchObject({ type: 'activity', playbackEpoch: 2 });
+  expect(f.output).toEqual([true]);
   f.audio.state({ time: 1000, audioState: 'suspended' });
   expect(f.states.at(-1)).toBe('suspended');
-  f.audio.state({ time: 1100, audioState: 'running' });
-  f.audio.audio({ type: 'prefix', samples: new Float32Array(2) });
-  f.audio.audio({ type: 'vad', frame: new Float32Array(512) });
+  expect(f.output).toEqual([true, false]);
+  expect(f.counts.stops).toBe(1);
   await f.client.finish();
 });
 test('socket loss, malformed server data and congestion close resources and expose a lost tone', async () => {
@@ -734,10 +636,6 @@ test('socket loss, malformed server data and congestion close resources and expo
     if (reason === 'providerError')
       f.network.data(JSON.stringify({ type: 'error', providerGen: 1 }));
     if (reason === 'providerClosed') f.network.data(JSON.stringify({ type: 'closed' }));
-    if (reason === 'congestMic') {
-      f.congest();
-      f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
-    }
     if (reason === 'congestControl') {
       f.congest();
       f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'wake' });
@@ -767,6 +665,7 @@ test('permission, socket creation, tones and close failures surface without leav
     if (failure === 'play' || failure === 'close') {
       f.network.open();
       f.network.data(JSON.stringify({ ...welcome, strings: {} }));
+      f.answer();
       f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
       await settle();
       if (failure === 'close') await f.client.finish();
@@ -809,29 +708,9 @@ test('ending during permission or detector loading cannot resurrect a client or 
   g.audio.state({ time: 0, audioState: 'closed' });
 });
 
-test('network reconnect keeps one device and sends rotated token with actual last played position', async () => {
+test('network reconnect keeps one device and sends the rotated token', async () => {
   const f = fixture();
   await f.start();
-  f.audio.audio({
-    type: 'progress',
-    rate: 24000,
-    frame: 100,
-    quantum: 128,
-    queue: 0,
-    renderDelayMs: 0,
-    targetMs: 120,
-    playing: false,
-    progress: { ...progress, samplePosition: 4 },
-    metrics: {
-      received: 10,
-      rendered: 4,
-      discarded: 6,
-      missing: 0,
-      concealed: 20,
-      underruns: 0,
-      rebufferings: 0,
-    },
-  });
   const stale = f.network;
   f.network.closed();
   f.network.closed();
@@ -842,17 +721,17 @@ test('network reconnect keeps one device and sends rotated token with actual las
   expect(f.providerCapture.at(-1)).toBe(false);
   f.time.advance(250);
   f.network.open();
-  const hello = JSON.parse(f.sent.at(-1) as string) as unknown;
+  const hello = JSON.parse(f.sent.at(-1)!) as unknown;
   expect(hello).toEqual({
     type: 'hello',
     version: 1,
     capabilities: ['rtc', 'resume-only'],
     resumeToken: 'resume-token',
-    lastPlayed: { segment: 0, samplePosition: 4 },
   });
   stale.data('{');
   stale.closed();
   f.network.data(JSON.stringify({ ...welcome, clientGen: 2, resumeToken: 'rotated' }));
+  f.answer();
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
   expect(f.client.phase).toBe('active');
@@ -937,7 +816,7 @@ test('an ICE failure with the browser online replaces a silent control socket', 
 
 for (const loss of ['before open', 'before welcome', 'after token rotation']) {
   test(`an automatic attempt after socket loss ${loss} preserves the known hello outcome`, async () => {
-    const f = fixture(false, true);
+    const f = fixture(true);
     if (loss === 'after token rotation') {
       await f.start();
       f.network.closed();
@@ -973,11 +852,11 @@ for (const loss of ['before open', 'before welcome', 'after token rotation']) {
 }
 
 test('explicit hangup after hello sends finish on its current link before welcome', async () => {
-  const f = fixture(false, true);
+  const f = fixture(true);
   await f.client.start();
   f.network.open();
   await f.client.finish();
-  expect(f.sent.map((data) => JSON.parse(data as string) as unknown)).toEqual([
+  expect(f.sent.map((data) => JSON.parse(data) as unknown)).toEqual([
     { type: 'hello', version: 1, capabilities: ['rtc'], newStart: true },
     { type: 'finish' },
   ]);
@@ -1022,6 +901,7 @@ test('provider generation updates reuse the device and reject stale ready; termi
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
   expect(f.client.phase).toBe('reconnecting');
+  f.answer(2);
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 2 }));
   await settle();
   expect(f.client.phase).toBe('active');
@@ -1050,49 +930,15 @@ test('a configured cost limit ends the call and also stops a refused new connect
   expect(refused.time.pending).toBe(0);
 });
 
-test('microphone/control congestion triggers reconnect without closing capture', async () => {
-  for (const control of [false, true]) {
-    const f = fixture();
-    await f.start();
-    f.congest();
-    if (control) f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
-    else f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
-    expect(f.client.phase).toBe('reconnecting');
-    expect(f.counts.closes).toBe(0);
-    await f.client.finish();
-    expect(f.time.pending).toBe(0);
-  }
-});
-
-test('reconnect reads cursor before hello and ending cannot revive a pending cursor', async () => {
-  const f = fixture(true);
-  await f.client.start();
-  f.cursor(Promise.resolve({ ...progress, samplePosition: 3 }));
-  f.network.open();
-  await settle();
-  expect(JSON.parse(f.sent[0] as string)).toMatchObject({ lastPlayed: { samplePosition: 3 } });
-  f.network.data(JSON.stringify(welcome));
-  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
-  await settle();
-  f.network.closed();
-  f.time.advance(250);
-  let resolve!: (value: PlaybackProgress | undefined) => void;
-  f.cursor(
-    new Promise((done) => {
-      resolve = done;
-    }),
-  );
-  f.network.open();
+test('control congestion triggers reconnect without closing capture', async () => {
+  const f = fixture();
+  await f.start();
+  f.congest();
+  f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
+  expect(f.client.phase).toBe('reconnecting');
+  expect(f.counts.closes).toBe(0);
   await f.client.finish();
-  resolve(progress);
-  await settle();
-  expect(f.client.phase).toBe('idle');
-  const g = fixture(true);
-  await g.client.start();
-  g.cursor(Promise.reject(new Error('cursor failed')));
-  g.network.open();
-  await settle();
-  expect(g.client.phase).toBe('idle');
+  expect(f.time.pending).toBe(0);
 });
 
 test('terminal provider retry exhaustion has an audible failure signal and no reconnect', async () => {
@@ -1115,6 +961,7 @@ test('successful reconnect resets the consecutive retry budget', async () => {
     f.time.advance(250);
     f.network.open();
     f.network.data(JSON.stringify({ ...welcome, clientGen: episode + 2 }));
+    f.answer();
     f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
     await settle();
     expect(f.client.phase).toBe('active');
@@ -1122,7 +969,19 @@ test('successful reconnect resets the consecutive retry budget', async () => {
   await f.client.finish();
 });
 
-test('closed provider keeps the client and device, speech sends wake before prefix and live frames', async () => {
+test('a wake sound that fails after standby ends the call', async () => {
+  const f = fixture();
+  await f.start();
+  const signal = (power: string) =>
+    f.network.data(JSON.stringify({ type: 'connection', reason: 'power', power, providerGen: 1 }));
+  signal('standby');
+  f.fail('play');
+  signal('active');
+  await settle();
+  expect(f.client.phase).toBe('idle');
+});
+
+test('closed provider keeps the client and device, speech sends wake and restores activity', async () => {
   const f = fixture();
   await f.start();
   let providerGen = 1;
@@ -1132,11 +991,9 @@ test('closed provider keeps the client and device, speech sends wake before pref
   await settle();
   expect(f.client.phase).toBe('standby');
   expect(f.powers).toEqual(['active', 'closed']);
-  const before = f.sent.length;
-  f.audio.audio({ type: 'mic', samples: new Int16Array([1]), segment: 0, position: 0 });
-  expect(f.sent).toHaveLength(before);
+  expect(f.peersClosed).toBe(1);
   f.audio.speech({ speaking: true, mode: 'wake', probability: 1, time: 0 });
-  expect(JSON.parse(f.sent.at(-2) as string)).toMatchObject({ type: 'power', state: 'wake' });
+  expect(JSON.parse(f.sent.at(-2)!)).toMatchObject({ type: 'power', state: 'wake' });
   signal('waking');
   f.network.data(
     JSON.stringify({
@@ -1146,34 +1003,26 @@ test('closed provider keeps the client and device, speech sends wake before pref
       playbackEpoch: 2,
     }),
   );
-  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
+  expect(JSON.parse(f.sent.at(-1)!)).toMatchObject({
     type: 'activity',
     speaking: true,
     providerGen: 2,
     playbackEpoch: 2,
   });
-  f.audio.audio({ type: 'mic', samples: new Int16Array([123, 456]), segment: 1, position: 0 });
-  expect(decodeAudio(f.sent.at(-1) as Uint8Array).samples).toEqual(new Int16Array([123, 456]));
   expect(f.powers).toEqual(['active', 'closed', 'active']);
   expect(f.plays).toEqual(['ready', 'standby', 'wake']);
   f.network.data(JSON.stringify({ type: 'connection', reason: 'reconnecting', providerGen: 1 }));
   expect(f.client.phase).toBe('waking');
-  f.audio.audio({ type: 'wake', frame: 24000, rate: 24000, prefixSamples: 18000 });
-  f.audio.audio({ type: 'wake', frame: 48000, rate: 24000, toRenderMs: 1000 });
-  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
-    type: 'diagnostic',
-    wakeToRenderMs: 1000,
-  });
   providerGen = 2;
-  signal('active');
+  f.answer(2);
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 2 }));
   signal('message_wake_unsupported');
   await settle();
   expect(f.client.phase).toBe('active');
   expect(f.counts.creates).toBe(1);
   expect(f.counts.closes).toBe(0);
   signal('standby');
-  f.audio.audio({ type: 'mic', samples: new Int16Array([789]), segment: 2, position: 2 });
-  expect(decodeAudio(f.sent.at(-1) as Uint8Array).samples[0]).toBe(789);
+  expect(f.client.phase).toBe('standby');
   f.network.data(JSON.stringify({ type: 'resumed', providerGen: 2, observation: 'observed' }));
   await settle();
   expect(f.client.phase).toBe('active');
@@ -1192,14 +1041,16 @@ test('closed capture and wake detector return to active after socket reconnect r
   f.time.advance(250);
   f.network.open();
   f.network.data(JSON.stringify({ ...welcome, clientGen: 2, providerGen: 2, playbackEpoch: 2 }));
+  f.answer(2);
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 2 }));
   await settle();
   expect(f.client.phase).toBe('active');
   expect(f.powers.at(-1)).toBe('active');
-  f.audio.audio({ type: 'mic', samples: new Int16Array([777]), segment: 0, position: 0 });
-  expect(decodeAudio(f.sent.at(-1) as Uint8Array)).toMatchObject({
-    header: { clientGen: 2, providerGen: 2 },
-    samples: new Int16Array([777]),
+  f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
+  expect(JSON.parse(f.sent.at(-1)!)).toMatchObject({
+    type: 'activity',
+    clientGen: 2,
+    providerGen: 2,
   });
   await f.client.finish();
 });
@@ -1217,7 +1068,7 @@ test('RTC controller signals offers, waits for media answer and sideband readine
   const f = fixture();
   await f.client.start();
   f.network.open();
-  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc' }));
+  f.network.data(JSON.stringify(welcome));
   f.network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 1 }));
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
@@ -1236,9 +1087,6 @@ test('RTC controller signals offers, waits for media answer and sideband readine
   await settle();
   expect(f.answers).toEqual(['answer']);
   expect(f.client.phase).toBe('active');
-  const before = f.sent.length;
-  f.audio.audio({ type: 'mic', samples: new Int16Array(480), segment: 1, position: 0 });
-  expect(f.sent).toHaveLength(before);
   f.audio.control?.({
     type: 'clear',
     clientGen: 1,
@@ -1296,7 +1144,7 @@ test('RTC epoch-only provider_generation preserves ready peer through urgent att
   const f = fixture();
   await f.client.start();
   f.network.open();
-  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc' }));
+  f.network.data(JSON.stringify(welcome));
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   f.network.data(
     JSON.stringify({ type: 'connection', reason: 'webrtc_answer', providerGen: 1, sdp: 'answer' }),
@@ -1325,7 +1173,7 @@ test('RTC epoch-only provider_generation preserves ready peer through urgent att
   expect(f.peersClosed).toBe(1);
   await f.client.finish();
 });
-test('WebSocket provider recovery accepts reconnecting for next generation before provider_generation arrives', async () => {
+test('provider recovery accepts reconnecting for next generation before provider_generation arrives', async () => {
   const f = fixture();
   await f.start();
   f.network.data(JSON.stringify({ type: 'connection', reason: 'reconnecting', providerGen: 2 }));
@@ -1339,6 +1187,7 @@ test('WebSocket provider recovery accepts reconnecting for next generation befor
       playbackEpoch: 2,
     }),
   );
+  f.answer(2);
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 2 }));
   await settle();
   expect(f.client.phase).toBe('active');
@@ -1363,6 +1212,7 @@ test('the browser shows that a conversation is being restored without ending sta
   expect(callLabel({ phase: f.client.phase, status: f.states.at(-1)! })).toBe(
     'Restoring conversation',
   );
+  f.answer();
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
   expect(f.client.phase).toBe('active');
@@ -1370,75 +1220,36 @@ test('the browser shows that a conversation is being restored without ending sta
   await f.client.finish();
 });
 
-test('only resumed current speech dismisses the replay warning', async () => {
-  const f = fixture();
-  await f.client.start();
-  f.network.open();
-  f.network.data(JSON.stringify(welcome));
-  f.network.data(
-    JSON.stringify({ type: 'connection', reason: 'playback_replay_gap', providerGen: 1 }),
+test('the provider expiry warning stays visible through speech and later words', async () => {
+  const states: CallState[] = [];
+  let f!: ReturnType<typeof fixture>;
+  createCall(
+    (state) => states.push(state),
+    (status) => {
+      f = fixture(false, undefined, undefined, status);
+      return f.client;
+    },
   );
-  await settle();
-  transcript(f, 'user', 'Still recovering');
-  f.time.advance(10_000);
-  expect(f.states.at(-1)).toBe('playback_replay_gap');
-  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
-  await settle();
-  expect(f.states.at(-1)).toBe('playback_replay_gap');
-  transcript(f, 'assistant', 'Old provider', undefined, 0);
-  transcript(f, 'assistant', '   ');
-  expect(f.states.at(-1)).toBe('playback_replay_gap');
-  transcript(f, 'assistant', 'We can continue');
-  expect(f.states.at(-1)).toBe('active');
-  for (const role of ['user', 'microphone'] as const) {
-    f.network.data(
-      JSON.stringify({ type: 'connection', reason: 'playback_replay_gap', providerGen: 1 }),
-    );
-    if (role === 'user') transcript(f, role, 'Continue');
-    else f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
-    expect(f.states.at(-1)).toBe('active');
-  }
+  await f.start();
+  const warning = 'The voice provider is about to disconnect.';
+  f.network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'provider_expiring',
+      providerGen: 1,
+      message: warning,
+    }),
+  );
+  expect(states.at(-1)?.providerWarning).toBe(warning);
+  transcript(f, 'user', 'Continue');
+  transcript(f, 'assistant', 'Continuing');
+  f.time.advance(5000);
+  expect(states.at(-1)?.providerWarning).toBe(warning);
   await f.client.finish();
 });
 
-test('provider expiry during a replay gap stays visible after both timeout and speech', async () => {
-  for (const dismissal of ['timeout', 'speech']) {
-    const states: CallState[] = [];
-    let f!: ReturnType<typeof fixture>;
-    createCall(
-      (state) => states.push(state),
-      (status) => {
-        f = fixture(false, false, undefined, undefined, status);
-        return f.client;
-      },
-    );
-    await f.start();
-    f.network.data(
-      JSON.stringify({ type: 'connection', reason: 'playback_replay_gap', providerGen: 1 }),
-    );
-    expect(states.at(-1)?.status).toBe('playback_replay_gap');
-    const warning = 'The voice provider is about to disconnect.';
-    f.network.data(
-      JSON.stringify({
-        type: 'connection',
-        reason: 'provider_expiring',
-        providerGen: 1,
-        message: warning,
-      }),
-    );
-    expect(states.at(-1)?.providerWarning).toBe(warning);
-    if (dismissal === 'timeout') f.time.advance(5000);
-    else transcript(f, 'user', 'Continue');
-    expect(states.at(-1)).toMatchObject({ status: 'active', providerWarning: warning });
-    transcript(f, 'assistant', 'Continuing');
-    f.time.advance(5000);
-    expect(states.at(-1)).toMatchObject({ status: 'active', providerWarning: warning });
-    await f.client.finish();
-  }
-});
-
 test('non-hangup termination still stops capture before its off observation and finish', async () => {
-  const f = fixture(false, true);
+  const f = fixture(true);
   await f.start();
   await f.client.finish('error');
   expect(f.captureStops).toBe(1);
@@ -1455,7 +1266,7 @@ test('initial provider failures beyond the old ceiling remain cancelable and sil
   const f = fixture();
   await f.client.start();
   f.network.open();
-  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc' }));
+  f.network.data(JSON.stringify(welcome));
   await settle();
   for (let i = 0; i < 10; i++) {
     f.network.data(
@@ -1495,6 +1306,7 @@ test('established conversation survives four consecutive control socket failures
   }
   f.network.open();
   f.network.data(JSON.stringify({ ...welcome, clientGen: 2 }));
+  f.answer();
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
   expect(f.client.phase).toBe('active');
@@ -1582,6 +1394,7 @@ test('a reloaded page resumes with the stored token and no new start', async () 
     resumeToken: 'stored-token',
   });
   f.network.data(JSON.stringify({ ...welcome, resumed: true, resumeToken: 'rotated' }));
+  f.answer();
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
   expect(f.client.phase).toBe('active');
@@ -1624,7 +1437,7 @@ test('leaving before the first welcome ends the call like hangup', async () => {
 });
 
 test('silence safety closure ends capture with one end tone and never reconnects', async () => {
-  const f = fixture(false, true);
+  const f = fixture(true);
   await f.start();
   f.network.data(
     JSON.stringify({
@@ -1649,7 +1462,7 @@ test('silence safety closure ends capture with one end tone and never reconnects
 
 /** A started call whose end tone plays until `over` is called. */
 async function soundingCall(phone = false) {
-  const f = fixture(false, true);
+  const f = fixture(true);
   if (phone) f.onPhone();
   await f.start();
   let over!: () => void;
@@ -1762,7 +1575,6 @@ test('local detector loading and inference failures visibly end the call instead
     f.network.data(
       JSON.stringify({
         ...welcome,
-        interruptionSource: 'local',
         detector: { implementation: 'silero' },
       }),
     );
@@ -1821,7 +1633,6 @@ test('call diagnostics observe transport, capture, output and received test word
   expect(f.health).toBe(3);
   expect(f.output).toEqual([true]);
   expect(f.records).toEqual([
-    'transport: websocket',
     'audio context / microphone: running / on / track_state',
     'received words: blue lighthouse',
   ]);
@@ -1836,6 +1647,7 @@ test('dialing spans connection setup and stops before the ready cue', async () =
   expect(f.dialing).toEqual([true]);
   f.network.open();
   f.network.data(JSON.stringify(welcome));
+  f.answer();
   await settle();
   expect(f.client.phase).toBe('starting');
   expect(f.dialing).toEqual([true]);
@@ -1888,7 +1700,7 @@ test('a failing tone while the provider closes, wakes or resumes ends the call a
 });
 
 async function workingCall() {
-  const f = fixture(false, false, undefined, { connected: true, playTone: false });
+  const f = fixture(false, undefined, { connected: true, playTone: false });
   await f.start();
   const send = (message: object) => f.network.data(JSON.stringify(message));
   return { ...f, send, work: (active: boolean) => send({ type: 'work', active }) };

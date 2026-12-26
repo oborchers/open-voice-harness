@@ -19,12 +19,8 @@ type Props = {
   navigate: (path: string) => void;
 };
 
-const transports = { webrtc: 'WebRTC', websocket: 'WebSocket' };
-
 function description(voice: LiveVoiceSelection, adapter?: LiveAdapterSettings) {
-  return [adapter?.descriptor.label ?? voice.adapter, voice.model, transports[voice.transport]]
-    .filter(Boolean)
-    .join(' · ');
+  return [adapter?.descriptor.label ?? voice.adapter, voice.model].filter(Boolean).join(' · ');
 }
 
 function restoreVoice(

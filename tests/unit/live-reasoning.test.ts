@@ -16,7 +16,7 @@ const configure = (effort = 'low') =>
   });
 
 async function ready(fixture: LiveFixture) {
-  await fixture.live.negotiate!(sdpOffer);
+  await fixture.live.negotiate(sdpOffer);
   return fixture.peer.requests.at(-1)!.body;
 }
 

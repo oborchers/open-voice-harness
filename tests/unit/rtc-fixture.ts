@@ -14,7 +14,6 @@ export const rtcWelcome: AudioWelcome = {
   clientGen: 1,
   providerGen: 1,
   playbackEpoch: 1,
-  transport: 'webrtc',
   detector: { implementation: 'manual' },
   player: {},
   earcons: false,
@@ -219,7 +218,6 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
     state: (s: DeviceState) => states.push(s),
     startup: (phase: string) => startup.push(phase),
     mediaReady: () => startup.push('media_ready'),
-    audio() {},
     speech() {},
     error() {
       errors++;

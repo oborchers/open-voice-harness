@@ -59,3 +59,12 @@ DR-2002 2027-01-25 PUT /v1/settings/live removed the enum constraint from the `m
 DR-2002 2027-01-25 PUT /v1/settings/live the `modelRoles/titles/available` response's property `type` changed from `array<any>` to `boolean` for status `200`
 DR-2002 2027-01-25 PUT /v1/settings/live removed the required property `modelRoles/dispatcher/choices/items/titleEligible` from the response with the `200` status
 DR-2002 2027-01-25 PUT /v1/settings/live removed the required property `modelRoles/titles/selected` from the response with the `200` status
+# DR-1971 (Alte PCM-Tonausgabe samt Echo-Sonderweg im Browser löschen)
+# https://github.com/oborchers/open-voice-harness/pull/371
+# Every voice call runs over WebRTC, so the field that told the voice transport is gone. No
+# operation is removed, and a client has nothing left to choose with it. Remove after the
+# comparison baseline includes this removal.
+DR-1971 2027-01-25 GET /v1/call removed the required property `call/oneOf[subschema #1]/voice/transport` from the response with the `200` status
+DR-1971 2027-01-25 POST /v1/conversations removed the required property `audio/transport` from the response with the `200` status
+DR-1971 2027-01-25 POST /v1/conversations/{id}/resume removed the required property `audio/transport` from the response with the `200` status
+DR-1971 2027-01-25 GET /v1/settings/effective removed the required property `voice/transport` from the response with the `200` status

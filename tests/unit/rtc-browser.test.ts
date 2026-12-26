@@ -40,7 +40,6 @@ test('RTC observes remote PCM and reports receiver samples without a source curs
       evidence: { attribution: 'unknown', endConfirmed: false, rtcSamples: true },
     },
   });
-  expect(f.rtc.position().samplePosition).toBeUndefined();
   expect(f.states[0]).toMatchObject({
     rtcCodec: 'audio/opus',
     rtcJitterMs: 20,
