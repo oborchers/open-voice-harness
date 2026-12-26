@@ -1,7 +1,7 @@
-import { externalEnvelope, markInboxRead } from '@ovh/core';
+import { externalEnvelope } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { Event, LiveAdapter, LiveEvent, SessionId } from '@ovh/core/contracts';
-import { artifactBrief, briefRead } from './voice-context';
+import { artifactBrief, briefRefs } from './voice-context';
 
 /**
  * A text that someone else changed, such as by undo, goes into the context of this
@@ -21,7 +21,7 @@ export class VoiceArtifactChanges {
   /** Texts that someone else deleted, which the model has not heard of. */
   private readonly deleted = new Set<string>();
   /** Injected texts, by context ID, that the provider has not confirmed yet. */
-  private readonly unconfirmed = new Map<string, ReturnType<typeof briefRead>>();
+  private readonly unconfirmed = new Map<string, ReturnType<typeof briefRefs>>();
   private readonly created: string;
   constructor(
     private readonly options: {
@@ -51,19 +51,15 @@ export class VoiceArtifactChanges {
   }
   private confirmed(context: string): void {
     const { store, sessionId } = this.options;
-    markInboxRead(store, sessionId, this.unconfirmed.get(context) ?? []);
+    store.inbox.read.conveyed(sessionId, this.unconfirmed.get(context) ?? [], 'text_change');
     this.unconfirmed.delete(context);
   }
-  /** The connection's brief carried the shown text, unless an injection replaced it since. */
+  /** The connection is ready, so the model has what its state brief carried. */
   private briefAccepted(): void {
     const { store, sessionId } = this.options;
-    const shown = store.artifacts.current(sessionId);
-    if (!shown) return;
-    const { revision } = shown.data;
     const { providerGen } = store.session(sessionId);
-    if (this.unconfirmed.has(`${shown.id}_${revision}`)) return;
-    if (store.voice.holdsArtifact(shown.id, revision, providerGen))
-      markInboxRead(store, sessionId, briefRead(shown));
+    const refs = store.voice.takeBrief(sessionId, providerGen);
+    store.inbox.read.conveyed(sessionId, refs, 'call_brief');
   }
   close(): void {
     this.unsubscribe?.();
@@ -139,7 +135,7 @@ export class VoiceArtifactChanges {
       text: JSON.stringify({ artifact: { ...artifactBrief(artifact, true), ...closed } }),
     });
     // Registered first: a provider can confirm while it takes the context.
-    this.unconfirmed.set(context.id, briefRead(artifact));
+    this.unconfirmed.set(context.id, briefRefs(artifact));
     try {
       if (live.inject(context, 'silent') !== false) {
         store.voice.artifactInContext(id, revision, providerGen);

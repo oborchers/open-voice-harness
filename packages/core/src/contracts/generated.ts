@@ -5346,6 +5346,40 @@ export interface InboxReadChange {
   readRevision: number;
 }
 /**
+ * One inbox entry at the content revision that was on screen.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxVersion".
+ */
+export interface InboxVersion {
+  id: MessageId | TaskId | CallId | ArtifactId;
+  /**
+   * Content revision, as the entry named it.
+   */
+  readRevision: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxSeenReport".
+ */
+export interface InboxSeenReport {
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  items: [InboxVersion, ...InboxVersion[]];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxSeen".
+ */
+export interface InboxSeen {
+  /**
+   * How the reported entries stand now. Unknown entries and older revisions are left out.
+   */
+  items: InboxItem[];
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxCount".
  */

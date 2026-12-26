@@ -450,7 +450,7 @@ test('personal read status follows server changes while the detail stays open or
   expect(counts).toBe(before + 1);
 });
 
-test('failed detail and preference writes never clear the unread indicator', async () => {
+test('a failed report or preference write never clears the unread indicator', async () => {
   const app = fakes();
   const live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
   let details = 0;
@@ -471,6 +471,11 @@ test('failed detail and preference writes never clear the unread indicator', asy
   expect(writes).toBe(0);
   await press('Try again');
   expect(writes).toBe(1);
+  expect(button('Borken').textContent).not.toContain('Moved to');
+  // The report of what was seen waits in the background. Only a press says that it failed.
+  expect(document.body.textContent).not.toContain('Could not save read status.');
+  await press('Mark as read');
+  expect(writes).toBe(2);
   expect(button('Borken').textContent).not.toContain('Moved to');
   expect(document.body.textContent).toContain('Could not save read status.');
   await press('Mark all as read');
@@ -663,6 +668,7 @@ test('owner actions use the HTTP adapter and recover failed bulk changes without
   const firstWrite = Promise.withResolvers<Response>();
   const firstBulk = Promise.withResolvers<Response>();
   const writes: { state: string; revision: number }[] = [];
+  const seen: unknown[] = [];
   let bulk = 0;
   const fetcher = ((path: string, init: RequestInit) => {
     expect(init.credentials).toBe('same-origin');
@@ -673,6 +679,12 @@ test('owner actions use the HTTP adapter and recover failed bulk changes without
       if (++bulk === 1) return firstBulk.promise;
       live = { ...live, readState: 'read' };
       return Promise.resolve(Response.json(inboxStatus(0)));
+    }
+    if (path === '/v1/inbox/seen') {
+      expect(init.method).toBe('POST');
+      seen.push(JSON.parse(init.body as string));
+      live = { ...live, readState: 'read' };
+      return Promise.resolve(Response.json({ items: [live] }));
     }
     if (path.endsWith('/read-state')) {
       expect(path).toBe(`/v1/inbox/${live.id}/read-state`);
@@ -698,20 +710,23 @@ test('owner actions use the HTTP adapter and recover failed bulk changes without
   app.ports.api.inbox = httpApi(fetcher, () => 'synthetic-request').inbox;
   await render(app);
   await press('Inbox');
-  expect(writes).toEqual([]);
+  expect(seen).toEqual([]);
   await press('Borken');
-  await press('Saving read status…');
-  expect(writes).toEqual([{ state: 'read', revision: 0 }]);
-  live = { ...live, readState: 'read' };
-  await push(() => firstWrite.resolve(Response.json(live)));
+  // Opening it reports what was seen. Only a press sets a choice.
+  expect(seen).toEqual([{ items: [{ id: live.id, readRevision: 0 }] }]);
+  expect(writes).toEqual([]);
   await press('Mark as unread');
+  await press('Saving read status…');
+  expect(writes).toEqual([{ state: 'unread', revision: 0 }]);
+  live = { ...live, readState: 'unread' };
+  await push(() => firstWrite.resolve(Response.json(live)));
   expect(button('Borken').textContent).not.toContain('Moved to');
   await press('Mark as read');
   expect(writes).toEqual([
-    { state: 'read', revision: 0 },
     { state: 'unread', revision: 0 },
     { state: 'read', revision: 0 },
   ]);
+  expect(seen).toHaveLength(1);
   live = { ...live, readState: 'unread' };
   await push(() => app.events().reconnected?.());
   await press('Mark all as read');
@@ -1243,6 +1258,11 @@ test('two apps agree after read, unread, hide, mark all and reconnect', async ()
       readAll: () => {
         store = store.map((item) => ({ ...item, readState: 'read' }));
         return Promise.resolve(statusOf(store));
+      },
+      seen: ({ items }) => {
+        const ids = new Set<string>(items.map(({ id }) => id));
+        store = store.map((entry) => (ids.has(entry.id) ? { ...entry, readState: 'read' } : entry));
+        return Promise.resolve({ items: store.filter(({ id }) => ids.has(id)) });
       },
     };
     return app;

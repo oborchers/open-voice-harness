@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   useInfiniteQuery,
   useMutation,
@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 import type { InboxAccess } from '../platform/inbox-api';
 import { refresh } from '../platform/server-state';
+import { reportSeen, type SeenVersion } from './seen-reports';
 import type { Ports } from './hooks';
 import type {
   InboxDetail,
@@ -112,6 +113,24 @@ export function useInboxDetail(access: InboxAccess, id: string) {
   // `undefined` while loading, `null` when the original is gone.
   const detail = first && { ...kept.at(-1)!, text: kept.map((part) => part!.text).join('') };
   return { query, detail, changed: other > 0 };
+}
+
+/** Tell the server that the user has a version on a visible page. */
+export function useReportSeen(access: InboxAccess) {
+  const client = useQueryClient();
+  return useCallback(
+    (version: SeenVersion, saved?: (item: InboxItem) => void) => {
+      const show = (items: InboxItem[], each: (item: InboxItem) => void) =>
+        written(client, () => {
+          for (const item of items) {
+            each(item);
+            replaceItem(client, item);
+          }
+        });
+      reportSeen({ client, inbox: access, show }, version, saved);
+    },
+    [client, access],
+  );
 }
 
 export function useSetRead(access: InboxAccess) {
