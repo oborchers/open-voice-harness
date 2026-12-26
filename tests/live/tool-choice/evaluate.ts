@@ -4,6 +4,7 @@
  */
 import type { ProbeCase } from './cases';
 import type { Effect } from './mcp-server';
+import { probeSkills, skillFile } from './skills';
 
 export interface ObservedCall {
   name: string;
@@ -83,16 +84,17 @@ const object = (value: unknown): Record<string, unknown> =>
     : {};
 
 const skillPath = /[\\/]skills[\\/]([^\\/]+)[\\/]SKILL\.md$/;
-/** More bytes than any skill of the probe has. */
-const wholeSkill = 4096;
+const skillBytes = new Map(
+  probeSkills.map((skill) => [skill.name, new TextEncoder().encode(skillFile(skill)).length]),
+);
 
 /** The tool a call is meant for, also when it goes through the catalog. */
 export function effective({ name, input }: ObservedCall) {
   // Reading a listed SKILL.md from start to end loads that skill as well.
   const { path, offset, limit } = object(input);
-  const whole = !offset && Number(limit ?? wholeSkill) >= wholeSkill;
-  const read = name === 'read' && whole && skillPath.exec(String(path));
-  if (read) return { tool: 'skill_load', input: { name: read[1] } };
+  const skill = name === 'read' && skillPath.exec(String(path))?.[1];
+  if (skill && !offset && Number(limit ?? Infinity) >= (skillBytes.get(skill) ?? 0))
+    return { tool: 'skill_load', input: { name: skill } };
   if (name !== 'mcp_call') return { tool: name, input: object(input) };
   const outer = object(input);
   return { tool: String(outer['name']), input: object(parsed(outer['arguments'])) };

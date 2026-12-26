@@ -256,6 +256,8 @@ base_url="${peer.url}"
   },
 );
 
+/** Enough skills that even their short overview passes the budget of the voice model. */
+const manySkills = 600;
 function largeCatalog(backendPrompt?: string, contextLimit?: number) {
   const opts = workspace(`[profile]
 ${backendPrompt ? `backend_prompt=${JSON.stringify(backendPrompt)}` : ''}
@@ -269,7 +271,7 @@ ${contextLimit === undefined ? '' : `contextLimit=${contextLimit}`}
 enabled=["agent_list", "agent_submit", "read_live_instructions"]
 `);
   const description = 'Review the sample repository and summarize the findings. '.repeat(16);
-  for (let index = 0; index < 220; index++)
+  for (let index = 0; index < manySkills; index++)
     skill(join(opts.home, 'skills'), `fixture-${index}`, description);
   put(
     join(opts.root, '.claude/agents/reviewer.md'),
@@ -289,7 +291,7 @@ test.each(['', 'Delegation fixture'])(
     const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
     expect(instructions).toContain('Delegate questions about available capabilities');
     expect(instructions).not.toContain('follow nextOffset until null');
-    expect(instructions).not.toContain('fixture-219');
+    expect(instructions).not.toContain(`fixture-${manySkills - 1}`);
     const backend = delegation.responses.instructions;
     expect(backend).not.toContain('[Instruction source');
     expect(backend).not.toContain('follow nextOffset until null');
@@ -312,8 +314,10 @@ test.each(['', 'Delegation fixture'])(
     expect(backend.includes(catalog)).toBe(true);
     expect(catalog).toContain('complete-catalog-reviewer');
     const parsed = JSON.parse(catalog) as { skill_catalog: { skills: { name: string }[] } };
-    expect(parsed.skill_catalog.skills).toHaveLength(220);
-    expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain('fixture-219');
+    expect(parsed.skill_catalog.skills).toHaveLength(manySkills);
+    expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain(
+      `fixture-${manySkills - 1}`,
+    );
   },
 );
 
@@ -350,7 +354,7 @@ test('GPT-Live pages the complete catalog when it cannot fit in Responses startu
   const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
   for (const prompt of [instructions, delegation.responses.instructions]) {
     expect(prompt).toContain('[Instruction source 1: skill and agent catalog]');
-    expect(prompt).not.toContain('fixture-219');
+    expect(prompt).not.toContain(`fixture-${manySkills - 1}`);
   }
   const pages: string[] = [];
   let offset: number | null = 0;
