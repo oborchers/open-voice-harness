@@ -32,15 +32,19 @@ async function visit(browser: Browser, url: string, { width, height, scheme }: L
   return page;
 }
 
-/** A short video that the browser records itself, so the repository holds no binary file. */
-async function recordVideo(page: Page) {
-  const { type, data } = await page.evaluate(async () => {
+/**
+ * A short WebM video that Chromium records, so the repository holds no binary file. WebKit on
+ * Linux cannot record, so it plays this one too.
+ */
+async function recordVideo() {
+  const recorder = await chromium.launch();
+  const page = await recorder.newPage();
+  const data = await page.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 320;
     canvas.height = 180;
     const pen = canvas.getContext('2d')!;
-    const type = ['video/mp4', 'video/webm'].find((kind) => MediaRecorder.isTypeSupported(kind))!;
-    const recorder = new MediaRecorder(canvas.captureStream(20), { mimeType: type });
+    const recorder = new MediaRecorder(canvas.captureStream(20), { mimeType: 'video/webm' });
     const parts: Blob[] = [];
     recorder.ondataavailable = ({ data }) => parts.push(data);
     const stopped = new Promise((resolve) => (recorder.onstop = resolve));
@@ -57,9 +61,10 @@ async function recordVideo(page: Page) {
     const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
     let binary = '';
     for (const byte of bytes) binary += String.fromCharCode(byte);
-    return { type, data: btoa(binary) };
+    return btoa(binary);
   });
-  return { type, bytes: new Uint8Array(Buffer.from(data, 'base64')) };
+  await recorder.close();
+  return new Uint8Array(Buffer.from(data, 'base64'));
 }
 
 const state = (player: Locator) =>
@@ -138,9 +143,9 @@ async function run(engine: typeof chromium, layout: Layout) {
     const { conversationId } = runtime.store.session(runtime.messages.ports.sessionId);
     await page.goto(`${runtime.url}c/${conversationId}`);
     await page.getByRole('button', { name: 'Start call' }).waitFor();
-    const video = await recordVideo(page);
+    const video = await recordVideo();
     await send('Voice memo', 'memo.wav', 'audio/wav', toneWav(20));
-    await send('Gate camera', `gate.${video.type.slice(6)}`, video.type, video.bytes);
+    await send('Gate camera', 'gate.webm', 'video/webm', video);
     await send('Broken take', 'broken.mp3', 'audio/mpeg', new TextEncoder().encode('not audio'));
 
     const { memo, audio } = await playsOutsideACall(page, layout, shot);
