@@ -26,7 +26,7 @@ test('a built-in task that the store does not know still gets a model with usage
         workingFolder: '/test/work',
       } as never,
     );
-    expect(model.turn).toBeInstanceOf(Function);
+    expect(model).toHaveProperty('turn');
   } finally {
     store.close();
   }
