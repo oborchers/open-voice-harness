@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **API: the old audio format fields are gone.** Adapter descriptors no longer have `audio`. In Live capabilities `outputSpan` is gone and `audio` is now `true` or absent instead of a format. Playback receipts no longer take `missing`, `state`, `status`, `evidence.attribution`, `evidence.endConfirmed`, `evidence.deviceKnown` and `evidence.uninterrupted`, which only ever held one value. A voice client that still sends them is refused, so reload a page that stayed open during the update. `ovh report` still reads receipts stored before. Calls behave as before.
+- **Deprecated:** `GET /v1/settings/rule-files` can be removed from 2027-01-25 on. `GET /v1/settings/instructions` holds the same entries, see [the runtime contract](docs/runtime-contract.md).
+
 - **Play audio and video files in a conversation.** An MP3, M4A, WAV, MP4 or WebM file now has a sheet with the browser's own player, like a PDF: a card in the conversation and a row under **Texts and files**. A session can send one with `file_upload`, a notice with `files`, `artifact_create` with `file_id` or an agent's result file, over MCP and the REST API. It never plays by itself and cannot be started during a call. The model knows only its name, type, size and the sender's words. M4A (`audio/mp4`) is accepted now. A profile with its own `mediaTypes` list keeps it, so add `audio/mp4` there to take M4A. Files stored before this change stay plain downloads.
 
 - **Client delegation is gone.** With `delegation = "client"` a second model inside OVH chose the tools for GPT-Live. GPT-Live now always does this itself through Responses delegation, whose session settings did not change. The **Allow voice handoffs** switch, which only applied to that mode, is gone too. `[profile.dispatcher]` stays for typed replies.

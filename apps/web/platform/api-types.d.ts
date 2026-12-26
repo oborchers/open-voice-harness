@@ -34,7 +34,6 @@ import type {
   InstructionSettings,
   SkillSettings,
   SkillSettingsInput,
-  RuleFiles,
   Conversation,
   ConversationTextModelSettings,
   ConversationFolder,
@@ -82,7 +81,6 @@ export interface Api {
   /** Deletes the key of an agent. */
   removeSecret(reference: string): Promise<SecretSlotList>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
-  ruleFiles(): Promise<RuleFiles>;
   instructions(): Promise<InstructionSettings>;
   reloadInstructions(): Promise<InstructionSettings>;
   skillSettings(): Promise<SkillSettings>;

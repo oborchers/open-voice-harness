@@ -56,16 +56,7 @@ function setup(capabilities: LiveCapabilities = gptLiveCapabilities) {
       rendered: 100,
       discarded: 0,
       concealed: 0,
-      missing: 0,
       segment: 7,
-      status: 'uncertain',
-      state: 'running',
-      evidence: {
-        attribution: 'observed',
-        endConfirmed: true,
-        deviceKnown: true,
-        uninterrupted: true,
-      },
       ...extra,
     };
     control({ type: 'receipt', progress: p });
@@ -371,14 +362,7 @@ test('GPT-Live-shaped receipts and append acks accept the item once and never re
   f.time.advance(500);
   f.ack();
   f.output();
-  f.receipt({
-    evidence: {
-      attribution: 'unknown',
-      endConfirmed: false,
-      deviceKnown: false,
-      uninterrupted: true,
-    },
-  });
+  f.receipt();
   f.time.advance(30000);
   expect(f.messages.get(message.message.id).attempts[0]?.state).toBe('pending');
   f.control({ type: 'media_output', time: 600, playing: true });

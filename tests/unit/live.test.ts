@@ -406,7 +406,6 @@ test('injections acknowledge acceptance only, no command is invented for playbac
   s.live.cancelResponse();
   expect(s.connections[0]!.sent).toHaveLength(sent);
   expect(gptLiveCapabilities.cancel).toBe('unsupported');
-  expect(gptLiveCapabilities.outputSpan).toBe('unknown');
   expect(gptLiveCapabilities.idleCapabilities).toMatchObject({
     standby: 'supported',
     speechWake: 'supported',

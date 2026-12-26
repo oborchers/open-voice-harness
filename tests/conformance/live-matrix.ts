@@ -12,11 +12,15 @@ const label = {
   supported: 'Supported',
   acknowledged: 'Acknowledged',
   unacknowledged: 'Unacknowledged',
-  'input-resample': 'Input resampling',
-  bidirectional: 'Bidirectional',
 } as const;
 
-export function verifyLiveMatrix(markdown: string, descriptors: LiveAdapterDescriptor[]) {
+const mediaTrack = 'Negotiated WebRTC track';
+
+export function verifyLiveMatrix(
+  markdown: string,
+  descriptors: LiveAdapterDescriptor[],
+  takesAudio: (id: string) => boolean,
+) {
   const sections = markdown.split(/^## /m).slice(1);
   expect(
     sections
@@ -26,7 +30,9 @@ export function verifyLiveMatrix(markdown: string, descriptors: LiveAdapterDescr
   ).toEqual(descriptors.map(({ id }) => id).sort());
   for (const descriptor of descriptors) {
     const rows = matrixRows(markdown, descriptor.id);
-    expect(Object.fromEntries(rows)).toMatchObject(descriptorRows(descriptor));
+    expect(Object.fromEntries(rows)).toMatchObject(
+      descriptorRows(descriptor, takesAudio(descriptor.id)),
+    );
   }
 }
 
@@ -56,14 +62,15 @@ export function matrixRows(markdown: string, id: string): Map<string, string> {
   return rows;
 }
 
-function descriptorRows(descriptor: LiveAdapterDescriptor) {
-  const { audio, interruption, tools, context, usage } = descriptor;
+function descriptorRows(descriptor: LiveAdapterDescriptor, audio: boolean) {
+  const { interruption, tools, context, usage } = descriptor;
   const models = descriptor.settings.find(({ key }) => key === 'model')?.options;
   return {
     Models: models?.map(({ value }) => value).join(', ') ?? 'None',
-    'Audio input': pcm(audio.input),
-    'Audio output': pcm(audio.output),
-    'Audio format conversion': label[audio.conversion],
+    // Every adapter connects by SDP offer. Only one with audio gets a media track.
+    Transports: 'WebRTC',
+    'Audio input': audio ? mediaTrack : 'None',
+    'Audio output': audio ? mediaTrack : 'None',
     Interruption: list(interruption.sources),
     'Stop speech from a button': label[interruption.manualStop],
     'How tools run': list(tools.modes),
@@ -85,10 +92,6 @@ function descriptorRows(descriptor: LiveAdapterDescriptor) {
         ? 'None'
         : `${usage.reporting === 'delta' ? 'Delta' : 'Cumulative'} ${usage.unit}`,
   };
-}
-
-function pcm(audio: LiveAdapterDescriptor['audio']['input']) {
-  return `Mono ${audio.encoding.toUpperCase()} at ${audio.sampleRate} Hz`;
 }
 
 function tokens(count: number | undefined, qualifier = '') {

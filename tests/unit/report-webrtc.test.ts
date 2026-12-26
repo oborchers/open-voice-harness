@@ -73,6 +73,19 @@ test('startup reports browser time, server time and only observed connection pha
 });
 
 test('report shows receiver samples discarded while muted and counts each peer once', () => {
+  // Receipts stored by earlier versions carry fields that always held one value.
+  const storedBefore = {
+    missing: 0,
+    state: 'running',
+    status: 'uncertain',
+    evidence: {
+      attribution: 'unknown',
+      endConfirmed: false,
+      deviceKnown: false,
+      uninterrupted: false,
+      rtcSamples: true,
+    },
+  };
   const receipt = (seq: number, segment: number, discarded: number) => ({
     ...sample(seq, {
       type: 'receipt',
@@ -84,11 +97,8 @@ test('report shows receiver samples discarded while muted and counts each peer o
         received: 4800,
         rendered: 4800 - discarded,
         discarded,
-        missing: 0,
         concealed: 8,
-        state: 'running',
-        status: 'uncertain',
-        evidence: { rtcSamples: true },
+        ...(seq === 3 ? storedBefore : { evidence: { rtcSamples: true } }),
       },
     }),
     type: 'playback.receipt',

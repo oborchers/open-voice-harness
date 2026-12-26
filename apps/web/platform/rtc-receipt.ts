@@ -24,10 +24,7 @@ export function withCounts(
     rendered: counts?.unblocked ?? 0,
     discarded: counts?.discarded ?? 0,
     concealed: counts?.concealed ?? 0,
-    evidence: {
-      ...progress.evidence!,
-      ...(counts?.observed ? { rtcSamples: true } : {}),
-    },
+    ...(counts?.observed ? { evidence: { rtcSamples: true } } : {}),
   };
 }
 export function positionBase(c: RtcContext): PlaybackProgress {
@@ -37,16 +34,7 @@ export function positionBase(c: RtcContext): PlaybackProgress {
     received: 0,
     rendered: 0,
     discarded: 0,
-    missing: 0,
     concealed: 0,
-    state: 'running',
-    status: 'uncertain',
-    evidence: {
-      attribution: 'unknown',
-      endConfirmed: false,
-      deviceKnown: false,
-      uninterrupted: false,
-    },
   };
 }
 export function finalReceipt(c: RtcContext): void {

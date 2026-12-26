@@ -487,7 +487,6 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     organizeConversation: () => Promise.reject(new Error('No organization fixture configured')),
     callStatus: () => Promise.resolve({ call: null }),
     endDisplayedCall: () => Promise.resolve({ ended: false }),
-    ruleFiles: () => Promise.resolve([]),
     instructions: () =>
       Promise.resolve({
         active: null,
