@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **The start of an answer is heard on an iPhone.** The iPhone starts its audio output only when sound first arrives, so a provider that sends nothing before its first answer lost its first words. The web app now plays a silent track on an element of its own while the media connection lasts, also while the voice is muted. See [start of playback on an iPhone](docs/live-capabilities.md#start-of-playback-on-an-iphone).
+- **First words on an iPhone.** An iPhone starts its audio output only when sound first arrives, so a provider that sends nothing before its first answer can lose its first words. The web app now plays a silent track on an element of its own while the media connection lasts, so the output is meant to run before the answer. See [start of playback](docs/iphone-call-test.md#start-of-playback).
 
 - **A key of its own for each agent.** An agent such as Pi, OpenCode or Goose can run with its own key, for example for OpenRouter, that no other agent gets. Enter it on the agent's page in Settings, or declare `env_secrets` in the profile. The value is read just before the process starts, is never shown again and is redacted from what the agent writes back. A missing key starts nothing and the task says which one. See [keys per agent](docs/runtime-contract.md#keys-per-agent).
 
