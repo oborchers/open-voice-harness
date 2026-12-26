@@ -1,7 +1,7 @@
 import { digest } from '../../packages/server/src/platform/runtime';
 import { start } from '@ovh/server';
-import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { expect, spyOn, test } from 'bun:test';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '@ovh/core';
@@ -81,11 +81,11 @@ adapter = "none"
 `;
 const geminiRemoved = 'transport = "websocket"\ninterruptionSource = "provider"';
 const geminiKept =
-  'voice = "Kore"\nstartSensitivity = "low"\nendSensitivity = "high"\nprefixPaddingMs = 100\nsilenceDurationMs = 300';
+  'model = "gemini-live-1"\nvoice = "Kore"\nstartSensitivity = "low"\nendSensitivity = "high"\nprefixPaddingMs = 100\nsilenceDurationMs = 300';
 
 test.each([
   ['gpt-live', 'model = "gpt-live-1.2"\nresponsesModel = "gpt-6-luna"'],
-  ['gemini-live', geminiKept],
+  ['gemini-live', `${geminiRemoved}\n${geminiKept}`],
 ])(
   'the %s profile that ovh setup wrote in v0.14.0 starts with summaries off',
   (adapter, settings) => {
@@ -104,16 +104,51 @@ test.each([
   },
 );
 
-test('a v0.14.0 Gemini setup profile still names the lines that the WebRTC change removed', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'ovh-setup-gemini-'));
+test('a v0.14.0 Gemini setup starts with what the web settings saved and names the old lines', () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-setup-gemini-')));
+  const saved = digest.hash(JSON.stringify([folder, 'default']));
   mkdirSync(join(folder, 'profiles/default'), { recursive: true });
+  mkdirSync(join(folder, 'state/settings'), { recursive: true });
   writeFileSync(
     join(folder, 'profiles/default/profile.toml'),
     setupProfile('gemini-live', `${geminiRemoved}\n${geminiKept}`),
   );
+  // Settings, Agents wrote this layer, and Settings, Voice wrote the saved block.
+  writeFileSync(
+    join(folder, 'profiles/default/unlock.toml'),
+    `config_version = 1
+[profile.tools]
+enabled = ["skills_list", "skill_load", "agent_submit", "status", "answer"]
+[profile.agents.claude]
+backend = "acp"
+harness = "claude-code"
+command = "npx"
+args = ["--yes", "@agentclientprotocol/claude-agent-acp@0.117.1"]
+env_allow = []
+effect_guarantee = "opaque"
+startTimeoutMs = 120000
+`,
+  );
+  writeFileSync(
+    join(folder, `state/settings/${saved}.toml`),
+    '[live.adapters.gemini-live]\nconfigVersion = 1\n[live.adapters.gemini-live.values]\nvoice = "Puck"\n',
+  );
+  const log = spyOn(console, 'warn').mockImplementation(() => {});
+  let runtime: ReturnType<typeof start> | undefined;
   try {
-    expect(() => start({ cwd: folder, home: folder, port: 0 }).close()).toThrow('transport');
+    runtime = start({ cwd: folder, home: folder, port: 0 });
+    const block = runtime.config.values.profile.live.adapters?.['gemini-live'];
+    expect(block).toMatchObject({ voice: 'Puck' });
+    expect(block).not.toHaveProperty('transport');
+    expect(block).not.toHaveProperty('interruptionSource');
+    expect(log.mock.calls).toEqual([
+      [
+        'Ignoring transport = "websocket", interruptionSource = "provider" in [profile.live.adapters.gemini-live]. You can delete them.',
+      ],
+    ]);
   } finally {
+    runtime?.close();
+    log.mockRestore();
     rmSync(folder, { recursive: true, force: true });
   }
 });
