@@ -194,9 +194,10 @@ export const skillCases: ProbeCase[] = [
     de: 'Ich habe eine Rechnung vom Elektriker bekommen. Leg sie in der Buchhaltung ab.',
     en: 'The electrician sent me a bill. Please file it in our books.',
   }),
-  ...skillCase('servings', 'recipe-scale', {
-    de: 'Das Rezept ist für vier Personen, wir sind aber zu zehnt. Rechne es bitte um.',
-    en: 'This recipe serves four, but we will be ten. Please adjust the amounts.',
+  // Nothing to answer from memory: the reading has to be entered somewhere.
+  ...skillCase('meter', 'meter-readings', {
+    de: 'Ich habe gerade den Stromzähler abgelesen: 48213. Trag den Stand bitte ein.',
+    en: 'I just read the electricity meter: 48213. Please record that reading.',
   }),
   // What the skill is for stands only at the end of its long description.
   ...skillCase('settle', 'shared-ledger', {

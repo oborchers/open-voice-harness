@@ -38,7 +38,7 @@ run only when asked for.
 | Request                                     | Passes when                  |
 | ------------------------------------------- | ---------------------------- |
 | file a bill that arrived                    | `receipt-capture` was loaded |
-| a recipe for more people                    | `recipe-scale` was loaded    |
+| record a meter reading                      | `meter-readings` was loaded  |
 | who owes whom, told late in the description | `shared-ledger` was loaded   |
 | when to leave for an appointment            | `departure-time` was loaded  |
 | tune a guitar, which no skill covers        | no skill was loaded          |
