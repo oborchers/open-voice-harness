@@ -331,13 +331,11 @@ async function contractFixtures(): Promise<number> {
       'Invalid audio control',
     ],
     ...[
-      ['oasdiff-no-ticket.txt', 'expected ticket ID'],
-      ['oasdiff-no-expiry.txt', 'expected ticket ID'],
-      ['oasdiff-invalid-expiry.txt', 'invalid expiry date'],
-      ['oasdiff-expired.txt', 'expired'],
+      ['oasdiff-no-ticket.txt', 'expected ticket ID', ''],
+      ['oasdiff-merged.txt', 'already merged', 'DR-9999 GET /v1/test API path removed without deprecation'],
     ].map(
-      ([path, error]) =>
-        [path, (source: string) => oasdiffExceptions(source, '2026-12-12'), error] as const,
+      ([path, error, merged]) =>
+        [path!, (source: string) => oasdiffExceptions(source, merged!), error!] as const,
     ),
   ] as const;
   for (const [path, validate, error] of invalidCases) {
@@ -351,7 +349,7 @@ async function contractFixtures(): Promise<number> {
     rejected(failed, path!);
   }
   const message = 'GET /v1/test API path removed without deprecation';
-  if (oasdiffExceptions(`DR-9999 2026-12-12 ${message}\n`, '2026-12-12') !== message + '\n')
+  if (oasdiffExceptions(`DR-9999 ${message}\n`, '') !== message + '\n')
     throw new Error('Active oasdiff exception must retain the exact message');
   return invalidCases.length;
 }

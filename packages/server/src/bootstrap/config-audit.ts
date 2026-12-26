@@ -72,7 +72,6 @@ export function announcedSources(
   announced: Announced,
 ): SourceSettingsControl {
   return {
-    ruleFiles: () => control.ruleFiles(),
     instructions: (reload) =>
       reload
         ? announced(

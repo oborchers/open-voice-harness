@@ -192,13 +192,12 @@ UI text, controls and layout follow [DESIGN.md](DESIGN.md). Load it before chang
   uses a counted, capped allowlist with a zero-violation baseline. HTTP routes are allowed.
 - Core packages contain no owner-specific names, home paths or service hosts.
 
-## API deprecations
+## API removals
 
-Mark deprecated operations in `schemas/runtime.json`.
-Announce the replacement and earliest removal date in the release notes.
-Publish the deprecation before removing the operation. Removal is allowed
-from the `x-sunset` date (UTC) on. Follow the [runtime contract](docs/runtime-contract.md#api-deprecations)
-for sunset annotations and exceptions.
+OVH is Alpha. Public operations, fields and parameters can be removed at once,
+without a notice period. Name the removal and its replacement in the release notes.
+The static check rejects a break of the runtime contract. Approve an intended one
+with its ticket as described in the [runtime contract](docs/runtime-contract.md#api-removals).
 
 ## Tests
 

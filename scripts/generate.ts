@@ -1,7 +1,6 @@
 import { providerContracts } from './provider-contracts';
 import { openApiValue } from './openapi';
 import { artifact } from './artifacts';
-import { operationDeprecation } from './contract-policy';
 import { format, resolveConfig } from 'prettier';
 import type { JSONSchema4 } from 'json-schema';
 import { compile } from 'json-schema-to-typescript';
@@ -10,12 +9,7 @@ import addFormats from 'ajv-formats';
 import type { AnySchema } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 
-interface Deprecation {
-  deprecated?: boolean;
-  'x-sunset'?: string;
-}
-
-interface Route extends Deprecation {
+interface Route {
   request?: string;
   response?: string;
   redirect?: boolean;
@@ -38,10 +32,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
-  'x-agent-tools': Record<
-    string,
-    Deprecation & { input: string; description: string; effect?: string }
-  >;
+  'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
   'x-routes': Record<string, Record<string, Route>>;
 };
 const check = process.argv.includes('--check');
@@ -102,9 +93,7 @@ await output(
   'packages/agents/src/generated/tools.ts',
   await format(
     "/* Generated from schemas/runtime.json. Do not edit. */\nimport type { LiveTool } from '@ovh/core/contracts';\nexport const agentDefinitions: LiveTool[] = " +
-      JSON.stringify(agentDefinitions, (key, value: unknown) =>
-        key === 'deprecated' || key === 'x-sunset' ? undefined : value,
-      ) +
+      JSON.stringify(agentDefinitions) +
       ';\n',
     {
       ...(await resolveConfig('packages/agents/src/generated/tools.ts')),
@@ -195,7 +184,6 @@ const paths = Object.fromEntries(
         method,
         {
           operationId: `${method}_${path.replaceAll('/', '_')}`,
-          ...operationDeprecation(route, `${method.toUpperCase()} ${path}`),
           ...(route.parameters ? { parameters: route.parameters } : {}),
           ...(route.idempotent
             ? {
@@ -307,10 +295,6 @@ const paths = Object.fromEntries(
 const components: unknown = JSON.parse(
   JSON.stringify(schema.$defs).replaceAll('#/$defs/', '#/components/schemas/'),
 );
-const agentToolDeprecations = Object.entries(schema['x-agent-tools']).flatMap(([name, entry]) => {
-  const deprecation = operationDeprecation(entry, `x-agent-tools.${name}`);
-  return Object.keys(deprecation).length ? [[name, deprecation] as const] : [];
-});
 await output(
   'schemas/openapi.json',
   JSON.stringify(
@@ -321,7 +305,6 @@ await output(
         JSON.stringify(paths).replaceAll('#/$defs/', '#/components/schemas/'),
       ) as unknown,
       components: { schemas: openApiValue(components) },
-      'x-agent-tools': Object.fromEntries(agentToolDeprecations),
     },
     null,
     2,

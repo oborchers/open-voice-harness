@@ -57,7 +57,7 @@ export class ProjectInbox {
   constructor(private readonly messages: ProjectInboxMessagesPort) {}
 
   read(
-    { view, offset, id, topic, cursor, older_before }: InboxReadInput,
+    { view, offset, id, topic, cursor }: InboxReadInput,
     context?: ToolExecutionContext,
   ) {
     const { store, clock } = this.messages.ports;
@@ -77,7 +77,7 @@ export class ProjectInbox {
       const described = listed.items.map((item) => ({ ...item, ...this.files(item.id) }));
       return { asOf, ...listed, items: described };
     }
-    return this.recap(lookup, start, context, cursor, older_before ?? undefined);
+    return this.recap(lookup, start, context, cursor);
   }
 
   private recap(
@@ -85,10 +85,9 @@ export class ProjectInbox {
     start: number,
     context?: ToolExecutionContext,
     cursor?: InboxReadInput['cursor'],
-    olderBefore?: number,
   ) {
     const { store } = this.messages.ports;
-    if (!lookup.id) return this.recapPage(lookup, start, cursor, olderBefore);
+    if (!lookup.id) return this.recapPage(lookup, start, cursor);
     const item = store.inbox.questions(lookup)[0] ?? store.inbox.outcomes(lookup)[0];
     const detail = this.detail(item, start);
     if (!item || !('kind' in item)) return detail;
@@ -101,7 +100,6 @@ export class ProjectInbox {
     lookup: ReturnType<ProjectInbox['lookup']>,
     start: number,
     cursor?: InboxReadInput['cursor'],
-    olderBefore?: number,
   ) {
     const { inbox } = this.messages.ports.store;
     if (lookup.history) {
@@ -112,7 +110,7 @@ export class ProjectInbox {
     }
     const unread = { ...lookup, history: true, offset: 0, readState: 'unread' } as const;
     const counts = inbox.counts(unread);
-    const resultsBefore = cursor?.resultsBefore ?? olderBefore;
+    const resultsBefore = cursor?.resultsBefore ?? undefined;
     const questionsBefore = cursor?.questionsBefore;
     const results = inbox.outcomes({
       ...unread,
