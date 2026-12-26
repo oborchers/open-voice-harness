@@ -1,90 +1,66 @@
 import { geminiLiveCapabilities } from './gemini-capabilities';
-import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
+import { providerDiagnostic } from './provider-diagnostic';
 import { geminiProviderKeys } from './provider-events';
 import type {
-  AudioPacket,
   ExternalEnvelope,
   InjectionMode,
   LiveAdapter,
   LiveConnect,
   LiveEvent,
-  LiveSocketFactory,
+  LiveTool,
+  LiveToolUpdate,
   PlaybackProgress,
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
+import type { GeminiToolUpdate } from './generated/provider-contracts';
 import { object, text } from './protocol';
-import {
-  geminiActivityFrame,
-  geminiAudioEvent,
-  geminiAudioFrame,
-  geminiClosed,
-  geminiConnectLimit,
-  geminiObserved,
-  geminiOutputTurn,
-  geminiPcmChunks,
-  geminiSteerResult,
-  geminiTextFrame,
-  geminiUsageEvent,
-} from './gemini-events';
-import { GeminiInput } from './gemini-media';
-import { GeminiInputTurns } from './gemini-turns';
-import { geminiUsage } from './gemini-usage';
-import { GeminiTools } from './gemini-tools';
-import { geminiRestoration } from './gemini-setup';
-import { GeminiSession } from './gemini-session';
-import { GeminiContext, geminiContent } from './gemini-context';
+import { geminiClosed, geminiConnectLimit, geminiSteerResult } from './gemini-events';
+import { GeminiLink } from './gemini-link';
+import type { GeminiInteractions } from './gemini-webrtc-provider';
+import { GeminiOutput } from './gemini-output';
+import { GeminiUsage } from './gemini-usage';
+import { geminiDeclarations, GeminiTools } from './gemini-tools';
+import { GeminiContext, geminiInputs } from './gemini-context';
+import { isGeminiModel } from './gemini-models';
 
 export { geminiLiveCapabilities } from './gemini-capabilities';
 
-/** Live audio, tool calls and context for one provider session. */
+// Calls of one step arrive as separate messages within a few milliseconds.
+export const geminiStepWindowMs = 150;
+
+type Requested = Extract<LiveEvent, { type: 'toolRequested' }>;
+
+/** Live audio, tool calls and context for one provider session. Audio goes to Google directly. */
 export class GeminiLive implements LiveAdapter {
   readonly capabilities = geminiLiveCapabilities;
   private readonly listeners = new Set<(event: LiveEvent) => void>();
-  private active = false;
-  private readonly session: GeminiSession;
-  private restoration: ReturnType<typeof geminiRestoration>;
-  private generation = 0;
-  private model = '';
-  private contextLimit: number | undefined;
-  private segment = 0;
-  private position = 0;
-  private turn = 0;
-  private turnStart = 0;
-  private turnInterrupted = false;
-  private generationEnd: number | undefined;
-  private readonly inputs = new GeminiInputTurns();
-  private localActivity = false;
-  private activitySeen = false;
-  private speaking = false;
-  private prefix = '';
-  private outputActive = false;
-  private input = new GeminiInput();
-  private readonly tools = new GeminiTools((event) => this.emit(event));
+  private readonly link: GeminiLink;
+  private readonly output = new GeminiOutput((event) => this.emit(event));
+  private readonly usage = new GeminiUsage();
+  private readonly tools = new GeminiTools();
   private readonly context: GeminiContext;
+  private step: Requested[] = [];
+  private cancelStep: (() => void) | undefined;
+  private contextLimit: number | undefined;
+  private declared: LiveTool[] = [];
   private steerSequence = 0;
-  constructor(factory: LiveSocketFactory, scheduler: Scheduler) {
-    this.session = new GeminiSession(factory, scheduler, {
-      receive: (data) => this.receive(data),
-      diagnostic: (detail) => this.observeError('provider_observation', detail),
-      canResume: () => this.context.available && !this.outputActive && !this.tools.hasPending,
-      renewed: (event) => {
-        if (event.phase === 'started') {
-          this.context.busy();
-          this.prefix = '';
-          this.input = new GeminiInput();
-        }
-        this.emit(event);
-      },
-      ended: (reason, closeCode) => this.ended(reason, closeCode),
+
+  constructor(
+    sessions: GeminiInteractions,
+    private readonly scheduler: Scheduler,
+  ) {
+    this.link = new GeminiLink(sessions, scheduler, {
+      emit: (event) => this.emit(event),
+      connected: () => this.connected(),
+      receive: (event) => this.receive(event),
     });
     this.context = new GeminiContext(
       scheduler,
-      (frame) => this.send(frame),
+      (frame) => this.link.send(frame),
       (ids, mode) => {
-        // An older handle would resume without this context, also when it was added silently.
-        this.session.invalidateHandle();
-        this.emit({ type: 'injectSent', providerGen: this.generation, ids, mode });
+        if (mode === 'spoken') this.tools.announced();
+        this.emit({ type: 'injectSent', providerGen: this.link.generation, ids, mode });
       },
     );
   }
@@ -95,287 +71,173 @@ export class GeminiLive implements LiveAdapter {
   private emit(event: LiveEvent): void {
     this.listeners.forEach((listener) => listener(event));
   }
-  updateTools(tools: NonNullable<LiveConnect['tools']>) {
-    return this.session.updateTools(tools);
-  }
   connect(input: LiveConnect): void {
     const limit = geminiConnectLimit(input);
     this.close();
-    this.generation = input.providerGen;
-    this.model = input.model!;
     this.contextLimit = limit;
+    this.declared = input.tools ?? [];
     this.tools.open(input);
-    this.active = true;
-    this.input = new GeminiInput();
-    this.position = this.segment = this.turn = this.turnStart = 0;
-    this.turnInterrupted = this.speaking = false;
-    this.generationEnd = undefined;
-    this.inputs.reset();
-    this.localActivity = input.interruptionSource === 'local';
-    this.activitySeen = false;
-    this.prefix = '';
-    this.restoration = geminiRestoration(input);
-    this.session.connect(input);
+    this.output.open(input.providerGen);
+    this.usage.reset();
+    this.link.connect(input);
   }
-  private send(value: object): boolean {
-    if (this.session.send(value)) return true;
-    this.error('provider_backpressure');
-    return false;
+  negotiate(offer: string, answerReady?: (sdp: string) => void): Promise<string> {
+    return this.link.negotiate(offer, answerReady);
   }
-  private error(code: string, diagnostic?: ProviderDiagnostic): void {
-    if (this.session.renewing) {
-      if (diagnostic) this.observeError('provider_observation', diagnostic);
-      this.session.setupFailed();
-      return;
-    }
-    this.observeError(code, diagnostic);
+  providerEvent(connection: number, data: string, more: boolean): void {
+    this.link.receive(connection, data, more);
   }
-  private observeError(code: string, diagnostic?: ProviderDiagnostic): void {
-    this.emit({ type: 'error', providerGen: this.generation, code, message: code, ...diagnostic });
+  readyToneEnded(): void {
+    if (this.link.open) this.context.readyToneEnded();
   }
-  private setupComplete(): void {
-    const resumed = this.session.renewing;
-    const initialContext = this.restoration;
-    this.restoration = undefined;
-    const initialFrame = resumed
-      ? this.localActivity && this.speaking
-        ? geminiActivityFrame(true)
-        : undefined
-      : initialContext;
-    if (initialFrame && !this.session.send(initialFrame)) {
-      this.session.setupFailed();
-      return;
-    }
+  private connected(): void {
+    this.context.connected();
     this.context.boundary();
-    this.session.setupComplete();
-    if (!resumed) this.emit({ type: 'ready', providerGen: this.generation });
-  }
-  private receive(data: string): void {
-    try {
-      const event = object(JSON.parse(data));
-      if (event['error']) {
-        this.error('provider_error', providerDiagnostic(event['error']));
-        return;
-      }
-      if (event[geminiProviderKeys.setupComplete] && !this.session.ready) this.setupComplete();
-      if (!this.session.ready) return;
-      if (event[geminiProviderKeys.usageMetadata]) {
-        this.emit(
-          geminiUsageEvent(
-            this.generation,
-            geminiUsage(event[geminiProviderKeys.usageMetadata], this.model, this.contextLimit),
-          ),
-        );
-        if (!this.active) return;
-      }
-      const tools = () => this.toolEvents(event);
-      const content = event[geminiProviderKeys.serverContent];
-      if (content) this.content(object(content), tools);
-      else tools();
-      this.sessionEvents(event);
-    } catch {
-      this.error('invalid_provider_event');
-    }
-  }
-  private toolEvents(event: { [key: string]: unknown }): void {
-    if (event[geminiProviderKeys.toolCall]) {
-      this.session.invalidateHandle();
-      this.tools.request(event[geminiProviderKeys.toolCall], this.generation, this.responseId());
-      this.context.tools(this.tools.hasPending);
-    }
-    if (event[geminiProviderKeys.toolCallCancellation]) {
-      this.session.invalidateHandle();
-      this.tools.cancel(event[geminiProviderKeys.toolCallCancellation], this.generation);
-      this.context.tools(this.tools.hasPending);
-    }
-  }
-  private sessionEvents(event: { [key: string]: unknown }): void {
-    if (event[geminiProviderKeys.sessionResumptionUpdate])
-      this.session.update(event[geminiProviderKeys.sessionResumptionUpdate]);
-    if (event[geminiProviderKeys.goAway]) this.session.goAway(event[geminiProviderKeys.goAway]);
-    this.session.boundary();
+    this.emit({ type: 'ready', providerGen: this.link.generation });
   }
 
-  private busy(user = false): void {
-    this.session.invalidateHandle();
-    if (user) this.context.userInput();
-    else this.context.busy();
-  }
-  private content(content: { [key: string]: unknown }, tools: () => void): void {
-    if (content['interrupted'] === true) {
-      this.outputActive = false;
-      this.turnInterrupted = true;
-      this.inputs.observeInput();
-      this.busy();
-      this.emit(geminiObserved('outputInterrupted', this.generation));
+  private receive(event: Record<string, unknown>): void {
+    switch (event['event_type']) {
+      case geminiProviderKeys.status:
+        return this.status(event);
+      case geminiProviderKeys.audioStarted:
+        this.context.busy();
+        return this.output.started();
+      case geminiProviderKeys.interrupted:
+        this.context.busy();
+        return this.output.interrupted();
+      case geminiProviderKeys.transcriptStarted:
+        if (this.output.source(event) === 'user') this.userInput();
+        return;
+      case geminiProviderKeys.transcriptDelta:
+        return this.output.transcript(event);
+      case geminiProviderKeys.functionCall:
+        return this.toolCall(event);
+      case geminiProviderKeys.cancelled:
+      case geminiProviderKeys.completed:
+        return this.ended('transport_closed');
+      case 'error':
+        return this.providerError(event);
     }
-    this.transcriptions(content);
-    tools();
-    const parts = object(content['modelTurn'])['parts'];
-    if (Array.isArray(parts) && content['interrupted'] !== true) {
-      this.busy();
-      for (const part of parts) {
-        const blob = object(object(part)['inlineData']);
-        if (text(blob['mimeType']).startsWith('audio/pcm')) this.audio(text(blob['data']));
-      }
-    }
-    if (content['generationComplete'] === true || this.turnInterrupted)
-      this.generationEnd ??= this.position;
-    if (content['turnComplete'] === true)
-      this.completeTurn(content['interactionStatus'] === 'IN_PROGRESS');
   }
-  private completeTurn(processing: boolean): void {
-    this.outputActive = false;
-    this.outputTurn(this.turnInterrupted);
-    this.turnStart = this.position;
-    if (processing) this.busy();
-    else {
-      this.context.boundary(this.turnInterrupted);
-      // Use idle as an input boundary only when the browser has never signaled speech.
-      if (!this.localActivity && !this.activitySeen && !this.turnInterrupted)
-        this.inputs.observeIdle();
-    }
-    this.inputs.endModelOutput();
-    this.turnInterrupted = false;
-    this.generationEnd = undefined;
-    this.turn++;
-    this.emit(geminiObserved('outputEnded', this.generation));
+  private userInput(): void {
+    this.tools.newInput();
+    this.context.userInput();
   }
-  private outputTurn(interrupted: boolean): void {
-    this.emit(
-      geminiOutputTurn(
-        this.generation,
-        this.responseId(),
-        this.turnStart,
-        this.generationEnd ?? this.position,
-        interrupted,
-      ),
+  private status(event: Record<string, unknown>): void {
+    const report = event['usage'];
+    if (report) {
+      const usage = this.usage.report(report, this.link.model, this.contextLimit);
+      if (usage) this.emit({ type: 'usage', providerGen: this.link.generation, ...usage });
+      if (!this.link.active) return;
+    }
+    const status = event['status'];
+    if (status === 'in_progress') this.context.busy();
+    else if (status === 'idle') {
+      this.output.ended();
+      this.context.boundary();
+    } else if (status === 'requires_action') this.awaitingTools();
+    else if (status === 'failed') this.ended('provider_failed');
+    else if (status === 'completed' || status === 'cancelled') this.ended('transport_closed');
+  }
+  /** The model waits for a running tool. Its progress may be said; queued context stays held. */
+  private awaitingTools(): void {
+    this.output.ended();
+    if (this.tools.hasPending) this.context.boundary();
+  }
+  private providerError(event: Record<string, unknown>): void {
+    // A refused command leaves the session usable.
+    const code = this.link.open ? 'provider_observation' : 'provider_error';
+    this.link.error(code, code, providerDiagnostic(event['error']));
+  }
+  private toolCall(event: Record<string, unknown>): void {
+    const { event: requested, reply } = this.tools.request(
+      event,
+      this.link.generation,
+      this.output.responseId,
     );
+    if (reply) this.link.deliver(reply);
+    if (!requested) return;
+    this.context.tools(true);
+    this.step.push(requested);
+    this.cancelStep?.();
+    this.cancelStep = this.scheduler.after(geminiStepWindowMs, () => this.requestStep());
   }
-  private transcriptions(content: { [key: string]: unknown }): void {
-    if (text(object(content['interimInputTranscription'])['text'])) {
-      this.inputs.observeInput();
-      this.busy(true);
-      this.emit(geminiObserved('userActivity', this.generation));
-    }
-    for (const [field, role] of [
-      ['inputTranscription', 'user'],
-      ['outputTranscription', 'assistant'],
-    ] as const) {
-      const delta = text(object(content[field])['text']);
-      if (delta) {
-        this.busy(role === 'user');
-        if (role === 'assistant') this.inputs.modelOutput();
-        this.emit({
-          type: 'transcript',
-          providerGen: this.generation,
-          role,
-          text: delta,
-          ...(role === 'assistant'
-            ? { responseId: this.responseId() }
-            : { inputId: this.inputs.inputId(this.generation) }),
-        });
-      }
-    }
+  /** The server orders and checks the calls of one step together, so it gets them as one batch. */
+  private requestStep(): void {
+    const step = this.dropStep();
+    for (const event of step)
+      this.emit(step.length > 1 ? { ...event, batchSize: step.length } : event);
   }
-  private responseId(): string {
-    return `gemini_${this.generation}_${this.turn}`;
+  private dropStep(): Requested[] {
+    this.cancelStep?.();
+    this.cancelStep = undefined;
+    const step = this.step;
+    this.step = [];
+    return step;
   }
-  private audio(value: string): void {
-    const chunks = geminiPcmChunks(value);
-    this.inputs.modelOutput();
-    if (!this.outputActive) {
-      this.outputActive = true;
-      this.emit(geminiObserved('outputStarted', this.generation));
-    }
-    for (const chunk of chunks) {
-      this.emit(
-        geminiAudioEvent(this.generation, chunk, {
-          segment: this.segment++,
-          position: this.position,
-          responseId: this.responseId(),
-          turnId: this.turn,
-        }),
-      );
-      this.position += chunk.length / 2;
-    }
-  }
-  sendAudio(frame: AudioPacket): boolean {
-    if (frame.header.providerGen !== this.generation) return false;
-    if (this.session.renewing)
-      this.session.dropInput((frame.samples.length * 1000) / frame.header.sampleRate);
-    if (!this.session.ready) return false;
-    const data = this.input.convert(frame.samples);
-    if (this.localActivity && !this.speaking) {
-      // 200 ms at 16 kHz PCM16. Provider padding settings do not affect local detection.
-      this.prefix = (this.prefix + atob(data)).slice(-6400);
-      return true;
-    }
-    return !data || this.sendInputAudio(data);
-  }
-  private sendInputAudio(data: string): boolean {
-    // The microphone also streams room tone. The browser's activity signal
-    // identifies speech in both provider and local detection modes.
-    if (this.speaking) this.busy(true);
-    return this.send(geminiAudioFrame(data));
-  }
-  sendText(input: ExternalEnvelope): boolean {
-    if (!this.session.ready) return false;
-    this.busy(true);
-    return this.send(geminiTextFrame(input.text));
+
+  inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode, admit?: () => boolean): void {
+    if (!this.link.active) throw new Error('Provider is disconnected');
+    this.context.inject(input, mode, admit);
   }
   appendAssistant(
     input: ExternalEnvelope | undefined,
     answer: ExternalEnvelope,
     reply?: ProfileText,
   ): boolean {
-    if (!this.active) return false;
+    if (!this.link.active) return false;
     this.context.appendAssistant(input, answer, reply);
     return true;
   }
+  sendText(input: ExternalEnvelope): boolean {
+    if (!this.link.open) return false;
+    this.userInput();
+    return geminiInputs([input.text]).every((frame) => this.link.send(frame));
+  }
   activity(speaking: boolean): void {
-    if ((!this.session.ready && !this.session.renewing) || this.speaking === speaking) return;
     this.context.activity(speaking);
-    this.speaking = speaking;
-    if (speaking) {
-      this.activitySeen = true;
-      this.inputs.startBoundary();
-      this.session.invalidateHandle();
-    }
-    if (!this.session.ready || !this.localActivity || !this.send(geminiActivityFrame(speaking)))
-      return;
-    if (speaking && this.prefix) this.sendInputAudio(btoa(this.prefix));
-    this.prefix = '';
   }
-  inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode, admit?: () => boolean): void {
-    if (!this.active) throw new Error('Provider is disconnected');
-    this.context.inject(input, mode, admit);
+  toolProgress(progress: ProfileText): void {
+    if (!this.context.canSpeak) return;
+    this.context.busy();
+    for (const frame of geminiInputs([progress], 'queue')) this.link.send(frame);
   }
-  toolProgress(text: ProfileText): void {
-    if (!this.session.ready || !this.context.canSpeak || !this.tools.canSpeakWhilePending) return;
-    this.busy();
-    this.send(geminiTextFrame(text));
-  }
-  submitToolResult(id: string, envelope: ExternalEnvelope, providerGen = this.generation): void {
-    if (!this.session.ready || providerGen !== this.generation) return;
-    const frame = this.tools.result(id, envelope);
-    if (!frame) return;
-    this.busy();
+  submitToolResult(
+    id: string,
+    envelope: ExternalEnvelope,
+    providerGen = this.link.generation,
+  ): void {
+    if (!this.link.active || providerGen !== this.link.generation) return;
+    const frames = this.tools.result(text(id), envelope);
+    if (!frames.length) return;
+    this.context.busy();
     this.context.tools(this.tools.hasPending);
-    this.send(frame);
+    for (const frame of frames) this.link.deliver(object(frame));
+  }
+  updateTools(tools: LiveTool[]): LiveToolUpdate {
+    if (!this.link.open || !isGeminiModel(this.link.model)) return 'next-call';
+    const frame: GeminiToolUpdate = {
+      event_type: geminiProviderKeys.updateInteraction,
+      tools: geminiDeclarations(tools),
+    };
+    if (!this.link.send(frame)) return 'next-call';
+    this.declared = tools;
+    this.tools.offer(this.declared);
+    return 'sent';
   }
   steer(
     instruction: ProfileText,
     context?: { interruptionId: string; responseId: string | null },
   ): boolean {
     const transportResult = this.context.available
-      ? this.send(geminiContent([{ text: instruction }], false))
+      ? geminiInputs([instruction], 'silent').every((frame) => this.link.send(frame))
         ? 'accepted'
         : 'rejected'
       : 'unavailable';
     this.emit(
       geminiSteerResult(
-        this.generation,
+        this.link.generation,
         ++this.steerSequence,
         instruction,
         context,
@@ -384,22 +246,28 @@ export class GeminiLive implements LiveAdapter {
     );
     return transportResult === 'accepted';
   }
+  sendAudio(): boolean {
+    // Audio travels on the peer between the page and Google.
+    return false;
+  }
   reportPlayed(_progress: PlaybackProgress): void {
-    /* Local ledger owns playback evidence. */
+    /* The page reports what it played. */
   }
   cancelResponse(): void {
-    /* Provider VAD interrupts. Manual stop is local only. */
+    /* Google detects interruptions itself. A manual stop is local only. */
   }
-  private ended(reason: string, closeCode?: number): void {
-    if (!this.active) return;
-    this.active = false;
-    if (this.position > this.turnStart) this.outputTurn(true);
-    this.outputActive = false;
-    this.context.close();
-    this.tools.clear();
-    this.emit(geminiClosed(this.generation, reason, closeCode));
+  private ended(reason: string): void {
+    this.link.forget();
+    this.close(reason);
   }
   close(reason = 'close_requested'): void {
-    this.session.close(reason);
+    if (!this.link.active) return;
+    const providerGen = this.link.generation;
+    // No end of the answer is reported: the session ends, whatever the answer had reached.
+    this.context.close();
+    this.dropStep();
+    this.tools.clear();
+    this.link.close();
+    this.emit(geminiClosed(providerGen, reason));
   }
 }

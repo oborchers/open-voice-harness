@@ -25,12 +25,16 @@ provider. Each probed flow runs spoken and typed, in German and English.
 | offer        | use a tool that joins during a call | 1 hit of 2 runs     | 6 hits of 8    |
 | interrupt    | interrupt and go on                 | no probe yet        |                |
 | reconnect    | lose the connection                 | no probe yet        |                |
-| first-answer | complete start of the first answer  | no probe yet        |                |
+| first-answer | complete start of the first answer  | 2 hits of 2 runs    | 8 hits of 8    |
 
 A provider must pass both, and the gate names each on its own. The whole flow counts all its cases
 and inputs together, so a model that often fails does not pass. The bar of a case and input keeps one
 case from failing altogether. With more runs both scale with them, rounded up. An excepted case does
 not count in the sum.
+
+`first-answer` is still being watched. The gate names what is missing or failed there and holds no
+version back for it. It runs with `--first-answer-runs` and needs `OPENAI_API_KEY` for both
+providers, see [start of the first answer](tool-choice-probe.md#start-of-the-first-answer).
 
 A flow without a probe is listed as not checked in every output. It never counts as passed, and it
 does not block a release. A provider of the adapter list without a result is not checked and blocks.
@@ -65,7 +69,7 @@ the core store that fill a state brief, other server wiring and updated dependen
    for provider in gpt-live gemini-live; do
      for input in speech typed; do
        bun tests/live/tool-choice-probe.ts --provider $provider --input $input \
-         --runs 24 --offer-runs 4 --max-usd 1.25 --report $provider-$input.json --record
+         --runs 24 --offer-runs 4 --first-answer-runs 4 --max-usd 1.25 --report $provider-$input.json --record
      done
    done
    ```

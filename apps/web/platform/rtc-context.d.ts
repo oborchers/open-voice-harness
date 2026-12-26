@@ -1,17 +1,26 @@
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
 import { RtcOutput } from './rtc-output';
+import type { RtcForwarded } from './rtc-forwarded';
 import type { RtcMeter } from './rtc-meter';
 import type { RtcReception } from './rtc-reception';
 import type { AudioControl, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
 import type { Scheduler } from '@ovh/core/contracts';
 
+/** A sound without any signal that keeps the audio output running. It plays from its creation on. */
+export interface RtcSilence {
+  /** Plays it again after the phone paused it. */
+  resume(): void;
+  close(): void;
+}
+
 export interface RtcEnvironment {
   peer(): RTCPeerConnection;
   audioCodecs?(): RTCRtpCodec[];
   audio(): HTMLAudioElement;
   meter(stream: MediaStream): RtcMeter;
+  silence(): RtcSilence;
   stream(track: MediaStreamTrack): MediaStream;
   scheduler: Scheduler;
   now(): number;
@@ -25,6 +34,7 @@ export interface RtcContext {
   segment: number;
   volume: RtcVolume | undefined;
   peer: RTCPeerConnection | undefined;
+  forwarded: RtcForwarded;
   audio: HTMLAudioElement | undefined;
   meter: RtcMeter | undefined;
   lastSound: number;

@@ -20,6 +20,22 @@ export const rtcWelcome: AudioWelcome = {
   earcons: false,
   strings: {},
 };
+export function fakeDataChannel() {
+  const channel = {
+    readyState: 'open' as RTCDataChannelState,
+    binaryType: 'blob' as BinaryType,
+    sent: [] as string[],
+    onmessage: null as ((event: MessageEvent<string | ArrayBuffer>) => void) | null,
+    onclose: null as (() => void) | null,
+    send(data: string) {
+      channel.sent.push(data);
+    },
+    receive(data: string | ArrayBuffer) {
+      channel.onmessage?.({ data } as MessageEvent<string | ArrayBuffer>);
+    },
+  };
+  return channel;
+}
 export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const time = virtualTime();
   const phone = webkitAudio();
@@ -45,6 +61,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   let fixedElementVolume = false;
   const peers: ReturnType<typeof makePeer>[] = [];
   const audios: ReturnType<typeof makeAudio>[] = [];
+  const silences: { plays: number; closed: number }[] = [];
   // The page captures before a call connects, which lets it play without a tap.
   const stream = source ?? phone.grant();
   const track = stream.getAudioTracks()[0]!;
@@ -112,8 +129,12 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
         expect(source).toBe(stream);
         order.push('track');
       },
+      channel: undefined as ReturnType<typeof fakeDataChannel> | undefined,
+      ondatachannel: null as ((event: RTCDataChannelEvent) => void) | null,
       createDataChannel(name: string) {
         order.push(name);
+        peer.channel = fakeDataChannel();
+        return peer.channel as unknown as RTCDataChannel;
       },
       createOffer() {
         order.push('offer');
@@ -175,6 +196,18 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
         },
       };
     },
+    silence() {
+      const silence = { plays: 1, closed: 0 };
+      silences.push(silence);
+      return {
+        resume() {
+          silence.plays++;
+        },
+        close() {
+          silence.closed++;
+        },
+      };
+    },
     stream: () => stream,
     scheduler: time.scheduler,
     now,
@@ -199,6 +232,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
     rtc,
     peers,
     audios,
+    silences,
     controls,
     states,
     time,

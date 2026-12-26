@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { geminiPeer } from '../integration/live-tool-helper';
 import { responsesPeer } from '../integration/responses-peer';
 import { localMediaPeer } from './rtc-peer';
+import { dataPeer } from './data-peer';
 
 const opening = 'Voice history';
 const question = 'Please answer my typed message.';
@@ -19,16 +21,10 @@ function liveSocket(): LiveSocketFactory {
       const emit = (value: object) => events.message(JSON.stringify(value));
       return {
         send(raw) {
-          const message = JSON.parse(raw) as { type?: string; setup?: unknown };
+          const message = JSON.parse(raw) as { type?: string };
           if (message.type === 'session.start') {
             emit({ type: 'session.started', session: {} });
             emit({ type: 'session.input_transcript.delta', delta: opening });
-          }
-          if (message.setup) {
-            emit({ setupComplete: {} });
-            queueMicrotask(() =>
-              emit({ serverContent: { inputTranscription: { text: opening } } }),
-            );
           }
           return true;
         },
@@ -46,9 +42,8 @@ function fixture(gemini: boolean) {
     ? `[profile.live]
 adapter = "gemini-live"
 [profile.live.adapters.gemini-live]
-model = "gemini-4-live"
+model = "gemini-live-1"
 voice = "Kore"
-transport = "websocket"
 [profile.dispatcher]
 adapter = "openai"
 model = "gpt-6-luna"
@@ -68,10 +63,13 @@ ${voice}
 `,
   );
   const peer = responsesPeer();
+  const native = geminiPeer();
+  // Held until the page has connected the peer of the first call.
+  if (gemini) native.input(opening);
   const runtime = startTestRuntime(
     { cwd: root, home, port: 0 },
     {
-      liveSockets: liveSocket(),
+      liveSockets: gemini ? native.factory : liveSocket(),
       textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
       liveModelGet: () => Promise.resolve({ data: [], models: [] }),
     },
@@ -160,6 +158,7 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
       try {
         const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
         await localMediaPeer(page);
+        if (provider === 'Gemini Live') await dataPeer(page);
         page.setDefaultTimeout(5000);
         await page.addInitScript(() => {
           navigator.mediaDevices.getUserMedia = () => {

@@ -13,6 +13,11 @@ import type { CallRuntime } from './state';
 
 export function event(call: CallRuntime, event: LiveEvent): void {
   if (event.providerGen !== call.state.session.providerGen) return;
+  // Traffic of the forwarded data channel is transport, not something that happened in the call.
+  if (event.type === 'rtc.command') {
+    call.channel.send(JSON.stringify(event));
+    return;
+  }
   if (!call.state.active) {
     if (event.type === 'rtc.close_requested') call.channel.send(JSON.stringify(event));
     recordInactiveProviderEvent(call.options.store, call.state.session.id, event);
@@ -26,14 +31,6 @@ export function event(call: CallRuntime, event: LiveEvent): void {
   call.idle.deliveryEvent(event);
   const { store, resolved } = call.options;
   if (!recordLiveEvent(store, call.state.session.id, event, resolved.transport)) return;
-  if (event.type === 'transportRenewed') {
-    if (event.phase === 'started' && !call.recovery.allowTransportRenewal(event.reason)) return;
-    call.state.renewingTransport = event.phase === 'started';
-    call.state.ready = event.phase === 'completed';
-    if (call.state.ready) call.readyWaiters.settle(true);
-    call.channel.send(JSON.stringify(event));
-    return;
-  }
   if (
     event.type === 'rtc.disconnected' &&
     !call.recovery.allow('live.rtc.disconnected', 'transport_lost', 'control')

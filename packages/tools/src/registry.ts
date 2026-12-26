@@ -257,8 +257,8 @@ export class Tools implements ToolRegistration, EffectExecutor {
       .flatMap(({ definition, external }) => {
         const offered = external ? strictProjection(definition) : definition;
         if (external && !providerSchema(offered.parameters)) return [];
-        const { name, description, parameters } = offered;
-        return [{ name, description, parameters }];
+        const { name, description, parameters, effect } = offered;
+        return [{ name, description, parameters, ...(effect ? { effect } : {}) }];
       });
   }
   modelDefinitions(task = false): LiveTool[] {

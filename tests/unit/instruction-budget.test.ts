@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { geminiPorts } from './gemini-fixture';
 import { GeminiLive, GptLive } from '@ovh/live';
 import {
   gptStartupInstructionBudget,
@@ -76,23 +77,18 @@ test('Gemini reserves conversation space and subtracts the native declaration pa
   );
   expect(liveInstructionSize('gemini-live', prompt)).toBeGreaterThan(limit);
   expect(liveInstructionSize('gemini-live', prompt)).toBeLessThan(geminiContextLimit);
-  const live = new GeminiLive(
-    {
-      open() {
-        throw new Error('Socket must not open');
-      },
-    },
-    virtualTime().scheduler,
-  );
+  const ports = geminiPorts();
+  const live = new GeminiLive(ports.sessions, virtualTime().scheduler);
   expect(() =>
     live.connect({
       instructions: profileText(prompt),
       history: [],
-      model: 'gemini-4-live',
+      model: 'gemini-live-1',
       providerGen: 0,
       tools,
     }),
   ).toThrow(LiveConnectionRejected);
+  expect(ports.requests).toEqual([]);
 });
 
 test('GPT-Live blocks an oversized direct startup and respects delegation tool restrictions', () => {

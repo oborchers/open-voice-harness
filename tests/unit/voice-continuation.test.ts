@@ -164,6 +164,20 @@ test('a request that the provider does not take is owed and holds nothing back',
   expect(f.continuation.holding()).toBe(true);
 });
 
+test.each(['outputEnded', 'outputInterrupted'] as const)(
+  '%s reported after the silence leaves a quiet moment too',
+  (type) => {
+    const f = fixture();
+    f.speaking();
+    f.control({ type: 'media_output', playing: false, time: 0 });
+    f.report(type);
+    f.time.advance(500);
+    f.drop();
+    f.heard();
+    expect(f.asked).toEqual([]);
+  },
+);
+
 /** Gemini sends nothing in its pauses, so only its report tells an ended answer from a lost one. */
 test.each([
   ['outputEnded', 0],
@@ -180,6 +194,19 @@ test.each([
   f.drop();
   f.heard();
   expect(f.asked).toHaveLength(times);
+});
+
+test('an end reported before the sound is heard still counts', () => {
+  const f = fixture();
+  f.report('outputEnded');
+  f.speaking();
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.time.advance(5000);
+  f.control({ type: 'webrtc_stats', receiveBitrate: 0, time: 0 });
+  f.drop();
+  f.heard();
+  expect(f.asked).toEqual([]);
 });
 
 test('the next answer after a reported end can be cut off again', () => {

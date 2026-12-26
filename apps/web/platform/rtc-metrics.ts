@@ -99,6 +99,22 @@ export class RtcMetrics {
     this.previous = new Map(rows.map((r) => [r.id, { ...r }]));
     return result;
   }
+  /**
+   * How long the sound given out since the last sample had waited in the receive buffer, on
+   * average. That is only an estimate of what still waits there; the statistics report no fill level.
+   */
+  delayEstimate(stats: RTCStatsReport): number | undefined {
+    let row: Row | undefined;
+    stats.forEach((entry: Row) => {
+      if (entry.type === 'inbound-rtp' && entry.kind === 'audio') row ??= entry;
+    });
+    const old = row && this.previous.get(row.id);
+    if (!row || !old) return;
+    const emitted = delta(row, old, 'jitterBufferEmittedCount');
+    const delay = ratio(delta(row, old, 'jitterBufferDelay'), emitted, 1000);
+    // No buffer of a call holds more; a wrong value must not keep the answer silent.
+    return delay === undefined ? undefined : Math.min(delay, 3000);
+  }
   private inbound(row: Row, result: Metrics, interval: number | undefined): void {
     const old = this.previous.get(row.id);
     const emitted = delta(row, old, 'jitterBufferEmittedCount');
@@ -108,11 +124,13 @@ export class RtcMetrics {
       'jitterBufferTargetMs',
       ratio(delta(row, old, 'jitterBufferTargetDelay'), emitted, 1000),
     );
-    put(
-      result,
-      'concealmentRatio',
-      ratio(delta(row, old, 'concealedSamples'), delta(row, old, 'totalSamplesReceived')),
+    // A stream without packets is filled in. Safari then counts more filled than received samples,
+    // and a share above one would fail the whole measurement.
+    const concealed = ratio(
+      delta(row, old, 'concealedSamples'),
+      delta(row, old, 'totalSamplesReceived'),
     );
+    put(result, 'concealmentRatio', concealed === undefined ? undefined : Math.min(1, concealed));
     const lost = delta(row, old, 'packetsLost'),
       received = delta(row, old, 'packetsReceived');
     put(

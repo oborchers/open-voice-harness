@@ -132,20 +132,13 @@ for (const { adapter, profileVoice, override, viewport } of [
           await voice.press(key);
           expect((await response).status()).toBe(200);
         };
-        const otherKey = adapter === 'gpt-live' ? 'startSensitivity' : 'interruptionSource';
-        const otherValue = adapter === 'gpt-live' ? 'low' : 'local';
-        const interruption = page.getByRole('combobox', {
-          name: adapter === 'gpt-live' ? 'Local speech sensitivity' : 'Interruption source',
+        const sensitivity = page.getByRole('combobox', {
+          name: adapter === 'gpt-live' ? 'Local speech sensitivity' : 'Start sensitivity',
         });
-        await interruption.click();
-        const interruptionSaved = page.waitForResponse((response) => isSave(response.request()));
-        await page
-          .getByRole('option', {
-            name: adapter === 'gpt-live' ? 'Low' : 'Local detector',
-            exact: true,
-          })
-          .click();
-        expect((await interruptionSaved).status()).toBe(200);
+        await sensitivity.click();
+        const sensitivitySaved = page.waitForResponse((response) => isSave(response.request()));
+        await page.getByRole('option', { name: 'Low', exact: true }).click();
+        expect((await sensitivitySaved).status()).toBe(200);
         await saveVoice(override, 'Enter');
         await page.reload();
         expect(await voice.inputValue()).toBe(override);
@@ -154,7 +147,7 @@ for (const { adapter, profileVoice, override, viewport } of [
         expect(await voice.inputValue()).toBe(profileVoice);
         expect(await timing.count()).toBe(1);
         expect(await page.locator('[aria-label="Applies to"]').count()).toBe(0);
-        const other = { [otherKey]: otherValue };
+        const other = { startSensitivity: 'low' };
         const block = (values: Record<string, string | number>) => ({
           adapters: { [adapter]: { configVersion: 1, values } },
         });

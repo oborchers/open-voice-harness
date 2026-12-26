@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { parseAudioControl } from '@ovh/core';
 import { RtcMetrics, negotiatedAudio } from '../../apps/web/platform/rtc-metrics';
 import { rtcFixture } from './rtc-fixture';
 
@@ -98,6 +99,24 @@ test('one-second deltas produce actual/target buffer, loss, bitrate, selected RT
     sendBitrate: 24000,
     jitterMs: 3,
   });
+});
+test('more filled than received samples stay a share the server accepts', () => {
+  const m = new RtcMetrics(0);
+  m.sample(stats(1), 0);
+  const silent = stats(2);
+  Object.assign(silent.get('in') as object, { concealedSamples: 200_000 });
+  const sample = m.sample(silent, 1000)!;
+  expect(sample.concealmentRatio).toBe(1);
+  expect(() =>
+    parseAudioControl({
+      type: 'webrtc_stats',
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 1,
+      time: 1000,
+      ...sample,
+    }),
+  ).not.toThrow();
 });
 test('new stream IDs, resets, missing fields and zero denominators stay unknown', () => {
   const m = new RtcMetrics(0);

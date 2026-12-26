@@ -18,6 +18,7 @@ import { geminiPeer } from '../integration/live-tool-helper';
 import { waitAgentTask } from '../integration/agent-wait';
 import { fixtureSdpAnswer } from '../fixtures/rtc-provider';
 import { localMediaPeer } from './rtc-peer';
+import { dataPeer } from './data-peer';
 import { callConnectLimitMs } from '../../apps/web/state/call';
 
 /** The page gives up on a call after `callConnectLimitMs`; leave it a margin to show why. */
@@ -204,7 +205,9 @@ function setupRuntime(useEnvironment: boolean, scenario: Scenario) {
     start(
       { home, cwd: home, port },
       {
-        ...(useEnvironment ? { liveSockets: gemini.factory } : { webRtc: rtc.provider }),
+        ...(useEnvironment
+          ? { liveSockets: gemini.factory, liveHttp: gemini.factory.http }
+          : { webRtc: rtc.provider }),
         hasProgram: (name) =>
           scenario === 'runnerless'
             ? name === 'pi'
@@ -278,12 +281,8 @@ function setupRuntime(useEnvironment: boolean, scenario: Scenario) {
       useEnvironment ? gemini.frames.filter(({ setup }) => setup).length : rtc.count(),
     caption(role: 'user' | 'assistant', text: string, timing: readonly [number, number]) {
       if (!useEnvironment) return rtc.caption(role, text, timing);
-      gemini.emit({
-        serverContent:
-          role === 'user'
-            ? { inputTranscription: { text } }
-            : { outputTranscription: { text }, turnComplete: true },
-      });
+      if (role === 'user') gemini.input(text);
+      else gemini.answer(text);
     },
   };
 }
@@ -774,7 +773,7 @@ for (const { name, scenario, ...layout } of layouts) {
     const app = setupRuntime(useEnvironment, scenario);
     try {
       page.setDefaultTimeout(7500);
-      if (!useEnvironment) await localMediaPeer(page);
+      await (useEnvironment ? dataPeer(page) : localMediaPeer(page));
       await page.goto(app.url);
       await reachKeyStep(page, name, useEnvironment);
       await page.getByText(/API key verified/).waitFor();

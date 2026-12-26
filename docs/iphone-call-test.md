@@ -19,8 +19,8 @@ provider charges. Use synthetic phrases and keep one call open at a time.
 
 In Chrome, test the site in a tab. Then use **Share → Add to Home Screen**,
 enable **Open as Web App** if offered, and launch the new OVH icon. In each
-launch mode test GPT-Live (WebRTC) and, where configured, Gemini Live
-(WebSocket). Record the browser identifier and observed features for each launch.
+launch mode test GPT-Live and, where configured, Gemini Live, both
+over WebRTC. Record the browser identifier and observed features for each launch.
 Use Safari as a comparison if a Chrome run fails. Record the Home Screen launch
 mode and browser identifier separately.
 
@@ -58,14 +58,14 @@ After returning, note what you heard and compare it with the test words in the
 log. Record any **Resume audio** prompt and whether one tap restores both audio
 directions with the previous mute setting.
 
-| Check | Action and result to record |
-| --- | --- |
-| Foreground | Say “Name three colors.” Interrupt the reply. Verify the first word, audible response and interruption. |
-| Lock while speaking | Start a longer answer, lock with the side button and wait five seconds. Say “Stop. Name two cities.” Check for an audible interruption and new reply. Repeat three times. |
-| Lock while listening | Lock during silence. Use different phrases after 30 seconds and two minutes in separate runs. Check the first word after each pause and the audible response. Turn off **Keep screen awake during calls** for the separate auto-lock run if the setting appears. |
-| App switch | Go to the Home Screen, then to another app for 30 seconds. Speak another test phrase. In Chrome also try switching tabs. Test competing audio and microphone use separately. |
-| System controls | Check the lock screen and Control Center during speech, silence and standby. Record whether OVH, its artwork, mute and hang-up appear and work. Check the microphone indicator, then verify capture stops when the call ends. |
-| Phone call and route | Decline one incoming call, accept another and hang up. Repeat with Bluetooth, then disconnect it. Record the input and output routes, what you hear, any recovery prompt and the previous mute state. |
+| Check                | Action and result to record                                                                                                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Foreground           | Say “Name three colors.” Interrupt the reply. Verify the first word, audible response and interruption.                                                                                                                                                                                                |
+| Lock while speaking  | Start a longer answer, lock with the side button and wait five seconds. Say “Stop. Name two cities.” Check for an audible interruption and new reply. Repeat three times.                                                                                                                              |
+| Lock while listening | Lock during silence. Use different phrases after 30 seconds and two minutes in separate runs. Check the first word after each pause and the audible response. Turn off **Keep screen awake during calls** for the separate auto-lock run if the setting appears.                                       |
+| App switch           | Go to the Home Screen, then to another app for 30 seconds. Speak another test phrase. In Chrome also try switching tabs. Test competing audio and microphone use separately.                                                                                                                           |
+| System controls      | Check the lock screen and Control Center during speech, silence and standby. Record whether OVH, its artwork, mute and hang-up appear and work. Check the microphone indicator, then verify capture stops when the call ends.                                                                          |
+| Phone call and route | Decline one incoming call, accept another and hang up. Repeat with Bluetooth, then disconnect it. Record the input and output routes, what you hear, any recovery prompt and the previous mute state.                                                                                                  |
 | Network and relaunch | Switch from Wi-Fi to cellular while locked. Record whether the call reconnects, how long audio drops out and whether the same call ID returns. In a separate run, quit the Home Screen app and reopen it. Verify the saved conversation remains accessible and microphone capture waits for a new tap. |
 
 During an approved Gemini Live run on the loudspeaker, record whether speech
@@ -165,3 +165,48 @@ lock-screen controls the operating system actually shows.
 Simulated browsers can check the interface, routing and provider closure with
 test devices. Lock-screen behavior, Bluetooth and audible output need evidence
 from a physical iPhone.
+
+## Start of playback
+
+iOS Safari starts its audio output only when sound first reaches a media element,
+and the sound of that moment is lost. A provider that sends no audio before its
+first answer loses the start of that answer.
+
+Measured on 2026-12-26 on an iPhone with iOS Safari 27.2, microphone on, with the
+web app's RTC media path and a local peer in place of the provider. The peer sent
+no packet and then a known sequence of tones. A second device recorded the
+loudspeaker. Each setup was a new connection. The loudspeaker values are the
+milliseconds missing at the start, one per connection, in steps of 40 ms:
+
+| Setup                                                            | Missing at the loudspeaker |
+| ---------------------------------------------------------------- | -------------------------- |
+| Without a silent track                                           | 800, 800, 800              |
+| Silent track on an element of its own, as the web app does       | 0, 0, 0, 0                 |
+| The same, voice element muted until the first sound              | 80, 80, 80, 120            |
+| Silent track in the voice element, muted until the first sound   | 80, 80, 120                |
+| Control: the peer sends silence first                            | 0                          |
+| Calibration: silence first, then 400 ms of the sequence left out | 400                        |
+
+800 means that none of the tones of the first 0.8 s were heard. The
+`MediaRecorder` on the received track had the whole sequence in every call, so
+the loss is after reception. The Web Audio meter on that track missed 280 ms
+without a silent track and nothing with one. Desktop WebKit does not show the
+loss at the loudspeaker, so the desktop tests cannot show it.
+
+The web app therefore plays a silent track on an element of its own for as long as
+a media connection lasts, and starts it again when the phone ends an interruption
+([`rtc-silence.ts`](../apps/web/platform/rtc-silence.ts)). The voice element is
+muted after an interruption, and WebKit stops the tracks of a muted element
+([`updateRenderer`][webkit-update-renderer]). In the measurement a silent track
+in the voice element lost as little after muting as one of its own, so muting is
+no proven reason for the separate element.
+
+On the same day, three calls with Gemini Live over WebRTC on the iPhone, with the
+silent track: the first word of the first answer was heard in each, interrupting
+worked and so did a request to another session. This was heard by ear, not
+recorded.
+
+Not measured: muting after sound has already played, a lock screen, another app's
+audio and Bluetooth.
+
+[webkit-update-renderer]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/platform/mediastream/AudioTrackPrivateMediaStream.cpp

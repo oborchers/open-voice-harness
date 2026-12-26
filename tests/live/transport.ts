@@ -1,4 +1,4 @@
-import { geminiSocketUrl, gptAuthorization, gptSocketOptions, gptWebRtcProvider } from '@ovh/live';
+import { gptAuthorization, gptSocketOptions, gptWebRtcProvider } from '@ovh/live';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { liveHttp, liveSockets, scheduler } from '../../packages/server/src/platform/provider';
 import { environment } from '../../packages/server/src/platform/runtime';
@@ -13,10 +13,6 @@ export function gptSockets(source: string | (() => Promise<string>), url = gptSo
     url,
     authorization: gptAuthorization(credential(source)),
   });
-}
-
-export function geminiSockets(source: () => Promise<string>, url = geminiSocketUrl) {
-  return liveSockets({ url, authorization: { header: 'x-goog-api-key', secret: source } });
 }
 
 /** `sideband` wraps the control socket of each session, for observation. */

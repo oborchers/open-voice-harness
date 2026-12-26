@@ -2,10 +2,12 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { LiveSocketEvents } from '@ovh/core/contracts';
+import type { LiveSocketEvents, LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { geminiPeer } from '../integration/live-tool-helper';
 import { localMediaPeer } from './rtc-peer';
+import { dataPeer } from './data-peer';
 
 const cases = [
   {
@@ -23,10 +25,14 @@ const cases = [
   {
     name: 'mobile',
     adapter: 'gemini-live',
-    model: 'gemini-4-live',
+    model: 'gemini-live-1',
     settings: 'voice = "Kore"',
-    start: { setupComplete: {} },
-    usage: { usageMetadata: { promptTokenCount: 32768 } },
+    start: undefined,
+    usage: {
+      total_input_tokens: 32768,
+      total_tokens: 32768,
+      input_tokens_by_modality: [{ modality: 'text', tokens: 32768 }],
+    },
     label: '25% used, estimated',
     limit: '131,072 tokens',
     source: 'Estimated (gemini-live)',
@@ -58,34 +64,37 @@ prompt = "Synthetic context usage probe"
 adapter = "${layout.adapter}"
 [profile.live.adapters.${layout.adapter}]
 model = "${layout.model}"
-${layout.adapter === 'gpt-live' ? '' : 'transport = "websocket"'}
 ${layout.settings}
 [profile.summary]
 adapter = "none"
 `,
   );
   let remote: LiveSocketEvents | undefined;
+  const gemini = geminiPeer();
+  const sockets: LiveSocketFactory = {
+    open(events) {
+      remote = events;
+      queueMicrotask(() => events.open());
+      let starting = true;
+      return {
+        send() {
+          if (starting) queueMicrotask(() => events.message(JSON.stringify(layout.start)));
+          starting = false;
+          return true;
+        },
+        close() {},
+      };
+    },
+  };
   const runtime = startTestRuntime(
     { home, cwd: home, port: 0 },
-    {
-      liveSockets: {
-        open(events) {
-          remote = events;
-          queueMicrotask(() => events.open());
-          let starting = true;
-          return {
-            send() {
-              if (starting) queueMicrotask(() => events.message(JSON.stringify(layout.start)));
-              starting = false;
-              return true;
-            },
-            close() {},
-          };
-        },
-      },
-    },
+    { liveSockets: layout.adapter === 'gpt-live' ? sockets : gemini.factory },
   );
-  return { runtime, report: () => remote!.message(JSON.stringify(layout.usage)) };
+  const report = () =>
+    layout.adapter === 'gpt-live'
+      ? remote!.message(JSON.stringify(layout.usage))
+      : gemini.status('idle', layout.usage);
+  return { runtime, report };
 }
 
 for (const layout of cases) {
@@ -102,6 +111,7 @@ for (const layout of cases) {
         hasTouch: mobile,
       });
       await localMediaPeer(page);
+      if (layout.adapter === 'gemini-live') await dataPeer(page);
       page.setDefaultTimeout(7500);
       await mockMicrophone(page);
       await page.goto(runtime.url);

@@ -30,6 +30,10 @@ export class RtcRelay {
         this.options.retry();
       return true;
     }
+    if (control.type === 'provider_event') {
+      this.options.live.providerEvent?.(control.connection, control.data, control.more === true);
+      return true;
+    }
     if (control.type !== 'webrtc_offer') return false;
     const o = this.options,
       state = o.state();

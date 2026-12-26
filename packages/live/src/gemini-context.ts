@@ -1,5 +1,9 @@
 import type { ExternalEnvelope, InjectionMode, ProfileText, Scheduler } from '@ovh/core/contracts';
+import type { GeminiInput } from './generated/provider-contracts';
 import { quoted } from './protocol';
+
+// Without a word from the page, the ready tone counts as heard after this long.
+const READY_TONE_MS = 4000;
 
 interface Entry {
   input: ExternalEnvelope | ProfileText;
@@ -10,8 +14,81 @@ interface Entry {
   admit: (() => boolean) | undefined;
 }
 
-export function geminiContent(parts: { text: string }[], turnComplete: boolean) {
-  return { clientContent: { turns: [{ role: 'user', parts }], turnComplete } };
+/** Without a mode the input is a turn of its own. `queue` waits for the current answer. */
+function geminiInput(texts: string[], mode?: GeminiInput['mode']): GeminiInput {
+  return {
+    event_type: 'input',
+    content: texts.map((text) => ({ type: 'text', text })),
+    ...(mode ? { mode } : {}),
+  };
+}
+
+// Google accepts 256 KiB in one message. The rest is room for the frame and its escaping.
+const INPUT_BYTES = 180_000;
+// One character needs at most six bytes in JSON.
+const PART_CHARS = INPUT_BYTES / 6;
+
+const jsonBytes = (text: string) => new TextEncoder().encode(JSON.stringify(text)).length;
+
+/** The first half of a character that takes two UTF-16 units. */
+function opensPair(unit: number): boolean {
+  return unit >= 0xd800 && unit <= 0xdbff;
+}
+
+/**
+ * A text stays whole, so that quoted content keeps its marker, unless it alone exceeds a message.
+ * No cut separates the two halves of one character.
+ */
+function pieces(text: string): string[] {
+  if (jsonBytes(text) <= INPUT_BYTES) return [text];
+  const parts: string[] = [];
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(start + PART_CHARS, text.length);
+    if (opensPair(text.charCodeAt(end - 1))) end--;
+    parts.push(text.slice(start, end));
+    start = end;
+  }
+  return parts;
+}
+
+function grouped(texts: string[]): string[][] {
+  const groups: string[][] = [];
+  let size = INPUT_BYTES;
+  for (const part of texts.flatMap(pieces)) {
+    const bytes = jsonBytes(part);
+    if (size + bytes > INPUT_BYTES) {
+      groups.push([]);
+      size = 0;
+    }
+    groups.at(-1)!.push(part);
+    size += bytes;
+  }
+  return groups;
+}
+
+/**
+ * One data channel message is bounded, so much text goes as several inputs. Only the last one
+ * carries the mode that asks for speech, after the model has all of it.
+ */
+export function geminiInputs(texts: string[], mode?: GeminiInput['mode']): GeminiInput[] {
+  const groups = grouped(texts);
+  return groups.map((group, index) =>
+    geminiInput(group, index === groups.length - 1 ? mode : 'silent'),
+  );
+}
+
+/** What one queued entry puts into the input. */
+function words({ input, replyTo, reply, ownAnswer }: Entry): string[] {
+  if (!ownAnswer || typeof input === 'string')
+    return [typeof input === 'string' ? input : quoted(input)];
+  return [
+    ...(replyTo ? [quoted(replyTo)] : []),
+    // An input carries user content only, so the own answer is named inside it.
+    JSON.stringify({
+      assistantReply: { role: 'assistant', text: input.text, replyTo: replyTo?.id },
+    }),
+    ...(reply ? [reply] : []),
+  ];
 }
 
 export class GeminiContext {
@@ -19,6 +96,8 @@ export class GeminiContext {
   private speaking = false;
   private userTurn = false;
   private toolsPending = false;
+  private heard = false;
+  private cancelTone: (() => void) | undefined;
   private revision = 0;
   private queue: Entry[] = [];
   private scheduled: (() => void) | undefined;
@@ -34,7 +113,21 @@ export class GeminiContext {
   }
 
   get canSpeak(): boolean {
-    return this.idle && !this.speaking && !this.userTurn;
+    return this.heard && this.idle && !this.speaking && !this.userTurn;
+  }
+
+  /** A new peer: nothing is said before the caller has heard the ready tone. */
+  connected(): void {
+    this.heard = false;
+    this.cancelTone?.();
+    this.cancelTone = this.scheduler.after(READY_TONE_MS, () => this.readyToneEnded());
+  }
+
+  readyToneEnded(): void {
+    this.cancelTone?.();
+    this.cancelTone = undefined;
+    this.heard = true;
+    this.schedule();
   }
 
   busy(): void {
@@ -56,8 +149,8 @@ export class GeminiContext {
     if (!pending) this.schedule();
   }
 
-  boundary(interrupted = false): void {
-    if (this.speaking || (interrupted && this.userTurn)) return;
+  boundary(): void {
+    if (this.speaking) return;
     this.userTurn = false;
     this.idle = true;
     this.schedule();
@@ -94,6 +187,9 @@ export class GeminiContext {
 
   close(): void {
     this.revision++;
+    this.cancelTone?.();
+    this.cancelTone = undefined;
+    this.heard = false;
     this.scheduled?.();
     this.scheduled = undefined;
     this.queue = [];
@@ -115,24 +211,13 @@ export class GeminiContext {
     const entries = queued.filter(({ admit }) => admit?.() !== false);
     if (!entries.length) return;
     const spoken = entries.some(({ mode }) => mode === 'spoken');
-    const parts: { text: string }[] = [];
-    const add = (text: string) => parts.push({ text });
-    for (const { input, replyTo, reply, ownAnswer } of entries) {
-      if (ownAnswer && typeof input !== 'string') {
-        if (replyTo) add(quoted(replyTo));
-        // gemini-live-1 rejects role "model", so the own answer is named inside user content.
-        add(
-          JSON.stringify({
-            assistantReply: { role: 'assistant', text: input.text, replyTo: replyTo?.id },
-          }),
-        );
-        if (reply) add(reply);
-      } else add(typeof input === 'string' ? input : quoted(input));
-    }
+    const parts = entries.flatMap(words);
     const ids = entries.flatMap(({ input }) => (typeof input === 'string' ? [] : [input.id]));
     const revision = this.revision;
     if (spoken) this.busy();
-    const accepted = this.send(geminiContent(parts, spoken));
+    const accepted = geminiInputs(parts, spoken ? 'queue' : 'silent').every((frame) =>
+      this.send(frame),
+    );
     if (revision !== this.revision) return;
     if (accepted) this.sent(ids, spoken ? 'spoken' : 'silent');
     else {

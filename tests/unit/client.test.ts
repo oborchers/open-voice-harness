@@ -438,14 +438,12 @@ test('context snapshots survive transport renewal and reset for a new provider g
     type: 'context',
     providerGen: 1,
     adapter: 'gemini-live',
-    model: 'gemini-4-live',
+    model: 'gemini-live-1',
     receivedAt: '2026-12-14T12:00:00Z',
     reading: { source: 'prompt-estimate', ratio: 0.5, limit: 131072 },
   };
   const send = (frame: object) => f.network.data(JSON.stringify(frame));
   send(reading);
-  send({ type: 'transportRenewed', providerGen: 1, phase: 'started' });
-  send({ type: 'transportRenewed', providerGen: 1, phase: 'completed' });
   send({ type: 'connection', reason: 'provider_generation', providerGen: 1, playbackEpoch: 2 });
   send({ ...welcome, resumed: true });
   expect(f.context).toEqual([undefined, reading]);
@@ -503,6 +501,7 @@ test('the initial ready tone requires active ICE and records its actual scheduli
     'device_configured',
     'ice_connected',
     'ready_tone_started',
+    'ready_tone_ended',
   ]);
   expect(marks.at(-1)).toMatchObject({ sinceClickMs: 200 });
   f.audio.mediaReady?.();
@@ -1339,30 +1338,6 @@ test('WebSocket provider recovery accepts reconnecting for next generation befor
   await f.client.finish();
 });
 
-test('a provider socket renewal shows reconnecting while microphone frames keep flowing', async () => {
-  const f = fixture();
-  await f.start();
-  const renewal = {
-    type: 'transportRenewed',
-    providerGen: 1,
-    reason: 'go_away',
-    droppedInputMs: 0,
-  };
-  f.network.data(JSON.stringify({ ...renewal, phase: 'started' }));
-  expect(f.client.phase).toBe('active');
-  expect(callLabel({ phase: f.client.phase, status: f.states.at(-1)! })).toBe(
-    'Restoring connection',
-  );
-  const sent = f.sent.length;
-  f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
-  expect(f.sent.slice(sent)).toHaveLength(1);
-  expect(f.sent.at(-1)).toBeInstanceOf(Uint8Array);
-  f.network.data(JSON.stringify({ ...renewal, phase: 'completed', droppedInputMs: 1 }));
-  expect(callLabel({ phase: f.client.phase, status: f.states.at(-1)! })).toBe('Listening');
-  expect(f.plays).toEqual(['ready']);
-  await f.client.finish();
-});
-
 test('the browser shows that a conversation is being restored without ending startup', async () => {
   const f = fixture();
   await f.client.start();
@@ -1892,7 +1867,6 @@ test('caller speech, voice output and standby keep the working tone silent', asy
 test.each([
   { type: 'connection', reason: 'power', power: 'standby', providerGen: 1 },
   { type: 'connection', reason: 'reconnecting', providerGen: 1 },
-  { type: 'transportRenewed', phase: 'started', reason: 'go_away', providerGen: 1 },
 ])('a sounding tone is cut when the call stops listening: $type $reason', async (message) => {
   const f = await workingCall();
   f.work(true);

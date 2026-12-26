@@ -36,9 +36,7 @@ function gptAppends(peer: ReturnType<typeof provider>) {
 }
 
 function geminiParts(peer: ReturnType<typeof geminiPeer>) {
-  return peer.frames.flatMap(({ clientContent }) =>
-    (clientContent?.turns ?? []).flatMap(({ parts }) => parts.map(({ text }) => text)),
-  );
+  return peer.inputs().flatMap(({ texts }) => texts);
 }
 
 async function until<T>(read: () => T | undefined, what: string): Promise<T> {
@@ -55,14 +53,13 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
   test(`${adapter} sends distinct external sources at delivery and restores them as quotes`, async () => {
     const google = adapter === 'gemini-live';
     const settings = google
-      ? 'model="gemini-4-live"'
+      ? 'model="gemini-live-1"'
       : 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"';
     const app = workspace(`[profile]
 prompt="Test voice prompt"
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-${google ? 'transport = "websocket"' : ''}
 ${settings}
 [profile.agents.worker]
 backend="attribution-test"
@@ -183,7 +180,7 @@ sender="registered-bridge"`);
     expect(new Set(received.map(({ messageId }) => messageId)).size).toBe(4);
     expect(runtime.store.conversation.hasPending(session)).toBe(false);
     if (google) {
-      expect(gemini.frames.every((frame) => frame.clientContent?.turnComplete !== true)).toBe(true);
+      expect(gemini.inputs().every(({ mode }) => mode !== 'queue')).toBe(true);
     } else {
       expect(gpt.requests.some(({ type }) => type === 'session.commentary.append')).toBe(false);
     }
@@ -233,8 +230,8 @@ sender="registered-bridge"`);
     const startup = google
       ? gemini.frames
           .slice(offset)
-          .flatMap(({ clientContent }) =>
-            (clientContent?.turns ?? []).flatMap(({ parts }) => parts.map(({ text }) => text)),
+          .flatMap(({ setup }) =>
+            (setup?.input ?? []).flatMap(({ content }) => content.map(({ text }) => text)),
           )
       : gpt.requests
           .slice(offset)

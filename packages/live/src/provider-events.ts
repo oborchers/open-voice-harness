@@ -42,12 +42,19 @@ export const gptAppendAcknowledgments: readonly string[] = [
 ];
 
 export const geminiProviderKeys = {
-  realtimeInput: 'realtimeInput',
-  serverContent: 'serverContent',
-  setupComplete: 'setupComplete',
-  usageMetadata: 'usageMetadata',
-  toolCall: 'toolCall',
-  toolCallCancellation: 'toolCallCancellation',
-  sessionResumptionUpdate: 'sessionResumptionUpdate',
-  goAway: 'goAway',
+  connect: 'interaction.connect',
+  connected: 'interaction.connected',
+  status: 'interaction.status_update',
+  reconnect: 'interaction.requires_reconnection',
+  cancel: 'interaction.cancel',
+  cancelled: 'interaction.cancelled',
+  completed: 'interaction.completed',
+  disconnect: 'interaction.disconnect',
+  updateInteraction: 'interaction.update',
+  interrupted: 'output.interrupted',
+  audioStarted: 'output.audio.start',
+  transcriptStarted: 'output.transcript.start',
+  transcriptDelta: 'output.transcript.delta',
+  functionCall: 'function_call',
+  functionResult: 'function_result',
 } as const;

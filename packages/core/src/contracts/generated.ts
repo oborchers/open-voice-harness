@@ -222,6 +222,15 @@ export type AudioControl =
       type: "leaving";
     }
   | {
+      type: "provider_event";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      connection: number;
+      data: string;
+      more?: boolean;
+    }
+  | {
       type: "call_start";
       clientGen: number;
       providerGen: number;
@@ -573,15 +582,6 @@ export type LiveEvent =
       parts?: number;
     }
   | {
-      type: "transportRenewed";
-      providerGen: number;
-      phase: "started" | "completed" | "failed";
-      reason: "go_away" | "transport_closed" | "transport_error";
-      droppedInputMs: number;
-      closeCode?: number;
-      failure?: "unsafe_boundary" | "setup_timeout" | "setup_failed" | "closed";
-    }
-  | {
       type: "contextOmitted";
       providerGen: number;
       id: string;
@@ -708,7 +708,17 @@ export type LiveEvent =
       text: string;
     }
   | {
-      type: "rtc.offer_requested" | "rtc.close_requested" | "rtc.disconnected";
+      type: "rtc.offer_requested";
+      providerGen: number;
+      channel?: RtcEventChannel;
+    }
+  | {
+      type: "rtc.command";
+      providerGen: number;
+      data?: string;
+    }
+  | {
+      type: "rtc.close_requested" | "rtc.disconnected";
       providerGen: number;
     }
   | {
@@ -3158,6 +3168,31 @@ export interface IceCandidateSummary {
   relayProtocol?: "udp" | "tcp" | "tls";
 }
 /**
+ * A data channel whose messages the page passes to the server and back, unchanged.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RtcEventChannel".
+ */
+export interface RtcEventChannel {
+  label: string;
+  /**
+   * Separates the messages of an old peer from the current one.
+   */
+  connection: number;
+  /**
+   * A message containing this silences the remote audio.
+   */
+  mute: string;
+  /**
+   * A message containing this restores it.
+   */
+  unmute: string;
+  /**
+   * The page sends this before it gives up the peer.
+   */
+  farewell: string;
+}
+/**
  * Browser observation timed from the initial call gesture. Candidate metadata excludes addresses and credentials.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3185,7 +3220,8 @@ export interface CallStartMark {
     | "ice_first_candidate"
     | "provider_ready"
     | "ready_tone_started"
-    | "ready_tone_skipped";
+    | "ready_tone_skipped"
+    | "ready_tone_ended";
   atMs: number;
   sinceClickMs: number;
   candidateKinds?: IceCandidateKind[];

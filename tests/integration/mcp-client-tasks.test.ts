@@ -518,11 +518,17 @@ test('Gemini receives a delayed MCP task reply as quoted text at an idle boundar
   const done = delivered(runtime, id);
   server.set('completed');
   await done;
-  peer.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
-  time.advance(1000);
-  const parts = peer.frames.flatMap(
-    ({ clientContent }) => clientContent?.turns.flatMap(({ parts }) => parts) ?? [],
-  );
+  peer.status('idle');
+  const sent = () => peer.inputs().flatMap(({ texts }) => texts.map((text) => ({ text })));
+  for (
+    let tries = 0;
+    !sent().some(({ text }) => text.includes('already in your')) && tries < 400;
+    tries++
+  ) {
+    time.advance(1000);
+    await Bun.sleep(5);
+  }
+  const parts = sent();
   const payloads = parts.filter(({ text }) => text.includes(answer));
   // One path: the full text enters as the silent tool result, the announcement only points to it.
   expect(payloads).toHaveLength(1);

@@ -2,6 +2,7 @@ import type { AudioControl } from '@ovh/core/contracts';
 import type { DeviceState } from '../../apps/web/client/ports';
 import { RtcMedia } from '../../apps/web/platform/rtc';
 import { rtcMeter } from '../../apps/web/platform/rtc-meter';
+import { rtcSilence } from '../../apps/web/platform/rtc-silence';
 const report = document.querySelector('pre')!;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function run() {
@@ -36,6 +37,7 @@ async function run() {
       peer: () => (peer = new RTCPeerConnection()),
       audio: () => document.createElement('audio'),
       meter: (stream) => rtcMeter(context, stream),
+      silence: () => rtcSilence(context, document.createElement('audio')),
       stream: (t) => new MediaStream([t]),
       scheduler: {
         after(ms, work) {

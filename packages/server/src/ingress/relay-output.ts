@@ -215,7 +215,7 @@ export function connectionSignal(session: Session, reason: string, message?: str
 
 export function recordInactiveProviderEvent(store: Store, id: SessionId, event: LiveEvent): void {
   if (event.type === 'error') recordLiveError(store, id, event);
-  else if (['usage', 'closed', 'rtc.close_requested', 'transportRenewed'].includes(event.type))
+  else if (['usage', 'closed', 'rtc.close_requested'].includes(event.type))
     store.recordEvent(id, `live.${event.type}`, reportedLiveEvent(event));
 }
 

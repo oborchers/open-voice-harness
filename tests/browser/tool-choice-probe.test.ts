@@ -7,6 +7,7 @@ import { browserClient } from '../live/tool-choice/client';
 import { providerIds } from '../live/tool-choice/providers';
 import { runOnce } from '../live/tool-choice/run';
 import { replacementTiming } from '../live/tool-choice/session';
+import { dataPeer } from './data-peer';
 
 /** Half a second of a tone, standing in for a recording. */
 const recording = () =>
@@ -16,15 +17,24 @@ for (const provider of providerIds)
   for (const input of ['speech', 'typed'] as const) {
     const how = input === 'speech' ? 'speaks' : 'types';
     test(`the probe ${how} into a ${provider} call of the web app`, async () => {
-      let loudest = 0;
+      let heard = 0;
       const result = await runOnce({
         input,
         recording,
-        sound: (loudness) => (loudest = Math.max(loudest, loudness)),
         provider,
         probe: probeCases[0]!,
         secret: () => undefined,
-        connect: browserClient,
+        // Gemini's data channel needs a real peer, which the replacement's page plays.
+        connect: async (url) => {
+          const client = await browserClient(url, dataPeer);
+          return {
+            ...client,
+            async close() {
+              heard = await client.received();
+              await client.close();
+            },
+          };
+        },
         timing: { ...replacementTiming, readyMs: 20000, maxMs: 15000, quietMs: 1000 },
         maxCostUsd: 0.1,
         replacement: 'faithful',
@@ -33,8 +43,9 @@ for (const provider of providerIds)
         failures: [],
         errors: [],
       });
-      // Only Gemini's microphone audio passes the server, so only there the recording shows.
-      if (provider === 'gemini-live') expect(loudest > 4000).toBe(input === 'speech');
+      // The page's microphone arrives at the peer that stands in for Google.
+      if (provider === 'gemini-live')
+        expect({ input, heard: heard > 0.001 }).toEqual({ input, heard: input === 'speech' });
     }, 60000);
   }
 

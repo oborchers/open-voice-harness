@@ -91,14 +91,58 @@ export interface GptSessionUpdate {
 }
 /**
  * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
+ * via the `definition` "GeminiInteractionRequest".
+ */
+export interface GeminiInteractionRequest {
+  model: string;
+  store: false;
+  system_instruction?: string;
+  generation_config?: {
+    speech_config?: {
+      voice?: string;
+      language?: string;
+    }[];
+    audio_config?: {
+      start_of_speech_sensitivity?: "low" | "high";
+      end_of_speech_sensitivity?: "low" | "high";
+      prefix_padding_ms?: number;
+      silence_duration_ms?: number;
+    };
+  };
+  tools?: JsonValue[];
+  input?: JsonValue[];
+  input_mode?: "silent";
+}
+/**
+ * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
+ * via the `definition` "GeminiInput".
+ */
+export interface GeminiInput {
+  event_type: "input";
+  content: {
+    type: "text";
+    text: string;
+  }[];
+  mode?: "queue" | "silent";
+}
+/**
+ * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
+ * via the `definition` "GeminiFunctionResult".
+ */
+export interface GeminiFunctionResult {
+  event_type: "function_result";
+  call_id: string;
+  name: string;
+  is_error: boolean;
+  result: JsonValue;
+}
+/**
+ * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
  * via the `definition` "GeminiToolUpdate".
  */
 export interface GeminiToolUpdate {
-  contextUpdate: {
-    tools: {
-      tools: JsonValue[];
-    };
-  };
+  event_type: "interaction.update";
+  tools: JsonValue[];
 }
 /**
  * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
