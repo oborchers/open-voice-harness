@@ -25,7 +25,7 @@ export const skillSearchHint =
  * How a description usually starts the sentence that says when its skill applies. Many say it only
  * after what the skill does, and without it a model does not know that there is something to load.
  */
-const whenStarts = /^(?:Use|Verwende|Verwenden|Nutze|Nutzen)\b/u;
+const whenStarts = /^(?:Use|Applies|Triggers|Verwende|Verwenden|Nutze|Nutzen)\b/u;
 
 /** Cut between two words when it is too long. */
 function cut(sentence: string, limit: number): string {

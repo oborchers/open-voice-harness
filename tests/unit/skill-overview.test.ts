@@ -26,6 +26,8 @@ test('adds the sentence that says when the skill applies, wherever it stands', (
     'Use when someone asks who owes whom.',
     'Use for shared costs.',
     'Use this to settle up.',
+    'Applies when costs are shared.',
+    'Triggers on shared costs.',
     'Verwenden bei gemeinsamen Ausgaben.',
     'Verwende das zum Abrechnen.',
     'Nutze das nach einem Ausflug.',

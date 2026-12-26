@@ -2416,7 +2416,8 @@ Voice, its Responses delegate and built-in task models receive the resolved
 rules, the agent catalog and a short overview of every skill: its name, the first
 sentence of its description, up to 80 characters, and, when there is one, the
 first later sentence that says when the skill applies, up to 120. Such a sentence
-begins with `Use`, `Verwende`, `Verwenden`, `Nutze` or `Nutzen`. A description
+begins with `Use`, `Applies`, `Triggers`, `Verwende`, `Verwenden`, `Nutze` or
+`Nutzen`. A description
 that already begins with one of these words shows that sentence up to 120
 characters. A sentence ends at `.`, `!` or `?` before a capital letter and is cut
 between two words. The models are told that a skill may cover more than the
