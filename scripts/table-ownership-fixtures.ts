@@ -23,9 +23,17 @@ export function tableOwnershipFixtures(): number {
     ['bun', 'scripts/table-ownership.ts', base + 'second-writer'],
     'only inbox/read-state.ts writes inbox_read_preferences',
   );
+  // A map of its own: every listed table needs a schema step, and one that has it passes.
+  run(['bun', 'scripts/table-ownership.ts', base + 'leftover', base + 'leftover/kept.json'], {
+    quiet: true,
+  });
+  rejects(
+    ['bun', 'scripts/table-ownership.ts', base + 'leftover', base + 'leftover/ownership.json'],
+    'notes lists removed_table, which no schema step creates',
+  );
   const allowed = ['own', 'read', 'composition', 'schema', 'loop-own'];
   for (const fixture of allowed)
     run(['bun', 'scripts/table-ownership.ts', base + fixture], { quiet: true });
-  return invalid.length + allowed.length + 1;
+  return invalid.length + allowed.length + 3;
 }
 if (import.meta.main) console.log(`${tableOwnershipFixtures()} table ownership fixtures passed`);

@@ -1,0 +1,6 @@
+{
+  "coreOwnership": [
+    { "name": "schema", "folders": ["migrations"], "files": [] },
+    { "name": "notes", "folders": [], "files": [], "tables": ["kept_table", "removed_table"] }
+  ]
+}

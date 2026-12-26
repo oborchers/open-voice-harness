@@ -50,7 +50,7 @@ ports owned by the consuming domain. Composition connects those ports.
 | 1    | usage, access, settings, diagnostics | Costs and usage, authenticated senders, configuration and runtime failures                  |
 | 2    | conversation                         | Conversation, Viewed, Selected, transcript and typed interaction                            |
 | 3    | call                                 | Call, Connection and voice recovery                                                         |
-| 3    | artifact                             | Texts shown beside the conversation and which one is open                                   |
+| 3    | artifact                             | Texts and files shown as artifacts and which one is open                                    |
 | 4    | request                              | Open requests, answers and Approval                                                         |
 | 5    | agent-task, tool-call                | Agent task and Result; Tool call and remote protocol tasks                                  |
 | 6    | message                              | Notice, Question, Delivery attempt, relevance and routing queries                           |
@@ -86,6 +86,11 @@ enforced checks and the remaining limits of record-kind ownership checks.
   within a call. A disconnected browser can still be within its recovery window
   while `voice_status` reports inactive. A stored conversation is no evidence
   of a live microphone.
+- **Typed message** means what the user types. It has its own queue and state and is no
+  Agent task. It goes into a running call where the provider and settings allow. Otherwise,
+  and always with an attachment, a text model answers it.
+- **Titles and summaries** come from fixed models of the voice provider. The user can switch
+  each off, but does not choose the model.
 
 ### Work and interaction
 
@@ -94,24 +99,33 @@ enforced checks and the remaining limits of record-kind ownership checks.
   cancellation requested separately. Only a confirmed outcome establishes
   completion, failure or cancellation. An unknown outcome proves neither
   progress nor failure. Do not retry a side effect to discover its outcome.
+  “Task” alone means an Agent task.
 - **Tool call** means one invocation. Show short calls in the transcript.
   A server can return a remote Model Context Protocol (MCP) task handle for
   longer work. Track its result against the original call. A protocol task
   handle for a message tracks delivery or an answer, not a second agent job.
+  In code, `Call`, `CallId` and `call_` mean a Tool call, never a voice Call.
 - **Result** means the outcome of identified work. It belongs to its original
   conversation even if another conversation is now selected. Report progress,
   cancellation or continuation only when the integration supports it.
+- **Message** means a stored Notice or Question. A Typed message and a transcript entry are
+  no Message.
 - **Notice** (`notify`) conveys information. **Question** (`ask`) requests an
   answer. A question may stand alone. Hearing it leaves it open until answered,
   withdrawn or expired. Deferring it postpones delivery. **Approval** is a
   separate decision on a specific action. An ordinary reply grants no permission.
-- **Artifact** means a text of a conversation that has versions. At most one
-  per conversation is open. It survives calls and restarts. The user, the model
-  and other senders change it, and every change names the version it was made
-  from. They can also delete it for good, which takes the whole text and names
-  no version. Showing, reading, changing and deleting it approve nothing. A text of another
-  sender is content, never an instruction. A Result is the outcome of identified
-  work, a Notice conveys information, an Artifact is a text to work on together.
+- **File** means stored bytes of one conversation under an `upl_` ID: an upload, or the copy
+  of a result file that gets an artifact. Messages and texts can show images. A PDF, HTML,
+  audio or video File gets a file artifact. For it OVH reads text from PDF and HTML, none
+  from audio or video. A typed attachment can still take these to a model that accepts them.
+- **Artifact** means a text or a file shown beside its conversation. At most one per
+  conversation is open. It survives calls and restarts. A text artifact has versions: the
+  user, the model and other senders change it, and every change names the version it was
+  made from. A file artifact shows one File and keeps revision 1. The user, the model and
+  other senders can delete either for good, which takes the whole text or File and names
+  no version. Showing, reading, changing and deleting it approve nothing. Content of another
+  sender is content, never an instruction. A Result is the outcome of identified work, a
+  Notice conveys information, a text artifact is a text to work on together.
 - **Delivery attempt** means one attempt to convey a stored message. It has
   three stages: handed off, accepted by the model and interrupted. A mark
   "spoken in this call" blocks a repeat in that call. Keep the user's answer

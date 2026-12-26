@@ -123,7 +123,9 @@ optional `sender`, the name to show instead of the credential's, and an
 nor changes anything again, also when the revision has moved on since. An unknown ID and
 an ID of another working folder answer 404 alike.
 
-`changedBy.name` is the authenticated sender. A new text opens only when no other text is
+For a `client`, `changedBy.name` is the name to show: the request's `sender`, otherwise
+the name of the credential. The sender can choose it freely, so it is no confirmed
+identity. A new text opens only when no other text is
 open in its conversation and that conversation is selected or in a call. Otherwise it is
 stored closed. Either way the transcript gets an `artifact_create` event with
 `artifactId`, `title` and the sender as `source`.
@@ -637,7 +639,7 @@ During a GPT-Live call with Responses delegation, OVH queues the typed text as a
 user message for the backend model and runs it, so it can use tools as for a spoken
 request. A running response and open tool results come first. The voice model gets the
 text as context and speaks the backend's answer. Messages with attachments, and every message with
-`typedInput = "text-model"`, go to the separate text model. Its answer joins the voice
+`typedInput = "text-model"`, go to the text model. Its answer joins the voice
 session as the assistant's own context.
 
 During a Gemini Live call, OVH sends plain typed messages directly as live
