@@ -24,6 +24,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { skillCatalog, sourcePrompt } from '@ovh/tools';
 import type { JsonValue } from '@ovh/core/contracts';
 import { loadSources } from '../../packages/server/src/bootstrap/sources';
+import { loadRules } from '../../packages/server/src/platform/source-loader';
 import { sourceFile, skillResource } from '../../packages/server/src/platform/source-files';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { modelPeer } from './model-peer';
@@ -60,6 +61,10 @@ function skill(
 }
 function outcome(envelope: { text: string }) {
   return JSON.parse(envelope.text) as { status: string; result: JsonValue };
+}
+function selectedRules(opts: ReturnType<typeof workspace>) {
+  const { levels } = loadRules(configuration(opts)).snapshot;
+  return levels.flatMap(({ kind, file }) => (file ? [{ kind, ...file }] : []));
 }
 function launch(opts: ReturnType<typeof workspace>) {
   const runtime = start(opts);
@@ -280,12 +285,12 @@ test.each(ruleNames)('selects %s first in both the OVH home and trusted project'
     put(join(opts.cwd, name), `project ${name}`);
   }
   trust(opts);
-  const { sources, ruleFiles } = loadSources(configuration(opts), []);
+  const { sources } = loadSources(configuration(opts), []);
   expect(sources.instructions).toEqual([
     { path: join(opts.home, first), text: `global ${first}`, source: 'global', trusted: true },
     { path: join(opts.cwd, first), text: `project ${first}`, source: 'project', trusted: true },
   ]);
-  expect(ruleFiles).toEqual([
+  expect(selectedRules(opts)).toEqual([
     { path: `~/global/${first}`, kind: 'global-rule', loaded: true },
     { path: `./${first}`, kind: 'project-rule', loaded: true },
   ]);
@@ -299,10 +304,10 @@ test('missing rules leave the level empty without diagnostics', () => {
   const opts = workspace();
   put(join(opts.cwd, '.claude'), 'A regular file at the optional directory path');
   trust(opts);
-  const { sources, ruleFiles } = loadSources(configuration(opts), []);
+  const { sources } = loadSources(configuration(opts), []);
   expect(sources.instructions).toEqual([]);
   expect(sources.diagnostics).toEqual([]);
-  expect(ruleFiles).toEqual([]);
+  expect(selectedRules(opts)).toEqual([]);
 });
 test('selected rule links are read in place and broken links do not fall back', () => {
   const opts = workspace();
@@ -316,12 +321,12 @@ test('selected rule links are read in place and broken links do not fall back', 
   put(join(opts.home, 'CLAUDE.md'), 'Global fallback');
   put(join(opts.cwd, 'CLAUDE.md'), 'Project fallback');
   trust(opts);
-  const { sources, ruleFiles } = loadSources(configuration(opts), []);
+  const { sources } = loadSources(configuration(opts), []);
   expect(sources.instructions).toEqual([
     { path: project, text: 'Shared rule', source: 'project', trusted: true },
   ]);
   expect(sources.diagnostics).toEqual([expect.stringContaining(`${global}: `)]);
-  expect(ruleFiles).toEqual([
+  expect(selectedRules(opts)).toEqual([
     { path: '~/global/AGENTS.override.md', kind: 'global-rule', loaded: false },
     { path: './AGENTS.md', kind: 'project-rule', loaded: true },
   ]);
@@ -472,8 +477,8 @@ test('selected Pi skills resolve aliases once and load the winning project skill
   expect(prompt).not.toMatch(/Global Pi|GLOBAL_BODY|PROJECT_BODY|LINKED_BODY/);
 
   const runtime = launch(opts);
-  const response = await fetch(new URL('/v1/settings/rule-files', runtime.url));
-  expect(await response.json()).toEqual([
+  const response = await fetch(new URL('/v1/settings/instructions', runtime.url));
+  expect(((await response.json()) as InstructionSettings).skills).toEqual([
     { path: './.pi/skills/example/SKILL.md', kind: 'skill', loaded: true },
     { path: './.agents/skills/linked/SKILL.md', kind: 'skill', loaded: true },
   ]);
@@ -700,7 +705,7 @@ test('startup logs malformed and dangling sources', () => {
   expect(events).toHaveLength(runtime.sources.diagnostics!.length);
 });
 
-test('browser rule files report the runtime snapshot and omit source contents', async () => {
+test('browser instruction settings report the runtime snapshot and omit source contents', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-rule-files-')));
   const home = join(root, 'private-home', 'home');
   const cwd = join(root, 'project');
@@ -734,15 +739,23 @@ test('browser rule files report the runtime snapshot and omit source contents', 
       `${invalid}: Error: Source must be a regular file`,
     );
     put(join(home, 'AGENTS.override.md'), 'Higher priority after start');
-    const response = await fetch(new URL('/v1/settings/rule-files', runtime.url));
+    const response = await fetch(new URL('/v1/settings/instructions', runtime.url));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(await response.json()).toEqual([
-      { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
-      { path: './AGENTS.override.md', kind: 'project-rule', loaded: false },
-      { path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true },
-      { path: '…/detached/SKILL.md', kind: 'skill', loaded: true },
-    ]);
+    const body = await response.text();
+    expect(body).not.toMatch(/rule contents|Skill contents|private-home|private-install/);
+    expect(JSON.parse(body)).toMatchObject({
+      next: {
+        levels: [
+          { kind: 'global-rule', file: { path: '~/home/AGENTS.md', loaded: true } },
+          { kind: 'project-rule', file: { path: './AGENTS.override.md', loaded: false } },
+        ],
+      },
+      skills: [
+        { path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true },
+        { path: '…/detached/SKILL.md', kind: 'skill', loaded: true },
+      ],
+    });
   } finally {
     runtime.close();
     rmSync(root, { force: true, recursive: true });
@@ -1207,6 +1220,8 @@ test('same-name skills from explicit directories outside the home have distinct 
     { installedPath: first, status: 'shadowed' },
     { installedPath: second, status: 'selected' },
   ]);
-  const legacy = await fetch(new URL('/v1/settings/rule-files', app.url));
-  expect(await legacy.json()).toEqual([{ path: '…/review/SKILL.md', kind: 'skill', loaded: true }]);
+  const response = await fetch(new URL('/v1/settings/instructions', app.url));
+  expect(((await response.json()) as InstructionSettings).skills).toEqual([
+    { path: '…/review/SKILL.md', kind: 'skill', loaded: true },
+  ]);
 });

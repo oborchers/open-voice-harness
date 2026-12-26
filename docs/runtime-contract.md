@@ -1654,32 +1654,26 @@ statements and 90% branches, config/tools 90% and 85%, adapters/API 85% and 80%.
 Generated validators and type-only contracts are excluded by named paths.
 Istanbul records branch coverage while running entirely on Bun.
 
-### API deprecations
+### API removals
 
-Set `"deprecated": true` and give the earliest removal date as
-`"x-sunset": "YYYY-MM-DD"` on the operation in `schemas/runtime.json`.
-Run `bun run generate` to validate the date and publish both markers in
-OpenAPI. Describe the replacement and date in the release notes. Release
-the deprecation before removing the operation. Removal is allowed from the
-`x-sunset` date (UTC) on. The removal check uses the date in the comparison
-contract and blocks early removal even if an oasdiff exception exists.
-Changes that move the sunset date earlier go through the standard oasdiff
-checks and exception process. The same process applies to parameter and
-field changes.
+OVH is Alpha, so a public operation, field or parameter can be removed at once.
+There is no notice period and no deprecation step. Name the removal and its
+replacement in the release notes.
 
-Record approved exceptions in `scripts/oasdiff-errors.txt`. Add a `#` comment
-with the public issue or pull request link and explain why the change is
-acceptable and how callers can adapt. Follow it with one line per finding
-using this format:
+The static check compares `schemas/openapi.json` with the baseline through
+`oasdiff` and fails on a break, so none happens by accident. To approve an
+intended break, add it to `scripts/oasdiff-errors.txt`. Add a `#` comment with
+the public issue or pull request link and explain why the change is acceptable
+and how callers can adapt. Follow it with one line per finding using this format:
 
 ```text
-ISSUE-ID YYYY-MM-DD <exact oasdiff ignore message>
+ISSUE-ID <exact oasdiff ignore message>
 ```
 
-Use the tracked issue ID and the last valid UTC date for the exception.
-Copy the exact ignore entry from oasdiff. The check rejects malformed and
-expired entries. Remove exceptions once the comparison no longer reports
-their findings.
+Use the tracked issue ID and copy the exact ignore entry from oasdiff. An entry
+only serves the pull request that adds it. After the merge the baseline holds
+the change, and the entry has no effect. Delete old entries and their comments
+when convenient. The check rejects malformed entries.
 
 ## Agent control
 
@@ -4011,14 +4005,6 @@ acknowledges the change on a supported voice connection. The `call` member
 reports that update as pending, applied, rejected or saved for the next call.
 Gemini Live handles reasoning with its voice model. See the
 [Live capability matrix](live-capabilities.md) for the applicable combinations.
-
-`GET /v1/settings/rule-files` is deprecated and can be removed from
-2027-01-25 (UTC) on. Use `GET /v1/settings/instructions`. Each
-`next.levels` entry with a `file` names a selected rule file:
-`next.levels[].kind`, `next.levels[].file.path` and
-`next.levels[].file.loaded`. A level with `file: null` has none. `skills`
-holds the same skill entries. Until then the old endpoint returns both as one
-list to browser operators.
 
 `GET /v1/settings/instructions` reports the loaded rule snapshot for the
 next call and new text-model requests, plus the active call snapshot if

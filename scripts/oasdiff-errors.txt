@@ -1,3 +1,8 @@
-# Format: ISSUE-ID YYYY-MM-DD <exact oasdiff ignore message>
+# Format: ISSUE-ID <exact oasdiff ignore message>
 # Add a comment with the public issue or pull request link and rationale.
-# The UTC expiry date is the last day the entry is valid.
+# A merged entry has no effect. Delete old entries when convenient.
+# DR-2041 (Veraltete Abfrage rule-files und Parameter older_before sofort löschen und die
+# Fristenregel für die Testphase aufheben)
+# https://github.com/oborchers/open-voice-harness/pull/385
+# The deprecated endpoint is removed while OVH is Alpha. Use GET /v1/settings/instructions.
+DR-2041 GET /v1/settings/rule-files API path removed before the sunset date `2027-01-25`

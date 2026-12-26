@@ -149,6 +149,42 @@ does not cover the web app, so measure again after a change of how the page rece
 The check runs in Chromium. In Playwright's WebKit the web app reports a blocked microphone with the
 probe's stand-in microphone, so a WebKit run needs its own stand-in first.
 
+## Interrupting and losing the connection
+
+`--interrupt-runs` and `--reconnect-runs` ask whether an answer survives what goes wrong while it
+is given. Each run is one call in which the model counts the twelve months, one sentence each,
+German and English in turn. They are spoken only.
+
+- **Interrupt:** at April a voice speaks over the count and asks for a sum. The page must be
+  playing then. The old answer must stop within 5 seconds of the voice, which Gemini Live reports as
+  an interruption and GPT-Live shows as the end of its playback. The caller must then hear the sum,
+  at most two months before it, no month after it and never December, in the same provider session.
+- **Lose the connection:** at April every media connection of the page closes without a farewell and
+  the page is offline for two seconds. The same call must have a provider again within 20 seconds
+  and be asked once to go on. The count may repeat the last month that was heard or the one before
+  it, or go on with the next one, and then runs month by month without a gap. After that the model
+  answers a sum. For this closing answer the model's transcript tells the content and the recording
+  only has to hold sound, because the transcription often mishears a single spoken number.
+
+What counts is what the caller could hear. The page records each connection as the app's playback
+element played it, silent while that element was muted or paused. The recording is transcribed
+again with `gpt-4o-mini-transcribe`, so these runs also need `OPENAI_API_KEY` for Gemini Live. The
+WAV files are in a folder beside the report (`<report>-disturbed/`). A run that never reached April
+or could not be transcribed counts as not checked. A run that would fail has its recordings transcribed
+a second time, and it fails only when both transcriptions say so. The report then keeps the first one
+as `misheard` if only the second passed. The times when the page played, went quiet and
+was asked to go on are in `marks` of the report.
+
+```sh
+bun run build
+bun tests/live/tool-choice-probe.ts --runs 0 --offer-runs 0 --interrupt-runs 2 --reconnect-runs 2 \
+  --max-usd 1 --report disturbed.json
+```
+
+This makes one run of each flow per provider and language, 8 runs. A release check takes two, see
+[release check](release-live-check.md). A real loss of the network can
+differ from this one, so it does not replace the check on a device.
+
 ## Paid run
 
 Build the web app once and install the browser. Put the keys only into the environment of the
@@ -546,6 +582,22 @@ replaced it and it is not counted here.
   With that sentence in the overview it handed over in every run.
 
 At least 2.22 USD was spent on these runs.
+
+### 2026-12-26, calibration of the disturbed flows, Gemini Live 1 and GPT-Live 1.1
+
+Commit `194a060b`, one run per provider, flow and language, 0.27 USD counted.
+
+| Flow      | Provider      | Runs | Hits | Observed                                                      |
+| --------- | ------------- | ---- | ---- | ------------------------------------------------------------- |
+| interrupt | GPT-Live 1.1  | 2    | 2    | the old playback ended 1.4 and 1.6 s after the voice began    |
+| interrupt | Gemini Live 1 | 2    | 2    | Google reported the interruption after 0.5 and 1.3 s          |
+| reconnect | GPT-Live 1.1  | 2    | 0    | heard up to March, the continuation began at May              |
+| reconnect | Gemini Live 1 | 2    | 0    | heard up to February and March, the continuation began at May |
+
+In the reconnect runs the transcript had run ahead of the sound: it held April, which the caller
+never heard, and the new provider session went on after it. This was a fault of the product, not of
+the check. DR-2040 fixed it: with that change all 4 GPT-Live runs and all 7 Gemini Live runs of this
+flow went on at the right place.
 
 ## Waiting cases of Gemini Live
 

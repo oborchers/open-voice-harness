@@ -69,13 +69,13 @@ test('every live provider of the product has a probe and needs a result', () => 
   });
 });
 
-test('passes with every probed flow and names the flows without a probe', () => {
+test('passes with every core flow, each of them probed', () => {
   folder((path) => {
     record([report(passing())], path);
     const outcome = check(path);
     expect(outcome.open).toEqual([]);
     expect(outcome.lines[1]).toStartWith(`gpt-live: ${coreSlots().length} of `);
-    expect(outcome.lines.join()).toContain('not checked for any provider: Interrupt and go on');
+    expect(outcome.lines.join()).not.toContain('No probe yet');
   });
   for (const { id, probe } of coreFlows.filter((entry) => entry.probe)) {
     const checked = new Set(coreSlots().flatMap((slot) => (slot.flow === id ? [slot.input] : [])));
@@ -89,9 +89,11 @@ test('the media connection makes only the flows that check it stale', () => {
     const { open, lines } = check(path, { ...current, connection: 'n2' });
     expect(open).toEqual(['gpt-live']);
     expect(lines.filter((line) => line.includes('stale'))).toEqual(
-      ['de', 'en'].map(
-        (language) =>
-          `  first-answer-${language} speech: stale, changed since the run of 2030-01-02: connection`,
+      ['interrupt', 'reconnect', 'first-answer'].flatMap((flow) =>
+        ['de', 'en'].map(
+          (language) =>
+            `  ${flow}-${language} speech: stale, changed since the run of 2030-01-02: connection`,
+        ),
       ),
     );
   });

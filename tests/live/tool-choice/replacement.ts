@@ -19,6 +19,8 @@ import {
   sentences,
 } from './cases';
 import type { ProviderId, ReplacementPorts } from './providers';
+import { MonthModel, type Disturbed, type MonthOutput } from './replacement-months';
+import { interjection, monthTask } from './months';
 
 /**
  * `late` uses a found tool only in the next turn, `stale` still calls a removed one. With
@@ -36,7 +38,9 @@ export const behaviours = [
 ] as const;
 /** Longer than the quiet time that ends a turn against the replacement. */
 const handoffStartMs = 800;
-export type Behaviour = (typeof behaviours)[number];
+export type Behaviour = (typeof behaviours)[number] | Disturbed;
+/** How the text of `resume_gap` in the default profile begins. */
+const resumeStart = 'The connection dropped briefly and is back';
 
 interface Step {
   name: string;
@@ -139,6 +143,10 @@ function sentencePlay(prompt: string): Play | undefined {
 
 const prompts = [
   ...(['de', 'en'] as const).map((language) => firstAnswerUtterance(language).prompt),
+  ...(['de', 'en'] as const).flatMap((language) => [
+    monthTask(language).prompt,
+    interjection(language).prompt,
+  ]),
   ...allCases.map(({ prompt }) => prompt),
   ...Object.values(offerTurns).flatMap((turns) => Object.values(turns)),
 ];
@@ -173,11 +181,45 @@ const geminiUsage = {
  * GPT-Live's end of the media connection. Its transcripts come from the control connection, so the
  * page only gets the sign to send audio.
  */
-function mediaPeer() {
+function mediaPeer(dropped: () => void) {
   let page: Page | undefined;
   return {
-    answer: registerPeer({ attach: (attached) => (page = attached), command() {} }),
+    answer: registerPeer({ attach: (attached) => (page = attached), command() {}, dropped }),
     speak: () => page?.emit({ event_type: geminiProviderKeys.audioStarted }),
+    tone: (hz: number, ms: number) => page?.tone?.(hz, ms),
+    hush: () => page?.hush?.(),
+  };
+}
+
+/** Where the month model speaks to, in Google's data channel messages. */
+function geminiMonths(google: ReturnType<typeof geminiPeer>): MonthOutput {
+  let id = 0;
+  const transcript = () => `months_${id}`;
+  return {
+    begin() {
+      id++;
+      google.emit({ event_type: geminiProviderKeys.audioStarted, stream_id: 'out' });
+      google.emit({
+        event_type: geminiProviderKeys.transcriptStarted,
+        transcript_id: transcript(),
+        source: 'model',
+      });
+    },
+    text: (words) =>
+      google.emit({
+        event_type: geminiProviderKeys.transcriptDelta,
+        transcript_id: transcript(),
+        transcription_type: 'final',
+        text: words,
+      }),
+    tone: google.tone,
+    end() {
+      google.emit({ event_type: 'output.transcript.stop', transcript_id: transcript() });
+      google.emit({ event_type: 'output.audio.stop', stream_id: 'out' });
+      google.status('idle', geminiUsage);
+    },
+    interrupted: () => google.emit({ event_type: geminiProviderKeys.interrupted }),
+    hush: google.hush,
   };
 }
 
@@ -186,7 +228,8 @@ export function replacementProvider(
   behaviour: Behaviour,
   media?: boolean,
 ): Replacement {
-  const sound = media && id === 'gpt-live' ? mediaPeer() : undefined;
+  const lost = () => months.lost();
+  const sound = media && id === 'gpt-live' ? mediaPeer(lost) : undefined;
   const waiting = new Map<string, () => void>();
   let connection: LiveSocketEvents | undefined;
   const heard = new Set<string>();
@@ -194,8 +237,21 @@ export function replacementProvider(
   let delegation = '';
   // Gemini's data channel passes the page, so the stand-in for Google takes its place.
   const google =
-    id === 'gemini-live' ? geminiPeer((frame) => queueMicrotask(() => gemini(frame))) : undefined;
+    id === 'gemini-live'
+      ? geminiPeer((frame) => queueMicrotask(() => gemini(frame)), undefined, lost)
+      : undefined;
   const emit = (value: object) => connection?.message(JSON.stringify(value));
+  /** GPT-Live reports no interruption: the sound just ends. */
+  const gptMonths: MonthOutput = {
+    begin() {},
+    text: (words) => say(words),
+    tone: (hz, ms) => sound?.tone(hz, ms),
+    end: () =>
+      emit({ type: gptProviderEvents.usageUpdated, event_id: 'usage', usage: { seconds: 12 } }),
+    interrupted() {},
+    hush: () => sound?.hush(),
+  };
+  const months = new MonthModel(google ? geminiMonths(google) : gptMonths, behaviour);
   const answered = (key: string) => {
     waiting.get(key)?.();
     waiting.delete(key);
@@ -248,6 +304,7 @@ export function replacementProvider(
   }
 
   async function play(prompt: string, typed: boolean): Promise<void> {
+    if (months.takes(prompt)) return months.hear(prompt);
     const { steps, answer } = playFor(prompt, behaviour);
     if (steps.length && !google) await handOff();
     for (const step of steps) await call(step);
@@ -305,6 +362,7 @@ export function replacementProvider(
   }
 
   function gpt(frame: Frame, raw: string): void {
+    if (raw.includes(resumeStart)) months.resume();
     if (frame.type === gptProviderEvents.startSession)
       emit({ type: gptProviderEvents.sessionStarted, session: { id: 'replacement' } });
     const ack = acknowledgments[frame.type ?? ''];
@@ -320,11 +378,13 @@ export function replacementProvider(
 
   /** What the page passes on from the server: typed words and tool results. */
   function gemini(frame: GeminiFrame): void {
+    if (frame.content?.some(({ text }) => text.includes(resumeStart))) return months.resume();
     if (frame.content) hearText(frame.content.map(({ text }) => text).join(' '));
   }
 
   const sockets: LiveSocketFactory = google?.factory ?? {
     open(events) {
+      months.lost();
       connection = events;
       queueMicrotask(() => events.open());
       return {
@@ -339,7 +399,13 @@ export function replacementProvider(
   };
   return {
     sockets,
-    ...(google && { http: google.factory.http }),
+    ...(google && {
+      http: ((request) => {
+        // A request beside the media exchange creates the interaction of a new session.
+        if (!request.url.endsWith(':webrtc')) months.lost();
+        return google.factory.http(request);
+      }) satisfies ReplacementPorts['http'],
+    }),
     ...(sound && { answer: sound.answer }),
     hear(utterance) {
       transcribe(spokenText(utterance));

@@ -24,8 +24,8 @@ input of its own.
 | catalog      | use a tool of a large catalog       | spoken/typed | 2 hits of 3 runs    | 11 hits of 12  |
 | none         | answer without a tool               | spoken/typed | 2 hits of 3 runs    | 11 hits of 12  |
 | offer        | use a tool that joins during a call | spoken/typed | 1 hit of 2 runs     | 6 hits of 8    |
-| interrupt    | interrupt and go on                 |              | no probe yet        |                |
-| reconnect    | lose the connection                 |              | no probe yet        |                |
+| interrupt    | interrupt and go on                 | spoken       | 1 hit of 2 runs     | 3 hits of 4    |
+| reconnect    | lose the connection                 | spoken       | 1 hit of 2 runs     | 3 hits of 4    |
 | first-answer | complete start of the first answer  | spoken       | 2 hits of 2 runs    | 4 hits of 4    |
 
 A provider must pass both, and the gate names each on its own. The whole flow counts all its cases
@@ -36,6 +36,10 @@ not count in the sum.
 `first-answer` runs with `--first-answer-runs` and needs `OPENAI_API_KEY` for both providers, see
 [start of the first answer](tool-choice-probe.md#start-of-the-first-answer). A typed request comes
 back over the same way, so it is checked spoken only.
+
+`interrupt` and `reconnect` run with `--interrupt-runs` and `--reconnect-runs`, are judged by what
+the caller could hear and are spoken only, see
+[interrupting and losing the connection](tool-choice-probe.md#interrupting-and-losing-the-connection).
 
 A flow without a probe is listed as not checked in every output. It never counts as passed, and it
 does not block a release. A provider of the adapter list without a result is not checked and blocks.
@@ -56,8 +60,8 @@ live provider code), `call` (what passes speech, typed text and results through 
 (the probe itself) and `connection` (how the page and the server set up, play and recover the media
 connection, with the microphone gate, voice detection and the browser's audio device). The first
 five make every
-result stale. `connection` makes only the results of `first-answer` stale, and later those of
-`interrupt` and `reconnect`. The rest of the web app, the documentation and the HTTP routes are not
+result stale. `connection` makes only the results of `first-answer`, `interrupt` and `reconnect`
+stale. The rest of the web app, the documentation and the HTTP routes are not
 part of the checksum. The files are listed in
 [`release-checksum.ts`](../scripts/release-checksum.ts). Every change of a listed file counts, also
 of a comment or a settings label in it. The list is explicit: records of the core store that fill a
@@ -73,10 +77,10 @@ such a change.
 
    ```sh
    bun run build
-   bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --max-usd 1.75 --report gpt-live-speech.json --record
-   bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --runs 24 --offer-runs 4 --max-usd 1.25 --report gpt-live-typed.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --max-usd 1.1 --report gemini-live-speech.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.9 --report gemini-live-typed.json --record
+   bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.95 --report gpt-live-speech.json --record
+   bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --runs 24 --offer-runs 4 --max-usd 1.15 --report gpt-live-typed.json --record
+   bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.25 --report gemini-live-speech.json --record
+   bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.65 --report gemini-live-typed.json --record
    ```
 
 4. Commit the files in `tests/live/results/` with a pull request. Code that changes after the runs
@@ -110,7 +114,7 @@ Every output of the gate shows the exception with its reason until it is removed
 
 ## Cost
 
-One full check is 120 runs. The agreed limit is 5 USD per check and 20 USD per month. The limits of
+One full check is 136 runs. The agreed limit is 5 USD per check and 20 USD per month. The limits of
 the four commands above add up to 5 USD, apart from what one last run costs above its reservation.
 The monthly limit is not enforced.
 
@@ -125,19 +129,21 @@ The limit counts an upper bound for each run, told by the cause of what the prov
 
 The allowance of Gemini Live holds the steps that Google reported. It counts only for a call whose
 turns all finished within their time limit and without an error. After a turn that was cut off, a
-step can be unreported, and the run counts as its reservation.
+step can be unreported, and the run counts as its reservation. A Gemini Live `reconnect` run cuts
+an answer off on purpose, so it always counts so.
 
-The counted amount of a full check, worked out from the reports of 2026-12-25 and 2026-12-26. These
-have no call duration, so GPT-Live counts the longest calls seen with a final time, plus a margin.
-It is a forecast and not a measurement:
+The counted amount of a full check, worked out from the reports of 2026-12-25 and 2026-12-26. The
+older ones have no call duration, so GPT-Live counts the longest calls seen with a final time, plus
+a margin. The disturbed flows count the mean of their calibration runs, except the reservation for a
+`reconnect` run of Gemini Live. It is a forecast and not a measurement:
 
 | Command            | Runs | Counted about | `--max-usd` |
 | ------------------ | ---- | ------------- | ----------- |
-| GPT-Live, spoken   | 32   | 1.29 USD      | 1.75        |
-| GPT-Live, typed    | 28   | 0.92 USD      | 1.25        |
-| Gemini Live spoken | 32   | 0.64 USD      | 1.10        |
-| Gemini Live typed  | 28   | 0.51 USD      | 0.90        |
-| Together           | 120  | 3.36 USD      | 5.00        |
+| GPT-Live, spoken   | 40   | 1.66 USD      | 1.95        |
+| GPT-Live, typed    | 28   | 0.92 USD      | 1.15        |
+| Gemini Live spoken | 40   | 1.08 USD      | 1.25        |
+| Gemini Live typed  | 28   | 0.51 USD      | 0.65        |
+| Together           | 136  | 4.17 USD      | 5.00        |
 
 The gate prints the known cost of the recorded results, which is less than what the limit counted.
 Each new command has its own limit and knows nothing about earlier ones. Add up the `charged` lines,

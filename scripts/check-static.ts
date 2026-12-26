@@ -4,7 +4,7 @@ import { productionLicenses, audit } from './supply';
 import { run } from './run';
 import { fixtures } from './fixtures';
 import { withoutGitEnvironment } from './environment';
-import { assertOperationRemovals, oasdiffExceptions } from './contract-policy';
+import { oasdiffExceptions } from './contract-policy';
 import { checkBase } from './check-base';
 import { checkQuality } from './check-quality';
 
@@ -12,22 +12,23 @@ scanTracked();
 if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
 run(['python3', 'tests/local-service/test_service.py']);
 const base = await checkBase();
-const baseline = Bun.spawnSync(['git', 'show', `${base}:schemas/openapi.json`], {
-  env: withoutGitEnvironment(),
-  stdout: 'pipe',
-  stderr: 'pipe',
-});
-if (baseline.exitCode !== 0)
-  throw new Error(`OpenAPI baseline unavailable at ${base}: ${baseline.stderr.toString().trim()}`);
-const today = new Date().toISOString().slice(0, 10);
-const ignore = oasdiffExceptions(await Bun.file('scripts/oasdiff-errors.txt').text(), today);
+function atBase(path: string): string {
+  const shown = Bun.spawnSync(['git', 'show', `${base}:${path}`], {
+    env: withoutGitEnvironment(),
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (shown.exitCode !== 0)
+    throw new Error(`${path} unavailable at ${base}: ${shown.stderr.toString().trim()}`);
+  return shown.stdout.toString();
+}
+const baseline = atBase('schemas/openapi.json');
+const ignore = oasdiffExceptions(
+  await Bun.file('scripts/oasdiff-errors.txt').text(),
+  atBase('scripts/oasdiff-errors.txt'),
+);
 run(['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
 run(['bun', 'scripts/generate.ts', '--check']);
-assertOperationRemovals(
-  baseline.stdout.toString(),
-  await Bun.file('schemas/openapi.json').text(),
-  today,
-);
 await checkQuality();
 run(['bun', '--bun', 'node_modules/.bin/knip']);
 scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], false);
@@ -58,7 +59,7 @@ run(['gitleaks', 'dir', 'packages', '--no-banner', '--redact', '--config', '.git
 for (const path of ['apps', 'schemas', 'scripts', 'tests'])
   run(['gitleaks', 'dir', path, '--no-banner', '--redact', '--config', '.gitleaks.toml']);
 run(['gitleaks', 'git', '--no-banner', '--redact', `--log-opts=${base}..HEAD`]);
-await Bun.write('coverage/openapi-base.json', baseline.stdout);
+await Bun.write('coverage/openapi-base.json', baseline);
 await Bun.write('coverage/oasdiff-errors.txt', ignore);
 run([
   'oasdiff',

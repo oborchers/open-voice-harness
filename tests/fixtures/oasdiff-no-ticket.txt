@@ -1,1 +1,1 @@
-2099-12-31 GET /v1/test API path removed without deprecation
+GET /v1/test API path removed without deprecation

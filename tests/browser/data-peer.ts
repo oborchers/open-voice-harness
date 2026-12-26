@@ -4,7 +4,10 @@ import { answeringPeer } from '../fixtures/gemini-page';
 type ProviderWindow = typeof window & {
   providerOpened(answer: string): Promise<void>;
   providerCommand(answer: string, data: string): Promise<void>;
+  providerDropped(answer: string): Promise<void>;
   providerSend(data: string): void;
+  providerTone(hz: number, ms: number): void;
+  providerHush(): void;
   providerClosed?: boolean;
 };
 
@@ -17,10 +20,19 @@ function replaceDataPeerAnswer(speaks: boolean) {
   const view = window as unknown as ProviderWindow;
   const Native = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends Native {
+    private fixture = '';
+
+    override close(): void {
+      if (this.fixture) void view.providerDropped(this.fixture);
+      this.fixture = '';
+      super.close();
+    }
+
     override async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
       const fixture = description.sdp ?? '';
       if (description.type !== 'answer' || !/s=data-peer-/.test(fixture))
         return super.setRemoteDescription(description);
+      this.fixture = fixture;
       const provider = new Native();
       const found: RTCIceCandidate[] = [];
       provider.onicecandidate = ({ candidate }) => {
@@ -37,13 +49,23 @@ function replaceDataPeerAnswer(speaks: boolean) {
       // A tone of one second stands for each answer that the stand-in starts.
       const voice = speaks ? new AudioContext() : undefined;
       const sound = voice?.createMediaStreamDestination();
+      const running = new Set<OscillatorNode>();
+      view.providerTone = (hz, ms) => {
+        if (!voice) return;
+        const tone = voice.createOscillator();
+        tone.frequency.value = hz;
+        tone.connect(sound!);
+        tone.onended = () => running.delete(tone);
+        running.add(tone);
+        tone.start();
+        tone.stop(voice.currentTime + ms / 1000);
+      };
+      view.providerHush = () => {
+        for (const tone of running) tone.stop();
+      };
       view.providerSend = (data) => {
         own.send(new TextEncoder().encode(data));
-        if (!voice || !data.includes('"output.audio.start"')) return;
-        const tone = voice.createOscillator();
-        tone.connect(sound!);
-        tone.start();
-        tone.stop(voice.currentTime + 1);
+        if (data.includes('"output.audio.start"')) view.providerTone(440, 1000);
       };
       provider.ondatachannel = ({ channel }) => {
         channel.onmessage = ({ data }) => void view.providerCommand(fixture, String(data));
@@ -90,6 +112,7 @@ export async function dataPeer(
   const owner = (source: { page: Page }) => source.page;
   await target.exposeBinding('providerOpened', (source, answer: string) => {
     const page = owner(source);
+    const gone = () => {};
     answeringPeer(answer)?.attach({
       emit: (event) =>
         void page
@@ -97,11 +120,23 @@ export async function dataPeer(
             (data) => (window as unknown as ProviderWindow).providerSend(data),
             JSON.stringify(event),
           )
-          .catch(() => {}),
+          .catch(gone),
+      tone: (hz, ms) =>
+        void page
+          .evaluate(
+            ([pitch, long]) => (window as unknown as ProviderWindow).providerTone(pitch!, long!),
+            [hz, ms],
+          )
+          .catch(gone),
+      hush: () =>
+        void page.evaluate(() => (window as unknown as ProviderWindow).providerHush()).catch(gone),
     });
   });
   await target.exposeBinding('providerCommand', (_source, answer: string, data: string) => {
     answeringPeer(answer)?.command(data);
+  });
+  await target.exposeBinding('providerDropped', (_source, answer: string) => {
+    answeringPeer(answer)?.dropped?.();
   });
   await target.addInitScript(replaceDataPeerAnswer, speaks);
 }

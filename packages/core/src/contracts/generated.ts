@@ -4790,11 +4790,6 @@ export interface InboxReadInput {
       id: string;
     } | null;
   } | null;
-  /**
-   * @deprecated
-   * Deprecated alias for cursor.resultsBefore. Accepted until at least 2027-01-18.
-   */
-  older_before?: number | null;
   offset: number | null;
   /**
    * Exact inbox item ID for its detail, or null to list.

@@ -1,4 +1,4 @@
-import type { InstructionSnapshot, ResolvedSources } from '@ovh/core/contracts';
+import type { ResolvedSources } from '@ovh/core/contracts';
 import { resolveSources, sourcePrompt } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { mcpSources } from './mcp-sources';
@@ -29,10 +29,6 @@ export function withRules(sources: ResolvedSources, rules: LoadedRules): Resolve
     origins,
     diagnostics: [...rules.diagnostics, ...(sources.diagnostics ?? [])],
   };
-}
-
-export function selectedRuleFiles(snapshot: InstructionSnapshot) {
-  return snapshot.levels.flatMap(({ kind, file }) => (file ? [{ kind, ...file }] : []));
 }
 
 export function loadSources(
@@ -69,6 +65,5 @@ export function loadSources(
     sources: resolved,
     catalog: sources,
     prompt: sourcePrompt(resolved),
-    ruleFiles: [...selectedRuleFiles(rules.snapshot), ...skills.files],
   };
 }

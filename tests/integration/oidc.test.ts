@@ -1244,17 +1244,19 @@ test('hosted browser operators see rule file locations relative to home or proje
   writeFileSync(join(s.options.home, 'AGENTS.md'), 'Private global rule text');
   writeFileSync(join(s.options.cwd, 'CLAUDE.md'), 'Private project rule text');
   const app = launch(s);
-  const endpoint = '/v1/settings/rule-files';
-  expect((await app.request(endpoint)).status).toBe(401);
-  const { cookie } = await login(app);
-  const response = await app.request(endpoint, { headers: { Cookie: cookie, Origin: origin } });
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual([
-    { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
-    { path: './CLAUDE.md', kind: 'project-rule', loaded: true },
-  ]);
-
   const instructions = '/v1/settings/instructions';
+  expect((await app.request(instructions)).status).toBe(401);
+  const { cookie } = await login(app);
+  const response = await app.request(instructions, { headers: { Cookie: cookie, Origin: origin } });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    next: {
+      levels: [
+        { kind: 'global-rule', file: { path: '~/home/AGENTS.md', loaded: true } },
+        { kind: 'project-rule', file: { path: './CLAUDE.md', loaded: true } },
+      ],
+    },
+  });
   writeFileSync(join(s.options.cwd, 'AGENTS.md'), 'New private rule text');
   expect(
     (await app.request(instructions, { method: 'POST', headers: { Origin: origin } })).status,

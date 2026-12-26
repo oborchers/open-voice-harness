@@ -3,14 +3,16 @@
  * `--replacement` is given. Never run by the normal check. No automatic retries.
  */
 import { parseArgs } from 'node:util';
-import { firstAnswerUtterance, offerUtterance, selectCases } from './tool-choice/cases';
+import { firstAnswerUtterance, offerUtterance, probeCases, selectCases } from './tool-choice/cases';
 import { browserClient, recordingClient, socketClient } from './tool-choice/client';
 import { openaiTranscribe, transcriptionKey } from './tool-choice/transcribe';
+import { disturbances } from './tool-choice/disturbed';
+import { interjection, monthTask } from './tool-choice/months';
 import { flowRuns } from './tool-choice/flows';
 import { redactConsole, takeKeys } from './tool-choice/keys';
 import { probeProviders, providerIds, type ProviderId } from './tool-choice/providers';
 import { behaviours, type Behaviour } from './tool-choice/replacement';
-import { firstAnswerTable, offerTable, table } from './tool-choice/report';
+import { disturbedTable, firstAnswerTable, offerTable, table } from './tool-choice/report';
 import { liveTiming, replacementTiming, type Timing } from './tool-choice/session';
 import { inputModes, prepareRecordings, type InputMode } from './tool-choice/speech';
 import { runSuite } from './tool-choice/suite';
@@ -21,6 +23,7 @@ import { withoutGitEnvironment } from '../../scripts/environment';
 const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
   [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
   [--offer-runs 5] [--first-answer-runs 0] [--first-answer-language de|en]
+  [--interrupt-runs 0] [--reconnect-runs 0]
   [--voices <ids of one provider>]
   [--input ${inputModes.join('|')}] [--recordings <folder>]
   [--quiet <seconds>] [--replacement ${behaviours.join('|')}] [--record]
@@ -42,6 +45,8 @@ function options(argv: string[]) {
       'offer-runs': { type: 'string', default: '5' },
       'first-answer-runs': { type: 'string', default: '0' },
       'first-answer-language': { type: 'string' },
+      'interrupt-runs': { type: 'string', default: '0' },
+      'reconnect-runs': { type: 'string', default: '0' },
       voices: { type: 'string' },
       'max-usd': { type: 'string' },
       report: { type: 'string' },
@@ -57,6 +62,12 @@ function options(argv: string[]) {
   const offerRuns = Number(values['offer-runs']);
   const answerRuns = Number(values['first-answer-runs']);
   const voices = values.voices?.split(',').filter(Boolean) ?? [];
+  const disturbedRuns = {
+    interrupt: Number(values['interrupt-runs']),
+    reconnect: Number(values['reconnect-runs']),
+  };
+  // Heard and judged by sound, so only a real provider and a spoken request serve them.
+  const listened = answerRuns + disturbedRuns.interrupt + disturbedRuns.reconnect;
   // Voices are compared by ear, so all of them say the same sentence.
   const answerLanguage = (values['first-answer-language'] ?? (voices.length ? 'de' : undefined)) as
     'de' | 'en' | undefined;
@@ -69,14 +80,18 @@ function options(argv: string[]) {
     !values.report ||
     !values['max-usd'] ||
     providers.some((id) => !providerIds.includes(id)) ||
-    [runs, offerRuns, answerRuns].some((count) => !Number.isInteger(count) || count < 0) ||
-    runs + offerRuns + answerRuns === 0 ||
+    [runs, offerRuns, answerRuns, ...Object.values(disturbedRuns)].some(
+      (count) => !Number.isInteger(count) || count < 0,
+    ) ||
+    runs + offerRuns + listened === 0 ||
     !voicesFit(values.voices, voices, providers, answerRuns, values.record) ||
-    // The first answer is checked spoken only.
-    (input === 'typed' && answerRuns > 0) ||
-    // The stand-in sends no audio to record, so a first answer needs the real provider.
+    // The flows that listen are spoken only.
+    (input === 'typed' && listened > 0) ||
+    // The stand-in sends no audio to record, so they need the real provider.
     (replacement !== undefined &&
-      (!behaviours.includes(replacement) || values.record || answerRuns > 0)) ||
+      (!(behaviours as readonly string[]).includes(replacement) ||
+        values.record ||
+        listened > 0)) ||
     // A longer wait is for diagnosis. Release results are all made with the same one.
     (values.quiet !== undefined && values.record)
   )
@@ -88,6 +103,7 @@ function options(argv: string[]) {
     runs,
     offerRuns,
     answerRuns,
+    disturbedRuns,
     ...(answerLanguage ? { answerLanguage } : {}),
     voices,
     input,
@@ -127,12 +143,23 @@ async function recordings({
   offerRuns,
   answerRuns,
   answerLanguage,
+  disturbedRuns,
   input,
   folder,
   replacement,
 }: Omit<ReturnType<typeof options>, 'report' | 'record' | 'voices'>) {
   if (input === 'typed' || replacement) return () => new Int16Array();
   const languages = (['de', 'en'] as const).slice(0, offerRuns);
+  const disturbed = disturbances.flatMap((flow) =>
+    (['de', 'en'] as const)
+      .slice(0, disturbedRuns[flow])
+      .flatMap((language) => [
+        monthTask(language),
+        flow === 'interrupt'
+          ? interjection(language)
+          : probeCases.find(({ id }) => id === `none-${language}`)!,
+      ]),
+  );
   return prepareRecordings(
     [
       ...cases.slice(0, runs),
@@ -142,7 +169,8 @@ async function recordings({
       ...(answerLanguage ? [answerLanguage] : (['de', 'en'] as const).slice(0, answerRuns)).map(
         firstAnswerUtterance,
       ),
-    ],
+      ...disturbed,
+    ].filter((entry, i, all) => all.findIndex(({ id }) => id === entry.id) === i),
     folder ? { folder } : {},
   );
 }
@@ -175,6 +203,7 @@ async function main(): Promise<number> {
     answerRuns,
     answerLanguage,
     voices,
+    disturbedRuns,
     ...suite
   } = options(process.argv.slice(2));
   const made = stamp();
@@ -182,6 +211,7 @@ async function main(): Promise<number> {
     ...suite,
     recording: await recordings({
       ...suite,
+      disturbedRuns,
       answerRuns,
       ...(answerLanguage && { answerLanguage }),
     }),
@@ -197,16 +227,27 @@ async function main(): Promise<number> {
           },
         }
       : {}),
+    ...(disturbedRuns.interrupt || disturbedRuns.reconnect
+      ? {
+          disturbed: {
+            ...disturbedRuns,
+            connect: recordingClient,
+            transcribe: openaiTranscribe(() => keys.get(transcriptionKey)),
+            folder: `${report.replace(/\.json$/, '')}-disturbed`,
+          },
+        }
+      : {}),
     keys,
     progress: (line) => console.log(line),
   });
-  const runs = flowRuns(outcome.results, outcome.offers, outcome.firstAnswers);
+  const runs = flowRuns(outcome.results, outcome.offers, outcome.firstAnswers, outcome.disturbed);
   const full = { stamp: made, ...outcome, runs };
   await Bun.write(report, keys.redact(JSON.stringify(full, null, 2)) + '\n');
   console.log(`input: ${suite.input}`);
   console.log(table(outcome.results, outcome.summaries));
   if (outcome.offers.length) console.log(offerTable(outcome.offers, outcome.offerSummaries));
   if (outcome.firstAnswers.length) console.log(keys.redact(firstAnswerTable(outcome.firstAnswers)));
+  if (outcome.disturbed.length) console.log(keys.redact(disturbedTable(outcome.disturbed)));
   console.log(`charged ${outcome.chargedUsd.toFixed(4)} of ${outcome.limitUsd} USD`);
   if (outcome.aborted) console.log(`aborted: ${outcome.aborted}`);
   if (keep) recorded([full]);

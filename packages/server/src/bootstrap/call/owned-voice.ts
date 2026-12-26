@@ -21,7 +21,6 @@ export function ownedVoice(
   let audio = makeAudio();
   return {
     ...resources,
-    ruleFiles: resources.services.ruleState.files,
     skillSettings: resources.services.ruleState.skillSettings,
     instructions: (reload: boolean) =>
       resources.services.ruleState.settings(audio.callActive, reload),
