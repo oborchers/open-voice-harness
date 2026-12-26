@@ -378,8 +378,8 @@ These lines are ignored:
 - `transport` under `[profile.live.adapters.gpt-live]`, `gemini-live` and
   `fake`, `audioFormat` under `gpt-live`, `interruptionSource` under
   `gpt-live` and `gemini-live`, and `typedResponseSpoken` under any adapter.
-  Saved browser settings drop these lines too and keep their other values. The
-  next change in Settings removes them from the file.
+  Saved browser settings drop these lines too and keep their other values.
+  Saving a model or call setting removes them from the file.
 
 The separate text model (`[profile.dispatcher]`) and the own connections for
 titles and summaries are gone:
@@ -388,7 +388,8 @@ titles and summaries are gone:
 - `adapter`, `model`, `api_key`, `credentialSource`, `reasoningEffort`, `store`,
   `networkIdleMs`, `inputUsdPerMillion`, `outputUsdPerMillion` and
   `contextWindowTokens` under `[profile.summary]` are ignored.
-  `adapter = "none"` means `enabled = false`.
+  `adapter = "none"`, like every adapter other than `responses`, means
+  `enabled = false`.
 - `conversation_title_model = "text"` in a file that also has
   `[profile.dispatcher]`, and `"summary"` in a file whose `[profile.summary]`
   names an adapter, is ignored, so titles keep their setting, which is on by

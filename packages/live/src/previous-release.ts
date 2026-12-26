@@ -83,7 +83,7 @@ function withoutSavedAdapterSettings(value: unknown, warn: Warn): unknown {
     const values = table(table(block)?.['values']);
     if (!values) return [id, block];
     const place = `the saved settings of ${id}`;
-    const remedy = 'The next change in Settings removes them.';
+    const remedy = 'Saving a model or call setting removes them.';
     const kept = withoutRemovedSettings(id, values, warn, { place, remedy });
     return [id, { ...table(block), values: kept }];
   });

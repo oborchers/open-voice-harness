@@ -103,7 +103,7 @@ const providers = [
     saved: { voice: 'marin', maxCostUsd: 2 },
     setup: { model: 'gpt-live-1.2', responsesModel: 'gpt-6-luna' },
     hints: [
-      'Ignoring transport = "websocket", audioFormat = "pcm16", interruptionSource = "local" in the saved settings of gpt-live. Voice now always runs over WebRTC. The next change in Settings removes them.',
+      'Ignoring transport = "websocket", audioFormat = "pcm16", interruptionSource = "local" in the saved settings of gpt-live. Voice now always runs over WebRTC. Saving a model or call setting removes them.',
     ],
   },
   {
@@ -113,8 +113,8 @@ const providers = [
     setup: { startSensitivity: 'low', silenceDurationMs: 300 },
     hints: [
       'Ignoring transport = "websocket", interruptionSource = "provider" in [profile.live.adapters.gemini-live]. You can delete them.',
-      'Ignoring transport = "websocket", interruptionSource = "local" in the saved settings of gemini-live. Google now detects interruptions. The next change in Settings removes them.',
-      'Reading model = "gemini-4-live" in the saved settings of gemini-live as gemini-live-1. The next change in Settings removes them.',
+      'Ignoring transport = "websocket", interruptionSource = "local" in the saved settings of gemini-live. Google now detects interruptions. Saving a model or call setting removes them.',
+      'Reading model = "gemini-4-live" in the saved settings of gemini-live as gemini-live-1. Saving a model or call setting removes them.',
     ],
   },
 ];
@@ -168,7 +168,7 @@ const everyHint = [
 ].map((hint) => hint.replace('PLACE_GPT', block('gpt-live')));
 
 for (const adapter of ['gpt-live', 'gemini-live', 'fake'])
-  test(`every line that v0.14.0 accepted still starts, with ${adapter} selected`, async () => {
+  test(`every line removed since v0.14.0 still starts, with ${adapter} selected`, async () => {
     const options = installation({ 'config.toml': everyLine(adapter) });
     const said = hints();
     const app = start(options);
@@ -190,6 +190,15 @@ for (const adapter of ['gpt-live', 'gemini-live', 'fake'])
     const warnings = await doctorWarnings(options);
     for (const hint of everyHint) expect(warnings).toContain(hint);
   });
+
+test('a summary adapter that used no provider starts no paid summaries', () => {
+  const config =
+    'config_version=1\n[profile.summary]\nadapter="fake"\n[profile.live]\nadapter="gpt-live"\n' +
+    '[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\n';
+  hints();
+  const app = start(installation({ 'config.toml': config }));
+  expect(app.config.values.profile.summary).toEqual({ enabled: false });
+});
 
 test('a typo is still a start error', () => {
   const typo = (line: string) => () =>

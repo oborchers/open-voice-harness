@@ -76,12 +76,14 @@ function withoutSummaryConnection(profile: Table, warn?: Warn): void {
   if (!summary || !present.length) return;
   const kept = { ...summary };
   for (const key of present) delete kept[key];
-  const off = summary['adapter'] === 'none';
+  // Only this adapter used the provider. Any other one must not start paid summaries now.
+  const adapter = summary['adapter'];
+  const off = adapter !== undefined && adapter !== 'responses';
   if (off) kept['enabled'] = false;
   profile['summary'] = kept;
   warn?.(
     off
-      ? 'Reading adapter = "none" in [profile.summary] as enabled = false. Write that line instead.'
+      ? `Reading adapter = ${JSON.stringify(adapter)} in [profile.summary] as enabled = false. Write that line instead.`
       : `Ignoring ${present.join(', ')} in [profile.summary]. Summaries now use the voice provider. You can delete these lines.`,
   );
 }
