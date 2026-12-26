@@ -47,7 +47,7 @@ function withoutTitleModel(profile: Table, warn?: Warn): void {
   const adapter = table(profile['summary'])?.['adapter'];
   const made =
     (source === 'text' && profile['dispatcher'] !== undefined) ||
-    (source === 'summary' && adapter !== undefined && adapter !== 'none');
+    (source === 'summary' && adapter === 'responses');
   delete profile['conversation_title_model'];
   const off = !made && profile['conversation_titles'] === undefined;
   if (off) profile['conversation_titles'] = false;

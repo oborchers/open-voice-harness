@@ -191,13 +191,15 @@ for (const adapter of ['gpt-live', 'gemini-live', 'fake'])
     for (const hint of everyHint) expect(warnings).toContain(hint);
   });
 
-test('a summary adapter that used no provider starts no paid summaries', () => {
+test('a summary adapter that used no provider starts no paid summaries or titles', () => {
   const config =
-    'config_version=1\n[profile.summary]\nadapter="fake"\n[profile.live]\nadapter="gpt-live"\n' +
+    'config_version=1\n[profile]\nconversation_title_model="summary"\n' +
+    '[profile.summary]\nadapter="fake"\n[profile.live]\nadapter="gpt-live"\n' +
     '[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\n';
   hints();
   const app = start(installation({ 'config.toml': config }));
   expect(app.config.values.profile.summary).toEqual({ enabled: false });
+  expect(app.config.values.profile.conversation_titles).toBe(false);
 });
 
 test('a typo is still a start error', () => {
