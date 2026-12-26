@@ -730,6 +730,10 @@ export type LiveEvent =
       reason: "time_limit" | "cost_limit";
     };
 /**
+ * The listed skill that a call loads, as it was described at that time.
+ */
+export type LoadedSkill = {name: string; summary: string};
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ApprovalScope".
  */
@@ -3238,6 +3242,7 @@ export interface ToolCallData {
   providerGen: number;
   toolRoundId?: string;
   displayName?: string;
+  skill?: LoadedSkill;
   name: string;
   source?: string;
   input: JsonValue;
@@ -5000,6 +5005,16 @@ export interface TranscriptAttachment {
   problem?: string;
 }
 /**
+ * The listed skill that a call loads, as it was described at that time.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LoadedSkill".
+ */
+export interface LoadedSkill1 {
+  name: string;
+  summary: string;
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TranscriptToolEvent".
  */
@@ -5019,6 +5034,7 @@ export interface TranscriptToolEvent {
   executionRoute?: AgentExecutionRoute;
   displayName?: string;
   toolRoundId?: string;
+  skill?: LoadedSkill1;
   /**
    * The artifact this call opened.
    */

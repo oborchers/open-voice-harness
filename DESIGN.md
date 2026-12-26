@@ -64,6 +64,13 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - It says the version, "What’s new", that the command runs on the computer that runs OVH, the command with "Copy", and a button to dismiss it. There is no button that updates.
 - Dismissed, it stays away in this browser until the next version.
 
+### Loaded skills
+
+- **Own row:** loading a skill is one row of its own, never part of a group of tool calls. It covers `skill_load` and a direct read of a listed `SKILL.md` from its start.
+- **Look:** grey like a tool call, with the book icon. Green stays with messages from outside.
+- **Words:** "Loading skill <name>", "Loaded skill <name>", "Couldn’t load skill <name>", else "Load skill <name>", with the state at the end of the row.
+- **Opened:** the short description of the skill, as it was when it was loaded, then the details of the call.
+
 ### Messages from other sessions
 
 A reply of another session and a notice sent from outside read as messages of someone else, never as the assistant's own answer.

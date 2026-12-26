@@ -98,6 +98,18 @@ test('Markdown keeps literal text, orders entries and distinguishes playback unc
   );
 });
 
+test('Markdown names a loaded skill with its short description, also for a direct read', () => {
+  const skill = { name: 'packing-list', summary: 'Lists every box.' };
+  const saved = conversationMarkdown(conversation, [
+    {
+      ...entry(1, 1, 'agent', ''),
+      toolEvent: { kind: 'tool_result', tool: 'read', state: 'completed', skill },
+    },
+  ]);
+  expect(saved).toContain('Tool result: read (Done)');
+  expect(saved).toContain('Skill: packing-list. Lists every box.');
+});
+
 test('empty conversations have a readable fallback and filenames retain their conversation identity', () => {
   const untitled = { ...conversation, title: ' ' };
   expect(conversationMarkdown(untitled, [])).toStartWith('# Untitled conversation\n');

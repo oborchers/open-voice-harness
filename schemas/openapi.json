@@ -16465,6 +16465,10 @@
           "displayName": {
             "type": "string"
           },
+          "skill": {
+            "$ref": "#/components/schemas/LoadedSkill",
+            "tsType": "{ name: string; summary: string }"
+          },
           "name": {
             "type": "string"
           },
@@ -20558,6 +20562,23 @@
           "endMs"
         ]
       },
+      "LoadedSkill": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The listed skill that a call loads, as it was described at that time.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "summary"
+        ]
+      },
       "TranscriptToolEvent": {
         "type": "object",
         "additionalProperties": false,
@@ -20596,6 +20617,9 @@
           },
           "toolRoundId": {
             "type": "string"
+          },
+          "skill": {
+            "$ref": "#/components/schemas/LoadedSkill"
           },
           "artifactId": {
             "$ref": "#/components/schemas/ArtifactId",

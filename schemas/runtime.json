@@ -4517,6 +4517,7 @@
         },
         "toolRoundId": { "type": "string" },
         "displayName": { "type": "string" },
+        "skill": { "$ref": "#/$defs/LoadedSkill", "tsType": "{ name: string; summary: string }" },
         "name": {
           "type": "string"
         },
@@ -7865,6 +7866,16 @@
       },
       "required": ["startMs", "endMs"]
     },
+    "LoadedSkill": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The listed skill that a call loads, as it was described at that time.",
+      "properties": {
+        "name": { "type": "string" },
+        "summary": { "type": "string" }
+      },
+      "required": ["name", "summary"]
+    },
     "TranscriptToolEvent": {
       "type": "object",
       "additionalProperties": false,
@@ -7886,6 +7897,7 @@
         "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
         "displayName": { "type": "string" },
         "toolRoundId": { "type": "string" },
+        "skill": { "$ref": "#/$defs/LoadedSkill" },
         "artifactId": {
           "$ref": "#/$defs/ArtifactId",
           "description": "The artifact this call opened."
