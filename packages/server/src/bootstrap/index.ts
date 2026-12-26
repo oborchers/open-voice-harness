@@ -18,6 +18,7 @@ import { workspaceMcpConnections } from './mcp-connections';
 import { startTelemetry } from './telemetry';
 import { telemetryEndpoint } from '../platform/telemetry';
 import { activation } from './runtime/assembly';
+import { createVoiceCache } from './live-voices';
 import { serverApi } from './runtime/server-api';
 import { runtimeState } from './runtime/state';
 import { runtimeView } from './runtime/view';
@@ -30,7 +31,8 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   const lock = serverLock(options.home ?? globalFolder());
   try {
     discardHearingCapture(lock.home);
-    return startLocked({ ...options, home: lock.home }, ports, lock);
+    const shared = { voiceCache: createVoiceCache(ports.liveModelGet), ...ports };
+    return startLocked({ ...options, home: lock.home }, shared, lock);
   } catch (error) {
     lock.release();
     throw error;

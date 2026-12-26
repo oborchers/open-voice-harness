@@ -120,11 +120,20 @@ test('a call replaces a library voice that Google no longer lists and says so', 
   const peer = geminiPeer();
   const local: (() => void)[] = [];
   const listed = { id: 'de-de-assistant-5', language_code: 'de-DE' };
+  let reads = 0;
   const runtime = startTestRuntime(options, {
     liveSockets: peer.factory,
-    liveModelGet: (url) => Promise.resolve(url.includes('/voices') ? { voices: [listed] } : {}),
+    liveModelGet: (url) => {
+      if (!url.includes('/voices')) return Promise.resolve({});
+      reads++;
+      return Promise.resolve({ voices: [listed] });
+    },
   });
   try {
+    // The settings page reads the list that the calls of this server then use.
+    const url = new URL('/v1/settings/voices?adapter=gemini-live&language=de-DE', runtime.url);
+    expect((await fetch(url)).status).toBe(200);
+    const read = reads;
     const { received } = await client(runtime.url, local);
     const setup = peer.frames[0]?.setup as { generation_config?: { speech_config?: unknown } };
     expect(setup.generation_config?.speech_config).toEqual([
@@ -135,6 +144,33 @@ test('a call replaces a library voice that Google no longer lists and says so', 
     expect(notice()?.['message']).toBe(
       'Die Stimme de-de-gone-1 gibt es nicht mehr. Dieser Anruf nutzt de-de-assistant-5. Eine andere wählst du in den Einstellungen.',
     );
+    expect(reads).toBe(read);
+  } finally {
+    for (const close of local) close();
+    runtime.close();
+    for (const close of cleanup.splice(0).reverse()) close();
+  }
+}, 15000);
+
+test('a call with a fixed voice starts although Google never answers with its list', async () => {
+  const options = workspace(
+    '[profile]\nprompt="Fixture"\nlanguage="de-DE"\n[profile.live]\nadapter="gemini-live"\n',
+  );
+  const peer = geminiPeer();
+  const local: (() => void)[] = [];
+  const runtime = startTestRuntime(options, {
+    liveSockets: peer.factory,
+    liveModelGet: () => new Promise(() => {}),
+  });
+  try {
+    const started = performance.now();
+    await client(runtime.url, local);
+    // The call would wait 1.5 s if it depended on the list.
+    expect(performance.now() - started).toBeLessThan(1200);
+    const setup = peer.frames[0]?.setup as { generation_config?: { speech_config?: unknown } };
+    expect(setup.generation_config?.speech_config).toEqual([
+      { voice: 'de-de-assistant-5', language: 'de-DE' },
+    ]);
   } finally {
     for (const close of local) close();
     runtime.close();

@@ -7,6 +7,7 @@ import type {
 import { defaultVoice } from './default-voices';
 import { geminiSpeechCodes } from './languages';
 import {
+  callVoiceLanguage,
   geminiVoiceLanguage,
   geminiVoicesUrl,
   listGeminiVoices,
@@ -27,6 +28,15 @@ export interface VoiceSource {
 export function voiceSource(descriptor: LiveAdapterDescriptor): VoiceSource | undefined {
   if (descriptor.id !== 'gemini-live') return;
   return { endpoint: geminiVoicesUrl, list: listGeminiVoices };
+}
+
+/** The language whose provider list a call with these settings looks at, to read it in advance. */
+export function voiceLanguageOfCall(
+  descriptor: LiveAdapterDescriptor,
+  voice: string | undefined,
+  language: string | undefined,
+): string | undefined {
+  return voiceSource(descriptor) ? callVoiceLanguage(voice, language) : undefined;
 }
 
 // Google's list names the built-in voices under American English.

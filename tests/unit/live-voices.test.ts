@@ -7,7 +7,11 @@ import {
   pickGeminiVoice,
   type GeminiVoice,
 } from '../../packages/live/src/gemini-voices';
-import { callVoices, liveVoices } from '../../packages/server/src/bootstrap/live-voices';
+import {
+  callVoices,
+  createVoiceCache,
+  liveVoices,
+} from '../../packages/server/src/bootstrap/live-voices';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 
 const registry = liveRegistry();
@@ -25,7 +29,7 @@ const secrets = {
       },
     ],
   ]),
-} as unknown as Parameters<typeof liveVoices>[2];
+} as unknown as Parameters<typeof liveVoices>[3];
 
 const german = {
   id: 'de-de-assistant-1',
@@ -58,7 +62,7 @@ function google(requests: string[], fail = false) {
 }
 
 const list = (get: ReturnType<typeof google>) =>
-  liveVoices(profile, registry, { ...secrets, catalogGet: get });
+  liveVoices(createVoiceCache(get), profile, registry, secrets);
 
 test('reads every page of one language and states only what Google states', async () => {
   const requests: string[] = [];
@@ -141,21 +145,58 @@ test('names no default without a language, and picks one by rule for another lan
   expect(await voices('fake', 'de')).toMatchObject({ voices: [], languages: [] });
 });
 
-test('a call reads the list of a provider that has one, once', async () => {
+const descriptor = (id: string) =>
+  registry.definitions.find((definition) => definition.descriptor.id === id)!.descriptor;
+const gemini = descriptor('gemini-live');
+
+test('settings and calls share one list, and a call never waits for a kept one', async () => {
   const requests: string[] = [];
-  const read = callVoices({ ...secrets, catalogGet: google(requests) });
-  const descriptor = (id: string) =>
-    registry.definitions.find((definition) => definition.descriptor.id === id)!.descriptor;
-  expect(read(profile, descriptor('gpt-live'))).toBeUndefined();
-  const voices = read(profile, descriptor('gemini-live'))!;
-  expect((await voices('en-US'))?.map(({ value }) => value)).toEqual(['Kore']);
-  await voices('en-US');
-  expect(requests).toHaveLength(1);
-  const failing = callVoices({ ...secrets, catalogGet: google([], true) });
-  expect(await failing(profile, descriptor('gemini-live'))!('en-US')).toBeUndefined();
-  const keyless = callVoices({ ...secrets, registry: new Map(), catalogGet: google([]) });
-  expect(await keyless(profile, descriptor('gemini-live'))!('en-US')).toBeUndefined();
+  const cache = createVoiceCache(google(requests));
+  expect(callVoices(cache, profile, descriptor('gpt-live'), secrets)).toBeUndefined();
+  await liveVoices(cache, profile, registry, secrets)('gemini-live', 'en-US');
+  const reads = requests.length;
+  const voices = callVoices(cache, profile, gemini, secrets)!;
+  expect((await voices.known('en-US'))?.map(({ value }) => value)).toEqual(['Kore']);
+  expect((await voices.read('en-US'))?.map(({ value }) => value)).toEqual(['Kore']);
+  expect(requests).toHaveLength(reads);
+  // Another conversation of the same server reads nothing again.
+  await callVoices(cache, profile, gemini, secrets)!.read('en-US');
+  expect(requests).toHaveLength(reads);
+  await voices.read('en-US', true);
+  expect(requests).toHaveLength(reads + 1);
 });
+
+test('a list that is not kept is read behind a call that does not need it', async () => {
+  const answer = Promise.withResolvers<unknown>();
+  let reads = 0;
+  const cache = createVoiceCache(() => {
+    reads++;
+    return answer.promise;
+  });
+  const voices = callVoices(cache, profile, gemini, secrets)!;
+  // Google has not answered, and the call is not held.
+  expect(await voices.known('en-US')).toBeUndefined();
+  expect(await voices.known('en-US')).toBeUndefined();
+  expect(reads).toBe(1);
+  answer.resolve({ voices: [kore] });
+  await Bun.sleep(0);
+  expect((await voices.known('en-US'))?.map(({ value }) => value)).toEqual(['Kore']);
+});
+
+test('a call that must pick a voice gives up on a slow list, and on one it cannot read', async () => {
+  const silent = createVoiceCache(() => new Promise(() => {}));
+  const started = performance.now();
+  expect(await callVoices(silent, profile, gemini, secrets)!.read('en-US')).toBeUndefined();
+  expect(performance.now() - started).toBeLessThan(2500);
+  const failing = createVoiceCache(google([], true));
+  expect(await callVoices(failing, profile, gemini, secrets)!.read('en-US')).toBeUndefined();
+  const keyless = callVoices(createVoiceCache(google([])), profile, gemini, {
+    ...secrets,
+    registry: new Map(),
+  })!;
+  expect(await keyless.read('en-US')).toBeUndefined();
+  expect(await keyless.known('en-US')).toBeUndefined();
+}, 10_000);
 
 test('keeps the built-in voices when Google cannot be read', async () => {
   const fallback = await list(google([], true))('gemini-live', 'de-DE');
@@ -204,10 +245,16 @@ test('picks the first conversational voice of the language and region, else the 
 
 test('a call keeps its voice and replaces only one that Google no longer lists', async () => {
   const asked: string[] = [];
-  const read = (voices: GeminiVoice[] | undefined) => (language: string) => {
-    asked.push(language);
-    return Promise.resolve(voices);
-  };
+  const read = (voices: GeminiVoice[] | undefined) => ({
+    known: (language: string) => {
+      asked.push(`known ${language}`);
+      return Promise.resolve(voices);
+    },
+    read: (language: string) => {
+      asked.push(`read ${language}`);
+      return Promise.resolve(voices);
+    },
+  });
   const listed = read(french);
   // Built-in and own voices are not in the library, so nothing is read for them.
   for (const voice of ['Kore', 'voice_abc123'])
@@ -218,7 +265,8 @@ test('a call keeps its voice and replaces only one that Google no longer lists',
   expect(await geminiCallVoice('fr-fr-agent-10', 'en', listed)).toEqual({
     voice: 'fr-fr-agent-10',
   });
-  expect(asked).toEqual(['fr-FR', 'fr-FR']);
+  // Only a voice that is still to be picked waits for the list.
+  expect(asked).toEqual(['read fr-FR', 'known fr-FR']);
   expect(await geminiCallVoice('fr-fr-agent-7', 'en', listed)).toEqual({
     voice: 'fr-fr-agent-2',
     replaced: 'fr-fr-agent-7',

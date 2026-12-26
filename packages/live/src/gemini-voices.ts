@@ -1,10 +1,10 @@
-import type { LiveModelCatalogPorts, LiveSettingOption } from '@ovh/core/contracts';
+import type { LiveModelCatalogPorts, ProviderVoice, ProviderVoices } from '@ovh/core/contracts';
 import { object } from './protocol';
 import { defaultVoice } from './default-voices';
 import { geminiSpeechCodes } from './languages';
 
 /** A library voice as Google lists it. `context` names what Google recommends it for. */
-export type GeminiVoice = LiveSettingOption & { context?: string };
+export type GeminiVoice = ProviderVoice;
 
 export const geminiVoicesUrl = 'https://generativelanguage.googleapis.com/v1beta/voices';
 
@@ -42,9 +42,6 @@ export function pickGeminiVoice(
 // A library voice names its language and region first. Built-in and own voices do not.
 const libraryId = /^([a-z]{2,3})-([a-z]{2})-/;
 
-/** The voices of one language, or undefined while Google's list cannot be read. */
-export type GeminiVoiceList = (language: string) => Promise<readonly GeminiVoice[] | undefined>;
-
 export interface CallVoice {
   voice?: string;
   /** The library voice that Google no longer lists and that `voice` stands in for. */
@@ -69,23 +66,52 @@ function listedVoice(
 }
 
 /**
- * The voice of one call. A chosen voice stays, unless it is a library voice that Google's list
- * no longer names: then another voice of the same language takes its place. An unread list
- * changes nothing. The answer comes at once where nothing has to be read.
+ * The language whose list a call with this voice looks at: the one of a library voice, or the call
+ * language where the voice is still to be picked. Undefined where no list matters.
+ */
+export function callVoiceLanguage(
+  chosen: string | undefined,
+  language: string | undefined,
+): string | undefined {
+  const wanted = chosen ?? defaultVoice('gemini-live', language);
+  // Built-in and own voices are not in the library.
+  if (!wanted) return language === undefined ? undefined : geminiVoiceLanguage(language);
+  const library = libraryId.exec(wanted);
+  return library ? `${library[1]}-${library[2]!.toUpperCase()}` : undefined;
+}
+
+/**
+ * The voice of one call. A voice that is already decided never waits for Google: a library voice is
+ * checked against the kept list only, and replaced when that list no longer names it. Only a voice
+ * that is still to be picked waits briefly for the list. The answer comes at once where no list
+ * matters.
  */
 export function geminiCallVoice(
   chosen: string | undefined,
   language: string | undefined,
-  voices: GeminiVoiceList | undefined,
+  voices: ProviderVoices | undefined,
 ): CallVoice | Promise<CallVoice> {
   const wanted = chosen ?? defaultVoice('gemini-live', language);
-  const library = wanted ? libraryId.exec(wanted) : null;
-  // Built-in and own voices are not in the library.
-  if (!voices || (wanted && !library) || (!wanted && language === undefined)) return only(wanted);
-  const code = library
-    ? `${library[1]}-${library[2]!.toUpperCase()}`
-    : geminiVoiceLanguage(language!);
-  return voices(code).then((list) => (list ? listedVoice(list, wanted, code) : only(wanted)));
+  const code = callVoiceLanguage(chosen, language);
+  if (!voices || !code) return only(wanted);
+  const list = wanted ? voices.known(code) : voices.read(code);
+  return list.then((kept) => (kept ? listedVoice(kept, wanted, code) : only(wanted)));
+}
+
+/**
+ * What to do after Google refused to start a call with this voice. Undefined unless a fresh list
+ * shows that it no longer offers it. Without `replaced` there is no other voice to take.
+ */
+export async function refusedVoice(
+  voice: string | undefined,
+  voices: ProviderVoices | undefined,
+): Promise<CallVoice | undefined> {
+  const code = voice ? callVoiceLanguage(voice, undefined) : undefined;
+  if (!code || !voices) return;
+  const list = await voices.read(code, true);
+  if (!list || list.some(({ value }) => value === voice)) return;
+  const next = listedVoice(list, voice, code);
+  return next.replaced ? next : {};
 }
 
 const stated = [

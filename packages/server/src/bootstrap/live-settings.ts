@@ -13,7 +13,7 @@ import { parseCallLimitsInput } from '@ovh/core';
 import type { configuration } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import { liveModels } from './live-models';
-import { liveVoices } from './live-voices';
+import { createVoiceCache, liveVoices } from './live-voices';
 import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
 import { callLimits } from './call-limits';
@@ -53,7 +53,8 @@ export function configuredLiveSettings(
     summaryAccess: summaryAccess(secrets),
   });
   const settings = liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
-  const listVoices = liveVoices(loaded.config.values.profile, registry, options);
+  const cache = ports.voiceCache ?? createVoiceCache(ports.liveModelGet);
+  const listVoices = liveVoices(cache, loaded.config.values.profile, registry, secrets);
   return {
     ...settings,
     voices: (adapter: string, language?: string) =>
