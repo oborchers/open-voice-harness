@@ -40,6 +40,7 @@
     "test:agent-clients": "bun tests/live/agent-clients-probe.ts",
     "check:fast": "bun scripts/check-fast.ts",
     "test:wait-live": "bun run build && bun tests/live/wait-probe.ts",
+    "test:microphone-live": "bun run build && bun tests/live/microphone-probe.ts",
     "test:tool-choice": "bun run build && bun tests/live/tool-choice-probe.ts"
   },
   "devDependencies": {
