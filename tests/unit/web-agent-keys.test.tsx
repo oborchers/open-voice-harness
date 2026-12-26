@@ -62,7 +62,7 @@ const key = (
   use: 'Agent key',
   slot: 'OPENROUTER_API_KEY',
   agent: 'pi',
-  source: 'bun',
+  source: 'file',
   status: 'missing',
   optional: true,
   shared: [],
