@@ -453,6 +453,7 @@ test('call labels and end notices', () => {
   expect(callLabel({ phase: 'active', status: 'ready' })).toBe('Listening');
   expect(endNotice({ phase: 'idle', status: 'client_outdated' })).toContain('Reload');
   expect(endNotice({ phase: 'idle', status: 'ended' })).toBeUndefined();
+  expect(endNotice({ phase: 'idle', status: 'call_ended' })).toBeUndefined();
   expect(endNotice({ phase: 'active', status: 'error' })).toBeUndefined();
 });
 test('an empty conversation is not listed under the name of the action that creates one', () => {

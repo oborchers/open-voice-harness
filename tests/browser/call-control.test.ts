@@ -831,7 +831,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     await observed.getByRole('button', { name: 'End call', exact: true }).click();
     expect(await (await end).json()).toEqual({ ended: true });
     await phone.bringToFront();
-    await phone.getByText('The call ended.', { exact: true }).waitFor();
+    await phone.getByRole('status').getByText('Call ended', { exact: true }).waitFor();
     await Promise.all([
       banner(phone).waitFor({ state: 'hidden' }),
       onDesktop.waitFor({ state: 'hidden' }),
@@ -1158,7 +1158,7 @@ test('MCP call_control turns off the microphone, switches the sound and hangs up
 
     expect(await control('hang_up')).toEqual({ accepted: true });
     await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
-    await page.getByText('The call ended.', { exact: true }).waitFor();
+    await page.getByRole('status').getByText('Call ended', { exact: true }).waitFor();
     expect(await status(page)).toBeNull();
     expect(await control('hang_up')).toEqual({ accepted: false });
   } finally {
