@@ -616,6 +616,8 @@ agents=["claude"]
     { label: 'claude', value: true, source: 'unlock' },
     { label: 'codex', value: true, source: 'profile' },
     { label: 'pi', value: false, source: 'defaults' },
+    { label: 'opencode', value: false, source: 'defaults' },
+    { label: 'goose', value: false, source: 'defaults' },
   ]);
   expect(capabilities?.handWork).toContainEqual({ label: 'claude', value: true, source: 'unlock' });
   expect((await app.request('/v1/settings/capabilities', { headers })).status).toBe(403);

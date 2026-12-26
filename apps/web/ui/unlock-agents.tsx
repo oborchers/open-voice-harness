@@ -15,7 +15,7 @@ import type { Unlock } from './unlock-kit';
 /** What the list of addable agents calls each one, and where its maker explains the install. */
 const known: Record<CapabilityAgent['name'], { label: string; site: string; found?: string }> = {
   claude: { label: 'Claude Code', site: 'https://code.claude.com/docs/en/setup' },
-  codex: { label: 'Codex', site: 'https://developers.openai.com/codex/cli' },
+  codex: { label: 'Codex', site: 'https://learn.chatgpt.com/docs/codex/cli' },
   pi: { label: 'Pi', site: 'https://pi.dev/' },
   opencode: {
     label: 'OpenCode',
