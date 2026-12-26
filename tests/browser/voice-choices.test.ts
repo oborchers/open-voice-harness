@@ -49,6 +49,15 @@ async function shot(page: Page, name: string) {
   if (screenshots) await page.screenshot({ path: join(screenshots, name) });
 }
 
+/** The page shows the end at once, the server a moment later. Only then may the page close. */
+async function ended(page: Page) {
+  await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+  await page.waitForFunction(async () => {
+    const status = (await (await fetch('/v1/call')).json()) as { call?: unknown };
+    return !status.call;
+  });
+}
+
 async function germanPage(
   browser: Browser,
   url: string,
@@ -131,7 +140,7 @@ test('the panel chooses voice and pause before the call, keeps them after a relo
         expect(start).toContain('"voice":"juni"');
         expect(start).toContain('"speech_eagerness":"high"');
         await page.getByRole('button', { name: 'End call' }).click();
-        await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+        await ended(page);
         // Back to the provider defaults so the next run starts clean.
         await page.getByRole('button', choice).click();
         await page.getByRole('button', { name: 'Show call settings' }).click();
@@ -151,7 +160,7 @@ test('the panel chooses voice and pause before the call, keeps them after a relo
     await unchosen.getByText('Listening', { exact: true }).waitFor();
     expect(frames.join('\n')).toContain('"voice":"juni"');
     await unchosen.getByRole('button', { name: 'End call' }).click();
-    await unchosen.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    await ended(unchosen);
     await unchosen.close();
     // A phone with the keyboard open: the panel scrolls and stays clear of the call key.
     const small = await germanPage(browser, runtime.url, { width: 390, height: 420 }, 'light');
