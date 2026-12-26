@@ -8,7 +8,7 @@ interface Finding {
 }
 type Thresholds = Required<Omit<ReportConfig, 'liveUsdPerMinute'>>;
 
-/** Each provider interval is fenced. PCM delivery alone is never speech evidence. */
+/** Each provider interval is fenced. Sent audio alone is never speech evidence. */
 export class ReportChecks {
   readonly findings: Finding[] = [];
   private provider = -1;
@@ -20,8 +20,6 @@ export class ReportChecks {
   private speaking = false;
   private playing = false;
   private speechAt = -Infinity;
-  private delayedAt: number | undefined;
-  private epoch: unknown;
   private readonly reported = new Set<string>();
   private readonly calls = new Set<string>();
   constructor(
@@ -42,7 +40,6 @@ export class ReportChecks {
     this.input(e);
     this.output(e);
     this.measure(e);
-    if (e.type === 'playback.diagnostic') this.renderDelay(e);
     this.inactivity(e);
     if (e.type === 'live.closed' || e.type === 'provider.close_requested') this.open = false;
   }
@@ -144,14 +141,12 @@ export class ReportChecks {
       this.paid = true;
       this.quietAt = now;
       this.speaking = this.playing = false;
-      this.delayedAt = undefined;
       this.reported.clear();
     }
     if (e.type === 'connection.client' && e.clientGen !== this.client) {
       this.client = e.clientGen;
       this.prompted = false;
       this.speechAt = -Infinity;
-      this.delayedAt = undefined;
     }
   }
   private work(e: Event): void {
@@ -170,26 +165,5 @@ export class ReportChecks {
       this.flag('slow_wake', e, `${n} ms until provider ready.`);
     if (e.type === 'wake.first_output' && typeof n === 'number' && n > this.t.firstWordMs)
       this.flag('slow_first_word', e, `${n} ms until first observed output after wake.`);
-  }
-  private renderDelay(e: Event): void {
-    const d = eventData(e);
-    const ms = d['renderDelayMs'];
-    const now = d['time'];
-    if (typeof ms !== 'number' || typeof now !== 'number') return;
-    if (this.epoch !== d['playbackEpoch']) {
-      this.delayedAt = undefined;
-      this.epoch = d['playbackEpoch'];
-    }
-    if (ms <= this.t.backlogMs) {
-      this.delayedAt = undefined;
-      return;
-    }
-    if (this.delayedAt === undefined || now < this.delayedAt) this.delayedAt = now;
-    if (now - this.delayedAt >= this.t.sustainedBacklogSeconds * 1000)
-      this.flag(
-        'sustained_playback_delay',
-        e,
-        `Playback was ${ms.toFixed(0)} ms behind schedule after at least ${this.t.sustainedBacklogSeconds} seconds of observed delay.`,
-      );
   }
 }

@@ -16,7 +16,7 @@ test('sideband events keep received speech boundaries and nested response lifecy
   f.live.subscribe((event) => store.recordEvent(session.id, `live.${event.type}`, event));
   try {
     f.connect(0);
-    await f.live.negotiate!(sdpOffer);
+    await f.live.negotiate(sdpOffer);
     for (const [index, type] of [
       'input_audio_buffer.speech_stopped',
       'response.created',
@@ -90,7 +90,7 @@ test('the watchdog sends a Live instruction through the fake provider, never a b
   f.live.subscribe((event) => watchdog.event(event));
   try {
     f.connect(0);
-    await f.live.negotiate!(sdpOffer);
+    await f.live.negotiate(sdpOffer);
     f.peer.receive({
       type: 'session.input_transcript.delta',
       delta: 'Please answer',
@@ -140,7 +140,7 @@ test('a correction during delegated work gets one Live instruction and the work 
   };
   try {
     f.connect(0);
-    await f.live.negotiate!(sdpOffer);
+    await f.live.negotiate(sdpOffer);
     call('first');
     const before = f.peer.sent.length;
     f.peer.receive({
@@ -227,7 +227,7 @@ test('a carried out call control is reported to the voice model as settled, a re
   };
   try {
     f.connect(0);
-    await f.live.negotiate!(sdpOffer);
+    await f.live.negotiate(sdpOffer);
     const result = ['response.item.create', 'response.create'];
     const settled = run('off', 'call_control', { accepted: true });
     expect(settled.map(({ type }) => type)).toEqual(['session.thinking.append', ...result]);

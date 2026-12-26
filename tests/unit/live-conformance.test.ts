@@ -28,7 +28,7 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
   });
   try {
     f.connect(7);
-    await f.live.negotiate!(sdpOffer);
+    await f.live.negotiate(sdpOffer);
     const { session } = f.peer.requests[0]!.body as { session: { [key: string]: unknown } };
     delete session['client'];
     const startupTokens = countAppendTokens(JSON.stringify({ type: 'session.start', session }));
@@ -64,7 +64,7 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
 });
 
 for (const descriptor of descriptors) {
-  test(descriptor.id + ' conforms on every declared transport and capability', async () => {
+  test(descriptor.id + ' conforms on every declared model and capability', async () => {
     const verified = [];
     for (const scenario of suite.get(descriptor.id) ?? []) {
       try {

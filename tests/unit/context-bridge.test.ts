@@ -142,17 +142,19 @@ test('hosted tools and Responses continuation defer a bridge until the backend f
 });
 
 test('absent client and standby defer the bridge; missing compaction can become available later', () => {
-  const f = prepared();
+  const f = prepared({ maxRenewals: 1 });
   f.pressure();
   f.relay.detach(f.c.link);
   f.time.advance(1000);
   expect(f.bridges()).toHaveLength(0);
   const returned = f.client();
   f.hello(returned, { resumeToken: 'resume-1' });
-  f.emit({ type: 'paused', providerGen: 1, observation: 'observed' });
+  const { providerGen } = f.state();
+  f.emit({ type: 'paused', providerGen, observation: 'observed' });
+  f.pressure();
   f.time.advance(1000);
   expect(f.bridges()).toHaveLength(0);
-  f.emit({ type: 'resumed', providerGen: 1, observation: 'observed' });
+  f.emit({ type: 'resumed', providerGen, observation: 'observed' });
   f.time.advance(500);
   expect(f.bridges()).toHaveLength(1);
   f.done();

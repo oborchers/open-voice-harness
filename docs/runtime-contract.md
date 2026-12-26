@@ -89,7 +89,7 @@ for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP
 configuration and local hooks are described below.
 
 `GET /v1/settings/effective` serves the browser's read-only configuration.
-It reports the provider, model when present, and transport resolved for the next
+It reports the provider and model, when present, resolved for the next
 conversation. Each displayed setting has a source category. These include the
 default, profile, `unlock.toml`, browser settings, environment and runtime
 listener. The projection lists safe settings for the selected provider, sound
@@ -522,32 +522,25 @@ opened within the last five seconds. A silent one is checked against
 `GET /v1/call` and replaced when that check fails or takes three seconds. Data
 that arrives during the check also proves the socket.
 
-The relay holds unplayed PCM during a disconnect and resumes at
-`hello.lastPlayed`. Playback receipts release acknowledged packets.
-The relay retains up to 32 MiB of unplayed PCM per call. Set
-`recovery.bufferSeconds` to choose a smaller limit or zero to disable replay.
 A stalled socket is closed when its pending output reaches the 16 MiB send
 queue limit. The browser also limits its pending uploads to 8 MiB.
-If the replay cap evicts unplayed audio, the relay plays the retained suffix and
-reports `playback.replay_gap`. The available history is also restored when the
-upstream session has expired. On a gap, `profile.strings.resume_gap` is used
-before `recovery.briefAfterSeconds` (default 60). A longer gap uses
-`resume_brief`. Both support `{seconds}`, `{tasks}`, `{requests}` and
-`{messages}`.
 
-Direct WebRTC media cannot be replayed, and the new provider session says nothing
+Audio travels directly between the browser and the provider, so it cannot be
+replayed after a disconnect, and the new provider session says nothing
 by itself. After a lost connection the relay therefore asks the model to go on,
 when the loss cut something off: the voice was speaking, the caller's last words
 had no answer yet, or a tool call was still running. A drop in a quiet moment
-prompts nothing. The request is one of the two strings above, chosen by the same
-threshold. It waits for the page's `audio_running` report, so a tap that the
+prompts nothing. The request is `profile.strings.resume_gap` for a gap shorter
+than `recovery.briefAfterSeconds` (default 60) and `resume_brief` for a longer
+one. Both support `{seconds}`, `{tasks}`, `{requests}` and `{messages}`.
+It waits for the page's `audio_running` report, so a tap that the
 browser asks for comes first. It is sent once, also when the connection drops
 again on the way. New words or a typed message from the caller, Stop and the end
 of the call drop it. A request that the provider does not take stays owed and holds no
 message back. Waiting messages wait for it, at most eight seconds after the
 request. The relay records `playback.continuation`. A voice that falls silent
 while the page reports that nothing arrives any more counts as cut off. The
-page clears its player with reason `device` after an audio disturbance, so only
+page stops the voice with reason `device` after an audio disturbance, so only
 `manual` is the caller's Stop. After a provider reports
 `outputEnded` or `outputInterrupted`, silence cuts nothing until the next output,
 so a provider that sends no packets in its pauses is not taken for a lost one. When the caller spoke while the request waited, it
@@ -560,10 +553,9 @@ deadline off.
 
 A page that unloads sends `leaving` instead of `finish` and keeps its resume token in the
 tab's session storage. A reload reads the token and resumes the same call with a
-`resume-only` hello and keeps the call ID and conversation. Over the relayed socket transport it
-keeps the provider session. A direct WebRTC peer cannot be resumed, so WebRTC replaces
-its provider session once, as after any client replacement. Closing the tab clears the
-storage.
+`resume-only` hello and keeps the call ID and conversation. A WebRTC peer cannot be
+resumed, so the relay replaces its provider session once, as after any client
+replacement. Closing the tab clears the storage.
 
 A provider's `remote_hangup` means that it lost the browser's media connection. It does not
 end the call. Without an attached browser the relay closes that provider connection, keeps the
@@ -586,7 +578,7 @@ available in the same conversation and a short notice appears in its history. Ca
 pending prompt leaves the server's deadline in place. The page suppresses pull to refresh
 while the local call dock is active.
 
-The relay drops invalid or premature audio frames. Three in ten seconds close
+The relay drops invalid or premature control messages, including binary frames. Three in ten seconds close
 the affected WebSocket. A browser with an active call reconnects with its resume
 token and keeps the conversation. The call allows three such reconnects so a
 browser that keeps sending invalid frames cannot loop indefinitely. The session
@@ -615,9 +607,10 @@ still recover an interrupted call after a server process crash.
 With `resume-only` in `hello.capabilities`, an invalid or absent token rejects
 the socket with `resume_unavailable` before changing the lease. A known ended
 call can return `call_ended`. Without the capability, an invalid or absent
-token is a takeover without replay. A takeover retains the open provider but
-advances the playback epoch. A valid resume with the same provider retains the
-epoch and provider, and stamps replay with the new client generation. These
+token is a takeover, which advances the playback epoch. A valid resume keeps
+the epoch when the same provider session ran through the disconnect. In every
+case the new connection replaces an open provider session, because a media peer
+cannot move to a new socket. These
 tokens do not replace the existing HTTP/socket authentication or Host/Origin
 checks.
 
@@ -681,7 +674,8 @@ An update that exceeds the estimated remaining context window produces a
 
 Periodic state updates still use `recovery.refreshIntervalSeconds` (default 60).
 They inject only changed tasks, requests, messages or unresolved calls.
-Long-gap reentry refreshes the full bounded state, including time.
+A request to go on after a lost connection also refreshes the full bounded state,
+including time.
 
 The report includes the maximum observed context usage overall and per provider
 generation, or `null` without measurements, and the count of context bridges.
@@ -774,7 +768,7 @@ The workspace shows the current call on each signed-in browser for the same
 operator. `GET /v1/call` returns `{"call": null}` when that operator has no call.
 Otherwise it returns the conversation ID and title, the call ID, elapsed
 seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. When
-available, `voice` identifies the call's adapter, transport and model. A
+available, `voice` identifies the call's adapter and model. A
 connecting call reports the combination it is opening. The
 optional device family comes from the audio client's user agent when it
 explicitly identifies an iPhone, iPad, or Android device.
@@ -783,8 +777,7 @@ explicitly identifies an iPhone, iPad, or Android device.
 A repeated action returns `{"ended": false}` once that call has ended or been
 replaced, even if a new call is active in the same conversation. A reconnect
 with a valid resume token retains the call ID and elapsed time. A replacement
-without a valid resume token gets a new ID and duration, even when the relay
-can reuse its provider connection. Resume-only recovery cannot make such a
+without a valid resume token gets a new ID and duration. Resume-only recovery cannot make such a
 replacement. An audio client that has lost its
 connection remains visible as `disconnected` while the call can be recovered
 or ended. Agent work and its results stay with the original conversation.
@@ -807,27 +800,17 @@ silent hosted work because its creation-time timeout cannot be changed through
 the established adapter contract. Pending work still prevents local closure and
 provider recreation after that pause. Independent agents continue while Live is closed.
 User VAD activity and non-silent provider output reset the quiet interval.
-The relay's PCM player reports rendered output through the existing `media_output`
-control. A nonempty queue can contain continuous provider silence, so queue depth
-alone is used only as a conservative fallback until this observation arrives.
+The page reports its output through the `media_output` control (see
+[WebRTC signaling and browser media](#webrtc-signaling-and-browser-media)).
 `profile.player.outputSilenceRms` defaults to 0.001 (minus 60 dBFS, RMS relative
 to full scale). `outputSilenceMs` defaults to 600 ms, with a minimum of 600 ms.
-The worklet measures RMS per rendered block. Output remains playing until that
-many consecutive device samples fall below the threshold. This low floor retains
-quiet speech tails, and the hold spans sentence pauses shorter than 600 ms.
-These are software defaults, not a measured audibility guarantee for every device.
+A Web Audio meter measures the RMS level of the received track every 100 ms.
+Output remains playing until the level stays below the threshold for
+`outputSilenceMs`. This low floor retains quiet speech tails, and the hold spans
+sentence pauses shorter than 600 ms. These are software defaults, not a measured
+audibility guarantee for every device.
 The configured idle interval starts after the client observes output end.
-Provider arrivals use the same RMS floor and cannot establish rendered delivery.
 
-The relay's PCM player grows its queue to keep provider bursts in order. If
-measured render delay exceeds `profile.player.backlogMs` (default 500 ms),
-it can catch up by skipping whole 10 ms blocks containing only zero samples.
-It skips at most the observed delay and keeps its target reserve. Nonzero
-samples and partial blocks remain queued. Set
-`profile.player.trimBacklogSilence = false` to keep every silent block as well.
-Playback reports trimmed silence separately in
-`quietTrimmed` and includes it in `discarded`. Rendered sample counts reflect
-device output.
 `idle.active`, `idle.away`, `idle.standby`, `idle.closed` and `idle.waking`
 persist policy transitions with the event envelope's current generations.
 They describe runtime state, not semantic response completion or proof of hearing.
@@ -839,11 +822,10 @@ An additive `power` client control with an open `state` string (`wake`) reopens
 through the same budgeted provider path. `connection` signals with reason
 `power` carry `closed`, `standby`, `waking`, `active`, or
 `message_wake_unsupported`. The browser switches its existing detector into
-`wake` mode and keeps a 750 ms rolling 24 kHz microphone prefix locally.
-The worklet releases that prefix exactly once, before subsequent microphone
-frames, only after wake. The relay buffers at most `inputBufferSeconds` (default
-5, maximum 10) while connecting. Overflow rejects new frames, retains the onset
-and records `wake.input_overflow` sample counts. No PCM enters the event log.
+`wake` mode. In standby the media peer stays connected and the provider hears
+the speech itself. After a closure the microphone reaches the model again when
+the new provider session is ready. Speech before that, including the words that
+woke it, is not buffered or sent.
 Every wake shares provider-open time and connection spacing. Idle wakes use
 their separate hourly cap. `wakeMinSeconds` (default 0) debounces attention-triggered
 reopens without dropping the pending update. Speech wake still uses ordinary
@@ -860,15 +842,12 @@ opens the provider solely for context. Speech-only standby without a supported
 reopen path retains the pending state and reports `message_wake_unsupported`.
 The spoken instruction comes from `profile.strings.attention` with `{count}`.
 The single injection boundary is `VoiceIdle.injectAttention(priority)` in
-`packages/server/src/ingress/voice-idle.ts`. A later delivery implementation can
-replace its `snapshot()` read with `take(priority)` and correlate player receipts
-with `settle(attemptId, outcome)`. Those operations are not implemented here.
-This readiness bridge does not accept messages.
+`packages/server/src/ingress/voice-idle.ts`. With a delivery port it takes one
+attempt through `take(priority)` and settles it with `settle(attemptId, outcome)`.
 
-Software measurements include `wake.ready`, `wake.first_output`, and browser
-diagnostics `wakePrefixSamples` and `wakeToRenderMs`. They distinguish connection,
-first non-silent provider output, retained onset size and first non-silent render.
-They do not prove acoustic first-word recognition or phone lifecycle behavior.
+Software measurements are `wake.ready` and `wake.first_output`. They distinguish
+the ready provider connection from the first output the page reports. They do
+not prove acoustic first-word recognition or phone lifecycle behavior.
 See [idle and wake acceptance](voice-idle-acceptance.md).
 
 Browser OIDC login is separate. Token-protected REST access remains available. The
@@ -876,17 +855,13 @@ browser does not add a token-entry or login flow. See
 [voice recovery acceptance](voice-recovery-acceptance.md) for automatic coverage
 and the owner test.
 
-The schema owns binary framing and JSON controls. Binary frames contain a
-little-endian 32-bit JSON-header length, a UTF-8 `AudioHeader` and PCM16LE body.
-`hello` carries the optional resume token and last played position for recovery. Local
-`clear` advances playback epoch without any provider cancellation command.
-Generations fence old clients and provider connections. Queues have fixed limits
-in the browser, relay and provider sender. Congestion closes the voice path or
-reports a playback latency fault rather than silently repeating or accelerating
-speech.
+The schema owns the JSON controls on `/v1/audio`. The socket carries text frames
+only. Audio travels over WebRTC. `hello` carries the optional resume token. Local
+`clear` advances the playback epoch without any provider cancellation command.
+Generations fence old clients and provider connections.
 
-The worklet converts shared capture once to provider 24 kHz and once to detector
-16 kHz, retaining fractional phase through a band-limited filter. The official
+The worklet converts shared capture to the detector's 16 kHz, retaining
+fractional phase through a band-limited filter. The official
 Silero v6.3 model uses 512 samples (32 ms), 64 context samples and recurrent
 state. A 10 ms inference window is unsupported by this release. The custom
 `BargeInDetector` uses consecutive threshold frames without retaining speech PCM.
@@ -898,29 +873,8 @@ The shared processed microphone and worklet remain the capture path. vad-web is
 a development-only comparison reference, since its duration rounding loses the
 start event for a 20 ms candidate at this model cadence.
 See [the v5/v6 comparison and owner test](silero-v6.md) for measurements and limits.
-It stops only after confirmed speech and actual non-silent rendered
-output within the preceding 150 ms. Local stop flushes at the next render block.
-The provisional release rule needs local speech end and 200 ms of quiet provider
-PCM. Silence does not prove a semantic response boundary.
-
-The adaptive player starts at 120 ms and stays within the profile's bounds,
-normally 60 to 240 ms. It reports underruns, rebuffering, queue depth and
-`renderDelayMs`. This delay compares the worklet clock with the next scheduled
-sample of available audio. The schedule starts when the buffer reaches its
-target or the startup wait expires. After an underrun, relay timestamps
-distinguish packets delayed in transit from a fresh provider burst. It
-advances with the samples played or skipped and resets when the queue drains
-or playback stops. Early audio can fill the queue while playback stays on
-schedule. The browser warns when render delay exceeds
-`profile.player.backlogMs` (default 500 ms). This measurement uses the
-AudioContext clock and cannot observe a suspended context or drift at the
-output device. First output and underruns have separate diagnostics.
-Receipts distinguish source samples at 24 kHz from concealed device-rate samples.
-`renderSampleRate` identifies the latter clock. Earcons use the same context but
-do not enter the content ledger. Receipts include evidence flags. Primary Live
-has no reliable source attribution or output-end signal, so a receipt never
-establishes that a message was heard. Message delivery does not use receipts.
-A suspended context marks device evidence unknown immediately.
+See [confirmed speech interruption](#confirmed-speech-interruption) for when a
+detection stops output.
 
 The selected detector and earcon paths belong to the profile. `manual` disables
 automatic detection while retaining the stop button. `earcons = false` disables
@@ -979,7 +933,7 @@ the next call.
 The tone plays through the same Web Audio context as the other call sounds. On
 iPhone, a second media element could pause the remote voice or change the audio
 session. The tone is far below the call sounds (peak about -32 dBFS) and does not
-enter the output ledger or hearing evidence. Whether an iPhone microphone picks
+count as output or enter hearing evidence. Whether an iPhone microphone picks
 it up needs a listening test on the device.
 
 ### Call and connection sounds
@@ -1046,15 +1000,10 @@ not to build or run OVH. No paid service or external recording is used.
 
 `bun run check` includes free deterministic audio, controller, model and real
 socket tests. It installs the pinned Playwright Chromium headless shell and
-runs the browser burst test. `bun run test:browser-server -- /path/to/speech.wav` starts a free
-browser probe with a synthetic provider and the actual local detector.
-`bun run test:browser-server -- --burst` sends eight seconds of PCM as a single
-burst of provider events. Open its printed URL and start a call. The printed
-playback endpoint exposes actual browser receipts. Use `--keep-silence` to
-run the same probe with digital silence trimming disabled. Browser
-hardware, acoustic timing, Bluetooth and background behavior require device
-acceptance. Response and interruption latency targets are owner-test targets,
-not claims established by software flush measurements.
+runs the browser tests. Browser hardware, acoustic timing, Bluetooth and
+background behavior require device acceptance. Response and interruption latency
+targets are owner-test targets, not claims established by software flush
+measurements.
 
 ## HTTP and authentication
 
@@ -3062,8 +3011,7 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
 
 1. `hello` claims the existing lease and reserves a provider opening under the
    session budget, renewal interval and renewal or wake ceiling.
-2. `welcome.transport` identifies the selected transport. Every provider
-   generation emits `rtc.offer_requested`. The browser creates a fresh
+2. Every provider generation emits `rtc.offer_requested`. The browser creates a fresh
    peer, calls `addTrack` for the microphone before calling
    `createDataChannel('oai-events')`, and gathers ICE candidates and responds with one `webrtc_offer` control. It contains current
    `clientGen`, `providerGen`, `playbackEpoch` and `sdp`, at most 48,000 characters.
@@ -3080,7 +3028,7 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
    startup instruction sends. No ephemeral client key is created, and the API
    key and SDP stay out of the report.
 5. The browser applies the answer. Microphone and speaker media travel directly
-   through the peer connection. `sendAudio` returns false for this adapter.
+   through the peer connection.
    Reflected sideband audio establishes activity only. The server records it as
    `live.outputActivity` without audio. It cannot establish rendered delivery. The browser
    plays its ready tone after the peer connection, server readiness and local
@@ -3158,9 +3106,9 @@ is used to discard queued speech. See [the quality investigation](webrtc-quality
 It contains the current three generations, `playing` and monotonic device
 `time` in milliseconds. `playing: false` means observed output end, not a
 message receipt or confirmed content end. The browser samples remote PCM through
-a Web Audio analyser every 100 ms and reports end after 600 ms of silence.
-VoiceIdle uses this
-observation for RTC output activity. Reflected sideband audio never establishes
+a Web Audio analyser every 100 ms and reports end after
+`outputSilenceMs` of silence. VoiceIdle uses this
+observation for output activity. Reflected sideband audio never establishes
 RTC output completion or wake first-output latency. The analyser uses the existing
 device AudioContext and taps the remote stream upstream of local muting. Its
 branch connects through a permanently zero gain to keep analysis active without
@@ -3350,7 +3298,7 @@ availability. Findings return exit status 1. No detected violations returns 0.
 A missing database or session is an error. Reporting does not store audio.
 
 Checks detect assistant output without fresh speech, a user transcript or a
-spoken injection after a client start or a new provider generation; sustained queued playback; missing idle
+spoken injection after a client start or a new provider generation; missing idle
 closure; slow provider wake or first output; playback clears without recent user
 speech; and an inactive open provider. `output_during_interruption` reports
 every observed output restart after a speech clear while local speech continues,
@@ -3368,7 +3316,7 @@ These identify missing confirmation, not acoustic proof of false alarms.
 Muted output requires a recorded `rtcMutedOutputMs` observation. The false-stop
 check evaluates speech stops against the speech evidence available at the time
 of the clear. Tool calls in requested/running states suppress idle checks.
-Generations fence provider evidence, and playback epochs reset backlog intervals. Usage seconds are cumulative per provider generation:
+Generations fence provider evidence. Usage seconds are cumulative per provider generation:
 repeated updates and late final usage are counted once at the maximum observed
 value. Costs include a Live estimate and recorded summary charges separately.
 The report uses a recorded provider rate, an explicit profile rate, or existing
@@ -3380,14 +3328,10 @@ unknown. Missing usage is unknown, never a zero-cost connection. Dispatcher mode
 tool costs and unknown summary outcomes are not measured by this estimate.
 It is not a provider invoice or a complete session total.
 
-The report uses `backlogMs` and `sustainedBacklogSeconds` to check observed
-render delay. Reports without render-delay observations have no evidence for
-this check. Configure report thresholds in any trusted profile:
+Configure report thresholds in any trusted profile:
 
 ```toml
 [profile.report]
-backlogMs = 500
-sustainedBacklogSeconds = 5
 silenceGraceSeconds = 5
 wakeReadyMs = 2000
 firstWordMs = 3000
@@ -3397,8 +3341,7 @@ rtcMutedOutputSeconds = 5
 # liveUsdPerMinute = 0.05 # explicit estimate for a known tariff
 ```
 
-The 500 ms queue limit matches the player default. Requiring five seconds of
-backlog avoids flagging a temporary arrival burst. Idle checks use the profile's
+Idle checks use the profile's
 `idle.closeAfterSeconds` plus five seconds for diagnostics and policy scheduling.
 Two seconds for ready and three seconds for first output expose noticeable wake
 delay. One second correlates a stop with detector speech despite event delivery
@@ -3489,10 +3432,10 @@ acoustic silence, a heard answer or provider billing. Where rendered activity
 is absent, silence checks use transcript and voice activity timing.
 
 The neutral excerpts in `tests/fixtures/report/` preserve the first listening
-log's restart and backlog timing and the second log's quiet close/wake sequence.
+log's restart timing and the second log's quiet close/wake sequence.
 They contain 31 and 220 metadata events respectively. Transcript contents and
 session identifiers are replaced. Unit tests require the first to report
-unsolicited output, sustained backlog and missing idle closure, and the second
+unsolicited output and missing idle closure, and the second
 to pass. Integration tests exercise both CLI formats and exit codes against a
 database initialized with the current schema and compare its bytes before and
 after reporting.
@@ -3681,10 +3624,9 @@ the executable and include matching sidecar metadata, without needing a checkout
 Reinstall the matching archive when a native installation fails this check.
 Browser assets use `Cache-Control: no-store`.
 
-The `hello` control frame optionally advertises `capabilities`, including `rtc`.
-For WebRTC, a missing `rtc` capability causes immediate `client_outdated` rejection
-before ownership changes, provider reservation or provider connection. PCM clients
-can continue to omit capabilities. An outdated browser must reload the page.
+The `hello` control frame advertises `capabilities`. A `hello` without `rtc`
+causes immediate `client_outdated` rejection before ownership changes, provider
+reservation or provider connection. An outdated browser must reload the page.
 
 Initial provider and browser control connections retry transient failures
 until the connection recovers or the caller cancels. An explicit provider
@@ -3765,7 +3707,7 @@ manual acceptance step. No paid model or downloaded model is needed for the gate
 
 ### Speech-suspicion ducking
 
-On PCM and WebRTC, local Silero suspicion only changes gain. The defaults are
+Local Silero suspicion only changes gain. The defaults are
 two 32 ms frames at `suspectThreshold = 0.5` and three frames below 0.2 to end
 suspicion. Local speech onset uses at least two frames at `startThreshold = 0.65`
 by default. The low-sensitivity preset uses 0.8. The 64 ms default keeps local
@@ -3775,7 +3717,7 @@ confirmation protects playback across the threshold range.
 `profile.player.ducking` defaults to gain 0.25, a 40 ms attack, a 750 ms
 minimum, a 300 ms tail and a 1000 ms return in 20 steps. The minimum, tail,
 return and 8 dB ERLE reference follow the desktop ChatGPT behavior studied for
-this change. They are tuning references. WebRTC deepens attenuation at the
+this change. They are tuning references. The page deepens attenuation at the
 next suspicion onset when measured echo return loss enhancement (ERLE) is
 below the reference. Set `ducking.enabled = false` or `ducking.devices = "nowhere"`
 to disable the attenuation. These settings leave confirmed stops available.
@@ -3786,9 +3728,9 @@ See [ducking](ducking.md) for the gain paths and verification.
 A local onset during playback can clear that playback when a nonempty
 current-generation provider user transcript arrives. Local activity,
 blank transcript fragments and assistant fragments leave playback intact.
-The player accepts one confirmation per local onset. It expires on output end
-or 1200 ms after local speech end. The WebRTC profile can set that window with
-`player.rtcFalseStopMs`. Without a transcript, local detector activity of any
+The page accepts one confirmation per local onset. It expires on output end
+or 1200 ms after local speech end. `player.rtcFalseStopMs` sets that window.
+Without a transcript, local detector activity of any
 duration only ducks, for both providers. No duration limit stops the
 response, because ambient noise would cut words from it. Set
 `player.stopConfirmation = "none"` to disable the confirmation wait and stop at
@@ -3799,7 +3741,7 @@ Speech clears identify their evidence as `transcript` or `local`.
 The relay uses a received user transcript to confirm provider steering. It
 consumes the transcript evidence once. See [ducking](ducking.md) for measured
 provider timing.
-The WebRTC stop applies a 15 ms local fade in visible documents and muting is
+A stop applies a 15 ms local fade in visible documents and muting is
 synchronous in hidden documents. After speech end or late confirmation,
 `player.rtcSpeechEndReleaseMs` controls the release delay (400 ms by default,
 20 ms minimum to finish the fade). A complete remote silence gap can release
@@ -3810,7 +3752,7 @@ earlier. Manual stops use the gap rule.
 WebRTC receipts include receiver-native counts when the browser supplies
 jitter-buffer emission statistics. `received` is the receiver's total sample
 count, including `concealed` samples. `rendered` and `discarded` divide the
-emitted samples by the time the player was available or locally stopped between
+emitted samples by the time output was available or locally stopped between
 observations. They are estimates of local disposition and include silence in
 the stream. A WebRTC receipt has no source cursor or answer-specific sample
 attribution. The browser requests fresh counters at mute release and peer closure
@@ -3825,8 +3767,7 @@ Over WebRTC, the field name `rendered` in receipts and in the `clear` control pr
 more than the browser knows. It counts samples that left the jitter buffer while the
 audio element was not paused and this page had neither switched sound off nor stopped
 the answer. It is computed, and it is no evidence that anyone heard the audio. The
-name stays because it is part of the wire contract, where the WebSocket player fills
-it with samples its worklet actually rendered.
+name stays because it is part of the wire contract.
 
 ### Call evidence
 
@@ -3849,10 +3790,8 @@ The browser adds two fields to the `diagnostic` control, stored as
 session report exports as `observations.time`.
 
 - `intervention` names each change to the output (`muted`, `lowered`, `released`) or
-  the microphone (`paused`, `replaced`, `released`) with its reason. A page that
-  uses the WebSocket player reports ducking as its worklet renders it, the sound key
-  and the microphone pause of a closed standby. Its stops appear as `playback.clear`.
-- `reception` exists for WebRTC only, with one report per answer. It holds
+  the microphone (`paused`, `replaced`, `released`) with its reason.
+- `reception` has one report per answer. It holds
   the first time since the previous report of the provider's output start (where the
   provider sends one, as Gemini does), the remote track, the first packets after a
   pause, track mute and unmute, the element's `playing`, `pause` and `waiting`, and
@@ -3937,7 +3876,7 @@ This heuristic covers the tested forms, not arbitrary undisclosed secret formats
 
 Voice state uses full JSON records for tasks, requests, messages and active calls.
 The durable transcript provides full user and assistant history and quoted agent
-results for provider startup. Both GPT-Live transports budget the serialized
+results for provider startup. GPT-Live budgets the serialized
 startup input to 85 percent of the model context window, or the same lower
 threshold configured for the bridge. When all context cannot fit,
 the adapter prioritizes state, the summary and the newest contiguous history.
@@ -3946,8 +3885,8 @@ The startup input tells the model about omitted context. The session report
 records omitted messages or refused live append parts. A refused state or summary
 update is retried when its content changes or the measured context use falls.
 
-Set `profile.live.adapters.gpt-live.contextLimit` to the live model context window in tokens. Both
-transports expose it through their capabilities. The default is 128,000 tokens.
+Set `profile.live.adapters.gpt-live.contextLimit` to the live model context window in tokens. The
+adapter exposes it through its capabilities. The default is 128,000 tokens.
 Provider usage ratios take precedence. When a provider reports
 `context_window.used_tokens` without a ratio, the adapter divides it by the
 configured capacity.
@@ -4036,8 +3975,8 @@ Other overrides in that adapter remain saved. Invalid settings still return an
 error in the browser.
 
 Models displays the current call's voice from `GET /v1/call` alongside the
-saved choices for the next call. Changing the voice adapter, model or
-transport takes effect when the next call starts. Cancel voice change restores
+saved choices for the next call. Changing the voice adapter or model
+takes effect when the next call starts. Cancel voice change restores
 the current call's combination for the next call. Neither operation ends the
 call or restarts its agent work. If the provider refuses the next call, check
 the key in Settings > API keys or choose an earlier combination in Models,
@@ -4098,7 +4037,7 @@ endpoint. Local summaries perform no discovery. Extension adapters retain their
 own catalog method, receiver and declared secret slots, including zero or multiple
 slots.
 
-The server checks endpoint, transport and task suitability before choosing the
+The server checks endpoint and task suitability before choosing the
 highest numeric major generation. GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol and
 GPT-6.3 Astra belong to the same major generation. GPT-Live voice models form
 a separate purpose. Saved older IDs remain effective. Model-role `choices`
@@ -4310,18 +4249,16 @@ A PUT replaces its complete override group while preserving the other group.
 
 The settings panel uses an internal scroll area and a persistent footer. Its
 height is bounded by 90dvh and a 640-pixel maximum. On narrow screens it opens
-as a bottom sheet. Transport and value sources live under Advanced. Model and
+as a bottom sheet. Value sources live under Advanced. Model and
 voice options use adapter data with readable labels and raw-value fallbacks.
 
 Automatic approval is shown as a radio choice. It remains unselected until the
 operator confirms the warning and the server accepts the write. The warning
 focuses Cancel first. Failed writes leave the previous mode selected.
 
-Live adapters may advertise `interruptionSources` and `detectionSettings` in
-capabilities and the settings catalog. Profile Live values and the existing Live
-browser override carry `interruptionSource`, `startSensitivity`, `endSensitivity`,
-`prefixPaddingMs` and `silenceDurationMs`. The welcome frame carries the selected
-source so provider detection does not also trigger a local hard stop.
+Live adapters may advertise `detectionSettings` in capabilities and the settings
+catalog. Profile Live values and the existing Live browser override carry
+`startSensitivity`, `endSensitivity`, `prefixPaddingMs` and `silenceDurationMs`.
 
 In GPT-Live settings, **Local speech sensitivity** (`startSensitivity`) adjusts
 the browser's speech detector for local playback interruption. It applies
@@ -4330,7 +4267,7 @@ turn detection internally.
 The runtime adds no provider-specific instruction to suppress spoken listening cues.
 
 GPT-Live transcripts stay `uncertain`. The Live Sessions API does not document
-an end-of-playback event tied to an assistant transcript. Its WebRTC transport
+an end-of-playback event tied to an assistant transcript. Its WebRTC connection
 provides aggregate playback observations without response sample positions.
 [Live sideband WebSocket](https://developers.openai.com/api/reference/resources/live/sideband-websocket)
 

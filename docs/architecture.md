@@ -20,7 +20,7 @@ browser disconnects or the voice provider closes.
 ```mermaid
 flowchart LR
   Browser <-->|"REST, events, audio control"| Server
-  Browser <-->|"GPT-Live WebRTC media"| Provider["Voice provider"]
+  Browser <-->|"WebRTC media"| Provider["Voice provider"]
   Local["Local agents and scripts"] -->|"REST / MCP, loopback"| Server
   Remote["Remote OAuth clients"] -->|"Optional REST / MCP"| Server
   subgraph OVH["OVH process"]
@@ -30,7 +30,7 @@ flowchart LR
     Server --> Tools
     Server --> Agents
   end
-  Live <-->|"Control or relayed audio"| Provider
+  Live <-->|"Control"| Provider
   Tools --> MCP["Configured MCP and HTTP services"]
   Agents --> Backends["Built-in and external backends"]
 ```
@@ -97,7 +97,7 @@ task after losing its connection.
 A Live adapter handles connection lifecycle, audio and text input, external
 context injection, tool results and normalized events through the
 [`LiveAdapter` port](../packages/core/src/contracts/ports.ts). Its capabilities
-describe transport, audio, interruption, context, tools, idle behavior and
+describe audio, interruption, context, tools, idle behavior and
 recovery. Unsupported operations and uncertain signals remain explicit.
 
 The [provider definitions](../packages/live/src/registry.ts) pair a descriptor
@@ -126,7 +126,8 @@ negotiates media and receives allowlisted transcript events. GPT-Live's control
 runs over a server sideband. Gemini Live has none, so the page passes its data
 channel to the server, which decides everything. The browser stops local playback
 on interruption. Delivery records only handoff, model acceptance and interruption;
-playback uncertainty stays in the transcript. See [playback and idle behavior](playback-idle.md).
+playback uncertainty stays in the transcript. See
+[WebRTC signaling and browser media](runtime-contract.md#webrtc-signaling-and-browser-media).
 
 ## Tools and effects
 

@@ -24,7 +24,6 @@ const pcm24 = { encoding: 'pcm16le', sampleRate: 24000, channels: 1 } as const;
 
 type Option = NonNullable<Field['options']>[number];
 type Choice = string | Option;
-const local = { value: 'local', label: 'Local detector' };
 const geminiVoices = [
   'Zephyr',
   'Puck',
@@ -123,7 +122,6 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: fakeLiveCapabilities.protocolRevision,
-  transports: ['webrtc'],
   audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: [], manualStop: 'unsupported' },
   settings: [
@@ -187,9 +185,8 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: gptLiveCapabilities.protocolRevision,
-  transports: ['webrtc'],
   audio: { input: pcm24, output: pcm24, conversion: 'none' },
-  interruption: { sources: gptLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
+  interruption: { sources: ['local'], manualStop: 'unsupported' },
   settings: [
     {
       ...choice('model', 'Live model', [
@@ -223,7 +220,6 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       { value: 'live', label: 'GPT-Live' },
       { value: 'text-model', label: 'Separate text model' },
     ]),
-    { ...choice('interruptionSource', 'Interruption source', [local]), group: 'detection' },
     {
       ...choice('startSensitivity', 'Local speech sensitivity', sensitivityOptions, 'high'),
       group: 'detection',
@@ -298,9 +294,8 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: geminiLiveCapabilities.protocolRevision,
-  transports: ['webrtc'],
   audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'none' },
-  interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
+  interruption: { sources: ['provider'], manualStop: 'unsupported' },
   settings: [
     {
       ...choice('model', 'Live model', geminiModels),

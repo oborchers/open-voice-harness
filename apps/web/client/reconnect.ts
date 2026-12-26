@@ -27,8 +27,8 @@ export class Reconnect {
       'connect' | 'scheduler' | 'networkEvents' | 'checkConnection'
     >,
     private readonly ports: {
-      open: (current: () => boolean) => void;
-      data: (value: string | Uint8Array) => void;
+      open: () => void;
+      data: (value: string) => void;
       lost: () => void;
     },
   ) {
@@ -54,7 +54,7 @@ export class Reconnect {
         open: () => {
           if (!current()) return;
           this.heard();
-          this.ports.open(current);
+          this.ports.open();
         },
         data: (data) => {
           if (!current()) return;
@@ -69,7 +69,7 @@ export class Reconnect {
       this.lost();
     }
   }
-  send(data: string | Uint8Array): boolean {
+  send(data: string): boolean {
     if (!this.link) return false;
     if (this.link.send(data)) return true;
     this.lost();
@@ -184,7 +184,6 @@ export function callHello(
   rtc: boolean,
   reconnecting: boolean,
   resumeToken: string | undefined,
-  played: PlaybackProgress | undefined,
 ): string {
   const control: AudioControl = {
     type: 'hello',
@@ -195,9 +194,6 @@ export function callHello(
     ],
     ...(resumeToken ? { resumeToken } : {}),
     ...(!reconnecting ? { newStart: true } : {}),
-    ...(played?.samplePosition !== undefined
-      ? { lastPlayed: { segment: played.segment, samplePosition: played.samplePosition } }
-      : {}),
   };
   return JSON.stringify(control);
 }

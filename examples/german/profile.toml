@@ -30,7 +30,6 @@ api_key = "env:OPENAI_API_KEY"
 policy = "active"
 closeAfterSeconds = 15
 awayAfterSeconds = 5
-inputBufferSeconds = 5
 
 [profile.recovery]
 briefAfterSeconds = 60
@@ -44,12 +43,6 @@ minSpeechMs = 64
 suspectThreshold = 0.5
 suspectMs = 64
 redemptionMs = 800
-
-[profile.player]
-startupMs = 120
-minMs = 60
-maxMs = 240
-backlogMs = 500
 
 [profile.strings]
 interruption_instructions = "Der Nutzer hat unterbrochen. Höre auf zu sprechen und höre zu. Wiederhole, errate oder vervollständige seine Worte nicht. Setze die unterbrochene Antwort nicht fort und wiederhole frühere Aufgabenergebnisse nur auf Nachfrage. Beantworte die neue Anfrage, wenn der Nutzer fertig ist. Höre weiter auf spätere Anfragen."

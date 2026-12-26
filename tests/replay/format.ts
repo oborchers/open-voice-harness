@@ -2,7 +2,6 @@ import type { Event } from '@ovh/core/contracts';
 
 export const scenarios = [
   'restart',
-  'playback-idle',
   'interruption',
   'hosted-search',
   'parrot-interruption',
@@ -28,7 +27,6 @@ export interface Replay {
 const types: Record<Scenario, readonly string[]> = {
   'start-quiet': ['live.ready', 'live.closed', 'record.changed'],
   restart: ['live.transcript', 'live.closed', 'live.ready'],
-  'playback-idle': ['playback.received', 'playback.diagnostic', 'live.ready'],
   interruption: [
     'playback.activity',
     'playback.clear',

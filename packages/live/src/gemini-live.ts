@@ -9,7 +9,6 @@ import type {
   LiveEvent,
   LiveTool,
   LiveToolUpdate,
-  PlaybackProgress,
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
@@ -245,13 +244,6 @@ export class GeminiLive implements LiveAdapter {
       ),
     );
     return transportResult === 'accepted';
-  }
-  sendAudio(): boolean {
-    // Audio travels on the peer between the page and Google.
-    return false;
-  }
-  reportPlayed(_progress: PlaybackProgress): void {
-    /* The page reports what it played. */
   }
   cancelResponse(): void {
     /* Google detects interruptions itself. A manual stop is local only. */

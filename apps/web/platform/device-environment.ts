@@ -10,7 +10,7 @@ export interface DeviceEnvironment {
   context(): AudioContext;
   microphone(deviceId?: string): Promise<MediaStream>;
   node(context: AudioContext): AudioWorkletNode;
-  /** The media element that plays the voice on an iPhone. */
+  /** The media element that keeps an iPhone's playback open with a silent track. */
   element(): HTMLAudioElement;
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
@@ -39,7 +39,6 @@ export const deviceEnvironment: DeviceEnvironment = {
     new AudioWorkletNode(context, 'ovh-audio', {
       numberOfInputs: 1,
       numberOfOutputs: 1,
-      outputChannelCount: [2],
       channelCount: 1,
       channelCountMode: 'explicit',
     }),

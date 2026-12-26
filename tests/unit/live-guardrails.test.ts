@@ -241,14 +241,14 @@ test('conformance guard fails for a registered ID with no suite', () => {
   }
 });
 
-test('conformance guard fails when a declared capability lacks a probe on one transport', () => {
+test('conformance guard fails when a declared capability lacks a probe for one model', () => {
   const registry = liveRegistry();
   const descriptor = registry.definitions.find(
     ({ descriptor }) => descriptor.id === 'gpt-live',
   )!.descriptor;
   registry.close();
   expect(() => requireLiveCapabilities(descriptor, missingCapability)).toThrow(
-    'Missing Live capability probe for gpt-live on webrtc with gpt-live-1.2: model:gpt-live-1.2',
+    'Missing Live capability probe for gpt-live with gpt-live-1.2: model:gpt-live-1.2',
   );
 });
 

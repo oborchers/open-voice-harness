@@ -195,7 +195,7 @@ test('unconfigured ingress returns 503 and malformed wire payloads never enter s
   const h = harness();
   const session = h.store.resume('/test');
   const handler = api({
-    resolveLive: () => ({ transport: 'websocket' }),
+    resolveLive: () => ({}),
     store: h.store,
     tokens: new Tokens(h.db, digest, h.ids),
     config: effectiveConfig([], false),

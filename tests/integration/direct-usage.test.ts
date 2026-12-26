@@ -104,7 +104,6 @@ model="${model}"
       expect(scoped.costs.complete).toBe(false);
       expect(scoped.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
         model,
-        transport: 'webrtc',
         inputTokens: 100,
         outputTokens: 20,
       });
@@ -231,7 +230,6 @@ responsesModel="gpt-6-luna"
     expect(beforeRestart.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
       seconds: 480,
       pricedSamples: 2,
-      transport: 'webrtc',
     });
     runtime.close();
     runtime = start(options, ports);

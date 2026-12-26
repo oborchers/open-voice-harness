@@ -15,7 +15,6 @@ function fixture() {
   const continuation = new VoiceContinuation({
     store,
     id,
-    enabled: true,
     profile: effectiveConfig([], false).values.profile,
     scheduler: time.scheduler,
     ready: () => state.ready,

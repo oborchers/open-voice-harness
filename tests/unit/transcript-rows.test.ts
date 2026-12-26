@@ -70,28 +70,3 @@ test('model attachments keep their first sequence and order, and repeats change 
     store.close();
   }
 });
-
-test('hearing settles once for the answer that was played or interrupted', () => {
-  const { store } = harness();
-  try {
-    const id = store.create('/project').id;
-    const entry = (responseId: string, providerGen = 1) =>
-      store.transcript(id, { ...assistant, text: responseId, responseId, providerGen })!;
-    entry('first');
-    entry('second');
-    entry('other generation', 2);
-    store.markTranscript(id, 1, 'first', 'played');
-    store.markTranscript(id, 1, 'first', 'interrupted');
-    store.markTranscript(id, 1, 'second', 'interrupted');
-    const hearing = Object.fromEntries(
-      store.conversations.history(id).map(({ text, hearing }) => [text, hearing]),
-    );
-    expect(hearing).toEqual({
-      first: 'played',
-      second: 'interrupted',
-      'other generation': 'uncertain',
-    });
-  } finally {
-    store.close();
-  }
-});

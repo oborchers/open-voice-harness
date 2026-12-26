@@ -2,7 +2,6 @@ import type { LiveCapabilities } from '@ovh/core/contracts';
 import { geminiContextLimit } from './gemini-models';
 
 export const geminiLiveCapabilities: LiveCapabilities = {
-  interruptionSources: ['provider'],
   detectionSettings: ['startSensitivity', 'endSensitivity', 'prefixPaddingMs', 'silenceDurationMs'],
   duplex: 'full',
   imageInput: false,

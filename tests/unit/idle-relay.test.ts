@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { profileText } from '@ovh/core';
 import { gptLiveCapabilities } from '@ovh/live';
-import { encodeAudio, parseId } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
 import type { LiveConnect } from '@ovh/core/contracts';
 import type { AttentionSignal } from '@ovh/core/contracts';
 import { fixture } from './relay.test';
@@ -85,61 +85,26 @@ test('idle closes only the provider, speech wakes within the original cumulative
   expect(c.closes).toBe(1);
   f.done();
 });
-test('wake queues onset once before live PCM, fences stale clients and measures overflow', () => {
+test('a delayed speech wake opens once and records its latency to the first audible output', () => {
   const f = idleFixture();
   const c = f.client();
   f.hello(c);
   f.time.advance(2000);
   const connect = f.live.connect.bind(f.live);
-  let opening!: LiveConnect;
+  const opened: LiveConnect[] = [];
   f.live.connect = (input) => {
-    opening = input;
+    opened.push(input);
   };
   power(f, c);
   power(f, c);
-  const onset = f.pcm();
-  onset.samples = new Int16Array([1111, 2222]);
-  onset.header.providerGen = 1;
-  onset.header.playbackEpoch = 1;
-  f.relay.receive(c.link, encodeAudio(onset));
-  const next = f.pcm(2);
-  next.samples = new Int16Array([3333, 4444]);
-  f.relay.receive(c.link, encodeAudio(next));
-  // Binary packet size is bounded by the protocol; use many valid packets instead.
-  for (let i = 0; i < 260; i++) {
-    const packet = f.pcm();
-    packet.samples = new Int16Array(480);
-    packet.header.samples = 480;
-    f.relay.receive(c.link, encodeAudio(packet));
-  }
-  expect(f.live.audio).toEqual([]);
-  expect(f.store.events(0).some((event) => event.type === 'wake.input_overflow')).toBe(true);
-  connect(opening);
-  expect(f.live.audio.slice(0, 2).map((packet) => [...packet.samples])).toEqual([
-    [1111, 2222],
-    [3333, 4444],
-  ]);
-  const late = { ...onset, samples: new Int16Array([5555, 6666]) };
-  f.relay.receive(c.link, encodeAudio(late));
-  expect([...f.live.audio.at(-1)!.samples]).toEqual([5555, 6666]);
-  const tail = f.pcm(4);
-  f.relay.receive(c.link, encodeAudio(tail));
-  expect(f.live.audio.at(-1)).toEqual(tail);
-  f.relay.receive(c.link, encodeAudio(late));
-  expect(f.live.audio.at(-1)).toEqual(tail);
+  expect(opened).toHaveLength(1);
+  connect(opened[0]!);
   expect(f.store.events(0).filter((event) => event.type === 'wake.ready')).toHaveLength(1);
   f.output();
-  // A non-silent first output records the software latency, without claiming acoustic timing.
-  f.emit({
-    type: 'audio',
-    providerGen: opening.providerGen,
-    segment: 1,
-    position: 0,
-    audio: '6APoAw==',
-    attribution: 'unknown',
-  });
+  f.output(false);
+  f.output();
+  // The first output records the software latency, without claiming acoustic timing.
   expect(f.store.events(0).filter((event) => event.type === 'wake.first_output')).toHaveLength(1);
-  expect(JSON.stringify(f.store.events(0))).not.toContain('1111');
   f.done();
 });
 test('speech, output and immediate work prevent idle, settled detached provider closes earlier than grace', () => {
@@ -164,16 +129,10 @@ test('speech, output and immediate work prevent idle, settled detached provider 
   expect(f.live.accepts(1)).toBe(true);
   activity(false);
   f.time.advance(1000);
-  f.emit({
-    type: 'audio',
-    providerGen: 1,
-    segment: 1,
-    position: 0,
-    audio: '6APoAw==',
-    attribution: 'unknown',
-  });
-  f.time.advance(1000);
+  f.output();
+  f.time.advance(4000);
   expect(f.live.accepts(1)).toBe(true);
+  f.output(false);
   Object.defineProperty(f.live, 'immediateWork', { value: true, configurable: true });
   f.time.advance(4000);
   expect(f.live.accepts(1)).toBe(true);
@@ -341,53 +300,36 @@ test('return after early idle closure resets local policy, and delayed wake can 
   expect(f.live.accepts(2)).toBe(false);
   f.live.connect = () => {};
   power(f, b);
-  const wrong = f.pcm();
-  wrong.header.clientGen--;
-  f.relay.receive(b.link, encodeAudio(wrong));
   f.done();
 });
 
-test('pause attention waits for rendered queue drain rather than an output packet gap', () => {
+test('pause attention waits for the end of audible output, reported under current generations', () => {
   const signal = attention();
   const f = idleFixture(signal);
   const c = f.client();
   f.hello(c);
-  f.emit({
-    type: 'audio',
-    providerGen: 1,
-    segment: 0,
-    position: 0,
-    audio: '6APoAw==',
-    attribution: 'unknown',
-  });
+  f.output();
   signal.ready('pause');
   f.time.advance(3000);
   expect(f.injected).toEqual([]);
   expect(f.live.accepts(1)).toBe(true);
-  const queue = (queueSamples: number, playbackEpoch = 1) =>
-    f.relay.receive(
-      c.link,
-      JSON.stringify({
-        type: 'diagnostic',
-        clientGen: 1,
-        providerGen: 1,
-        time: 0,
-        queueSamples,
-        playbackEpoch,
-      }),
-    );
-  queue(480);
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'media_output',
+      ...f.generations(),
+      playbackEpoch: 0,
+      time: 0,
+      playing: false,
+    }),
+  );
   f.time.advance(500);
   expect(f.injected).toEqual([]);
-  queue(0, 0);
-  f.time.advance(500);
-  expect(f.injected).toEqual([]);
-  queue(0);
+  f.output(false);
   f.time.advance(500);
   expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
   f.done();
 });
-
 test('fresh relay restores pending attention from durable state without a new readiness event', () => {
   const signal = attention();
   signal.ready('pause');
@@ -522,33 +464,6 @@ test('provider close requests retain user, policy, limit and shutdown causes; mi
         .filter((e) => e.type === 'provider.close_requested')
         .map((e) => e.data),
     ).toContainEqual({ reason });
-    f.done();
-  }
-});
-
-test('probe PCM needs explicit speech activity to prevent idle closure while input is playing', () => {
-  for (const reportActivity of [false, true]) {
-    const f = idleFixture();
-    const c = f.client();
-    f.hello(c);
-    if (reportActivity)
-      f.relay.receive(
-        c.link,
-        JSON.stringify({
-          type: 'activity',
-          clientGen: f.state().clientGen,
-          providerGen: f.state().providerGen,
-          playbackEpoch: f.state().playbackEpoch,
-          time: 0,
-          probability: 1,
-          speaking: true,
-        }),
-      );
-    for (let frame = 0; frame < 6; frame++) {
-      f.relay.receive(c.link, encodeAudio(f.pcm(frame * 2)));
-      f.time.advance(500);
-    }
-    expect(f.live.accepts(1)).toBe(reportActivity);
     f.done();
   }
 });

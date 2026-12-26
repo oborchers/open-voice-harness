@@ -2,17 +2,14 @@ import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
-import { encodeAudio, decodeAudio, parseId } from '@ovh/core/contracts';
-import type { AudioContext, AudioPacket, Call, PlaybackProgress, Task } from '@ovh/core/contracts';
-import { RecoveryBuffer } from '../../packages/server/src/ingress/recovery-buffer';
+import { parseId } from '@ovh/core/contracts';
+import type { AudioContext, Call, PlaybackProgress, Task } from '@ovh/core/contracts';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { fixture } from './relay-fixture';
 export { fixture, digest } from './relay-fixture';
 
-const progress = (packet: AudioPacket): PlaybackProgress => ({
-  clientGen: packet.header.clientGen,
-  providerGen: packet.header.providerGen,
-  playbackEpoch: packet.header.playbackEpoch,
+const progress = (f: ReturnType<typeof fixture>): PlaybackProgress => ({
+  ...f.generations(),
   segment: 0,
   received: 5,
   rendered: 2,
@@ -22,6 +19,8 @@ const progress = (packet: AudioPacket): PlaybackProgress => ({
   state: 'interrupted',
   status: 'interrupted',
 });
+const receipts = (f: ReturnType<typeof fixture>) =>
+  f.store.events(0).filter((event) => event.type === 'playback.receipt');
 
 test('a late detach cannot clear a replacement browser lease', () => {
   const lease = new LastClient();
@@ -35,60 +34,31 @@ test('a late detach cannot clear a replacement browser lease', () => {
   expect(lease.current).toBeUndefined();
 });
 
-test('relay negotiates generations, transports PCM and logs metadata only', () => {
+test('relay negotiates generations once and keeps resume tokens out of the event log', () => {
   const f = fixture();
   const c = f.client();
   f.hello(c);
   f.hello(c);
   expect(c.controls()).toMatchObject([{ type: 'welcome' }, { type: 'ready' }]);
   expect(f.state().providerGen).toBe(1);
-  const packet = f.pcm();
-  f.relay.receive(c.link, encodeAudio(packet));
-  expect(f.live.audio).toEqual([packet]);
-  const stale = f.pcm();
-  stale.header.playbackEpoch--;
-  f.relay.receive(c.link, encodeAudio(stale));
-  expect(f.live.audio).toHaveLength(1);
-  f.output();
-  const output = decodeAudio(c.sent.at(-1) as Uint8Array);
-  expect(output.samples).toEqual(packet.samples);
-  expect(output.header.relayReceivedAtMs).toBe(Date.parse(f.time.clock.now()));
-  f.emit({
-    type: 'audio',
-    providerGen: 0,
-    segment: 0,
-    position: 0,
-    audio: 'AA==',
-    attribution: 'unknown',
-  });
-  const events = JSON.stringify(f.store.events(0));
-  expect(events).not.toContain('ZACc/w==');
-  expect(events).not.toContain('resume-');
-  expect(f.store.events(0).find((event) => event.type === 'playback.received')?.data).toEqual({
-    segment: 0,
-    position: 0,
-    samples: 2,
-    playbackEpoch: 1,
-  });
+  expect(JSON.stringify(f.store.events(0))).not.toContain('resume-');
   f.done();
 });
 test('clear accepts one epoch, rejects stale receipts and sends no cancel to provider', () => {
   const f = fixture();
   const c = f.client();
   f.hello(c);
-  const clear = { type: 'clear', ...f.pcm().header, playbackEpoch: 2, rendered: 2, discarded: 3 };
   const control = {
-    type: clear.type,
-    clientGen: clear.clientGen,
-    providerGen: clear.providerGen,
-    playbackEpoch: clear.playbackEpoch,
+    type: 'clear',
+    ...f.generations(),
+    playbackEpoch: 2,
     rendered: 2,
     discarded: 3,
     reason: 'manual',
   };
   f.relay.receive(c.link, JSON.stringify(control));
   f.relay.receive(c.link, JSON.stringify(control));
-  const p = progress(f.pcm());
+  const p = progress(f);
   f.relay.receive(c.link, JSON.stringify({ type: 'receipt', progress: p }));
   f.relay.receive(c.link, JSON.stringify({ type: 'receipt', progress: { ...p, providerGen: 0 } }));
   f.relay.receive(
@@ -99,44 +69,40 @@ test('clear accepts one epoch, rejects stale receipts and sends no cancel to pro
     c.link,
     JSON.stringify({
       type: 'activity',
-      clientGen: p.clientGen,
-      providerGen: p.providerGen,
-      playbackEpoch: p.playbackEpoch,
+      ...f.generations(),
       speaking: true,
       probability: 0.9,
       time: 100,
     }),
   );
-  expect(f.live.progress).toEqual([p]);
+  expect(f.state().playbackEpoch).toBe(2);
+  expect(receipts(f)).toMatchObject([{ data: { type: 'receipt', progress: p } }]);
   expect(f.live.received).toHaveLength(0);
   expect(f.store.events(0).some((event) => event.type === 'playback.activity')).toBe(true);
   f.done();
 });
-test('a late resume preserves the provider and replays only unplayed samples', () => {
+test('a late resume keeps the call, renews the provider and fences the replaced browser', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
-  f.output();
+  const callId = f.relay.callId();
   const token = a.controls()[0]!.resumeToken;
+  const stale = progress(f);
   f.relay.detach(a.link);
   expect(f.store.snapshot(f.state().id).session.state).toBe('client_away');
   expect(f.live.accepts(1)).toBe(true);
   f.time.advance(125000);
-  f.output(2);
   const b = f.client();
-  f.hello(b, { resumeToken: token, lastPlayed: { segment: 0, samplePosition: 1 } });
-  expect(f.state()).toMatchObject({ clientGen: 2, providerGen: 1, playbackEpoch: 1 });
-  const replay = b.sent
-    .filter((data): data is Uint8Array => typeof data !== 'string')
-    .map(decodeAudio);
-  expect(replay.map((packet) => [...packet.samples])).toEqual([[-100], [100, -100]]);
-  expect(replay.every((packet) => packet.header.clientGen === 2)).toBe(true);
+  f.hello(b, { resumeToken: token });
+  expect(f.state()).toMatchObject({ clientGen: 2, providerGen: 2 });
+  expect(f.relay.callId()).toBe(callId);
   expect(b.controls()[0]!.resumeToken).not.toBe(token);
-  f.relay.receive(a.link, JSON.stringify({ type: 'receipt', progress: progress(f.pcm()) }));
-  expect(f.live.progress).toHaveLength(0);
+  f.relay.receive(a.link, JSON.stringify({ type: 'receipt', progress: progress(f) }));
+  f.relay.receive(b.link, JSON.stringify({ type: 'receipt', progress: stale }));
+  expect(receipts(f)).toHaveLength(0);
   f.done();
 });
-test('a resumed browser receives the latest context reading from the same provider session', () => {
+test('a context reading reaches the browser and is not replayed for a replaced provider session', () => {
   const f = fixture({
     prompt: 'Synthetic voice prompt.',
     live: { adapter: 'gemini-live', adapters: { 'gemini-live': { model: 'gemini-live-1' } } },
@@ -147,7 +113,6 @@ test('a resumed browser receives the latest context reading from the same provid
     const token = first.controls()[0]!.resumeToken;
     const providerGen = f.state().providerGen;
     const contextReading = { source: 'prompt-estimate', ratio: 0.2, limit: 131072 } as const;
-    f.relay.detach(first.link);
     f.emit({
       type: 'usage',
       providerGen,
@@ -155,55 +120,42 @@ test('a resumed browser receives the latest context reading from the same provid
       estimate: false,
       contextReading,
     });
-    const receivedAt = f.time.clock.now();
-    f.time.advance(1000);
-    const next = f.client();
-    f.hello(next, { resumeToken: token });
     const expected: AudioContext = {
       type: 'context',
       providerGen,
       adapter: 'gemini-live',
       model: 'gemini-live-1',
-      receivedAt,
+      receivedAt: f.time.clock.now(),
       reading: contextReading,
     };
-    expect(next.controls()).toContainEqual(expected);
-    f.emit({ type: 'transcript', providerGen, role: 'user', text: 'Recent speech' });
-    f.emit({ type: 'closed', providerGen, reason: 'transport_closed' });
-    f.time.advance(3000);
+    expect(first.controls()).toContainEqual(expected);
+    f.relay.detach(first.link);
+    const next = f.client();
+    f.hello(next, { resumeToken: token });
     expect(f.state().providerGen).toBeGreaterThan(providerGen);
-    const replacement = f.client();
-    f.hello(replacement, { resumeToken: next.controls()[0]!.resumeToken });
-    expect(replacement.controls().map(({ type }) => type)).not.toContain('context');
+    expect(next.controls().map(({ type }) => type)).not.toContain('context');
   } finally {
     f.done();
   }
 });
 
-test('replay reports evicted samples and plays the retained suffix independently of connection grace', () => {
+test('a resume speaks the gap line independently of connection grace', () => {
   for (const gapMs of [5001, 70000]) {
-    const f = fixture({ recovery: { bufferSeconds: 0.0001, graceSeconds: 0 } });
+    const f = fixture({ recovery: { graceSeconds: 0 } });
     const a = f.client();
     f.hello(a);
-    f.output(0);
+    f.output();
     f.relay.detach(a.link);
     f.time.advance(gapMs);
-    f.output(2);
     const b = f.client();
     f.hello(b, { resumeToken: a.controls()[0]!.resumeToken });
-    const replay = b.sent
-      .filter((data): data is Uint8Array => typeof data !== 'string')
-      .map(decodeAudio);
-    expect(replay.map((packet) => packet.header.position)).toEqual([1, 2]);
-    expect(replay.map((packet) => packet.samples.length)).toEqual([1, 2]);
-    expect(b.controls().some((event) => event.reason === 'playback_replay_gap')).toBe(true);
+    f.relay.receive(b.link, JSON.stringify({ type: 'audio_running', ...f.generations() }));
     expect(
       f.injected.some(
         (item) =>
           item.mode === 'spoken' && String(item.text).includes(gapMs < 60000 ? 'Gap 5' : 'Back'),
       ),
     ).toBe(true);
-    expect(f.state().providerGen).toBe(1);
     f.done();
   }
 });
@@ -222,21 +174,20 @@ test('compare-and-set admits one hello, notifies displaced client and rejects st
   f.relay.detach(a.link);
   f.hello(a);
   expect(f.state().clientGen).toBe(2);
-  expect(f.state().providerGen).toBe(1);
+  expect(f.state().providerGen).toBe(2);
   f.relay.detach(c.link);
   f.time.advance(120001);
-  expect(f.live.accepts(1)).toBe(true);
+  expect(f.live.accepts(2)).toBe(true);
   f.done();
 });
-test('invalid resume is a new takeover without buffered audio', () => {
+test('invalid resume is a new takeover', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
-  f.output();
   f.relay.detach(a.link);
   const b = f.client();
   f.hello(b, { resumeToken: 'invalid' });
-  expect(b.sent.some((data) => typeof data !== 'string')).toBe(false);
+  expect(b.controls()[0]).toMatchObject({ type: 'welcome', resumed: false });
   expect(f.state().playbackEpoch).toBe(2);
   f.done();
 });
@@ -342,9 +293,8 @@ test('one malformed or invalid frame does not end an active call', () => {
     f.relay.receive(a.link, bad);
     expect(a.closes).toBe(0);
     expect(f.live.accepts(1)).toBe(true);
-    const packet = f.pcm();
-    f.relay.receive(a.link, encodeAudio(packet));
-    expect(f.live.audio).toEqual([packet]);
+    f.relay.receive(a.link, JSON.stringify({ type: 'receipt', progress: progress(f) }));
+    expect(receipts(f)).toHaveLength(1);
     f.done();
   }
 });
@@ -371,8 +321,8 @@ test('repeated bad frames drop the socket and the browser can resume the same ca
   const b = f.client();
   f.hello(b, { resumeToken });
   expect(b.controls()[0]).toMatchObject({ type: 'welcome', resumed: true });
-  expect(f.state()).toMatchObject({ clientGen: 2, providerGen: 1 });
-  expect(f.inputs).toHaveLength(1);
+  expect(f.state()).toMatchObject({ clientGen: 2, providerGen: 2 });
+  expect(f.inputs).toHaveLength(2);
   const discarded = f.store.events(0).filter((event) => event.type === 'audio.frame_discarded');
   expect(discarded.map((event) => event.data)).toMatchObject(
     [1, 2, 3].map((count) => ({
@@ -479,10 +429,15 @@ test('a provider send failure reconnects without finishing the call or losing it
   f.store.putRecord(task);
   f.store.putRecord(unknownCall);
   f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Keep this conversation' });
-  f.live.sendAudio = () => {
-    throw new Error('Untrusted provider detail');
-  };
-  f.relay.receive(a.link, encodeAudio(f.pcm()));
+  Object.assign(f.live, {
+    providerEvent: () => {
+      throw new Error('Untrusted provider detail');
+    },
+  });
+  f.relay.receive(
+    a.link,
+    JSON.stringify({ type: 'provider_event', ...f.generations(), connection: 1, data: '{}' }),
+  );
   f.time.advance(5_000);
   expect(f.state().id).toBe(id);
   expect(f.inputs[1]?.history).toMatchObject([{ role: 'user', text: 'Keep this conversation' }]);
@@ -495,7 +450,7 @@ test('a provider send failure reconnects without finishing the call or losing it
   expect(f.relay.callState).toEqual({ active: true, ready: true });
   const retry = f.store.events(0).find((event) => event.type === 'provider.retry');
   expect(retry?.data).toMatchObject({
-    path: 'receive.pcm.forward',
+    path: 'receive.control.provider_event',
     error: 'Unexpected audio input handler failure',
     state: 'attached',
     ready: true,
@@ -542,29 +497,6 @@ test('a broken transport uses the configured grace; explicit finish closes immed
   j.client();
   j.done();
 });
-test('recovery buffer bounds memory and cuts the cursor inside a segment', () => {
-  const f = fixture();
-  const buffer = new RecoveryBuffer(5);
-  for (let i = 0; i < 7; i++) {
-    const frame = f.pcm(i * 24000);
-    frame.samples = new Int16Array(24000);
-    frame.header.samples = 24000;
-    buffer.append(frame);
-  }
-  expect(buffer.overflow).toBe(true);
-  expect(buffer.covers()).toBe(false);
-  expect(buffer.covers({ segment: 0, samplePosition: 1 })).toBe(false);
-  expect(buffer.covers({ segment: 0, samplePosition: 60000 })).toBe(true);
-  expect(buffer.replay().length).toBe(5);
-  expect(buffer.replay({ segment: 0, samplePosition: 60000 })[0]!.samples.length).toBe(12000);
-  expect(buffer.replay({ segment: 0, samplePosition: 200000 })).toEqual([]);
-  buffer.acknowledge(72000);
-  expect(buffer.replay()).toHaveLength(4);
-  buffer.clear();
-  expect(buffer.replay()).toEqual([]);
-  f.done();
-});
-
 test('near-full context bridges compacted memory without provider replacement', () => {
   const f = fixture();
   const a = f.client();
@@ -615,33 +547,6 @@ test('context pressure without compaction adds no invented memory, and final usa
   f.done();
 });
 
-test('provider renewal drops old-generation recovery PCM before the next resume', () => {
-  const f = fixture();
-  const a = f.client();
-  f.hello(a);
-  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
-  f.output(100);
-  f.emit({
-    type: 'ready',
-    providerGen: 1,
-    expiresAt: Math.floor(Date.parse(f.time.clock.now()) / 1000) + 1,
-  });
-  f.time.advance(5000);
-  f.output();
-  f.relay.detach(a.link);
-  const b = f.client();
-  f.hello(b, {
-    resumeToken: a.controls()[0]!.resumeToken,
-    lastPlayed: { segment: 0, samplePosition: 0 },
-  });
-  const replay = b.sent
-    .filter((data): data is Uint8Array => typeof data !== 'string')
-    .map(decodeAudio);
-  expect(replay).toHaveLength(1);
-  expect(replay[0]!.header).toMatchObject({ providerGen: 2, position: 0 });
-  f.done();
-});
-
 test('a provider connection already past its expiry ends without retry', () => {
   const f = fixture();
   let connects = 0;
@@ -684,18 +589,19 @@ test('provider transport loss keeps retrying beyond ten attempts without a renew
   ]);
   const tab = f.client();
   f.hello(tab, { newStart: true });
-  f.emit({ type: 'closed', providerGen: 16, reason: 'transport_closed' });
-  f.time.advance(30000);
   expect(f.state().providerGen).toBe(17);
+  f.emit({ type: 'closed', providerGen: 17, reason: 'transport_closed' });
+  f.time.advance(30000);
+  expect(f.state().providerGen).toBe(18);
   expect(f.relay.callState).toEqual({ active: true, ready: true });
   expect(tab.closes).toBe(0);
   const events = f.store.events(0);
   expect(events.filter((event) => event.type === 'provider.retry')).toHaveLength(16);
   expect(events.some((event) => event.type === 'voice.finished')).toBe(false);
-  f.emit({ type: 'closed', providerGen: 17, reason: 'transport_closed' });
+  f.emit({ type: 'closed', providerGen: 18, reason: 'transport_closed' });
   f.relay.receive(tab.link, JSON.stringify({ type: 'finish' }));
   f.time.advance(120000);
-  expect(f.state().providerGen).toBe(17);
+  expect(f.state().providerGen).toBe(18);
   expect(f.time.pending).toBe(0);
   f.done();
 });
@@ -753,7 +659,7 @@ test('near-future expiry has a minimum connection interval and a persistent rene
     f.done();
   }
 });
-test('periodic refresh skips unchanged state and audio-only events, but includes new records and unknown calls', () => {
+test('periodic refresh skips unchanged state and playback-only events, but includes new records and unknown calls', () => {
   const f = fixture({ recovery: { refreshIntervalSeconds: 10, contextRenewalRatio: 0.8 } });
   const a = f.client();
   f.hello(a);
@@ -867,23 +773,6 @@ test('a synchronous transport failure retries startup and a handshake rejection 
   f.done();
 });
 
-test('the replay safety cap retains the last packets and marks earlier unplayed audio unavailable', () => {
-  const f = fixture();
-  const buffer = new RecoveryBuffer();
-  const samples = new Int16Array(24000);
-  const frames = 800;
-  for (let i = 0; i < frames; i++) {
-    const { header } = f.pcm(i * samples.length);
-    buffer.append({ header: { ...header, samples: samples.length }, samples });
-  }
-  expect(buffer.overflow).toBe(true);
-  expect(buffer.covers({ segment: 0, samplePosition: 0 })).toBe(false);
-  const replay = buffer.replay();
-  expect(replay.reduce((total, frame) => total + frame.samples.length, 0)).toBe(16 * 1024 * 1024);
-  expect(replay[0]?.header.position).toBe(frames * samples.length - 16 * 1024 * 1024);
-  f.done();
-});
-
 test.each([false, true])(
   'reload keeps its original deadline even after provider hangup: %s',
   (hangup) => {
@@ -904,7 +793,7 @@ test.each([false, true])(
     const b = f.client('operator');
     f.hello(b, { resumeToken: a.controls()[0]!.resumeToken });
     expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBeUndefined();
-    expect(f.state().providerGen).toBe(hangup ? 2 : 1);
+    expect(f.state().providerGen).toBe(2);
     expect(f.relay.callId()).toBe(callId);
     f.time.advance(60000);
     expect(f.live.accepts(f.state().providerGen)).toBe(true);

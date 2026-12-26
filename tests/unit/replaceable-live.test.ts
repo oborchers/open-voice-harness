@@ -41,33 +41,6 @@ test('provider replacement retains subscriptions and forwards optional and requi
   expect(live.immediateWork).toBe(false);
   expect('power' in live).toBe(false);
   expect('steer' in live).toBe(false);
-  const packet = {
-    header: {
-      version: 1 as const,
-      clientGen: 1,
-      providerGen: 1,
-      playbackEpoch: 0,
-      segment: 0,
-      position: 0,
-      sampleRate: 24000 as const,
-      samples: 1,
-    },
-    samples: new Int16Array(1),
-  };
-  expect(live.sendAudio(packet)).toBe(true);
-  live.reportPlayed({
-    providerGen: 1,
-    segment: 0,
-    playbackEpoch: 0,
-    clientGen: 1,
-    received: 1,
-    rendered: 1,
-    discarded: 0,
-    missing: 0,
-    concealed: 0,
-    state: 'running',
-    status: 'uncertain',
-  });
   const { store } = harness();
   const session = store.create('/fixture');
   const envelope = externalEnvelope(store, session.id, {

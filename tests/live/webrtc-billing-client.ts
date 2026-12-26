@@ -18,7 +18,6 @@ async function run() {
       clientGen: 1,
       providerGen: 1,
       playbackEpoch: 1,
-      transport: 'webrtc',
       detector: { implementation: 'manual' },
       player: {},
       earcons: false,
@@ -27,7 +26,6 @@ async function run() {
     {
       control: (c) => controls.push(c),
       state: (s) => states.push(s),
-      audio() {},
       speech() {},
       error() {
         errors.push('device error');

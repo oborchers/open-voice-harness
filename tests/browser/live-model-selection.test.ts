@@ -178,11 +178,11 @@ test('another browser can stage and cancel a voice change without replacing the 
       has: observer.getByRole('heading', { name: 'Current call' }),
     });
     const provider = observer.getByRole('combobox', { name: 'Voice provider' });
-    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1.*WebRTC/).waitFor();
+    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1/).waitFor();
 
     await stageGemini(observer);
     await observer.reload();
-    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1.*WebRTC/).waitFor();
+    await currentVoice.getByText(/OpenAI GPT-Live.*gpt-live-1.1/).waitFor();
     await observer
       .getByRole('region', { name: 'Next call' })
       .getByRole('combobox', { name: 'Voice provider' })
@@ -216,7 +216,6 @@ test('another browser can stage and cancel a voice change without replacing the 
     expect(next?.conversationId).toBe(original.conversationId);
     expect(next?.voice).toEqual({
       adapter: 'gemini-live',
-      transport: 'webrtc',
       model: 'gemini-live-1',
     });
     expect(starts).toHaveLength(1);

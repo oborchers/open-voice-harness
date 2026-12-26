@@ -31,7 +31,6 @@ export class VoiceState {
   readonly calls: ConversationCalls;
   // Presence belongs to a running relay. A restart can leave a durable session marked live.
   private readonly attachedSince = new Map<SessionId, string>();
-  private readonly sound = new Map<SessionId, { off: boolean; until: number | undefined }>();
   // Task results by call ID: the provider connection whose silent context holds one, or spoken.
   private readonly resultsInContext = new Map<string, number>();
   private resultOffer: (() => void) | undefined;
@@ -44,21 +43,6 @@ export class VoiceState {
   }
   now(): number {
     return Date.parse(this.clock.now());
-  }
-  setSound(id: SessionId, off: boolean): void {
-    const previous = this.sound.get(id);
-    if (!previous && !off) return;
-    const until = previous?.off && !off ? this.now() : previous?.until;
-    this.sound.set(id, { off, until });
-  }
-  resetSound(id: SessionId): void {
-    this.sound.delete(id);
-  }
-  silencedSince(id: SessionId, since: number): boolean {
-    const state = this.sound.get(id);
-    return (
-      state !== undefined && (state.off || (state.until !== undefined && state.until >= since))
-    );
   }
   /** The silent context of provider connection `providerGen` now holds this Task result. */
   resultInContext(callId: string, providerGen: number): void {

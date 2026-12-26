@@ -86,7 +86,7 @@ changing how you work.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/ovh-overview-dark.svg">
-    <img src="assets/ovh-overview-light.svg" width="1000" alt="Overview: with the default WebRTC transport, the browser tab exchanges audio directly with a cloud live voice model and talks to the ovh process on your computer for control and events. The ovh process attaches to the live model through a sideband for the session and tools, guards MCP servers and HTTP tools with an effect gate, and works with Claude Code and Codex through ACP and with a built-in task loop.">
+    <img src="assets/ovh-overview-light.svg" width="1000" alt="Overview: the browser tab exchanges audio directly with a cloud live voice model over WebRTC and talks to the ovh process on your computer for control and events. The ovh process attaches to the live model through a sideband for the session and tools, guards MCP servers and HTTP tools with an effect gate, and works with Claude Code and Codex through ACP and with a built-in task loop.">
   </picture>
 </p>
 
@@ -94,8 +94,8 @@ changing how you work.
    Claude Code, Codex or Pi. The harness prints one local address.
 2. Open the address in a browser. The tab is the voice client: it holds the
    microphone and the loudspeaker.
-3. Speak. With the default WebRTC transport, the tab exchanges audio directly
-   with the live model. The harness attaches to the same session through a
+3. Speak. The tab exchanges audio directly with the live model over WebRTC.
+   The harness attaches to the same session through a
    sideband for control, delegation and tools, so provider keys stay on the
    server. With Gemini Live, the audio runs directly too, and the tab passes
    Google's control messages to the harness.
@@ -214,14 +214,14 @@ For an optional test, put a small `probe.txt` file with known text in the agentâ
 to read `probe.txt` and tell you what it says. Compare the task result in that
 conversation with the file.
 
-GPT-Live uses WebRTC by default. The default idle policy,
+The default idle policy,
 `active`, keeps the provider connected through short pauses. Calls end after
 10 quiet minutes or two hours by default. Set the limits under `[profile.idle]`
 and use `ovh call end` to hang up from the machine running the server.
 Set `policy = "auto"` to opt into cost-saving standby. Adapter limits
 `maxSessionSeconds` and `maxCostUsd` are available in the adapter block or in
 Settings, then Voice and preferences. You can also
-select the voice adapter, model, voice and transport there. Changes apply to the
+select the voice adapter, model and voice there. Changes apply to the
 next call. The key stays in the server process.
 The [standalone distribution guide](docs/distribution.md)
 explains how to build and install a single executable with its browser assets.
@@ -325,15 +325,14 @@ The export creates a new directory with `report.json`, an `audio.jsonl` index,
 and raw mono signed 16-bit little-endian PCM files named by source and sample
 rate. The index records byte offsets, sample counts, timestamps and connection
 generations. It marks any gaps in browser delivery through the render frame
-counter. A Gemini browser entry's turn and response describe the last provider
-sample consumed in that render block. Entries with no known match have null IDs.
-For example, play the recorded relay stream with
-`ffplay -f s16le -ar 24000 -ac 1 ./hearing-test/relay-24000.s16le`.
+counter. The sample rate is the one of the browser's audio context. For example,
+play a 48 kHz recording with
+`ffplay -f s16le -ar 48000 -ac 1 ./hearing-test/webrtc-track-48000.s16le`.
 
 WebRTC media goes directly to the browser. The browser taps its decoded track before the audio
 element applies volume, muting or device routing. The WebRTC stream has no
 sample-level turn or response IDs. Microphone and speaker-device output are
-outside both recordings.
+outside the recording.
 
 Export removes the temporary recording and ends capture for that conversation
 until the server restarts. A normal shutdown discards any remaining recordings.

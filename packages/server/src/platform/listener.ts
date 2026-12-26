@@ -116,7 +116,7 @@ function audioLink(
   closeCode: () => number,
   valid: () => boolean,
 ) {
-  const backlog: { data: string | Uint8Array; bytes: number }[] = [];
+  const backlog: { data: string; bytes: number }[] = [];
   let queuedBytes = 0;
   const canSend = () => socket.getBufferedAmount() <= 96000;
   const drain = () => {
@@ -140,7 +140,7 @@ function audioLink(
     send(data) {
       if (socket.readyState !== WebSocket.OPEN || !valid()) return false;
       if (!backlog.length && canSend()) return socket.send(data) !== 0;
-      const bytes = typeof data === 'string' ? data.length * 3 : data.byteLength;
+      const bytes = data.length * 3;
       if (queuedBytes + bytes > 16 * 1024 * 1024) return false;
       queuedBytes += bytes;
       backlog.push({ data, bytes });

@@ -3,7 +3,6 @@ import type {
   AudioContext,
   AudioControl,
   AudioKey,
-  AudioPacket,
   AudioWelcome,
   CallStartMark,
   ClientLink,
@@ -12,7 +11,6 @@ import type {
   RtcEventChannel,
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
-import type { WorkletEvent } from '../audio/bridge';
 
 type Diagnostic = Extract<AudioControl, { type: 'diagnostic' }>;
 export type DeviceState = Omit<Diagnostic, 'type' | 'clientGen' | 'providerGen' | 'playbackEpoch'>;
@@ -30,7 +28,6 @@ export interface AudioPaths {
 export interface DeviceEvents {
   browserDiagnostic?(event: Omit<import('@ovh/core/contracts').BrowserDiagnostic, 'at'>): void;
   control?(control: AudioControl): void;
-  audio(event: WorkletEvent): void;
   speech(event: SpeechEvent): void;
   state(event: DeviceState): void;
   error(): void;
@@ -49,7 +46,6 @@ export interface VoiceDevice {
   /** The person's tap: everything starts within the gesture. */
   resumeAudio?(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
-  receive(packet: AudioPacket): void;
   offer?(events?: RtcEventChannel): Promise<string | undefined>;
   command?(data?: string): void;
   answer?(sdp: string): Promise<void>;
@@ -63,7 +59,6 @@ export interface VoiceDevice {
   announced?(): void;
   /** Sends what is still unreported about the current answer, while the call can carry it. */
   reportReception?(): void;
-  position?(): Promise<PlaybackProgress | undefined>;
   finalPosition?(): Promise<PlaybackProgress> | undefined;
   say?(text: string): Promise<void>;
   power?(state: string): void;
@@ -80,11 +75,7 @@ export interface VoiceDevice {
 }
 export interface ClientPorts {
   device(events: DeviceEvents): VoiceDevice;
-  connect(events: {
-    open(): void;
-    data(value: string | Uint8Array): void;
-    closed(): void;
-  }): ClientLink;
+  connect(events: { open(): void; data(value: string): void; closed(): void }): ClientLink;
   networkEvents?(changed: (online: boolean, stale?: boolean) => void): () => void;
   checkConnection?(): Promise<boolean>;
   status(key: string, message?: string): void;

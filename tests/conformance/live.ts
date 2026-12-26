@@ -4,10 +4,8 @@ import { expect } from 'bun:test';
 import { effectiveConfig, externalEnvelope, profileText, readLiveUsage, taskText } from '@ovh/core';
 import type {
   AdapterProfile,
-  AudioPacket,
   ClientDispatcherPorts,
   LiveAdapterPorts,
-  LiveTransport,
   LiveEvent,
   LiveConnect,
   LiveRecording,
@@ -231,36 +229,17 @@ export const sdpOffer =
 
 async function connectFixture(fixture: LiveFixture, scenario: LiveCase, providerGen: number) {
   fixture.connect(providerGen);
-  if (fixture.live.negotiate) {
-    const answer = fixture.selection.descriptor.id === 'fake' ? offlineSdpAnswer : 'answer';
-    expect(await fixture.live.negotiate(sdpOffer)).toBe(answer);
-    if (fixture.events.at(-1)?.type !== 'ready') scenario.ready(fixture.peer, fixture);
-  } else {
-    await Promise.resolve();
-    scenario.ready(fixture.peer, fixture);
-  }
+  const answer = fixture.selection.descriptor.id === 'fake' ? offlineSdpAnswer : 'answer';
+  expect(await fixture.live.negotiate(sdpOffer)).toBe(answer);
+  if (fixture.events.at(-1)?.type !== 'ready') scenario.ready(fixture.peer, fixture);
   expect(fixture.events.at(-1)).toMatchObject({ type: 'ready', providerGen });
 }
 
 export const longMaterial = 'Stand prüfen: "Aufnahme" 🎤, C:\\Quelle, 日本語.\n'.repeat(125);
-const packet: AudioPacket = {
-  header: {
-    version: 1,
-    clientGen: 1,
-    providerGen: 6,
-    playbackEpoch: 0,
-    segment: 0,
-    position: 0,
-    sampleRate: 24000,
-    samples: 6,
-  },
-  samples: new Int16Array([0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234]),
-};
-
 export async function conformLive(
   id: string,
   scenario: LiveCase,
-): Promise<{ transport: LiveTransport; model?: string; capabilities: string[]; endpoint: string }> {
+): Promise<{ model?: string; capabilities: string[]; endpoint: string }> {
   const f = liveFixture(id, scenario.settings);
   const { descriptor, resolved } = f.selection;
   const capabilities: string[] = [];
@@ -290,10 +269,6 @@ export async function conformLive(
       }),
     ).toThrow('Unknown secret slot');
     await connectFixture(f, scenario, 7);
-    expect(f.live.sendAudio(packet)).toBe(false);
-    expect(f.live.sendAudio({ ...packet, header: { ...packet.header, providerGen: 7 } })).toBe(
-      resolved.transport === 'websocket',
-    );
     const requiredSlots = descriptor.secrets
       .filter(({ required }) => required)
       .map(({ slot }) => slot);
@@ -324,9 +299,6 @@ export async function conformLive(
     oldSocket?.events.error();
     scenario.stale?.(f);
     expect(f.events).toHaveLength(previousEvents);
-    expect(f.live.sendAudio({ ...packet, header: { ...packet.header, providerGen: 7 } })).toBe(
-      false,
-    );
     f.live.close();
     const eventCount = f.events.length;
     const sends = f.peer.sent.length;
@@ -339,7 +311,7 @@ export async function conformLive(
     const endpoint =
       scenario.endpoint?.(f.peer) ?? (url ? '`' + new URL(url).pathname + '`' : 'In-process');
     const { model } = resolved.connection;
-    return { transport: resolved.transport, ...(model ? { model } : {}), capabilities, endpoint };
+    return { ...(model ? { model } : {}), capabilities, endpoint };
   } finally {
     f.close();
   }

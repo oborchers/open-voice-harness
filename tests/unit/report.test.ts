@@ -222,47 +222,6 @@ test('fresh speech, provider user activity and spoken delivery allow output; sil
     ]),
   ).toEqual(['unsolicited_output']);
 });
-test('Gemini-sized buffers and GPT-Live cadence report no delay while audio renders on time', () => {
-  for (const queueSamples of [30865, 2880]) {
-    const observations = Array.from({ length: 8 }, (_, s) =>
-      event('playback.diagnostic', s, {
-        time: s * 1000,
-        queueSamples,
-        sampleRate: 24000,
-        playbackEpoch: 1,
-        renderDelayMs: 0,
-      }),
-    );
-    expect(checks([...start(), ...observations])).toEqual([]);
-  }
-});
-test('sustained playback delay requires timed observations in the same playback epoch', () => {
-  const observation = (time: number, renderDelayMs: number, playbackEpoch = 1) =>
-    event('playback.diagnostic', 0, { time, renderDelayMs, playbackEpoch, queueSamples: 120 });
-  expect(
-    checks([
-      ...start(),
-      observation(1000, 700),
-      observation(5000, 700),
-      observation(6000, 0),
-      observation(7000, 700),
-      observation(11000, 700, 2),
-      observation(12000, 700, 2),
-      observation(0, 700, 2),
-      observation(4000, 700, 2),
-    ]),
-  ).toEqual([]);
-  const delayed = Array.from({ length: 6 }, (_, s) => observation(s * 1000, 700));
-  expect(checks([...start(), ...delayed])).toEqual(['sustained_playback_delay']);
-  expect(checks([...start(), ...delayed], { backlogMs: 700 })).toEqual([]);
-  expect(
-    checks([
-      ...start(),
-      event('playback.diagnostic', 1, { renderDelayMs: 800 }),
-      event('playback.diagnostic'),
-    ]),
-  ).toEqual([]);
-});
 test('idle and open-provider checks ignore busy work, close requests and old provider generations', () => {
   expect(checks([...start(), event('playback.diagnostic', 31)])).toEqual([
     'missing_idle_close',
