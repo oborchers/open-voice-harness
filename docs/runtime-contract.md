@@ -3995,10 +3995,12 @@ Gemini Live handles reasoning with its voice model. See the
 [Live capability matrix](live-capabilities.md) for the applicable combinations.
 
 `GET /v1/settings/rule-files` is deprecated and can be removed from
-2027-01-25 (UTC) on. Use `GET /v1/settings/instructions`. Its
-`next.levels` entries name each selected rule file with its `kind`, `path`
-and `loaded`, and `skills` holds the same skill entries. Until then the old
-endpoint returns both as one list to browser operators.
+2027-01-25 (UTC) on. Use `GET /v1/settings/instructions`. Each
+`next.levels` entry with a `file` names a selected rule file:
+`next.levels[].kind`, `next.levels[].file.path` and
+`next.levels[].file.loaded`. A level with `file: null` has none. `skills`
+holds the same skill entries. Until then the old endpoint returns both as one
+list to browser operators.
 
 `GET /v1/settings/instructions` reports the loaded rule snapshot for the
 next call and new text-model requests, plus the active call snapshot if
