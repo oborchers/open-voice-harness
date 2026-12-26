@@ -75,6 +75,38 @@ test('a file without readable text says so and stays unread', () => {
   s.store.close();
 });
 
+test('of a recording the model knows the name, type, size and words, and never reads it', () => {
+  const s = setup();
+  const { store, session, ids } = s;
+  const recording = {
+    id: parseId('upl', ids.next('upl')),
+    name: 'memo.m4a',
+    mediaType: 'audio/mp4',
+    size: 5,
+  };
+  const made = store.artifacts.create(session, {
+    id: parseId('art', ids.next('art')),
+    title: 'Memo',
+    text: 'Recorded in the garden.',
+    file: recording,
+    changedBy: { kind: 'client', name: 'writer' },
+    closed: true,
+  });
+  const ports = artifactPorts(store, session, { text: () => undefined });
+  const unread = s.unread();
+  expect(artifactTool(ports, open(made.id))).toMatchObject({
+    fileId: recording.id,
+    mediaType: 'audio/mp4',
+    name: 'memo.m4a',
+    size: 5,
+    senderWords: 'Recorded in the garden.',
+    note: expect.stringContaining('claim nothing about its content') as string,
+    text: '',
+  });
+  expect(s.unread()).toBe(unread);
+  store.close();
+});
+
 test('a file cannot be edited, and no reference inserts it as a text', () => {
   const s = setup();
   const { id } = s.artifact;
