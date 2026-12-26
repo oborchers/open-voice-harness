@@ -79,7 +79,7 @@ const coreOwnership = [
   { name: 'artifact', rank: 3, folders: ['artifact'], files: [] },
   {
     name: 'request',
-    tables: ['approval_modes', 'session_questions'],
+    tables: ['approval_modes'],
     rank: 4,
     folders: ['request'],
     files: [],
@@ -100,11 +100,6 @@ const coreOwnership = [
   },
   {
     name: 'message',
-    tables: [
-      'standalone_message_grants',
-      'transition_message_senders',
-      'standalone_message_policy',
-    ],
     rank: 6,
     folders: ['message'],
     files: [],

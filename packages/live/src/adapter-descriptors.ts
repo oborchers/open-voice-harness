@@ -209,7 +209,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     },
     choice('typedInput', 'Typed messages during a call', [
       { value: 'live', label: 'GPT-Live' },
-      { value: 'text-model', label: 'Separate text model' },
+      { value: 'text-model', label: 'Text model' },
     ]),
     {
       ...choice('startSensitivity', 'Local speech sensitivity', sensitivityOptions, 'high'),

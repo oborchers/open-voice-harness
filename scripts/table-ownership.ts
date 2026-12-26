@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 
 interface Owner {
   name: string;
@@ -9,11 +10,11 @@ interface Owner {
   /** Tables that one file of the owner writes, so that no second path grows beside it. */
   writers?: Record<string, string>;
 }
-const { coreOwnership } = createRequire(import.meta.url)(
-  '../.dependency-cruiser-ownership.cjs',
-) as {
+const load = createRequire(import.meta.url);
+const { coreOwnership } = load('../.dependency-cruiser-ownership.cjs') as {
   coreOwnership: Owner[];
 };
+const coreRoot = 'packages/core/src';
 
 function tableOwners(owners: Owner[]): Map<string, string> {
   const tables = new Map<string, string>();
@@ -105,6 +106,7 @@ export function tableOwnershipErrors(
   path: string,
   source: string,
   owners = coreOwnership,
+  created?: Set<string>,
 ): string[] {
   const matches = owners.filter(
     (owner) =>
@@ -124,6 +126,7 @@ export function tableOwnershipErrors(
     ) {
       for (const sql of strings(node))
         for (const target of sqlTargets(sql)) {
+          if (target.schema) created?.add(target.table);
           const expected = tables.get(target.table);
           const writer = writers.get(target.table);
           if (writer && writer !== path && !target.schema && owner !== 'schema')
@@ -144,15 +147,34 @@ export function tableOwnershipErrors(
   return [...errors];
 }
 
-export async function checkTableOwnership(root = 'packages/core/src'): Promise<number> {
+/** A listed table that no schema step creates is a leftover of the map. */
+function leftoverErrors(owners: Owner[], created: Set<string>): string[] {
+  return [...tableOwners(owners)]
+    .filter(([table]) => !created.has(table))
+    .map(
+      ([table, owner]) => `table-ownership: ${owner} lists ${table}, which no schema step creates`,
+    );
+}
+
+/** A map file of its own describes all of `root`, as the default map describes all of core. */
+export async function checkTableOwnership(root = coreRoot, map?: string): Promise<number> {
+  const owners = map
+    ? (load(resolve(map)) as { coreOwnership: Owner[] }).coreOwnership
+    : coreOwnership;
   const errors: string[] = [];
+  const created = new Set<string>();
   let count = 0;
   for (const path of new Bun.Glob('**/*.ts').scanSync(root)) {
-    errors.push(...tableOwnershipErrors(path, await Bun.file(`${root}/${path}`).text()));
+    const source = await Bun.file(`${root}/${path}`).text();
+    errors.push(...tableOwnershipErrors(path, source, owners, created));
     count++;
   }
+  // Other roots hold single examples, which create only what they write.
+  if (map || root === coreRoot) errors.push(...leftoverErrors(owners, created));
   if (errors.length) throw new Error(errors.join('\n'));
   return count;
 }
 if (import.meta.main)
-  console.log(`table-ownership: ${await checkTableOwnership(process.argv[2])} core files checked`);
+  console.log(
+    `table-ownership: ${await checkTableOwnership(process.argv[2], process.argv[3])} core files checked`,
+  );
