@@ -104,6 +104,8 @@ export interface FirstAnswerResult extends CallRecord {
   provider: ProviderId;
   model: string;
   language: Language;
+  /** Set for a run that compares voices. */
+  voice?: string;
   input: InputMode;
   answers: Answer[];
   codec: string;
@@ -218,6 +220,7 @@ export async function runFirstAnswer(request: FirstAnswerRequest): Promise<First
     provider: request.provider,
     model: probeProviders[request.provider].model,
     language: request.language,
+    ...(request.voice && { voice: request.voice }),
     input: request.input,
     ...call,
     errors,

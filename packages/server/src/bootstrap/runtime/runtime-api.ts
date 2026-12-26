@@ -13,7 +13,7 @@ import { digest, identity } from '../../platform/runtime';
 import type { configuration } from '../configuration';
 import type { VoiceRuntimePorts } from '../conversation-runtime';
 import type { conversationRuntimes } from '../conversation-runtimes';
-import type { liveSettings } from '../live-settings';
+import type { configuredLiveSettings } from '../live-settings';
 import { conversationInputs } from '../conversation-inputs';
 import { publicConfig } from '../public-config';
 import { browserEffectiveConfig } from '../browser-effective-config';
@@ -32,7 +32,7 @@ export interface BrowserResources {
   attachments: AttachmentFiles;
   files: ClientFiles;
   earcons: ReturnType<typeof configuredEarcons>;
-  settings: ReturnType<typeof liveSettings>;
+  settings: ReturnType<typeof configuredLiveSettings>;
 }
 
 export function runtimeApi(

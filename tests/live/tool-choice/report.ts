@@ -179,9 +179,13 @@ const answerLines = (answer: Answer, turn: number) => [
 /** Per run, whether each answer began with its first word, in both sources. */
 export function firstAnswerTable(results: FirstAnswerResult[]): string {
   return results
-    .flatMap(({ provider, language, input, answers, errors }) => [
-      `${provider} first-answer-${language} ${input}`,
+    .flatMap(({ provider, language, voice, input, answers, errors }) => [
+      [`${provider} first-answer-${language} ${input}`, voice].filter(Boolean).join(' '),
       ...answers.flatMap(answerLines),
+      // The recording to listen to.
+      ...(voice
+        ? answers.flatMap(({ played }) => (played.file ? [`    ${played.file}`] : []))
+        : []),
       ...errors.map((error) => `  error: ${error}`),
     ])
     .join('\n');

@@ -14,9 +14,13 @@ const END_ANSWER_MS = 5000;
 /** Creation, SDP exchange and the end of one Live Interactions session. Audio never passes here. */
 export class GeminiInteractions {
   constructor(
-    private readonly ports: Pick<LiveAdapterPorts, 'http' | 'socket' | 'scheduler'>,
+    private readonly ports: Pick<LiveAdapterPorts, 'http' | 'socket' | 'scheduler' | 'voices'>,
     private readonly authorization: LiveAuthorization,
   ) {}
+
+  get voices() {
+    return this.ports.voices;
+  }
 
   async create(body: object, signal?: AbortSignal, authorized?: () => void): Promise<string> {
     const created = await this.post(`${api}/interactions`, body, signal, authorized);

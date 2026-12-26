@@ -645,6 +645,18 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         ],
       }),
     saveLiveSettings: async () => api.liveSettings(),
+    // Like the server, the list holds at least the voices that the settings name.
+    liveVoices: async (adapter) => {
+      const { adapters } = await api.liveSettings();
+      const fields = adapters.find(({ descriptor }) => descriptor.id === adapter)?.descriptor;
+      return {
+        adapter,
+        language: 'en',
+        languages: ['en'],
+        voices: fields?.settings.find(({ key }) => key === 'voice')?.options ?? [],
+        catalog: 'ready',
+      };
+    },
     setApprovalMode: async (mode) => {
       value.mode = mode;
       await Promise.resolve();

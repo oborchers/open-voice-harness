@@ -1,4 +1,5 @@
 import type {
+  LiveSettingOption,
   AdapterSettingValue,
   DetectorConfig,
   ExternalEnvelope,
@@ -142,6 +143,19 @@ export interface DelegatedUsage {
 /** Accounting receipts from a fenced provider connection never reenter its live event stream. */
 export type VoiceUsageObserver = (event: Extract<LiveEvent, { type: 'usage' }>) => void;
 
+/** A provider's voices by language. Undefined stands for a list that is not there. */
+export interface ProviderVoices {
+  /** What is kept, without waiting for the provider. An old or missing list is read for later. */
+  known(this: void, language: string): Promise<readonly ProviderVoice[] | undefined>;
+  /** Waits briefly for a list that is not kept. `fresh` reads it again. */
+  read(
+    this: void,
+    language: string,
+    fresh?: boolean,
+  ): Promise<readonly ProviderVoice[] | undefined>;
+}
+export type ProviderVoice = LiveSettingOption & { context?: string };
+
 export interface LiveAdapterPorts {
   scheduler: Scheduler;
   digest: Digest;
@@ -151,6 +165,8 @@ export interface LiveAdapterPorts {
     request: LiveHttpRequest,
   ): Promise<{ status: number; json(): Promise<unknown>; text?(): Promise<string> }>;
   webRtc?: WebRtcProvider;
+  /** The provider's own voice list, where it has one. */
+  voices?: ProviderVoices | undefined;
   dispatcher?: ClientDispatcherPorts;
   delegatedUsage?(this: void, event: DelegatedUsage): void;
   lateVoiceUsage?: VoiceUsageObserver;

@@ -27,6 +27,8 @@ export interface RuntimePorts {
   liveScheduler?: Scheduler;
   remoteTaskTiming?: RemoteTaskTiming;
   liveModelGet?: LiveModelCatalogPorts['get'];
+  /** One per server, so settings pages and calls share each provider voice list. */
+  voiceCache?: import('./live-voices').VoiceCache;
   releaseFetch?: import('../platform/release-settings').ReleaseFetch;
   /** Looks up coding agent programs on the server's PATH. */
   hasProgram?: (name: string) => boolean;

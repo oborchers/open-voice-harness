@@ -5,6 +5,8 @@ import type { VoiceRuntimePorts } from './runtime-ports';
 import type { toolServices } from './tools';
 import { activePreferredAgent } from './agent-settings';
 import { liveAdapter } from './voice';
+import { callVoices, createVoiceCache } from './live-voices';
+import { voiceLanguageOfCall } from '@ovh/live';
 import { liveSecrets, workspaceSecrets } from './secrets';
 import { delegatedUsage, voiceUsage } from './live-usage';
 import { clientDispatcherPorts } from './client-dispatcher';
@@ -183,11 +185,20 @@ export function runtimeLive(
   sessionId: SessionId,
   services: ReturnType<typeof toolServices>,
 ) {
+  const cache = ports.voiceCache ?? createVoiceCache(ports.liveModelGet);
   const provider = replaceableLive(
     () => {
       const profile = structuredClone(loaded.config.values.profile);
       const secrets = workspaceSecrets(loaded, ports.secrets);
       const selection = ports.liveRegistry.resolveLive(profile);
+      const voices = callVoices(cache, profile, selection.descriptor, secrets);
+      // Read while the conversation is prepared, so a call does not wait for it.
+      const language = voiceLanguageOfCall(
+        selection.descriptor,
+        selection.resolved.connection.voice,
+        loaded.config.origins['profile.language'] === 'defaults' ? undefined : profile.language,
+      );
+      if (language) void voices?.known(language);
       const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
       const adapter =
         ports.live?.(sessionId) ??
@@ -195,6 +206,7 @@ export function runtimeLive(
           sockets: ports.liveSockets,
           webRtc: ports.webRtc,
           http: ports.liveHttp,
+          voices,
           timers: ports.liveScheduler,
           secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
           delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),

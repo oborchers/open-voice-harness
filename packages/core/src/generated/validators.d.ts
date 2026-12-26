@@ -350,6 +350,8 @@ export function AdapterSettingsBlock(data: unknown): data is import('../contract
 export function LiveSettingsDescriptor(data: unknown): data is import('../contracts/generated').LiveSettingsDescriptor;
 export function ModelCatalogStatus(data: unknown): data is import('../contracts/generated').ModelCatalogStatus;
 export function LiveAdapterSettings(data: unknown): data is import('../contracts/generated').LiveAdapterSettings;
+export function LiveSettingOption(data: unknown): data is import('../contracts/generated').LiveSettingOption;
+export function LiveVoiceList(data: unknown): data is import('../contracts/generated').LiveVoiceList;
 export function LiveSettingField(data: unknown): data is import('../contracts/generated').LiveSettingField;
 export function AgentRejectionCode(data: unknown): data is import('../contracts/generated').AgentRejectionCode;
 export function AgentSecretReferences(data: unknown): data is import('../contracts/generated').AgentSecretReferences;

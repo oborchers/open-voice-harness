@@ -25,6 +25,8 @@ export interface Suite {
     runs: number;
     /** Runs one language only, so a process stays short. */
     language?: 'de' | 'en';
+    /** Each run is made once with each of these voices, to compare them by ear. */
+    voices?: string[];
     connect: Connect;
     transcribe: Transcribe;
     folder: string;
@@ -101,23 +103,29 @@ function jobs(
 
 function answerJobs(suite: Suite, results: FirstAnswerResult[]): Job[] {
   const { firstAnswer } = suite;
-  return Array.from({ length: firstAnswer?.runs ?? 0 }, (_, index) => ({
+  const voices = firstAnswer?.voices ?? [undefined];
+  return Array.from({ length: (firstAnswer?.runs ?? 0) * voices.length }, (_, index) => ({
     kind: 'first-answer',
     async run(request) {
       const language = firstAnswer!.language ?? (index % 2 ? 'en' : 'de');
+      const voice = voices[index % voices.length];
       const result = await (firstAnswer!.run ?? runFirstAnswer)({
         ...request,
         connect: firstAnswer!.connect,
         media: true,
         language,
         folder: firstAnswer!.folder,
-        name: `${request.provider}-${language}-${request.input}-${index + 1}`,
+        ...(voice && { voice }),
+        name: [request.provider, language, request.input, voice, index + 1]
+          .filter(Boolean)
+          .join('-'),
         transcribe: firstAnswer!.transcribe,
       });
       results.push(result);
       const complete = result.answers[0]?.complete;
       const verdict = complete ? 'complete' : complete === false ? 'NOT COMPLETE' : 'NOT CHECKED';
-      suite.progress?.(`${result.provider} first-answer-${language} ${verdict}`);
+      const spoken = voice ? ` ${voice}` : '';
+      suite.progress?.(`${result.provider} first-answer-${language}${spoken} ${verdict}`);
       return { ...result, answered: result.answers.some(({ said }) => said !== '') };
     },
   }));

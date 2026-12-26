@@ -147,6 +147,10 @@ const defaults: ConfigLayer = {
       call_idle_warning_de: 'Ich beende den Anruf gleich, weil es still war.',
       call_provider_expiring: 'The voice provider’s time limit is approaching.',
       call_provider_expiring_de: 'Die Zeit beim Sprachanbieter läuft gleich ab.',
+      voice_replaced:
+        'The voice {replaced} is no longer offered. This call uses {voice}. Choose another in Settings.',
+      voice_replaced_de:
+        'Die Stimme {replaced} gibt es nicht mehr. Dieser Anruf nutzt {voice}. Eine andere wählst du in den Einstellungen.',
       cost_limit: 'The estimated voice cost reached the configured limit.',
       wake_limit: 'The voice wake limit for this hour has been reached. Try again later.',
       provider_limit:
