@@ -41,13 +41,13 @@ const changedBehaviour: Record<string, string> = {
  * The settings of one adapter block without the removed lines. `place` names where they stand
  * and `remedy` what gets rid of them.
  */
-export function withoutRemovedSettings<Value>(
+function withoutRemovedSettings(
   adapter: string,
-  values: Readonly<Record<string, Value>>,
+  values: Readonly<Table>,
   warn: Warn | undefined,
   { place, remedy }: { place: string; remedy: string },
-): Record<string, Value | string> {
-  const kept: Record<string, Value | string> = { ...values };
+): Table {
+  const kept: Table = { ...values };
   const keys = [...(removedSettings[adapter] ?? []), removedEverywhere];
   const ignored = keys.filter((key) => Object.hasOwn(kept, key));
   if (ignored.length) {
@@ -70,7 +70,7 @@ function withoutAdapterSettings(profile: Table, warn?: Warn): void {
   const live = table(profile['live']);
   const adapters = table(live?.['adapters']);
   if (!live || !adapters) return;
-  const entries = Object.entries(adapters).map(([id, block]) => {
+  const entries = Object.entries(adapters).map(([id, block]): [string, unknown] => {
     const settings = table(block);
     const place = `[profile.live.adapters.${id}]`;
     const remedy = 'You can delete them.';
@@ -173,8 +173,27 @@ export function withoutPreviousRelease(value: unknown, warn?: Warn): unknown {
   return { ...config, profile };
 }
 
-/** Old model choices that Settings saved are dropped, so that the other choices survive. */
-export function withoutSavedModelRoles(value: unknown, warn: Warn): unknown {
+/** What Settings saved for calls, without old choices, so that the other choices survive. */
+export function withoutSavedPreviousRelease(value: unknown, warn: Warn): unknown {
+  return withoutSavedAdapterSettings(withoutSavedModelRoles(value, warn), warn);
+}
+
+function withoutSavedAdapterSettings(value: unknown, warn: Warn): unknown {
+  const saved = table(value);
+  const adapters = table(saved?.['adapters']);
+  if (!saved || !adapters) return value;
+  const entries = Object.entries(adapters).map(([id, block]): [string, unknown] => {
+    const values = table(table(block)?.['values']);
+    if (!values) return [id, block];
+    const place = `the saved settings of ${id}`;
+    const remedy = 'The next change in Settings removes them.';
+    const kept = withoutRemovedSettings(id, values, warn, { place, remedy });
+    return [id, { ...table(block), values: kept }];
+  });
+  return { ...saved, adapters: Object.fromEntries(entries) };
+}
+
+function withoutSavedModelRoles(value: unknown, warn: Warn): unknown {
   const roles = table(table(value)?.['modelRoles']);
   if (!roles) return value;
   const retained = { ...roles };
