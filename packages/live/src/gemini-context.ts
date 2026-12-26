@@ -134,9 +134,10 @@ export class GeminiContext {
     this.idle = false;
   }
 
+  /** The page's own detection also hears noise, so it holds back only while it hears speech. */
   activity(speaking: boolean): void {
     this.speaking = speaking;
-    if (speaking) this.userInput();
+    if (!speaking) this.schedule();
   }
 
   userInput(): void {
@@ -149,9 +150,9 @@ export class GeminiContext {
     if (!pending) this.schedule();
   }
 
+  /** Google is done. While the page hears speech, a turn that Google opened may be the next one. */
   boundary(): void {
-    if (this.speaking) return;
-    this.userTurn = false;
+    if (!this.speaking) this.userTurn = false;
     this.idle = true;
     this.schedule();
   }
