@@ -98,10 +98,8 @@ export class MessageCreation {
       ...(details.requestId ? { requestId: details.requestId } : {}),
       ...(details.taskId ? { taskId: details.taskId } : {}),
       ...transcript,
-      ...(details.files && {
-        attachments: fileAttachments(sessionId, details.files),
-        sender: details.sender,
-      }),
+      ...(details.principal !== 'runtime' && { sender: details.sender }),
+      ...(details.files && { attachments: fileAttachments(sessionId, details.files) }),
       messageId: id,
     });
     if (ask && details.requestId) {

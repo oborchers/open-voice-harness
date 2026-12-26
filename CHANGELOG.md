@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Messages from other sessions are folded.** A reply of another session and a notice sent from outside are now one line with the sender, the start of the text and the time, tinted in the accent colour with a stripe on the left. A tap opens the full text. An open question stays in full, and pictures and files stay visible. A task result can name who answered in `structuredContent.sender`, and the line then shows that name, with the server's name inside. See [who answered](docs/backchannel.md#who-answered). Messages stored before this update keep their old look.
+
 - **After a call you are at the end of the conversation.** Hanging up by key, by voice or from another device brings the history to its newest entry, also when you were reading further up, and you can scroll up again from there. The line "The call ended." is gone. A screen reader still hears that the call ended, and a line with a real reason, such as a lost connection or a limit, still appears.
 
 - **v0.14.0 updates to this release in one step.** OVH starts with every line that v0.14.0 accepted, keeps your conversations and your settings, and says at startup and in `ovh doctor` what you can delete. A line that changed its name is read as its successor. Reading an old line allows nothing that was off and drops no cost limit. Saved browser settings lose only the removed lines, so a saved voice and cost limit stay. The next release no longer reads these lines. Update one release after the other. See [update from the previous release](docs/runtime-contract.md#update-from-the-previous-release).

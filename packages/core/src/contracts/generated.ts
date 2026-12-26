@@ -4966,6 +4966,10 @@ export interface TranscriptAttachment {
 export interface TranscriptToolEvent {
   kind: "tool_call" | "tool_result" | "task_reply" | "agent_call" | "agent_result";
   source?: string;
+  /**
+   * Who answered, as the server reports it. A name only, which grants nothing.
+   */
+  sender?: string;
   tool: string;
   title?: string;
   /**
@@ -5014,7 +5018,7 @@ export interface TranscriptInput {
   origin: "voice" | "typed" | "agent";
   hearing: "received" | "uncertain" | "heard" | "played" | "interrupted";
   /**
-   * Who sent the files of this message.
+   * Who sent this message. Set only for a message from outside the runtime.
    */
   sender?: string;
   attachments?: TranscriptAttachment[];
@@ -5043,7 +5047,7 @@ export interface TranscriptEntry {
   origin: "voice" | "typed" | "agent";
   hearing: "received" | "uncertain" | "heard" | "played" | "interrupted";
   /**
-   * Who sent the files of this message.
+   * Who sent this message. Set only for a message from outside the runtime.
    */
   sender?: string;
   attachments?: TranscriptAttachment[];
