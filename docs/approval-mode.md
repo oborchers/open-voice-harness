@@ -19,7 +19,7 @@ The browser shows the pending command or tool arguments. During a call, the
 voice reads the same request and waits for your response. If you maintain an
 explicit `profile.tools.enabled` list, include `answer` for spoken answers.
 You can answer from an authorized browser. The typed model has no tools for
-answering requests. Each approval applies to the exact arguments shown for one
+answering requests. It prepares a confirmation and points to it in the app. Each approval applies to the exact arguments shown for one
 call. An invocation without an interactive question channel is denied in Ask
 first mode.
 

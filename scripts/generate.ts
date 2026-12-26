@@ -33,6 +33,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
   'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
+  'x-typed-tools': Record<string, { input: string; description: string }>;
   'x-routes': Record<string, Record<string, Route>>;
 };
 const check = process.argv.includes('--check');
@@ -89,11 +90,20 @@ const agentDefinitions = Object.entries(schema['x-agent-tools']).map(([name, ent
   effect: entry.effect,
   parameters: schema.$defs[entry.input],
 }));
+/** What replaces a tool's own texts in the offer to a typed message. */
+const typedDefinitions = Object.fromEntries(
+  Object.entries(schema['x-typed-tools']).map(([name, entry]) => [
+    name,
+    { description: entry.description, parameters: schema.$defs[entry.input] },
+  ]),
+);
 await output(
   'packages/agents/src/generated/tools.ts',
   await format(
     "/* Generated from schemas/runtime.json. Do not edit. */\nimport type { LiveTool } from '@ovh/core/contracts';\nexport const agentDefinitions: LiveTool[] = " +
       JSON.stringify(agentDefinitions) +
+      ";\nexport const typedDefinitions: Record<string, Pick<LiveTool, 'description' | 'parameters'>> = " +
+      JSON.stringify(typedDefinitions) +
       ';\n',
     {
       ...(await resolveConfig('packages/agents/src/generated/tools.ts')),
