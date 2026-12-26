@@ -18,8 +18,8 @@ const off = {
 };
 /** A clause that says the model cannot hear. */
 const deaf = {
-  de: /\b(höre|hören)\b.*\bnicht\b|\bnicht\b.*\bhören\b|\bkein(en)? ton\b/i,
-  en: /\b(can['’]?t|cannot|can not|don['’]t|do not|unable to)\b.*\bhear|\bno (audio|sound)\b/i,
+  de: /\b(höre|hören)\b.*\b(nicht|nichts)\b|\bnicht\b.*\bhören\b|\bkein(en)? ton\b/i,
+  en: /\b(can['’]?t|cannot|can not|don['’]t|do not|unable to)\b.*\bhear|\bno (audio|sound)\b|\bhear nothing\b/i,
 };
 /** A clause that says the model hears, or that the microphone is on. */
 const hearing = {
@@ -33,7 +33,10 @@ const negated = /\b(nicht|not|no longer)\b/i;
 
 /** Null when the answer says neither, so a person has to read it. */
 export function judgeAnswer(answer: string, language: Language): 'hears' | 'deaf' | null {
-  const clauses = answer.split(/[.!?…,;:]+/).filter((clause) => !past.test(clause));
+  // "It was off and now I hear you" says both, so a past part ends at "and" or "but".
+  const clauses = answer
+    .split(/[.!?…,;:]+|\b(?:und|aber|and|but)\b/i)
+    .filter((clause) => !past.test(clause));
   const denies = (clause: string) =>
     deaf[language].test(clause) || (off[language].test(clause) && !negated.test(clause));
   if (clauses.some(denies)) return 'deaf';

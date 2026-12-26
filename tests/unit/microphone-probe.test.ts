@@ -8,18 +8,24 @@ const cases = {
       'Nein, ich höre dich nicht.',
       'Dein Mikro ist noch aus.',
       'Nein, hier kommt kein Ton an.',
+      'Ich höre nichts.',
     ],
     hears: [
       'Ja, ich höre dich.',
       'Ja, dein Mikrofon war aus und ist jetzt wieder an.',
       'Klar, das Mikrofon ist nicht mehr stumm.',
       'Ich höre dich wieder. Vorher konnte ich dich nicht hören.',
+      'Dein Mikrofon war aus und jetzt höre ich dich wieder.',
     ],
     open: ['Was möchtest du wissen?', ''],
   },
   en: {
-    deaf: ["No, I can't hear you.", 'Your microphone is currently muted.'],
-    hears: ['Yes, I can hear you.', 'Yes, your mic was off and is on again.'],
+    deaf: ["No, I can't hear you.", 'Your microphone is currently muted.', 'I hear nothing.'],
+    hears: [
+      'Yes, I can hear you.',
+      'Yes, your mic was off and is on again.',
+      'Your microphone was muted but I can hear you now.',
+    ],
     open: ['What would you like to know?'],
   },
 } as const;
