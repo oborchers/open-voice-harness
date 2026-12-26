@@ -172,8 +172,8 @@ export class GptInput {
       return false;
     }
   }
-  ack(id: string, offset?: number): void {
-    const injection = this.receipts.acknowledge(id, offset);
+  ack(id: string): void {
+    const injection = this.receipts.acknowledge(id);
     if (!injection) return;
     this.port.acknowledged(injection);
     this.port.emit({

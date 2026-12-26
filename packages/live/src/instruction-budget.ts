@@ -27,9 +27,8 @@ export function liveCanReadInstructions(
 ): boolean {
   if (!resolved.offerTools) return false;
   if (adapter !== 'gpt-live') return true;
-  const { delegation, provider } = gptConnectionOptions(resolved.connection.options);
+  const { provider } = gptConnectionOptions(resolved.connection.options);
   const choice = provider?.responses?.tool_choice;
-  if (delegation === 'client') return true;
   return typeof choice === 'object'
     ? choice.type === 'function' && choice['name'] === reader
     : choice !== 'none';

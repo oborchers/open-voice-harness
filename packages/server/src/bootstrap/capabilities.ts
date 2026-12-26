@@ -25,7 +25,6 @@ import type { LiveRegistry } from './live-registry';
 import {
   answerTools,
   mcpToolGrants,
-  readingTool,
   skillToggleTools,
   toggleTools,
   unlockLayer,
@@ -71,14 +70,6 @@ function locked(config: EffectiveConfig): CapabilitySettings['locked'] {
     Object.keys(prefixes) as (keyof typeof prefixes)[]
   ).filter((key) => higher(config, prefixes[key]));
   return toolSettingsLocked(config) ? ['tools', ...sections] : sections;
-}
-
-function clientDelegation(profile: Profile, registry: LiveRegistry): boolean {
-  try {
-    return registry.resolveLive(profile).resolved.needsDispatcher === true;
-  } catch {
-    return false;
-  }
 }
 
 /** Adapter options can add hosted search on their own, whatever the tool settings say. */
@@ -143,40 +134,27 @@ function agents(config: EffectiveConfig, has: (name: string) => boolean): Capabi
 }
 
 function capabilitySections({ values }: EffectiveConfig): string {
-  const {
-    tools,
-    agents: configured,
-    agent_jobs: jobs,
-    voice_agent_targets: targets,
-  } = values.profile;
-  return JSON.stringify([tools, configured, jobs, targets]);
+  const { tools, agents: configured, agent_jobs: jobs } = values.profile;
+  return JSON.stringify([tools, configured, jobs]);
 }
 
-export function capabilityTools<T extends string>(
-  profile: Profile,
-  readingByDefault: boolean,
-  names: readonly T[],
-) {
+export function capabilityTools<T extends string>(profile: Profile, names: readonly T[]) {
   const enabled = profile.tools?.enabled;
-  return names.map((name) => ({
-    name,
-    enabled: enabled?.includes(name) ?? (!readingByDefault || readingTool(name)),
-  }));
+  return names.map((name) => ({ name, enabled: enabled?.includes(name) ?? true }));
 }
 
 function current(options: CapabilityOptions): CapabilitySettings {
   const { config, unlock } = configuration(options.launch);
   const { profile } = config.values;
   const enabled = profile.tools?.enabled;
-  const readingByDefault = clientDelegation(profile, options.registry);
   const busy = options.busy();
   const has = options.hasProgram ?? findProgram;
   return {
     file: unlock.path,
     pending: capabilitySections(config) !== capabilitySections(options.active()),
     ...(busy ? { busy } : {}),
-    tools: capabilityTools(profile, readingByDefault, toggleTools),
-    skillTools: capabilityTools(profile, readingByDefault, skillToggleTools),
+    tools: capabilityTools(profile, toggleTools),
+    skillTools: capabilityTools(profile, skillToggleTools),
     allTools: !enabled,
     agents: agents(config, has),
     agentTargets: options.agentTargets(),
@@ -211,7 +189,6 @@ function tookEffect(profile: Profile, change: CapabilityChange): boolean {
     mcpToolGrants(change.tools ?? {}).every((name) => enabled?.includes(name) ?? true) &&
     same(change.agents, (name) => Boolean(profile.agents?.[name])) &&
     same(change.handWork, (name) => profile.agent_jobs?.agents?.includes(name) ?? false) &&
-    same(change.voiceWork, (name) => profile.voice_agent_targets?.[name] === true) &&
     (!change.search || searchMode(profile) === change.search.mode)
   );
 }
@@ -225,7 +202,6 @@ function save(options: CapabilityOptions, change: LayerChange): void {
       layer: unlock.layer ?? { config_version: 1 },
       offered: options.offered(),
       connected: options.tokens.list().length > 0,
-      readingByDefault: clientDelegation(config.values.profile, options.registry),
     },
     change,
   );

@@ -258,19 +258,6 @@ function setupRuntime(useEnvironment: boolean, scenario: Scenario) {
       runtime.close();
       runtime = launch(port);
     },
-    useLocalDispatcher() {
-      if (scenario !== 'failed-check') return;
-      const path = join(home, 'profiles/default/profile.toml');
-      const profile = readFileSync(path, 'utf8');
-      writeFileSync(
-        path,
-        profile.replace(
-          '[profile.live.adapters.gpt-live]',
-          '[profile.live.adapters.gpt-live]\ndelegation = "client"',
-        ) +
-          '\n[profile.dispatcher]\nadapter = "openai-compatible"\nmodel = "fixture-dispatcher"\nbase_url = "http://127.0.0.1:1/v1"\n',
-      );
-    },
     close: () => runtime.close(),
     home,
     keys,
@@ -466,7 +453,6 @@ async function testFirstExchange(page: Page, name: string, app: SetupRuntime) {
   expect(app.connected()).toBe(1);
   await screenshot(page, name, '04b-silent');
 
-  app.useLocalDispatcher();
   app.restart();
   await page.goto(app.url);
   await firstCall.waitFor();
@@ -572,7 +558,6 @@ async function connectAgent(
       (button) => document.activeElement === button && button.matches(':focus-visible'),
     ),
   ).toBe(true);
-  const voice = page.getByRole('switch', { name: 'Allow voice handoffs to Pi' });
   await page
     .getByText('Incoming handoffs from connected programs are off for this agent.')
     .waitFor();
@@ -581,19 +566,13 @@ async function connectAgent(
   expect(settings.agentTargets).toMatchObject([
     {
       name: 'pi',
-      voice: fail ? 'ask-to-enable' : 'allowed',
+      voice: 'allowed',
       handWork: false,
       workingFolder: app.home,
     },
   ]);
   expect(settings.tokens).toEqual([]);
   expect(app.agent.launches).toEqual([]);
-  if (fail) {
-    expect(await voice.getAttribute('aria-checked')).toBe('false');
-    await voice.press('Space');
-  } else {
-    expect(await voice.count()).toBe(0);
-  }
   const check = page.getByRole('button', { name: 'Check connection for pi' });
   await page.getByText(/launcher may download the adapter/i).waitFor();
   await check.click();
@@ -603,7 +582,6 @@ async function connectAgent(
   settings = await agentSettings(page);
   expect(settings.agentTargets).toMatchObject([{ name: 'pi', voice: 'allowed', handWork: false }]);
   expect(settings.tokens).toEqual([]);
-  if (fail) expect(settings.agentTargets?.[0]?.voiceWork).toBe(true);
   expect(app.agent.launches).toHaveLength(1);
   expect(app.agent.launches[0]?.cwd).toBe(app.home);
   expect(app.agent.launches[0]?.args[0]).toBe('--yes');

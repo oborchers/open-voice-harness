@@ -207,7 +207,7 @@ function jobSession(
   return session;
 }
 
-export function agentJobTargetAllowed(profile: RuntimeConfig['profile'], agent: string): boolean {
+function agentJobTargetAllowed(profile: RuntimeConfig['profile'], agent: string): boolean {
   return (
     profile.agent_jobs?.agents?.includes(agent) === true &&
     profile.agents !== undefined &&

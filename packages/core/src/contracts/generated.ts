@@ -1738,12 +1738,6 @@ export interface ConfigLayer {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
-    /**
-     * Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting.
-     */
-    voice_agent_targets?: {
-      [k: string]: boolean;
-    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;
@@ -2478,12 +2472,6 @@ export interface RuntimeConfig {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
-    /**
-     * Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting.
-     */
-    voice_agent_targets?: {
-      [k: string]: boolean;
-    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;
@@ -2660,7 +2648,7 @@ export interface LiveAdapterDescriptor {
     /**
      * @minItems 1
      */
-    modes: ["none" | "client" | "responses" | "native", ...("none" | "client" | "responses" | "native")[]];
+    modes: ["none" | "responses" | "native", ...("none" | "responses" | "native")[]];
     hostedTools: string[];
   };
   context: {
@@ -2780,7 +2768,7 @@ export interface LiveUsageTokens {
  */
 export interface LiveCapabilities {
   duplex: "full" | "turn-based";
-  toolMode: "none" | "client" | "responses" | "native";
+  toolMode: "none" | "responses" | "native";
   protocolRevision: string;
   audio?: {
     encoding: "pcm16le";
@@ -5930,9 +5918,6 @@ export interface CapabilityChange {
     opencode?: boolean;
     goose?: boolean;
   };
-  voiceWork?: {
-    [k: string]: boolean;
-  };
   handWork?: {
     claude?: boolean;
     codex?: boolean;
@@ -6026,10 +6011,7 @@ export interface AgentSettingsTarget {
   workingFolder?: string;
   folderSource?: string;
   executionRoute: AgentExecutionRoute;
-  voice: "allowed" | "ask-to-enable" | "disabled";
-  voiceWork?: boolean;
-  voiceWorkLocked?: boolean;
-  inheritsHandWork?: boolean;
+  voice: "allowed" | "disabled";
   handWork: boolean;
   check: boolean;
   actions: ("follow-up" | "questions" | "permissions" | "cancel" | "working-folder")[];
@@ -6613,7 +6595,7 @@ export interface ModelRoleSettings {
     }[];
   };
   callControl: {
-    source: "dispatcher" | "live-reasoning" | "voice";
+    source: "live-reasoning" | "voice";
     model?: string;
   };
   titles: {

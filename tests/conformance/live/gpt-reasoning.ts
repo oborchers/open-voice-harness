@@ -64,10 +64,3 @@ export async function verifyBackendModels(fixture: LiveFixture, probe: LiveProbe
   }
   await verify({ model: 'gpt-6-luna', reasoningEffort: 'max' }, 'restore_backend');
 }
-
-export async function verifyClientUpdate(fixture: LiveFixture) {
-  const sends = fixture.peer.sent.length;
-  const { status } = update(fixture, { model: 'gpt-6-luna' }, 'client_mode');
-  expect(await status).toBe('next-call');
-  expect(fixture.peer.sent).toHaveLength(sends);
-}

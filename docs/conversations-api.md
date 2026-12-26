@@ -621,8 +621,7 @@ marks that inbox result read.
 During a GPT-Live call with Responses delegation, OVH queues the typed text as a
 user message for the backend model and runs it, so it can use tools as for a spoken
 request. A running response and open tool results come first. The voice model gets the
-text as context and speaks the backend's answer. With client delegation the voice model
-answers or delegates the typed text. Messages with attachments, and every message with
+text as context and speaks the backend's answer. Messages with attachments, and every message with
 `typedInput = "text-model"`, go to the separate text model. Its answer joins the voice
 session as the assistant's own context.
 

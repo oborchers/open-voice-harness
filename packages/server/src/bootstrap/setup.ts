@@ -15,7 +15,7 @@ import { configuration, type LaunchOptions } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import type { LiveRegistry } from './live-registry';
 import { initialLiveModel } from './model-check';
-import { dispatcherSecrets, liveSecrets, workspaceSecrets } from './secrets';
+import { liveSecrets, workspaceSecrets } from './secrets';
 import { logRuntimeFailure } from '../platform/process-diagnostics';
 
 type Loaded = ReturnType<typeof configuration>;
@@ -76,16 +76,12 @@ async function liveIssue(
     return 'invalid_live_configuration';
   }
   if (ports.live) return;
-  const { descriptor, resolved } = selection;
+  const { descriptor } = selection;
   try {
     const slots = liveSecrets(profile, descriptor, secrets).entries;
     for (const { slot, required } of descriptor.secrets) {
       if (!required) continue;
       const bound = slots.get(`live.${descriptor.id}.${slot}`);
-      if (!bound || !(await bound.open().get(bound.name))) return 'credential_missing';
-    }
-    if (resolved.needsDispatcher && !ports.dispatcherModel && profile.dispatcher?.api_key) {
-      const bound = dispatcherSecrets(profile, secrets).entries.get('dispatcher.api_key');
       if (!bound || !(await bound.open().get(bound.name))) return 'credential_missing';
     }
   } catch {

@@ -79,7 +79,6 @@ export interface PendingInjection {
   id: string;
   mode: InjectionMode;
   typed?: ExternalEnvelope;
-  offset?: number;
 }
 
 interface Receipt extends PendingInjection {
@@ -122,12 +121,11 @@ export class GptInjectionReceipts {
     for (const id of [...receipt.parts, ...receipt.related]) this.pending.delete(id);
   }
 
-  acknowledge(id: string, offset?: number): PendingInjection | undefined {
+  acknowledge(id: string): PendingInjection | undefined {
     const receipt = this.pending.get(id);
     if (!receipt) return;
     this.pending.delete(id);
     receipt.parts.delete(id);
-    if (offset !== undefined) receipt.offset = Math.max(offset, receipt.offset ?? offset);
     if (receipt.parts.size) return;
     this.forget(receipt);
     return receipt;

@@ -1,4 +1,3 @@
-import { clarifyTool } from '../packages/live/src/client-dispatcher';
 import { instructionReaderDefinition } from '../packages/server/src/bootstrap/instruction-reader';
 
 /** Every own tool and every one of its input fields must say what it takes. */
@@ -81,7 +80,7 @@ export function schemaTools(schema: Schema): DeclaredTool[] {
 export async function checkToolDescriptions(): Promise<void> {
   const schema = (await Bun.file('schemas/runtime.json').json()) as Schema;
   // Two tools are declared in code because their bounds or their owner are not in the schema.
-  const tools = [...schemaTools(schema), clarifyTool, instructionReaderDefinition(1)];
+  const tools = [...schemaTools(schema), instructionReaderDefinition(1)];
   const missing = undescribed(tools, record(schema['$defs']));
   if (missing.length) throw new Error(`Own tools without a description:\n${missing.join('\n')}`);
 }

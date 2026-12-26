@@ -152,11 +152,4 @@ test('GPT-Live blocks an oversized direct startup and respects delegation tool r
     };
     expect(liveCanReadInstructions('gpt-live', narrower, reader)).toBe(allowed);
   }
-  expect(
-    liveCanReadInstructions(
-      'gpt-live',
-      { ...base, connection: { options: { delegation: 'client' } } },
-      reader,
-    ),
-  ).toBe(true);
 });

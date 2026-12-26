@@ -376,14 +376,15 @@ and `low` thinking. The provider output limit applies unless
 tokens so that one summary does not reserve the whole provider limit. The `fake`
 adapter summarizes offline. The other provider is never used as a fallback.
 
-A profile with `[profile.dispatcher]` keeps it for typed replies and, with
-client delegation, for tool decisions in a call. A profile
+A profile with `[profile.dispatcher]` keeps it for typed replies. A profile
 that still names a removed setting does not start, and the message lists every
 line to change: `adapter`, `model`, `api_key`, `credentialSource`,
 `reasoningEffort`, `store`, `networkIdleMs`, `inputUsdPerMillion`,
 `outputUsdPerMillion` and `contextWindowTokens` under `[profile.summary]`, and
 `conversation_title_model`. One line is still accepted: `adapter = "none"`,
-which `ovh setup` wrote, means `enabled = false`.
+which `ovh setup` wrote, means `enabled = false`. The same holds for
+`delegation`, `clientReadOnly` and `confirmationTimeoutSeconds` under
+`[profile.live.adapters.gpt-live]` and for `[profile.voice_agent_targets]`.
 
 The dependency-free `ConversationSummarizer` port accepts one branded internal
 envelope and an AbortSignal, and returns a structured summary plus token usage.
@@ -471,8 +472,7 @@ responsesModel = "gpt-6-luna"
 ```
 
 `responsesModel` selects the OpenAI-hosted Responses model. Set
-`profile.backend_prompt` to supply its instructions. Client delegation
-requires `profile.dispatcher`. For separate typed replies, an explicit
+`profile.backend_prompt` to supply its instructions. For separate typed replies, an explicit
 dispatcher uses its own model and credential. Without one, GPT-Live in
 Responses mode uses `responsesModel` and the Live credential. Direct live text
 delivery needs no dispatcher. Agent models are configured under `profile.agents`.
@@ -832,8 +832,7 @@ their separate hourly cap. `wakeMinSeconds` (default 0) debounces attention-trig
 reopens without dropping the pending update. Speech wake still uses ordinary
 connection spacing. All idle defaults are owned by the core configuration.
 A positive `continuationTimeoutSeconds` sets a deadline for a delegation
-continuation. Zero disables it. Client delegation waits for input transcript
-events and allows the model decision to finish or be canceled. Typed Live text
+continuation. Zero disables it. Typed Live text
 remains queued until the call is ready or ends.
 
 `AttentionSignal` readiness requests use the same path. `now` and `pause` wake a
@@ -1272,9 +1271,7 @@ the protocol handshake, while account sign-in, model access and task-specific
 approvals are still unverified. External MCP and direct model agents have no
 configured neutral readiness check. The check never runs submission hooks.
 
-`profile.voice_agent_targets` overrides the local dispatcher's target permission
-per agent. An unset entry inherits `profile.agent_jobs.agents`. The incoming job
-API still requires a client with submit access and a target in that existing list.
+The incoming job API requires a client with submit access and a target in that existing list.
 Adding a local agent grants no external submission rights.
 
 The local operator can select a default for new conversation tasks while OVH
@@ -2376,7 +2373,7 @@ The path of a `SKILL.md` is listed only when `skill_load` is not offered. Call
 instructions distinguish the declared tools
 and configured runtime agents from skill metadata and native agent definitions.
 Profiles without `profile.tools.enabled` offer `skills_list` and `skill_load`
-where the provider supports tools, including client delegation. The read-only
+where the provider supports tools. The read-only
 Tools page shows their source as **Default**. An explicit tool list allows only
 the skill tools it names. `ovh setup` writes a starter list with just the two
 skill tools. Both tools are read-only and run without an Ask first prompt.
@@ -2659,8 +2656,7 @@ content, for at most 8 servers. The note follows every replacement of the offer
 and is the same for every provider.
 
 The permission for `mcp_call` in `profile.tools.enabled` covers these direct
-tools, and so does their own qualified name. Client delegation in read-only mode
-offers none of them.
+tools, and so does their own qualified name.
 
 One keyword a provider does not take can fail a session setup, so a declaration
 keeps only `type`, `title`, `description`, `properties`, `required`,
@@ -3455,11 +3451,7 @@ it with its own `minimum_effect_guarantee`. Missing capability declarations mean
 ACP and external MCP adapters both declare `opaque` because complete effect
 visibility is not established.
 
-GPT-Live uses Responses delegation by default. Activate the experimental
-read-only client engine with `profile.live.adapters.gpt-live.delegation = "client"` and a
-`profile.dispatcher` model configuration. See
-[client delegation](client-delegation.md) for request formation and its deliberate
-built-in-agent boundary.
+GPT-Live uses Responses delegation.
 `profile.credentials` contains `{store, name}` references only. See
 [provider secret references](#provider-secret-references) for resolution order.
 
@@ -3779,8 +3771,7 @@ The server records `provider.tools`. When a provider connection opens, it holds 
 offered tool names, the size of their declarations in bytes and SHA-256 digests of
 the instructions. Descriptions, schemas, instruction text and arguments stay out. The
 names are what Open Voice Harness hands to the provider adapter, plus the hosted
-tools from the provider settings. With client delegation the names belong to the
-delegated model. When the offer changes during a call, the
+tools from the provider settings. When the offer changes during a call, the
 event holds only the `added` and `removed` names and a `status`: `current-call` (the
 provider confirmed), `sent` (no confirmation), `next-call` (not applied) or
 `rejected` (refused after it was sent). A resumed Gemini transport repeats the same
@@ -4082,8 +4073,7 @@ references, endpoints and profile-only fields have no browser write path.
 The optional `modelRoles` field reports the configured connections for typed
 replies, call control, summaries and titles, with their inherited settings and
 sources. GPT-Live Responses delegation shares its reasoning selection with the
-text-model fallback when no dispatcher is configured. A client dispatcher can
-serve both typed replies and local call control. An active adapter may also
+text-model fallback when no dispatcher is configured. An active adapter may also
 accept plain typed messages directly in the call. The `typedInput` and
 `callReasoning` fields keep their existing meanings.
 

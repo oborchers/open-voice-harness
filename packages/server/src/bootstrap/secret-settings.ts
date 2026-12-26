@@ -141,7 +141,7 @@ function providerSnapshot(
   if (dispatcher)
     uses.set('dispatcher.api_key', {
       provider: dispatcher.adapter,
-      use: resolved?.needsDispatcher ? 'Call reasoning and text chat' : 'Text chat',
+      use: 'Text chat',
       slot: 'API key',
     });
   if (search && slots.has(`search.${search.provider}.api_key`))

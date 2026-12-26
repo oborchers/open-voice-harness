@@ -6,7 +6,6 @@ const label = {
   provider: 'Provider',
   none: 'None',
   responses: 'Responses',
-  client: 'Client',
   native: 'Native',
   unsupported: 'Unsupported',
   unverified: 'Unverified',

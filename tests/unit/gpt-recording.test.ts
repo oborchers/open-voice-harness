@@ -42,14 +42,6 @@ test('a fork can change Responses overrides, while voice, delegation and wake ru
     'parallel_tool_calls',
     'acknowledgement_delay_ms',
   ]);
-
-  const client = recordingConfiguration({
-    ...input,
-    options: { delegation: 'client', provider: { acknowledgement_delay_ms: 100 } },
-    idle: { policy: 'standby' },
-  });
-  expect(client.inherited).toMatchObject({ delegation: 'client', delay: 100, standby: 5 });
-  expect(client.overrides).toEqual([]);
 });
 
 test('recording finalization requires the provider event for the stored session', () => {

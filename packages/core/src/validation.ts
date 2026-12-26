@@ -62,7 +62,10 @@ function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
 type RetiredProfile = {
   conversation_title_model?: unknown;
   summary?: { [key: string]: unknown };
+  live?: { adapters?: { 'gpt-live'?: { [key: string]: unknown } } };
+  voice_agent_targets?: unknown;
 };
+type Retirement = (profile: RetiredProfile) => string | undefined;
 export class RetiredSettingsError extends InputError {}
 const retiredSummaryKeys = [
   'adapter',
@@ -76,8 +79,7 @@ const retiredSummaryKeys = [
   'outputUsdPerMillion',
   'contextWindowTokens',
 ];
-/** One entry per retired setting. Each returns the edit for what this profile still has. */
-const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
+const summaryAndTitleSettings: Retirement[] = [
   ({ summary }) => {
     // Only enabled = true keeps this line here: it contradicts the other one.
     if (summary?.['adapter'] !== 'none') return;
@@ -97,6 +99,29 @@ const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
     return `Replace conversation_title_model = "${old}" with conversation_titles = ${old !== 'off'}.`;
   },
 ];
+const clientDelegationKeys = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds'];
+const clientDelegationSettings: Retirement[] = [
+  ({ live }) => {
+    const block = live?.adapters?.['gpt-live'];
+    const present = clientDelegationKeys.filter((key) => block && Object.hasOwn(block, key));
+    if (!present.length) return;
+    const remove = `Remove from [profile.live.adapters.gpt-live]: ${present.join(', ')}.`;
+    if (block?.['delegation'] !== 'client') return remove;
+    return `${remove} GPT-Live then uses Responses delegation, which needs responsesModel there.`;
+  },
+  ({ voice_agent_targets: targets }) => {
+    if (targets === undefined) return;
+    return 'Remove [profile.voice_agent_targets]. It no longer blocks voice handoffs to any agent.';
+  },
+];
+/** One entry per retired setting, under the change that retired it. */
+const retiredSettings = [
+  {
+    change: 'Titles and summaries now use the provider in profile.live.adapter.',
+    settings: summaryAndTitleSettings,
+  },
+  { change: 'Client delegation was removed.', settings: clientDelegationSettings },
+];
 /** ovh setup wrote adapter = "none" itself, so this one line still starts and means enabled = false. */
 function withoutSetupSummaryAdapter(value: unknown): unknown {
   const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
@@ -110,11 +135,11 @@ function withoutSetupSummaryAdapter(value: unknown): unknown {
 function rejectRetiredSettings(value: unknown): unknown {
   const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
   if (!profile || typeof profile !== 'object') return value;
-  const edits = retiredSettings.flatMap((edit) => edit(profile) ?? []);
-  if (edits.length)
-    throw new RetiredSettingsError(
-      `Titles and summaries now use the provider in profile.live.adapter. ${edits.join(' ')}`,
-    );
+  const messages = retiredSettings.flatMap(({ change, settings }) => {
+    const edits = settings.flatMap((edit) => edit(profile) ?? []);
+    return edits.length ? [`${change} ${edits.join(' ')}`] : [];
+  });
+  if (messages.length) throw new RetiredSettingsError(messages.join(' '));
   return value;
 }
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {

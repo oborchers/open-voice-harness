@@ -5,9 +5,6 @@ export { voiceList, voiceSource, voiceLanguageOfCall } from './voice-catalog';
 export type { VoiceRead, VoiceSource } from './voice-catalog';
 export { GptLive } from './gpt-live';
 export { gptLiveCapabilities } from './gpt-capabilities';
-export { ClientDispatcher } from './client-dispatcher';
-export { ClientFormation } from './client-formation';
-export type { ClientFragment, ClientOrder } from './client-formation';
 
 export { FakeLive } from './fake-live';
 export { GptWebRtc, webRtcSession, webRtcIdleTimeout } from './webrtc';

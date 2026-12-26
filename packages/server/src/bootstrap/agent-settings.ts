@@ -1,14 +1,13 @@
 import type { AgentTasks } from '@ovh/core';
 import type { AgentCheck, AgentSettingsTarget } from '@ovh/core/contracts';
 import type { configuration } from './configuration';
-import { voiceAgentTargetAllowed } from './client-policy';
 import { voiceToolCatalog } from './voice';
 import type { AgentChoiceSource } from './agent-model-settings';
 
 type Loaded = ReturnType<typeof configuration>;
 type Route = {
   profile: Loaded['config']['values']['profile'];
-  catalog: Parameters<typeof voiceToolCatalog>[1];
+  catalog: Parameters<typeof voiceToolCatalog>[0];
 };
 export interface AgentSettingsRuntime extends Route {
   agents: Pick<AgentTasks, 'inspect'>;
@@ -31,24 +30,11 @@ function source(loaded: Loaded, key: string, fallback: string): string {
 }
 
 function voiceAccess({ profile, catalog }: Route) {
-  const { needsDispatcher, offerTools, readOnlyTools } = catalog.resolved;
-  const submit = catalog.definitions().find(({ name }) => name === 'agent_submit');
-  const canEnable = Boolean(
-    needsDispatcher &&
-    offerTools &&
-    !readOnlyTools &&
-    submit &&
-    profile.tools?.enabled?.includes('agent_submit'),
-  );
-  const offered = voiceToolCatalog(profile, catalog).tools;
+  const offered = voiceToolCatalog(catalog).tools;
   const has = (operation: string) => offered.some((tool) => tool.name === operation);
   return {
-    dispatcher: canEnable,
     has,
-    canSubmit: (name: string) =>
-      Object.hasOwn(profile.agents ?? {}, name) &&
-      has('agent_submit') &&
-      (!needsDispatcher || voiceAgentTargetAllowed(profile, name)),
+    canSubmit: (name: string) => Object.hasOwn(profile.agents ?? {}, name) && has('agent_submit'),
   };
 }
 
@@ -83,7 +69,6 @@ export function agentSettingsTargets(loaded: Loaded, runtime: AgentSettingsRunti
     if (!target) return [];
     const allowed = access.canSubmit(name);
     const { workingFolder } = target;
-    const permissionKey = `profile.voice_agent_targets.${name}`;
     return [
       {
         name,
@@ -96,16 +81,7 @@ export function agentSettingsTargets(loaded: Loaded, runtime: AgentSettingsRunti
           : {}),
         executionRoute: target.executionRoute,
         recovery: target.capabilities.recovery,
-        voice: allowed ? 'allowed' : access.dispatcher ? 'ask-to-enable' : 'disabled',
-        ...(access.dispatcher
-          ? {
-              voiceWork: voiceAgentTargetAllowed(profile, name),
-              voiceWorkLocked: /^(profile:project|project|command-line)/.test(
-                loaded.config.origins[permissionKey] ?? '',
-              ),
-              inheritsHandWork: !Object.hasOwn(profile.voice_agent_targets ?? {}, name),
-            }
-          : {}),
+        voice: allowed ? 'allowed' : 'disabled',
         handWork: profile.agent_jobs?.agents?.includes(name) ?? false,
         check: Boolean(target.check),
         actions: allowed ? availableActions(target, access.has) : [],
@@ -122,7 +98,7 @@ export async function checkAgent(
     return {
       status: 'blocked',
       detail:
-        'This agent cannot receive work on the current voice route. Apply pending settings or enable voice handoffs first.',
+        'This agent cannot receive work on the current voice route. Apply pending settings first.',
     };
   const check = runtime?.agents.inspect(target.name)?.check;
   if (!check)

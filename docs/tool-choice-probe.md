@@ -276,8 +276,7 @@ reasoning model `gpt-6-luna`. The requests were typed into the running call.
 - **Documented way.** The [delegation guide](https://developers.openai.com/api/docs/guides/live-delegation.md)
   says to send typed values to the backend as user-provided data. With Responses delegation that is
   `response.item.create` with a `message` item of role `user` and `input_text`, then
-  `response.create`. Client delegation already passes typed text to its dispatcher.
-- Spoken requests to GPT-Live 1.1 are not measured yet.
+  `response.create`.- Spoken requests to GPT-Live 1.1 are not measured yet.
 
 The missing handoff for a typed request is fixed since DR-2020, see the last typed runs below.
 

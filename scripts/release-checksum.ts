@@ -11,8 +11,6 @@ export const checksumFiles = {
     'packages/tools/src/**/*.ts',
     'packages/server/src/bootstrap/*tool*.ts',
     'packages/server/src/bootstrap/instruction-reader.ts',
-    'packages/server/src/bootstrap/client-dispatcher.ts',
-    'packages/server/src/bootstrap/client-policy.ts',
   ],
   instructions: [
     'packages/core/src/envelope.ts',

@@ -84,10 +84,9 @@ function withNote(instructions: string | undefined, note: string): string {
 
 export function gptDelegation(input: LiveConnect) {
   const connection = gptConnectionOptions(input.options);
-  const { backendModel, delegation, provider } = connection;
+  const { backendModel, provider } = connection;
   const { acknowledgement_delay_ms, functionStrict } = provider ?? {};
   const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
-  if (delegation === 'client') return { ...settings, type: 'client' as const };
   const { hostedTools, options } = responsesProviderSettings(connection);
   const instructions = withNote(
     input.backendInstructions ?? input.instructions,
@@ -117,14 +116,13 @@ export function gptDelegation(input: LiveConnect) {
 
 export function startup(input: LiveConnect) {
   const voice = input.voice ?? defaultVoice('gpt-live', input.language);
-  const { delegation, provider, speechEagerness } = gptConnectionOptions(input.options);
+  const { provider, speechEagerness } = gptConnectionOptions(input.options);
   const { store, safety_identifier } = provider ?? {};
   return {
     type: gptProviderEvents.startSession,
     session: {
       model: input.model,
-      instructions:
-        delegation === 'client' ? input.instructions : withNote(input.instructions, voiceNote),
+      instructions: withNote(input.instructions, voiceNote),
       ...(input.model === 'gpt-live-1.2' && speechEagerness !== undefined
         ? { speech_eagerness: speechEagerness }
         : {}),
