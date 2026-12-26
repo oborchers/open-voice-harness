@@ -1,10 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxSeenReport } from '@ovh/core/contracts';
-import { showSeen } from './inbox-queries';
 
-type Version = InboxSeenReport['items'][number];
-type Seen = { version: Version; saved?: ((item: InboxItem) => void) | undefined };
+export type SeenVersion = InboxSeenReport['items'][number];
+type Seen = { version: SeenVersion; saved?: ((item: InboxItem) => void) | undefined };
+/** Puts the server's answer into what the browser shows. */
+type Show = (items: InboxItem[], saved: (item: InboxItem) => void) => Promise<void>;
 
 /**
  * What the user saw and the server has not taken yet. A report stays until it succeeds, so a lost
@@ -15,11 +16,11 @@ class SeenReports {
   private readonly done = new Set<string>();
   private busy = false;
   constructor(
-    private readonly client: QueryClient,
     private readonly inbox: InboxAccess,
+    private readonly show: Show,
   ) {}
 
-  report({ id, readRevision }: Version, saved?: Seen['saved']): void {
+  report({ id, readRevision }: SeenVersion, saved?: Seen['saved']): void {
     const key = `${id}@${readRevision}`;
     if (this.done.has(key)) return;
     this.waiting.set(key, { version: { id, readRevision }, saved });
@@ -37,7 +38,7 @@ class SeenReports {
         this.waiting.delete(key);
         this.done.add(key);
       }
-      await showSeen(this.client, items, (item) =>
+      await this.show(items, (item) =>
         batch.find(([key]) => key === `${item.id}@${item.readRevision}`)?.[1].saved?.(item),
       );
     } catch {
@@ -54,12 +55,11 @@ const reports = new WeakMap<QueryClient, SeenReports>();
 
 /** Tell the server that the user has this version on a visible page. */
 export function reportSeen(
-  client: QueryClient,
-  inbox: InboxAccess,
-  version: Version,
+  { client, inbox, show }: { client: QueryClient; inbox: InboxAccess; show: Show },
+  version: SeenVersion,
   saved?: Seen['saved'],
 ): void {
-  const known = reports.get(client) ?? new SeenReports(client, inbox);
+  const known = reports.get(client) ?? new SeenReports(inbox, show);
   reports.set(client, known);
   known.report(version, saved);
 }

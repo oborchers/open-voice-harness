@@ -1,7 +1,21 @@
 import { acceptRetrievedMessages } from '../message';
-import type { Artifact, CallId, DatabasePort, SessionId, TaskId } from '../contracts';
+import type {
+  Artifact,
+  CallId,
+  DatabasePort,
+  Record as StateRecord,
+  SessionId,
+  TaskId,
+} from '../contracts';
 import { preferenceState } from './preferences';
-import type { ReadStateStorePort } from './ports';
+
+/** What the owner needs from the store: one transaction for a mark, its acceptance and its event. */
+export interface ReadStateStorePort {
+  transaction<T>(work: () => T): T;
+  recordEvent(id: SessionId, type: string, data: unknown): void;
+  record(id: string): StateRecord | undefined;
+  putRecord(record: StateRecord): void;
+}
 
 /** One inbox entry at one version of its content. Messages have revision zero. */
 export type ReadRef = { id: string; revision: number };

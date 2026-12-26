@@ -15,14 +15,6 @@ import type { ConversationOutcomes } from './outcomes';
 import type { RemoteMcpJournal } from '../tool-call';
 import type { VoiceState } from '../call';
 
-/** What the read state owner needs from the store: one transaction for the mark and its event. */
-export interface ReadStateStorePort {
-  transaction<T>(work: () => T): T;
-  recordEvent(id: SessionId, type: string, data: unknown): void;
-  record(id: string): StateRecord | undefined;
-  putRecord(record: StateRecord): void;
-}
-
 export interface InboxDetailPort {
   remoteMcp: Pick<RemoteMcpJournal, 'read'>;
 }

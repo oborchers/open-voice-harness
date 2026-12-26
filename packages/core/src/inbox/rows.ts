@@ -1,6 +1,5 @@
 import { InboxPreferences } from './preferences';
-import { ReadState } from './read-state';
-import type { ReadStateStorePort } from './ports';
+import { ReadState, type ReadStateStorePort } from './read-state';
 import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from '../contracts';
 import type {
   ArtifactId,
