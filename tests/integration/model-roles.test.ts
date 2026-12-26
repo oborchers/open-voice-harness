@@ -1,4 +1,7 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
 import type {
   CostWarningPreferences,
   CostWarnings,
@@ -84,6 +87,7 @@ function fixture(profile: string, ports: Ports) {
       return app;
     },
     folder: options.cwd,
+    options,
     get catalogRequests() {
       return catalogRequests;
     },
@@ -344,6 +348,37 @@ test('the switches stop background requests and survive a restart', async () => 
   await waitFor(() => f.app.store.typed.get(next.id)?.state === 'completed');
   await waitFor(() => models.requests.length === 3);
   expect(models.requests.every(({ url }) => !url.includes('googleapis.com'))).toBe(true);
+});
+
+test('saved choices of removed settings are dropped and the other choices survive', async () => {
+  const voice = provider();
+  const f = fixture(gpt, { liveSockets: voice.factory, textModelHttp: providerModels().http });
+  const path = settingsPath(f.options.home!, f.folder, 'default');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(
+    path,
+    `[live]
+language="de-DE"
+[live.modelRoles]
+summaries=false
+titles="off"
+[live.modelRoles.summary]
+model="gpt-6-luna"
+credentialSource="voice"
+`,
+  );
+  const warnings = spyOn(console, 'warn').mockImplementation(() => {});
+  cleanup.push(() => warnings.mockRestore());
+  f.restart();
+  const settings = await f.read();
+  expect(settings.language?.value).toBe('de-DE');
+  expect(settings.modelRoles).toMatchObject({
+    summaryEnablement: { enabled: false, overridden: true },
+    titles: { enabled: true, overridden: false },
+  });
+  expect(warnings).toHaveBeenCalledWith(
+    'Ignoring saved title and summary model settings. They follow the voice provider.',
+  );
 });
 
 test('role overrides leave the configuration of a built-in agent on the same model intact', async () => {

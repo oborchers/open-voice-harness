@@ -70,7 +70,8 @@ function RoleSwitch({
         disabled={disabled || (!state.available && !state.enabled)}
         change={change}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* The height holds the button, so that the next switch keeps its place. */}
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
         <p className="text-xs break-words text-muted">{model}</p>
         {state.overridden && (
           <Button
