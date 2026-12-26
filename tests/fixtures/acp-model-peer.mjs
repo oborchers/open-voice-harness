@@ -47,7 +47,11 @@ for await (const line of createInterface({ input: process.stdin })) {
     const agentCapabilities = { loadSession: true, sessionCapabilities: { delete: {} } };
     reply({ protocolVersion: 1, agentCapabilities });
   } else if (method === 'session/delete') reply({});
-  else if (method === 'session/new') {
+  else if (method === 'session/new' && quirk === 'unset') {
+    // Goose 1.64.0 without a provider in its configuration or environment.
+    const data = 'Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER';
+    send({ id, error: { code: -32603, message: 'Internal error', data } });
+  } else if (method === 'session/new') {
     // Some agents take their time, long enough for a user to leave again.
     if (quirk === 'slow') await new Promise((resume) => setTimeout(resume, 400));
     reply({ sessionId, ...settings() });

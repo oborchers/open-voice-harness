@@ -130,6 +130,14 @@ test('reading options sends no prompt, deletes the session and ends the process'
   await until(() => f.alive() === 0);
 });
 
+test('a failed read for goose without a provider says what to set', async () => {
+  const f = fixture('goose', 'unset');
+  const read = await readOptions(f.app);
+  expect(read).toMatchObject({ status: 'failed', models: [], efforts: [] });
+  expect(read.detail).toContain('GOOSE_PROVIDER and GOOSE_MODEL');
+  await until(() => f.alive() === 0);
+});
+
 test('the levels are read for the chosen model, and a short first list is read again', async () => {
   const f = fixture('goose');
   const full = lists.goose.models;

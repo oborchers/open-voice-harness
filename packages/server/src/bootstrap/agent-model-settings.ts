@@ -5,6 +5,7 @@ import type {
   AgentOptions,
   AgentOptionsInput,
 } from '@ovh/core/contracts';
+import { AgentSetupMissing } from '@ovh/agents';
 import { CapabilityConflict, type AgentModelControl } from '../ingress/capabilities';
 import type { AgentModelStore } from './agent-model-store';
 
@@ -55,8 +56,10 @@ export function agentModelControl(
         if (abandoned.aborted || !source.options) return failed();
         try {
           return { status: 'listed', ...(await source.options(model, abandoned)) };
-        } catch {
-          return failed();
+        } catch (error) {
+          return error instanceof AgentSetupMissing
+            ? { ...failed(), detail: error.message }
+            : failed();
         }
       });
       queue = read;

@@ -135,7 +135,7 @@ open.
   once your words are recognized, so with GPT-Live noise alone does not cut the
   answer by default.
   A quiet tone tells you that work goes on while nobody speaks.
-- **Agents by voice.** Delegate to Claude Code, Codex and Pi through ACP, run the
+- **Agents by voice.** Delegate to Claude Code, Codex, Pi, OpenCode and Goose through ACP, run the
   built-in task loop with the model of your choice, or connect other ACP agents
   such as Gemini, OpenCode and Qwen from the [ACP examples](examples/acp/README.md).
   Images from Claude Code, Codex and MCP tools appear in the conversation.
@@ -262,8 +262,10 @@ First-run setup starts a voice profile without tools. Open **Settings**, then
   **Ask first** requires approval for shell commands, file changes and local
   web requests. File reads stay available without approval. Hooks can still
   block a call. See [Approval mode](docs/approval-mode.md#built-in-tools).
-- **Coding agents.** **Add agent** appears for Claude Code, Codex and Pi when OVH
-  finds them on its PATH. They need Node.js (`npx`) and their own sign-in.
+- **Coding agents.** **Add agent** appears for Claude Code, Codex, Pi, OpenCode and Goose when OVH
+  finds them on its PATH. Claude Code, Codex and Pi need Node.js (`npx`). Each
+  agent uses its own sign-in and configuration. Agents that are not installed are
+  listed under **More agents** with a link to their maker.
   Their tasks follow the Approvals setting and their own permission rules.
 - **Web search.** Use hosted search with GPT-Live Responses delegation, or your
   own Brave, Tavily, Exa or SearXNG service. See [web search](docs/web-search.md).
@@ -536,13 +538,17 @@ Choose an agent before starting the server. Agent names are the table names in
 
 For **Claude Code, Codex or Pi through ACP** (Agent Client Protocol), authenticate
 that CLI separately. Install Node.js and npm for the example launch commands.
+**OpenCode** and **Goose** speak ACP themselves and need no Node.js. Both run with
+their own configuration. Goose needs a provider and a model before it starts, and
+OpenCode without a sign-in or key uses its own free models.
 For Pi, install [Pi](https://pi.dev/) and use Node.js 22 or later. Run `pi`
 and use `/login` to connect a provider. Pi uses the login it saved in your home
 directory (`~/.pi/agent/auth.json`). If your provider key comes from the
 environment, add only its variable name to `env_allow` in the Pi agent profile.
 OVH passes the value from its environment when it starts the adapter and does
 not store it.
-Add Pi under **Settings > Agents**, or use the example below. On its page, **Key**
+Add Pi, OpenCode or Goose under **Settings > Agents** once its program is on the
+server's PATH, or use the example below. On its page, **Key**
 gives one agent a key of its own, such as `OPENROUTER_API_KEY`, that no other
 agent gets. See [keys per agent](docs/runtime-contract.md#keys-per-agent).
 From the checkout, append one agent example to the German voice profile:

@@ -64,6 +64,8 @@ function useOptions(api: Api, { name, preference }: AgentModelEntry) {
   return {
     loading,
     failed: !loading && !listed,
+    /** Why the read failed, where OVH knows it. */
+    problem: loading ? undefined : query.data?.detail,
     models: listed?.models ?? [],
     efforts: listed?.efforts ?? [],
     /** The list that belongs to the saved model, once it is here. */
@@ -144,6 +146,7 @@ function Choice({ api, entry }: { api: Api; entry: AgentModelEntry }) {
         retry={options.retry}
         unavailable={options.failed}
         empty={options.models.length ? undefined : 'This agent lists no models.'}
+        reason={options.problem}
       />
       {entry.quirk && <p className="text-sm text-muted">{quirks[entry.quirk]}</p>}
     </div>

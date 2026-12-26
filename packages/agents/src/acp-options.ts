@@ -1,5 +1,11 @@
 import type { AgentLaunch, AgentProcess, JsonValue, Scheduler } from '@ovh/core/contracts';
-import { AcpSettings, initializeParams, sessionSetup, type AcpOptions } from './acp-session';
+import {
+  AcpSettings,
+  initializeParams,
+  sessionRefused,
+  sessionSetup,
+  type AcpOptions,
+} from './acp-session';
 import { AgentRpc, object, text } from './rpc';
 
 /** Stands in for a start limit that is turned off, so a silent agent cannot keep a process. */
@@ -72,10 +78,14 @@ export async function readAcpOptions(
     abandoned.throwIfAborted();
     // No MCP server has to start to list models.
     const { method, params } = sessionSetup({ ...input, mcpServers: [] }, capabilities);
-    const created = rpc.request(method, params, timeout, (result: JsonValue) => {
-      session = text(object(result)['sessionId']);
-      settings.ready(object(result));
-    });
+    const created = rpc
+      .request(method, params, timeout, (result: JsonValue) => {
+        session = text(object(result)['sessionId']);
+        settings.ready(object(result));
+      })
+      .catch((error: unknown) => {
+        throw sessionRefused(error);
+      });
     await Promise.race([created, removable ? left(abandoned, ports.scheduler, lingerMs) : gone]);
     abandoned.throwIfAborted();
     // A task without a named or saved model runs the one of the profile: read its levels.

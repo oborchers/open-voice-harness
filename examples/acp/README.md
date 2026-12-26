@@ -18,9 +18,26 @@ Node.js and npm must be on PATH for these commands.
 | Claude Code | `npx --yes @agentclientprotocol/claude-agent-acp@0.117.1` | ACP startup passed; spoken acceptance remains manual |
 | Codex       | `npx --yes @agentclientprotocol/codex-acp@2.14.0`         | ACP session startup passed on macOS                  |
 | Pi          | `npx --yes pi-acp@0.0.36`                                 | Real read-only task through OVH with Pi 1.9.0        |
-| OpenCode    | `opencode acp`                                            | Untested                                             |
+| OpenCode    | `opencode acp`                                            | Session startup passed with OpenCode 2.6.7 ¹         |
+| Goose       | `goose acp`                                               | Session startup passed with Goose 1.64.0 ¹           |
 | Gemini      | `gemini --acp`                                            | Untested                                             |
 | Qwen Code   | `qwen --acp`                                              | Untested; confirm the installed CLI's flag           |
+
+¹ Checked with a direct ACP client that starts the agent as OVH does, not with a
+task through OVH.
+
+OpenCode and Goose need no Node.js. Settings can add Claude Code, Codex, Pi,
+OpenCode and Goose when their program is on the server's PATH. OVH installs none
+of them and sets only what you set in OVH; the rest comes from the agent's own
+configuration under your home directory. If that configuration lives under a
+custom `XDG_CONFIG_HOME`, add the name to `env_allow`.
+
+- **OpenCode.** Without a sign-in or key, tasks run on OpenCode's own free
+  models. Without a `model` in its own configuration, a model that OVH sets for a
+  task stays the default of your later OpenCode sessions.
+- **Goose.** A session starts only with a provider and a model, also when a key
+  is set. Run `goose configure`, or set `GOOSE_PROVIDER` and `GOOSE_MODEL` in
+  `[profile.agents.goose.env]`. Its default mode runs tools without asking.
 
 Windows is untested. Command resolution, PATHEXT and `.cmd` shims are handled
 inside the platform layer using cross-spawn. Arguments remain separate strings.

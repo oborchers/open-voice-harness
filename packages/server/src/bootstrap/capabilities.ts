@@ -132,7 +132,8 @@ function agents(config: EffectiveConfig, has: (name: string) => boolean): Capabi
     return {
       name,
       detected: has(name),
-      runner: has('npx'),
+      // Only an agent that npx starts needs it.
+      runner: codingAgents[name].command !== 'npx' || has('npx'),
       ...(profile.agents?.[name]
         ? { configured: origin?.startsWith('unlock:') ? 'unlock' : 'profile' }
         : {}),
