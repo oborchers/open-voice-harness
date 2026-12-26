@@ -107,8 +107,9 @@
 
 **OVH is one program on your computer that listens, speaks and works for you. A
 cloud model handles the conversation. OVH stores the authoritative conversation
-state locally and runs tools and agent connections from your computer. You can start work, ask for status and answer agent questions
-by voice, without looking at a screen.**
+state locally and runs tools and agent connections from your computer. You can
+start work, ask for status and answer agent questions by voice, without looking
+at a screen.**
 
 The runtime includes live voice, local tools, skills, MCP connections and ACP
 agents. Profiles select providers, prompts and extensions. The local delivery
@@ -166,10 +167,10 @@ behind a public HTTPS address with sign-in, then open that address in the
 browser on your phone. The [local service guide](docs/local-service.md) sets
 this up with a Cloudflare Tunnel and Google sign-in.
 
-Calls with GPT-Live in Safari on an iPhone were checked by hand shortly before
-the v0.10.0 release, including an interruption, a reconnect after airplane
-mode, photos and the hangup tone. Chrome on an iPhone, Android phones and
-Gemini Live on a phone are not verified yet. The [iPhone test
+Calls with GPT-Live and Gemini Live in Safari on an iPhone were checked by hand
+before this release. The checks covered an interruption, a lost and restored
+connection, switching to another app, a text beside the call and the hangup tone.
+Chrome on an iPhone and Android phones are not verified yet. The [iPhone test
 checklist](docs/iphone-call-test.md) lists what was checked and what is still
 open.
 
