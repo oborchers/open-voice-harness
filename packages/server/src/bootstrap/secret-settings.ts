@@ -168,7 +168,7 @@ function providerSnapshot(
   const titleUse = title && slots.has(title) ? uses.get(title) : undefined;
   if (titleUse) titleUse.use += ', conversation titles';
   for (const [reference, use] of agentKeyRows.uses) uses.set(reference, use);
-  return { slots, uses, custom: agentKeyRows.custom };
+  return { slots, uses, ...agentKeyRows.naming };
 }
 
 /** A check changes the list only when its result differs from the stored one. */

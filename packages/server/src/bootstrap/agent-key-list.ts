@@ -39,15 +39,12 @@ export function agentKeyList(profile: Profile, keys: AgentKeys) {
       });
     }
   }
-  return {
-    slots,
-    uses,
-    /** A variable that is not listed. Naming one is as powerful as a command. */
-    custom: (reference: string): SecretSlot | undefined => {
-      const [, name, variable] = requested.exec(reference) ?? [];
-      const agent = name ? processAgent(profile, name) : undefined;
-      if (!creates || !agent || !variable || reserved.test(variable)) return;
-      return { ...keys.slot(name!, variable, agent.env_secrets), localOnly: true };
-    },
+  /** A variable that is not listed. Naming one is as powerful as a command. */
+  const custom = (reference: string): SecretSlot | undefined => {
+    const [, name, variable] = requested.exec(reference) ?? [];
+    const agent = name ? processAgent(profile, name) : undefined;
+    if (!agent || !variable || reserved.test(variable)) return;
+    return { ...keys.slot(name!, variable, agent.env_secrets), localOnly: true };
   };
+  return { slots, uses, naming: creates ? { custom } : {} };
 }

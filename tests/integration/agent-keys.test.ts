@@ -28,8 +28,8 @@ afterEach(() =>
     .forEach((close) => close()),
 );
 
-function profile(log: string, name: string, extra: string) {
-  const args = [resolve('tests/fixtures/pi-acp-key-peer.mjs'), log, name];
+function profile(log: string, name: string, extra: string, mode = '') {
+  const args = [resolve('tests/fixtures/pi-acp-key-peer.mjs'), log, name, mode];
   return `[profile.agents.${name}]
 backend="acp"
 command=${JSON.stringify(process.execPath)}
@@ -53,6 +53,7 @@ mode="none"
 secret_store="file"
 ${profile(log, 'worker', worker)}
 ${profile(log, 'other', other)}
+${profile(log, 'holding', '', 'hold')}
 `,
   );
   const options = { cwd, home, port: 0 };
@@ -224,6 +225,13 @@ test('removing an agent deletes the keys that the settings stored for it', async
   await f.save('agent.pi.OPENROUTER_API_KEY', key);
   await f.save('agent.worker.OPENROUTER_API_KEY', second);
   expect(f.stored()).toHaveLength(2);
+  // Queued work of the agent would still start, and without its key.
+  const held = f.app.agents.submit('holding', taskText('hold'), 'hold').taskId;
+  await waitAgentTask(f.app.store, held, 'running', 'accepted', 'failed');
+  expect(await change(false)).toBe(409);
+  expect(f.stored()).toHaveLength(2);
+  await f.app.agents.cancel(held);
+  await waitAgentTask(f.app.store, held, 'cancelled', 'completed', 'failed', 'unknown');
   expect(await change(false)).toBe(200);
   expect(f.stored()).toHaveLength(1);
   expect(readFileSync(join(f.home, 'state/preferences/agent-keys.toml'), 'utf8')).not.toContain(

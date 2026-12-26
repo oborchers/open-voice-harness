@@ -1,5 +1,11 @@
 import { parseAgentKeyBindings } from '@ovh/core';
-import { AgentKeyMissing, type AgentKeyBindings, type RuntimeConfig } from '@ovh/core/contracts';
+import {
+  AgentKeyMissing,
+  type AgentKeyBindings,
+  type CapabilityChange,
+  type RuntimeConfig,
+} from '@ovh/core/contracts';
+import { CapabilityConflict } from '../ingress/capabilities';
 import type { SecretSlot } from '../ingress/provider-credentials';
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
@@ -145,4 +151,38 @@ export function agentKeys(
       }
     },
   };
+}
+
+const removed = (change: CapabilityChange) =>
+  Object.entries(change.agents ?? {}).flatMap(([name, on]) => (on ? [] : [name]));
+
+/**
+ * Queued work of an agent still starts until the removal applies, and reads its keys then. So an
+ * agent with a stored key is removed only while nothing runs.
+ */
+export function requireIdleForKeys(
+  { keys, busy }: { keys: () => Pick<AgentKeys, 'added'>; busy: () => string | undefined },
+  change: CapabilityChange,
+): void {
+  const reason = busy();
+  if (!reason) return;
+  const keyed = removed(change).find((name) => Object.keys(keys().added(name)).length);
+  if (keyed)
+    throw new CapabilityConflict(`${reason} Remove ${keyed} and its key when it has finished.`);
+}
+
+/** A removed agent leaves no key behind. */
+export async function forgetRemoved(
+  { keys }: { keys: () => Pick<AgentKeys, 'forget'> },
+  change: CapabilityChange,
+): Promise<void> {
+  for (const name of removed(change)) {
+    try {
+      await keys().forget(name);
+    } catch {
+      throw new CapabilityConflict(
+        `${name} was removed, but its stored key could not be deleted. Check the key store, then add ${name} again to remove the key.`,
+      );
+    }
+  }
 }

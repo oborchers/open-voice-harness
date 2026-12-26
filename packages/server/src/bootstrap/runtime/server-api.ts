@@ -58,10 +58,10 @@ export function serverApi(
     audit: events.applied,
     hasProgram: ports.hasProgram,
     preferredAgent: ports.preferredAgent,
-    forgetKeys: (agent) => {
+    keys: () => {
       const current = holder.current();
       const secrets = workspaceSecrets(current, ports.secrets);
-      return agentKeys(current.home, () => current.config.values.profile, secrets).forget(agent);
+      return agentKeys(current.home, () => current.config.values.profile, secrets);
     },
   });
   const setup = setupControl({

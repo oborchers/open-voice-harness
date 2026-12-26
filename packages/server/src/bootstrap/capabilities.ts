@@ -15,6 +15,7 @@ import { hostedSearch, searchChoices } from '@ovh/live';
 import type { McpTools } from '@ovh/tools';
 import { requireEffectGuarantee } from '@ovh/core';
 import { codingAgents } from './coding-agents';
+import { forgetRemoved, requireIdleForKeys, type AgentKeys } from './agent-keys';
 import { RuntimeLost } from './active-runtime';
 import { CapabilityConflict, type CapabilityControl } from '../ingress/capabilities';
 import { findProgram, newToken, writeLayer } from '../platform/runtime';
@@ -49,8 +50,8 @@ export interface CapabilityOptions {
   preferredAgent: { name: string | null };
   mcpUrl(): string;
   hasProgram?: ((name: string) => boolean) | undefined;
-  /** Deletes the keys that the settings stored for a removed agent. */
-  forgetKeys(agent: string): Promise<void>;
+  /** The keys that the settings stored per agent, to delete those of a removed one. */
+  keys(): Pick<AgentKeys, 'added' | 'forget'>;
 }
 
 function higher(config: EffectiveConfig, prefix: string): boolean {
@@ -275,20 +276,6 @@ function requireAddable(change: CapabilityChange, available: CapabilityAgent[]):
   }
 }
 
-/** A removed agent leaves no key behind. */
-async function forgetRemoved(options: CapabilityOptions, change: CapabilityChange): Promise<void> {
-  for (const [name, on] of Object.entries(change.agents ?? {})) {
-    if (on) continue;
-    try {
-      await options.forgetKeys(name);
-    } catch {
-      throw new CapabilityConflict(
-        `${name} was removed, but its stored key could not be deleted. Check the key store.`,
-      );
-    }
-  }
-}
-
 function capabilityControl(options: CapabilityOptions): CapabilityControl {
   const get = () => current(options);
   const applyWhenIdle = (): CapabilitySettings => {
@@ -330,6 +317,7 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
     },
     set(change) {
       requireAddable(change, get().agents);
+      requireIdleForKeys(options, change);
       save(options, change);
       return applyWhenIdle();
     },
@@ -387,7 +375,7 @@ export function runtimeCapabilities(
   holder: CapabilityHolder,
   options: Pick<
     CapabilityOptions,
-    'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram' | 'preferredAgent' | 'forgetKeys'
+    'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram' | 'preferredAgent' | 'keys'
   > & {
     audit?: (before: EffectiveConfig['values'], after: EffectiveConfig['values']) => void;
   },

@@ -71,9 +71,9 @@ test('only a process agent gets rows, and a free variable needs the operator at 
   expect([...list.slots.keys()]).toEqual(['agent.pi.OPENROUTER_API_KEY', 'agent.claude.A_KEY']);
   expect(list.uses.get('agent.pi.OPENROUTER_API_KEY')?.optional).toBe(true);
   expect(list.uses.get('agent.claude.A_KEY')?.optional).toBe(false);
-  expect(list.custom('agent.claude.ANTHROPIC_API_KEY')?.localOnly).toBe(true);
+  expect(list.naming.custom!('agent.claude.ANTHROPIC_API_KEY')?.localOnly).toBe(true);
   for (const variable of ['agent.local.K', 'agent.claude.ovh_x', 'search.x.K'])
-    expect(list.custom(variable)).toBeUndefined();
+    expect(list.naming.custom!(variable)).toBeUndefined();
 });
 
 test('a store that cannot create entries offers only what the profile declares', () => {
@@ -86,7 +86,7 @@ test('a store that cannot create entries offers only what the profile declares',
       store,
     );
     expect([...list.slots.keys()]).toEqual(['agent.claude.A_KEY']);
-    expect(list.custom('agent.pi.OTHER_KEY')).toBeUndefined();
+    expect(list.naming.custom).toBeUndefined();
   }
 });
 
@@ -126,7 +126,7 @@ test('a signed-in operator from afar changes listed keys and names no new variab
     snapshot: () => ({
       slots: new Map([...list.slots, ['provider', provider]]),
       uses: list.uses,
-      custom: list.custom,
+      custom: list.naming.custom!,
     }),
     browserAuth: auth,
     now: () => 0,
