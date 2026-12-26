@@ -292,6 +292,7 @@ function tree(root: string) {
         $defs: { Input: { properties: { a: { description: field } } }, Body: { route } },
         'x-agent-tools': { status: { input: 'Input', description } },
         'x-builtins': {},
+        'x-typed-tools': {},
         'x-mcp': {},
         'x-routes': { '/v1': { body: { $ref: '#/$defs/Body' } } },
       }),
