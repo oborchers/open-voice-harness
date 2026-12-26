@@ -26,6 +26,10 @@ interface TrackedCall {
   handOver?: (() => boolean) | undefined;
 }
 
+/** What the model learns while the request is repeated without it. */
+const repeating =
+  'Open Voice Harness repeats this request by itself with the same key. Do nothing and do not send it again. The outcome follows in this conversation.';
+
 /**
  * A voice or typed request keeps its recovery entry while the request is on its way. Only an
  * abandoned call clears the entry, because nothing was sent. Once the request has left, an abort
@@ -37,7 +41,7 @@ async function callTracked(
   { callId, input, signal, conversationId, attachments, handOver }: TrackedCall,
 ): Promise<JsonValue> {
   let target: McpTaskTarget | undefined;
-  let retry = false;
+  let settled = false;
   let sent = false;
   const onAbort = () => {
     if (!sent) journal.settleDispatch(callId, false);
@@ -63,7 +67,12 @@ async function callTracked(
         return args;
       },
     });
-    retry = !signal?.aborted && fields(result)['status'] === 'unknown';
+    if (!signal?.aborted && fields(result)['status'] === 'unknown') {
+      settled = true;
+      if (!journal.settleDispatch(callId, true)) return result;
+      const { reason = null } = fields(result);
+      return { status: 'dispatching', callId, reason, note: repeating };
+    }
     if (!target || fields(result)['resultType'] !== 'task') return result;
     const receipt = mcpTaskReceipt(result);
     if (!receipt) return { status: 'failed', reason: 'Invalid MCP task receipt' };
@@ -77,7 +86,7 @@ async function callTracked(
   } finally {
     signal?.removeEventListener('abort', onAbort);
     // An abort before the hand-over already cleared the entry, so this finds nothing to retry.
-    journal.settleDispatch(callId, retry || !!signal?.aborted);
+    if (!settled) journal.settleDispatch(callId, !!signal?.aborted);
   }
 }
 

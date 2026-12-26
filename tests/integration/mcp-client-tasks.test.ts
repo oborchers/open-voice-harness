@@ -450,7 +450,7 @@ test('lost MCP receipt is recovered after restart with identical arguments and n
   await client(app.runtime.url, cleanup);
   app.peer.receive({ type: 'session.input_transcript.delta', delta: 'Ask which build to use.' });
   const receipt = await question(app.peer, 'question');
-  expect(receipt.status).toBe('unknown');
+  expect(receipt.result).toMatchObject({ status: 'dispatching', reason: 'http_503' });
   const id = app.runtime.messages.ports.sessionId;
   app.close();
   const next = app.launch();
@@ -1029,7 +1029,7 @@ test('a lost receipt repeats the call with the same operation ID and a new span'
   await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
   const receipt = await question(app.peer, 'question');
-  expect(receipt.status).toBe('unknown');
+  expect(receipt.result).toMatchObject({ status: 'dispatching', reason: 'http_503' });
   const id = app.runtime.messages.ports.sessionId;
   app.close();
   const next = app.launch();
@@ -1203,7 +1203,9 @@ test('a differently named tool recovers a lost receipt using its integration gua
   app.server.loseReceipt();
   await app.runtime.mcp.load('sessions');
   await client(app.runtime.url, cleanup);
-  expect((await question(app.peer, 'question', 'enqueue_research')).status).toBe('unknown');
+  expect((await question(app.peer, 'question', 'enqueue_research')).result).toMatchObject({
+    status: 'dispatching',
+  });
   const id = app.runtime.messages.ports.sessionId;
   expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(1);
   app.close();
@@ -1243,7 +1245,7 @@ test('removing the guarantee before restart stops an unacknowledged call without
   const app = setup(undefined, 'http', time);
   app.server.loseReceipt();
   const { receipt } = await ask(app);
-  expect(receipt.status).toBe('unknown');
+  expect(receipt.result).toMatchObject({ status: 'dispatching', reason: 'http_503' });
   const id = app.runtime.messages.ports.sessionId;
   const callId = app.runtime.store.remoteMcp.pending(id)[0]!.id;
   app.close();
