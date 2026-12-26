@@ -151,6 +151,8 @@ test('the call cost shows the total and three lines at every size and theme', as
           .getByRole('button', { name: 'End call', exact: true })
           .click();
         await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+        // Leaving sends a finish that still waits. Closing an automated page tells it nothing.
+        await page.goto('about:blank');
         await page.close();
       }
   } finally {

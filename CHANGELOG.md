@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Hanging up frees the page at once.** After **End**, a hang-up by voice or from the lock screen, the call bar is gone and you can start the next call right away. Nothing is recorded or sent from that moment. The hang-up sound plays out in the background, and the microphone is released after it, so the phone's microphone indicator stays on for about two seconds. On an iPhone, a next call that you start during the sound ends it. See [check the hang-up sound](docs/iphone-call-test.md#check-the-hang-up-sound-and-the-next-call).
+
 - **Large tool catalogs load without stalling the server.** Each tool of a connected server cost one database write while its catalog was read, which also happens when a conversation is prepared. A catalog is now stored in one write.
 - **First words on an iPhone.** An iPhone starts its audio output only when sound first arrives, so a provider that sends nothing before its first answer can lose its first words. The web app now plays a silent track on an element of its own while the media connection lasts, so the output already runs when the answer arrives. See [start of playback](docs/iphone-call-test.md#start-of-playback).
 

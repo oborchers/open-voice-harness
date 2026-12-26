@@ -1176,6 +1176,8 @@ test('hangup pauses capture and recovery while retaining microphone and RTC peer
   await settle();
   expect(f.sources).toEqual([f.stream]);
   expect(f.counts.stopped).toBe(0);
+  // The voice that the hang-up stopped stays stopped when the context resumes.
+  expect(device.rtc!.stopped).toBe(false);
   device.stopCapture();
   expect(f.counts.stopped).toBe(1);
   expect(rtc.peers[0]!.closes).toBe(0);

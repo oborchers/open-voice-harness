@@ -43,9 +43,11 @@ export class VoiceClient implements ClientContext {
   private heard: { generation: string; running: Promise<void> } | undefined;
   lastSpeech: SpeechEvent | undefined;
   lastProgress: PlaybackProgress | undefined;
+  /** The call that just ended, which may still send its finish and play its last sound. */
+  private ended: { device: VoiceDevice | undefined; link: Reconnect | undefined } | undefined;
   readonly startup: CallStartup;
   exchange: FirstExchange | undefined;
-  phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending' = 'idle';
+  phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' = 'idle';
   constructor(readonly ports: ClientPorts) {
     this.notices = new CallNotices(ports);
     this.working = new WorkingTone({
@@ -60,6 +62,7 @@ export class VoiceClient implements ClientContext {
   }
   async start(exchanged?: () => void, resumeToken?: string): Promise<void> {
     if (this.phase !== 'idle') return;
+    this.endLastSound();
     if (resumeToken) [this.resumeToken, this.reconnecting] = [resumeToken, true];
     const token = ++this.token;
     this.exchange = exchanged && new FirstExchange(exchanged);
@@ -123,6 +126,15 @@ export class VoiceClient implements ClientContext {
     } catch (error) {
       if (token === this.token) await this.finish(this.ports.startFailure?.(error) ?? 'error');
     }
+  }
+  /** A phone has one audio session, so a new call ends the last sound of the one before. */
+  private endLastSound(): void {
+    const sounding = this.ended?.device;
+    this.ended = undefined;
+    if (!sounding?.tapForCapture) return;
+    // The old microphone is released before the new one is asked for.
+    sounding.stopCapture?.();
+    void sounding.close().catch(() => {});
   }
   private createDevice(token: number): VoiceDevice {
     const device = this.ports.device({
@@ -289,7 +301,8 @@ export class VoiceClient implements ClientContext {
   }
   /** The page is unloading. The server keeps the call for a short window so a reload can resume. */
   leave(): Promise<void> {
-    const live = this.resumeToken && this.phase !== 'idle' && this.phase !== 'ending';
+    this.ended?.link?.flushFinish?.();
+    const live = this.resumeToken && this.phase !== 'idle';
     if (live && this.welcome && this.socketReady) this.send({ type: 'leaving' });
     return this.finish(live ? 'leaving' : 'ended');
   }
@@ -305,15 +318,16 @@ export class VoiceClient implements ClientContext {
     if (this.welcome && observation)
       this.send({ type: 'diagnostic', ...this.generations(), ...observation });
   }
+  /** The call is over at once. Its last sound and the cleanup go on behind the free page. */
   async finish(reason = 'ended', message?: string): Promise<void> {
-    if (this.phase === 'idle' || this.phase === 'ending') return;
+    if (this.phase === 'idle') return;
     // The device's reports are dropped once the call ends, so the open one leaves first.
     this.device?.reportReception?.();
-    this.token++;
+    const token = ++this.token;
     this.notices.reset();
     this.working.reset();
     this.exchange = undefined;
-    this.phase = 'ending';
+    this.phase = 'idle';
     this.stopDiagnostics();
     this.stopDiagnostics = () => {};
     const device = this.device;
@@ -336,8 +350,8 @@ export class VoiceClient implements ClientContext {
     this.pendingAudio.length = 0;
     this.lastSpeech = undefined;
     this.stopReason = undefined;
-    this.notices.status(reason);
-    reason = await finishCallAudio({
+    this.ended = { device, link };
+    const closed = finishCallAudio({
       device,
       link,
       finalPosition,
@@ -346,7 +360,9 @@ export class VoiceClient implements ClientContext {
       playTone: !cancelReconnect && !leaving,
       everReady: this.everReady,
     });
-    this.phase = 'idle';
+    this.ports.closing?.(closed);
     this.notices.status(reason, message);
+    // A newer call owns the status line.
+    if (!(await closed) && token === this.token) this.notices.status('error');
   }
 }

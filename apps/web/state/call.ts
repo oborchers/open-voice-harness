@@ -1,7 +1,6 @@
 import type { AudioContext, AudioWelcome } from '@ovh/core/contracts';
 
-export type Phase =
-  'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending';
+export type Phase = 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking';
 export interface CallState {
   phase: Phase;
   status: string;
@@ -25,7 +24,6 @@ const phaseLabels: Record<Phase, string> = {
   reconnecting: 'Restoring connection',
   standby: 'Standing by. Speak to continue',
   waking: 'Waking up',
-  ending: 'Ending',
 };
 const notices: Record<string, string> = {
   silence_timeout: 'Conversation ended after a long silence. Start again to continue.',
