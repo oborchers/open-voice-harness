@@ -14,6 +14,7 @@ import { geminiProviderKeys, gptProviderEvents } from '../../../packages/live/sr
 import { liveHttp } from '../../../packages/server/src/platform/provider';
 import { socketWebRtc } from '../../fixtures/rtc-provider';
 import { gptSignaling } from '../transport';
+import { newSetup } from './new-setup';
 
 export const providerIds = ['gpt-live', 'gemini-live'] as const;
 export type ProviderId = (typeof providerIds)[number];
@@ -22,28 +23,19 @@ type Ports = NonNullable<Parameters<typeof start>[1]>;
 export const probeProviders = {
   'gpt-live': {
     key: 'OPENAI_API_KEY',
-    model: 'gpt-live-1.1',
+    ...newSetup('gpt-live'),
     /**
      * Set aside per scored run and per offer run. Above what the time and call limits of a run
      * let it cost at list prices, with voice and the reasoning model behind it.
      */
     reserveUsd: 0.08,
     offerReserveUsd: 0.15,
-    /** What `ovh setup` writes for this provider. */
-    settings: { responsesModel: 'gpt-6-luna' },
   },
   'gemini-live': {
     key: 'GEMINI_API_KEY',
-    model: 'gemini-live-1',
+    ...newSetup('gemini-live'),
     reserveUsd: 0.08,
     offerReserveUsd: 0.15,
-    settings: {
-      voice: 'Kore',
-      startSensitivity: 'low',
-      endSensitivity: 'high',
-      prefixPaddingMs: 100,
-      silenceDurationMs: 300,
-    },
   },
 } as const;
 

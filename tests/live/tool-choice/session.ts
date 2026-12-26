@@ -54,12 +54,16 @@ export interface CallRequest {
   /** A voice of the provider instead of the probe's usual one, spoken in `language`. */
   voice?: string;
   language?: 'de' | 'en';
+  /** Compares another model with the one of a new setup. */
+  model?: string;
   /** The replacement also sends audio, to a page that records what it receives. */
   media?: boolean;
   /** Receives every request that reaches a replacement MCP server. */
   requests?: string[];
 }
 export interface CallRecord {
+  /** The live model of the call. */
+  model: string;
   turns: Turn[];
   effects: Effect[];
   /** Every tool name that the provider was offered during the call. */
@@ -87,8 +91,9 @@ export function profileToml(
   maxCostUsd: number,
   maxCallMs: number,
   chosen?: { voice: string; language: 'de' | 'en' },
+  model: string = probeProviders[provider].model,
 ): string {
-  const { model, key, settings } = probeProviders[provider];
+  const { key, settings } = probeProviders[provider];
   const values = {
     model,
     ...settings,
@@ -225,6 +230,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
   const effects: Effect[] = [];
   const running: ReturnType<typeof startMcpServer>[] = [];
   const offered = new Set<string>();
+  const model = request.model ?? probeProviders[request.provider].model;
   try {
     const home = join(root, 'home');
     const cwd = join(root, 'work');
@@ -237,6 +243,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
         request.maxCostUsd,
         plan.turns * request.timing.maxMs,
         request.voice ? { voice: request.voice, language: request.language ?? 'de' } : undefined,
+        model,
       ),
     );
     let sources = 'config_version=1\n';
@@ -300,6 +307,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     const bound = boundUsd({ usage, until, atRest, ...billed });
     return {
       ...outcome,
+      model,
       effects,
       offered: [...offered].sort(),
       inputTokens,

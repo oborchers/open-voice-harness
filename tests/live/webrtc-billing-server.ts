@@ -7,6 +7,7 @@ import { webRtcSession } from '@ovh/live';
 import type { WebRtcProvider } from '@ovh/core/contracts';
 import { gptSignaling } from './transport';
 import { singleAttachment, activeUsageCost } from './webrtc-billing-observation';
+import { newSetup } from './tool-choice/new-setup';
 
 const bundle = await Bun.build({
   entrypoints: [join(import.meta.dir, 'webrtc-billing-client.ts')],
@@ -15,6 +16,7 @@ const bundle = await Bun.build({
 if (!bundle.success) throw new Error('Billing probe build failed');
 const resultPath = join(mkdtempSync(join(tmpdir(), 'ovh-rtc-billing-')), 'result.json');
 const provider = gptSignaling('OPENAI_API_KEY');
+const gpt = newSetup('gpt-live');
 let session: Awaited<ReturnType<WebRtcProvider['create']>> | undefined;
 let attachment: ReturnType<typeof singleAttachment> | undefined;
 let started = 0;
@@ -109,9 +111,8 @@ async function offer(request: Request): Promise<Response> {
         providerGen: 1,
         instructions: profileText('Remain silent. This is a bounded transport-closure probe.'),
         history: [],
-        model: 'gpt-live-1.1',
-        voice: 'nuri',
-        options: { backendModel: 'gpt-6-luna' },
+        model: gpt.model,
+        options: { backendModel: String(gpt.settings['responsesModel']) },
         idle: { policy: 'active' },
       }),
       await request.text(),

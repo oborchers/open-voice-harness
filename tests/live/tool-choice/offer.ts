@@ -7,7 +7,7 @@ import type { JsonValue, LiveTool } from '@ovh/core/contracts';
 import { foundTool, offerUtterance, removedTool, searchTool } from './cases';
 import type { OfferLanguage, Utterance } from './cases';
 import { effective, type ObservedCall } from './evaluate';
-import { probeProviders, type ProviderId } from './providers';
+import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest, type Runtime, type Turn } from './session';
 import type { InputMode } from './speech';
 
@@ -178,7 +178,6 @@ export async function runOffer(request: OfferRequest): Promise<OfferResult> {
   });
   return {
     provider: request.provider,
-    model: probeProviders[request.provider].model,
     language: request.language,
     input: request.input,
     ...call,
