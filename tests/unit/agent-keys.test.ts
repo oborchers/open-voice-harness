@@ -65,14 +65,13 @@ test('only a process agent gets rows, and a free variable needs the operator at 
   const { list } = rows({
     pi: { backend: 'acp', command: 'pi-acp' },
     claude: { backend: 'acp', command: 'claude-acp', env_secrets: { A_KEY: 'env:A' } },
-    hermes: { backend: 'acp', command: 'hermes' },
     local: { backend: 'builtin' },
   });
   expect([...list.slots.keys()]).toEqual(['agent.pi.OPENROUTER_API_KEY', 'agent.claude.A_KEY']);
   expect(list.uses.get('agent.pi.OPENROUTER_API_KEY')?.optional).toBe(true);
   expect(list.uses.get('agent.claude.A_KEY')?.optional).toBe(false);
   expect(list.custom('agent.claude.ANTHROPIC_API_KEY')?.localOnly).toBe(true);
-  for (const variable of ['agent.local.K', 'agent.hermes.K', 'agent.claude.ovh_x', 'search.x.K'])
+  for (const variable of ['agent.local.K', 'agent.claude.ovh_x', 'search.x.K'])
     expect(list.custom(variable)).toBeUndefined();
 });
 

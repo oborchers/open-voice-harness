@@ -1,7 +1,7 @@
 import type { RuntimeConfig } from '@ovh/core/contracts';
 import type { ProviderUse, SecretSlot } from '../ingress/provider-credentials';
 import type { AgentKeys } from './agent-keys';
-import { agentKeyVariables, agentQuirk } from './coding-agents';
+import { agentKeyVariables } from './coding-agents';
 
 type Profile = RuntimeConfig['profile'];
 
@@ -43,8 +43,7 @@ export function agentKeyList(profile: Profile, keys: AgentKeys) {
     custom: (reference: string): SecretSlot | undefined => {
       const [, name, variable] = requested.exec(reference) ?? [];
       const agent = name ? processAgent(profile, name) : undefined;
-      if (!agent || !variable || reserved.test(variable) || agentQuirk(agent) === 'own-keys')
-        return;
+      if (!agent || !variable || reserved.test(variable)) return;
       return { ...keys.slot(name!, variable, agent.env_secrets), localOnly: true };
     },
   };

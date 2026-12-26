@@ -12095,7 +12095,7 @@
         "preference": { "$ref": "#/$defs/AgentModelPreference" },
         "fixedModel": { "type": "string" },
         "quirk": {
-          "enum": ["never-asks", "own-mode", "changes-own-default", "own-keys"],
+          "enum": ["never-asks", "own-mode", "changes-own-default"],
           "description": "A trait of the agent that the user should know before choosing."
         }
       },

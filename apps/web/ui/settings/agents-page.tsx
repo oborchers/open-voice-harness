@@ -48,7 +48,7 @@ function AgentPage({
       ) : (
         unread
       )}
-      {entry?.kind === 'choice' && <AgentKeys key={name} api={api} entry={entry} />}
+      {entry?.kind === 'choice' && <AgentKeys key={`keys of ${name}`} api={api} entry={entry} />}
       {advanced && (
         <details className="border-t border-line">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">

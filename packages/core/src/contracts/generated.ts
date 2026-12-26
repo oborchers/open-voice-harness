@@ -7414,7 +7414,7 @@ export interface AgentModelEntry {
   /**
    * A trait of the agent that the user should know before choosing.
    */
-  quirk?: "never-asks" | "own-mode" | "changes-own-default" | "own-keys";
+  quirk?: "never-asks" | "own-mode" | "changes-own-default";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

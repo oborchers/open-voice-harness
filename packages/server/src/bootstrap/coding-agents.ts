@@ -8,16 +8,13 @@ export function agentQuirk({ command, args }: Pick<AgentProfile, 'command' | 'ar
   if (started.some((part) => part.startsWith('pi-acp'))) return 'never-asks';
   if (started[0] === 'goose') return 'own-mode';
   if (started[0] === 'opencode') return 'changes-own-default';
-  // A Hermes process only watches its gateway, so a key given to it may never arrive.
-  if (started[0] === 'hermes') return 'own-keys';
 }
 
 /** The key variables to suggest, as far as a real run proved that the agent reads them. */
 export function agentKeyVariables(
   profile: Pick<AgentProfile, 'command' | 'args'>,
 ): readonly string[] {
-  const quirk = agentQuirk(profile);
-  return quirk && quirk !== 'own-keys' ? ['OPENROUTER_API_KEY'] : [];
+  return agentQuirk(profile) ? ['OPENROUTER_API_KEY'] : [];
 }
 
 /** The startup-verified ACP entries of examples/acp. A test keeps both identical. */

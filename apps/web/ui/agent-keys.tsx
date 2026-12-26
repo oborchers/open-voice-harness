@@ -191,7 +191,7 @@ function OtherVariable({ api, agent, write }: { api: Api; agent: string; write: 
             autoCapitalize="off"
             autoComplete="off"
             aria-label="Variable name"
-            placeholder="Variable name, such as ANTHROPIC_API_KEY"
+            placeholder="Variable name, such as MY_API_KEY"
             className={field}
           />
           <div className="flex flex-wrap gap-2">
@@ -273,7 +273,6 @@ function Saved({ notice }: { notice: Notice | undefined }) {
 export function AgentKeys({ api, entry }: { api: Api; entry: AgentModelEntry }) {
   const query = useQuery(settingsQueries.secrets(api));
   const write = useKeyWrite(api, entry.name);
-  if (entry.quirk === 'own-keys') return null;
   if (query.error instanceof ApiError && [401, 403].includes(query.error.status))
     return (
       <Frame>

@@ -26881,8 +26881,7 @@
             "enum": [
               "never-asks",
               "own-mode",
-              "changes-own-default",
-              "own-keys"
+              "changes-own-default"
             ],
             "description": "A trait of the agent that the user should know before choosing."
           }

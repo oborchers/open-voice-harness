@@ -17,7 +17,6 @@ const quirks: Record<NonNullable<AgentModelEntry['quirk']>, string> = {
   'own-mode': 'This agent asks for permission only if its own settings say so.',
   'changes-own-default':
     'A model chosen here can also become the default of your own sessions with this agent.',
-  'own-keys': 'This agent uses its own keys. Set them up in the agent itself.',
 };
 
 /** One line for agents whose model cannot be chosen here. */
