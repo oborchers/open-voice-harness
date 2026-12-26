@@ -236,7 +236,7 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
 | Endpoint | [`/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc`][gemini-interactions] | `/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc` |  |
-| Models | [Gemini Live][gemini-live] | gemini-live-1 | Shipped choice and default ([model card][gemini-live-1], checked 2026-12-24). `gemini-4-live` is listed only for the old WebSocket API and is rejected. |
+| Models | [Gemini Live][gemini-live] | gemini-live-1 | Shipped choice and default ([model card][gemini-live-1], checked 2026-12-24). `gemini-4-live` is listed only for the old WebSocket API. OVH does not offer it and reads an old line as `gemini-live-1`. |
 | Transports | [WebRTC and WebSocket][gemini-interactions] | WebRTC | Audio travels between the browser and Google. The page forwards the data channel to OVH, because Google attaches one transport per session. A WebSocket carries only the cancel of a session whose page is gone. |
 | Audio input | [Negotiated media][gemini-interactions] | Negotiated WebRTC track | The browser negotiates media with the provider. No audio passes through OVH, and OVH converts none. |
 | Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Negotiated WebRTC track | The browser plays the negotiated media track. |

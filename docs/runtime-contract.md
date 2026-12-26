@@ -359,28 +359,49 @@ and `low` thinking. The provider output limit applies unless
 tokens so that one summary does not reserve the whole provider limit. The `fake`
 adapter summarizes offline. The other provider is never used as a fallback.
 
-### Model settings of version 0.14.0
+### Update from the previous release
+
+v0.14.0 updates to this release directly. A line that v0.14.0 accepted does not
+stop the start. OVH reads it as its successor or ignores it, and says so at
+startup and in `ovh doctor`. Reading such a line never allows or switches on
+anything that was off, and drops no cost limit. A line that no release knew
+still stops the start. The next release no longer reads these lines, so delete
+them or write the successor.
+
+These lines are ignored:
+
+- `auth.reply_bridge_token_id`.
+- `startupMs`, `minMs`, `maxMs`, `backlogMs` and `trimBacklogSilence` under
+  `[profile.player]`, `bufferSeconds` under `[profile.recovery]`,
+  `inputBufferSeconds` under `[profile.idle]`, and `backlogMs` and
+  `sustainedBacklogSeconds` under `[profile.report]`.
+- `transport` under `[profile.live.adapters.gpt-live]`, `gemini-live` and
+  `fake`, `audioFormat` under `gpt-live`, `interruptionSource` under
+  `gpt-live` and `gemini-live`, and `typedResponseSpoken` under any adapter.
+  Saved browser settings drop these lines too and keep their other values.
+  Saving a model or call setting removes them from the file.
 
 The separate text model (`[profile.dispatcher]`) and the own connections for
-titles and summaries are gone. A profile that still has them starts and prints a
-hint, so the update needs no edit. Reading these lines never turns on something
-that was off:
+titles and summaries are gone:
 
 - `[profile.dispatcher]` is ignored. The voice provider answers typed messages.
-  Delete the block.
 - `adapter`, `model`, `api_key`, `credentialSource`, `reasoningEffort`, `store`,
   `networkIdleMs`, `inputUsdPerMillion`, `outputUsdPerMillion` and
   `contextWindowTokens` under `[profile.summary]` are ignored.
-  `adapter = "none"` means `enabled = false`.
+  `adapter = "none"`, like every adapter other than `responses`, means
+  `enabled = false`.
 - `conversation_title_model = "text"` in a file that also has
   `[profile.dispatcher]`, and `"summary"` in a file whose `[profile.summary]`
-  names an adapter, is ignored, so titles keep their setting, which is on by
+  names the `responses` adapter, is ignored, so titles keep their setting, which is on by
   default. Every other value means `conversation_titles = false`. Each file is
   read on its own: a file that turns titles off still wins over an old line that
   turned them on in a higher layer.
 
 Before you delete a line that keeps something off, write the new one:
 `conversation_titles = false`, or `enabled = false` for `adapter = "none"`.
+
+`model = "gemini-4-live"` under `[profile.live.adapters.gemini-live]`, or saved
+in the browser, is read as `gemini-live-1`.
 
 Client delegation was removed. A profile that still has `delegation`,
 `clientReadOnly` or `confirmationTimeoutSeconds` under
@@ -2999,17 +3020,12 @@ with a real microphone or a paid speech model.
 
 ### WebRTC signaling and browser media
 
-GPT-Live and Gemini Live use WebRTC only, with server-side signaling. A
-profile that still names `transport` or `audioFormat` for GPT-Live, or
-`transport`, `interruptionSource` or `model = "gemini-4-live"` for Gemini
-Live, is rejected, and the error names the lines to delete. The exception is
-`transport = "websocket"` and `interruptionSource = "provider"` for Gemini
-Live, which `ovh setup` of v0.14.0 wrote: they are ignored with a hint that they
-can be deleted. A saved browser settings block with such a setting, these
-values included, is ignored as a whole. Its saved model and voice
-no longer apply, the profile values count, and the server logs
-`Ignoring saved Live settings for <adapter>.` A client must bring a
-WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
+GPT-Live and Gemini Live use WebRTC only, with server-side signaling. Old
+`transport`, `audioFormat` and `interruptionSource` lines of v0.14.0 are
+ignored with a hint, and `model = "gemini-4-live"` is read as
+`gemini-live-1`. See
+[update from the previous release](#update-from-the-previous-release). A client
+must bring a WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
 existing shared microphone, Silero detector and earcons. The authenticated control link still owns
 the lease, tools and conversation lifecycle.
 

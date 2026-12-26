@@ -38,32 +38,6 @@ const settings = async (url: string, value?: LiveSettingsInput) =>
     headers: { Origin: new URL(url).origin },
   });
 
-test('a Gemini profile of an earlier version is refused with every line to delete', () => {
-  const home = root();
-  try {
-    writeFileSync(
-      join(home, 'config.toml'),
-      `config_version=1
-[profile]
-prompt="Earlier Gemini profile"
-[profile.live]
-adapter="gemini-live"
-[profile.live.adapters.gemini-live]
-model="gemini-4-live"
-transport="webrtc"
-interruptionSource="local"
-`,
-    );
-    expect(() => start({ home, cwd: home, port: 0 })).toThrow(
-      'Delete from [profile.live.adapters.gemini-live]: model = "gemini-4-live", ' +
-        'transport = "webrtc", interruptionSource = "local". ' +
-        'This adapter always uses WebRTC.',
-    );
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
 test('one runtime binds the new tool mode and catalog only after ending the current call', async () => {
   const home = root();
   writeFileSync(join(home, 'config.toml'), profile);
