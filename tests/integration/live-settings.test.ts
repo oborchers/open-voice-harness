@@ -21,6 +21,7 @@ import type {
   AdapterSettingsValues,
   LiveConnect,
   LiveSettings,
+  LiveVoiceList,
   LiveSettingsInput,
 } from '@ovh/core/contracts';
 
@@ -262,6 +263,43 @@ test('voice and language update on the next call in the same conversation', asyn
     expect(reset).not.toHaveProperty('value');
   } finally {
     f.close();
+  }
+});
+
+test('the voices route lists by language and names the voice of the configured one', async () => {
+  const voices = async (f: ReturnType<typeof fixtureRuntime>, query: string) => {
+    const response = await f.request(undefined, {}, `/v1/settings/voices?${query}`);
+    return { status: response.status, list: (await response.json()) as LiveVoiceList };
+  };
+  const unconfigured = fixtureRuntime();
+  try {
+    const open = await voices(unconfigured, 'adapter=gpt-live');
+    expect(open.status).toBe(200);
+    expect(open.list).toMatchObject({ adapter: 'gpt-live', language: 'en', catalog: 'ready' });
+    expect(open.list).not.toHaveProperty('defaultVoice');
+    const german = await voices(unconfigured, 'adapter=gpt-live&language=de');
+    expect(german.list.defaultVoice).toBe('juni');
+    expect((await voices(unconfigured, 'adapter=unknown')).status).toBe(400);
+    expect((await voices(unconfigured, '')).status).toBe(400);
+  } finally {
+    unconfigured.close();
+  }
+  const configured = fixtureRuntime(
+    '',
+    `config_version=1
+[profile]
+language="de-DE"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="fake"
+`,
+  );
+  try {
+    const own = await voices(configured, 'adapter=gpt-live');
+    expect(own.list).toMatchObject({ language: 'de-DE', defaultVoice: 'juni' });
+  } finally {
+    configured.close();
   }
 });
 

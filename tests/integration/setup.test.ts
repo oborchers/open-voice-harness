@@ -485,13 +485,14 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     if (provider === 'gemini-live') {
       await client(f.runtime.url, cleanup);
       expect(peer.frames[0]?.setup).toMatchObject({ model: 'gemini-live-1' });
+      // Setup chooses no voice, and without a configured language Google decides.
+      expect(peer.frames[0]?.setup).not.toHaveProperty('generation_config.speech_config');
       expect(JSON.stringify(peer.frames[0]?.setup?.tools)).toContain('"name":"skills_list"');
       expect(JSON.stringify(peer.frames[0]?.setup?.tools)).toContain('"name":"skill_load"');
       expect(JSON.stringify(peer.frames[0]?.setup)).toContain(
         'Reply in the language the user speaks',
       );
       expect(f.runtime.config.values.profile.live.adapters?.[provider]).toMatchObject({
-        voice: 'Kore',
         startSensitivity: 'low',
         endSensitivity: 'high',
         prefixPaddingMs: 100,

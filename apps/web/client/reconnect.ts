@@ -223,6 +223,8 @@ export function callWarning(
   ports: Pick<ClientPorts, 'status'>,
 ): boolean {
   if (event.reason === 'idle_warning_cleared') ports.status(event.reason);
+  // Only shown: nothing about it needs to be heard.
+  else if (event.reason === 'voice_replaced') ports.status(event.reason, event.message);
   else if (event.reason === 'idle_warning' || event.reason === 'provider_expiring') {
     ports.status(event.reason, event.message);
     if (event.message) void device?.say?.(event.message).catch(() => {});

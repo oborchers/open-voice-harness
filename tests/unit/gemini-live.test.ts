@@ -843,7 +843,7 @@ test('provider detection values are sent independently and only when set', async
     silenceDurationMs: 500,
   });
   expect(s.requests[0]!.body).toHaveProperty('generation_config', {
-    speech_config: [{ language: 'de-DE' }],
+    speech_config: [{ voice: 'de-de-assistant-5', language: 'de-DE' }],
     audio_config: {
       start_of_speech_sensitivity: 'high',
       end_of_speech_sensitivity: 'low',

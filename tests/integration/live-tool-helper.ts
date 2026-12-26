@@ -86,10 +86,12 @@ export async function client(
   answerOffers(ws);
   let welcome: AudioWelcome | undefined;
   let generation: { [key: string]: unknown } = {};
+  const received: { [key: string]: unknown }[] = [];
   const ready = new Promise<void>((resolve, reject) => {
     ws.onmessage = ({ data }) => {
       if (typeof data !== 'string') return;
       const message = JSON.parse(data) as { type: string; [key: string]: unknown };
+      received.push(message);
       if (message.type === 'welcome') welcome = message as unknown as AudioWelcome;
       if (message.type === 'welcome' || message['reason'] === 'provider_generation') {
         const { providerGen, playbackEpoch } = message;
@@ -110,7 +112,7 @@ export async function client(
   });
   ws.send(JSON.stringify({ capabilities: ['rtc'], ...hello }));
   await ready;
-  return { ws, closed, welcome };
+  return { ws, closed, welcome, received };
 }
 
 export { geminiPeer, type GeminiFunctionCall } from './gemini-peer';

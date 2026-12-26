@@ -3,6 +3,7 @@ import type { GeminiInteractionRequest } from './generated/provider-contracts';
 import { geminiDeclarations } from './gemini-tools';
 import { quoted } from './protocol';
 import { geminiSpeechCode } from './languages';
+import { defaultVoice } from './default-voices';
 
 type Generation = NonNullable<GeminiInteractionRequest['generation_config']>;
 
@@ -17,7 +18,7 @@ function detection(input: LiveConnect): Generation['audio_config'] {
 }
 
 function generation(input: LiveConnect): Generation {
-  const { voice } = input;
+  const voice = input.voice ?? defaultVoice('gemini-live', input.language);
   const language = geminiSpeechCode(input.language);
   const audio = detection(input)!;
   return {

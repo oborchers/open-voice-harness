@@ -43,6 +43,7 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
   if (event.type === 'error' && event.code === 'fork_start_failed')
     return call.recovery.allow('live.error', event.code) ? openProvider(call, true) : undefined;
   if (event.type === 'sessionLimit') return call.limit(event.reason);
+  if (event.type === 'voiceReplaced') return voiceReplaced(call, event);
   if (event.type === 'outputInterrupted') {
     call.state.session = call.options.store.connect(call.state.session.id, 'playback');
     call.interrupt();
@@ -59,6 +60,15 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
   if (event.type === 'paused') call.idle.observed('standby');
   if (event.type === 'resumed') call.idle.observed('active');
   if (event.type === 'ready') providerReady(call, event);
+}
+
+function voiceReplaced(
+  call: CallRuntime,
+  { voice, replaced }: Extract<LiveEvent, { type: 'voiceReplaced' }>,
+): void {
+  const { strings, language } = call.options.profile;
+  const text = strings[`voice_replaced_${language?.split('-')[0]}`] ?? strings['voice_replaced']!;
+  call.signal('voice_replaced', text.replace('{replaced}', replaced).replace('{voice}', voice));
 }
 
 function lostAbsentBrowser(call: CallRuntime, event: LiveEvent): boolean {

@@ -21,6 +21,7 @@ import { withoutGitEnvironment } from '../../scripts/environment';
 const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
   [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
   [--offer-runs 5] [--first-answer-runs 0] [--first-answer-language de|en]
+  [--voices <ids of one provider>]
   [--input ${inputModes.join('|')}] [--recordings <folder>]
   [--quiet <seconds>] [--replacement ${behaviours.join('|')}] [--record]
    or: bun tests/live/tool-choice-probe.ts --record-reports <report.json,...>`;
@@ -41,6 +42,7 @@ function options(argv: string[]) {
       'offer-runs': { type: 'string', default: '5' },
       'first-answer-runs': { type: 'string', default: '0' },
       'first-answer-language': { type: 'string' },
+      voices: { type: 'string' },
       'max-usd': { type: 'string' },
       report: { type: 'string' },
       replacement: { type: 'string' },
@@ -54,7 +56,10 @@ function options(argv: string[]) {
   const runs = Number(values.runs);
   const offerRuns = Number(values['offer-runs']);
   const answerRuns = Number(values['first-answer-runs']);
-  const answerLanguage = values['first-answer-language'] as 'de' | 'en' | undefined;
+  const voices = values.voices?.split(',').filter(Boolean) ?? [];
+  // Voices are compared by ear, so all of them say the same sentences.
+  const answerLanguage = (values['first-answer-language'] ?? (voices.length ? 'de' : undefined)) as
+    'de' | 'en' | undefined;
   const replacement = values.replacement as Behaviour | undefined;
   const input = values.input as InputMode;
   const timing = waiting(replacement ? replacementTiming : liveTiming, values.quiet);
@@ -66,6 +71,7 @@ function options(argv: string[]) {
     providers.some((id) => !providerIds.includes(id)) ||
     [runs, offerRuns, answerRuns].some((count) => !Number.isInteger(count) || count < 0) ||
     runs + offerRuns + answerRuns === 0 ||
+    !voicesFit(values.voices, voices, providers, answerRuns, values.record) ||
     // The stand-in sends no audio to record, so a first answer needs the real provider.
     (replacement !== undefined &&
       (!behaviours.includes(replacement) || values.record || answerRuns > 0)) ||
@@ -81,6 +87,7 @@ function options(argv: string[]) {
     offerRuns,
     answerRuns,
     ...(answerLanguage ? { answerLanguage } : {}),
+    voices,
     input,
     folder: values.recordings,
     maxUsd: Number(values['max-usd']),
@@ -89,6 +96,18 @@ function options(argv: string[]) {
     timing,
     ...(replacement ? { replacement } : {}),
   };
+}
+
+/** A voice belongs to one provider, and a run with one is no release result. */
+function voicesFit(
+  given: string | undefined,
+  voices: string[],
+  providers: ProviderId[],
+  answerRuns: number,
+  keep: boolean,
+): boolean {
+  if (given === undefined) return true;
+  return voices.length > 0 && providers.length === 1 && answerRuns > 0 && !keep;
 }
 
 /** `--quiet` waits longer for a late handoff, and a turn may then last that much longer. */
@@ -109,7 +128,7 @@ async function recordings({
   input,
   folder,
   replacement,
-}: Omit<ReturnType<typeof options>, 'report' | 'record'>) {
+}: Omit<ReturnType<typeof options>, 'report' | 'record' | 'voices'>) {
   if (input === 'typed' || replacement) return () => new Int16Array();
   const languages = (['de', 'en'] as const).slice(0, offerRuns);
   return prepareRecordings(
@@ -153,6 +172,7 @@ async function main(): Promise<number> {
     record: keep,
     answerRuns,
     answerLanguage,
+    voices,
     ...suite
   } = options(process.argv.slice(2));
   const made = stamp();
@@ -168,6 +188,7 @@ async function main(): Promise<number> {
           firstAnswer: {
             runs: answerRuns,
             ...(answerLanguage && { language: answerLanguage }),
+            ...(voices.length && { voices }),
             connect: recordingClient,
             transcribe: openaiTranscribe(() => keys.get(transcriptionKey)),
             folder: `${report.replace(/\.json$/, '')}-first-answer`,

@@ -3,15 +3,6 @@ import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
 type Field = LiveAdapterDescriptor['settings'][number];
 export type VoiceOption = NonNullable<Field['options']>[number];
 
-/** One group of voices that share a language. A key of `other` holds voices without one. */
-export interface VoiceGroup {
-  key: string;
-  heading: string;
-  /** The group of the call language, which comes first. */
-  callLanguage: boolean;
-  voices: VoiceOption[];
-}
-
 /** The provider default: no voice is sent. */
 export const providerDefault = 'default';
 // A few providers name a language by its three-letter code.
@@ -23,9 +14,10 @@ export function baseLanguage(tag: string | undefined): string | undefined {
   return base ? (aliases[base] ?? base) : undefined;
 }
 
-const names = new Intl.DisplayNames(['en'], { type: 'language' });
+// "English (United States)" beside "German (Germany)", not "American English".
+const names = new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard' });
 /** The English name of a language tag, or the tag itself when it has none. */
-function languageName(tag: string): string {
+export function languageName(tag: string): string {
   try {
     return names.of(tag) ?? tag;
   } catch {
@@ -33,76 +25,74 @@ function languageName(tag: string): string {
   }
 }
 
-/** A voice with its accent, as shown in the list: "Halo · British". */
-export function voiceLabel(voice: VoiceOption): string {
+/** A voice with its accent, as shown in a field: "Halo · British". */
+function voiceLabel(voice: VoiceOption): string {
   return voice.accent ? `${voice.label} · ${voice.accent}` : voice.label;
 }
 
 /**
- * Voices of the call language first, then the other languages by name, then the voices without
- * a language. A voice keeps its provider order inside its group. An unknown call language
- * leaves no group first.
+ * What a list says under the name: the language, the accent and the provider's description. The
+ * language that the list is already headed with is left out.
  */
-export function groupVoices(
-  voices: readonly VoiceOption[],
-  callLanguage: string | undefined,
-): VoiceGroup[] {
-  const wanted = baseLanguage(callLanguage);
-  const groups = new Map<string, VoiceGroup>();
-  for (const voice of voices) {
-    const base = baseLanguage(voice.language);
-    const key = base ?? 'other';
-    const group = groups.get(key) ?? {
-      key,
-      heading: base ? languageName(voice.language!.split(/[-_]/)[0]!) : 'Language not stated',
-      callLanguage: base !== undefined && base === wanted,
-      voices: [],
-    };
-    group.voices.push(voice);
-    groups.set(key, group);
-  }
-  const rank = (group: VoiceGroup) => (group.callLanguage ? 0 : group.key === 'other' ? 2 : 1);
-  return [...groups.values()].sort(
-    (a, b) => rank(a) - rank(b) || a.heading.localeCompare(b.heading),
+export function voiceDetail(
+  { language, accent, description }: VoiceOption,
+  heading?: string,
+): string {
+  const named = language?.toLowerCase() === heading?.toLowerCase() ? undefined : language;
+  return [named && languageName(named), accent, description].filter(Boolean).join(' · ');
+}
+
+/** The entry of a list of languages that stands for the call language. */
+export function listLanguage(languages: readonly string[], wanted: string): string {
+  const tag = wanted.toLowerCase();
+  return (
+    languages.find((entry) => entry.toLowerCase() === tag) ??
+    languages.find((entry) => baseLanguage(entry) === baseLanguage(wanted)) ??
+    wanted
   );
 }
 
-/** The voices in the order of their groups, for a list that cannot show group headings. */
-export function orderedVoices(
-  voices: readonly VoiceOption[],
-  callLanguage: string | undefined,
-): VoiceOption[] {
-  return groupVoices(voices, callLanguage).flatMap((group) => group.voices);
+const matches = (voice: VoiceOption, search: string) => {
+  const text = `${voice.label} ${voice.value} ${voiceDetail(voice)}`.toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+};
+
+export interface VoiceGroups {
+  recommended: VoiceOption[];
+  others: VoiceOption[];
 }
 
-export interface VoiceChoice {
-  value: string;
-  label: string;
-  group?: string;
+const groupName = (voice: VoiceOption) =>
+  voice.language ? languageName(voice.language.split(/[-_]/)[0]!) : '';
+
+/** By language name, voices without a language last. */
+function byLanguage(a: VoiceOption, b: VoiceOption): number {
+  if (!a.language || !b.language) return Number(!a.language) - Number(!b.language);
+  return groupName(a).localeCompare(groupName(b));
 }
 
 /**
- * The options of the voice list. The provider default stays selectable, and a voice ID that the
- * list does not name stays visible as its own choice instead of being dropped.
+ * The voices documented for a language come first, its own region ahead of the others. The rest
+ * follows by language name. A voice keeps its provider order inside one language.
  */
-export function voiceChoices(
+export function voiceGroups(
   voices: readonly VoiceOption[],
-  callLanguage: string | undefined,
-  current: string | undefined,
-  profileDefault?: string,
-): VoiceChoice[] {
-  const known = current !== undefined && voices.some((voice) => voice.value === current);
-  return [
-    { value: providerDefault, label: defaultLabel(profileDefault) },
-    ...(current && !known ? [{ value: current, label: current, group: 'Custom voice' }] : []),
-    ...groupVoices(voices, callLanguage).flatMap((group) =>
-      group.voices.map((voice) => ({
-        value: voice.value,
-        label: voiceLabel(voice),
-        group: group.callLanguage ? `${group.heading} (call language)` : group.heading,
-      })),
-    ),
-  ];
+  language: string,
+  search = '',
+): VoiceGroups {
+  const wanted = baseLanguage(language);
+  const found = voices.filter((voice) => matches(voice, search));
+  const region = (voice: VoiceOption) =>
+    voice.language?.toLowerCase() === language.toLowerCase() ? 0 : 1;
+  return {
+    recommended: found
+      .filter((voice) => baseLanguage(voice.language) === wanted)
+      .sort((a, b) => region(a) - region(b)),
+    others: found.filter((voice) => baseLanguage(voice.language) !== wanted).sort(byLanguage),
+  };
 }
 
 /** The closed field shows the voice with its language, so the choice reads without the list. */

@@ -112,6 +112,10 @@ export interface Api {
     includeCatalog?: boolean,
     refresh?: boolean,
   ): Promise<import('@ovh/core/contracts').LiveSettings>;
+  liveVoices(
+    adapter: string,
+    language?: string,
+  ): Promise<import('@ovh/core/contracts').LiveVoiceList>;
   saveLiveSettings(
     value: import('@ovh/core/contracts').LiveSettingsInput,
     includeCatalog?: boolean,

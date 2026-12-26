@@ -14,6 +14,7 @@ import { adapterChange } from './adapter-change';
 import { SettingsFooter } from './settings-status';
 import { LanguageSetting, ScopedLanguageSetting } from './language-setting';
 import { VoiceModel, VoiceProvider } from './voice-selection';
+import { VoiceSetting } from './voice-choices';
 import { ModelRoles } from './model-roles';
 
 type Part = 'models' | 'voice';
@@ -62,7 +63,15 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
         settings={current}
         disabled={status.busy}
         change={change}
-        callLanguage={settings.language?.value ?? settings.language?.default}
+        voice={
+          <VoiceSetting
+            settings={current}
+            callLanguage={settings.language?.value ?? settings.language?.default}
+            query={changes.voiceQuery(current.descriptor.id)}
+            disabled={status.busy}
+            change={change}
+          />
+        }
         language={
           language && (
             <LanguageOptions
@@ -253,9 +262,8 @@ function AdapterFields({
   language,
   reasoning,
   models,
-  callLanguage,
+  voice,
 }: {
-  callLanguage: string | undefined;
   part: Part;
   settings: LiveSettings['adapters'][number];
   disabled: boolean;
@@ -263,6 +271,7 @@ function AdapterFields({
   language: ReactNode;
   reasoning: ReactNode;
   models: ReactNode;
+  voice: ReactNode;
 }) {
   const visible = settings.descriptor.settings.filter(
     (field) =>
@@ -289,7 +298,9 @@ function AdapterFields({
                 <h4 className="text-xs font-medium text-muted">{heading}</h4>
                 {id === 'voice' && language}
                 {fields.map((field) =>
-                  field.key === 'model' && field.customChoice ? (
+                  field.key === 'voice' ? (
+                    <Fragment key={field.key}>{voice}</Fragment>
+                  ) : field.key === 'model' && field.customChoice ? (
                     <VoiceModel
                       key={field.key}
                       field={field}
@@ -300,7 +311,6 @@ function AdapterFields({
                   ) : (
                     <AdapterSetting
                       key={field.key}
-                      callLanguage={callLanguage}
                       field={field}
                       value={settings.values[field.key]}
                       disabled={disabled}

@@ -118,7 +118,9 @@ const offerHit = (offer: OfferResult) =>
  * The first answer of the call was there from its first word, the second one only compares. A run
  * that could not tell, as after a failed transcription, is no run of the flow.
  */
-const measured = ({ answers }: FirstAnswerResult) => typeof answers[0]?.complete === 'boolean';
+const measured = ({ answers, voice }: FirstAnswerResult) =>
+  // A run with another voice says nothing about the release.
+  !voice && typeof answers[0]?.complete === 'boolean';
 
 export function flowRuns(
   results: RunResult[],

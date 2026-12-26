@@ -53,6 +53,8 @@ test('a shared language reaches both folders, and a trusted override resets to t
     return body.generation_config?.speech_config;
   }
 
+  // German has a fixed voice, which an unreadable list leaves in place.
+  const german = [{ voice: 'de-de-assistant-5', language: 'de-DE' }];
   try {
     await visit(options.cwd, async (url, peer) => {
       expect(await speech(url, peer)).toBeUndefined();
@@ -68,7 +70,7 @@ test('a shared language reaches both folders, and a trusted override resets to t
         origin: 'global-settings',
       });
       await settings(url, { scope: 'project', language: 'fr-FR' }, 400);
-      expect(await speech(url, peer)).toEqual([{ language: 'de-DE' }]);
+      expect(await speech(url, peer)).toEqual(german);
     });
     trust({ ...options, cwd: second });
     await visit(second, async (url) => {
@@ -97,7 +99,7 @@ test('a shared language reaches both folders, and a trusted override resets to t
         value: 'de-DE',
         origin: 'global-settings',
       });
-      expect(await speech(url, peer)).toEqual([{ language: 'de-DE' }]);
+      expect(await speech(url, peer)).toEqual(german);
       await settings(url, { scope: 'global', language: null });
     });
     await visit(second, async (url, peer) => {
@@ -107,6 +109,71 @@ test('a shared language reaches both folders, and a trusted override resets to t
       expect(await speech(url, peer)).toBeUndefined();
     });
   } finally {
+    for (const close of cleanup.splice(0).reverse()) close();
+  }
+}, 15000);
+
+test('a call replaces a library voice that Google no longer lists and says so', async () => {
+  const options = workspace(
+    '[profile]\nprompt="Fixture"\nlanguage="de-DE"\n[profile.live]\nadapter="gemini-live"\n[profile.live.adapters.gemini-live]\nvoice="de-de-gone-1"\n',
+  );
+  const peer = geminiPeer();
+  const local: (() => void)[] = [];
+  const listed = { id: 'de-de-assistant-5', language_code: 'de-DE' };
+  let reads = 0;
+  const runtime = startTestRuntime(options, {
+    liveSockets: peer.factory,
+    liveModelGet: (url) => {
+      if (!url.includes('/voices')) return Promise.resolve({});
+      reads++;
+      return Promise.resolve({ voices: [listed] });
+    },
+  });
+  try {
+    // The settings page reads the list that the calls of this server then use.
+    const url = new URL('/v1/settings/voices?adapter=gemini-live&language=de-DE', runtime.url);
+    expect((await fetch(url)).status).toBe(200);
+    const read = reads;
+    const { received } = await client(runtime.url, local);
+    const setup = peer.frames[0]?.setup as { generation_config?: { speech_config?: unknown } };
+    expect(setup.generation_config?.speech_config).toEqual([
+      { voice: 'de-de-assistant-5', language: 'de-DE' },
+    ]);
+    const notice = () => received.find(({ reason }) => reason === 'voice_replaced');
+    for (let tries = 0; !notice() && tries < 200; tries++) await Bun.sleep(5);
+    expect(notice()?.['message']).toBe(
+      'Die Stimme de-de-gone-1 gibt es nicht mehr. Dieser Anruf nutzt de-de-assistant-5. Eine andere wählst du in den Einstellungen.',
+    );
+    expect(reads).toBe(read);
+  } finally {
+    for (const close of local) close();
+    runtime.close();
+    for (const close of cleanup.splice(0).reverse()) close();
+  }
+}, 15000);
+
+test('a call with a fixed voice starts although Google never answers with its list', async () => {
+  const options = workspace(
+    '[profile]\nprompt="Fixture"\nlanguage="de-DE"\n[profile.live]\nadapter="gemini-live"\n',
+  );
+  const peer = geminiPeer();
+  const local: (() => void)[] = [];
+  const runtime = startTestRuntime(options, {
+    liveSockets: peer.factory,
+    liveModelGet: () => new Promise(() => {}),
+  });
+  try {
+    const started = performance.now();
+    await client(runtime.url, local);
+    // The call would wait 1.5 s if it depended on the list.
+    expect(performance.now() - started).toBeLessThan(1200);
+    const setup = peer.frames[0]?.setup as { generation_config?: { speech_config?: unknown } };
+    expect(setup.generation_config?.speech_config).toEqual([
+      { voice: 'de-de-assistant-5', language: 'de-DE' },
+    ]);
+  } finally {
+    for (const close of local) close();
+    runtime.close();
     for (const close of cleanup.splice(0).reverse()) close();
   }
 }, 15000);

@@ -51,6 +51,8 @@ export function useLivePreferences(
     catalog,
     refreshCatalog,
     loadCatalog,
+    voiceQuery: (adapter: string) => (language: string | undefined) =>
+      settingsQueries.voices(api, adapter, language),
   };
 }
 
