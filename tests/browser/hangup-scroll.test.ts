@@ -27,6 +27,12 @@ const area = (page: Page) => page.locator('.fade-top');
 const scrollTop = (page: Page) => area(page).evaluate((element) => element.scrollTop);
 const named = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+const settleFrames = (page: Page) =>
+  page.evaluate(async () => {
+    for (let frame = 0; frame < 4; frame++)
+      await new Promise((done) => requestAnimationFrame(done));
+  });
+
 async function atEnd(page: Page) {
   await page.waitForFunction(() => {
     const shown = document.querySelector('.fade-top')!;
@@ -118,6 +124,7 @@ async function check(engine: BrowserType) {
       await readEarlier(page);
       const reading = await scrollTop(page);
       await say();
+      await settleFrames(page);
       expect(await scrollTop(page)).toBe(reading);
       await named(page, 'Jump to latest').tap();
       await atEnd(page);

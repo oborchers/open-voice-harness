@@ -91,7 +91,15 @@ function FollowSentMessage({ sentCount }: { sentCount: number }) {
  * The end of a call brings the reader to the end of the history, wherever they were reading
  * during it. From there on the thread follows later content, and they are free to move up again.
  */
-function FollowCallEnd({ inCall, calling }: { inCall: boolean; calling: boolean }) {
+export function FollowCallEnd({
+  inCall,
+  calling,
+}: {
+  /** The call of this browser belongs to the conversation in view. */
+  inCall: boolean;
+  /** This browser holds a call, in this conversation or another. */
+  calling: boolean;
+}) {
   const scrollToBottom = useThreadViewport((viewport) => viewport.scrollToBottom);
   const held = useRef(inCall);
   useEffect(() => {
@@ -140,7 +148,6 @@ export function Thread({
   destination,
   openingResult,
   inCall,
-  calling,
   playing,
   sentCount,
   edges,
@@ -153,10 +160,7 @@ export function Thread({
   items: ThreadItem[];
   destination: Workspace['destination'];
   openingResult: boolean;
-  /** The call of this browser belongs to the conversation in view. */
   inCall: boolean;
-  /** This browser holds a call, in this conversation or another. */
-  calling: boolean;
   /** Provider audio is coming out of this device. */
   playing: boolean;
   sentCount: number;
@@ -197,7 +201,6 @@ export function Thread({
             scrollToBottomOnThreadSwitch={!openingResult}
           >
             <FollowSentMessage sentCount={sentCount} />
-            <FollowCallEnd inCall={inCall} calling={calling} />
             {head && <div className="mx-auto w-full max-w-3xl pt-6">{head}</div>}
             <div
               ref={log}
