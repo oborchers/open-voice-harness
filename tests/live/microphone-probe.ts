@@ -75,7 +75,7 @@ async function main(): Promise<number> {
   const results = [];
   for (const { provider, language } of jobs) {
     const { key, reserveUsd } = probeProviders[provider];
-    const reserved = replacement ? 0.1 : budget.reserve(provider, reserveUsd);
+    const reserved = replacement ? 0 : budget.reserve(provider, reserveUsd);
     if (reserved === undefined) break;
     const result = await runMicrophone(language, {
       provider,
@@ -90,7 +90,8 @@ async function main(): Promise<number> {
       timing: replacement ? { ...replacementTiming, readyMs: 20000, maxMs: 15000 } : liveTiming,
       input: 'speech',
       recording,
-      maxCostUsd: reserved,
+      // The adapter ends a call that would pass what is left of the limit.
+      maxCostUsd: replacement ? 0.1 : budget.limitUsd - budget.spentUsd,
     });
     if (!replacement) budget.charge(provider, result, reserved);
     results.push(result);
