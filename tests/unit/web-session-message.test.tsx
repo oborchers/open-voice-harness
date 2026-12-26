@@ -118,3 +118,24 @@ test('a reply names the reported sender and keeps the server, else names the ser
   // A reported name is a claim, so the opened message says which server made it.
   expect(messages()[0]!.querySelector(':scope > div')?.textContent).toContain('relay');
 });
+
+test('unfolding a message brings it into view and folding it moves nothing', async () => {
+  const app = await start();
+  await push(() => app.events().event(spoken(notice(1))));
+  const message = messages()[0] as HTMLDetailsElement;
+  let scrolls = 0;
+  message.scrollIntoView = () => {
+    scrolls++;
+  };
+  const toggle = async (open: boolean) => {
+    await push(() => {
+      message.open = open;
+      message.dispatchEvent(new Event('toggle'));
+    });
+  };
+  await toggle(true);
+  expect(scrolls).toBeGreaterThan(0);
+  const unfolded = scrolls;
+  await toggle(false);
+  expect(scrolls).toBe(unfolded);
+});
