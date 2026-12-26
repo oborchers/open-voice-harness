@@ -6,6 +6,7 @@ import type {
 } from '@ovh/core/contracts';
 import {
   adapterModelCatalog,
+  adapterTextCatalog,
   hasResponsesChoices,
   listOpenAiModels,
   openAiModelsUrl,
@@ -71,6 +72,20 @@ export function liveModels(profile: Profile, options: Options) {
           field,
           result.status === 'ready' ? { ...result, models: project(result.models) } : result,
         ]),
+      );
+    },
+    /** Text models of the voice adapter's key, for typed replies without a dispatcher. */
+    async forText(definition: RegisteredLiveAdapter, read: CatalogRead, active = profile) {
+      const catalog = adapterTextCatalog(definition);
+      if (!catalog || active.dispatcher) return;
+      const { descriptor } = definition;
+      return cache(
+        {
+          ...catalog,
+          resolve: liveSecrets(active, descriptor, options).resolve,
+          slots: descriptor.secrets,
+        },
+        read,
       );
     },
     forRole(role: 'dispatcher' | 'summary', read: CatalogRead, active = profile) {

@@ -2,7 +2,7 @@ import type { LanguageModelUsage } from 'ai';
 import type { ModelConfig, ModelHttp, ModelUsageObserver } from '@ovh/core/contracts';
 import { cachedModelRates, openRouter } from './model-capabilities';
 import { number, object } from './protocol';
-import { openAiPrice } from './openai-pricing';
+import { modelPrice } from './model-pricing';
 
 export function trackModelUsage(
   config: ModelConfig,
@@ -49,11 +49,10 @@ export function trackModelUsage(
           ? inputTokens * inputCostPerToken + outputTokens * outputCostPerToken
           : undefined;
       const builtIn =
-        config.adapter === 'openai' &&
-        (!config.base_url || config.base_url.replace(/\/$/, '') === 'https://api.openai.com/v1') &&
+        listPriced(config) &&
         config.input_cost_per_token === undefined &&
         config.output_cost_per_token === undefined
-          ? openAiPrice(
+          ? modelPrice(
               config.model,
               inputTokens,
               outputTokens,
@@ -70,4 +69,13 @@ export function trackModelUsage(
       });
     },
   };
+}
+
+/** Built-in list prices apply to the providers' own endpoints only. */
+function listPriced({ adapter, base_url }: ModelConfig) {
+  if (adapter === 'google') return !base_url;
+  return (
+    adapter === 'openai' &&
+    (!base_url || base_url.replace(/\/$/, '') === 'https://api.openai.com/v1')
+  );
 }

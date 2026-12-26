@@ -6701,6 +6701,15 @@ export interface ModelRoleSettings {
     source: "dispatcher" | "live-adapter" | "none";
     model?: string;
     sharedReasoning?: true;
+    /**
+     * Text models of the voice provider for typed replies, when no adapter setting lists them.
+     */
+    choices?: {
+      model: string;
+      label: string;
+      efforts: string[];
+      defaultEffort?: string;
+    }[];
   };
   callControl: {
     source: "dispatcher" | "live-reasoning" | "voice";

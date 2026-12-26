@@ -3,7 +3,7 @@ import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
 import { responsesModel } from './responses-models';
-import { geminiModels, removedGeminiModel } from './gemini-models';
+import { geminiModels, geminiTextModels, removedGeminiModel } from './gemini-models';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
@@ -50,6 +50,12 @@ export function adapterModelCatalog(definition: RegisteredLiveAdapter):
   };
 }
 
+/** The text model list of an adapter whose settings name no text model. */
+export function adapterTextCatalog({ descriptor }: RegisteredLiveAdapter) {
+  if (descriptor.id !== 'gemini-live') return;
+  return { endpoint: `${geminiModelsUrl}?generateContent`, list: listGeminiTextModels };
+}
+
 export function supportedResponsesModel(id: string): boolean {
   return responsesModel(id) !== undefined || additionalResponsesModels.has(id);
 }
@@ -79,7 +85,16 @@ export function latestModelGeneration(models: readonly string[]): string[] {
   return models.filter((id) => id === geminiModels[0] || generation(id) === highest);
 }
 
-export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+export function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+  return listGeminiModels(ports, 'bidiGenerateContent');
+}
+
+async function listGeminiTextModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+  const listed = new Set(await listGeminiModels(ports, 'generateContent'));
+  return geminiTextModels.map(({ id }) => id).filter((id) => listed.has(id));
+}
+
+async function listGeminiModels(ports: LiveModelCatalogPorts, method: string): Promise<string[]> {
   const authorization = { header: 'x-goog-api-key', secret: ports.secret('api_key') };
   const url = new URL(geminiModelsUrl);
   const models = new Set<string>();
@@ -95,7 +110,7 @@ export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promis
       const name = row['name'];
       if (
         Array.isArray(methods) &&
-        methods.includes('bidiGenerateContent') &&
+        methods.includes(method) &&
         typeof name === 'string' &&
         name !== `models/${removedGeminiModel}` &&
         /^models\/[a-zA-Z0-9._-]+$/.test(name) &&

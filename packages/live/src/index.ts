@@ -33,15 +33,18 @@ export { validateResponsesEffort } from './responses-models';
 export {
   adapterModelCatalog,
   latestModelGeneration,
+  adapterTextCatalog,
   listOpenAiModels,
   openAiModelsUrl,
   supportedResponsesModel,
 } from './model-catalogs';
 export {
   configuredTextEffort,
+  fitsTextProvider,
   hasResponsesChoices,
   modelProviderLabel,
   replaceTextEffort,
+  textChoiceModels,
   textReasoningModels,
 } from './model-connection-settings';
 export {

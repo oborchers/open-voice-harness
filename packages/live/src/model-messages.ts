@@ -81,6 +81,8 @@ function supportsNative(
   endpoint: string,
 ): boolean {
   if (kind === 'image' || mediaType === 'application/pdf') return true;
+  if (endpoint === 'google')
+    return /^(video\/|audio\/(wav|mp3|mpeg|aiff|aac|ogg|flac)$)/.test(mediaType);
   if (endpoint === 'responses')
     return /^(application\/(msword|vnd\.(openxmlformats-officedocument|ms-(excel|powerpoint)))[^;]*)$/.test(
       mediaType,
