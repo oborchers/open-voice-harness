@@ -29,6 +29,8 @@ export interface Turn {
   /** Handoffs from the voice model to the reasoning model that began. Only GPT-Live has them. */
   handoffs: number;
   finished: boolean;
+  /** Set when the time limit ended the turn, perhaps while the model was still answering. */
+  timedOut?: true;
   /** From the end of the request to the last words of the answer. */
   answerMs: number | null;
   /**
@@ -216,6 +218,7 @@ export async function turn(
   const id = await send(runtime, seen, caller, utterance);
   const asked = performance.now();
   const finished = await answered(runtime, seen, timing, known);
+  const timedOut = performance.now() - asked >= timing.maxMs;
   const message = id && runtime.store.typed.get(id);
   if (message && message.error) seen.errors.push(message.error);
   const since = (at: number) => (at ? Math.round(at - asked) : null);
@@ -227,6 +230,7 @@ export async function turn(
     heard: seen.heard.trim(),
     handoffs: seen.handoffs.size - handed,
     finished,
+    ...(timedOut ? { timedOut } : {}),
     answerMs: seen.answeredAt ? Math.max(0, Math.round(seen.answeredAt - asked)) : null,
   };
 }

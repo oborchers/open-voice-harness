@@ -12,7 +12,7 @@ import { scoreOffer, type OfferResult } from '../live/tool-choice/offer';
 import { offerTable, summarizeOffers, table } from '../live/tool-choice/report';
 import type { RunResult } from '../live/tool-choice/run';
 import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/session';
-import { record, settled, type Runtime } from '../live/tool-choice/turn';
+import { record, settled, turn, type Runtime } from '../live/tool-choice/turn';
 import type { LiveEvent } from '@ovh/core/contracts';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 
@@ -435,6 +435,28 @@ test('an answer counts after quiet, and longer quiet when it came before the las
   expect(settled({ ...state, heardAt: 1200 }, 1300, 250)).toBe(false);
   expect(settled({ ...state, busy: true }, 9000, 250)).toBe(false);
   expect(settled({ ...state, spoken: false }, 9000, 250)).toBe(false);
+});
+
+test('a turn that the time limit ended while the model spoke says so', async () => {
+  let emit!: (event: LiveEvent) => void;
+  const runtime = {
+    store: { subscribe: () => () => {}, typed: { get: () => undefined } },
+    live: { subscribe: (listener: typeof emit) => ((emit = listener), () => {}) },
+  } as unknown as Runtime;
+  const { seen } = record(runtime);
+  const speak = () => {
+    emit({ type: 'transcript', providerGen: 1, role: 'assistant', text: 'Still going' });
+    return Promise.resolve();
+  };
+  const caller = {
+    mode: 'speech' as const,
+    client: { speak, close: () => Promise.resolve() },
+    recording: () => new Int16Array(),
+  };
+  const timing = { ...replacementTiming, maxMs: 60, quietMs: 1000 };
+  const spoken = await turn(runtime, seen, caller, probeCases[0]!, timing);
+  // It is scored for what it says, and its cost is not at rest.
+  expect(spoken).toMatchObject({ finished: true, timedOut: true });
 });
 
 test('the offer table counts every outcome per provider', () => {

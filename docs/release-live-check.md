@@ -124,8 +124,8 @@ The limit counts an upper bound for each run, told by the cause of what the prov
 | Anything else, such as an unpriced answer | the reservation of 0.08 USD, or 0.15 USD for an offer run |
 
 The allowance of Gemini Live holds the steps that Google reported. It counts only for a call whose
-turns all finished without an error. After a turn that was cut off, a step can be unreported, and
-the run counts as its reservation.
+turns all finished within their time limit and without an error. After a turn that was cut off, a
+step can be unreported, and the run counts as its reservation.
 
 The counted amount of a full check, worked out from the reports of 2026-12-25 and 2026-12-26. These
 have no call duration, so GPT-Live counts the longest calls seen with a final time, plus a margin.
