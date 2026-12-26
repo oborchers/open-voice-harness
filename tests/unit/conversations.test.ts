@@ -16,8 +16,7 @@ import { api } from '../../packages/server/src/ingress/api';
 import { Tokens, effectiveConfig } from '@ovh/core';
 import { resolvedLive } from '../live/configured-adapter';
 import { harness, clock, database } from './helpers';
-import { migrations } from '../../packages/core/src/migrations';
-import { initializeVersionedSchema } from '../../packages/core/src/sqlite-schema';
+import { initializeSchema } from '../../packages/core/src/sqlite-schema';
 
 function fixture(live?: RuntimeConfig['profile']['live']) {
   const h = harness();
@@ -329,13 +328,10 @@ test('open backend requests keep their task principal bound after a task complet
   f.store.close();
 });
 
-test('a legacy automatically cached title does not become a manual name on upgrade', () => {
+test('a legacy automatically cached title does not become a manual name', () => {
   const db = database();
   try {
-    initializeVersionedSchema(
-      db,
-      migrations.filter(({ version }) => version <= 6),
-    );
+    initializeSchema(db);
     const id = parseId('ses', 'ses_00000000000000000000000001');
     db.query('INSERT INTO sessions VALUES (?,?,?)').run(id, '/project', '{}');
     db.query(

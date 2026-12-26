@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import {
   mkdtempSync,
@@ -11,6 +10,7 @@ import {
   readdirSync,
   statSync,
   lstatSync,
+  readFileSync,
   symlinkSync,
   renameSync,
 } from 'node:fs';
@@ -19,8 +19,8 @@ import { join, resolve } from 'node:path';
 import { distribution, nativeTarget } from '../../scripts/distribution';
 import { smokeArchive, smokeExecutable } from '../../scripts/distribution-smoke';
 import { lookedToday } from '../fixtures/releases';
-import { migrations } from '../../packages/core/src/migrations';
-import { migrationBackups } from '../fixtures/runtime-database';
+import { runtimeSchemaVersion } from '@ovh/core';
+import { createReleasedDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { client } from './live-tool-helper';
 import type { ConversationPage, ConversationView } from '@ovh/core/contracts';
 import { updateInstallation } from '@ovh/server';
@@ -290,42 +290,38 @@ test('compiled archive runs outside the checkout with all assets, durable restar
   await smokeArchive(archive);
 }, 45000);
 
-test('the compiled archive migrates a v0.4.0 runtime database', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ovh-compiled-migration-'));
+test('the compiled archive opens a v0.14.0 database and rejects an older one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-compiled-schema-'));
   try {
     const home = join(root, 'config');
-    const state = join(home, 'state');
-    mkdirSync(state, { recursive: true });
     expect(Bun.spawnSync(['tar', '-xzf', archive, '-C', root]).exitCode).toBe(0);
-    const path = join(state, 'runtime.sqlite');
-    using db = new Database(path);
-    db.exec(
-      await Bun.file(new URL('../fixtures/runtime-schema-v0.4.0.sql', import.meta.url)).text(),
-    );
+    const path = join(home, 'state', 'runtime.sqlite');
+    using db = createReleasedDatabase(path);
     db.exec(
       "INSERT INTO issued_tokens VALUES ('fixture-id', 'fixture-digest', 'fixture-sender', 0)",
     );
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    const list = () =>
+      Bun.spawnSync([join(root, 'ovh'), 'token', 'list', '--home', home], {
+        cwd: root,
+        env: { HOME: root, PATH: '/nonexistent' },
+        timeout: 15000,
+      });
 
-    const child = Bun.spawnSync([join(root, 'ovh'), 'token', 'list', '--home', home], {
-      cwd: root,
-      env: { HOME: root, PATH: '/nonexistent' },
-      timeout: 15000,
-    });
-    expect(child.stderr.toString()).toBe('');
-    expect(child.exitCode).toBe(0);
-    expect(child.stdout.toString()).toBe('fixture-id\tfixture-sender\n');
+    const current = list();
+    expect(current.stderr.toString()).toBe('');
+    expect(current.exitCode).toBe(0);
+    expect(current.stdout.toString()).toBe('fixture-id\tfixture-sender\n');
     expect(db.query('PRAGMA user_version').get()).toEqual({
-      user_version: migrations.at(-1)?.version,
+      user_version: runtimeSchemaVersion,
     });
-    expect(
-      db.query("SELECT name FROM sqlite_schema WHERE name='session_questions'").get(),
-    ).toBeNull();
-    const backups = migrationBackups(path);
-    expect(backups).toHaveLength(1);
-    using backup = new Database(backups[0], { readonly: true });
-    expect(backup.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
-    expect(backup.query('SELECT id FROM issued_tokens').all()).toEqual([{ id: 'fixture-id' }]);
+
+    db.exec('PRAGMA journal_mode=DELETE; PRAGMA user_version=20');
+    const before = readFileSync(path);
+    const older = list();
+    expect(older.exitCode).toBe(1);
+    expect(older.stderr.toString()).toContain('Start OVH v0.14.0 once');
+    expect(readFileSync(path)).toEqual(before);
+    expect(migrationBackups(path)).toEqual([]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

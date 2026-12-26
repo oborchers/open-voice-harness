@@ -1,16 +1,7 @@
 import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import {
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { conversationId, taskText } from '@ovh/core';
@@ -18,7 +9,6 @@ import { parseId } from '@ovh/core/contracts';
 import type { ConversationView, ExternalAgentResult } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { createRuntimeDatabase } from '../fixtures/runtime-database';
 import { png } from '../fixtures/images';
 import { waitAgentTask } from './agent-wait';
 import { rpc } from './mcp-helper';
@@ -100,7 +90,7 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-session-peer.mjs'), log, vari
   return { app, auth, other, messages, options };
 }
 
-test('embedded results remain distinct by task, survive the journal index upgrade, and download exact bytes', async () => {
+test('embedded results remain distinct by task, survive a restart, and download exact bytes', async () => {
   const f = fixture('files');
   const session = f.app.store.conversations.selected(f.options.cwd)!;
   const conversation = conversationId(session);
@@ -162,42 +152,10 @@ test('embedded results remain distinct by task, survive the journal index upgrad
   await verify(f.app);
   f.app.close();
 
-  // The recorded frames are unchanged. Copy the relevant rows into an actual
-  // version 7 schema so later migrations can rebuild their indexes.
   const path = join(f.options.home, 'state', 'runtime.sqlite');
-  const previousPath = `${path}.v7`;
-  {
-    using previous = createRuntimeDatabase(previousPath, 7);
-    previous.query('ATTACH DATABASE ? AS recorded').run(path);
-    previous.exec(`
-      INSERT INTO sessions SELECT * FROM recorded.sessions;
-      INSERT INTO conversations(ordinal,session_id,title,title_open,created_at,activity_at,title_state)
-        SELECT ordinal,session_id,title,title_open,created_at,activity_at,title_state
-        FROM recorded.conversations;
-      INSERT INTO selected_conversations SELECT * FROM recorded.selected_conversations;
-      INSERT INTO records(id,session_id,value) SELECT id,session_id,value FROM recorded.records;
-      INSERT INTO transcript SELECT * FROM recorded.transcript;
-      INSERT INTO acp_output_text SELECT * FROM recorded.acp_output_text;
-      INSERT INTO acp_output SELECT * FROM recorded.acp_output;
-    `);
-  }
-  renameSync(previousPath, path);
-
-  const upgraded = start(f.options);
-  cleanup.push(() => upgraded.close());
-  const references = await verify(upgraded);
-  const backups = `${path}.backups`;
-  const [backup] = readdirSync(backups).filter((name) => name.endsWith('.sqlite'));
-  expect(backup).toBeDefined();
-  using saved = new Database(join(backups, backup!), { readonly: true });
-  expect(saved.query('PRAGMA user_version').get()).toEqual({ user_version: 7 });
-  expect(
-    (saved.query('SELECT count(*) AS total FROM acp_output').get() as { total: number }).total,
-  ).toBeGreaterThan(0);
-  upgraded.close();
   const reopened = start(f.options);
   cleanup.push(() => reopened.close());
-  expect(await verify(reopened)).toEqual(references);
+  const references = await verify(reopened);
   // Delete just one task's stored output. The other task shares the file names
   // and some of the stored chunks, but owns separate result references.
   const taskStore = new Database(path, { create: false });

@@ -72,16 +72,16 @@ combinations a specific model or protocol reason.
 
 ## Add a database migration
 
-Put each runtime schema change in the next numbered TypeScript module in
-`packages/core/src/migrations` and import it into the register in `index.ts`.
-Use the same number in the filename and the exported `version`. Keep published
-migrations fixed. Write self-contained SQL so later query edits cannot alter
-earlier migrations.
+`021.ts` in `packages/core/src/migrations` creates the complete schema. Put each
+later schema change in the next numbered TypeScript module, starting at
+`022.ts`, and append it to the register in `index.ts`. Use the same number in
+the filename and the exported `version`. Keep published steps fixed. Write
+self-contained SQL so later query edits cannot alter earlier steps.
 
-The runner starts an empty database at version 0 and commits each migration
+The runner creates an empty database from the baseline and commits each step
 with its SQLite `user_version`. Leave transaction control and version updates
-to the runner. Check that the migration preserves existing rows and handles
-all schema variants at the previous version.
+to the runner. Check that the step preserves existing rows. A test upgrades the
+v0.14.0 database in `tests/fixtures` and compares it with a new one.
 
 Keep the SQL fixtures in `tests/fixtures/runtime-schema-*.sql` frozen. The
 platform test upgrades them and compares their table, index, and trigger

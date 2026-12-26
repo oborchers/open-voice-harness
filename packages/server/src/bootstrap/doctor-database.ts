@@ -1,6 +1,7 @@
-import { initializeSchema } from '@ovh/core';
+import { initializeSchema, oldestSchemaVersion } from '@ovh/core';
 import type { DatabasePort } from '@ovh/core/contracts';
 import { openDatabase, readDatabase } from '../platform/database';
+import { outdatedSchema } from '../platform/outdated-schema';
 
 function schemaSnapshot(db: Pick<DatabasePort, 'query'>) {
   const { user_version: version } = db.query('PRAGMA user_version').get() as {
@@ -32,6 +33,8 @@ export function databaseCheck(path: string) {
         status: 'INFO' as const,
         message: 'Runtime database does not exist yet. Start OVH to create it.',
       };
+    if (actual.version > 0 && actual.version < oldestSchemaVersion)
+      return { status: 'FAIL' as const, message: outdatedSchema(actual.version) };
     const reference = expectedSchema();
     const issues = [...reference.objects]
       .filter((object) => !actual.objects.has(object))

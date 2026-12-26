@@ -1,16 +1,19 @@
 import { Database } from 'bun:sqlite';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { migrations } from '../../packages/core/src/migrations';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { openState } from '../../packages/server/src/bootstrap/tokens';
 
-export function createRuntimeDatabase(path: string, version: number): Database {
-  const db = new Database(path, { strict: true });
-  for (const step of migrations.slice(0, version)) {
-    db.transaction(() => {
-      db.exec(step.sql);
-      db.exec(`PRAGMA user_version=${step.version}`);
-    }).immediate();
-  }
+/** A new runtime database of this build, open for writing rows as an earlier build left them. */
+export function createRuntimeDatabase(path: string): Database {
+  openState(path).store.close();
+  return new Database(path, { strict: true });
+}
+
+/** The database that v0.14.0 created, with one conversation in the folder /tmp/ovh-example. */
+export function createReleasedDatabase(path: string): Database {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path, { create: true, strict: true });
+  db.exec(readFileSync(new URL('runtime-v0.14.0.sql', import.meta.url), 'utf8'));
   return db;
 }
 

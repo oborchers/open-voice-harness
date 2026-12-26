@@ -1,8 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
-import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { conversationId, runtimeSchemaVersion } from '@ovh/core';
+import { conversationId } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   Conversation,
@@ -17,7 +16,7 @@ import type {
 } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
-import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
+import { createRuntimeDatabase } from '../fixtures/runtime-database';
 import { cleanup, launch, workspace } from './mcp-helpers';
 import { client } from './live-tool-helper';
 
@@ -242,10 +241,10 @@ test('validates names and paginates folders while replaying creation and deletio
   ).toEqual(first);
 });
 
-function seedVersionNine(path: string, folder: string) {
+function seedEarlierConversations(path: string, folder: string) {
   const first = parseId('ses', 'ses_00000000000000000000000001');
   const second = parseId('ses', 'ses_00000000000000000000000002');
-  using db = createRuntimeDatabase(path, 9);
+  using db = createRuntimeDatabase(path);
   for (const id of [first, second]) {
     const session: Session = {
       id,
@@ -267,23 +266,11 @@ function seedVersionNine(path: string, folder: string) {
   return { first, second };
 }
 
-test('migration creates a version 9 backup and preserves named and empty conversations', async () => {
+test('earlier named and empty conversations keep their names and can move into a folder', async () => {
   const options = workspace();
-  const state = join(options.home, 'state');
-  mkdirSync(state);
-  const path = join(state, 'runtime.sqlite');
-  const { first, second } = seedVersionNine(path, options.cwd);
+  const path = join(options.home, 'state', 'runtime.sqlite');
+  const { first, second } = seedEarlierConversations(path, options.cwd);
   const app = launch(options);
-  const old = migrationBackups(path);
-  expect(old).toHaveLength(1);
-  using backup = new Database(old[0], { readonly: true });
-  using upgraded = new Database(path, { readonly: true });
-  expect(backup.query('PRAGMA user_version').get()).toEqual({ user_version: 9 });
-  expect(upgraded.query('PRAGMA user_version').get()).toEqual({
-    user_version: runtimeSchemaVersion,
-  });
-  const columns = 'SELECT session_id,title,title_state FROM conversations ORDER BY ordinal';
-  expect(upgraded.query(columns).all()).toEqual(backup.query(columns).all());
   const list = await json<ConversationPage>(await request(app, conversations));
   expect(list.selectedId).toBe(conversationId(first));
   expect(list.conversations).toMatchObject([

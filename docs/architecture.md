@@ -108,11 +108,11 @@ resolves the adapter for each call. Descriptors also drive the browser's voice
 settings. The browser receives secret-slot metadata. Credential values stay
 in the server.
 
-| Adapter     | Connection                                                        | Tool path                       |
-| ----------- | ----------------------------------------------------------------- | ------------------------------- |
-| GPT-Live    | WebRTC.                                                           | Responses or Client delegation. |
-| Gemini Live | WebRTC, with the data channel passed through the page.           | Native function calls.          |
-| Fake        | In-process fixture. The browser keeps the call silent.            | Provider-free local tests.      |
+| Adapter     | Connection                                             | Tool path                       |
+| ----------- | ------------------------------------------------------ | ------------------------------- |
+| GPT-Live    | WebRTC.                                                | Responses or Client delegation. |
+| Gemini Live | WebRTC, with the data channel passed through the page. | Native function calls.          |
+| Fake        | In-process fixture. The browser keeps the call silent. | Provider-free local tests.      |
 
 The [checked Live capability matrix](live-capabilities.md) records provider
 support, the implemented payload and limitations by model, endpoint and
@@ -196,9 +196,10 @@ and [tool configuration](runtime-contract.md#tool-service-4a).
 - **Server restart.** SQLite restores conversation state and completed results.
   Uncertain effects and disconnected backends have explicit outcomes. Startup
   checks the [SQLite schema version](runtime-contract.md#sqlite-schema-version)
-  before creating or using runtime tables. An older database is upgraded in
-  place after OVH saves a backup. A newer database, or an unversioned one that already has tables, is
-  rejected. OVH initializes an empty database.
+  before creating or using runtime tables. An older database from schema 21 on
+  is upgraded in place after OVH saves a backup. One below schema 21, a newer
+  one, or an unversioned one that already has tables, is rejected. OVH
+  initializes an empty database.
   See [restoring data after an update](restore-after-update.md).
 
 ### Context rollover
