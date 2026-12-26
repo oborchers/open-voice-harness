@@ -1,5 +1,5 @@
 import type { logLevel } from '../platform/process-diagnostics';
-import { validateSearchConfig } from '@ovh/live';
+import { validateSearchConfig, withoutSetupLines } from '@ovh/live';
 import { validateSecretName } from '../platform/secrets';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
@@ -179,6 +179,8 @@ export function resolveConfiguration(
   const { name, named, workspace } = selection;
   const layers = configurationLayers(options, files, selection);
   const config = effectiveConfig(layers, trusted, warn);
+  const { live } = config.values.profile;
+  if (live.adapters) live.adapters = withoutSetupLines(live.adapters, warn);
   validateProfile(config.values.profile);
   return {
     config,
