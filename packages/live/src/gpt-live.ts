@@ -7,7 +7,6 @@ import { gptConnectionOptions } from './adapter-settings';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
-  ClientDispatcherPorts,
   ExternalEnvelope,
   InjectionMode,
   LiveAdapter,
@@ -29,7 +28,6 @@ import { GptInput } from './gpt-input';
 import { GptEvents } from './gpt-events';
 import { startupAppends, startupContext } from './gpt-context';
 import { gptLiveCapabilities, gptCallRejectedMessage } from './gpt-capabilities';
-import { ClientDispatcher } from './client-dispatcher';
 import { GptRecording } from './gpt-recording';
 
 let connectionSequence = 0;
@@ -37,13 +35,10 @@ let connectionSequence = 0;
 export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
   readonly capabilities: LiveCapabilities;
   get immediateWork(): boolean {
-    return (
-      Boolean(this.client?.pending || this.responses?.pending) ||
-      this.textInput.receipts.typedPending
-    );
+    return Boolean(this.responses?.pending) || this.textInput.receipts.typedPending;
   }
   get delegatedWork(): boolean {
-    return Boolean(this.client?.working || this.responses?.working);
+    return Boolean(this.responses?.working);
   }
   private readonly listeners = new Set<(event: LiveEvent) => void>();
   private socket: LiveSocket | undefined;
@@ -58,7 +53,6 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
   private readonly textInput: GptInput;
   private readonly events: GptEvents;
   private responses: Responses | undefined;
-  private client: ClientDispatcher | undefined;
   protected recording: GptRecording | undefined;
   protected forked = false;
   private forkContextId: string | undefined;
@@ -77,9 +71,8 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
     capabilities = gptLiveCapabilities,
-    private readonly clientPorts?: ClientDispatcherPorts,
   ) {
-    this.capabilities = clientPorts ? { ...capabilities, toolMode: 'client' } : capabilities;
+    this.capabilities = capabilities;
     this.textInput = new GptInput(
       {
         ready: () => this.ready && this.active,
@@ -95,8 +88,6 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
         acknowledged: (injection) => {
           this.recording?.port.acknowledged(injection.id);
           if (injection.id === this.forkContextId) this.forkContextId = undefined;
-          if (injection.typed && injection.offset !== undefined)
-            this.client?.typed(injection.typed.text, injection.offset);
         },
       },
       scheduler,
@@ -122,7 +113,6 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
       model: () => this.startupInput?.model,
       contextLimit: () => this.capabilities.contextLimit,
       recording: () => this.recording,
-      client: () => this.client,
       responses: () => this.responses,
       socket: () => this.socket,
       receipts: () => this.textInput.receipts,
@@ -133,7 +123,7 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
       error: (code, diagnostic) => this.error(code, diagnostic),
       ended: (reason) => this.ended(reason),
       started: (event) => this.started(event),
-      ack: (id, offset) => this.textInput.ack(id, offset),
+      ack: (id) => this.textInput.ack(id),
       setContextUsed: (tokens) => this.textInput.setContextUsed(tokens),
       observeSpeech: () => this.textInput.observeSpeech(),
     });
@@ -147,12 +137,10 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
   }
   private validate(
     input: LiveConnect,
-    { delegation, backendModel }: ReturnType<typeof gptConnectionOptions>,
+    { backendModel }: ReturnType<typeof gptConnectionOptions>,
   ): void {
-    if (!input.model || (delegation !== 'client' && !backendModel))
+    if (!input.model || !backendModel)
       throw new LiveConnectionRejected('Live model and backend model are required');
-    if (delegation === 'client' && (!this.clientPorts || !this.scheduler))
-      throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
   }
   delegationModel = () => this.delegationUpdate.model();
 
@@ -164,17 +152,11 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     return this.delegationUpdate.update(selection, changeId, report);
   }
   updateTools: NonNullable<LiveAdapter['updateTools']> = (tools, rejected) =>
-    this.toolUpdate.update(
-      this.ready ? this.startupInput : undefined,
-      tools,
-      rejected,
-      this.client,
-    );
+    this.toolUpdate.update(this.ready ? this.startupInput : undefined, tools, rejected);
   connect(input: LiveConnect, recording?: LiveRecording): void {
     input = this.delegationUpdate.connect(input);
     const connection = gptConnectionOptions(input.options);
     this.validate(input, connection);
-    const { delegation } = connection;
     const overflow = startupAppends(input);
     const context = startupContext(input, this.capabilities.contextLimit!, overflow);
 
@@ -192,31 +174,18 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     this.admitted = context.admitted;
     const token = ++this.token;
     const continuationSeconds = input.idle?.continuationTimeoutSeconds ?? 0;
-    this.responses =
-      delegation === 'client'
-        ? undefined
-        : new Responses(
-            this.connectionId,
-            (event) => this.emit({ ...event, providerGen: this.generation }),
-            (event) => this.send(event),
-            this.scheduler && continuationSeconds > 0
-              ? {
-                  scheduler: this.scheduler,
-                  timeoutMs: continuationSeconds * 1000,
-                  expired: () => this.error('continuation_timeout'),
-                }
-              : undefined,
-          );
-    this.client =
-      delegation === 'client'
-        ? new ClientDispatcher({
-            ports: this.clientPorts!,
-            scheduler: this.scheduler!,
-            input,
-            emit: (event) => this.emit({ ...event, providerGen: this.generation }),
-            send: (event) => this.send(event),
-          })
-        : undefined;
+    this.responses = new Responses(
+      this.connectionId,
+      (event) => this.emit({ ...event, providerGen: this.generation }),
+      (event) => this.send(event),
+      this.scheduler && continuationSeconds > 0
+        ? {
+            scheduler: this.scheduler,
+            timeoutMs: continuationSeconds * 1000,
+            expired: () => this.error('continuation_timeout'),
+          }
+        : undefined,
+    );
     this.startControl(context, recording, token);
   }
   private startControl(
@@ -285,7 +254,6 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     this.ready = false;
     this.toolUpdate.close();
     this.textInput.clear();
-    this.client?.close();
     this.emit({
       type: 'closed',
       providerGen: this.generation,
@@ -303,7 +271,6 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     this.expiresAt = number(session['expires_at']);
     this.ready = true;
     this.responses?.ready(this.connectionId);
-    this.client?.event({ ...event, session: { ...session, id: this.connectionId } });
     this.recordingStarted(session);
     if (!this.sendStartupInstructions()) return;
     this.delegationUpdate.ready();
@@ -359,7 +326,6 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     const note = this.responses && settledNote(envelope);
     if (note) this.textInput.settle(note);
     this.responses?.result(callId, envelope);
-    this.client?.result(callId, envelope);
   }
   cancelResponse(): void {
     // Unsupported. Local stop sends no provider command and leaves input flowing.
@@ -370,13 +336,9 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
   ): boolean {
     return this.textInput.steer(instruction, context);
   }
-  protected suspendClient(): void {
-    this.client?.suspend();
-  }
   close(reason = 'close_requested'): void {
     this.delegationUpdate.closed(reason);
     this.responses?.close();
-    this.client?.close();
     if (!this.active) return;
     this.socket?.send(JSON.stringify({ type: gptProviderEvents.closeSession }));
     this.socket?.close();

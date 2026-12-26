@@ -21,16 +21,6 @@
           "minimum": 0,
           "maximum": 1
         },
-        "delegation": {
-          "type": "string",
-          "enum": ["responses", "client"]
-        },
-        "confirmationTimeoutSeconds": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 3600,
-          "description": "Client pending-confirmation lifetime in seconds. Zero disables it (default)."
-        },
         "provider": {
           "$ref": "#/$defs/GptLiveOptions"
         }
@@ -1377,11 +1367,6 @@
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
             },
-            "voice_agent_targets": {
-              "type": "object",
-              "additionalProperties": { "type": "boolean" },
-              "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
-            },
             "agent_jobs": {
               "type": "object",
               "additionalProperties": false,
@@ -1798,11 +1783,6 @@
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
             },
-            "voice_agent_targets": {
-              "type": "object",
-              "additionalProperties": { "type": "boolean" },
-              "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
-            },
             "agent_jobs": {
               "type": "object",
               "additionalProperties": false,
@@ -1995,7 +1975,7 @@
             "modes": {
               "type": "array",
               "items": {
-                "enum": ["none", "client", "responses", "native"]
+                "enum": ["none", "responses", "native"]
               },
               "minItems": 1,
               "uniqueItems": true
@@ -2136,7 +2116,7 @@
         },
         "toolMode": {
           "type": "string",
-          "enum": ["none", "client", "responses", "native"]
+          "enum": ["none", "responses", "native"]
         },
         "protocolRevision": {
           "type": "string"
@@ -9070,10 +9050,6 @@
             }
           }
         },
-        "voiceWork": {
-          "type": "object",
-          "additionalProperties": { "type": "boolean" }
-        },
         "handWork": {
           "type": "object",
           "additionalProperties": false,
@@ -9228,10 +9204,7 @@
         "workingFolder": { "type": "string" },
         "folderSource": { "type": "string" },
         "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
-        "voice": { "enum": ["allowed", "ask-to-enable", "disabled"] },
-        "voiceWork": { "type": "boolean" },
-        "voiceWorkLocked": { "type": "boolean" },
-        "inheritsHandWork": { "type": "boolean" },
+        "voice": { "enum": ["allowed", "disabled"] },
         "handWork": { "type": "boolean" },
         "check": { "type": "boolean" },
         "actions": {
@@ -10352,7 +10325,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "source": { "enum": ["dispatcher", "live-reasoning", "voice"] },
+            "source": { "enum": ["live-reasoning", "voice"] },
             "model": { "type": "string" }
           },
           "required": ["source"]

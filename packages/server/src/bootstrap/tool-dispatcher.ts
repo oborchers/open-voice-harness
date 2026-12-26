@@ -57,7 +57,6 @@ export class ToolDispatcher {
         result(name: string, result: ExternalEnvelope): void;
         loadCatalogs(): void;
       };
-      allowed?: (name: string, input: JsonValue) => boolean;
       resolveInput?: ToolInputResolver;
       tools?(): LiveTool[];
       canonical?(): boolean;
@@ -254,9 +253,7 @@ export class ToolDispatcher {
         },
         voice: true,
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
-        ...(denied || (this.options.allowed && !this.options.allowed(event.name, input))
-          ? { allowedTools: [] }
-          : {}),
+        ...(denied ? { allowedTools: [] } : {}),
       },
     );
   }

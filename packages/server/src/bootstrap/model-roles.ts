@@ -46,12 +46,8 @@ function typedConnection(
   };
 }
 
-function callControl(
-  dispatcher: ModelRoleSettings['dispatcher'],
-  live: SelectedLive,
-): ModelRoleSettings['callControl'] {
-  const { needsDispatcher, delegationSelection, connection } = live.resolved;
-  if (needsDispatcher && dispatcher) return { source: 'dispatcher', model: dispatcher.model };
+function callControl(live: SelectedLive): ModelRoleSettings['callControl'] {
+  const { delegationSelection, connection } = live.resolved;
   if (delegationSelection) return { source: 'live-reasoning', model: delegationSelection.model };
   return { source: 'voice', ...(connection.model ? { model: connection.model } : {}) };
 }
@@ -90,7 +86,7 @@ export function modelRoles(
     summaries: summaryMode(live, profile, access.available),
     summaryEnablement: summaryEnablement(base.values.profile, profile, saved, access),
     typed: typedConnection(profile, live, catalogs.text),
-    callControl: callControl(dispatcher, live),
+    callControl: callControl(live),
     titles: {
       selected: profile.conversation_title_model ?? 'off',
       inherited: base.values.profile.conversation_title_model ?? 'off',

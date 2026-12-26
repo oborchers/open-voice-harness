@@ -1,10 +1,9 @@
 import { offlineSdpAnswer } from '@ovh/core/contracts';
 import { countAppendTokens } from '../../packages/live/src/gpt-injection';
 import { expect } from 'bun:test';
-import { effectiveConfig, externalEnvelope, profileText, readLiveUsage, taskText } from '@ovh/core';
+import { effectiveConfig, externalEnvelope, profileText, readLiveUsage } from '@ovh/core';
 import type {
   AdapterProfile,
-  ClientDispatcherPorts,
   LiveAdapterPorts,
   LiveEvent,
   LiveConnect,
@@ -120,7 +119,6 @@ export function liveFixture(id: string, settings: LiveCase['settings']) {
   const profile = effectiveConfig([], false).values.profile;
   profile.prompt = 'Fixture prompt.';
   profile.live = { adapter: id, adapters: { [id]: settings } };
-  profile.dispatcher = { adapter: 'openai-compatible', model: 'fixture' };
   const registry = liveRegistry();
   const selection = registry.resolveLive(profile);
   const { resolved } = selection;
@@ -135,28 +133,11 @@ export function liveFixture(id: string, settings: LiveCase['settings']) {
       time: peer.clock.now(),
       text,
     });
-  const dispatcher: ClientDispatcherPorts = {
-    model: {
-      turn: (input) =>
-        Promise.resolve({
-          text: '',
-          finish: input.exchanges.length ? 'stop' : 'tools',
-          toolCalls: input.exchanges.length ? [] : [{ name: 'read', input: { path: 'example' } }],
-        }),
-    },
-    instructions: profileText('Read the quoted context.'),
-    task: taskText('Read the example.'),
-    now: () => Date.parse(peer.clock.now()),
-    validate: () => true,
-    envelope,
-    strings: { clarify: 'Which request?', progress: 'Checking.' },
-  };
   const declared = selection.descriptor.secrets.map(({ slot }) => slot);
   const recorded = recordSlots(declared, (slot) => () => 'fixture:' + slot);
   const live = selection.create({
     ...peer.ports,
     secret: recorded.secret,
-    ...(selection.resolved.needsDispatcher ? { dispatcher } : {}),
   });
   const events: LiveEvent[] = [];
   live.subscribe((event) => events.push(event));

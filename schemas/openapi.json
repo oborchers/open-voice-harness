@@ -12590,13 +12590,6 @@
               "approvals": {
                 "$ref": "#/components/schemas/ApprovalSettings"
               },
-              "voice_agent_targets": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
-              },
               "agent_jobs": {
                 "type": "object",
                 "additionalProperties": false,
@@ -13052,13 +13045,6 @@
               "approvals": {
                 "$ref": "#/components/schemas/ApprovalSettings"
               },
-              "voice_agent_targets": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
-              },
               "agent_jobs": {
                 "type": "object",
                 "additionalProperties": false,
@@ -13299,7 +13285,6 @@
                 "items": {
                   "enum": [
                     "none",
-                    "client",
                     "responses",
                     "native"
                   ]
@@ -13483,7 +13468,6 @@
             "type": "string",
             "enum": [
               "none",
-              "client",
               "responses",
               "native"
             ]
@@ -22358,12 +22342,6 @@
               }
             }
           },
-          "voiceWork": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "boolean"
-            }
-          },
           "handWork": {
             "type": "object",
             "additionalProperties": false,
@@ -22603,18 +22581,8 @@
           "voice": {
             "enum": [
               "allowed",
-              "ask-to-enable",
               "disabled"
             ]
-          },
-          "voiceWork": {
-            "type": "boolean"
-          },
-          "voiceWorkLocked": {
-            "type": "boolean"
-          },
-          "inheritsHandWork": {
-            "type": "boolean"
           },
           "handWork": {
             "type": "boolean"
@@ -24263,7 +24231,6 @@
             "properties": {
               "source": {
                 "enum": [
-                  "dispatcher",
                   "live-reasoning",
                   "voice"
                 ]

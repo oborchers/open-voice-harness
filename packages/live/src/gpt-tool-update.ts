@@ -1,5 +1,4 @@
 import type { LiveConnect, LiveTool, LiveToolUpdate, Scheduler } from '@ovh/core/contracts';
-import type { ClientDispatcher } from './client-dispatcher';
 import type { GptSessionUpdate } from './generated/provider-contracts';
 import { gptDelegation, object, text } from './protocol';
 import { gptProviderEvents } from './provider-events';
@@ -23,15 +22,9 @@ export class GptToolUpdate {
     input: LiveConnect | undefined,
     tools: LiveTool[],
     rejected: () => void,
-    client: ClientDispatcher | undefined,
   ): LiveToolUpdate | Promise<LiveToolUpdate> {
     if (!input) return 'next-call';
-    if (client) {
-      client.updateTools(tools);
-      return 'current-call';
-    }
     const config = gptDelegation({ ...input, tools });
-    if (config.type !== 'responses') return 'next-call';
     const id = prefix + ++this.sequence;
     this.sent.set(id, rejected);
     const { promise, resolve } = Promise.withResolvers<LiveToolUpdate>();

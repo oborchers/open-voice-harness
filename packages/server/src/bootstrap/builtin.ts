@@ -34,7 +34,6 @@ export function builtinPorts(
   },
   gate: EffectGate,
   secrets: SecretOptions,
-  readOnly = () => false,
 ): BuiltinPorts {
   const { usageStore } = services;
   const catalog = () =>
@@ -44,8 +43,7 @@ export function builtinPorts(
         (tool) =>
           !['agent_working_folder', 'artifact', 'call_control', instructionReader].includes(
             tool.name,
-          ) &&
-          (!readOnly() || tool.effect === 'read'),
+          ),
       );
   // A provider can receive and bill for an inference even when its response is lost.
   const model = (config: ModelConfig, usage?: ModelUsageObserver) =>
@@ -69,9 +67,7 @@ export function builtinPorts(
           () => !signal.aborted,
           {
             signal,
-            allowedTools: readOnly()
-              ? allowedTools.filter((name) => catalog().some((tool) => tool.name === name))
-              : allowedTools.filter((name) => name !== instructionReader),
+            allowedTools: allowedTools.filter((name) => name !== instructionReader),
           },
         ),
       cancel: (taskId) => gate.cancel(taskId),

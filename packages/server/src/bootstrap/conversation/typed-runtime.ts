@@ -24,7 +24,7 @@ type TypedRuntimeOptions = {
 
 export function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntimeOptions) {
   const { loaded, ports, store, sessionId, files } = options;
-  const { services, gate, live, agentControl, callToolPolicy } = owned;
+  const { services, gate, live, agentControl } = owned;
   const route = conversationTextRoute({
     profile: () => loaded.config.values.profile,
     callProfile: owned.callProfile,
@@ -46,12 +46,8 @@ export function attachTyped(owned: ReturnType<typeof ownedVoice>, options: Typed
     model: (id) => override ?? requireTextModel(route(id)),
     tools: () => services.tools.modelDefinitions().filter(({ name }) => name !== instructionReader),
     runToolBatch,
-    policy: () => {
-      const allowed = callToolPolicy();
-      return (name, input) =>
-        (name === 'answer' && input !== undefined ? followUpOnly(input) : true) &&
-        allowed(name, input);
-    },
+    policy: () => (name, input) =>
+      name === 'answer' && input !== undefined ? followUpOnly(input) : true,
     resolveToolInput: toolInputs(store, sessionId, services.mcp, () =>
       agentControl.agents.preferredAgent(),
     ),

@@ -24,7 +24,7 @@ import { forwardedAttachmentLimit, type AttachmentFiles } from '../platform/atta
 import { agentAdapters, agentSettings, voiceMcpReload } from './conversation/settings';
 import { attachTyped } from './conversation/typed-runtime';
 import { agentAttachmentContent } from './conversation/attachments';
-import { callPolicy, voiceDispatcher, callAudio } from './call/runtime';
+import { voiceDispatcher, callAudio } from './call/runtime';
 import { ownedVoice } from './call/owned-voice';
 
 export { bindVoicePorts, type RuntimePorts, type VoiceRuntimePorts } from './runtime-ports';
@@ -91,7 +91,7 @@ function assembleVoice(
   const { files, messageRouting, services, gate, tools, cleanup, keepImage } = context;
   const provider = runtimeLive(loaded, ports, store, sessionId, services);
   cleanup.unshift(() => provider.adapter.close());
-  const adapters = runtimeAdapters(loaded, ports, store, { services, gate, provider });
+  const adapters = runtimeAdapters(loaded, ports, store, { services, gate });
   const agentControl = agentRuntime({
     store,
     sessionId: sessionId,
@@ -128,7 +128,6 @@ function assembleVoice(
       agentControl,
       dispatcher,
       gate,
-      callToolPolicy: () => callPolicy(provider, services),
       callProfile: provider.profile,
     },
     () =>
@@ -157,10 +156,9 @@ function runtimeAdapters(
   parts: {
     services: ReturnType<typeof toolServices>;
     gate: EffectGate;
-    provider: ReturnType<typeof runtimeLive>;
   },
 ) {
-  const { services, gate, provider } = parts;
+  const { services, gate } = parts;
   const adapters = agentAdapters(services, ports.agents);
   adapters.savedModels ??= agentModelStore(loaded.home);
   adapters.keys ??= agentKeys(
@@ -172,7 +170,6 @@ function runtimeAdapters(
     { ...services, usageStore: store },
     gate,
     workspaceSecrets(loaded, ports.secrets),
-    () => provider.resolved().readOnlyTools === true,
   );
   return adapters;
 }
@@ -230,6 +227,5 @@ function runtimeCallModels(
     () => owned.audio.callState.ready,
     provider,
     () => configuredVoice(ports.liveRegistry, loaded.config.values.profile),
-    Boolean(ports.dispatcherModel),
   );
 }

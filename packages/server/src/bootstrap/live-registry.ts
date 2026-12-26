@@ -46,8 +46,6 @@ export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
       const definition = definitionFor(id);
       const fields = profileValues(profile.live.adapters?.[id]);
       const selection = definition.select(adapterInput(profile, definition.descriptor, fields));
-      if (selection.resolved.needsDispatcher && !profile.dispatcher)
-        throw new InputError('Client delegation requires profile.dispatcher');
       const { billing } = selection.resolved;
       return {
         ...selection,

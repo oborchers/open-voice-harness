@@ -59,10 +59,37 @@ function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
     profile: { ...config.profile, live: { ...config.profile?.live, adapters: retained } },
   };
 }
+type ClientDelegationProfile = {
+  live?: { adapters?: { 'gpt-live'?: { [key: string]: unknown } } };
+  voice_agent_targets?: unknown;
+};
+const clientDelegationKeys = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds'];
+/** Names every line of the removed client delegation at once, so that a file changes only once. */
+function rejectClientDelegation(value: unknown): unknown {
+  const profile = (value as { profile?: ClientDelegationProfile } | null | undefined)?.profile;
+  if (!profile || typeof profile !== 'object') return value;
+  const edits: string[] = [];
+  const block = profile.live?.adapters?.['gpt-live'];
+  const present = clientDelegationKeys.filter((key) => block && Object.hasOwn(block, key));
+  if (present.length)
+    edits.push(`Remove from [profile.live.adapters.gpt-live]: ${present.join(', ')}.`);
+  if (block?.['delegation'] === 'client')
+    edits.push('GPT-Live then uses Responses delegation, which needs responsesModel there.');
+  if (profile.voice_agent_targets !== undefined)
+    edits.push(
+      'Remove [profile.voice_agent_targets]. It no longer blocks voice handoffs to any agent.',
+    );
+  if (edits.length) throw new InputError(`Client delegation was removed. ${edits.join(' ')}`);
+  return value;
+}
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
   return withoutRetiredLiveSettings(
     validateHarnessModels(
-      assertValid(validators.ConfigLayer, withoutRetiredReplyBridge(value, warn), 'configuration'),
+      assertValid(
+        validators.ConfigLayer,
+        rejectClientDelegation(withoutRetiredReplyBridge(value, warn)),
+        'configuration',
+      ),
     ),
   );
 }

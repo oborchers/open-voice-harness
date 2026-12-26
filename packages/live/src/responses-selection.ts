@@ -5,8 +5,8 @@ import type { GptConnectionOptions } from './generated/provider-contracts';
 export function responsesSelection(
   options: GptConnectionOptions,
 ): LiveDelegationSelection | undefined {
-  const { backendModel, backendEffort, delegation, provider } = options;
-  if (delegation === 'client' || !backendModel) return;
+  const { backendModel, backendEffort, provider } = options;
+  if (!backendModel) return;
   const effort = backendEffort ?? provider?.responses?.reasoning?.effort;
   return {
     model: backendModel,
@@ -35,6 +35,5 @@ export function liveProviderHostedTools(
 ): readonly HostedTool[] {
   if (adapter !== 'gpt-live') return [];
   const connection = gptConnectionOptions(options);
-  if (connection.delegation === 'client') return [];
   return responsesProviderSettings(connection).hostedTools ?? [];
 }

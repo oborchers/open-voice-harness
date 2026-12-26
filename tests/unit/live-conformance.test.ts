@@ -23,7 +23,7 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
   const contextLimit = 2000;
   const f = liveFixture('gpt-live', {
     model: 'gpt-live-1.1',
-    delegation: 'client',
+    responsesModel: 'gpt-6-luna',
     contextLimit,
   });
   try {
@@ -34,6 +34,7 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
     const startupTokens = countAppendTokens(JSON.stringify({ type: 'session.start', session }));
     const input = f.envelope('What is the next step?');
     const reply = profileText('Answer clearly. '.repeat(30));
+    let replyTokens = 0;
     let accepted = 0;
     for (let attempt = 0; attempt < 30; attempt++) {
       const before = f.peer.sent.length;
@@ -42,26 +43,30 @@ test('GPT-Live counts repeated typed reply instructions against the context limi
         break;
       }
       accepted++;
-      const [text, instruction] = f.peer.sent
-        .slice(before)
-        .map((raw) => JSON.parse(raw) as { content: string; event_id: string });
+      // The backend gets its own message and run. The voice gets the text and a note.
+      const [text, instruction] = voiceFrames(f.peer.sent.slice(before));
+      replyTokens = countAppendTokens(instruction!.content);
       f.peer.receive({ type: 'session.thinking.appended', client_event_id: text!.event_id });
       f.peer.receive({
         type: 'session.instructions.appended',
         client_event_id: instruction!.event_id,
       });
     }
-    const text = JSON.parse(f.peer.sent[0]!) as { content: string };
-    const textTokens = countAppendTokens(text.content);
+    const [text] = voiceFrames(f.peer.sent);
+    const textTokens = countAppendTokens(text!.content);
     expect(accepted).toBeGreaterThan(10);
-    expect(accepted).toBe(
-      Math.floor((contextLimit - startupTokens) / (textTokens + countAppendTokens(reply))),
-    );
+    expect(accepted).toBe(Math.floor((contextLimit - startupTokens) / (textTokens + replyTokens)));
     expect(f.events.at(-1)).toMatchObject({ type: 'contextOmitted', id: input.id });
   } finally {
     f.close();
   }
 });
+
+function voiceFrames(sent: string[]) {
+  return sent
+    .map((raw) => JSON.parse(raw) as { type: string; content: string; event_id: string })
+    .filter(({ type }) => type.endsWith('.append'));
+}
 
 for (const descriptor of descriptors) {
   test(descriptor.id + ' conforms on every declared model and capability', async () => {

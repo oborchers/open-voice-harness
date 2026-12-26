@@ -1,7 +1,7 @@
 import type { AgentCheck, AgentSettingsTarget } from '@ovh/core/contracts';
 import { useState } from 'react';
 import { Button } from './button';
-import { SwitchRow, type Unlock } from './unlock-kit';
+import type { Unlock } from './unlock-kit';
 
 const routes = {
   direct_model_api: 'OVH calls the model API. Your configured API account pays.',
@@ -75,9 +75,8 @@ function VoiceActions({
   if (target.voice !== 'allowed')
     return (
       <p className="text-sm text-muted">
-        {target.voice === 'ask-to-enable'
-          ? 'Enable voice handoffs to check and use this agent.'
-          : 'The active voice configuration cannot send work to this agent. Check the voice model and the profile tool settings.'}
+        The active voice configuration cannot send work to this agent. Check the voice model and the
+        profile tool settings.
       </p>
     );
   return (
@@ -113,12 +112,10 @@ function VoiceActions({
 export function AgentDetails({
   target,
   unlock,
-  label,
   compact = false,
 }: {
   target: AgentSettingsTarget;
   unlock: Unlock;
-  label: string;
   compact?: boolean;
 }) {
   return (
@@ -145,21 +142,6 @@ export function AgentDetails({
           </div>
         )}
       </dl>
-      {target.voiceWork !== undefined && (
-        <SwitchRow
-          label={`Allow voice handoffs to ${label}`}
-          detail={
-            target.voiceWorkLocked
-              ? 'A project setting controls this permission.'
-              : target.inheritsHandWork
-                ? 'The voice currently inherits the connected-agent setting. Changing this switch sets a separate voice permission.'
-                : 'Allows the local voice dispatcher to submit work to this agent.'
-          }
-          checked={target.voiceWork}
-          disabled={unlock.busy || target.voiceWorkLocked === true}
-          change={(on) => unlock.change({ voiceWork: { [target.name]: on } })}
-        />
-      )}
       <VoiceActions target={target} unlock={unlock} compact={compact} />
     </div>
   );

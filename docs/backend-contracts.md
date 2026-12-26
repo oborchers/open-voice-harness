@@ -7,12 +7,12 @@ validators and OpenAPI remain reproducible through `bun run generate`.
 
 The [role glossary](architecture.md#role-glossary) defines Voice, Dispatcher,
 Agent and Effect gate. Hosted Responses delegation uses the adapter’s
-`responsesModel`. Client delegation requires `profile.dispatcher`. Separate
+`responsesModel`. Separate
 text inference uses the dispatcher when configured, or the selected Live
 adapter's text model when available.
 Agents are the executing backends configured in `profile.agents` and exposed
-through `AgentBackend` and `agent_submit`. The Dispatcher chooses an Agent tool;
-it is separate from the Agent's own model. The Effect gate owns local effects.
+through `AgentBackend` and `agent_submit`. The voice provider's model chooses an
+Agent tool; it is separate from the Agent's own model. The Effect gate owns local effects.
 
 ## Identity and persistence
 
@@ -48,11 +48,7 @@ prompts passed as profile instructions. A lint fixture rejects a forged task
 brand outside the core boundary. `registerAgentTools` receives `taskText` from
 bootstrap, so generated model arguments no longer become `ProfileText`.
 
-## Delegation and selectors
-
-`profile.live.adapters.gpt-live.delegation` accepts `responses` (the default for GPT-Live) or
-`client`. Configure `profile.dispatcher` to use experimental read-only
-[client delegation](client-delegation.md).
+## Selectors
 
 Implementation selectors such as `profile.live.adapter`, transport and agent
 backend are open strings validated by registries. Security modes and effect

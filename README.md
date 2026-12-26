@@ -206,8 +206,7 @@ last unfinished step in the same browser.
 After a successful voice test, select **End call** to open **Add your coding
 agents**. Select **Skip** to finish setup without an agent. To add one, sign in
 to it in a terminal on the computer running OVH, then select **Add agent** for
-that agent. If you see a switch like **Allow voice handoffs to Pi**, turn it on
-to use the agent in calls. Select **Done** to finish setup.
+that agent. Select **Done** to finish setup.
 
 For an optional test, put a small `probe.txt` file with known text in the agent’s
 **Usual working folder**. Resume the same conversation and ask the agent by name
@@ -615,10 +614,9 @@ separate provider costs.
 Voice can use hosted OpenAI search in Responses delegation. Built-in agent
 search requires a configured [search provider](docs/web-search.md) and its key, for example
 `ovh secrets set brave --profile openrouter` for the supplied profile. Reading a
-local file needs no search key. [HTTP tools](examples/http-tools/README.md) and
-[client delegation](docs/client-delegation.md) are optional extensions. HTTP tools
-use the pre-tool hook gate, without a separate spoken approval dialog. Client
-delegation requires a separate dispatcher model and supports read-only work.
+local file needs no search key. [HTTP tools](examples/http-tools/README.md) are an
+optional extension. They use the pre-tool hook gate, without a separate spoken
+approval dialog.
 
 ## Extensions
 

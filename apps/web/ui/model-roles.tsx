@@ -123,9 +123,7 @@ function RoleNote({ title, children }: { title: string; children: string }) {
 function dispatcherUses(roles: ModelRoleSettings) {
   return [
     'Default for typed replies unless you choose another model in a conversation.',
-    ...(roles.callControl.source === 'dispatcher'
-      ? ['Also handles tool decisions from the next call. This model setting changes both uses.']
-      : ['Call reasoning uses separate settings.']),
+    'Call reasoning uses separate settings.',
     ...(roles.titles.selected === 'text' && roles.titles.available.includes('text')
       ? ['future model titles']
       : []),

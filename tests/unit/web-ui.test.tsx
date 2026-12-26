@@ -2401,7 +2401,7 @@ function roleSettings(): ModelRoleSettings {
       ],
     },
     typed: { source: 'dispatcher', model: 'text-default' },
-    callControl: { source: 'dispatcher', model: 'text-default' },
+    callControl: { source: 'live-reasoning', model: 'call-reasoning' },
     summaries: 'model',
     titles: {
       selected: 'text',
@@ -2448,9 +2448,7 @@ test('model settings preview shared roles and save eligible text, summary and ti
     return save(input);
   };
   await settings(app);
-  expect(activePanel().textContent).toContain(
-    'Also handles tool decisions from the next call. This model setting changes both uses.',
-  );
+  expect(activePanel().textContent).toContain('Call reasoning uses separate settings.');
   expect(activePanel().textContent).toContain('Current call summaries use summary-current');
   expect(activePanel().textContent).toContain('Attached files use the text model');
   expect(combo('Text model reasoning effort').textContent).toContain(

@@ -121,7 +121,7 @@ function startupCatalog(
         ),
       }))
         bound.register(definition, () => Promise.reject(new Error('Doctor does not invoke tools')));
-      const catalog = voiceToolCatalog(loaded.config.values.profile, {
+      const catalog = voiceToolCatalog({
         ...services.voiceTools,
         ...(resolved.canonicalTools
           ? { definitions: () => services.tools.modelDefinitions() }

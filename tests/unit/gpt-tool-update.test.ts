@@ -20,8 +20,8 @@ test('a refusal reaches its own update, also after a later one was sent', async 
     () => {},
   );
   const refused: string[] = [];
-  const first = update.update(input, [], () => refused.push('first'), undefined);
-  const second = update.update(input, [], () => refused.push('second'), undefined);
+  const first = update.update(input, [], () => refused.push('first'));
+  const second = update.update(input, [], () => refused.push('second'));
   update.event('error', { error: { client_event_id: frames[0]!.event_id, message: 'refused' } });
   update.event('session.updated', { client_event_id: frames[1]!.event_id });
   expect(await first).toBe('sent');
@@ -44,7 +44,7 @@ test('GPT tool update distinguishes a send timeout, rejection, acknowledgment an
     timer.scheduler,
     (error) => rejections.push(error),
   );
-  const submit = () => update.update(input, [], () => late++, undefined);
+  const submit = () => update.update(input, [], () => late++);
   const error = 'Fixture rejected tool catalog';
   const respond = (type: 'session.updated' | 'error', client_event_id = frames.at(-1)!.event_id) =>
     update.event(
@@ -83,9 +83,6 @@ test('GPT tool updates leave a sent frame unconfirmed without a scheduler', asyn
     undefined,
     () => {},
   );
-  expect(await update.update(undefined, [], () => {}, undefined)).toBe('next-call');
-  expect(
-    await update.update({ ...input, options: { delegation: 'client' } }, [], () => {}, undefined),
-  ).toBe('next-call');
-  expect(await update.update(input, [], () => {}, undefined)).toBe('sent');
+  expect(await update.update(undefined, [], () => {})).toBe('next-call');
+  expect(await update.update(input, [], () => {})).toBe('sent');
 });
