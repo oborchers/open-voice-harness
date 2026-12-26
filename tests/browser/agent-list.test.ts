@@ -94,6 +94,10 @@ for (const viewport of viewports)
         ).toBe(true);
         expect(await page.getByRole('button', { name: /^Add agent/ }).count()).toBe(0);
         await shot(page, 'missing-open');
+        await page
+          .getByRole('link', { name: 'Get Goose (opens in a new tab)' })
+          .scrollIntoViewIfNeeded();
+        await shot(page, 'missing-end');
       });
     }, 30000);
 
@@ -101,6 +105,7 @@ for (const viewport of viewports)
       await withAgents({ programs: ['goose'], profile: unsetGoose }, view, async (page) => {
         await page.getByRole('button', { name: /^Goose / }).click();
         await page.getByText('goose configure').waitFor();
+        expect(await page.getByText('Couldn’t load the model list').count()).toBe(0);
         await shot(page, 'goose-unset');
       });
     }, 30000);

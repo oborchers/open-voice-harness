@@ -146,8 +146,8 @@ function Choice({ api, entry }: { api: Api; entry: AgentModelEntry }) {
         retry={options.retry}
         unavailable={options.failed}
         empty={options.models.length ? undefined : 'This agent lists no models.'}
+        reason={options.problem}
       />
-      {options.problem && <p className="text-sm text-warn">{options.problem}</p>}
       {entry.quirk && <p className="text-sm text-muted">{quirks[entry.quirk]}</p>}
     </div>
   );
