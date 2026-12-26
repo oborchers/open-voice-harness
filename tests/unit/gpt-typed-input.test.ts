@@ -89,6 +89,28 @@ test('typed words go to the backend as one user message and run it', () => {
   t.live.close();
 });
 
+test('what the server knows about a typed message reaches the voice model and the backend', () => {
+  const t = call();
+  const input = externalEnvelope(t.store, t.store.resume('/test').id, {
+    source: 'user:typed',
+    kind: 'typed',
+    id: 'txt_context',
+    time: '2026-12-11T12:00:00Z',
+    text: 'What time is it?',
+  });
+  const before = t.sent.length;
+  const context = profileText('The caller typed this message at 21:00.');
+  expect(t.live.sendText(input, reply, context)).toBe(true);
+  const frames = t.sent.slice(before);
+  expect(frames[0]).toMatchObject({
+    item: {
+      content: [{ type: 'input_text', text: `${context}\n${JSON.stringify({ external: input })}` }],
+    },
+  });
+  expect(frames[2]).toMatchObject({ type: 'session.thinking.append', content: context });
+  t.live.close();
+});
+
 test('typed words join the continuation of a backend that waits for a tool result', () => {
   const t = call();
   t.response('created', 'r1');

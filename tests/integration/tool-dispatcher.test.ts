@@ -598,7 +598,9 @@ test('backend without its own prompt inherits profile rules, skill metadata and 
   expect(backend).toContain('INHERITED_RULE');
   expect(backend).toContain('Inherited metadata');
   expect(backend).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  expect(backend).toMatch(/\d{4}-\d{2}-\d{2}T/);
+  expect(backend).toMatch(
+    /This voice connection started on \w+day, \d{4}-\d{2}-\d{2} at \d{2}:\d{2} /,
+  );
   expect(backend).not.toContain('SECRET_BODY');
 });
 

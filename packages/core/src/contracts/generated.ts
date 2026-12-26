@@ -331,6 +331,10 @@ export type AudioControl =
             string,
             string
           ];
+      /**
+       * IANA zone of the client, such as Europe/Berlin, for the local time that the model gets. Omit it, or send an unknown name, to use the zone of the server.
+       */
+      timeZone?: string;
     }
   | {
       type: "clear";
@@ -1594,6 +1598,10 @@ export interface TypedMessageInput {
         AttachmentId,
         AttachmentId
       ];
+  /**
+   * IANA zone of the client, such as Europe/Berlin, for the local time that the model gets with this message. Omit it, or send an unknown name, to use the zone of the server. The stored message does not keep it.
+   */
+  timeZone?: string;
 }
 /**
  * A text shown beside one conversation. At most one artifact of a conversation is open.

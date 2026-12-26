@@ -20,6 +20,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
+import { callerZone, localTime } from './local-time';
 import { TypedContext } from './typed-context';
 import { carriedOut, typedReply } from './typed-reply';
 import { allowedInBatch, appendAnswer, cancellable } from './typed-conversation-run';
@@ -33,9 +34,10 @@ interface SentMessage {
   generation: number;
   release(): void;
 }
-type TextRoute = { kind: 'text'; model: ModelProvider };
+type TextRoute = { kind: 'text'; model: ModelProvider; zone: string };
 type LiveRoute = {
   kind: 'live';
+  zone: string;
   callId: string;
   reply: ReturnType<typeof profileText>;
   acknowledged: boolean;
@@ -111,10 +113,11 @@ export class TypedConversation {
     });
     sent.release();
   }
-  submit(input: TypedMessageInput, principal: string, key: string): TypedMessage {
+  submit(submitted: TypedMessageInput, principal: string, key: string): TypedMessage {
     const { store, session } = this.options;
+    const { timeZone, ...input } = submitted;
     let fresh = false;
-    const id = store.mutate(`${principal}:typed:${session}`, key, JSON.stringify(input), () => {
+    const id = store.mutate(`${principal}:typed:${session}`, key, JSON.stringify(submitted), () => {
       fresh = true;
       const id = parseId('txt', this.options.next());
       const message: TypedMessage = {
@@ -145,12 +148,12 @@ export class TypedConversation {
       audio.typedActivity(true);
       const context = this.options.captureContext();
       const instructions = context(() => profileText(this.options.instructions()));
-      const route = this.captureRoute(store.typed.get(id)!);
+      const route = this.captureRoute(store.typed.get(id)!, callerZone(timeZone));
       this.tail = this.tail.then(() => context(() => this.run(id, instructions, route)));
     }
     return store.typed.get(id)!;
   }
-  private captureRoute(message: TypedMessage): AcceptedRoute {
+  private captureRoute(message: TypedMessage, zone: string): AcceptedRoute {
     const { live } = this.options;
     const audio = this.options.audio();
     const call = audio.callState;
@@ -158,12 +161,14 @@ export class TypedConversation {
     if (call.active && callId && !message.input.attachments?.length && this.supportsLiveText())
       return {
         kind: 'live',
+        zone,
         callId,
         reply: profileText(this.options.liveReply?.() ?? ''),
         acknowledged: live.capabilities.typedInput === 'acknowledged',
       };
     return {
       kind: 'text',
+      zone,
       model: this.captureModel(message.id),
     };
   }
@@ -261,7 +266,8 @@ export class TypedConversation {
       this.sent.set(input.id, { message, generation, release: receipt.resolve });
       this.save({ ...message, state: 'sent' });
     }
-    if (!live.sendText?.(input, route.reply)) {
+    const time = localTime('The caller typed this message', input.time, route.zone);
+    if (!live.sendText?.(input, route.reply, profileText(time))) {
       this.sent.delete(input.id);
       throw new InputError('Live text delivery is unconfirmed');
     }
@@ -288,7 +294,7 @@ export class TypedConversation {
       active.inject = !message.input.attachments?.length;
       if (active.inject) this.voiceContext(message);
       const { text: answer, finish } = await cancellable(
-        this.answer(message, signal, instructions, route.model),
+        this.answer(message, signal, instructions, route),
         signal,
       );
       signal.throwIfAborted();
@@ -315,9 +321,9 @@ export class TypedConversation {
     message: TypedMessage,
     signal: AbortSignal,
     instructions: ReturnType<typeof profileText>,
-    model: ModelProvider,
+    { model, zone }: TextRoute,
   ): Promise<Pick<ModelStep, 'text' | 'finish'>> {
-    const turn = this.context.turn(model, message);
+    const turn = this.context.turn(model, message, zone);
     const exchanges: ModelExchange[] = [];
     const allowed = this.options.policy?.();
     const task = taskText(message.input.text || 'Respond to the attached external material.');

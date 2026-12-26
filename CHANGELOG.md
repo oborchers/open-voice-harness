@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The assistant tells your time, not UTC.** Asked for the time during a call, the model could read out UTC, an hour or more off. It now gets the weekday, date, time and zone where you are: the browser reports its zone when a call connects and with each typed message. Without one, the zone of the server counts. Times in notices, tasks and tool results stay in UTC, and the model is told to convert them. **API:** the audio `hello` and `POST /v1/conversations/{id}/messages` take an optional `timeZone`.
+
 - **The release check now covers an interruption and a lost connection.** A version goes out only when, with each provider, an answer stops for a voice that speaks over it and the new question is answered, and when an answer goes on without a gap after two seconds without a network. What counts is what the caller could hear, not the transcript. A change to how the media connection is set up makes these results stale. See [release check](docs/release-live-check.md).
 
 - **One provider answers typed messages.** The separate text model (`[profile.dispatcher]`) with its own provider, key and settings is gone. Typed messages and attachments go to the voice provider's model, billed on the same key: GPT-Live's `responsesModel`, or Gemini Helium. The built-in agent keeps its own model and key. **If your text model ran elsewhere, for example on a local server, those messages now go to your voice provider.** **API:** `modelRoles.dispatcher` is gone from live settings, both read and write, and `modelRoles.typed.source` has no value `dispatcher`.

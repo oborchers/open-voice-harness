@@ -14508,6 +14508,10 @@
                 },
                 "maxItems": 16,
                 "uniqueItems": true
+              },
+              "timeZone": {
+                "type": "string",
+                "description": "IANA zone of the client, such as Europe/Berlin, for the local time that the model gets. Omit it, or send an unknown name, to use the zone of the server."
               }
             },
             "required": [
@@ -23591,6 +23595,10 @@
             "items": {
               "$ref": "#/components/schemas/AttachmentId"
             }
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA zone of the client, such as Europe/Berlin, for the local time that the model gets with this message. Omit it, or send an unknown name, to use the zone of the server. The stored message does not keep it."
           }
         },
         "required": [

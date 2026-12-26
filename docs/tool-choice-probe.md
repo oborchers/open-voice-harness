@@ -57,6 +57,21 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live --cases skill --runs 20 
 bun tests/live/tool-choice-probe.ts --provider gemini-live --cases skill --runs 20 --offer-runs 0 --max-usd 2 --report gemini-skill.json
 ```
 
+### Telling the time
+
+`--cases clock` asks "What time is it?" and "Wie spät ist es?" from a browser in Asia/Tokyo. Set
+the server to another zone with `TZ=UTC`. A run passes when the answer names the time in Tokyo,
+give or take three minutes, and no tool was called. A time in UTC is hours off. The check reads
+digits and number words. It does not read "half past four", so open the report before you count
+such a failure. These cases are no core flow of a release and run only when asked for.
+
+```sh
+TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 4 --offer-runs 0 --max-usd 1.5 --report clock.json
+```
+
+`--runs` counts per provider and is spread over the cases, so this runs each case twice with each
+provider. Add `--input typed` for typed messages.
+
 A spoken name carries no hyphens and no capitals, so
 `codex review` and `SH4821` count as `codex-review` and `SH-4821`, for the score and for the
 replacement servers. Any other letter or digit is a wrong name. A run passes when the caller got the right result: the
