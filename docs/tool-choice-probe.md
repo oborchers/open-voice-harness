@@ -66,11 +66,11 @@ digits and number words. It does not read "half past four", so open the report b
 such a failure. These cases are no core flow of a release and run only when asked for.
 
 ```sh
-TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 4 --offer-runs 0 --max-usd 1.5 --report clock.json
+TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 8 --offer-runs 0 --max-usd 1.5 --report clock.json
 ```
 
-`--runs` counts per provider and is spread over the cases, so this runs each case twice with each
-provider. Add `--input typed` for typed messages.
+`--runs` counts per provider and is spread over the cases, so this runs each case four times with
+each provider. Add `--input typed` for typed messages.
 
 A spoken name carries no hyphens and no capitals, so
 `codex review` and `SH4821` count as `codex-review` and `SH-4821`, for the score and for the

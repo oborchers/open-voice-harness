@@ -220,6 +220,11 @@ A different tool can use its own argument, for example
 `idempotency_keys = { enqueue_research = "operation_key" }`. OVH validates the
 arguments, fills a missing key with its durable call ID, and stores them before
 handoff. Recovery repeats the exact arguments using the original account.
+When a voice or typed call gets no receipt, for example after an HTTP 503, the
+model learns that the request is `dispatching`, that OVH repeats it and that it
+must not send it again. The conversation shows the call as waiting for a reply.
+The first repeat follows after five seconds, later ones up to a minute apart,
+for at most 24 hours. After that the outcome is `unknown`.
 Removing the declaration stops pending receipt recovery. Without it, an ambiguous
 call remains unknown and is not sent again. An empty map disables this recovery.
 Status checks for an acknowledged task do not require a replay guarantee.

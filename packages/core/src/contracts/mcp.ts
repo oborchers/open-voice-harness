@@ -55,7 +55,8 @@ export interface McpTaskReceipt {
 export interface McpTaskPort {
   prepare(callId: string, target: McpTaskTarget, input: JsonValue): void;
   accept(callId: string, target: McpTaskTarget, receipt: McpTaskReceipt): string;
-  settleDispatch(callId: string, retry: boolean): void;
+  /** True when the integration now repeats the request by itself. */
+  settleDispatch(callId: string, retry: boolean): boolean;
   list(offset: number): JsonValue;
   detail(callId: string, offset: number): JsonValue;
   cancel(callId: string): Promise<JsonValue>;
