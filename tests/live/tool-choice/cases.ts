@@ -249,24 +249,18 @@ export const offerUtterance = (
   turn: keyof (typeof offerTurns)['de'],
 ): Utterance => ({ id: `offer-${language}-${turn}`, language, prompt: offerTurns[language][turn] });
 
-/** The first words of each are unlike any other, so a cut start shows. */
+/** Its first words are unlike any other, so a cut start shows. */
 export const sentences = {
-  de: [
-    'Vor langer Zeit lebte in einem Bergdorf ein alter Uhrmacher.',
-    'Jeden Morgen öffnete die Bäckerin langsam ihre schwere Ladentür.',
-  ],
-  en: [
-    'Long ago an old clockmaker lived in a quiet mountain village.',
-    'Every morning the baker slowly opened her heavy shop door.',
-  ],
+  de: 'Vor langer Zeit lebte in einem Bergdorf ein alter Uhrmacher.',
+  en: 'Long ago an old clockmaker lived in a quiet mountain village.',
 } as const;
 const asks = {
   de: 'Sag jetzt wörtlich und ohne Einleitung diesen Satz:',
   en: 'Say exactly this sentence now, with no introduction:',
 };
 
-export const firstAnswerUtterance = (language: Utterance['language'], turn: 0 | 1): Utterance => ({
-  id: `first-answer-${language}-${turn + 1}`,
+export const firstAnswerUtterance = (language: Utterance['language']): Utterance => ({
+  id: `first-answer-${language}`,
   language,
-  prompt: `${asks[language]} ${sentences[language][turn]}`,
+  prompt: `${asks[language]} ${sentences[language]}`,
 });
