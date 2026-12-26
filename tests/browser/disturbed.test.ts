@@ -63,6 +63,8 @@ async function disturb(flow: Disturbance, provider: ProviderId, behaviour: Behav
       folder,
       name: flow,
       transcribe: (wave, language) => Promise.resolve(hearTones(wave, language)),
+      // The stand-in's audio is read for free, so the disturbance binds to what was heard.
+      transcribeRunning: (wave, language) => Promise.resolve(hearTones(wave, language)),
       secret: () => undefined,
       connect: (url) => recordingClient(url, (page) => dataPeer(page, { speaks: true })),
       timing: { ...replacementTiming, readyMs: 20000, maxMs: 15000, quietMs: 2000 },

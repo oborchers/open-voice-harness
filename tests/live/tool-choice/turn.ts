@@ -3,6 +3,7 @@ import { conversationId } from '@ovh/core';
 import type { SessionId, TypedMessage } from '@ovh/core/contracts';
 import type { start } from '@ovh/server';
 import { gptProviderEvents } from '../../../packages/live/src/provider-events';
+import type { Capture } from './capture';
 import type { Utterance } from './cases';
 import type { Connect } from './client';
 import type { ObservedCall } from './evaluate';
@@ -61,6 +62,8 @@ export interface During {
   speak(utterance: Utterance): Promise<void>;
   /** The network is gone for this long, media connections included. */
   drop(ms: number): Promise<void>;
+  /** What the page recorded of the call so far. */
+  capture(): Promise<Capture | undefined>;
 }
 export type Meanwhile = (during: During) => Promise<void>;
 
@@ -192,6 +195,7 @@ const during = (seen: Recording, caller: Caller): During => ({
     await caller.client.speak(caller.recording(utterance));
     caller.hear?.(utterance);
   },
+  capture: async () => caller.client.capture?.(),
   async drop(ms) {
     if (!caller.client.drop) throw new Error('This caller cannot lose its connection');
     await caller.client.drop(ms);
