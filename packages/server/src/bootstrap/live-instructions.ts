@@ -257,9 +257,9 @@ function composeBackend(
   compose: (prefix: Part[], stamp?: Part, overflow?: Overflow) => string,
 ): string | undefined {
   const prefix = backend ? [backend, ...core.slice(1)] : core;
-  // Live appends reach only the voice model.
+  // The reasoning model needs the call time too. Live appends reach only the voice model.
   if (delivery === 'append')
-    return compose(prefix, undefined, { deferred: new Set(), delivery: undefined });
+    return compose(prefix, timestamp, { deferred: new Set(), delivery: undefined });
   // Responses has a separate startup field without the voice instruction cap.
   if (deferred.has(catalog)) {
     const references = new Set(deferred);
@@ -268,12 +268,12 @@ function composeBackend(
       source: catalogSource,
       text: `The skill and agent catalog is included below. If the voice model asks you to retrieve it, use the inline catalog to handle the caller's request directly. Do not call ${instructionReader} for instruction source ${catalog + 1}; it is already included here.`,
     };
-    return compose([...prefix, guide], backend ? undefined : timestamp, {
+    return compose([...prefix, guide], timestamp, {
       deferred: references,
       delivery: references.size ? delivery : undefined,
     });
   }
-  if (backend) return compose(prefix);
+  if (backend) return compose(prefix, timestamp);
 }
 
 function composeLivePrompt(

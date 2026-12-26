@@ -225,7 +225,8 @@ test('Gemini example profile creates the interaction with the API key and runs a
       id: typed.id,
       state: 'delivered',
     });
-    expect(peer.inputs()).toEqual([{ mode: undefined, texts: [input.text] }]);
+    const typedAt = expect.stringContaining('The caller typed this message on ') as string;
+    expect(peer.inputs()).toEqual([{ mode: undefined, texts: [typedAt, input.text] }]);
     expect(textTurns).toHaveLength(0);
     expect((await (await post(messages, 'keyboard', input)).json()) as TypedMessage).toMatchObject({
       id: typed.id,
@@ -340,7 +341,12 @@ test('typed Gemini input queues through slow startup and reconnect, and is inter
     { liveScheduler: time.scheduler, liveSockets: sockets, textModelHttp },
   );
   const cleanup: (() => void)[] = [];
-  const typed = () => peer.inputs().flatMap(({ mode, texts }) => (mode ? [] : texts));
+  // The words of the caller, without the line that says when they were typed.
+  const typed = () =>
+    peer
+      .inputs()
+      .flatMap(({ mode, texts }) => (mode ? [] : texts))
+      .filter((text) => !text.startsWith('The caller typed this message on '));
   try {
     const session = runtime.store.events(0)[0]!.sessionId;
     const messages = new URL(`/v1/conversations/${conversationId(session)}/messages`, runtime.url);

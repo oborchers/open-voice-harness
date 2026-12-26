@@ -94,6 +94,7 @@ export async function browserVoice(
   samples: Int16Array,
   url?: string,
   prepare?: (page: Page) => Promise<void>,
+  timezoneId?: string,
 ) {
   // On SIGTERM and SIGHUP Playwright would only close its browser and let the probe go on, so every
   // further run would still be paid and could record nothing. The signal ends the probe instead.
@@ -103,7 +104,7 @@ export async function browserVoice(
     handleSIGHUP: false,
   });
   const open = async () => {
-    const page = await browser.newPage();
+    const page = await browser.newPage(timezoneId ? { timezoneId } : {});
     if (url) {
       await page.addInitScript(installMicrophone);
       await prepare?.(page);

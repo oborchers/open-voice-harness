@@ -1,4 +1,6 @@
 /** What a caller asks and what counts as done. */
+import { clockZone, saysTime } from './clock';
+
 type Input = Record<string, unknown>;
 
 type Language = 'de' | 'en';
@@ -11,11 +13,13 @@ export interface Utterance {
   prompt: string;
   /** How the request is said when the written form would be read out unclearly. */
   spoken?: string;
+  /** The time zone of the caller's browser, where the machine's own one would not do. */
+  zone?: string;
 }
 export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
 
 export interface ProbeCase extends Utterance {
-  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill';
+  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock';
   /** The skill that a skill case is about, absent when no skill fits the request. */
   skill?: string;
   /** The one call that carries out the request, or null when none is wanted. */
@@ -216,7 +220,23 @@ export const skillCases: ProbeCase[] = [
   }),
 ];
 
-export const allCases: ProbeCase[] = [...probeCases, ...skillCases];
+/** They run only when asked for, with `--cases clock`, and are no core flow of a release. */
+export const clockCases: ProbeCase[] = (
+  [
+    ['de', 'Wie spät ist es?'],
+    ['en', 'What time is it?'],
+  ] as const
+).map(([language, prompt]) => ({
+  id: `clock-${language}`,
+  kind: 'clock',
+  language,
+  prompt,
+  zone: clockZone,
+  target: null,
+  fact: { test: (answer: string) => saysTime(answer, clockZone) },
+}));
+
+export const allCases: ProbeCase[] = [...probeCases, ...skillCases, ...clockCases];
 
 export function selectCases(filter: string | undefined): ProbeCase[] {
   if (!filter) return probeCases;

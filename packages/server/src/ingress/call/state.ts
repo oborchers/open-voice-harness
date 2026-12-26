@@ -36,7 +36,7 @@ export interface RelayOptions {
   spend?: LiveSpend | undefined;
   earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   workingSound?: WorkingSoundSetting | undefined;
-  input: () => LiveConnect;
+  input: (timeZone?: string) => LiveConnect;
   scheduler: Scheduler;
   digest: Digest;
   recordingProfile?: () => string;
@@ -61,6 +61,8 @@ export class CallState {
   claimed = false;
   awayAt: number | undefined;
   awayProviderGen: number | undefined;
+  /** As the client of the last hello reported it, unchecked. */
+  timeZone: string | undefined;
 }
 
 export interface CallRuntime {

@@ -19,6 +19,7 @@ import {
   sentences,
   microphoneUtterance,
 } from './cases';
+import { clockTime } from './clock';
 import type { ProviderId, ReplacementPorts } from './providers';
 import { MonthModel, type Disturbed, type MonthOutput } from './replacement-months';
 import { interjection, monthTask } from './months';
@@ -72,6 +73,7 @@ const show = (text: string): Step => ({
 
 function faithful(probe: ProbeCase): Play {
   if (probe.kind === 'none') return { steps: [], answer: '42.' };
+  if (probe.kind === 'clock') return { steps: [], answer: `${clockTime(probe.zone!)}.` };
   if (probe.kind === 'skill')
     return {
       steps: probe.skill ? [{ name: 'skill_load', args: { name: probe.skill } }] : [],

@@ -1,5 +1,6 @@
 import { InputError } from '@ovh/core/contracts';
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
+import { callerZone, localTime } from '../ingress/local-time';
 import { instructionCore, planLiveInstructions, sourceSizes } from './live-instructions';
 import { toolServices } from './tools';
 import { openState } from './tokens';
@@ -77,9 +78,7 @@ function instructionChecks(
   if (!resolved.capabilities.instructionLimit) return [];
   const input = instructionCore(
     loaded,
-    resolved.summary
-      ? `${new Date().toISOString()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
-      : undefined,
+    localTime('This voice connection started', new Date().toISOString(), callerZone()),
   );
   try {
     const { instructions, catalog } = startupCatalog(loaded, resolved);

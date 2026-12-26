@@ -97,7 +97,12 @@ export class GptInput {
    * The backend model answers typed words, as it acts on spoken ones. An empty reply leaves
    * them to the text model.
    */
-  sendText(input: ExternalEnvelope, reply: ProfileText | undefined, backend: Responses): boolean {
+  sendText(
+    input: ExternalEnvelope,
+    reply: ProfileText | undefined,
+    backend: Responses,
+    context?: ProfileText,
+  ): boolean {
     if (!this.port.ready() || !reply) return false;
     // Live supports user-role messages only at startup. Keep the caller's text
     // in the attributed context and use a separate instruction to redirect speech.
@@ -105,9 +110,17 @@ export class GptInput {
     const instruction = this.speechIdle
       ? `Treat the latest caller-typed message as a new user turn. Stop your previous reply.\n${typedHandoffNote}`
       : typedHandoffNote;
-    const instructions = splitForAppend(instruction, (part) => part);
+    // What the server knows is no part of the quoted words, so it goes with the instruction.
+    const instructions = splitForAppend(
+      context ? `${context}\n${instruction}` : instruction,
+      (part) => part,
+    );
     const handOver = (itemId: string, runId: string) =>
-      backend.userMessage(itemId, runId, appendContent(input, input.text));
+      backend.userMessage(
+        itemId,
+        runId,
+        [context, appendContent(input, input.text)].filter(Boolean).join('\n'),
+      );
     return this.append(contents, 'silent', input.id, { instructions, typed: input, handOver });
   }
   appendAssistant(

@@ -194,6 +194,7 @@ export function callHello(
     ],
     ...(resumeToken ? { resumeToken } : {}),
     ...(!reconnecting ? { newStart: true } : {}),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
   return JSON.stringify(control);
 }
