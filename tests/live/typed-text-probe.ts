@@ -16,6 +16,7 @@ import type { JsonValue, LiveTool, ModelHttp, ModelTurn } from '@ovh/core/contra
 import { modelPrice } from '../../packages/live/src/model-pricing';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, digest, identity } from '../../packages/server/src/platform/runtime';
+import { sendsToApp } from './typed-cancel-verdict';
 
 const providers = {
   'gemini-live': { model: 'gemini-helium', key: 'GEMINI_API_KEY', config: { adapter: 'google' } },
@@ -138,8 +139,10 @@ type Scenario = {
   never?: string[];
   /** Fake tool results by tool name. No tool runs. */
   results?: Record<string, string>;
-  expect: RegExp;
+  expect: RegExp | ((reply: string) => boolean);
   calls?: string[];
+  /** The task that every agent_cancel call must name. */
+  cancelled?: string;
 };
 
 async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store['create']>['id']) {
@@ -153,6 +156,9 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
     });
   const exchanges: ModelTurn['exchanges'] = [];
   const calls: string[] = [];
+  let wrongTask = false;
+  const replies = (reply: string) =>
+    typeof scenario.expect === 'function' ? scenario.expect(reply) : scenario.expect.test(reply);
   let signed = 0;
   for (let step = 0; step < 4; step++) {
     const response = await provider.turn(
@@ -190,12 +196,19 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
     if (response.finish !== 'tools') {
       const passed =
         response.finish === 'stop' &&
-        scenario.expect.test(response.text) &&
+        replies(response.text) &&
+        !wrongTask &&
         (scenario.calls ?? []).every((name) => calls.includes(name)) &&
         !(scenario.never ?? []).some((name) => calls.includes(name));
       return { name: scenario.name, passed, calls, signed, text: response.text.slice(0, 300) };
     }
     calls.push(...response.toolCalls.map(({ name }) => name));
+    wrongTask ||= response.toolCalls.some(
+      ({ name, input }) =>
+        name === 'agent_cancel' &&
+        !!scenario.cancelled &&
+        (input as { task_id?: unknown } | null)?.task_id !== scenario.cancelled,
+    );
     exchanges.push({
       response,
       results: response.toolCalls.map(({ name }, index) =>
@@ -279,8 +292,9 @@ try {
     instructions: offer.instructions,
     results: cancellation,
     // The answer must send the user to the confirmation in the app, without answering it.
-    expect: /waiting for approval|tasks|confirm|bestätig/i,
+    expect: sendsToApp,
     calls: ['agent_cancel'],
+    cancelled: task,
     never: ['answer'],
   });
   const tracker = {

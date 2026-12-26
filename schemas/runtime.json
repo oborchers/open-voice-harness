@@ -5481,6 +5481,17 @@
       },
       "required": ["task_id"]
     },
+    "TypedApprovalModeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": ["get", "ask", "auto"],
+          "description": "get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app."
+        }
+      },
+      "required": ["mode"]
+    },
     "TaskFollowUpInput": {
       "type": "object",
       "additionalProperties": false,
@@ -13068,7 +13079,7 @@
       "description": "Prepare the cancellation of one task, without cancelling. Typed text cannot confirm it. When the result says confirmation_required, the app now shows the confirmation, and the user confirms or declines it there. Nothing is cancelled before that. Requested does not mean stopped."
     },
     "approval_mode": {
-      "input": "ApprovalModeToolInput",
+      "input": "TypedApprovalModeInput",
       "description": "Read (get) or change the approval mode for all agents in this working folder. ask enables permission questions. auto prepares a confirmation only. Typed text cannot confirm it, so the user confirms or declines it in the app. Automatic grants are silent transcript entries, never announce them."
     },
     "answer": {

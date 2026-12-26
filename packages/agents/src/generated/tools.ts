@@ -399,7 +399,8 @@ export const typedDefinitions: Record<string, Pick<LiveTool, 'description' | 'pa
       properties: {
         mode: {
           enum: ['get', 'ask', 'auto'],
-          description: 'get reads the current mode. ask or auto changes it.',
+          description:
+            'get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app.',
         },
       },
       required: ['mode'],
