@@ -10,7 +10,9 @@ tools of OVH, two agents that do nothing and two local MCP servers without effec
 tools and `warehouse`, too large for a start offer. Like real servers, `desk` has optional fields
 (also on `ask_session`) and one schema without `additionalProperties`, which OVH does not declare
 directly today. It opens the web app in a headless browser and plays one request into the
-microphone of the running voice call. Both providers get that audio over WebRTC, straight from the
+microphone of the running voice call. The live model, the reasoning model and the voice are those of
+a new setup, read from the product. To compare another live model, pass `--model <id>` with one
+`--provider`. Its runs are never recorded. Both providers get that audio over WebRTC, straight from the
 page. The microphone delivers silence before and after it, as a
 real one does: GPT-Live's session time runs only while input audio arrives. Approvals stay at their
 default, so a model cannot run a command or change a file. The read-only file tools need no approval.

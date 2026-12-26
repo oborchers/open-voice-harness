@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The example profiles use the default Live model.** They no longer name GPT-Live 1.1, so a copy of one now runs GPT-Live 1.2, like a new setup. It costs the same per minute. If your account does not list 1.2, add `model = "gpt-live-1.1"` under `[profile.live.adapters.gpt-live]`. The live probes and the release check measure the default model too, and `--model` compares another one.
+
 - **What you marked unread stays unread.** Read and unread are now kept in one place with one rule. An entry you marked unread stays that way until it has a new version or you mark it read. Opening it again, the assistant fetching it or a typed message that repeats it no longer marks it read behind your back. A result that only went silently to the voice model, and that you neither heard nor looked at, stays unread.
 - **API:** `POST /v1/inbox/seen` reports up to 50 entries that were on a visible page, with their revision. It marks exactly those read and keeps an unread choice. The browser uses it for opened texts and opened inbox entries, and sends a report again after a lost connection or a server restart. `read-state` and `read-all` stay the user's own choice.
 - **Cancelling a task by typing leads to the button.** The text model was offered the confirmation steps of a call, asked you to say yes and then could not use your typed answer. It now prepares the cancellation and tells you that the task still runs until you confirm it in the app under **Waiting for approval**. Typed text confirms nothing, as before, and calls are unchanged. Typed messages take their task instruction from `profile.strings.typed_task_instructions`; a custom `agent_task_instructions` now applies to calls only.

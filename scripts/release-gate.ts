@@ -1,12 +1,14 @@
 /**
  * May this state go out as a version? Every live provider of the product needs a passed result for
- * every probed core flow, made on the current checksum. Reads files only, so it costs nothing.
+ * every probed core flow, made with the model of a new setup on the current checksum. Reads files
+ * only, so it costs nothing.
  *
  *   bun scripts/release-gate.ts            exits 1 and names what is missing
  *   bun scripts/release-gate.ts --notice   only reports it, as a warning of a pull request check
  */
 import { liveAdapterDefinitions } from '@ovh/live';
 import { coreFlows, coreSlots, type Slot } from '../tests/live/tool-choice/flows';
+import { newSetup } from '../tests/live/tool-choice/new-setup';
 import { changedParts, checksum, type Checksum } from './release-checksum';
 import { needed, readResults, resultsFolder, type ProviderResults } from './release-results';
 
@@ -36,6 +38,9 @@ function judge(slot: Slot, file: ProviderResults, current: Checksum): Verdict {
     (entry) => entry.case === slot.case && entry.input === slot.input,
   );
   if (!result) return blocked('not checked, no result');
+  const { model } = newSetup(file.provider);
+  if (result.model !== model)
+    return blocked(`made with ${result.model}, not the default model ${model}`);
   const changed = changedParts(result.checksum, current).filter(
     (part) => part !== 'connection' || connectionFlows.has(slot.flow),
   );

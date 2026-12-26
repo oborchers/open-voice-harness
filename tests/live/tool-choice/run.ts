@@ -2,7 +2,7 @@
 import { catalogNames, replacementServers } from './catalog';
 import type { ProbeCase } from './cases';
 import { evaluate, type Observation, type Verdict } from './evaluate';
-import { probeProviders, type ProviderId } from './providers';
+import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest } from './session';
 import { probeSkills } from './skills';
 import type { InputMode } from './speech';
@@ -55,7 +55,6 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
   };
   return {
     provider: request.provider,
-    model: probeProviders[request.provider].model,
     case: request.probe.id,
     input: request.input,
     heard: spoken.heard,
