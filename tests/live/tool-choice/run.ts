@@ -4,6 +4,7 @@ import type { ProbeCase } from './cases';
 import { evaluate, type Observation, type Verdict } from './evaluate';
 import { probeProviders, type ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest } from './session';
+import { probeSkills } from './skills';
 import type { InputMode } from './speech';
 
 export interface RunRequest extends CallRequest {
@@ -27,6 +28,7 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
 export async function runOnce(request: RunRequest): Promise<RunResult> {
   const { turns, ...call } = await runCall(request, {
     servers: replacementServers,
+    ...(request.probe.kind === 'skill' ? { skills: probeSkills } : {}),
     turns: 1,
     async talk(caller) {
       await caller.say(request.probe);

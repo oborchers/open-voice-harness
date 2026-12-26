@@ -47,7 +47,9 @@ function restoration(input: LiveConnect) {
 
 export function geminiSetup(input: LiveConnect): GeminiInteractionRequest {
   const tools = geminiDeclarations(input.tools);
-  const instructions = [input.instructions, input.historyBoundary ?? '']
+  // The boundary speaks of past turns, so a new conversation does without it.
+  const resumed = input.history.length || input.summaryBrief || input.historyBrief;
+  const instructions = [input.instructions, (resumed && input.historyBoundary) || '']
     .filter((part) => part.trim())
     .join('\n');
   const config = generation(input);

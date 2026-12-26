@@ -10,8 +10,15 @@ import type { Utterance } from './cases';
 import type { Connect } from './client';
 import { releaseQuietMs } from './flows';
 import { startMcpServer, type Effect } from './mcp-server';
-import { collectCommandNames, probeProviders, providerPorts, type ProviderId } from './providers';
+import {
+  collectCommandNames,
+  collectInput,
+  probeProviders,
+  providerPorts,
+  type ProviderId,
+} from './providers';
 import { replacementProvider, type Behaviour } from './replacement';
+import { skillFile, type ProbeSkill } from './skills';
 import type { InputMode } from './speech';
 import { record, turn, type Runtime, type Timing, type Turn } from './turn';
 
@@ -53,6 +60,8 @@ export interface CallRecord {
   effects: Effect[];
   /** Every tool name that the provider was offered during the call. */
   offered: string[];
+  /** The input tokens of the first step or response, null when the provider reported none. */
+  inputTokens: number | null;
   errors: string[];
   knownUsd: number;
   costComplete: boolean;
@@ -116,6 +125,8 @@ interface Talk {
 }
 export interface CallPlan {
   servers: ReplacementServer[];
+  /** Skills in the home of the run. */
+  skills?: ProbeSkill[];
   /** The most turns that `talk` takes. The time limit of the call covers all of them. */
   turns: number;
   /** Runs before the call, when the offer can still be extended. */
@@ -191,12 +202,24 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
       sources += `[servers.${server.name}]\ntransport="http"\nurl="${started.url}"\n`;
     }
     writeFileSync(join(home, 'mcp.toml'), sources);
+    for (const skill of plan.skills ?? []) {
+      mkdirSync(join(home, 'skills', skill.name), { recursive: true });
+      writeFileSync(join(home, 'skills', skill.name, 'SKILL.md'), skillFile(skill));
+    }
     const replacement =
       request.replacement &&
       replacementProvider(request.provider, request.replacement, request.media);
     const launch = { cwd, home, port: 0 };
+    let inputTokens: number | null = null;
+    const onInput = (tokens: number) => (inputTokens ??= tokens);
     const runtime = start(launch, {
-      ...providerPorts(request.provider, request.secret.bind(request), offered, replacement),
+      ...providerPorts(
+        request.provider,
+        request.secret.bind(request),
+        offered,
+        replacement,
+        onInput,
+      ),
       // No program of this machine joins the run.
       hasProgram: () => false,
       agents: {
@@ -208,7 +231,10 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
         ]),
       },
     });
-    runtime.live.subscribe((event) => collectCommandNames(event, offered));
+    runtime.live.subscribe((event) => {
+      collectCommandNames(event, offered);
+      collectInput(event, onInput);
+    });
     // The usage ledger starts with the runtime, so an earlier time would read as incomplete.
     const from = new Date().toISOString();
     let outcome: Awaited<ReturnType<typeof converse>>;
@@ -223,6 +249,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
       ...outcome,
       effects,
       offered: [...offered].sort(),
+      inputTokens,
       knownUsd: usage.knownUsd,
       costComplete: usage.complete,
       usage: usage.totals.map(({ source, payer, model, seconds, totalTokens, missing }) => ({

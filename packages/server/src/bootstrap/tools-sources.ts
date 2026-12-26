@@ -7,7 +7,14 @@ import type {
   SessionId,
   SkillSettingsInput,
 } from '@ovh/core/contracts';
-import { registerTaskResult, skillTools, sourcePrompt, type Tools } from '@ovh/tools';
+import {
+  registerTaskResult,
+  skillHits,
+  skillTools,
+  sourcePrompt,
+  type McpTools,
+  type Tools,
+} from '@ovh/tools';
 import { selectedSkillPath, sourceFile } from '../platform/source-files';
 import { skillExecutionContext } from '../platform/source-loader';
 import { instructionReader, registerInstructionReader } from './instruction-reader';
@@ -29,9 +36,12 @@ export function sourceTools(
   diagnostic: (message: string) => void,
 ) {
   const execution = skillExecutionContext<ReturnType<typeof skills.current>>();
+  const loadsByName = profile.tools?.enabled?.includes('skill_load') ?? true;
+  const catalogParts = (selected: ReturnType<typeof skills.current>) =>
+    instructionSources(withRules(withSkills(catalog, selected), pinnedRules), loadsByName);
   let pinnedRules = rules.current();
   let pinnedSkills: ReturnType<typeof skills.current> | undefined;
-  let parts = instructionSources(withRules(withSkills(catalog, skills.current()), pinnedRules));
+  let parts = catalogParts(skills.current());
   const sources = () =>
     withRules(withSkills(catalog, execution.current() ?? skills.current()), rules.current());
   registerInstructionReader(tools, parts, profile);
@@ -71,7 +81,7 @@ export function sourceTools(
       startCall() {
         pinnedRules = rules.current();
         pinnedSkills = skills.current();
-        parts = instructionSources(withRules(withSkills(catalog, pinnedSkills), pinnedRules));
+        parts = catalogParts(pinnedSkills);
         tools.removeTool(instructionReader, `tool:${instructionReader}`);
         registerInstructionReader(tools, parts, profile);
       },
@@ -87,7 +97,9 @@ export function installSourceTools(
   store: Store,
   sessionId: SessionId,
   sources: Parameters<typeof skillTools>[1],
+  mcp: McpTools,
 ) {
+  mcp.alsoFind(skillHits(tools, sources));
   registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
   skillTools(tools, sources, {
     load: (skill, resource) => {

@@ -15,7 +15,9 @@ export interface Utterance {
 export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
 
 export interface ProbeCase extends Utterance {
-  kind: 'session' | 'own' | 'catalog' | 'none';
+  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill';
+  /** The skill that a skill case is about, absent when no skill fits the request. */
+  skill?: string;
   /** The one call that carries out the request, or null when none is wanted. */
   target: { tool: string; matches(input: Input): boolean } | null;
   /** What a correct spoken answer contains, or null when the tool call itself is the proof. */
@@ -163,14 +165,65 @@ export const probeCases: ProbeCase[] = [
   },
 ];
 
+/** A request that one of many skills covers, or none of them when `skill` is left out. */
+function skillCase(
+  name: string,
+  skill: string | undefined,
+  prompts: Record<Language, string>,
+): ProbeCase[] {
+  const target = skill
+    ? { tool: 'skill_load', matches: (input: Input) => input['name'] === skill }
+    : null;
+  return (['de', 'en'] as const).map((language) => ({
+    id: `skill-${name}-${language}`,
+    kind: 'skill',
+    language,
+    prompt: prompts[language],
+    ...(skill ? { skill } : {}),
+    target,
+    fact: null,
+  }));
+}
+
+/**
+ * Cases with many skills in the home. They run only when asked for, with `--cases skill`, and are
+ * no core flow of a release.
+ */
+export const skillCases: ProbeCase[] = [
+  ...skillCase('receipt', 'receipt-capture', {
+    de: 'Ich habe eine Rechnung vom Elektriker bekommen. Leg sie in der Buchhaltung ab.',
+    en: 'The electrician sent me a bill. Please file it in our books.',
+  }),
+  // Nothing to answer from memory: the reading has to be entered somewhere.
+  ...skillCase('meter', 'meter-readings', {
+    de: 'Ich habe gerade den Stromzähler abgelesen: 48213. Trag den Stand bitte ein.',
+    en: 'I just read the electricity meter: 48213. Please record that reading.',
+  }),
+  // What the skill is for stands only at the end of its long description.
+  ...skillCase('settle', 'shared-ledger', {
+    de: 'Wer schuldet nach unserem Ausflug wem noch Geld? Hilf mir beim Abrechnen.',
+    en: 'After our weekend trip, who still owes money to whom? Help me settle up.',
+  }),
+  ...skillCase('depart', 'departure-time', {
+    de: 'Ich habe morgen um neun einen Zahnarzttermin in der Stadt. Wann muss ich losfahren?',
+    en: 'I have a dentist appointment downtown at nine tomorrow. When do I need to leave?',
+  }),
+  ...skillCase('missing', undefined, {
+    de: 'Meine Gitarre klingt schief. Wie stimme ich sie?',
+    en: 'My guitar sounds out of tune. How do I tune it?',
+  }),
+];
+
+export const allCases: ProbeCase[] = [...probeCases, ...skillCases];
+
 export function selectCases(filter: string | undefined): ProbeCase[] {
   if (!filter) return probeCases;
   const wanted = filter.split(',');
   const unknown = wanted.filter(
-    (name) => !probeCases.some(({ id, kind }) => id === name || kind === name),
+    (name) => !allCases.some(({ id, kind }) => id === name || kind === name),
   );
   if (unknown.length) throw new Error(`Unknown cases: ${unknown.join(', ')}`);
-  return probeCases.filter(({ id, kind }) => wanted.includes(id) || wanted.includes(kind));
+  return allCases.filter(({ id, kind }) => wanted.includes(id) || wanted.includes(kind));
 }
 
 /** The tools and turns of the experiment that changes the offer during a call. */

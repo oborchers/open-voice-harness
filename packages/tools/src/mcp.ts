@@ -20,7 +20,7 @@ import { McpValidation } from './mcp-validation';
 import { McpRoutes } from './mcp-routes';
 import { McpUndeclared } from './mcp-undeclared';
 import { McpInvoke } from './mcp-invoke';
-import { McpSearch, type McpLoader, type McpOffer } from './mcp-search';
+import { McpSearch, type McpLoader, type McpOffer, type McpSkills } from './mcp-search';
 import { McpOutages } from './mcp-outage';
 import { installMcpTools } from './mcp-install';
 import type { McpToolsPort } from './mcp-tools-port';
@@ -176,6 +176,10 @@ export class McpTools implements McpCall {
   /** How a search offers what it found to the running call. */
   onFound(offer: McpOffer): void {
     this.finder.onFound(offer);
+  }
+  /** The skills that a search names beside the tools. */
+  alsoFind(skills: McpSkills): void {
+    this.finder.alsoFind(skills);
   }
   /** Reports a server whose tools changed, appeared or disappeared. */
   onStale(listener: (server: string) => void): void {
