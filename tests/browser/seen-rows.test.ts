@@ -97,6 +97,29 @@ responsesModel = "gpt-6-luna"
           hearing: 'received',
         });
     },
+    /** A task of an agent ends and shows in the row of the tool that started it. */
+    agentResult() {
+      const id = parseId('task', 'task_00000000000000000000000001');
+      const callId = parseId('call', 'call_00000000000000000000000099');
+      runtime.store.putRecord({
+        id,
+        sessionId: session,
+        conversationId: conversation.id,
+        state: 'completed',
+        data: { agent: 'worker', title: 'Count the boxes', finishedAt: new Date().toISOString() },
+      });
+      const add = (kind: 'agent_call' | 'agent_result', state: 'running' | 'completed') =>
+        runtime.store.transcript(session, {
+          role: 'agent',
+          origin: 'agent',
+          hearing: 'received',
+          taskId: id,
+          text: kind === 'agent_result' ? 'Twelve boxes.' : '',
+          toolEvent: { kind, state, tool: 'agent_status', source: 'worker', callId },
+        })!;
+      add('agent_call', 'running');
+      return { id, callId, revision: add('agent_result', 'completed').sequence };
+    },
     /** A job on a remote server answers while no call is running. */
     result() {
       const job = ++jobs;
@@ -194,10 +217,8 @@ async function seenWhileLooking(engine: BrowserType) {
 
     // The result arrives with no call. Looking at its folded line reads it, once.
     const first = app.result();
-    const badge = page.getByRole('button', { name: 'More, 1 unread' });
-    await badge.waitFor();
-    await badge.waitFor({ state: 'detached' });
-    expect(await app.unread()).toBe(0);
+    await eventually(async () => reports.length === 1 && (await app.unread()) === 0);
+    await page.getByRole('button', { name: 'More, 1 unread' }).waitFor({ state: 'detached' });
     expect(reports.map((body) => JSON.parse(body) as unknown)).toEqual([
       { items: [{ id: first.id, readRevision: first.revision }] },
     ]);
@@ -211,6 +232,7 @@ async function seenWhileLooking(engine: BrowserType) {
     expect(await app.unread()).toBe(1);
     await app.markUnread(first.id, first.revision);
 
+    await openedToolResult(page, app, reports);
     await hiddenAndSecondDevice(page, app, await context.newPage());
     await outOfViewAndCovered(page, app);
     await serverDrop(page, app);
@@ -222,6 +244,22 @@ async function seenWhileLooking(engine: BrowserType) {
 }
 
 type App = Awaited<ReturnType<typeof fixture>>;
+
+/** The folded row of a tool shows a title and a state only, so the result counts once opened. */
+async function openedToolResult(page: Page, app: App, reports: string[]) {
+  const before = reports.length;
+  const task = app.agentResult();
+  const row = page.locator(`#tool-${task.callId}`);
+  await row.locator('summary').waitFor();
+  await lookedLongEnough();
+  expect(await app.unread()).toBe(2);
+  expect(reports.length).toBe(before);
+  await row.locator('summary').tap();
+  await eventually(async () => (await app.unread()) === 1);
+  expect(JSON.parse(reports.at(-1)!) as unknown).toEqual({
+    items: [{ id: task.id, readRevision: task.revision }],
+  });
+}
 
 async function hiddenAndSecondDevice(page: Page, app: App, second: Page) {
   // The first result stays unread by choice, so the next one makes two.
