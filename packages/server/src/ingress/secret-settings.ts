@@ -153,16 +153,18 @@ async function listing(request: Request, options: Options, peer: string | undefi
     );
   if (request.method !== 'GET') return failed('Method not allowed', 405);
   try {
+    const snapshot = options.snapshot();
     const list = await credentialList(
-      options.snapshot(),
+      snapshot,
       {
         write: (slot) => slot.store !== 'env' && canWriteSlot(request, options, slot, peer),
         separate: isLocalOperator(request, options, peer),
       },
       options.evidence,
     );
+    const custom = snapshot.custom && isLocalOperator(request, options, peer);
     return Response.json(
-      { ...list, customVariables: isLocalOperator(request, options, peer) },
+      { ...list, ...(custom ? { customVariables: true } : {}) },
       { headers: jsonHeaders },
     );
   } catch {

@@ -26,6 +26,10 @@ Windows is untested. Command resolution, PATHEXT and `.cmd` shims are handled
 inside the platform layer using cross-spawn. Arguments remain separate strings.
 Do not put a shell command line in `command`.
 
+For a key that only one agent gets, declare
+[`env_secrets`](../../docs/runtime-contract.md#keys-per-agent) or set it on the
+agent's page in Settings.
+
 `env_allow` adds **names only**, for example `env_allow = ["CLAUDE_CONFIG_DIR"]`
 for an existing custom login directory. Values come from the parent environment
 inside the platform. Unselected values are absent. `OVH_*` (including

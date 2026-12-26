@@ -1789,6 +1789,45 @@ such process runs at a time, outside `agent_process_limit`. Nothing is stored.
 All three need a signed-in operator, from any address. Connected agents and the
 voice model have no access. Commands and environment variables stay local.
 
+### Keys per agent
+
+An ACP agent can get keys that no other process gets. The profile field
+`env_secrets` maps a variable name to a reference, never to a value:
+
+```toml
+[profile.agents.pi.env_secrets]
+OPENROUTER_API_KEY = "secret:agents/pi/OPENROUTER_API_KEY"
+# or take a variable of the server: DEEPSEEK_API_KEY = "env:DEEPSEEK_API_KEY"
+```
+
+`secret:` names an entry of the profile's `secret_store`. Keys entered in
+Settings are saved there too, and `state/preferences/agent-keys.toml` holds only
+their references. OVH reads a value just before it starts the process of that
+agent, after `env_allow` and `env`. A missing value starts nothing: the task
+fails with `rejectionCode: "agent_key_missing"` and `rejectionMessage` names the
+key. A change applies to the next task without Apply.
+
+In every line that the agent writes to OVH, on the protocol and on stderr, the
+exact value becomes `[redacted]` before the protocol record, the history, the
+diagnostics and the answer exist. A value that the agent rewrites or splits over
+several text parts is not found, and OVH does not see what the agent stores
+itself.
+
+The key goes to this process only. That is no protection against hostile local
+processes, which run with the rights of the server, and the agent can pass the
+key on to its own MCP processes. A sign-in stored in Pi or OpenCode wins over the
+key. Goose also needs `GOOSE_PROVIDER` and `GOOSE_MODEL`, in `env` or in its own
+configuration.
+
+The agent page lists `OPENROUTER_API_KEY` for Pi, OpenCode and Goose, plus what
+the profile declares. `GET /v1/settings/secrets` reports each key as set or
+missing and never returns a value. `POST /settings/secrets` with the reference
+`agent.<name>.<VARIABLE>` saves one, and `DELETE /v1/settings/secrets` removes
+it. A signed-in operator may do this from anywhere for the listed variables.
+Naming another variable is as powerful as a command and needs the operator at
+the server. Removing an agent in Settings deletes the keys that Settings stored
+for it. Connected agents and the voice model have no access.
+
 ```toml
 [profile.agents.codex]
 backend = "acp"
