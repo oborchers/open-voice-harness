@@ -323,7 +323,10 @@ export class VoiceIdle {
   }
   close(preserveRead = false): void {
     if (!preserveRead) this.hangUp.clear();
+    // Closing frees what was never sent. It waits for the next provider, not for the ending one.
+    this.injecting = true;
     this.delivery?.disconnected(preserveRead);
+    this.injecting = false;
     this.reply.reset();
     this.interruption.reset();
     this.interruption.activity(false);

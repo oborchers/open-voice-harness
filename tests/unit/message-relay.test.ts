@@ -577,6 +577,26 @@ for (const { waiting, busy, dropNoticed } of drops)
     }
   });
 
+test('hanging up hands a never sent message from between calls to the closing provider once', () => {
+  const f = setup(unacknowledged);
+  try {
+    f.control({ type: 'finish' });
+    const id = f.messages.notify(notice).message.id;
+    const next = f.newClient();
+    f.hello(next, { newStart: true });
+    f.time.advance(500);
+    expect(f.messages.get(id).attempts).toHaveLength(1);
+    const { clientGen, providerGen, playbackEpoch } = f.state();
+    f.relay.receive(
+      next.link,
+      JSON.stringify({ type: 'finish', clientGen, providerGen, playbackEpoch }),
+    );
+    expect(f.messages.get(id).attempts.map(({ state }) => state)).toEqual(['interrupted']);
+  } finally {
+    f.finish();
+  }
+});
+
 test('hanging up with a notice that was never sent hands nothing to the closing provider', () => {
   const f = setup(unacknowledged);
   try {
