@@ -67,7 +67,7 @@ for (const spoken of [false, true]) {
       ).toBe(true);
       expect(JSON.stringify(frames)).not.toContain('"notify"');
       expect(contributions.every((part) => !Object.hasOwn(part, 'readAloud'))).toBe(true);
-      frames.forEach((frame) => input.ack(frame.event_id, 100));
+      frames.forEach((frame) => input.ack(frame.event_id));
       expect(events).toEqual([
         { type: 'injectAck', providerGen: 1, id: 'request', mode: 'silent' },
         { type: 'injectAck', providerGen: 1, id: 'answer', mode: spoken ? 'spoken' : 'silent' },

@@ -3,7 +3,6 @@ import { accountLateVoice } from './gpt-accounting';
 import type { GptRecording } from './gpt-recording';
 import type { GptInjectionReceipts } from './gpt-injection';
 import { ownCommandId, startupInstructionEvent } from './gpt-injection';
-import type { ClientDispatcher } from './client-dispatcher';
 import type { Responses } from './responses';
 import {
   errorTarget,
@@ -14,7 +13,7 @@ import {
 import { gptAppendAcknowledgments, gptProviderEvents } from './provider-events';
 import { observeGptEvent, transcriptEvents } from './gpt-event-observation';
 import { gptFinalUsage, gptUsage, withGptPriceVersion } from './gpt-usage';
-import { gptTranscript, number, object, text } from './protocol';
+import { gptTranscript, object, text } from './protocol';
 
 interface GptEventPort {
   generation(): number;
@@ -25,7 +24,6 @@ interface GptEventPort {
   model(): string | undefined;
   contextLimit(): number | undefined;
   recording(): GptRecording | undefined;
-  client(): ClientDispatcher | undefined;
   responses(): Responses | undefined;
   socket(): LiveSocket | undefined;
   receipts(): GptInjectionReceipts;
@@ -36,7 +34,7 @@ interface GptEventPort {
   error(code: string, diagnostic?: ProviderDiagnostic): void;
   ended(reason: string): void;
   started(event: Record<string, unknown>): void;
-  ack(id: string, offset?: number): void;
+  ack(id: string): void;
   setContextUsed(tokens: number): void;
   observeSpeech(): void;
 }
@@ -71,13 +69,11 @@ export class GptEvents {
       return;
     }
     if (this.port.updates().some((update) => update.event(type, event))) return;
-    this.port.client()?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;
     else if (type === gptProviderEvents.outputAudioDelta) this.outputActivity(event);
     else if (transcriptEvents.includes(type)) this.transcript(type, event);
-    else if (gptAppendAcknowledgments.includes(type))
-      this.port.ack(text(event['client_event_id']), number(event['end_ms']));
+    else if (gptAppendAcknowledgments.includes(type)) this.port.ack(text(event['client_event_id']));
     else this.delegationEvent(type, event);
   }
   private delegationEvent(type: string, event: Record<string, unknown>): void {

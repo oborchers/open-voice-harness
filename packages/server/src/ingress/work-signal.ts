@@ -1,8 +1,6 @@
 import type { Store } from '@ovh/core';
 import type { AudioWork, LiveAdapter, LiveEvent, Scheduler, SessionId } from '@ovh/core/contracts';
 
-/** Client delegation starts its model turn without any event. */
-const delegationPollMs = 500;
 /** A delegation that reports no step for this long hangs, so silence hands the turn back. */
 export const delegationHangMs = 180_000;
 
@@ -22,7 +20,6 @@ export class WorkSignal {
   private queued = false;
   private progressAt: number | undefined;
   private cancelHang: (() => void) | undefined;
-  private cancelPoll: (() => void) | undefined;
   private readonly unsubscribe: (() => void)[];
 
   constructor(
@@ -49,7 +46,6 @@ export class WorkSignal {
     this.reported = false;
     this.stop();
     this.refresh();
-    if (this.options.live.capabilities.toolMode === 'client') this.poll();
   }
 
   /** A step of the delegation shows that it has not stopped. */
@@ -69,9 +65,8 @@ export class WorkSignal {
   }
 
   stop(): void {
-    this.cancelPoll?.();
     this.cancelHang?.();
-    this.cancelPoll = this.cancelHang = undefined;
+    this.cancelHang = undefined;
     this.progressAt = undefined;
   }
 
@@ -82,14 +77,6 @@ export class WorkSignal {
 
   private now(): number {
     return this.options.store.voice.now();
-  }
-
-  private poll(): void {
-    this.cancelPoll = this.options.scheduler.after(delegationPollMs, () => {
-      if (!this.options.attached()) return;
-      this.refresh();
-      this.poll();
-    });
   }
 
   private refresh(): void {

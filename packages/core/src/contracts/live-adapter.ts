@@ -2,18 +2,13 @@ import type {
   LiveSettingOption,
   AdapterSettingValue,
   DetectorConfig,
-  ExternalEnvelope,
   IdleConfig,
-  JsonValue,
   LiveAdapterDescriptor,
   LiveCapabilities,
   LiveConnect,
   LiveEvent,
   ModelConfig,
-  ProfileText,
-  TaskText,
 } from './generated';
-import type { ModelProvider } from './model';
 import type {
   Digest,
   LiveAdapter,
@@ -74,24 +69,12 @@ export interface ResolvedLive {
   capabilities: LiveCapabilities;
   offerTools: boolean;
   hostedTools: readonly string[];
-  needsDispatcher: boolean;
   canonicalTools?: boolean;
-  readOnlyTools?: boolean;
   summary: boolean;
   recording?: {
     maxAgeMs: number;
     configuration(input: LiveConnect): { inherited: object; overrides: string[] };
   };
-}
-
-export interface ClientDispatcherPorts {
-  model: ModelProvider;
-  instructions: ProfileText;
-  task: TaskText;
-  envelope(text: string): ExternalEnvelope;
-  validate(name: string, input: JsonValue): boolean;
-  now(): number;
-  strings: { clarify: string; progress: string; workingFolder?: string; folderChoices?: string };
 }
 
 export type LiveSecret = () => string | Promise<string>;
@@ -160,7 +143,6 @@ export interface LiveAdapterPorts {
   webRtc?: WebRtcProvider;
   /** The provider's own voice list, where it has one. */
   voices?: ProviderVoices | undefined;
-  dispatcher?: ClientDispatcherPorts;
   delegatedUsage?(this: void, event: DelegatedUsage): void;
   lateVoiceUsage?: VoiceUsageObserver;
 }

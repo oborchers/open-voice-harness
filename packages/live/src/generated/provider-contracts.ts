@@ -23,11 +23,6 @@ export interface GptConnectionOptions {
   backendEffort?: "provider-default" | "none" | "low" | "medium" | "high" | "xhigh" | "max";
   speechEagerness?: "low" | "medium" | "high";
   wakeThreshold?: number;
-  delegation?: "responses" | "client";
-  /**
-   * Client pending-confirmation lifetime in seconds. Zero disables it (default).
-   */
-  confirmationTimeoutSeconds?: number;
   provider?: GptLiveOptions;
 }
 /**

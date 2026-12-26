@@ -197,21 +197,13 @@ function MoreAgents({ children }: { children: React.ReactNode[] }) {
   );
 }
 
-function AgentControls({ name, agent, target, locked, unlock, onboarding }: AgentProps) {
+function AgentControls({ agent, target, locked, unlock, onboarding }: AgentProps) {
   return (
     <>
-      {target && (
-        <AgentDetails
-          target={target}
-          label={agentLabel(name)}
-          unlock={unlock}
-          compact={onboarding}
-        />
-      )}
+      {target && <AgentDetails target={target} unlock={unlock} compact={onboarding} />}
       {agent?.configured && (
         <IncomingHandoffs
           agent={agent}
-          inherited={target?.inheritsHandWork === true}
           locked={locked.includes('handWork')}
           unlock={unlock}
           onboarding={onboarding}
@@ -229,13 +221,11 @@ function AgentControls({ name, agent, target, locked, unlock, onboarding }: Agen
 
 function IncomingHandoffs({
   agent,
-  inherited,
   locked,
   unlock,
   onboarding,
 }: {
   agent: CapabilityAgent;
-  inherited: boolean;
   locked: boolean;
   unlock: Unlock;
   onboarding: boolean;
@@ -251,11 +241,7 @@ function IncomingHandoffs({
   return (
     <SwitchRow
       label={`Let connected agents hand work to ${agentLabel(agent.name)}`}
-      detail={
-        inherited
-          ? 'Allows connected programs with submit access to send tasks here. The voice also inherits this setting until you set its own permission above.'
-          : 'Allows connected programs that already have submit access to send tasks here.'
-      }
+      detail="Allows connected programs that already have submit access to send tasks here."
       checked={agent.handWork}
       disabled={unlock.busy || locked}
       change={(on) => unlock.change({ handWork: { [agent.name]: on } })}

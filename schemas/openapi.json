@@ -12591,7 +12591,7 @@
                 "additionalProperties": {
                   "type": "boolean"
                 },
-                "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
+                "description": "Retired with client delegation. Read only to keep its limit after the update."
               },
               "agent_jobs": {
                 "type": "object",
@@ -13049,7 +13049,7 @@
                 "additionalProperties": {
                   "type": "boolean"
                 },
-                "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
+                "description": "Retired with client delegation. Read only to keep its limit after the update."
               },
               "agent_jobs": {
                 "type": "object",
@@ -13291,7 +13291,6 @@
                 "items": {
                   "enum": [
                     "none",
-                    "client",
                     "responses",
                     "native"
                   ]
@@ -13475,7 +13474,6 @@
             "type": "string",
             "enum": [
               "none",
-              "client",
               "responses",
               "native"
             ]
@@ -22315,12 +22313,6 @@
               }
             }
           },
-          "voiceWork": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "boolean"
-            }
-          },
           "handWork": {
             "type": "object",
             "additionalProperties": false,
@@ -22560,18 +22552,8 @@
           "voice": {
             "enum": [
               "allowed",
-              "ask-to-enable",
               "disabled"
             ]
-          },
-          "voiceWork": {
-            "type": "boolean"
-          },
-          "voiceWorkLocked": {
-            "type": "boolean"
-          },
-          "inheritsHandWork": {
-            "type": "boolean"
           },
           "handWork": {
             "type": "boolean"
@@ -24161,7 +24143,6 @@
             "properties": {
               "source": {
                 "enum": [
-                  "dispatcher",
                   "live-reasoning",
                   "voice"
                 ]

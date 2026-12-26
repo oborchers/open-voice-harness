@@ -77,6 +77,8 @@ export function agentToolCatalog(options: {
 interface AgentToolPorts {
   registry: ToolRegistration;
   agents: AgentToolService;
+  /** Agents that an old client delegation line still keeps from handoffs. */
+  blocked?: (agent: string) => boolean;
   workingFolder?: (name: string, selection: FolderSelection) => AgentWorkingFolder;
   answer: (value: RequestAnswer) => Promise<RequestAnswer>;
   prompt: (text: string) => TaskText;
@@ -174,6 +176,14 @@ export function registerAgentTools(ports: AgentToolPorts): void {
             (definition.name === 'agent_submit' && typeof args['working_folder'] === 'string'))
         )
           throw new InputError('Working folder selection requires the user conversation');
+        if (
+          typeof args['agent'] === 'string' &&
+          (definition.name === 'agent_working_folder' || definition.name === 'agent_submit') &&
+          ports.blocked?.(args['agent'])
+        )
+          throw new InputError(
+            'Handoffs to this agent are off, because an old voice_agent_targets line blocks it. Nothing was sent.',
+          );
         return handlers[definition.name]!(args, context);
       },
       definition.parameters,

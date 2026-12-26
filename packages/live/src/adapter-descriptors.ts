@@ -124,12 +124,7 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   protocolRevision: fakeLiveCapabilities.protocolRevision,
   audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: [], manualStop: 'unsupported' },
-  settings: [
-    choice('delegation', 'Delegation', ['none', 'client'], 'none', 'profile'),
-    betweenCallMessagesSpoken,
-    sessionTime,
-    costLimit,
-  ],
+  settings: [betweenCallMessagesSpoken, sessionTime, costLimit],
   secrets: [],
   tools: { modes: ['none'], hostedTools: [] },
   // The fake adapter retains the complete envelope in memory.
@@ -140,7 +135,6 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
 
 const responsesFields = {
   applies: 'next-response',
-  visibleWhen: { key: 'delegation', value: 'responses' },
 } as const;
 
 const [firstResponsesModel, ...otherResponsesModels] = responsesModels;
@@ -236,33 +230,13 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       writable: 'profile',
       minimum: 1,
     },
-    choice('delegation', 'Delegation', ['responses', 'client'], 'responses', 'profile'),
-    {
-      key: 'clientReadOnly',
-      label: 'Read-only client delegation',
-      kind: 'boolean',
-      writable: 'profile',
-      description: 'Limit client delegation to tools classified as read-only.',
-      visibleWhen: { key: 'delegation', value: 'client' },
-    },
     ...responsesSettings,
-    {
-      key: 'confirmationTimeoutSeconds',
-      label: 'Confirmation timeout',
-      kind: 'integer',
-      writable: 'profile',
-      default: 0,
-      minimum: 0,
-      maximum: 3600,
-      unit: 's',
-      visibleWhen: { key: 'delegation', value: 'client' },
-    },
   ],
   secrets: [
     { slot: 'api_key', label: 'OpenAI API key', required: true, defaultEnv: 'OPENAI_API_KEY' },
   ],
   tools: {
-    modes: ['responses', 'client'],
+    modes: ['responses'],
     hostedTools: ['web_search', 'file_search', 'code_interpreter', 'image_generation'],
   },
   context: {

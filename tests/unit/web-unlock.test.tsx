@@ -168,9 +168,7 @@ test('agent actions, checks and default choices reflect the active route', async
     workingFolder: '/fixture/usual',
     folderSource: 'OVH working folder',
     voice: 'allowed',
-    voiceWork: true,
     handWork: false,
-    inheritsHandWork: true,
     recovery: 'lost',
     check: true,
     actions: ['questions', 'permissions', 'cancel', 'working-folder'],
@@ -195,9 +193,7 @@ test('agent actions, checks and default choices reflect the active route', async
       name: 'paused',
       source: 'Project configuration',
       executionRoute: 'unknown',
-      voice: 'ask-to-enable',
-      voiceWork: false,
-      voiceWorkLocked: true,
+      voice: 'disabled',
       handWork: false,
       check: true,
       actions: [],
@@ -226,8 +222,7 @@ test('agent actions, checks and default choices reflect the active route', async
   };
   await details('relay', 'the adapter can attempt to reconnect', 'no check that can run without');
   await click('All agents');
-  await details('paused', 'Enable voice handoffs to check and use this agent');
-  expect(control('Allow voice handoffs to paused').hasAttribute('disabled')).toBe(true);
+  await details('paused', 'The active voice configuration cannot send work');
   await click('All agents');
   await details('offline', 'The active voice configuration cannot send work');
   await click('All agents');
@@ -256,9 +251,6 @@ test('agent actions, checks and default choices reflect the active route', async
   });
   await settle();
   expect(app.log).toContain('select agent codex');
-  await openAgent('Codex');
-  await click('Allow voice handoffs to Codex');
-  expect(changes(app).at(-1)).toEqual({ voiceWork: { codex: false } });
 });
 
 test('search saves the chosen option, with a URL where the service needs one', async () => {
