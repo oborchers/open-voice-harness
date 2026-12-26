@@ -116,8 +116,8 @@ enforced checks and the remaining limits of record-kind ownership checks.
   separate decision on a specific action. An ordinary reply grants no permission.
 - **File** means stored bytes of one conversation under an `upl_` ID: an upload, or the copy
   of a result file that gets an artifact. Messages and texts can show images. A PDF, HTML,
-  audio or video File gets a file artifact. OVH reads text from PDF and HTML, never what
-  audio or video hold.
+  audio or video File gets a file artifact. For it OVH reads text from PDF and HTML, none
+  from audio or video. A typed attachment can still take these to a model that accepts them.
 - **Artifact** means a text or a file shown beside its conversation. At most one per
   conversation is open. It survives calls and restarts. A text artifact has versions: the
   user, the model and other senders change it, and every change names the version it was
