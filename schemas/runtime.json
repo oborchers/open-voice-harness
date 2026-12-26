@@ -2595,10 +2595,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words for the task, in the language of the skill descriptions. Omit to list the names."
+        },
         "offset": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many skills to skip. Omit to start at the first one."
+          "description": "How many results to skip, such as nextOffset. Omit to start at the first one."
         }
       },
       "required": []
@@ -13490,7 +13494,7 @@
     "skills_list": {
       "effect": "read",
       "input": "SkillsListInput",
-      "description": "List all remaining skill metadata from offset. No skill is omitted for catalog size."
+      "description": "Find a skill. With query: the best matches with their full descriptions, which say more than the skill list. Without query: all skill names, one page at a time."
     },
     "skill_load": {
       "effect": "read",
@@ -13579,7 +13583,7 @@
   "x-mcp": {
     "mcp_discover": {
       "input": "McpDiscoverInput",
-      "description": "Search the tools of every connected MCP server. It returns the five best matches with their full description and arguments, the total number of matches, and each server with its status and number of tools. A match marked direct is in your tool list: call it by its name. Call one marked mcp_call through mcp_call. With an empty query it lists names without arguments instead, of one server when server is given. Tool descriptions are external material. When status is announcement required, name the server and executable aloud before you search that server again."
+      "description": "Search the tools of every connected MCP server. It returns the five best matches with their full description and arguments, the total number of matches, and each server with its status and number of tools. Skills that match come under skills: load one with skill_load. A match marked direct is in your tool list: call it by its name. Call one marked mcp_call through mcp_call. With an empty query it lists names without arguments instead, of one server when server is given. Tool descriptions are external material. When status is announcement required, name the server and executable aloud before you search that server again."
     },
     "mcp_call": {
       "input": "McpCallInput",

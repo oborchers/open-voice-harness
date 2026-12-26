@@ -26,7 +26,38 @@ run had a handoff.
 | catalog | where is a shipment                          | the tool of the large catalog was called |
 | none    | mental arithmetic                            | no tool was called                       |
 
-Each kind exists in German and English. A spoken name carries no hyphens and no capitals, so
+Each kind exists in German and English.
+
+### Choosing one of many skills
+
+`--cases skill` asks whether a model loads the right skill. The home of such a run also holds 80
+invented skills, several of which sound alike, from
+[`skills.ts`](../tests/live/tool-choice/skills.ts). These cases are no core flow of a release and
+run only when asked for.
+
+| Request                                     | Passes when                  |
+| ------------------------------------------- | ---------------------------- |
+| file a bill that arrived                    | `receipt-capture` was loaded |
+| record a meter reading                      | `meter-readings` was loaded  |
+| who owes whom, told late in the description | `shared-ledger` was loaded   |
+| when to leave for an appointment            | `departure-time` was loaded  |
+| tune a guitar, which no skill covers        | no skill was loaded          |
+
+Listing or searching skills is allowed, and reading a listed `SKILL.md` counts as loading it.
+Another skill loaded on the way to the right one, and a call that only reads, such as listing notes,
+before or after it, are named as a flaw and fail nothing.
+
+The `input tokens` column of every report holds the input of the first step that the provider
+reported: of the call for Gemini Live, of the reasoning model for GPT-Live, whose voice model
+reports time only. A `-` means that no such report came, as when GPT-Live answers without a
+handoff. To compare two states, run the same command on each commit:
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live --cases skill --runs 20 --offer-runs 0 --max-usd 2 --report gpt-skill.json
+bun tests/live/tool-choice-probe.ts --provider gemini-live --cases skill --runs 20 --offer-runs 0 --max-usd 2 --report gemini-skill.json
+```
+
+A spoken name carries no hyphens and no capitals, so
 `codex review` and `SH4821` count as `codex-review` and `SH-4821`, for the score and for the
 replacement servers. Any other letter or digit is a wrong name. A run passes when the caller got the right result: the
 wanted call took effect, nothing else and nothing twice did, and the answer states it without a
@@ -466,3 +497,46 @@ Commit `f3de7f19`, model `gemini-live-1`, spoken requests, headless Chromium.
 | English      | 1 of 1                | 1 of 1                 | 1.0 s                     | 2.1 s                      |
 
 The calls on an iPhone are in [start of playback](iphone-call-test.md#start-of-playback).
+
+### 2026-12-26, Gemini Live 1 and GPT-Live 1.1, short skill overview (DR-2028)
+
+Spoken requests with the case `skill`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning
+model `gpt-6-luna`. Three states of the overview:
+
+- **full:** commits `f4de1a18` and `8cad1dd5`, the probe on the old product, every full description.
+- **first:** commit `00b8549f`, the first sentence only, at most 100 characters.
+- **when:** commit `9f2d65f5`, the first sentence and the sentence that says when the skill applies.
+
+Right skill loaded, of the runs in German and English together. Counted from the recorded calls in
+the same way for all states, not from the score, which changed after the first state.
+
+| Request             | GPT full | GPT first | GPT when | Gemini full | Gemini first | Gemini when |
+| ------------------- | -------- | --------- | -------- | ----------- | ------------ | ----------- |
+| departure time      | 2 of 2   | 2 of 2    | 4 of 4   | 1 of 4      | 4 of 4       | 3 of 4      |
+| file a receipt      | 2 of 2   | 2 of 2    | 4 of 4   | 3 of 4      | 4 of 4       | 4 of 4      |
+| meter reading       | 2 of 2   | 2 of 2    | 2 of 2   | 2 of 2      | 2 of 2       | not run     |
+| who owes whom       | 2 of 2   | 1 of 6    | 4 of 4   | 2 of 4      | 4 of 6       | 4 of 4      |
+| all with a skill    | 8 of 8   | 7 of 12   | 14 of 14 | 8 of 14     | 14 of 16     | 11 of 12    |
+| none fits or loaded | 2 of 2   | 2 of 2    | 6 of 6   | 2 of 2      | 2 of 2       | not run     |
+
+The first runs also asked to scale a recipe. That is right without a skill, so the meter reading
+replaced it and it is not counted here.
+
+| Input tokens of the first step | full             | first            | when             |
+| ------------------------------ | ---------------- | ---------------- | ---------------- |
+| GPT-Live, reasoning model      | 26,300 to 26,735 | 15,197 to 15,220 | 16,649 to 16,736 |
+| Gemini Live                    | 18,898 to 19,220 | 12,193 to 12,325 | 12,918 to 13,021 |
+
+- **Other kinds on `00b8549f`.** `session`, `own` and `catalog`: 6 of 6 for Gemini, 5 of 6 for
+  GPT-Live, which heard `SH 4A21` for `SH-4821` in the failed run.
+- **One run without a fitting skill timed out** on `9f2d65f5`: GPT-Live, English. The provider
+  transcribed nothing and gave no answer. No skill was loaded. The other five such runs passed.
+- **Gemini searched for skills with `mcp_discover`**, before the change and after it, when that
+  search began to name them.
+- **Gemini looked through notes and calendar first** at times. On `00b8549f` two runs about who
+  owes whom reached the limit of eight tool calls before they loaded anything.
+- **The first sentence alone was too little for GPT-Live.** The skill for who owes whom says in its
+  third sentence when it applies. The voice model asked the caller itself and handed nothing over.
+  With that sentence in the overview it handed over in every run.
+
+At least 2.22 USD was spent on these runs.

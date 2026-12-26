@@ -496,6 +496,35 @@ test('a model that asks for the names of a slow server is not kept waiting', asy
   expect(await own).toMatchObject({ total: 1 });
 }, 20_000);
 
+test('the search over all servers also names the skills that match', async () => {
+  const description = 'Files a receipt. Use when a bill arrives.';
+  const search = async (extra: string, input: { query: string; server?: string }) => {
+    const options = workspace(extra);
+    servers(options, { desk: httpPeer({ tools: [ask] }).url });
+    put(
+      join(options.home, 'skills/receipt-capture/SKILL.md'),
+      `---\nname: receipt-capture\ndescription: ${description}\n---\nbody`,
+    );
+    const app = launch(options);
+    await loaded(app, 'desk');
+    return app.mcp.discover(input);
+  };
+  const skills = [{ name: 'receipt-capture', description, call: 'skill_load' }];
+  const alone = await search('', { query: 'receipt' });
+  expect(alone).toMatchObject({
+    total: 0,
+    skills,
+    next: expect.stringContaining('skill_load') as string,
+  });
+  const beside = await search('', { query: 'session bill' });
+  expect(beside).toMatchObject({ total: 1, skills });
+  expect(beside).not.toHaveProperty('next');
+  expect(await search('', { query: 'session' })).not.toHaveProperty('skills');
+  expect(await search('', { query: 'receipt', server: 'desk' })).not.toHaveProperty('skills');
+  const unloadable = '[profile.tools]\nenabled=["mcp_discover","mcp_call"]';
+  expect(await search(unloadable, { query: 'receipt' })).not.toHaveProperty('skills');
+}, 20_000);
+
 test('a name that no server has gets the same answer through mcp_call', async () => {
   const app = launch(workspaceWithDesk());
   await loaded(app, 'desk');

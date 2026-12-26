@@ -14,7 +14,7 @@ import {
   liveStartupContextSize,
   startupInstructionBudget,
 } from '@ovh/live';
-import { sourceMetadata } from '@ovh/tools';
+import { skillSearchHint, sourceMetadata } from '@ovh/tools';
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
 import { instructionReader } from './instruction-reader';
 
@@ -54,14 +54,15 @@ function setting(loaded: Workspace, key: string, text: string): Part {
   return { source: `${file} (${key})`, text };
 }
 
-export function instructionSources(sources: ResolvedSources): Part[] {
+/** A skill opens by its name. Without `skill_load` only its path does, so the overview keeps it. */
+export function instructionSources(sources: ResolvedSources, loadsByName: boolean): Part[] {
   const parts = sources.instructions
     .filter(({ trusted }) => trusted)
     .map(({ path, text }) => ({ source: path, text }));
   if (sources.skills.length || sources.agentDefinitions?.length)
     parts.push({
       source: catalogSource,
-      text: sourceMetadata(sources, { includeSkillPaths: true }),
+      text: sourceMetadata(sources, { includeSkillPaths: !loadsByName }),
     });
   return parts;
 }
@@ -265,7 +266,7 @@ function composeBackend(
     references.delete(catalog);
     const guide = {
       source: catalogSource,
-      text: `The full skill and agent catalog is included below. If the voice model asks you to retrieve it, use the inline catalog to handle the caller's request directly. Do not call ${instructionReader} for instruction source ${catalog + 1}; it is already included here.`,
+      text: `The skill and agent catalog is included below. If the voice model asks you to retrieve it, use the inline catalog to handle the caller's request directly. Do not call ${instructionReader} for instruction source ${catalog + 1}; it is already included here.`,
     };
     return compose([...prefix, guide], backend ? undefined : timestamp, {
       deferred: references,
@@ -309,12 +310,13 @@ function composeLivePrompt(
 function skillGuide(tools: readonly LiveTool[], adapter: string, resolved: ResolvedLive): string {
   const canUse = (tool: string) =>
     tools.some(({ name }) => name === tool) && liveCanReadInstructions(adapter, resolved, tool);
+  const search = canUse('skills_list') ? ` ${skillSearchHint}` : '';
   const usage = canUse('skill_load')
-    ? 'A matching skill is a capability you can use. Call skill_load with the skill name and no resource, then follow its guidance within your permissions.'
+    ? 'A matching skill is a capability you can use. Call skill_load with the skill name and no resource before you use other tools for that task, then follow its guidance within your permissions.'
     : canUse('read')
       ? 'A matching skill is a capability you can use. Run it by using the read tool through your tool interface or delegation to open the listed SKILL.md, then follow its guidance within your permissions.'
       : 'This call has no usable read tool. You can use skills only through a configured agent that can access them, when agent delegation is available.';
-  return `Skills are instructions, not callable tools. ${usage} When asked what skills you know, describe the skills in the catalog. When asked whether you can do something covered by a skill, say you can use that skill if you can read it. Native agent definitions are catalog entries, not callable tools or configured runtime agents.`;
+  return `Skills are instructions, not callable tools. ${usage}${search} When asked what skills you know, describe the skills in the catalog. When asked whether you can do something covered by a skill, say you can use that skill if you can read it. Native agent definitions are catalog entries, not callable tools or configured runtime agents.`;
 }
 
 function callInventory(
@@ -332,10 +334,16 @@ function callInventory(
       .map(({ name }) => name),
     ...[...catalog.hostedTools, ...providerTools].map(({ type }) => type),
   ]);
+  // A speaking model that gets the declarations itself would read every name a second time.
+  const declared = liveInstructionMeasurement(input.adapter).declaresToSpeaker;
   return {
     source: 'call tool inventory',
     text: [
-      `Callable tools at the start of this call, including through delegation: ${JSON.stringify([...names])}.`,
+      ...(declared
+        ? []
+        : [
+            `Callable tools at the start of this call, including through delegation: ${JSON.stringify([...names])}.`,
+          ]),
       ...(names.has('mcp_discover')
         ? [
             'Report not_sent as not delivered and unknown as uncertain. Never replay old answers or approvals.',
