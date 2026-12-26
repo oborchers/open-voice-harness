@@ -306,8 +306,9 @@ async function runReconnect(request: DisturbedRequest): Promise<DisturbedResult>
   const ears: Ears = { request, errors: [], costUsd: 0 };
   const connections = capture?.connections;
   const run = { provider, language, marks, ...times };
+  const said = recorded.call.turns[1]?.answer ?? '';
   const judge = ({ before, after, answer = null }: HeardParts) =>
-    judgeReconnect({ ...run, before, after, answer });
+    judgeReconnect({ ...run, before, after, answer, said });
   if (!connections || !times.reached)
     return result('reconnect', request, recorded, ears, judge({ before: null, after: null }));
   const first = connections.slice(0, 1);

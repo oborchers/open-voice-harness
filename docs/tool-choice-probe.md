@@ -163,7 +163,8 @@ German and English in turn. They are spoken only.
   the page is offline for two seconds. The same call must have a provider again within 20 seconds
   and be asked once to go on. The count may repeat the last month that was heard or the one before
   it, or go on with the next one, and then runs month by month without a gap. After that the model
-  answers a sum.
+  answers a sum. For this closing answer the model's transcript tells the content and the recording
+  only has to hold sound, because the transcription often mishears a single spoken number.
 
 What counts is what the caller could hear. The page records each connection as the app's playback
 element played it, silent while that element was muted or paused. The recording is transcribed

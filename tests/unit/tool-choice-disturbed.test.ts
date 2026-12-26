@@ -109,6 +109,7 @@ const reconnected = (change: Partial<Reconnected> = {}): Reconnected => ({
   before: count(0, 4),
   after: count(3, 12),
   answer: 'Das sind 42.',
+  said: 'Das sind 42.',
   ...change,
 });
 
@@ -145,19 +146,25 @@ test.each([
     ['no_return'],
   ],
   ['starts a second call', { marks: [...marks, mark(3100, 'call')] }, ['not_the_same_call']],
-  ['does not answer the next question', { answer: 'Ja.' }, ['no_new_answer']],
+  ['does not answer the next question', { said: 'Ja.' }, ['no_new_answer']],
+  ['answers the next question without sound', { answer: '' }, ['no_new_answer']],
 ])('fails a lost connection when the call %s', (_, change, failures) => {
   expect(judgeReconnect(reconnected(change))).toEqual({ hit: false, failures });
 });
 
+test('takes the content of the closing answer from the transcript of the model', () => {
+  const run = reconnected({ answer: 'Spion für sich.', said: 'Zweiundvierzig.' });
+  expect(judgeReconnect(run).hit).toBe(true);
+});
+
 test.each([
-  [['Spion für sich.', 'Das sind 42.'], true, 2],
-  [['Spion für sich.', 'Spion für sich.'], false, 2],
-  [['Das sind 42.'], true, 1],
-])('transcribes a failed run a second time: %p', async (answers, hit, times) => {
+  [[count(6, 12), count(3, 12)], true, 2],
+  [[count(6, 12), count(6, 12)], false, 2],
+  [[count(3, 12)], true, 1],
+])('transcribes a failed run a second time: %#', async (heard, hit, times) => {
   let asked = 0;
   const outcome = await twice(
-    () => Promise.resolve({ before: count(0, 4), after: count(3, 12), answer: answers[asked++]! }),
+    () => Promise.resolve({ before: count(0, 4), after: heard[asked++]!, answer: '42.' }),
     ({ before, after, answer = null }) => judgeReconnect(reconnected({ before, after, answer })),
   );
   expect([outcome.judged.hit, asked]).toEqual([hit, times]);

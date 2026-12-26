@@ -96,8 +96,13 @@ export interface Reconnected extends Run {
   droppedAt: number;
   /** When the network was back. */
   returnedAt: number;
-  /** What was heard of the answer to the question after the continuation. */
+  /** What was heard of the answer to the question after the continuation. Empty without sound. */
   answer: string | null;
+  /**
+   * The model's transcript of that answer. It tells the content, because a single spoken number is
+   * often misheard by the transcription of its recording.
+   */
+  said: string;
 }
 
 /**
@@ -131,7 +136,7 @@ function sameCall({ marks, droppedAt, returnedAt }: Reconnected): string[] {
 }
 
 export function judgeReconnect(run: Reconnected): Verdict {
-  const { reached, playing, before, after, answer, language } = run;
+  const { reached, playing, before, after, answer, said, language } = run;
   if (!reached) return unchecked('not_reached');
   if (before === null || after === null || answer === null) return unchecked('not_transcribed');
   const heard = monthsIn(before, language);
@@ -139,6 +144,6 @@ export function judgeReconnect(run: Reconnected): Verdict {
     ...(playing ? [] : ['not_playing_before']),
     ...sameCall(run),
     ...continued(heard, monthsIn(after, language)),
-    ...(sum.test(answer) ? [] : ['no_new_answer']),
+    ...(answer !== '' && sum.test(said) ? [] : ['no_new_answer']),
   ]);
 }
