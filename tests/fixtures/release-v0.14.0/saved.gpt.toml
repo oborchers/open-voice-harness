@@ -1,0 +1,9 @@
+[live.adapters.gpt-live]
+configVersion = 1
+
+[live.adapters.gpt-live.values]
+voice = "marin"
+transport = "websocket"
+audioFormat = "pcm16"
+interruptionSource = "local"
+maxCostUsd = 2

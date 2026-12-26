@@ -1,5 +1,9 @@
 import type { logLevel } from '../platform/process-diagnostics';
-import { validateSearchConfig, withoutClientDelegation, withoutSetupLines } from '@ovh/live';
+import {
+  validateSearchConfig,
+  withoutClientDelegation,
+  withoutRemovedAdapterSettings,
+} from '@ovh/live';
 import { keepClientDelegationLimit } from './client-delegation-limit';
 import { validateSecretName } from '../platform/secrets';
 import { effectiveConfig, parseConfig } from '@ovh/core';
@@ -184,13 +188,14 @@ export function resolveConfiguration(
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
-/** Lines of earlier versions that must not stop the start. */
+/** TRANSITION CODE for the update from v0.14.0, see previous-release.ts in live. */
 function migrateProfile(
   profile: EffectiveConfig['values']['profile'],
   warn: (message: string) => void,
 ): void {
   const { live } = profile;
-  const old = withoutClientDelegation(withoutSetupLines(live.adapters ?? {}, warn), warn);
+  const blocks = withoutRemovedAdapterSettings(live.adapters ?? {}, warn);
+  const old = withoutClientDelegation(blocks, warn);
   if (live.adapters) live.adapters = old.blocks;
   keepClientDelegationLimit(profile, old.limit, warn);
 }

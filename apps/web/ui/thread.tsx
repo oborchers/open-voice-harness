@@ -87,6 +87,29 @@ function FollowSentMessage({ sentCount }: { sentCount: number }) {
   return null;
 }
 
+/**
+ * The end of a call brings the reader to the end of the history, wherever they were reading
+ * during it. From there on the thread follows later content, and they are free to move up again.
+ */
+export function FollowCallEnd({
+  inCall,
+  calling,
+}: {
+  /** The call of this browser belongs to the conversation in view. */
+  inCall: boolean;
+  /** This browser holds a call, in this conversation or another. */
+  calling: boolean;
+}) {
+  const scrollToBottom = useThreadViewport((viewport) => viewport.scrollToBottom);
+  const held = useRef(inCall);
+  useEffect(() => {
+    if (held.current && !calling) scrollToBottom({ behavior: 'instant' });
+    // The view can stop being the call's own a moment before the call is over.
+    held.current = calling && (inCall || held.current);
+  }, [inCall, calling, scrollToBottom]);
+  return null;
+}
+
 function useDestinationFocus(
   env: BrowserEnv,
   log: RefObject<HTMLDivElement | null>,

@@ -246,6 +246,12 @@ more than one working folder.
 
 ### After an update
 
+Update one release after the other. An update is tested only from the release
+before it. A line of that release that is gone does not stop the start: OVH says
+at startup and in `ovh doctor` what you can delete. If you skip releases and the
+database is too old, OVH leaves it unchanged and prints the command for the step
+in between. See [update from the previous release](docs/runtime-contract.md#update-from-the-previous-release).
+
 An update keeps your conversations, settings and attachments in the OVH home.
 When OVH upgrades an older database, it first saves a backup next to it. The
 backup covers the database only, not uploaded files or settings. To return
