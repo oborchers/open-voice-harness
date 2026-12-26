@@ -300,7 +300,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect((await api.list()).permissions).toMatchObject({ discover: 'allowed', call: 'allowed' });
     expect(await (await api.reload('chosen')).json()).toMatchObject({
       status: 'ready',
-      tools: [{ name: 'ask_session', generic: 'next-call' }],
+      tools: [{ name: 'ask_session', direct: 'next-call', generic: 'unavailable' }],
     });
     expanded = true;
     expect(await (await api.reload('chosen')).json()).toMatchObject({
@@ -311,8 +311,10 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
 
     const second = await f.connect(app.url);
     const offer = JSON.stringify(f.payloads()[1]);
-    for (const name of ['skills_list', 'mcp_discover', 'mcp_call', 'status'])
+    for (const name of ['skills_list', 'mcp_discover', 'status', 'chosen__ask_session'])
       expect(offer).toContain(`"name":"${name}"`);
+    // Every tool is declared, so the call has no second way to them.
+    expect(offer).not.toContain('"name":"mcp_call"');
     for (const name of ['mcp_auth', 'mcp_task_cancel', 'mcp_context'])
       expect(offer).not.toContain(`"name":"${name}"`);
     const reply = await f.invoke('long', 'mcp_call', {

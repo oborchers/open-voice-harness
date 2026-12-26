@@ -114,8 +114,13 @@ backend="recording"
 `);
   const server = taskServer({ immediate });
   const saved: string[] = [];
+  /** Its reference has no direct declaration, so that mcp_call stays a way out. */
+  const referring = {
+    name: 'file',
+    inputSchema: { type: 'object', properties: { ticket: { $ref: '#/$defs/ticket' } } },
+  };
   const notes = httpPeer({
-    tools: [{ name: 'save', inputSchema: strict }],
+    tools: [{ name: 'save', inputSchema: strict }, referring],
     onCall: (args) => saved.push((args as { text: string }).text),
   });
   cleanup.push(() => void notes.stop());

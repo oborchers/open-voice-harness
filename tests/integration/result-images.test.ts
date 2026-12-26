@@ -85,7 +85,7 @@ const call = (name: string, input: unknown): ModelStep => ({
 });
 const captureSteps = () => [
   call('mcp_discover', { server: 'shot', query: '' }),
-  call('mcp_call', { name: 'shot__capture', arguments: '{}' }),
+  call('shot__capture', {}),
 ];
 
 async function ask(app: Runtime, path: string) {

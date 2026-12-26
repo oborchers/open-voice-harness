@@ -144,6 +144,8 @@ test('connected tools stay out of an offer without room for them', () => {
     resolved: () => resolved,
     admitted: (tools: unknown) => tools,
     toolOffer: () => undefined,
+    onRefused() {},
+    current: () => ({}),
     adapter: { subscribe: () => () => {} },
   };
   const voice = voiceMcpReload(provider as never, services as never, loaded, () => false);

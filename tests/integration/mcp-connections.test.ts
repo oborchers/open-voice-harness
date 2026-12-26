@@ -129,7 +129,9 @@ async function connectA(
   await signIn(api, app.url);
   expect(await (await api.reload('a')).json()).toMatchObject({
     status: 'ready',
-    tools: [{ name: 'echo', qualifiedName: 'a__echo', direct: 'next-call', generic: 'next-call' }],
+    tools: [
+      { name: 'echo', qualifiedName: 'a__echo', direct: 'next-call', generic: 'unavailable' },
+    ],
   });
   expect((await api.list()).servers.find(({ name }) => name === 'a')).toMatchObject({
     status: 'ok',
@@ -158,7 +160,7 @@ test('enable, authenticate, and disable one server while its original voice call
   expect(catalog(f.voice, 'session.start')).toContain('"name":"a__echo"');
   expect(catalog(f.voice, 'session.start')).toContain('"name":"b__echo"');
   expect((await api.list()).servers.find(({ name }) => name === 'a')?.tools).toEqual([
-    { name: 'echo', qualifiedName: 'a__echo', direct: 'current-call', generic: 'current-call' },
+    { name: 'echo', qualifiedName: 'a__echo', direct: 'current-call', generic: 'unavailable' },
   ]);
   const held = call(f.voice, 'held-a', 'a__echo');
   await f.running;

@@ -55,8 +55,8 @@ url="${server.url}mcp"
                   toolCalls: [
                     {
                       id: 'ask',
-                      name: 'mcp_call',
-                      input: { name: 'sessions__ask_session', arguments: JSON.stringify(askInput) },
+                      name: 'sessions__ask_session',
+                      input: askInput,
                     },
                   ],
                   finish: 'tools' as const,
