@@ -60,6 +60,26 @@ test('seeing an entry keeps an unread choice and says so', () => {
   }
 });
 
+test('an unread choice for a new version holds although an older version was read', () => {
+  const f = fixture();
+  try {
+    const writer = { kind: 'client', name: 'content-agent' } as const;
+    const text = f.store.artifacts.create(f.sessionId, {
+      id: parseId('art', f.ids.next('art')),
+      title: 'Draft',
+      text: 'One',
+      changedBy: writer,
+    });
+    f.inbox.seen({ items: [{ id: text.id, readRevision: 1 }] });
+    f.store.artifacts.change(text, { revision: 1, text: 'Two' }, writer);
+    f.inbox.setRead(text.id, { readState: 'unread', readRevision: 2 });
+    f.inbox.seen({ items: [{ id: text.id, readRevision: 2 }] });
+    expect(f.state(text.id)).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
 test('an older version and an unknown entry are ignored', () => {
   const f = fixture();
   try {

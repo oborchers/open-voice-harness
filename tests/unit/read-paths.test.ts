@@ -388,7 +388,7 @@ test.each(cells)('%s reads a %s once the model has it', async (_, kind, cell) =>
 test.each(cells)('%s keeps a %s that the user marked unread', async (_, __, cell) => {
   const w = world();
   const subject = cell(w);
-  w.choose(subject.id, 'read');
+  // Chosen on an entry that has no mark yet.
   w.choose(subject.id, 'unread');
   await subject.accept();
   expect(w.state(subject.id)).toBe('unread');

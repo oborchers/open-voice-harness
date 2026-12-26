@@ -8,19 +8,15 @@ export function readPredicate(mode: InboxReadFilter, id: string, revision: strin
   return mode === 'read' ? read : `NOT ${read}`;
 }
 
-export function preferenceState(db: DatabasePort, id: string, revision: number): InboxReadState {
-  const row = db
-    .query('SELECT state FROM inbox_read_preferences WHERE record_id=? AND revision=?')
-    .get(id, revision) as { state: InboxReadState } | null;
-  return row?.state ?? 'unread';
-}
-
 /** A preference follows the single owner, not a browser or model reader. ReadState writes it. */
 export class InboxPreferences {
   constructor(private readonly db: DatabasePort) {}
 
   state(id: string, revision: number): InboxReadState {
-    return preferenceState(this.db, id, revision);
+    const row = this.db
+      .query('SELECT state FROM inbox_read_preferences WHERE record_id=? AND revision=?')
+      .get(id, revision) as { state: InboxReadState } | null;
+    return row?.state ?? 'unread';
   }
 
   count(query: { sql: string; values: (string | number | null)[] }, mode: InboxReadFilter): number {

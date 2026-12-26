@@ -7,7 +7,6 @@ import type {
   SessionId,
   TaskId,
 } from '../contracts';
-import { preferenceState } from './preferences';
 
 /** What the owner needs from the store: one transaction for a mark, its acceptance and its event. */
 export interface ReadStateStorePort {
@@ -90,17 +89,21 @@ export class ReadState {
     this.markRead(session, refs);
   }
 
-  /** The user's own choice. It holds until the next version or the next choice. */
+  /**
+   * The user's own choice. It holds until the next version or the next choice, so it is stored
+   * also where an entry without a mark already shows as unread.
+   */
   choose(session: SessionId, { id, revision }: ReadRef, state: 'read' | 'unread'): void {
     this.store.transaction(() => {
-      if (preferenceState(this.db, id, revision) === state) return;
       this.db
         .query(
           `INSERT INTO inbox_read_preferences(record_id,revision,state) VALUES(?,?,?)
-          ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state=excluded.state`,
+          ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state=excluded.state
+          WHERE inbox_read_preferences.revision!=excluded.revision
+            OR inbox_read_preferences.state!=excluded.state`,
         )
         .run(id, revision, state);
-      this.changed(session);
+      if (this.changes() > 0) this.changed(session);
     });
   }
 
