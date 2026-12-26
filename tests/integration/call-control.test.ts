@@ -220,6 +220,8 @@ for (const [name, voice] of [
     const asked = live.asked();
     live.done();
     await toggle();
+    // The note is held until the provider's idle status, sent over the page, reached the server.
+    for (let i = 0; i < 200 && news(live).length < 2; i++) await Bun.sleep(10);
     // Exactly what reaches the model.
     expect(news(live)).toEqual([
       '{"call":{"microphone":"on","note":"The caller\'s microphone is on again: you hear them."}}',
