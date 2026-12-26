@@ -45,9 +45,8 @@ stays unread. Personal read status never restricts model access to a valid notic
 | Endpoint | In-process | In-process |  |
 | Models | None | None |  |
 | Transports | In-process | WebRTC | The browser gets a marker as SDP answer and keeps the call silent. No media peer is opened. |
-| Audio input | Mono PCM16LE at 24000 Hz | Mono PCM16LE at 24000 Hz | The descriptor declares this format. The browser sends no audio. |
-| Audio output | No generated media | Mono PCM16LE at 24000 Hz | The descriptor declares this format. No audio is generated. |
-| Audio format conversion | None | None |  |
+| Audio input | None | None |  |
+| Audio output | None | None |  |
 | Interruption | None | None |  |
 | Stop speech from a button | No model speech | Unsupported | There is no model audio to stop. |
 | How tools run | None | None |  |
@@ -73,9 +72,8 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Endpoint | [Live Sessions API][openai-live] | `/v1/live/sessions` | OVH posts the offer and opens a separate WebSocket for control messages. |
 | Models | [GPT-Live model family][openai-live] | gpt-live-1.2, gpt-live-1.1, gpt-live-1 | The browser also accepts provider model IDs entered by the operator. |
 | Transports | [WebRTC, WebSocket and SIP][openai-live] | WebRTC | OVH removed the audio WebSocket by design, so a network that blocks WebRTC gets no voice. Gap: The integration has no telephone connection. |
-| Audio input | [PCM at 24 or 16 kHz, G.711 μ-law or A-law at 8 kHz on WebSocket][openai-audio] | Mono PCM16LE at 24000 Hz | The browser negotiates media with the provider. No audio passes through OVH. |
-| Audio output | [The same format as input on WebSocket][openai-audio] | Mono PCM16LE at 24000 Hz | The browser plays the negotiated media track. |
-| Audio format conversion | Bidirectional | None | OVH converts no audio. |
+| Audio input | [PCM at 24 or 16 kHz, G.711 μ-law or A-law at 8 kHz on WebSocket][openai-audio] | Negotiated WebRTC track | The browser negotiates media with the provider. No audio passes through OVH, and OVH converts none. |
+| Audio output | [The same format as input on WebSocket][openai-audio] | Negotiated WebRTC track | The browser plays the negotiated media track. |
 | Conversation language | [Startup instructions and documented built-in voice languages][openai-context] plus [regional examples][openai-languages] | Suggestions from those sources and a custom language tag. An explicit choice goes in startup instructions on GPT-Live 1, 1.1 and 1.2. | OpenAI publishes examples and voice languages. Other languages can be entered directly. Sources checked 2026-12-13. |
 | Speech wake and standby | [WebRTC speech wake and idle timeout][openai-context] | The configured threshold (0 to 1), and a speech wake policy with enabled standby. The threshold is omitted when unset. | Wake controls when inference starts or resumes, independently of active turn detection. |
 | Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1, 1.1 and 1.2 handle active turns. | The [create-session][openai-create] schema exposes no active speech threshold, end-of-speech silence or automatic interruption setting. Speech eagerness is a separate startup setting on 1.2. |
@@ -240,9 +238,8 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Endpoint | [`/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc`][gemini-interactions] | `/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc` |  |
 | Models | [Gemini Live][gemini-live] | gemini-live-1 | Shipped choice and default ([model card][gemini-live-1], checked 2026-12-24). `gemini-4-live` is listed only for the old WebSocket API and is rejected. |
 | Transports | [WebRTC and WebSocket][gemini-interactions] | WebRTC | Audio travels between the browser and Google. The page forwards the data channel to OVH, because Google attaches one transport per session. A WebSocket carries only the cancel of a session whose page is gone. |
-| Audio input | [Negotiated media][gemini-interactions] | Mono PCM16LE at 16000 Hz | The browser negotiates media with the provider. No audio passes through OVH. |
-| Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz | The browser plays the negotiated media track. |
-| Audio format conversion | Native rates above | None | The browser and Google negotiate the media. |
+| Audio input | [Negotiated media][gemini-interactions] | Negotiated WebRTC track | The browser negotiates media with the provider. No audio passes through OVH, and OVH converts none. |
+| Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Negotiated WebRTC track | The browser plays the negotiated media track. |
 | Transcript grouping | [Transcripts with IDs for both sides][gemini-interactions] | Each utterance keeps its transcript ID | Interim parts only signal that the caller speaks. A turn ends when the status is `idle` or `requires_action`, or on `output.interrupted`. |
 | Voices | [30 built-in voices][gemini-speech] and the [voice library][gemini-voices] | Both, by language, plus a custom ID. See [voices](voices.md). | The library is read for one language and region at a time, because Google's list matches no bare language code. Voices of languages outside the SpeechConfig codes can only be entered by ID. Over WebRTC, eight German library voices were accepted (2026-12-26). |
 | Conversation language | [Live supported languages][gemini-languages] and the narrower [SpeechConfig language codes][gemini-speech] | The picker uses the Live list and accepts a custom tag. An explicit language goes in system instructions. OVH also sends the code in `speech_config` for documented codes. | Unset language leaves both the instruction and code out. Languages outside the SpeechConfig list use instructions alone. Sources checked 2026-12-13. |

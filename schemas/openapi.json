@@ -628,6 +628,8 @@
     "/v1/settings/rule-files": {
       "get": {
         "operationId": "get__v1_settings_rule-files",
+        "deprecated": true,
+        "x-sunset": "2027-01-25",
         "responses": {
           "200": {
             "description": "Success",
@@ -13153,66 +13155,6 @@
             "type": "string",
             "minLength": 1
           },
-          "audio": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "input": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "encoding": {
-                    "const": "pcm16le"
-                  },
-                  "sampleRate": {
-                    "type": "integer",
-                    "minimum": 8000
-                  },
-                  "channels": {
-                    "const": 1
-                  }
-                },
-                "required": [
-                  "encoding",
-                  "sampleRate",
-                  "channels"
-                ]
-              },
-              "output": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "encoding": {
-                    "const": "pcm16le"
-                  },
-                  "sampleRate": {
-                    "type": "integer",
-                    "minimum": 8000
-                  },
-                  "channels": {
-                    "const": 1
-                  }
-                },
-                "required": [
-                  "encoding",
-                  "sampleRate",
-                  "channels"
-                ]
-              },
-              "conversion": {
-                "enum": [
-                  "none",
-                  "input-resample",
-                  "bidirectional"
-                ]
-              }
-            },
-            "required": [
-              "input",
-              "output",
-              "conversion"
-            ]
-          },
           "interruption": {
             "type": "object",
             "additionalProperties": false,
@@ -13404,7 +13346,6 @@
           "contractVersion",
           "configVersion",
           "protocolRevision",
-          "audio",
           "interruption",
           "settings",
           "secrets",
@@ -13476,33 +13417,8 @@
             "type": "string"
           },
           "audio": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "encoding": {
-                "const": "pcm16le"
-              },
-              "sampleRate": {
-                "type": "integer",
-                "minimum": 8000
-              },
-              "channels": {
-                "const": 1
-              }
-            },
-            "required": [
-              "encoding",
-              "sampleRate",
-              "channels"
-            ]
-          },
-          "outputSpan": {
-            "type": "string",
-            "enum": [
-              "observed",
-              "estimated",
-              "unknown"
-            ]
+            "type": "boolean",
+            "description": "Whether the adapter takes and produces audio."
           },
           "cancel": {
             "type": "string",
@@ -14263,64 +14179,20 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "missing": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
           "concealed": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
           },
-          "state": {
-            "type": "string",
-            "enum": [
-              "running",
-              "suspended",
-              "interrupted",
-              "closed"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "uncertain",
-              "interrupted"
-            ]
-          },
           "evidence": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "attribution": {
-                "type": "string",
-                "enum": [
-                  "unknown",
-                  "estimated",
-                  "observed"
-                ]
-              },
-              "endConfirmed": {
-                "type": "boolean"
-              },
-              "deviceKnown": {
-                "type": "boolean"
-              },
-              "uninterrupted": {
-                "type": "boolean"
-              },
               "rtcSamples": {
                 "const": true,
                 "description": "Receiver sample counts. Rendered and discarded estimate playout disposition from jitter-buffer emissions and the local playback state."
               }
-            },
-            "required": [
-              "attribution",
-              "endConfirmed",
-              "deviceKnown",
-              "uninterrupted"
-            ]
+            }
           }
         },
         "required": [
@@ -14331,12 +14203,9 @@
           "received",
           "rendered",
           "discarded",
-          "missing",
-          "concealed",
-          "state",
-          "status"
+          "concealed"
         ],
-        "description": "Received, rendered, discarded, missing and concealed counts are native receiver samples of the WebRTC track. Rendered is computed from jitter buffer counts and the page's pause, sound and stop state. Evidence never establishes human perception."
+        "description": "Received, rendered, discarded and concealed counts are native receiver samples of the WebRTC track. Rendered is computed from jitter buffer counts and the page's pause, sound and stop state. Evidence never establishes human perception."
       },
       "IceCandidateKind": {
         "enum": [

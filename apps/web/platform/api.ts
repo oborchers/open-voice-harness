@@ -48,7 +48,6 @@ export function httpApi(
     ...secretApi(fetch, json),
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),
-    ruleFiles: () => json('/v1/settings/rule-files'),
     instructions: () => json('/v1/settings/instructions'),
     reloadInstructions: () => json('/v1/settings/instructions', 'POST'),
     skillSettings: () => json('/v1/settings/skills'),

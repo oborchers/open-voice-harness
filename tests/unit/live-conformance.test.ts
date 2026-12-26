@@ -16,7 +16,14 @@ test('every registered Live adapter supplies a conformance suite', () =>
 
 test('the Live capability matrix matches the registered descriptors', async () => {
   const markdown = await matrix.text();
-  verifyLiveMatrix(markdown, descriptors);
+  verifyLiveMatrix(markdown, descriptors, (id) => {
+    const f = liveFixture(id, suite.get(id)![0]!.settings);
+    try {
+      return !!f.live.capabilities.audio;
+    } finally {
+      f.close();
+    }
+  });
 });
 
 test('GPT-Live counts repeated typed reply instructions against the context limit', async () => {

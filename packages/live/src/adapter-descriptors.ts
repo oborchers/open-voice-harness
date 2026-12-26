@@ -20,7 +20,6 @@ const sensitivityOptions = [
   { value: 'low', label: 'Low' },
   { value: 'high', label: 'High' },
 ] as const;
-const pcm24 = { encoding: 'pcm16le', sampleRate: 24000, channels: 1 } as const;
 
 type Option = NonNullable<Field['options']>[number];
 type Choice = string | Option;
@@ -122,7 +121,6 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: fakeLiveCapabilities.protocolRevision,
-  audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: [], manualStop: 'unsupported' },
   settings: [betweenCallMessagesSpoken, sessionTime, costLimit],
   secrets: [],
@@ -179,7 +177,6 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: gptLiveCapabilities.protocolRevision,
-  audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: ['local'], manualStop: 'unsupported' },
   settings: [
     {
@@ -268,7 +265,6 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: geminiLiveCapabilities.protocolRevision,
-  audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'none' },
   interruption: { sources: ['provider'], manualStop: 'unsupported' },
   settings: [
     {

@@ -37,10 +37,7 @@ const progress: PlaybackProgress = {
   received: 10,
   rendered: 4,
   discarded: 6,
-  missing: 0,
   concealed: 20,
-  state: 'running',
-  status: 'uncertain',
 };
 function fixture(
   withCapture = false,
@@ -1339,13 +1336,7 @@ test('ending a call sends fresh RTC samples before finish and bounds a stalled s
   await f.start();
   const finalProgress: PlaybackProgress = {
     ...progress,
-    evidence: {
-      rtcSamples: true,
-      attribution: 'unknown',
-      endConfirmed: false,
-      deviceKnown: false,
-      uninterrupted: false,
-    },
+    evidence: { rtcSamples: true },
   };
   f.finalPosition(Promise.resolve(finalProgress));
   await f.client.finish();
