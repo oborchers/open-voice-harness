@@ -99,6 +99,7 @@ export function profileToml(
   };
   return `config_version=1
 [profile]
+conversation_titles=false
 ${chosen ? `language="${speechLanguages[chosen.language]}"\n` : ''}prompt="Have a natural conversation. Reply in the language the user speaks. Answer the user directly, and stay quiet when no one is speaking."
 [profile.live]
 adapter="${provider}"
