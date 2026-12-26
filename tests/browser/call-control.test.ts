@@ -1255,7 +1255,10 @@ test('a phone plays the voice of a WebSocket call only through a media element',
     expect(await speakerPeak(page, fixture.live)).toBe(0);
     await dock.getByRole('button', { name: 'End call', exact: true }).tap();
     await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
-    expect(await playing()).toBe(false);
+    // The element closes with the call's audio, once the hangup sound is over.
+    await page.waitForFunction(
+      () => (window as unknown as { testElement?: HTMLMediaElement }).testElement?.paused === true,
+    );
   } finally {
     for (const close of fixture.cleanup) await close();
   }

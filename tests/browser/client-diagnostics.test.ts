@@ -276,15 +276,7 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
                 window as unknown as { diagnosticProbe: Probe }
               ).diagnosticProbe.microphone.getAudioTracks()[0]!.readyState,
           ),
-        ).toBe('live');
-        expect(
-          await page.evaluate(
-            () =>
-              (
-                window as unknown as { diagnosticProbe: Probe }
-              ).diagnosticProbe.microphone.getAudioTracks()[0]!.enabled,
-          ),
-        ).toBe(false);
+        ).toBe('ended');
       }
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       const outcome =
@@ -295,6 +287,11 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
         (event) => observation(event).name === 'ended' && observation(event).outcome === outcome,
       );
       if (mode === 'buffer_missing') expect(observation(diagnostic).reason).toBe('buffer_missing');
+      await page.waitForFunction(() =>
+        (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe.events.some(
+          (event) => event.kind === 'context-close',
+        ),
+      );
       const events = await page.evaluate(
         () => (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe.events,
       );
@@ -303,13 +300,14 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
       expect(kinds.indexOf('context-close')).toBeGreaterThan(kinds.indexOf('track-stop'));
       if (mode === 'buffer_missing') expect(kinds).not.toContain('start');
       else {
-        expect(kinds.indexOf('track-stop')).toBeGreaterThan(kinds.indexOf('start'));
+        // The microphone is off before the sound, which keeps its context until it is over.
+        expect(kinds.indexOf('start')).toBeGreaterThan(kinds.indexOf('track-stop'));
         expect(kinds.indexOf('socket-close')).toBeGreaterThan(kinds.indexOf('start'));
         if (mode === 'resume')
-          expect(kinds.indexOf('track-stop')).toBeGreaterThan(kinds.indexOf('ended'));
+          expect(kinds.indexOf('context-close')).toBeGreaterThan(kinds.indexOf('ended'));
         else
           expect(
-            events.find((event) => event.kind === 'track-stop')!.time - events[0]!.time,
+            events.find((event) => event.kind === 'context-close')!.time - events[0]!.time,
           ).toBeGreaterThan(500);
       }
     } finally {

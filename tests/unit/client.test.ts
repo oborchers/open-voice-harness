@@ -1693,6 +1693,20 @@ test('closing the page during the end tone neither leaves the call open nor resu
   expect(f.counts.closes).toBe(1);
 });
 
+test('closing the page right after hangup sends the finish without waiting for the last position', async () => {
+  const { f, over } = await soundingCall();
+  f.finalPosition(new Promise(() => {}));
+  const finishing = f.client.finish();
+  expect(f.sent).not.toContain(JSON.stringify({ type: 'finish' }));
+  await f.client.leave();
+  expect(f.sent).toContain(JSON.stringify({ type: 'finish' }));
+  f.time.advance(100);
+  await settle();
+  expect(f.sent.filter((data) => data === JSON.stringify({ type: 'finish' }))).toHaveLength(1);
+  over();
+  await finishing;
+});
+
 test('a new call during the end tone starts at once and leaves the old device to finish', async () => {
   const { f, over } = await soundingCall();
   const finishing = f.client.finish();

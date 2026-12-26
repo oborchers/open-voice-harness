@@ -43,8 +43,8 @@ export class VoiceClient implements ClientContext {
   private heard: { generation: string; running: Promise<void> } | undefined;
   lastSpeech: SpeechEvent | undefined;
   lastProgress: PlaybackProgress | undefined;
-  /** The device of the call that just ended, which may still play its last sound. */
-  private ended: VoiceDevice | undefined;
+  /** The call that just ended, which may still send its finish and play its last sound. */
+  private ended: { device: VoiceDevice | undefined; link: Reconnect | undefined } | undefined;
   readonly startup: CallStartup;
   exchange: FirstExchange | undefined;
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' = 'idle';
@@ -63,7 +63,8 @@ export class VoiceClient implements ClientContext {
   async start(exchanged?: () => void, resumeToken?: string): Promise<void> {
     if (this.phase !== 'idle') return;
     // A phone has one audio session, so a new call ends the last sound of the one before.
-    if (this.ended?.tapForCapture) void this.ended.close().catch(() => {});
+    const sounding = this.ended?.device;
+    if (sounding?.tapForCapture) void sounding.close().catch(() => {});
     this.ended = undefined;
     if (resumeToken) [this.resumeToken, this.reconnecting] = [resumeToken, true];
     const token = ++this.token;
@@ -294,6 +295,7 @@ export class VoiceClient implements ClientContext {
   }
   /** The page is unloading. The server keeps the call for a short window so a reload can resume. */
   leave(): Promise<void> {
+    this.ended?.link?.flushFinish?.();
     const live = this.resumeToken && this.phase !== 'idle';
     if (live && this.welcome && this.socketReady) this.send({ type: 'leaving' });
     return this.finish(live ? 'leaving' : 'ended');
@@ -342,7 +344,7 @@ export class VoiceClient implements ClientContext {
     this.pendingAudio.length = 0;
     this.lastSpeech = undefined;
     this.stopReason = undefined;
-    this.ended = device;
+    this.ended = { device, link };
     const closed = finishCallAudio({
       device,
       link,
