@@ -35,7 +35,7 @@ const clientLines = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds
 const defaultBackend = 'gpt-6-luna';
 
 /** What a profile with client delegation could not do, which it still must not after the update. */
-export type ClientDelegationLimit = { readOnly: boolean };
+export type ClientDelegationLimit = { readOnly: boolean; block: string };
 
 /**
  * Drops the lines of the removed client delegation, so that such a profile still starts. Under
@@ -52,7 +52,10 @@ export function withoutClientDelegation(
     const present = clientLines.filter((key) => Object.hasOwn(block, key));
     if (!present.length) continue;
     if (block['delegation'] === 'client') {
-      limit = { readOnly: limit?.readOnly === true || block['clientReadOnly'] === true };
+      limit = {
+        readOnly: limit?.readOnly === true || block['clientReadOnly'] === true,
+        block: `profile.live.adapters.${adapter}`,
+      };
       if (adapter === 'gpt-live') useResponsesDefaults(block);
     }
     for (const key of present) delete block[key];

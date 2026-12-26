@@ -42,7 +42,7 @@ export function keepClientDelegationLimit(
   if (blocked.length)
     profile.voice_agent_targets = Object.fromEntries(blocked.map((agent) => [agent, false]));
   warn(
-    'Client delegation was removed. To allow no more than before, only reading tools and the ones in tools.enabled stay on. Delete the old lines to lift this limit.',
+    `Client delegation was removed. To allow no more than before, only reading tools and the ones in tools.enabled stay on, also with another voice provider selected. Delete delegation from [${limit.block}] to lift this limit.`,
   );
 }
 
