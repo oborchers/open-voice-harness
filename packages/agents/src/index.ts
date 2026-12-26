@@ -71,7 +71,7 @@ export class FakeAgent implements AgentBackend {
 export { AcpAgent, codexAcpVersion } from './acp';
 export { ExternalAgent } from './external';
 export { registerAgentTools, agentToolCatalog } from './tools';
-export { agentDefinitions } from './generated/tools';
+export { agentDefinitions, typedDefinitions } from './generated/tools';
 export type { AgentToolService } from './tools';
 export type { ArtifactToolPorts } from './artifact';
 
