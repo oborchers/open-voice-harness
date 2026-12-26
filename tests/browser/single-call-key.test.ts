@@ -13,7 +13,7 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-responsesModel="fake"
+responsesModel="a-very-long-unbroken-model-identifier-for-the-text-route-2026"
 `;
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 const sizes = [

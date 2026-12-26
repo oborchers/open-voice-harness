@@ -34,6 +34,31 @@ function liveSocket(): LiveSocketFactory {
   };
 }
 
+/** Answers as Gemini does: the first word at once, the rest after the release. */
+function heldGeminiReply() {
+  const held = Promise.withResolvers<void>();
+  const requests: string[] = [];
+  const chunk = (text: string, finishReason?: string) => {
+    const candidate = { content: { role: 'model', parts: [{ text }] }, finishReason };
+    return new TextEncoder().encode(`data: ${JSON.stringify({ candidates: [candidate] })}\n\n`);
+  };
+  const http = (url: unknown) => {
+    requests.push(String(url));
+    const body = new ReadableStream<Uint8Array>({
+      async start(stream) {
+        stream.enqueue(chunk('Answer'));
+        await held.promise;
+        stream.enqueue(chunk(' complete', 'STOP'));
+        stream.close();
+      },
+    });
+    return Promise.resolve(
+      new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
+    );
+  };
+  return { http, requests, release: () => held.resolve() };
+}
+
 function fixture(gemini: boolean) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-browser-typed-'));
   const home = join(root, 'home');
@@ -60,6 +85,7 @@ ${voice}
 `,
   );
   const peer = responsesPeer();
+  const geminiText = heldGeminiReply();
   const native = geminiPeer();
   // Held until the page has connected the peer of the first call.
   if (gemini) native.input(opening);
@@ -67,14 +93,18 @@ ${voice}
     { cwd: root, home, port: 0 },
     {
       liveSockets: gemini ? native.factory : liveSocket(),
-      textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+      textModelHttp: gemini
+        ? geminiText.http
+        : (_url, init) => fetch(`${peer.url}/responses`, init),
       liveModelGet: () => Promise.resolve({ data: [], models: [] }),
     },
   );
   return {
     runtime,
-    peer,
+    requests: gemini ? geminiText.requests : peer.requests,
+    release: gemini ? geminiText.release : peer.release,
     close() {
+      geminiText.release();
       runtime.close();
       peer.close();
       rmSync(root, { force: true, recursive: true });
@@ -195,9 +225,9 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
         const log = page.getByRole('log');
         await log.getByText(question, { exact: true }).waitFor();
         await log.getByText('Answer', { exact: true }).waitFor();
-        f.peer.release();
+        f.release();
         await expectTurn(page, withImage ? imageLoad.resolve : undefined);
-        expect(f.peer.requests).toHaveLength(1);
+        expect(f.requests).toHaveLength(1);
         releaseSnapshot.resolve();
         await page.unroute(snapshotPath);
         imageLoad = Promise.withResolvers<void>();

@@ -264,7 +264,7 @@ credentialSource="voice"
   expect(settings.language?.value).toBe('de-DE');
   expect(settings.modelRoles).toMatchObject({
     summaryEnablement: { enabled: false, overridden: true },
-    titles: { enabled: true, overridden: false },
+    titles: { enabled: false, overridden: true },
   });
   expect(warnings).toHaveBeenCalledWith(
     'Ignoring saved model settings. Models follow the voice provider.',

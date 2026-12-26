@@ -377,6 +377,9 @@ that was off:
   names an adapter, keep titles on. Every other value means
   `conversation_titles = false`.
 
+Before you delete a line that keeps something off, write the new one:
+`conversation_titles = false`, or `enabled = false` for `adapter = "none"`.
+
 Client delegation was removed. A profile that still has `delegation`,
 `clientReadOnly` or `confirmationTimeoutSeconds` under
 `[profile.live.adapters.gpt-live]`, or `[profile.voice_agent_targets]`,

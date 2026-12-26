@@ -77,10 +77,13 @@ function withoutRetiredRoles(value: unknown): unknown {
   const roles = (value as { modelRoles?: { [key: string]: unknown } } | undefined)?.modelRoles;
   if (!roles) return value;
   const retained = { ...roles };
+  // A saved "off" stays off. An old title source leaves the default, which is on.
+  if (retained['titles'] === 'off') retained['titles'] = false;
   if (typeof retained['titles'] === 'string') delete retained['titles'];
   delete retained['summary'];
   delete retained['dispatcher'];
-  if (Object.keys(retained).length === Object.keys(roles).length) return value;
+  const unchanged = Object.entries(roles).every(([key, role]) => retained[key] === role);
+  if (unchanged) return value;
   console.warn('Ignoring saved model settings. Models follow the voice provider.');
   return { ...(value as object), modelRoles: retained };
 }
