@@ -31,7 +31,6 @@ const profile = () =>
               },
             },
             dispatcher: { adapter: 'openai', model: 'gpt-4.1', api_key: 'env:TEXT' },
-            summary: { adapter: 'responses', api_key: 'env:TEXT' },
           },
         },
       },
@@ -147,11 +146,11 @@ test('catalogs share an endpoint only with its actual credential and cache succe
     requests.push({ url, key: await authorization.secret() });
     return url.includes('googleapis') ? { models: [] } : { data: [] };
   });
-  expect(await models.forRole('dispatcher', false)).toEqual({ status: 'unchecked' });
+  expect(await models.forDispatcher(false)).toEqual({ status: 'unchecked' });
   expect(requests).toHaveLength(0);
   const results = await Promise.all([
-    models.forRole('dispatcher', true),
-    models.forRole('summary', true),
+    models.forDispatcher(true),
+    models.forDispatcher(true),
     models.forAdapter(gpt, true),
     models.forAdapter(gemini, true),
   ]);
@@ -159,11 +158,11 @@ test('catalogs share an endpoint only with its actual credential and cache succe
   expect(results[1]).toEqual(results[0]);
   expect(requests.map(({ key }) => key).sort()).toEqual(['google-key', 'text-key', 'voice-key']);
   expect(requests.find(({ key }) => key === 'google-key')?.url).toContain('googleapis.com');
-  expect(await models.forRole('dispatcher', true)).toEqual({ status: 'ready', models: [] });
+  expect(await models.forDispatcher(true)).toEqual({ status: 'ready', models: [] });
   expect(requests).toHaveLength(3);
   keys.set('TEXT', 'replacement-key');
-  expect(await models.forRole('dispatcher', false)).toEqual({ status: 'unchecked' });
-  await models.forRole('dispatcher', true);
+  expect(await models.forDispatcher(false)).toEqual({ status: 'unchecked' });
+  await models.forDispatcher(true);
   expect(requests.at(-1)?.key).toBe('replacement-key');
   expect(requests).toHaveLength(4);
 });
@@ -177,11 +176,11 @@ test('failure is distinct from empty and an explicit refresh retries without los
       ? Promise.reject(new Error('Unavailable'))
       : Promise.resolve({ data: [{ id: 'gpt-6-sol' }] });
   });
-  expect(await models.forRole('dispatcher', true)).toEqual({ status: 'unavailable' });
-  expect(await models.forRole('dispatcher', true)).toEqual({ status: 'unavailable' });
+  expect(await models.forDispatcher(true)).toEqual({ status: 'unavailable' });
+  expect(await models.forDispatcher(true)).toEqual({ status: 'unavailable' });
   expect(calls).toBe(1);
   failing = false;
-  expect(await models.forRole('dispatcher', 'refresh')).toEqual({
+  expect(await models.forDispatcher('refresh')).toEqual({
     status: 'ready',
     models: ['gpt-6-sol'],
   });
@@ -196,7 +195,7 @@ test('a late response from a rotated credential is discarded and custom endpoint
         finish = resolve;
       }),
   );
-  const pending = models.forRole('dispatcher', true);
+  const pending = models.forDispatcher(true);
   for (let tick = 0; tick < 10; tick++) await Promise.resolve();
   keys.set('TEXT', 'new-key');
   finish({ data: [{ id: 'gpt-6-luna' }] });
@@ -208,7 +207,7 @@ test('a late response from a rotated credential is discarded and custom endpoint
     calls++;
     return Promise.resolve({ data: [] });
   }, custom);
-  expect(await local.models.forRole('dispatcher', true)).toEqual({ status: 'unchecked' });
+  expect(await local.models.forDispatcher(true)).toEqual({ status: 'unchecked' });
   local.keys.delete('GOOGLE');
   expect(await local.models.forAdapter(gemini, true)).toMatchObject({
     model: { status: 'unchecked' },
@@ -224,10 +223,10 @@ test('the per-connection cache evicts old credentials after its bounded capacity
   });
   for (let index = 0; index < 33; index++) {
     keys.set('TEXT', 'fixture-key-' + index);
-    await models.forRole('dispatcher', true);
+    await models.forDispatcher(true);
   }
   keys.set('TEXT', 'fixture-key-0');
-  await models.forRole('dispatcher', true);
+  await models.forDispatcher(true);
   expect(calls).toBe(34);
 });
 
@@ -279,26 +278,6 @@ test('extension catalogs preserve their receiver and all declared credential slo
   expect(await models.forAdapter(noSecrets, true)).toMatchObject({
     model: { status: 'ready', models: ['local-model'] },
   });
-});
-
-test('summaries use their own native credential while custom text endpoints and local summaries stay local', async () => {
-  const input = profile();
-  input.dispatcher!.base_url = 'https://text.example.test/v1';
-  input.summary!.api_key = 'env:SUMMARY';
-  const sent: { url: string; key: string }[] = [];
-  const { models, keys } = catalogFixture(async (url, authorization) => {
-    sent.push({ url, key: await authorization.secret() });
-    return { data: [{ id: 'gpt-6-luna' }] };
-  }, input);
-  keys.set('SUMMARY', 'summary-key');
-  expect(await models.forRole('dispatcher', true)).toEqual({ status: 'unchecked' });
-  expect(await models.forRole('summary', true)).toEqual({
-    status: 'ready',
-    models: ['gpt-6-luna'],
-  });
-  expect(sent).toEqual([{ url: 'https://api.openai.com/v1/models', key: 'summary-key' }]);
-  input.summary!.adapter = 'fake';
-  expect(await models.forRole('summary', true)).toEqual({ status: 'unchecked' });
 });
 
 test('newly discoverable GPT-6 variants use checked effort metadata independently of availability', () => {

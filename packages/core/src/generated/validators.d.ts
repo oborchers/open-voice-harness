@@ -289,7 +289,6 @@ export function TypedMessageInput(data: unknown): data is import('../contracts/g
 export function TypedMessageDelta(data: unknown): data is import('../contracts/generated').TypedMessageDelta;
 export function TypedMessage(data: unknown): data is import('../contracts/generated').TypedMessage;
 export function ModelRoleOverrides(data: unknown): data is import('../contracts/generated').ModelRoleOverrides;
-export function SummaryCredentialSource(data: unknown): data is import('../contracts/generated').SummaryCredentialSource;
 export function ModelConnectionOverride(data: unknown): data is import('../contracts/generated').ModelConnectionOverride;
 export function ModelConnectionSettings(data: unknown): data is import('../contracts/generated').ModelConnectionSettings;
 export function ModelRoleSettings(data: unknown): data is import('../contracts/generated').ModelRoleSettings;

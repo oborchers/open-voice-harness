@@ -59,10 +59,72 @@ function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
     profile: { ...config.profile, live: { ...config.profile?.live, adapters: retained } },
   };
 }
+type RetiredProfile = {
+  conversation_title_model?: unknown;
+  summary?: { [key: string]: unknown };
+};
+export class RetiredSettingsError extends InputError {}
+const retiredSummaryKeys = [
+  'adapter',
+  'model',
+  'api_key',
+  'credentialSource',
+  'reasoningEffort',
+  'store',
+  'networkIdleMs',
+  'inputUsdPerMillion',
+  'outputUsdPerMillion',
+  'contextWindowTokens',
+];
+/** One entry per retired setting. Each returns the edit for what this profile still has. */
+const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
+  ({ summary }) => {
+    // Only enabled = true keeps this line here: it contradicts the other one.
+    if (summary?.['adapter'] !== 'none') return;
+    return 'Remove adapter = "none" from [profile.summary], or set enabled = false there.';
+  },
+  ({ summary }) => {
+    // adapter = "none" has its own entry above.
+    const present = retiredSummaryKeys.filter(
+      (key) =>
+        summary && Object.hasOwn(summary, key) && !(key === 'adapter' && summary[key] === 'none'),
+    );
+    if (present.length) return `Remove from [profile.summary]: ${present.join(', ')}.`;
+  },
+  ({ conversation_title_model: titles }) => {
+    if (titles === undefined) return;
+    const old = typeof titles === 'string' ? titles : 'text';
+    return `Replace conversation_title_model = "${old}" with conversation_titles = ${old !== 'off'}.`;
+  },
+];
+/** ovh setup wrote adapter = "none" itself, so this one line still starts and means enabled = false. */
+function withoutSetupSummaryAdapter(value: unknown): unknown {
+  const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
+  const summary = profile?.summary;
+  if (summary?.['adapter'] !== 'none' || summary['enabled'] === true) return value;
+  const kept: NonNullable<RetiredProfile['summary']> = { ...summary, enabled: false };
+  delete kept['adapter'];
+  return { ...(value as object), profile: { ...profile, summary: kept } };
+}
+/** Names every old line at once, so that a profile changes only one time. */
+function rejectRetiredSettings(value: unknown): unknown {
+  const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
+  if (!profile || typeof profile !== 'object') return value;
+  const edits = retiredSettings.flatMap((edit) => edit(profile) ?? []);
+  if (edits.length)
+    throw new RetiredSettingsError(
+      `Titles and summaries now use the provider in profile.live.adapter. ${edits.join(' ')}`,
+    );
+  return value;
+}
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
   return withoutRetiredLiveSettings(
     validateHarnessModels(
-      assertValid(validators.ConfigLayer, withoutRetiredReplyBridge(value, warn), 'configuration'),
+      assertValid(
+        validators.ConfigLayer,
+        rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
+        'configuration',
+      ),
     ),
   );
 }

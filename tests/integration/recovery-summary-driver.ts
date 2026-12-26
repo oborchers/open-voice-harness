@@ -30,7 +30,7 @@ export function summaryDriver(ports: {
     worker = new ConversationSummaryWorker({
       store: runtime.store,
       id,
-      config: { adapter: 'fake', maxUsdPerHour: 0.01, debounceSeconds: 0 },
+      config: { maxUsdPerHour: 0.01, debounceSeconds: 0 },
       pricing: { model: 'checkpoint', quote: () => 0.01, cost: () => 0.004 },
       model: {
         summarize(input, signal) {

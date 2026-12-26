@@ -62,6 +62,7 @@ function setup(
     ? `model="${geminiModel}"`
     : 'model="test"\nvoice="nuri"\nresponsesModel="test"';
   const options = workspace(`[profile]
+conversation_titles=false
 prompt="Help the caller with stored conversation updates."
 [profile.live]
 adapter="${adapter}"
@@ -71,7 +72,6 @@ ${model}
 [profile.agents.worker]
 backend="return-test"
 [profile.summary]
-adapter="responses"
 debounceSeconds=1`);
   if (mcpUrl)
     put(
@@ -92,11 +92,9 @@ url="${mcpUrl}mcp"`,
     const runtime = start(options, {
       liveSockets: google ? gemini.factory : gpt.factory,
       ...(textModel ? { textModel } : {}),
-      summaryTransport: {
-        send() {
-          summaryRequests++;
-          return Promise.reject(new Error('Unexpected fixture summary request'));
-        },
+      textModelHttp: () => {
+        summaryRequests++;
+        return Promise.reject(new Error('Unexpected fixture summary request'));
       },
       agents: {
         backends: new Map([

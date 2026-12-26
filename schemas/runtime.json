@@ -1328,9 +1328,9 @@
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
             },
-            "conversation_title_model": {
-              "enum": ["off", "text", "summary"],
-              "description": "Generate one topic title through the configured dispatcher or summarizer. Defaults to off."
+            "conversation_titles": {
+              "type": "boolean",
+              "description": "Title conversations with the text model of the voice provider. Defaults to true. False keeps the local title."
             },
             "report": {
               "$ref": "#/$defs/ReportConfig"
@@ -1749,9 +1749,9 @@
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
             },
-            "conversation_title_model": {
-              "enum": ["off", "text", "summary"],
-              "description": "Generate one topic title through the configured dispatcher or summarizer. Defaults to off."
+            "conversation_titles": {
+              "type": "boolean",
+              "description": "Title conversations with the text model of the voice provider. Defaults to true. False keeps the local title."
             },
             "report": {
               "$ref": "#/$defs/ReportConfig"
@@ -6334,39 +6334,15 @@
     "SummaryConfig": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Conversation summaries run on the text model of the voice provider, with its API key.",
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted."
-        },
-        "credentialSource": {
-          "enum": ["summary", "dispatcher", "voice"],
-          "description": "Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential."
-        },
-        "adapter": {
-          "type": "string",
-          "minLength": 1
-        },
-        "model": {
-          "type": "string",
-          "minLength": 1
+          "description": "Summarize conversations for later calls. Defaults to true."
         },
         "instructions": {
           "type": "string",
           "minLength": 1
-        },
-        "reasoningEffort": {
-          "type": "string",
-          "minLength": 1
-        },
-        "store": {
-          "type": "boolean",
-          "description": "Allow the summarizer to store responses for later retrieval."
-        },
-        "networkIdleMs": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Network inactivity deadline in milliseconds. Omit or set zero to disable."
         },
         "debounceSeconds": {
           "type": "number",
@@ -6381,37 +6357,15 @@
         "maxUsdPerHour": {
           "type": "number",
           "minimum": 0,
-          "maximum": 100
-        },
-        "inputUsdPerMillion": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1000
-        },
-        "outputUsdPerMillion": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1000
-        },
-        "contextWindowTokens": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Provider context window in tokens, required for custom summary models."
+          "maximum": 100,
+          "description": "Cost limit for summaries and titles together. Omit for no limit. Zero sends no request."
         },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "description": "Provider output limit for a custom model, required with an hourly budget."
-        },
-        "api_key": {
-          "type": "string",
-          "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$",
-          "not": {
-            "pattern": "^env:(sk_|ghp_|github_pat_)"
-          }
+          "description": "Output limit of one summary. Omit for the provider default. With a cost limit, some providers then get a lower limit."
         }
-      },
-      "required": ["adapter"]
+      }
     },
     "RemoteOAuthConfig": {
       "type": "object",
@@ -6943,6 +6897,16 @@
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Ask the model for JSON that follows this schema.",
+          "properties": {
+            "name": { "type": "string" },
+            "schema": { "$ref": "#/$defs/JsonValue" }
+          },
+          "required": ["name", "schema"]
         },
         "summary": {
           "$ref": "#/$defs/ExternalEnvelope"
@@ -10212,18 +10176,16 @@
         "dispatcher": {
           "oneOf": [{ "$ref": "#/$defs/ModelConnectionOverride" }, { "type": "null" }]
         },
-        "summary": {
-          "oneOf": [{ "$ref": "#/$defs/ModelConnectionOverride" }, { "type": "null" }]
-        },
-        "titles": { "enum": ["off", "text", "summary", null] }
+        "titles": {
+          "type": ["boolean", "null"],
+          "description": "Enable or disable model titles. Null restores the profile choice."
+        }
       }
     },
-    "SummaryCredentialSource": { "enum": ["summary", "dispatcher", "voice"] },
     "ModelConnectionOverride": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "credentialSource": { "$ref": "#/$defs/SummaryCredentialSource" },
         "model": { "type": "string", "minLength": 1 },
         "reasoningEffort": {
           "description": "Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.",
@@ -10255,13 +10217,12 @@
               "label": { "type": "string" },
               "efforts": { "type": "array", "items": { "type": "string" } },
               "defaultEffort": { "type": "string" },
-              "titleEligible": { "type": "boolean" },
               "available": {
                 "type": "boolean",
                 "description": "False retains metadata for a configured model without recommending it in a menu."
               }
             },
-            "required": ["model", "label", "titleEligible"]
+            "required": ["model", "label"]
           }
         }
       },
@@ -10284,24 +10245,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "credentialChoices": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "label": { "type": "string" },
-                  "source": { "$ref": "#/$defs/SummaryCredentialSource" },
-                  "available": { "type": "boolean" },
-                  "sharedWith": {
-                    "type": "array",
-                    "items": { "$ref": "#/$defs/SummaryCredentialSource" }
-                  }
-                },
-                "required": ["source", "available"]
-              }
-            },
-            "credentialSource": { "enum": ["summary", "dispatcher", "voice"] },
             "enabled": {
               "type": "boolean"
             },
@@ -10314,6 +10257,10 @@
             "available": {
               "type": "boolean"
             },
+            "model": {
+              "type": "string",
+              "description": "List label of the voice provider's summary model."
+            },
             "problem": {
               "type": "string"
             }
@@ -10321,7 +10268,6 @@
           "required": ["enabled", "inherited", "overridden", "available"]
         },
         "dispatcher": { "$ref": "#/$defs/ModelConnectionSettings" },
-        "summary": { "$ref": "#/$defs/ModelConnectionSettings" },
         "summaries": { "enum": ["model", "local", "off"] },
         "typed": {
           "type": "object",
@@ -10361,16 +10307,20 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "selected": { "enum": ["off", "text", "summary"] },
-            "inherited": { "enum": ["off", "text", "summary"] },
+            "enabled": { "type": "boolean" },
+            "inherited": { "type": "boolean" },
             "origin": { "type": "string" },
             "overridden": { "type": "boolean" },
             "available": {
-              "type": "array",
-              "items": { "enum": ["text", "summary"] }
+              "type": "boolean",
+              "description": "The voice provider has a title model."
+            },
+            "model": {
+              "type": "string",
+              "description": "List label of the voice provider's title model."
             }
           },
-          "required": ["selected", "inherited", "origin", "overridden", "available"]
+          "required": ["enabled", "inherited", "origin", "overridden", "available"]
         }
       },
       "required": ["typed", "callControl", "summaries", "titles"]

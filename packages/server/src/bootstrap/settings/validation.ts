@@ -4,10 +4,10 @@ import { validField } from '../adapter-profile';
 import type { LiveRegistry } from '../live-registry';
 import type { Profile } from '../live-settings-profile';
 import type { liveModels } from '../live-models';
-import type { SummaryAccess } from '../summary-access';
+import type { BackgroundAccess } from '../background-roles';
 
 export type ModelList = ReturnType<typeof liveModels> & {
-  summaryAccess?: (base: Profile, profile: Profile) => Promise<SummaryAccess>;
+  backgroundAccess?: BackgroundAccess;
 };
 export type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 

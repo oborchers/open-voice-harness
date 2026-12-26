@@ -18,7 +18,7 @@ model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "gpt-6-luna"
 [profile.summary]
-adapter = "none"
+enabled = false
 `;
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 const traceDirectory = process.env['OVH_SCROLL_TRACE_DIR'];

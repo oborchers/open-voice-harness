@@ -97,7 +97,6 @@ api_key="env:TEXT"
   ]);
   expect(text.choices.find(({ model }) => model === 'gpt-4.1')?.available).toBe(false);
   expect(text.choices.find(({ model }) => model === 'gpt-4.1')?.efforts).toBeUndefined();
-  expect(text.choices.find(({ model }) => model === 'gpt-6.3-astra')?.titleEligible).toBe(false);
   const voice = initial.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
   expect(
     voice.descriptor.settings
@@ -158,9 +157,6 @@ api_key="env:SHARED"
 adapter="openai"
 model="gpt-6-luna"
 api_key="env:SHARED"
-[profile.summary]
-adapter="responses"
-api_key="env:SHARED"
 `);
   let requests = 0;
   const app = startTestRuntime(options, {
@@ -189,7 +185,6 @@ api_key="env:SHARED"
     expect(response.status).toBe(200);
     const settings = (await response.json()) as LiveSettings;
     expect(settings.modelRoles!.dispatcher!.catalog).toBe('ready');
-    expect(settings.modelRoles!.summary!.catalog).toBe('ready');
     expect(
       settings.adapters.find(({ descriptor }) => descriptor.id === 'gemini-live')!.catalog,
     ).toBe('unchecked');

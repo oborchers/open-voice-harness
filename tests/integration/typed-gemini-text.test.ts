@@ -100,6 +100,7 @@ function setup(adapter: 'gemini-live' | 'gpt-live', liveSockets?: LiveSocketFact
       `config_version=1
 [profile]
 prompt="Fixture"
+conversation_titles=false
 [profile.live]
 adapter="${selected}"
 [profile.live.adapters.gemini-live]

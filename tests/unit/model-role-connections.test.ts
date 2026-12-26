@@ -27,7 +27,7 @@ test('inheritance traces SDK effort and an explicit provider default clears the 
     dispatcher: { reasoningEffort: 'provider-default' },
   });
   applyModelRoles(effective.values.profile, override, effective.origins);
-  const connection = modelConnectionSettings(base, effective, 'dispatcher', override.dispatcher);
+  const connection = modelConnectionSettings(base, effective, override.dispatcher);
   expect(connection).toMatchObject({
     provider: 'OpenAI',
     inheritedEffort: 'high',
@@ -72,11 +72,11 @@ test('read-only endpoints keep their declared model and report effort only where
   ];
   for (const { config, provider, effort } of inputs) {
     const base = configured(config);
-    const settings = modelConnectionSettings(base, base, 'dispatcher')!;
+    const settings = modelConnectionSettings(base, base)!;
     expect(settings.provider).toBe(provider);
     expect(settings.reasoningEffort).toBe(effort);
     expect(settings.choices).toEqual([
-      { model: config.model, label: config.model, titleEligible: false, available: true },
+      { model: config.model, label: config.model, available: true },
     ]);
     if (effort) expect(settings.effortOrigin).toBe('global');
     expect(() =>
@@ -88,7 +88,7 @@ test('read-only endpoints keep their declared model and report effort only where
   expect(
     loadModelRoles(configured(inputs[0]!.config).values.profile, {
       dispatcher: { model: 'gpt-6.1-terra' },
-      titles: 'off',
+      titles: false,
     }),
-  ).toEqual({ titles: 'off' });
+  ).toEqual({ titles: false });
 });

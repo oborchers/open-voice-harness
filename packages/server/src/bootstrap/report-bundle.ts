@@ -2,13 +2,7 @@ import { configuration, type LaunchOptions } from './configuration';
 import type { SessionReport } from '../ingress/report';
 import { configuredLiveSettings } from './live-settings';
 import { liveRegistry } from './live-registry';
-import {
-  dispatcherSecrets,
-  liveSecrets,
-  searchSecrets,
-  summarySecrets,
-  workspaceSecrets,
-} from './secrets';
+import { dispatcherSecrets, liveSecrets, searchSecrets, workspaceSecrets } from './secrets';
 import { doctor } from './doctor';
 import { version } from '../version';
 import { writeBundle } from '../platform/report-bundle';
@@ -53,7 +47,6 @@ async function loadBundleCredentials(
     ...registry.definitions.map(({ descriptor }) => liveSecrets(profile, descriptor, options)),
     dispatcherSecrets(profile, options),
     searchSecrets(profile, options),
-    summarySecrets(profile, options),
   ];
   for (const group of groups)
     for (const slot of group.entries.values()) {

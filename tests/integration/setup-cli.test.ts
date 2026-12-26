@@ -29,7 +29,7 @@ const cli = resolve('apps/cli/index.ts');
 const key = 'fixture-command-key';
 const catalog = 'https://api.openai.com/v1/models';
 const geminiCatalog = 'https://generativelanguage.googleapis.com/v1beta/models';
-const listed = { data: [{ id: 'gpt-live-1.2' }] };
+const listed = { data: [{ id: 'gpt-live-1.2' }, { id: 'gpt-6-luna' }] };
 
 afterEach(() => {
   cleanup.reverse().forEach((close) => close());
@@ -80,7 +80,7 @@ function ttyChoice(choice: string, secret: string) {
   });
   Object.defineProperty(process, 'stdin', { value: input, configurable: true });
   const output = spyOn(process.stderr, 'write').mockImplementation((chunk) => {
-    if (String(chunk).includes('Choose a Live provider'))
+    if (String(chunk).includes('Choose the service for voice, text, titles and summaries'))
       queueMicrotask(() => input.emit('data', Buffer.from(choice + '\r')));
     if (String(chunk) === 'Secret: ')
       queueMicrotask(() => input.emit('data', Buffer.from(secret + '\r')));
@@ -223,7 +223,10 @@ test('the setup command hides the key in a real terminal and handles cancellatio
   await using terminal = new Bun.Terminal({
     data(term, data) {
       output += new TextDecoder().decode(data);
-      if (!chose && output.includes('Choose a Live provider [1]:')) {
+      if (
+        !chose &&
+        output.includes('Choose the service for voice, text, titles and summaries [1]:')
+      ) {
         chose = true;
         term.write('1\r');
       } else if (!entered && output.includes('Secret: ')) {
@@ -242,7 +245,7 @@ test('the setup command hides the key in a real terminal and handles cancellatio
   try {
     expect(await child.exited).toBe(1);
     await finished.promise;
-    expect(output).toContain('Choose a Live provider [1]: 1');
+    expect(output).toContain('Choose the service for voice, text, titles and summaries [1]: 1');
     expect(output).toContain('Secret input cancelled');
     expect(output).not.toContain(key);
     expect(existsSync(join(path, 'server.lock'))).toBe(false);
@@ -394,6 +397,7 @@ api_key="secret:fixture"
   expect(process.exitCode).toBe(0);
   expect(output()).toContain('API key found in a private file');
   expect(output()).toContain('listed the configured Live model');
+  expect(output()).toContain('listed the text model gpt-6-luna');
   expect(output()).not.toContain(key);
   const options = { cwd: path, home: path, port: 0 };
   for (const [status, message] of [
@@ -406,6 +410,8 @@ api_key="secret:fixture"
   }
   response = () => Response.json({ data: [{ id: 'gpt-live-1.1' }] });
   expectFailure(await doctor(options), 'Select GPT-Live 1.1');
+  response = () => Response.json({ data: [{ id: 'gpt-live-1.2' }] });
+  expectFailure(await doctor(options), 'did not list the text model gpt-6-luna');
   response = () => Response.json(listed);
   const settings = settingsPath(path, path, 'default');
   mkdirSync(join(path, 'state/settings'), { recursive: true });
@@ -418,6 +424,64 @@ model="gpt-live-1"
 `,
   );
   expectFailure(await doctor(options), 'did not list the configured Live model');
+});
+
+test('doctor checks the text model on the voice key and only the ones that are used', async () => {
+  const path = home();
+  const config = (profile: string) =>
+    writeFileSync(
+      join(path, 'config.toml'),
+      `config_version=1
+[profile]
+secret_store="file"
+${profile}
+[profile.live]
+adapter="gemini-live"
+[profile.live.adapters.gemini-live.secrets]
+api_key="secret:fixture"
+`,
+    );
+  const models = (...names: string[]) =>
+    Response.json({
+      models: names.map((name) => ({
+        name: `models/${name}`,
+        supportedGenerationMethods: ['bidiGenerateContent', 'generateContent'],
+      })),
+    });
+  let answers: (() => Response)[] = [];
+  const requests = catalogMock(() => answers.shift()!());
+  await secretStore('file', { home: path }).set('fixture', key);
+  const options = { cwd: path, home: path, port: 0 };
+  const text = async () =>
+    (await doctor(options)).filter(({ message }) => message.includes('text model'));
+  const live = () => models('gemini-live-1');
+
+  config('');
+  answers = [live, () => models('gemini-live-1', 'gemini-helium')];
+  expect(await text()).toEqual([
+    { status: 'OK', message: 'Google Gemini Live listed the text model gemini-helium.' },
+  ]);
+  answers = [live, () => models('gemini-live-1')];
+  expect(await text()).toMatchObject([{ status: 'FAIL' }]);
+  answers = [live, () => new Response(null, { status: 503 })];
+  expect(await text()).toEqual([
+    {
+      status: 'FAIL',
+      message: 'Could not load the text model list. Check the network and provider status.',
+    },
+  ]);
+
+  // A separate text model with titles and summaries off needs nothing from the voice key.
+  config(`conversation_titles=false
+[profile.summary]
+enabled=false
+[profile.dispatcher]
+adapter="openai"
+model="gpt-6-luna"`);
+  const before = requests.length;
+  answers = [live];
+  expect(await text()).toEqual([]);
+  expect(requests).toHaveLength(before + 1);
 });
 
 test('doctor reports a missing database table without repairing it', async () => {
@@ -595,7 +659,8 @@ test('setup releases its home lock on an operating-system SIGTERM', async () => 
   await using terminal = new Bun.Terminal({
     data(_term, data) {
       output += new TextDecoder().decode(data);
-      if (output.includes('Choose a Live provider [1]: ')) prompted.resolve();
+      if (output.includes('Choose the service for voice, text, titles and summaries [1]: '))
+        prompted.resolve();
     },
   });
   const child = Bun.spawn(commands(path, ['setup']), { terminal, env: process.env });
