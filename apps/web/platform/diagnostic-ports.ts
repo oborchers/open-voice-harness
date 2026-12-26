@@ -12,15 +12,11 @@ export function diagnosticPorts(
   const record = diagnostics.record;
   return {
     ...ports,
-    status(key, message) {
-      if (key === 'starting') diagnostics.begin();
-      ports.status(key, message);
-    },
     device(events) {
-      diagnostics.begin();
+      const call = diagnostics.begin();
       const device = ports.device({
         ...events,
-        browserDiagnostic: record,
+        browserDiagnostic: call.record,
         control(control) {
           if (control.type === 'webrtc_failed')
             record({ kind: 'reconnect', reason: 'webrtc_failed' });
@@ -32,7 +28,7 @@ export function diagnosticPorts(
         try {
           await close();
         } finally {
-          diagnostics.end();
+          call.end();
         }
       };
       return device;

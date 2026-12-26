@@ -95,6 +95,8 @@ test('a conversation without a call offers one start key, in the field', async (
         await page.getByText('Listening', { exact: true }).waitFor();
         await page.getByRole('button', { name: 'End call', exact: true }).click();
         await key.waitFor();
+        // Leaving sends a finish that still waits. Closing an automated page tells it nothing.
+        await page.goto('about:blank');
         await page.close();
       }
   } finally {

@@ -130,6 +130,8 @@ export class Reconnect {
   connected(): void {
     this.attempts = 0;
   }
+  /** Sends the finish of an ended call that still waits for its last position. */
+  flushFinish: (() => void) | undefined;
   async finish(
     finalPosition: Promise<PlaybackProgress> | undefined,
     sendFinish: boolean,
@@ -137,11 +139,17 @@ export class Reconnect {
   ): Promise<void> {
     const link = sendFinish && this.helloSent ? this.link : undefined;
     this.stopReconnecting();
+    let sent = false;
+    const send = (this.flushFinish = () => {
+      if (!sent) link?.send(JSON.stringify({ type: 'finish' }));
+      sent = true;
+    });
     if (link && finalPosition) {
       const progress = await this.boundedPosition(finalPosition);
-      if (progress?.evidence?.rtcSamples) link.send(JSON.stringify({ type: 'receipt', progress }));
+      if (!sent && progress?.evidence?.rtcSamples)
+        link.send(JSON.stringify({ type: 'receipt', progress }));
     }
-    link?.send(JSON.stringify({ type: 'finish' }));
+    send();
     await localPlayback;
     this.close();
   }

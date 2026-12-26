@@ -3690,7 +3690,7 @@ test('the shipped call reads the microphone saved by this browser', async () => 
   }
 });
 
-test('hangup keeps the End label while connecting, paused and recovering, and shows Ending during hangup', async () => {
+test('hangup keeps the End label while connecting, paused and recovering', async () => {
   const app = fakes();
   const make = app.ports.createCall;
   let update!: Parameters<typeof make>[0];
@@ -3706,11 +3706,10 @@ test('hangup keeps the End label while connecting, paused and recovering, and sh
     { phase: 'active', status: 'interrupted', audioInterrupted: true },
     { phase: 'reconnecting', status: 'reconnecting' },
     { phase: 'active', status: 'listening' },
-    { phase: 'ending', status: 'ending' },
   ] as const;
   for (const state of states) {
     await push(() => update(state));
-    expect(dockAction('End call')?.textContent).toBe(state.phase === 'ending' ? 'Ending…' : 'End');
+    expect(dockAction('End call')?.textContent).toBe('End');
     expect(dockAction('Cancel')).toBeUndefined();
   }
 });
@@ -3928,16 +3927,15 @@ test.each([false, true])(
     const make = app.ports.createCall;
     app.ports.createCall = (changed) => ({
       ...make(changed),
-      finish: () => app.status('ending', 'ending'),
+      finish: () => app.status('ended', 'idle'),
     });
     await render(app);
     await show();
     if (settings) await push(() => app.env.route.go('/settings/api-keys'));
     await click('End call');
-    // The first status can arrive while the local audio link is still closing.
-    await push(() => initial.resolve({ call: disconnectedCall }));
+    // The first status can overtake the hang-up and still list the call.
     app.ports.api.callStatus = () => Promise.reject(new Error('Offline'));
-    await push(() => app.status('ended', 'idle'));
+    await push(() => initial.resolve({ call: disconnectedCall }));
     expect(page()).toContain('Call ended in this browser. Server status unavailable.');
     expect(page()).not.toContain('Elsewhere');
     expect(named('End call')).toBeUndefined();
@@ -3946,6 +3944,86 @@ test.each([false, true])(
     expect(page()).not.toContain('Call ended in this browser.');
   },
 );
+
+test('a status read that overtakes the hang-up does not bring the call bar back', async () => {
+  const app = fakes();
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await render(app);
+  await click('Start conversation');
+  call = {
+    id: 'local-call',
+    conversationId: conversationId(1),
+    title: 'Import test',
+    state: 'ready',
+    durationSeconds: 30,
+  };
+  await push(app.env.tick);
+  const timers: (() => void)[] = [];
+  app.env.later = (work) => {
+    timers.push(work);
+    return () => {};
+  };
+  // The server has not seen the hang-up when this read reaches it.
+  await click('End call');
+  expect(page()).not.toContain('Call in progress');
+  expect(named('End call')).toBeUndefined();
+  call = null;
+  await push(() => timers.splice(0).forEach((work) => work()));
+  expect(page()).not.toContain('Call in progress');
+  expect(page()).not.toContain('Call ended in this browser.');
+});
+
+test.each(['ended', 'call_ended'])(
+  'a call that ends with %s outside the dock takes the call bar away at once',
+  async (status) => {
+    const app = fakes();
+    let call: CallStatus['call'] = null;
+    let over = false;
+    const later = Promise.withResolvers<CallStatus>();
+    app.ports.api.callStatus = () => (over ? later.promise : Promise.resolve({ call }));
+    await render(app);
+    await click('Start conversation');
+    call = {
+      id: 'local-call',
+      conversationId: conversationId(1),
+      title: 'Import test',
+      state: 'ready',
+      durationSeconds: 30,
+    };
+    await push(app.env.tick);
+    expect(dock()).toBeDefined();
+    // The server has not answered again when the page hears that the call is over.
+    over = true;
+    await push(() => app.status(status, 'idle'));
+    expect(page()).not.toContain('Call status unavailable');
+    expect(named('End call')).toBeUndefined();
+    expect(named('Start call')).toBeDefined();
+  },
+);
+
+test('a voice hang-up before the first status response keeps the call bar away', async () => {
+  const app = fakes();
+  const first = Promise.withResolvers<CallStatus>();
+  app.ports.api.callStatus = () => first.promise;
+  await render(app);
+  await click('Start conversation');
+  app.env.later = () => () => {};
+  await push(() => app.status('call_ended', 'idle'));
+  await push(() =>
+    first.resolve({
+      call: {
+        id: 'local-call',
+        conversationId: conversationId(1),
+        title: 'Import test',
+        state: 'ready',
+        durationSeconds: 30,
+      },
+    }),
+  );
+  expect(named('End call')).toBeUndefined();
+  expect(page()).not.toContain('Call in progress');
+});
 
 test('the dock leads to waiting requests from a conversation that is not the call', async () => {
   const app = fakes();

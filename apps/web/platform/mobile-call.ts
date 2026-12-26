@@ -26,6 +26,8 @@ export class MobileCall {
   private lock: WakeLockSentinel | undefined;
   private requestingLock = false;
   private previousAudioType: string | undefined;
+  /** The last sound of an ended call, which still needs the microphone and the audio session. */
+  private sounding: Promise<unknown> | undefined;
   private readonly audio: AudioSession | undefined;
   private readonly media: CallMediaSession | undefined;
   readonly canWake: boolean;
@@ -82,22 +84,33 @@ export class MobileCall {
     this.wanted = this.confirmed = true;
     this.request++;
     this.refused = controls.refused;
+    this.sounding = undefined;
     if (this.audio && this.tapForCapture) {
-      this.previousAudioType = this.audio.type;
+      this.previousAudioType ??= this.audio.type;
       this.setAudioType('play-and-record');
     }
     this.action('hangup', controls.finish);
     this.action('togglemicrophone', controls.toggleMute);
   }
 
+  /** Keeps the phone's audio as it is until the ended call has played its last sound. */
+  hold(sound: Promise<unknown>): void {
+    this.sounding = sound;
+    const done = () => {
+      if (this.sounding !== sound) return;
+      this.sounding = undefined;
+      if (this.phase === 'idle') this.releaseAudio();
+    };
+    void sound.then(done, done);
+  }
+
   update(state: CallState): void {
     this.phase = state.phase;
     this.interrupted = state.audioInterrupted === true;
-    const active = !['idle', 'starting', 'ending'].includes(state.phase);
+    const active = !['idle', 'starting'].includes(state.phase);
     const newlyActive = active && !this.active;
     this.active = active;
     if (newlyActive) void this.acquireLock();
-    // The ending phase still owns the hangup sound and its audio session.
     if (state.phase === 'idle') this.end();
     else if (active) this.updateMedia();
   }
@@ -232,14 +245,19 @@ export class MobileCall {
 
   private end(): void {
     this.releaseLock();
+    actions.forEach((action) => this.action(action, null));
+    this.speaking = this.muted = false;
+    this.refused = undefined;
+    if (!this.sounding) this.releaseAudio();
+  }
+
+  /** The system's microphone switch and audio route wait for the last sound of the call. */
+  private releaseAudio(): void {
+    this.label = '';
     if (this.previousAudioType !== undefined) {
       this.setAudioType(this.previousAudioType);
       this.previousAudioType = undefined;
     }
-    actions.forEach((action) => this.action(action, null));
-    this.speaking = this.muted = false;
-    this.refused = undefined;
-    this.label = '';
     if (this.media) {
       this.media.metadata = null;
       this.media.playbackState = 'none';

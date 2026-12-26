@@ -14,7 +14,7 @@ export function captureOff(device: VoiceDevice | undefined, reason: string) {
     : { time, microphoneState: 'off' as const, microphoneReason: reason };
 }
 
-/** Server hangup never waits for the sound. Only local resources do. */
+/** Server hangup never waits for the sound. Only local resources do. False: closing failed. */
 export async function finishCallAudio({
   device,
   link,
@@ -31,7 +31,7 @@ export async function finishCallAudio({
   finishLink: boolean;
   playTone: boolean;
   everReady: boolean;
-}): Promise<string> {
+}): Promise<boolean> {
   device?.stop();
   const tone = isHangup(reason) && playTone ? endTone(device, reason, everReady) : undefined;
   await link?.finish(finalPosition, finishLink, tone);
@@ -41,7 +41,7 @@ export async function finishCallAudio({
   try {
     await device?.close();
   } catch {
-    return 'error';
+    return false;
   }
-  return reason;
+  return true;
 }
