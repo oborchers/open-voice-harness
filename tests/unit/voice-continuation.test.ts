@@ -276,3 +276,21 @@ test('a second drop before the continuation was heard starts at the same sentenc
   expect(f.lines).toHaveLength(2);
   expect(f.lines[1]).toBe(f.lines[0]);
 });
+
+test('a date does not count as the end of a sentence', () => {
+  const f = fixture();
+  f.say('assistant', 'Alles klar. Der Termin ist am 3. Januar um zehn Uhr.');
+  f.speaking();
+  f.drop();
+  f.heard();
+  expect(f.lines[0]).toContain('starts with “Der Termin ist am 3 Januar um zehn”');
+});
+
+test('a long answer keeps only its end', () => {
+  const f = fixture();
+  for (let number = 0; number < 2000; number++) f.say('assistant', `Sentence ${number} is over. `);
+  f.speaking();
+  f.drop();
+  f.heard();
+  expect(f.lines[0]).toContain('starts with “Sentence 1999 is over”');
+});

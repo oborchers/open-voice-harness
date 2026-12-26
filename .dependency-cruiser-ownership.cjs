@@ -21,7 +21,7 @@ const coreOwnership = [
   },
   { name: 'contracts', rank: 0, entry: false, folders: ['contracts'], files: [] },
   { name: 'generated', rank: 0, entry: false, folders: ['generated'], files: [] },
-  { name: 'schema', rank: 0, entry: false, folders: ['migrations'], files: ['acp-result-file.ts'] },
+  { name: 'schema', rank: 0, entry: false, folders: ['migrations'], files: [] },
   {
     name: 'usage',
     tables: ['usage_coverage', 'usage_evidence', 'usage_connections'],

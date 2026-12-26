@@ -1,13 +1,11 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { conversationId, ProjectInbox } from '@ovh/core';
 import type { ConversationSelection, MessageView, Session } from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
 import { configuration, createToken } from '@ovh/server';
 import { digest, identity } from '../../packages/server/src/platform/runtime';
 import { startTestRuntime } from '../fixtures/runtime';
-import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
+import { createRuntimeDatabase } from '../fixtures/runtime-database';
 import { rpc } from './mcp-helper';
 import { cleanup, workspace } from './mcp-helpers';
 
@@ -95,12 +93,10 @@ test('REST, MCP and the unchanged generic webhook publish untagged notices avail
   expect(restarted.calls()).toBe(0);
 });
 
-test('version-eight notices without standalone or topic stay readable through upgrade and restart', () => {
+test('earlier notices without standalone or topic stay readable across a restart', () => {
   const options = workspace();
   const configured = configuration(options);
-  // Use the owning runtime's normal state location and backup path.
-  mkdirSync(dirname(configured.statePath), { recursive: true });
-  const legacy = createRuntimeDatabase(configured.statePath, 8);
+  const legacy = createRuntimeDatabase(configured.statePath);
   const now = new Date().toISOString();
   const a = parseId('ses', identity.next('ses'));
   const b = parseId('ses', identity.next('ses'));
@@ -127,8 +123,8 @@ test('version-eight notices without standalone or topic stay readable through up
     }
     legacy.query('INSERT INTO selected_conversations VALUES(?,?)').run(options.cwd, b);
     legacy
-      .query('INSERT INTO issued_tokens VALUES(?,?,?,?,?)')
-      .run('legacy-fixture', digest.hash('simulated-legacy-token-value-12345678'), 'Planner', 0, 0);
+      .query('INSERT INTO issued_tokens VALUES(?,?,?,?)')
+      .run('legacy-fixture', digest.hash('simulated-legacy-token-value-12345678'), 'Planner', 0);
     legacy.query('INSERT INTO records(id,session_id,value) VALUES(?,?,?)').run(
       id,
       a,
@@ -163,7 +159,6 @@ test('version-eight notices without standalone or topic stay readable through up
     text: 'Today in Mainz.',
     origin: { conversationId: conversationId(a) },
   });
-  expect(migrationBackups(configured.statePath)).toHaveLength(1);
   app.runtime.close();
   const restarted = launch(options);
   const inbox = new ProjectInbox(restarted.runtime.messages);

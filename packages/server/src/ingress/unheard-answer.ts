@@ -1,5 +1,7 @@
 /** Enough words to find the sentence, few enough that a quote stays a place and no message. */
 const markerWords = 8;
+/** An answer longer than this keeps its end, where a loss can cut it off. */
+const keptChars = 4000;
 
 /**
  * Where the sound of an answer ended when the connection was lost. The transcript runs ahead of the
@@ -11,6 +13,7 @@ export class UnheardAnswer {
   private said: { at: number; text: string }[] = [];
   /** The page last reported anything at this time, so it can have played audio until then. */
   private reportedAt: number | undefined;
+  private length = 0;
   /** How much of the text had arrived when the sound ended. */
   private arrived: number | undefined;
 
@@ -19,9 +22,14 @@ export class UnheardAnswer {
   }
   spoke(at: number, text: string): void {
     this.said.push({ at, text });
+    this.length += text.length;
+    // After a loss the place in the text must not move.
+    while (this.arrived === undefined && this.length > keptChars && this.said.length > 1)
+      this.length -= this.said.shift()!.text.length;
   }
   clear(): void {
     this.said = [];
+    this.length = 0;
     this.arrived = undefined;
   }
   /** The sound was cut off at this time at the latest. */
@@ -40,7 +48,8 @@ export class UnheardAnswer {
     if (!this.arrived) return;
     const text = this.said.map((piece) => piece.text).join('');
     const before = text.slice(0, this.arrived).trimEnd();
-    const ends = [...before.slice(0, -1).matchAll(/[.!?](?=\s)|[。！？]/g)];
+    // A period after a digit can be a date, as in "3. Januar". Then it starts a sentence earlier.
+    const ends = [...before.slice(0, -1).matchAll(/(?<!\d)[.!?](?=\s)|[。！？]/g)];
     const from = ends.length ? ends.at(-1)!.index + 1 : 0;
     const words = text.slice(from).match(/[\p{L}\p{M}\p{N}'’-]+/gu);
     return words?.slice(0, markerWords).join(' ');
