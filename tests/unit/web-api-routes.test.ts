@@ -47,6 +47,8 @@ test('settings routes use their documented method and path', async () => {
   await api.liveSettings();
   await api.liveSettings(false);
   await api.liveSettings(true, true);
+  await api.liveVoices('gpt-live');
+  await api.liveVoices('gpt-live', 'de-DE');
   await api.saveLiveSettings({}, false);
   await api.mcpSettings();
   await api.mcpSaveConnection({} as never);
@@ -75,6 +77,8 @@ test('settings routes use their documented method and path', async () => {
     'GET /v1/settings/live',
     'GET /v1/settings/live?catalog=false',
     'GET /v1/settings/live?refresh=true',
+    'GET /v1/settings/voices?adapter=gpt-live',
+    'GET /v1/settings/voices?adapter=gpt-live&language=de-DE',
     'PUT /v1/settings/live?catalog=false',
     'GET /v1/settings/mcp',
     'PUT /v1/settings/mcp/connection',
