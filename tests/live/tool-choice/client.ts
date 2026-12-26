@@ -13,6 +13,8 @@ interface ProbeClient {
   received?(): Promise<number>;
   /** What the page recorded, where the tap of `capture.ts` runs in it. */
   capture?(): Promise<Capture | undefined>;
+  /** Loses the network and every media connection for `ms`. Only the web app has them. */
+  drop?(ms: number): Promise<void>;
   close(): Promise<void>;
 }
 export type Connect = (url: string) => Promise<ProbeClient>;
@@ -26,6 +28,7 @@ export const browserClient = async (url: string, prepare?: Parameters<typeof bro
   return {
     received: () => voice.received(),
     capture: () => readCapture(voice.page),
+    drop: (ms: number) => voice.drop(ms),
     async speak(samples: Int16Array) {
       if (samples.length) await voice.speak(samples);
     },

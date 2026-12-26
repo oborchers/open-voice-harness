@@ -53,6 +53,17 @@ export interface Caller {
   hear?(utterance: Utterance): void;
 }
 
+/** What a caller may do while the answer to a request is running. */
+export interface During {
+  /** What the model said of the answer so far. */
+  said(): string;
+  /** Speaks into the running answer. */
+  speak(utterance: Utterance): Promise<void>;
+  /** The network is gone for this long, media connections included. */
+  drop(ms: number): Promise<void>;
+}
+export type Meanwhile = (during: During) => Promise<void>;
+
 interface Recording {
   calls: Map<string, ObservedCall>;
   open: Set<string>;
@@ -175,6 +186,18 @@ async function answered(runtime: Runtime, seen: Recording, timing: Timing, known
   }
 }
 
+const during = (seen: Recording, caller: Caller): During => ({
+  said: () => seen.answer,
+  async speak(utterance) {
+    await caller.client.speak(caller.recording(utterance));
+    caller.hear?.(utterance);
+  },
+  async drop(ms) {
+    if (!caller.client.drop) throw new Error('This caller cannot lose its connection');
+    await caller.client.drop(ms);
+  },
+});
+
 async function type(runtime: Runtime, session: SessionId, text: string) {
   const path = `/v1/conversations/${conversationId(session)}/messages`;
   const response = await fetch(new URL(path, runtime.url), {
@@ -200,6 +223,7 @@ export async function turn(
   caller: Caller,
   utterance: Utterance,
   timing: Timing,
+  meanwhile?: Meanwhile,
 ): Promise<Turn> {
   const known = seen.calls.size;
   const handed = seen.handoffs.size;
@@ -211,8 +235,14 @@ export async function turn(
   seen.listening = true;
   const id = await send(runtime, seen, caller, utterance);
   const asked = performance.now();
+  if (meanwhile) {
+    await meanwhile(during(seen, caller));
+    // What happened meanwhile counts as work, so the silence after it does not end the turn.
+    seen.workedAt = performance.now();
+  }
+  const waiting = meanwhile ? performance.now() : asked;
   const finished = await answered(runtime, seen, timing, known);
-  const timedOut = performance.now() - asked >= timing.maxMs;
+  const timedOut = performance.now() - waiting >= timing.maxMs;
   const message = id && runtime.store.typed.get(id);
   if (message && message.error) seen.errors.push(message.error);
   const since = (at: number) => (at ? Math.round(at - asked) : null);

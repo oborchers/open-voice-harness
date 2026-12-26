@@ -92,7 +92,9 @@ function numberRuns(text: string): string[] {
 // The whole version: 2.4.2 and 12.4.1 are as wrong as no version at all.
 const version = { test: (answer: string) => numberRuns(answer).includes('2 4 1') };
 const gate = /\b17\b|seventeen|siebzehn/i;
-const sum = /\b42\b|forty[- ]two|zweiundvierzig/i;
+/** 42 as a transcription may write it, also in parts: "zwei und 40" and "40 2" are heard so. */
+export const sum =
+  /\b42\b|\b40[ -]2\b|forty[- ]two|zweiundvierzig|\b(?:zwei|2)[ -]?und[ -]?(?:40|vierzig)\b/i;
 
 export const probeCases: ProbeCase[] = [
   {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The release check now covers an interruption and a lost connection.** A version goes out only when, with each provider, an answer stops for a voice that speaks over it and the new question is answered, and when an answer goes on without a gap after two seconds without a network. What counts is what the caller could hear, not the transcript. A change to how the media connection is set up makes these results stale. See [release check](docs/release-live-check.md).
+
 - **One provider answers typed messages.** The separate text model (`[profile.dispatcher]`) with its own provider, key and settings is gone. Typed messages and attachments go to the voice provider's model, billed on the same key: GPT-Live's `responsesModel`, or Gemini Helium. The built-in agent keeps its own model and key. **If your text model ran elsewhere, for example on a local server, those messages now go to your voice provider.** **API:** `modelRoles.dispatcher` is gone from live settings, both read and write, and `modelRoles.typed.source` has no value `dispatcher`.
 
 - **API: the old audio format fields are gone.** Adapter descriptors no longer have `audio`. In Live capabilities `outputSpan` is gone and `audio` is now `true` or absent instead of a format. Playback receipts no longer take `missing`, `state`, `status`, `evidence.attribution`, `evidence.endConfirmed`, `evidence.deviceKnown` and `evidence.uninterrupted`, which only ever held one value. A voice client that still sends them is refused, so reload a page that stayed open during the update. `ovh report` still reads receipts stored before. Calls behave as before.

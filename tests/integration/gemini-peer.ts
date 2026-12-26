@@ -39,6 +39,7 @@ export function geminiPeer(
   observe?: (frame: GeminiFrame) => void,
   /** A held peer connects only once the test emits `interaction.connected`. */
   held: () => boolean = () => false,
+  dropped: () => void = () => {},
 ) {
   const frames: GeminiFrame[] = [];
   /** The interaction of every SDP exchange, one for each peer. */
@@ -53,6 +54,7 @@ export function geminiPeer(
     else waiting.push(value);
   };
   const answer = registerPeer({
+    dropped: () => dropped(),
     attach(attached) {
       page = attached;
       if (!held()) page.emit({ event_type: 'interaction.connected' });
@@ -130,6 +132,9 @@ export function geminiPeer(
     factory,
     emit,
     status,
+    /** Sound beside the messages, once the peer of the page is connected. */
+    tone: (hz: number, ms: number) => page?.tone?.(hz, ms),
+    hush: () => page?.hush?.(),
     /** The caller starts to speak. Google sends the words later. */
     listen: () => open('user'),
     /** What the caller said in one utterance, in one or several parts. */

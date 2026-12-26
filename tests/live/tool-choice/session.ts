@@ -21,9 +21,9 @@ import {
 import { replacementProvider, type Behaviour } from './replacement';
 import { skillFile, type ProbeSkill } from './skills';
 import type { InputMode } from './speech';
-import { record, turn, type Runtime, type Timing, type Turn } from './turn';
+import { record, turn, type Meanwhile, type Runtime, type Timing, type Turn } from './turn';
 
-export type { Runtime, Timing, Turn } from './turn';
+export type { During, Runtime, Timing, Turn } from './turn';
 
 // Time and calls bound what one turn can cost.
 export const liveTiming: Timing = {
@@ -133,7 +133,7 @@ async function within<T>(work: Promise<T>, ms: number, what: string): Promise<T>
 }
 
 interface Talk {
-  say(utterance: Utterance): Promise<Turn>;
+  say(utterance: Utterance, meanwhile?: Meanwhile): Promise<Turn>;
   /** The tool names that the provider was offered so far. */
   offered(): string[];
   /** What the page recorded of the call so far. */
@@ -148,6 +148,8 @@ export interface CallPlan {
   /** Runs before the call, when the offer can still be extended. */
   prepare?(runtime: Runtime): void;
   talk(caller: Talk): Promise<void>;
+  /** A provider session was cut off while it answered, so its last report can be missing. */
+  cutOff?(): boolean;
 }
 
 async function converse(
@@ -173,7 +175,7 @@ async function converse(
     await plan.talk({
       offered: () => [...offered].sort(),
       capture: async () => client!.capture?.(),
-      async say(utterance) {
+      async say(utterance, meanwhile) {
         // A turn that did not finish may still be working, so no further one is paid for.
         if (turns.at(-1)?.finished === false) throw new Error('The last turn did not finish');
         const caller = {
@@ -182,7 +184,7 @@ async function converse(
           recording: request.recording.bind(request),
           ...(hear ? { hear } : {}),
         };
-        const spoken = await turn(runtime, seen, caller, utterance, request.timing);
+        const spoken = await turn(runtime, seen, caller, utterance, request.timing, meanwhile);
         turns.push(spoken);
         return spoken;
       },
@@ -283,6 +285,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     const usage = readUsage(launch, { from, until, offset: 0 });
     const { turns, errors } = outcome;
     const atRest =
+      !plan.cutOff?.() &&
       !errors.length &&
       turns.length > 0 &&
       turns.every(({ finished, timedOut }) => finished && !timedOut);
