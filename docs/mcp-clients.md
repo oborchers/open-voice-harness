@@ -110,13 +110,6 @@ silent context, the message speaks the full text. `status` is the fallback.
 A new provider connection in the same call receives the outcome again, once. Outcomes
 after hangup or in another conversation keep the message path only.
 
-When upgrading a deployment that used the linked reply bridge, enable
-`status` and `mcp_task_cancel` in its explicit voice tool list. Open Voice
-Harness ignores the old `auth.reply_bridge_token_id` setting during startup
-and reports it in the runtime log and `ovh doctor`. The runtime drops the old
-question table. Previously delivered answers remain in the conversation. Send any
-unanswered questions again through Tasks.
-
 ## Announce a task receipt
 
 A task receipt can carry a short spoken acknowledgement in `_meta.announcement`.

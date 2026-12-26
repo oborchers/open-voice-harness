@@ -7,8 +7,6 @@ import type { Layer } from '@ovh/core';
 import { absolute, folder, globalFolder, readLayer, writeLayer } from '../platform/runtime';
 import { readWorkspaceSettings, workspaceSettingsPath } from './workspace-settings';
 import type { ImportedLayers, WorkspaceSettings } from './workspace-settings';
-import { renameSavedTools } from './saved-tools';
-import { updateWorkspaceSettings } from './workspace-settings';
 
 export interface LaunchOptions {
   cwd: string;
@@ -59,10 +57,10 @@ export function configurationFiles(options: LaunchOptions): ConfigFiles {
   const warn = (message: string) => {
     warnings.add(message);
   };
-  const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 }, warn);
+  const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 });
   const trusted = global.trusted_folders?.includes(cwd) ?? false;
   const project: ConfigLayer = trusted
-    ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 }, warn)
+    ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 })
     : { config_version: 1 };
   return { home, cwd, global, project, trusted, warn, warnings };
 }
@@ -72,10 +70,10 @@ export function configuredProfile(options: LaunchOptions, files: ConfigFiles): s
 }
 
 export function readProfileLayers(files: ConfigFiles, name: string): ImportedLayers {
-  const { home, cwd, trusted, warn } = files;
+  const { home, cwd, trusted } = files;
   const read = (path: string) => {
     const value = readLayer(path);
-    return value === undefined ? undefined : parseConfig(value, warn);
+    return value === undefined ? undefined : parseConfig(value);
   };
   const global = read(profilePath(home, name));
   const project = trusted ? read(profilePath(`${cwd}/.ovh`, name)) : undefined;
@@ -102,11 +100,7 @@ export function configuration(
     imported ? { ...options, profile: imported.source } : options,
     files,
   );
-  const named = migrateSavedTools(
-    imported?.layers ?? readProfileLayers(files, name),
-    imported ? { path } : { path: unlockPath(home, name) },
-    Boolean(imported),
-  );
+  const named = imported?.layers ?? readProfileLayers(files, name);
   return resolveConfiguration(options, files, {
     name,
     named,
@@ -121,28 +115,6 @@ export const unlockHeader = `# Written by Open Voice Harness from Settings.
 # lists replace and tables merge. Edit it freely, or delete it to undo every choice.
 
 `;
-
-/** Saved settings keep working across a tool rename: rewrite them once, on first read. */
-function migrateSavedTools(layers: ImportedLayers, target: { path: string }, imported: boolean) {
-  const keys = imported ? (['global', 'unlock', 'project'] as const) : (['unlock'] as const);
-  const next: ImportedLayers = { ...layers };
-  let changed = false;
-  for (const key of keys) {
-    const layer = layers[key];
-    const renamed = layer && renameSavedTools(layer);
-    if (renamed) {
-      next[key] = renamed;
-      changed = true;
-    }
-  }
-  if (!changed) return layers;
-  if (imported)
-    updateWorkspaceSettings(target.path, (settings) => {
-      for (const key of keys) if (next[key]) settings.layers[key] = next[key];
-    });
-  else writeLayer(target.path, next.unlock!, unlockHeader);
-  return next;
-}
 
 interface Selection {
   name: string;
@@ -178,13 +150,13 @@ export function resolveConfiguration(
   const { home, cwd, global, project, trusted, warn, warnings } = files;
   const { name, named, workspace } = selection;
   const layers = configurationLayers(options, files, selection);
-  const config = effectiveConfig(layers, trusted, warn);
+  const config = effectiveConfig(layers, trusted);
   const { live } = config.values.profile;
   if (live.adapters) live.adapters = withoutSetupLines(live.adapters, warn);
   validateProfile(config.values.profile);
   return {
     config,
-    sharedSkillConfig: sharedSkillConfiguration(config, layers, Boolean(workspace), warn),
+    sharedSkillConfig: sharedSkillConfiguration(config, layers, Boolean(workspace)),
     warnings: [...warnings],
     cwd,
     home,
@@ -211,19 +183,14 @@ export function resolveConfiguration(
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
-function sharedSkillConfiguration(
-  config: EffectiveConfig,
-  layers: Layer[],
-  imported: boolean,
-  warn: ConfigFiles['warn'],
-) {
+function sharedSkillConfiguration(config: EffectiveConfig, layers: Layer[], imported: boolean) {
   if (!config.projectTrusted && !imported) return config;
   const shared = layers.filter(
     ({ name }) =>
       name === 'global' ||
       (!imported && (name.startsWith('profile:global:') || name.startsWith('unlock:'))),
   );
-  return effectiveConfig(shared, false, warn);
+  return effectiveConfig(shared, false);
 }
 
 function canonicalTrustEntry(path: string, home: string): string {

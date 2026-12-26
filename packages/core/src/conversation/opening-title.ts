@@ -26,7 +26,7 @@ export class OpeningTitle {
     if (first.origin !== 'voice') return transcriptTitle(first.text);
     const contributionId = voiceContributionId(first);
     if (contributionId !== undefined) return this.identifiedTitle(id, first, contributionId);
-    return this.legacyVoiceTitle(id, first);
+    return this.adjacentVoiceTitle(id, first);
   }
 
   private identifiedTitle(id: SessionId, first: TranscriptEntry, contributionId: string): string {
@@ -48,7 +48,7 @@ export class OpeningTitle {
     return transcriptTitle(text);
   }
 
-  private legacyVoiceTitle(id: SessionId, first: TranscriptEntry): string {
+  private adjacentVoiceTitle(id: SessionId, first: TranscriptEntry): string {
     let text = first.text;
     let previous = first;
     let last = first;

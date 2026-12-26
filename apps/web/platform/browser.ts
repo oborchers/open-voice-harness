@@ -129,22 +129,11 @@ export function browserEnv(view: Window = window): BrowserEnv {
       ),
     microphones: microphoneDevices(view.navigator),
     readSetupProgress() {
-      let step = storage.stored(setupProgressKey);
-      try {
-        step ??= view.sessionStorage.getItem(setupProgressKey) ?? undefined;
-      } catch {
-        // Earlier versions stored progress in the tab.
-      }
+      const step = storage.stored(setupProgressKey);
       if (step === 'microphone' || step === 'call' || step === 'agents') return step;
     },
     writeSetupProgress(step) {
       storage.store(setupProgressKey, step ?? 'done');
-      try {
-        if (step) view.sessionStorage.setItem(setupProgressKey, step);
-        else view.sessionStorage.removeItem(setupProgressKey);
-      } catch {
-        // Setup still works for the current page when browser storage is unavailable.
-      }
     },
     sound(path, ended) {
       const audio = view.document.createElement('audio');

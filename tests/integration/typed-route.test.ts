@@ -6,7 +6,6 @@ import { conversationId } from '@ovh/core';
 import type {
   CallStatus,
   ConversationAttachment,
-  LiveSettings,
   ModelStep,
   ModelTurn,
   TypedMessage,
@@ -14,7 +13,7 @@ import type {
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
-function fixture(mode = 'responses', echoPending = false, typedInput = 'live', legacySetting = '') {
+function fixture(mode = 'responses', echoPending = false, typedInput = 'live') {
   const root = mkdtempSync(join(tmpdir(), 'ovh-typed-route-'));
   const home = join(root, 'home');
   mkdirSync(home);
@@ -31,7 +30,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
-${legacySetting}
 typedInput="${typedInput}"
 delegation="${mode}"
 [profile.dispatcher]
@@ -288,94 +286,84 @@ for (const mode of ['responses', 'client']) {
   }
 }
 
-for (const legacy of ['', 'typedResponseSpoken=false', 'typedResponseSpoken=true']) {
-  test(`own image answer always requests a short response with legacy config ${JSON.stringify(legacy)}`, async () => {
-    const f = fixture('responses', false, 'live', legacy);
-    try {
-      await f.call();
-      const settings = (await (await f.request('/v1/settings/live')).json()) as LiveSettings;
-      const adapter = settings.adapters.find((value) => value.descriptor.id === 'gpt-live')!;
-      expect(adapter.descriptor.settings.some((field) => field.key === legacy.split('=')[0])).toBe(
-        false,
+test('own image answer always requests a short response', async () => {
+  const f = fixture('responses', false, 'live');
+  try {
+    await f.call();
+    const image = (await (
+      await f.request(`${f.base}/attachments`, {
+        name: 'image.png',
+        mediaType: 'image/png',
+        data: 'YWJj',
+      })
+    ).json()) as ConversationAttachment;
+    const first = await f.submit('What is in this image?', [image.id]);
+    await f.started;
+    f.release();
+    await f.settled(first.id);
+    for (const [delta, start_ms, end_ms] of [
+      ['Long ', 0, 100],
+      ['answer', 100, 200],
+    ] as const) {
+      f.voice.receive({ type: 'session.output_transcript.delta', delta, start_ms, end_ms });
+      const history = f.runtime.store.conversations.history(
+        f.runtime.store.events(0)[0]!.sessionId,
       );
-      if (legacy) expect(Object.keys(adapter.values)).not.toContain(legacy.split('=')[0]);
-      const image = (await (
-        await f.request(`${f.base}/attachments`, {
-          name: 'image.png',
-          mediaType: 'image/png',
-          data: 'YWJj',
-        })
-      ).json()) as ConversationAttachment;
-      const first = await f.submit('What is in this image?', [image.id]);
-      await f.started;
-      f.release();
-      await f.settled(first.id);
-      for (const [delta, start_ms, end_ms] of [
-        ['Long ', 0, 100],
-        ['answer', 100, 200],
-      ] as const) {
-        f.voice.receive({ type: 'session.output_transcript.delta', delta, start_ms, end_ms });
-        const history = f.runtime.store.conversations.history(
-          f.runtime.store.events(0)[0]!.sessionId,
-        );
-        expect(history.at(-1)).toMatchObject({ origin: 'voice', text: delta });
-      }
-      const session = f.runtime.store.events(0)[0]!.sessionId;
-      const answers = () =>
-        f.runtime.store.conversations
-          .history(session)
-          .filter((entry) => entry.role === 'assistant');
-      expect(
-        answers()
-          .filter((entry) => entry.origin === 'typed')
-          .map((entry) => entry.text),
-      ).toEqual(['Long answer']);
-      expect(
-        answers()
-          .filter((entry) => entry.origin === 'voice')
-          .map((entry) => entry.text),
-      ).toEqual(['Long ', 'answer']);
-      expect(
-        f.runtime.store.events(0).filter((event) => event.type === 'live.transcript'),
-      ).toHaveLength(2);
-      expect(
-        f.voice.requests
-          .filter((frame) => frame['type'] === 'session.commentary.append')
-          .map(
-            (frame) =>
-              (JSON.parse(String(frame['content'])) as { assistantReply: { text: string } })
-                .assistantReply.text,
-          ),
-      ).toEqual(['Long answer']);
-      const instruction = f.voice.requests.find(
-        (frame) =>
-          frame['type'] === 'session.instructions.append' &&
-          String(frame['content']).includes('latest assistantReply'),
-      );
-      expect(instruction).toBeDefined();
-      expect(String(instruction!['content'])).toContain('in your own words');
-      expect(String(instruction!['content'])).toContain(
-        'Do not read it verbatim or announce it as a message.',
-      );
-      expect(String(instruction!['content'])).toContain('without a sender');
-      expect(f.runtime.messages.list()).toEqual([]);
-      f.voice.receive({
-        type: 'session.output_transcript.delta',
-        delta: 'A brief response.',
-        start_ms: 200,
-        end_ms: 300,
-      });
-      expect(answers().map((entry) => entry.text)).toEqual([
-        'Long answer',
-        'Long ',
-        'answer',
-        'A brief response.',
-      ]);
-    } finally {
-      f.close();
+      expect(history.at(-1)).toMatchObject({ origin: 'voice', text: delta });
     }
-  });
-}
+    const session = f.runtime.store.events(0)[0]!.sessionId;
+    const answers = () =>
+      f.runtime.store.conversations.history(session).filter((entry) => entry.role === 'assistant');
+    expect(
+      answers()
+        .filter((entry) => entry.origin === 'typed')
+        .map((entry) => entry.text),
+    ).toEqual(['Long answer']);
+    expect(
+      answers()
+        .filter((entry) => entry.origin === 'voice')
+        .map((entry) => entry.text),
+    ).toEqual(['Long ', 'answer']);
+    expect(
+      f.runtime.store.events(0).filter((event) => event.type === 'live.transcript'),
+    ).toHaveLength(2);
+    expect(
+      f.voice.requests
+        .filter((frame) => frame['type'] === 'session.commentary.append')
+        .map(
+          (frame) =>
+            (JSON.parse(String(frame['content'])) as { assistantReply: { text: string } })
+              .assistantReply.text,
+        ),
+    ).toEqual(['Long answer']);
+    const instruction = f.voice.requests.find(
+      (frame) =>
+        frame['type'] === 'session.instructions.append' &&
+        String(frame['content']).includes('latest assistantReply'),
+    );
+    expect(instruction).toBeDefined();
+    expect(String(instruction!['content'])).toContain('in your own words');
+    expect(String(instruction!['content'])).toContain(
+      'Do not read it verbatim or announce it as a message.',
+    );
+    expect(String(instruction!['content'])).toContain('without a sender');
+    expect(f.runtime.messages.list()).toEqual([]);
+    f.voice.receive({
+      type: 'session.output_transcript.delta',
+      delta: 'A brief response.',
+      start_ms: 200,
+      end_ms: 300,
+    });
+    expect(answers().map((entry) => entry.text)).toEqual([
+      'Long answer',
+      'Long ',
+      'answer',
+      'A brief response.',
+    ]);
+  } finally {
+    f.close();
+  }
+});
 
 test('text-model fallback keeps the caller context once when the pending request was already injected', async () => {
   const f = fixture('responses', false, 'text-model');

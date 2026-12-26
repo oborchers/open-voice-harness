@@ -189,8 +189,6 @@ export function SetupGate({
         </a>
       </SetupFrame>
     );
-  // An older server may lack the setup route. An unfinished setup still needs a current status.
-  if (failure === 404 && !progress) return workspace(workspaceSetup, theme);
   if (status?.status === 'ready') {
     if (currentStep === 'microphone')
       return (
