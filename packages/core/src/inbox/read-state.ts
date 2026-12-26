@@ -121,7 +121,10 @@ export class ReadState {
     return this.changes();
   }
 
-  /** Only a newer revision is marked. A stored state of the same revision stays as it is. */
+  /**
+   * Marks a newer revision, and an entry of unknown status from before read tracking. A read or
+   * unread state of the same revision stays as it is.
+   */
   private markRead(session: SessionId, refs: readonly ReadRef[]): void {
     if (!refs.length) return;
     this.store.transaction(() => {
@@ -132,7 +135,9 @@ export class ReadState {
             `INSERT INTO inbox_read_preferences(record_id,revision,state)
           SELECT id,?,'read' FROM records WHERE id=?
             ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state='read'
-            WHERE inbox_read_preferences.revision<excluded.revision`,
+            WHERE inbox_read_preferences.revision<excluded.revision
+              OR (inbox_read_preferences.revision=excluded.revision
+                AND inbox_read_preferences.state='unknown')`,
           )
           .run(revision, id);
         changed = this.changes() > 0 || changed;

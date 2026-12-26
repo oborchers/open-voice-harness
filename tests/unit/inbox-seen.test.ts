@@ -80,6 +80,19 @@ test('an unread choice for a new version holds although an older version was rea
   }
 });
 
+test('an earlier entry of unknown status becomes read once the user saw it', () => {
+  const f = fixture();
+  try {
+    const id = f.notice();
+    f.db.query("INSERT INTO inbox_read_preferences VALUES(?,0,'unknown')").run(id);
+    expect(f.inbox.seen({ items: [{ id, readRevision: 0 }] }).items).toMatchObject([
+      { id, readState: 'read' },
+    ]);
+  } finally {
+    f.close();
+  }
+});
+
 test('an older version and an unknown entry are ignored', () => {
   const f = fixture();
   try {
