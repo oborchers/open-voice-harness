@@ -311,6 +311,18 @@ time such as "just past six" counts within ten minutes.
 | After an interruption the old answer stops within 2 s.                                                                    | 1.4 and 1.6 s with GPT-Live, 0.5 and 1.3 s with Gemini Live (DR-2033).                                                                           |
 | A notice goes out one second after a noise that Google did not take for speech, and Gemini Live talks during a slow tool. | 2 of 2 each on `09546c48`, 2026-12-26, with a synthetic hum and a tool of 12 s (DR-1988, #372).                                                  |
 
+### Microphone turned on again
+
+The model turns the microphone off, the caller presses **Unmute microphone** and asks whether the
+model still hears them, spoken, German and English, 2026-12-26 (DR-2052). Only runs in which the
+microphone was off count for the first two rows.
+
+| Finding                                                                   | Evidence                                                                                                                                                                               |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gemini Live believes its own `microphone_off` until it is told the state. | Said that it hears: 0 of 4 with nothing told, 3 of 8 with words in the tool result (`b441acd9`), 8 of 8 with a silent note on the press (`fdb8671d`).                                  |
+| GPT-Live answered correctly in all three states.                          | 3 of 3, 4 of 4 and 4 of 4.                                                                                                                                                             |
+| GPT-Live does not always hand the request to turn the microphone off.     | 4 of 8 on `fdb8671d`: no handoff and no call, three times after announcing it ("Sure, muting your microphone now.") and once after saying that it cannot. Also seen before the change. |
+
 ### Limits of the probe
 
 - The transcription mishears single spoken numbers. The closing answer after a lost connection is
