@@ -62,15 +62,15 @@ const answered = (language: 'de' | 'en', complete: boolean): FirstAnswerResult =
   model: 'gemini-live-1',
   language,
   input: 'speech',
-  answers: [
-    {
-      expected: sentence,
-      said: sentence,
-      played: complete ? heard : { ...heard, missing: ['vor'], firstSoundMs: null },
-      delivered: { text: null, missing: null, firstSoundMs: null, file: null },
-      complete,
-    },
-  ],
+  answer: {
+    expected: sentence,
+    said: sentence,
+    played: complete ? heard : { ...heard, missing: ['vor'], firstSoundMs: null },
+    delivered: { text: null, missing: null, firstSoundMs: null, file: null },
+    held: complete ? null : 'muted',
+    complete,
+  },
+  transcriptionUsd: 0.003,
   codec: 'audio/opus',
   diagnostics: [],
   turns: [],
@@ -80,6 +80,7 @@ const answered = (language: 'de' | 'en', complete: boolean): FirstAnswerResult =
   errors: complete ? [] : ['late'],
   knownUsd: 0.01,
   costComplete: true,
+  boundUsd: 0.01,
   usage: [],
 });
 
@@ -90,23 +91,30 @@ test('counts the start of the first answer as the hit of a run and prints both s
     ['first-answer-en', false],
   ]);
   const unknown = answered('de', true);
-  unknown.answers[0]!.complete = null;
+  unknown.answer!.complete = null;
   expect(flowRuns([], [], [unknown])).toEqual([]);
-  expect(firstAnswerTable([unknown])).toContain('answer 1: NOT CHECKED');
+  expect(firstAnswerTable([unknown])).toContain('answer: NOT CHECKED');
   const table = firstAnswerTable(results);
-  expect(table).toContain('answer 1: start complete');
-  expect(table).toContain('answer 1: START NOT COMPLETE');
+  expect(table).toContain('answer: start complete');
+  expect(table).toContain('answer: START NOT COMPLETE, the playback element was muted');
   expect(table).toContain('MISSING "vor", no sound');
   expect(table).toContain('delivered: no recording');
   expect(table).toContain('error: late');
 });
 
-test('a failed or missing first answer is named and holds no version back', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'ovh-advisory-'));
-  const checksum = { tools: 't', instructions: 'i', adapters: 'a', call: 'c', flows: 'f' };
+test('a failed or missing first answer holds the version back, and is checked spoken only', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ovh-first-gate-'));
+  const checksum = {
+    tools: 't',
+    instructions: 'i',
+    adapters: 'a',
+    call: 'c',
+    flows: 'f',
+    connection: 'n',
+  };
   const check = () => gate({ providers: ['gemini-live'], folder, checksum });
   const runs = coreSlots().flatMap((slot) =>
-    slot.flow === 'first-answer' && slot.case === 'first-answer-en'
+    slot.case === 'first-answer-en'
       ? []
       : Array.from({ length: slot.runs }, () => ({
           provider: 'gemini-live' as const,
@@ -124,13 +132,12 @@ test('a failed or missing first answer is named and holds no version back', () =
       folder,
     );
     const { open, lines } = check();
-    expect(open).toEqual([]);
+    expect(open).toEqual(['gemini-live']);
+    expect(lines).toContain('  first-answer-en speech: not checked, no result');
     expect(lines).toContain(
-      '  first-answer-en speech: not checked, no result (holds no version back yet)',
+      '  first-answer-de speech: failed this case, 0 of 2 runs hit, 2 needed',
     );
-    expect(lines).toContain(
-      '  first-answer-de typed: failed this case, 0 of 2 runs hit, 2 needed (holds no version back yet)',
-    );
+    expect(lines.join()).not.toContain('first-answer-de typed');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -173,7 +180,8 @@ test('runs the first answer in both languages and needs the key of the transcrip
     'de gemini-live-de-speech-3 true',
   ]);
   expect(outcome.firstAnswers).toHaveLength(3);
-  expect(outcome.chargedUsd).toBeCloseTo(0.03);
+  // Each run counts what its call cost and its transcriptions.
+  expect(outcome.chargedUsd).toBeCloseTo(0.039);
   // One language only, so that a process stays short.
   asked.length = 0;
   const english = suite({ GEMINI_API_KEY: 'g', OPENAI_API_KEY: 'o' }, asked);

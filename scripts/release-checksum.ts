@@ -1,6 +1,7 @@
 /**
- * A checksum of exactly what decides how a live model behaves. A recorded live result holds only
- * for the checksum it was made with. The web app and the documentation are not part of it.
+ * A checksum of exactly what a recorded live result depends on. A result holds only for the
+ * checksum it was made with. The documentation is not part of it, and of the web app only what
+ * holds the media connection, for the flows that check it.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -38,6 +39,27 @@ export const checksumFiles = {
     'tests/live/tool-choice-probe.ts',
     'tests/live/browser-voice.ts',
     'tests/live/pcm-wave.ts',
+  ],
+  /**
+   * How the page and the server set up, play and recover the media connection. Only the flows with
+   * `connection` go stale with it.
+   */
+  connection: [
+    'apps/web/platform/rtc*.ts',
+    'apps/web/platform/device*.ts',
+    'apps/web/platform/network.ts',
+    'apps/web/platform/audio-output.ts',
+    'apps/web/platform/voice-*.ts',
+    'apps/web/platform/call.ts',
+    'apps/web/platform/microphones.ts',
+    // Voice detection and the microphone's way to it, which gate the microphone and the output.
+    'apps/web/platform/model.ts',
+    'apps/web/worklet.ts',
+    'apps/web/audio/*.ts',
+    'apps/web/client/*.ts',
+    'packages/server/src/ingress/audio-channel.ts',
+    'packages/server/src/ingress/call-guard.ts',
+    'packages/server/src/ingress/provider-recovery.ts',
   ],
 };
 export type ChecksumPart = keyof typeof checksumFiles;
@@ -102,6 +124,7 @@ export function checksum(root = '.'): Checksum {
     adapters: digest(checksumFiles.adapters),
     call: digest(checksumFiles.call),
     flows: digest(checksumFiles.flows),
+    connection: digest(checksumFiles.connection),
   };
 }
 
