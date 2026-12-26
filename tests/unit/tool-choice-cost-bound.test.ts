@@ -24,6 +24,7 @@ const billed = (evidence: Entry[], change: Partial<Billed> = {}) =>
     until: '2030-01-02T10:00:36.000Z',
     usdPerMinute: 0.05,
     allowanceUsd: 0,
+    atRest: true,
     ...change,
   });
 
@@ -49,6 +50,10 @@ test('counts a voice billed by tokens at the allowance of its adapter', () => {
   expect(billed([entry({ usd: 0.02 })], { allowanceUsd: 0.018 })).toBeCloseTo(0.02);
 });
 
+test('bounds a broken off call that is billed by time all the same', () => {
+  expect(billed([entry({ gap: unconfirmed })], { atRest: false })).toBeCloseTo(0.03);
+});
+
 test('has no bound when an open amount has no limit', () => {
   const open = entry({ gap: unconfirmed });
   for (const [evidence, change] of [
@@ -58,6 +63,8 @@ test('has no bound when an open amount has no limit', () => {
     [[open, entry({ payer: 'unknown' })], {}],
     [[open, entry({ gap: 'usage_crosses_period_boundary' })], {}],
     [[open, entry({ gap: 'usage_crosses_period_boundary' })], { allowanceUsd: 0.01 }],
+    // A broken off call can have left a step unreported, which no allowance holds.
+    [[open, entry({ usd: 0.01 })], { allowanceUsd: 0.01, atRest: false }],
     [[reasoning], {}],
   ] as [Entry[], Partial<Billed>][])
     expect(billed(evidence, change)).toBeUndefined();

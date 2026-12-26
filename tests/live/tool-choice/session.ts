@@ -280,7 +280,8 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     }
     const until = new Date().toISOString();
     const usage = readUsage(launch, { from, until, offset: 0 });
-    const bound = boundUsd({ usage, until, ...billed });
+    const atRest = !outcome.errors.length && outcome.turns.every(({ finished }) => finished);
+    const bound = boundUsd({ usage, until, atRest, ...billed });
     return {
       ...outcome,
       effects,

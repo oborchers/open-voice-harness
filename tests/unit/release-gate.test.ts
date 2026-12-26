@@ -322,7 +322,12 @@ test('changes the checksum with behaviour and the media connection, not with doc
     put('tests/live/tool-choice/x.ts', 'new flow');
     expect(changed()).toEqual(['instructions', 'adapters', 'flows']);
     // The microphone gate and the end of a peer are part of the connection.
-    for (const path of ['apps/web/platform/device-capture.ts', 'apps/web/platform/device.ts']) {
+    for (const path of [
+      'apps/web/platform/device-capture.ts',
+      'apps/web/platform/device.ts',
+      'apps/web/platform/model.ts',
+      'apps/web/worklet.ts',
+    ]) {
       const was = checksum(root);
       put(path, 'changed microphone gate or peer end');
       expect(changedParts(was, checksum(root))).toEqual(['connection']);

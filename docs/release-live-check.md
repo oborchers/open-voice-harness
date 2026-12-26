@@ -54,7 +54,8 @@ The checksum covers what a result depends on, in parts that the gate names when 
 `tools` (tool schemas and descriptions), `instructions` (what the model is told), `adapters` (the
 live provider code), `call` (what passes speech, typed text and results through a call), `flows`
 (the probe itself) and `connection` (how the page and the server set up, play and recover the media
-connection, with the microphone gate and the browser's audio device). The first five make every
+connection, with the microphone gate, voice detection and the browser's audio device). The first
+five make every
 result stale. `connection` makes only the results of `first-answer` stale, and later those of
 `interrupt` and `reconnect`. The rest of the web app, the documentation and the HTTP routes are not
 part of the checksum. The files are listed in
@@ -122,8 +123,9 @@ The limit counts an upper bound for each run, told by the cause of what the prov
 | Transcription of a recording              | 0.003 USD for each started minute, each time it is sent   |
 | Anything else, such as an unpriced answer | the reservation of 0.08 USD, or 0.15 USD for an offer run |
 
-The allowance of Gemini Live holds the steps that Google reported. A step that the end of a call
-cuts off before its report is not in it.
+The allowance of Gemini Live holds the steps that Google reported. It counts only for a call whose
+turns all finished without an error. After a turn that was cut off, a step can be unreported, and
+the run counts as its reservation.
 
 The counted amount of a full check, worked out from the reports of 2026-12-25 and 2026-12-26. These
 have no call duration, so GPT-Live counts the longest calls seen with a final time, plus a margin.
