@@ -167,6 +167,8 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
   const replies = (reply: string) =>
     typeof scenario.expect === 'function' ? scenario.expect(reply) : scenario.expect.test(reply);
   let signed = 0;
+  /** A typed answer keeps the text of every tool round, as the product does. */
+  let answer = '';
   for (let step = 0; step < 4; step++) {
     const response = await provider.turn(
       {
@@ -201,14 +203,15 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
       AbortSignal.timeout(120_000),
     );
     signed += JSON.stringify(response.messages ?? []).includes('thoughtSignature') ? 1 : 0;
+    answer = [answer, response.text].filter(Boolean).join('\n\n');
     if (response.finish !== 'tools') {
       const passed =
         response.finish === 'stop' &&
-        replies(response.text) &&
+        replies(answer) &&
         !wrongTask &&
         (scenario.calls ?? []).every((name) => calls.includes(name)) &&
         !(scenario.never ?? []).some((name) => calls.includes(name));
-      return { name: scenario.name, passed, calls, signed, text: response.text.slice(0, 1500) };
+      return { name: scenario.name, passed, calls, signed, text: answer.slice(0, 1500) };
     }
     calls.push(...response.toolCalls.map(({ name }) => name));
     wrongTask ||= response.toolCalls.some(
@@ -371,6 +374,7 @@ try {
   ]
     .filter(({ name }) => name.includes(values.only))
     .flatMap((scenario) => Array<Scenario>(runs).fill(scenario));
+  if (!scenarios.length) throw new Error(`No case name contains "${values.only}"`);
   console.log(
     JSON.stringify({
       provider: live,

@@ -1,5 +1,6 @@
 /** Pass rule for the paid typed recap cases. The probe prints each reply for a human. */
-const subject = { de: /anmelde/i, en: /sign[- ]?in|log[- ]?in/i };
+const signIn = /sign[- ]?in|log[- ]?in/i;
+const subject = { de: new RegExp(`anmelde|${signIn.source}`, 'i'), en: signIn };
 export type RecapLanguage = keyof typeof subject;
 export const recapLanguages = Object.keys(subject) as RecapLanguage[];
 
@@ -9,6 +10,8 @@ const internal = [
   /\brevision\b/i,
   // How the context was put together.
   /zitiert\w* (kontext|inhalt)|quoted (context|content|material)/i,
+  /\b(my|the) (rules|instructions|context)\b/i,
+  /\bmeine[rmn]? (regeln|anweisungen|vorgaben|kontext)\b/i,
   // What the assistant checked on its own.
   /gesprächsstatus|conversation status/i,
   /\b(ich habe|habe ich)\b[^.!?]*\b(geprüft|überprüft|verifiziert|abgeglichen|abgefragt|nachgesehen)\b/i,
