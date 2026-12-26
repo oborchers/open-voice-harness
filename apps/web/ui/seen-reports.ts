@@ -24,7 +24,8 @@ class SeenReports {
     const key = `${id}@${readRevision}`;
     if (this.done.has(key)) return;
     this.waiting.set(key, { version: { id, readRevision }, saved });
-    void this.send();
+    // Rows that come into view together go in one request.
+    queueMicrotask(() => void this.send());
   }
 
   async send(): Promise<void> {
