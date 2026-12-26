@@ -160,8 +160,8 @@ export function offerTable(
   return [title, ...aligned([header, ...rows]), '', ...heard, ...totals].join('\n');
 }
 
-const start = ({ text, missing, firstSoundMs }: Heard) => {
-  if (text === null || missing === null) return 'no recording';
+const start = ({ text, missing, firstSoundMs, file }: Heard) => {
+  if (text === null || missing === null) return file ? 'not transcribed' : 'no recording';
   const sound = firstSoundMs === null ? 'no sound' : `sound after ${firstSoundMs} ms`;
   return `${missing.length ? `MISSING "${missing.join(' ')}"` : 'complete'}, ${sound}`;
 };
@@ -169,23 +169,21 @@ const verdict = ({ complete }: Answer) => {
   if (complete === null) return 'NOT CHECKED';
   return complete ? 'start complete' : 'START NOT COMPLETE';
 };
-const answerLines = (answer: Answer, turn: number) => [
-  `  answer ${turn + 1}: ${verdict(answer)}`,
+const answerLines = (answer: Answer) => [
+  `  answer: ${verdict(answer)}${answer.held ? `, the playback element was ${answer.held}` : ''}`,
   `    played:    ${start(answer.played)}: "${answer.played.text ?? ''}"`,
   `    delivered: ${start(answer.delivered)}: "${answer.delivered.text ?? ''}"`,
   `    provider:  "${answer.said}"`,
 ];
 
-/** Per run, whether each answer began with its first word, in both sources. */
+/** Per run, whether the answer began with its first word. */
 export function firstAnswerTable(results: FirstAnswerResult[]): string {
   return results
-    .flatMap(({ provider, language, voice, input, answers, errors }) => [
+    .flatMap(({ provider, language, voice, input, answer, errors }) => [
       [`${provider} first-answer-${language} ${input}`, voice].filter(Boolean).join(' '),
-      ...answers.flatMap(answerLines),
+      ...(answer ? answerLines(answer) : []),
       // The recording to listen to.
-      ...(voice
-        ? answers.flatMap(({ played }) => (played.file ? [`    ${played.file}`] : []))
-        : []),
+      ...(voice && answer?.played.file ? [`    ${answer.played.file}`] : []),
       ...errors.map((error) => `  error: ${error}`),
     ])
     .join('\n');

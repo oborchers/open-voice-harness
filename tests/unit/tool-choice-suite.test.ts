@@ -12,7 +12,7 @@ import { scoreOffer, type OfferResult } from '../live/tool-choice/offer';
 import { offerTable, summarizeOffers, table } from '../live/tool-choice/report';
 import type { RunResult } from '../live/tool-choice/run';
 import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/session';
-import { record, settled, type Runtime } from '../live/tool-choice/turn';
+import { record, settled, turn, type Runtime } from '../live/tool-choice/turn';
 import type { LiveEvent } from '@ovh/core/contracts';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 
@@ -45,6 +45,7 @@ function result(overrides: Partial<RunResult> = {}): RunResult {
     inputTokens: null,
     knownUsd: 0.03,
     costComplete: true,
+    ...(overrides.costComplete === false ? {} : { boundUsd: 0.03 }),
     errors: [],
     ...overrides,
   };
@@ -70,6 +71,7 @@ function offerResult(overrides: Partial<OfferResult> = {}): OfferResult {
     errors: [],
     knownUsd: 0.05,
     costComplete: true,
+    ...(overrides.costComplete === false ? {} : { boundUsd: 0.05 }),
     usage: [],
     ...overrides,
   };
@@ -117,7 +119,7 @@ test('stops before a run could pass the cost limit', async () => {
       run: (request) => {
         started++;
         expect(request.maxCostUsd).toBeGreaterThan(0);
-        return Promise.resolve(result({ knownUsd: 0.09 }));
+        return Promise.resolve(result({ knownUsd: 0.09, boundUsd: 0.09 }));
       },
     }),
   );
@@ -127,15 +129,17 @@ test('stops before a run could pass the cost limit', async () => {
   expect(outcome.summaries.map(({ ok }) => ok)).toEqual([false, false]);
 });
 
-test('a run of unknown cost counts in full', () => {
-  const budget = new ProbeBudget(1);
+test('a run counts its upper bound and transcriptions, without a bound its reservation', () => {
+  const budget = new ProbeBudget(2);
   expect(budget.reserve('a', 0.1)).toBe(0.1);
-  expect(budget.charge('a', 0, true, 0.1)).toBe(0.1);
-  expect(budget.charge('a', 0.02, false, 0.1)).toBe(0.1);
-  expect(budget.charge('a', 0.4, true, 0.1)).toBe(0.4);
+  expect(budget.charge('a', { knownUsd: 0 }, 0.1)).toBe(0.1);
+  expect(budget.charge('a', { knownUsd: 0.02 }, 0.1)).toBe(0.1);
+  expect(budget.charge('a', { knownUsd: 0.02, boundUsd: 0.03 }, 0.1)).toBe(0.03);
+  expect(budget.charge('a', { knownUsd: 0, transcriptionUsd: 0.006 }, 0.1)).toBeCloseTo(0.106);
+  expect(budget.charge('a', { knownUsd: 0.4, boundUsd: 0.4 }, 0.1)).toBe(0.4);
   // The dearest run so far sets the next reservation.
   expect(budget.reserve('a', 0.1)).toBe(0.4);
-  expect(budget.reserve('b', 0.5)).toBeUndefined();
+  expect(budget.reserve('b', 1.5)).toBeUndefined();
   expect(() => new ProbeBudget(5.01)).toThrow('between 0 and 5 USD');
   expect(() => new ProbeBudget(Number.NaN)).toThrow();
 });
@@ -429,6 +433,28 @@ test('an answer counts after quiet, and longer quiet when it came before the las
   expect(settled(early, 1000, 250)).toBe(true);
   expect(settled({ ...state, busy: true }, 9000, 250)).toBe(false);
   expect(settled({ ...state, spoken: false }, 9000, 250)).toBe(false);
+});
+
+test('a turn that the time limit ended while the model spoke says so', async () => {
+  let emit!: (event: LiveEvent) => void;
+  const runtime = {
+    store: { subscribe: () => () => {}, typed: { get: () => undefined } },
+    live: { subscribe: (listener: typeof emit) => ((emit = listener), () => {}) },
+  } as unknown as Runtime;
+  const { seen } = record(runtime);
+  const speak = () => {
+    emit({ type: 'transcript', providerGen: 1, role: 'assistant', text: 'Still going' });
+    return Promise.resolve();
+  };
+  const caller = {
+    mode: 'speech' as const,
+    client: { speak, close: () => Promise.resolve() },
+    recording: () => new Int16Array(),
+  };
+  const timing = { ...replacementTiming, maxMs: 60, quietMs: 1000 };
+  const spoken = await turn(runtime, seen, caller, probeCases[0]!, timing);
+  // It is scored for what it says, and its cost is not at rest.
+  expect(spoken).toMatchObject({ finished: true, timedOut: true });
 });
 
 test('the offer table counts every outcome per provider', () => {

@@ -12,6 +12,8 @@ export interface CapturedAudio {
   startMs: number;
   samples: Int16Array;
 }
+/** Why the app's playback element did not play. */
+export type Held = 'muted' | 'paused';
 export interface Capture {
   /** Null where the browser gave the source no audio. `errors` says why, if it knows. */
   played: CapturedAudio | null;
@@ -19,6 +21,8 @@ export interface Capture {
   codec: string;
   /** The call replaced its connection, and only the first one is recorded. */
   replaced: boolean;
+  /** Set when the app's element did not play within the first second of sound. */
+  held: Held | null;
   errors: string[];
 }
 
@@ -37,6 +41,7 @@ interface PageCapture {
   delivered: PageAudio | null;
   codec: string;
   replaced: boolean;
+  held: Held | null;
   errors: string[];
 }
 type CaptureWindow = typeof window & { captured?(): Promise<PageCapture> };
@@ -48,6 +53,8 @@ function tapPeers() {
   const blocks: Float32Array[] = [];
   const frames: Encoded[] = [];
   let playedAt = 0;
+  let soundAt = 0;
+  let held: Held | null = null;
   let tracks = 0;
   const failed = (what: string) => (error: unknown) =>
     void errors.push(`${what}: ${String(error)}`);
@@ -77,6 +84,31 @@ function tapPeers() {
   );
   worker.onmessage = ({ data }: MessageEvent<Encoded>) => frames.push(data);
 
+  // The element that the app gives a received track is the one that the user hears.
+  const players = new Map<MediaStreamTrack, HTMLMediaElement>();
+  const source = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject')!;
+  Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+    ...source,
+    set(this: HTMLMediaElement, value: MediaProvider | null) {
+      if (value instanceof MediaStream)
+        for (const track of value.getAudioTracks()) players.set(track, this);
+      source.set!.call(this, value);
+    },
+  });
+  function holding(element: HTMLMediaElement | undefined): Held | null {
+    if (!element || element.paused) return 'paused';
+    return element.muted ? 'muted' : null;
+  }
+
+  /** Watches the element from the first audible sample of the track, about -40 dBFS, on. */
+  function heard(samples: Float32Array, track: MediaStreamTrack): void {
+    const now = performance.timeOrigin + performance.now();
+    playedAt ||= now;
+    blocks.push(samples);
+    if (!soundAt && samples.some((value) => Math.abs(value) > 0.01)) soundAt = now;
+    if (soundAt && now - soundAt < 1000) held ??= holding(players.get(track));
+  }
+
   function tap({ track, receiver }: RTCTrackEvent): void {
     if (track.kind !== 'audio') return;
     // A second connection would mix its audio into the first.
@@ -89,10 +121,7 @@ function tapPeers() {
     void context.resume();
     void loaded.then(() => {
       const node = new AudioWorkletNode(context, 'capture');
-      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-        playedAt ||= performance.timeOrigin + performance.now();
-        blocks.push(data);
-      };
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => heard(data, track);
       context.createMediaStreamSource(new MediaStream([track])).connect(node);
       node.connect(context.destination);
     }, failed('track tap'));
@@ -214,6 +243,7 @@ function tapPeers() {
       delivered,
       codec: frames[0]?.mime ?? '',
       replaced: tracks > 1,
+      held,
       errors,
     };
   };

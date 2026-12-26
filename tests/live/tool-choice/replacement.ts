@@ -133,15 +133,12 @@ function offerPlay(prompt: string, behaviour: Behaviour): Play | undefined {
 /** The fixed model says the sentence that a first answer asks for. */
 function sentencePlay(prompt: string): Play | undefined {
   for (const language of ['de', 'en'] as const)
-    for (const turn of [0, 1] as const)
-      if (firstAnswerUtterance(language, turn).prompt === prompt)
-        return { steps: [], answer: sentences[language][turn] };
+    if (firstAnswerUtterance(language).prompt === prompt)
+      return { steps: [], answer: sentences[language] };
 }
 
 const prompts = [
-  ...(['de', 'en'] as const).flatMap((language) =>
-    ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn).prompt),
-  ),
+  ...(['de', 'en'] as const).map((language) => firstAnswerUtterance(language).prompt),
   ...allCases.map(({ prompt }) => prompt),
   ...Object.values(offerTurns).flatMap((turns) => Object.values(turns)),
 ];
