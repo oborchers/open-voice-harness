@@ -114,6 +114,20 @@ export function useInboxDetail(access: InboxAccess, id: string) {
   return { query, detail, changed: other > 0 };
 }
 
+/** Put what the server says about seen entries into the cached lists. */
+export function showSeen(
+  client: QueryClient,
+  items: InboxItem[],
+  saved: (item: InboxItem) => void,
+) {
+  return written(client, () => {
+    for (const item of items) {
+      saved(item);
+      replaceItem(client, item);
+    }
+  });
+}
+
 export function useSetRead(access: InboxAccess) {
   const client = useQueryClient();
   return useMutation({

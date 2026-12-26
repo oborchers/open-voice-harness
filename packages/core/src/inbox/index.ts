@@ -4,5 +4,6 @@ export { InboxRows } from './rows';
 export { inboxSourceChanged } from './preferences';
 export { ProjectInbox } from './project';
 export { OperatorInbox } from './operator';
-export { artifactRead, markInboxRead } from './model-read';
+export { artifactRead, ReadState } from './read-state';
+export type { Carried, ReadPath, ReadRef } from './read-state';
 export type { ProjectInboxStorePort, ConversationUpdatesStorePort } from './ports';

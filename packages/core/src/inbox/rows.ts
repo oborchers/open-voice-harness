@@ -1,4 +1,6 @@
 import { InboxPreferences } from './preferences';
+import { ReadState } from './read-state';
+import type { ReadStateStorePort } from './ports';
 import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from '../contracts';
 import type {
   ArtifactId,
@@ -61,9 +63,14 @@ type NoticeRow = MessageRow & {
 /** Query only source records and the indexed outcome entries. No conversation runtime is loaded. */
 export class InboxRows {
   readonly preferences: InboxPreferences;
+  readonly read: ReadState;
 
-  constructor(private readonly db: DatabasePort) {
+  constructor(
+    private readonly db: DatabasePort,
+    store: ReadStateStorePort,
+  ) {
     this.preferences = new InboxPreferences(db);
+    this.read = new ReadState(db, store, (session, id) => this.outcomeRevision(session, id));
   }
 
   lastSequence(id: SessionId): number {
@@ -185,7 +192,7 @@ export class InboxRows {
       outcomesQuery(input, true),
       artifactsQuery(input, true),
     ]) {
-      total += this.preferences.markAllRead(query);
+      total += this.read.chooseAll(query);
     }
     return total;
   }

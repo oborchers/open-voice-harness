@@ -10,6 +10,7 @@ import type { CallDiagnostics } from '../platform/call-diagnostics';
 import type { MobileCall } from '../platform/mobile-call';
 import type { EventChannel, EventConsumer } from '../platform/events';
 import { refresh } from '../platform/server-state';
+import { sendSeen } from './seen-reports';
 import { useConnection } from './use-connection';
 
 import { inCall, type CallState } from '../state/call';
@@ -58,8 +59,9 @@ const callStatusEvents = new Set([
   'config.changed',
 ]);
 
-/** Read again everything the browser shows from the server's stored state. */
+/** Read again everything the browser shows from the server's stored state, and report again. */
 function readAgain(client: QueryClient) {
+  sendSeen(client);
   refresh(client, 'inbox');
   refresh(client, 'conversations');
   refresh(client, 'settings');

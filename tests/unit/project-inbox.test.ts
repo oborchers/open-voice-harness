@@ -295,8 +295,9 @@ test('unread pages use a stable cursor while delivered entries become read', () 
       readRevision: f.operator.detail(f.ids[0]!, 0)!.item.readRevision!,
     });
     expect(f.operator.status().unreadCount).toBe(1);
-    f.model.read(recap);
-    expect(f.operator.status().unreadCount).toBe(0);
+    // The model gets it again, and the user's choice stays.
+    expect(f.model.read(recap)).toMatchObject({ results: { items: [{ id: f.ids[0]! }] } });
+    expect(f.operator.status().unreadCount).toBe(1);
   } finally {
     f.close();
   }

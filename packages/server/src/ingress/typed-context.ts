@@ -1,6 +1,6 @@
-import { markInboxRead, storedExternalEnvelope } from '@ovh/core';
-import type { Store } from '@ovh/core';
-import { artifactContext, briefRead } from './voice-context';
+import { storedExternalEnvelope } from '@ovh/core';
+import type { Carried, ReadRef, Store } from '@ovh/core';
+import { artifactContext } from './voice-context';
 import type {
   AttachmentId,
   ConversationAttachments,
@@ -15,10 +15,9 @@ import type {
 
 const cacheCharacters = 512 * 1024;
 const noText = '[No readable text was found in this HTML file.]';
-type Quoted = { id: string; revision: number; keepChoice?: boolean };
 
 export class TypedContext {
-  private cached: { before: number; text: string; until: number; quotes: Quoted[] } | undefined;
+  private cached: { before: number; text: string; until: number; refs: ReadRef[] } | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -33,7 +32,7 @@ export class TypedContext {
     const changed = type === 'record.changed' && refs.some((id) => /^(msg|task)_/.test(id));
     if (changed || type === 'artifact.deleted') this.cached = undefined;
   }
-  private history(before: number) {
+  private history(before: number): Carried<string> {
     const {
       session,
       store: { modelHistory },
@@ -43,11 +42,11 @@ export class TypedContext {
       this.cached && this.cached.before <= before && asOf < this.cached.until
         ? this.cached
         : undefined;
-    const quotes = [...(prefix?.quotes ?? [])];
+    const refs = [...(prefix?.refs ?? [])];
     const history = [
       prefix?.text,
       ...modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf, (quoted) =>
-        quotes.push(quoted),
+        refs.push(quoted),
       ),
     ]
       .filter(Boolean)
@@ -57,28 +56,28 @@ export class TypedContext {
         ? {
             before,
             text: history,
-            quotes,
+            refs,
             until: prefix?.until ?? modelHistory.nextNoticeExpiry(session, asOf),
           }
         : undefined;
     const text = [history, ...modelHistory.lateReplies(session, before)].filter(Boolean).join(',');
-    return { text, quotes };
+    return { content: text, refs };
   }
-  private summary(message: TypedMessage, before: number) {
+  private summary(message: TypedMessage, before: number): Carried<ExternalEnvelope> {
     const { store, session } = this.options;
-    const { text, quotes } = this.history(before);
+    const history = this.history(before);
     const { summary } = store.conversation.read(session);
     const memory = summary === undefined ? '' : `,"summary":${JSON.stringify(summary)}`;
     const current = JSON.stringify(message.input);
     // Its members join the object below, so a conversation without texts adds nothing.
-    const texts = JSON.stringify(artifactContext(store, session)).slice(1, -1);
-    const shown = briefRead(store.artifacts.current(session));
+    const shown = artifactContext(store, session);
+    const texts = JSON.stringify(shown.content).slice(1, -1);
     return {
-      summary: this.envelope(
+      content: this.envelope(
         message.id,
-        `{"history":[${text}]${memory}${texts && `,${texts}`},"current":${current}}`,
+        `{"history":[${history.content}]${memory}${texts && `,${texts}`},"current":${current}}`,
       ),
-      quotes: [...quotes, ...shown],
+      refs: [...history.refs, ...shown.refs],
     };
   }
   private envelope(id: string, text: string): ExternalEnvelope {
@@ -123,7 +122,7 @@ export class TypedContext {
       ? undefined
       : sources.map(({ load, ...source }) => ({ ...source, data: load() }));
     return async (input: ModelTurn, signal: AbortSignal, onText: (delta: string) => void) => {
-      const { summary, quotes } = this.summary(message, before);
+      const { content: summary, refs } = this.summary(message, before);
       // A tool of this turn can delete a file; the next step must not send it again.
       const left = ({ attachment }: { attachment: { id: AttachmentId } }) =>
         this.there(attachment.id);
@@ -135,7 +134,7 @@ export class TypedContext {
       const result = await (lazy
         ? lazy(turn, signal, onText, sources.filter(left))
         : model.turn(turn, signal, onText));
-      if (!signal.aborted) markInboxRead(store, session, quotes);
+      if (!signal.aborted) store.inbox.read.conveyed(session, refs, 'typed_turn');
       return result;
     };
   }

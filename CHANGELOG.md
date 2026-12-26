@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **What you marked unread stays unread.** Read and unread are now kept in one place with one rule. An entry you marked unread stays that way until it has a new version or you mark it read. Opening it again, the assistant fetching it or a typed message that repeats it no longer marks it read behind your back. A result that only went silently to the voice model, and that you neither heard nor looked at, stays unread.
+- **API:** `POST /v1/inbox/seen` reports up to 50 entries that were on a visible page, with their revision. It marks exactly those read and keeps an unread choice. The browser uses it for opened texts and opened inbox entries, and sends a report again after a lost connection or a server restart. `read-state` and `read-all` stay the user's own choice.
+
 - **The tool search finds the obvious tool.** A request such as "linear get issues" or "linear search issues" now names `ListIssues` first. Before, it was not among the five matches, because a verb such as "get" counted more than "issues". General verbs now count less than the thing they act on, a word and its plural are the same, a short exact name beats a long one, and the name of the server you chose changes nothing. The same ranking finds skills.
 
 - **After a call you are at the end of the conversation.** Hanging up by key, by voice or from another device brings the history to its newest entry, also when you were reading further up, and you can scroll up again from there. The line "The call ended." is gone. A screen reader still hears that the call ended, and a line with a real reason, such as a lost connection or a limit, still appears.

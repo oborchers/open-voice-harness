@@ -8352,6 +8352,53 @@
       },
       "required": ["readState", "readRevision"]
     },
+    "InboxVersion": {
+      "description": "One inbox entry at the content revision that was on screen.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            { "$ref": "#/$defs/MessageId" },
+            { "$ref": "#/$defs/TaskId" },
+            { "$ref": "#/$defs/CallId" },
+            { "$ref": "#/$defs/ArtifactId" }
+          ]
+        },
+        "readRevision": {
+          "description": "Content revision, as the entry named it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["id", "readRevision"]
+    },
+    "InboxSeenReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InboxVersion" },
+          "minItems": 1,
+          "maxItems": 50
+        }
+      },
+      "required": ["items"]
+    },
+    "InboxSeen": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "description": "How the reported entries stand now. Unknown entries and older revisions are left out.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/InboxItem" }
+        }
+      },
+      "required": ["items"]
+    },
     "InboxCount": {
       "type": "object",
       "additionalProperties": false,
@@ -12243,6 +12290,14 @@
       "post": {
         "response": "InboxStatus",
         "description": "Mark all currently visible entries read in one transaction, including older pages. Entries arriving after the transaction remain unread."
+      }
+    },
+    "/v1/inbox/seen": {
+      "post": {
+        "request": "InboxSeenReport",
+        "response": "InboxSeen",
+        "idempotent": true,
+        "description": "Report what the user saw on a visible page. Marks exactly those content revisions read and keeps an unread choice the user made for one of them. Does not answer questions, execute work or change delivery."
       }
     },
     "/v1/inbox/{id}/read-state": {

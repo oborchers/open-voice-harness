@@ -3,6 +3,7 @@ import { ConversationDeletion } from './conversation-deletion';
 import type { Kernel } from './kernel';
 import { Conversations } from './conversation';
 import { InboxRows } from './inbox';
+import type { ReadStateStorePort } from './inbox/ports';
 import { ModelHistory, MessageRouting } from './message';
 import { ToolCallQueries } from './tool-call';
 import { VoiceState } from './call';
@@ -20,8 +21,9 @@ export function storeViews(
     | 'removeSessionEvents'
     | 'removeSession'
   >,
+  store: ReadStateStorePort,
 ) {
-  const inbox = new InboxRows(db);
+  const inbox = new InboxRows(db, store);
   const modelHistory = new ModelHistory(db, digest, clock);
   const messageRouting = new MessageRouting(db);
   const toolCallQueries = new ToolCallQueries(db, records);

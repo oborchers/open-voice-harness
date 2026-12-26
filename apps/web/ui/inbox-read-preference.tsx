@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from './button';
 import { useSetRead } from './inbox-queries';
+import { reportSeen } from './seen-reports';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem } from '@ovh/core/contracts';
 
@@ -17,13 +19,16 @@ export function InboxReadPreference({
   marked: (item: InboxItem) => void;
 }) {
   const attempted = useRef(false);
+  const client = useQueryClient();
   const write = useSetRead(access);
   const save = (readState: 'read' | 'unread') =>
     write.mutate({ item: displayed, readState, saved: marked });
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
-    if (displayed.readState !== 'read' && displayed.readRevision !== undefined) save('read');
+    const { id, readState, readRevision } = displayed;
+    if (readState !== 'read' && readRevision !== undefined)
+      reportSeen(client, access, { id, readRevision }, marked);
   });
   const stale = current.readRevision !== displayed.readRevision;
   return (

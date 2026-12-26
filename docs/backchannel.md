@@ -334,9 +334,9 @@ is read once the user had it open in a visible window, or once the model had its
 wording: a silent injection that the provider acknowledged (GPT-Live) or that the
 adapter sent (Gemini), the state brief of a connection that became ready, an
 `artifact` read that reached the end of the text, or a typed turn whose model step
-completed. A title and ID alone, a text too long for the brief and a partly read
-text stay unread. A refused injection stays unread. A later "Mark as unread" survives
-the repetition of the same version in a brief or a typed turn.
+completed. The brief counts for the version that it carried, also when another text
+is on screen by then. A title and ID alone, a text too long for the brief and a
+partly read text stay unread. A refused injection stays unread.
 The `conversation_updates` overview lists the unread texts of the conversation as
 `unreadTexts`, with `artifactId`, `title` and `sender`; listing reads nothing.
 A text announced in a call has this one entry and no notice of its own. Reading a
@@ -559,7 +559,7 @@ questions, newest first, in separate pages of up to five. Call-end times do
 not filter the list. `total` counts unread outcomes and questions before this
 retrieval. Each delivered preview marks its exact revision read, with one
 `inbox.changed` event per retrieval that changes read state. A later recap
-omits those revisions. Reading answers no question and approves no action.
+omits those revisions, except the ones that the user marked unread. Reading answers no question and approves no action.
 Pass `nextCursor` unchanged as `cursor` until it is null. The cursor holds the
 last delivered outcome revision and question time/ID, so marking entries read
 or receiving newer entries does not shift later pages. New arrivals remain
@@ -638,10 +638,14 @@ five origins per page, and does not add opening text to another conversation's
 `status` model context. `InboxOrigin.untitled` is additive operator metadata;
 older responses without it retain their supplied title.
 
-Personal read status follows the owner across devices and restarts. A new item
-starts **Unread**. Opening the overview or fetching details alone does not mark
-it. After deliberate expansion successfully displays a detail, the browser sends
-a separate preference mutation. **Mark as unread** reverses it. **Mark all as
+Personal read status follows the owner across devices and restarts. It holds per
+entry and version, and the inbox is its one owner: every path that gives content to
+the model or shows it to the user reports there. A new item starts **Unread**.
+Opening the overview or fetching details alone does not mark it. After deliberate
+expansion successfully displays a detail, the browser reports that the user saw this
+version. **Mark as unread** reverses it. Only the user marks an entry unread, and
+that choice holds until the next version or until the user marks it read: neither
+opening the entry again nor the model getting it again takes it back. **Mark all as
 read** covers every category and older page in the working folder, including
 pre-upgrade items with unknown status. A later arrival stays unread. An updated
 result starts unread again because its outcome sequence is a new revision.
@@ -663,10 +667,11 @@ handoffs only when the adapter supports preserved session context and renewal
 succeeds, as when Gemini moves a session to a new peer. Otherwise a later
 acknowledgement cannot read those handoffs. Late acknowledgements for displaced
 attempts update only read state. The delivery stage and the read state follow
-the same event, the model's acceptance.
+the same event, the model's acceptance. The outcome of a Task that only went into
+the model's silent context is not read by that: its announcement, a tool that
+fetches it or the user seeing it reads it.
 The server emits `inbox.changed` so all devices show the same state. A later
-revision starts unread, and automatic marking preserves an explicit preference
-for the same revision.
+revision starts unread.
 
 **Remove from inbox** is available for replaced, expired and withdrawn notices.
 The server stores this choice across browsers and restarts. The source notice,
@@ -699,14 +704,20 @@ result and the version that another sender last wrote for a text
 (`data.received.revision` of the artifact). A stale revision returns 409 and never
 marks the newer outcome or version.
 `POST /v1/inbox/read-all` atomically marks current visible revisions and returns
-the status with `unreadCount` 0. Writes apply in server order. A lost write response is
+the status with `unreadCount` 0. `POST /v1/inbox/seen` accepts
+`{ "items": [{ "id": "…", "readRevision": n }] }` with up to 50 entries that were on
+a visible page. It marks exactly those versions read, keeps an unread choice for one
+of them and returns how they stand now. Unknown entries and older versions are left
+out. The browser keeps a report until the server took it and sends it again on
+visibility return and reconnection. `read-state` and `read-all` are the user's choice,
+`seen` is not one. Writes apply in server order. A lost write response is
 an unknown preference outcome, refresh before deciding whether to retry.
 Folder-level `inbox.changed` events contain no message text or other history.
 The browser refreshes count and list on these events, reconnection and visibility
 return, without polling. The inbox shows the views **New** and **Read** with the
 categories beneath them, each with its count. An entry you mark while it is open
 stays in place, says that it moved, and leaves the list when you fold it. A failed preference write keeps the unread marker and
-shows a retry action.
+shows a retry action. A report of what was seen fails silently and is sent again.
 
 These routes require browser operator access or direct loopback operation
 with browser authentication disabled. The sender routes retain their own

@@ -1,6 +1,8 @@
 import type { Clock, DatabasePort, SessionId, Digest } from '../contracts';
 import { ConversationCalls } from './calls';
 
+type Versions = readonly { id: string; revision: number }[];
+
 interface VoiceData {
   /** The resume token the browser has shown that it holds. */
   token: string;
@@ -65,6 +67,18 @@ export class VoiceState {
   }
   holdsArtifact(id: string, revision: number, providerGen: number): boolean {
     return this.artifactsInContext.get(id) === `${providerGen}:${revision}`;
+  }
+  private readonly briefs = new Map<SessionId, { providerGen: number; refs: Versions }>();
+  /** The versions that the state brief of provider connection `providerGen` carries. */
+  holdBrief(id: SessionId, providerGen: number, refs: Versions): void {
+    this.briefs.set(id, { providerGen, refs });
+  }
+  /** Gives them out once, to the connection that they were put together for. */
+  takeBrief(id: SessionId, providerGen: number): Versions {
+    const brief = this.briefs.get(id);
+    if (brief?.providerGen !== providerGen) return [];
+    this.briefs.delete(id);
+    return brief.refs;
   }
   /** The silent context path lets the announcement ask it to place a result first. */
   useResultOffer(offer: (() => void) | undefined): void {

@@ -1,4 +1,3 @@
-import { markInboxRead, markRetrievedInboxRead } from './model-read';
 import { InputError, textPage } from '../contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from '../contracts';
 import { askMessageForRequest } from '../message';
@@ -65,13 +64,13 @@ function outcomes(
     limit: pageSize + 1,
     offset,
   });
-  markInboxRead(
-    store,
+  store.inbox.read.conveyed(
     sessionId,
     items.slice(0, pageSize).map((item) => ({
       id: 'taskId' in item ? item.taskId : item.callId,
       revision: item.sequence,
     })),
+    'conversation_updates',
   );
   const result = {
     since: end?.time ?? null,
@@ -193,8 +192,7 @@ function notices(
 
 function markMessages(messages: ConversationUpdatesMessagesPort, items: readonly { id: string }[]) {
   const { store, sessionId } = messages.ports;
-  markRetrievedInboxRead(
-    store,
+  store.inbox.read.retrieved(
     sessionId,
     items.flatMap(({ id }) => {
       const record = store.record(id);
@@ -204,6 +202,7 @@ function markMessages(messages: ConversationUpdatesMessagesPort, items: readonly
         : [];
     }),
     messages.ports.clock.now(),
+    'conversation_updates',
   );
 }
 
