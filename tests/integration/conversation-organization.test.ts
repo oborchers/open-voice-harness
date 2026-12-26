@@ -1,20 +1,13 @@
 import { afterEach, expect, test } from 'bun:test';
-import { Database } from 'bun:sqlite';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { conversationId } from '@ovh/core';
-import { parseId } from '@ovh/core/contracts';
 import type {
   Conversation,
   ConversationPage,
   ConversationSearchPage,
   ConversationSelection,
-  Session,
   SessionId,
 } from '@ovh/core/contracts';
-import { migrations } from '../../packages/core/src/migrations';
 import { startTestRuntime } from '../fixtures/runtime';
-import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { cleanup, workspace } from './mcp-helpers';
 
 afterEach(() => {
@@ -158,57 +151,4 @@ test('a pinned page cursor still advances if its anchor is archived between requ
   expect(last.nextCursor).toBeUndefined();
   expect(await walk(app, `&archived=true&folderId=${folder.id}`)).toEqual([other]);
   expect(last.selectedId).toBe(conversationId(selected));
-});
-
-function seedPriorSchema(path: string, folder: string, version: number) {
-  const id = parseId('ses', 'ses_00000000000000000000000001');
-  const session: Session = {
-    id,
-    conversationId: conversationId(id),
-    folder,
-    state: 'created',
-    clientGen: 0,
-    providerGen: 0,
-    backendGen: 0,
-    playbackEpoch: 0,
-  };
-  using db = createRuntimeDatabase(path, version);
-  db.query('INSERT INTO sessions VALUES(?,?,?)').run(id, folder, JSON.stringify(session));
-  db.query('INSERT INTO selected_conversations VALUES(?,?)').run(folder, id);
-  db.query('INSERT INTO conversation_folders(id,working_folder,name) VALUES(1,?,?)').run(
-    folder,
-    'Saved',
-  );
-  const time = '2026-12-10T12:00:00Z';
-  db.query(
-    `INSERT INTO conversations(session_id,title,created_at,activity_at,title_state,conversation_folder_id)
-     VALUES(?,?,?,?,?,1)`,
-  ).run(id, 'Earlier trip', time, time, 'manual');
-  return id;
-}
-
-test('upgrading the previous schema keeps the selection and folder and starts with clear flags', async () => {
-  const options = workspace();
-  const state = join(options.home, 'state');
-  mkdirSync(state);
-  const path = join(state, 'runtime.sqlite');
-  const version = migrations.at(-1)!.version;
-  const id = seedPriorSchema(path, options.cwd, version - 1);
-  const app = startTestRuntime(options);
-  cleanup.push(() => app.close());
-  const backups = migrationBackups(path);
-  expect(backups).toHaveLength(1);
-  using backup = new Database(backups[0], { readonly: true });
-  using updated = new Database(path, { readonly: true });
-  expect(backup.query('PRAGMA user_version').get()).toEqual({ user_version: version - 1 });
-  expect(updated.query('PRAGMA user_version').get()).toEqual({ user_version: version });
-  expect(updated.query('SELECT pinned,archived FROM conversations').all()).toEqual([
-    { pinned: 0, archived: 0 },
-  ]);
-  const list = await json<ConversationPage>(await request(app));
-  expect(list.selectedId).toBe(conversationId(id));
-  expect(list.conversations).toMatchObject([
-    { sessionId: id, title: 'Earlier trip', conversationFolder: { id: 1, name: 'Saved' } },
-  ]);
-  expect(await walk(app, '&archived=true')).toEqual([]);
 });

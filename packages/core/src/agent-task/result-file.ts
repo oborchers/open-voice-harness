@@ -1,5 +1,5 @@
-import type { AcpOutputEntry, DatabasePort } from './contracts';
-import { jsonObject } from './json';
+import type { AcpOutputEntry, DatabasePort } from '../contracts';
+import { jsonObject } from '../json';
 
 type Contents = { text: string } | { base64: string };
 export type ReturnedFile = { name: string; mediaType: string } & Contents;

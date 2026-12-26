@@ -16,6 +16,8 @@ import type { DatabasePort } from '@ovh/core/contracts';
 
 export interface RuntimeSchema {
   version: number;
+  /** A database below this version is rejected instead of upgraded. */
+  oldest: number;
   initialize(db: DatabasePort, beforeUpgrade?: (version: number) => void): void;
 }
 

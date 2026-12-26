@@ -26,9 +26,11 @@ function providerPath(path: string): boolean {
 }
 
 // The update check reads the official release for this distribution and links its notes.
+// A database below the schema baseline is sent to the installer of the release that upgrades it.
 const projectReleases = [
   'https://api.github.com/repos/oborchers/open-voice-harness/releases/latest',
   'https://github.com/oborchers/open-voice-harness/releases/tag/v',
+  'https://github.com/oborchers/open-voice-harness/releases/download/v0.14.0/ovh-installer.sh',
 ];
 
 function isProjectRelease(path: string, text: string, index: number): boolean {

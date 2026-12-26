@@ -79,7 +79,7 @@ export type { BrowserSession } from './access';
 export { conversationId, taskTitle, requireEffectGuarantee } from './backend-contracts';
 
 export { RuntimeFailure as isRuntimeFailure } from './generated/validators.js';
-export { initializeSchema, runtimeSchemaVersion } from './sqlite-schema';
+export { initializeSchema, oldestSchemaVersion, runtimeSchemaVersion } from './sqlite-schema';
 
 export {
   parseAgentKeyBindings,
