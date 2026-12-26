@@ -7,7 +7,7 @@ import {
   pickGeminiVoice,
   type GeminiVoice,
 } from '../../packages/live/src/gemini-voices';
-import { liveVoices } from '../../packages/server/src/bootstrap/live-voices';
+import { callVoices, liveVoices } from '../../packages/server/src/bootstrap/live-voices';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 
 const registry = liveRegistry();
@@ -117,6 +117,44 @@ test('lists the voices of the language, then the built-in voices as Google descr
   const reads = requests.length;
   await voices('gemini-live', 'de-DE');
   expect(requests).toHaveLength(reads);
+});
+
+test('names no default without a language, and picks one by rule for another language', async () => {
+  const french = {
+    id: 'fr-fr-agent-1',
+    language_code: 'fr-FR',
+    context: 'Conversational / Edu',
+  };
+  const voices = list((url) =>
+    Promise.resolve({ voices: url.includes('language_code=fr-FR') ? [french] : [] }),
+  );
+  expect(await voices('gemini-live', 'fr')).toMatchObject({
+    language: 'fr-FR',
+    defaultVoice: 'fr-fr-agent-1',
+  });
+  const unconfigured = await voices('gemini-live', undefined);
+  expect(unconfigured.language).toBe('en-US');
+  expect(unconfigured).not.toHaveProperty('defaultVoice');
+  const openai = await voices('gpt-live', undefined);
+  expect(openai.language).toBe('en');
+  expect(openai).not.toHaveProperty('defaultVoice');
+  expect(await voices('fake', 'de')).toMatchObject({ voices: [], languages: [] });
+});
+
+test('a call reads the list of a provider that has one, once', async () => {
+  const requests: string[] = [];
+  const read = callVoices({ ...secrets, catalogGet: google(requests) });
+  const descriptor = (id: string) =>
+    registry.definitions.find((definition) => definition.descriptor.id === id)!.descriptor;
+  expect(read(profile, descriptor('gpt-live'))).toBeUndefined();
+  const voices = read(profile, descriptor('gemini-live'))!;
+  expect((await voices('en-US'))?.map(({ value }) => value)).toEqual(['Kore']);
+  await voices('en-US');
+  expect(requests).toHaveLength(1);
+  const failing = callVoices({ ...secrets, catalogGet: google([], true) });
+  expect(await failing(profile, descriptor('gemini-live'))!('en-US')).toBeUndefined();
+  const keyless = callVoices({ ...secrets, registry: new Map(), catalogGet: google([]) });
+  expect(await keyless(profile, descriptor('gemini-live'))!('en-US')).toBeUndefined();
 });
 
 test('keeps the built-in voices when Google cannot be read', async () => {
