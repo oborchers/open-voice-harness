@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { McpClient } from '@ovh/tools';
 import * as browserOpen from '../../packages/server/src/platform/browser-open';
@@ -40,6 +40,85 @@ url="${peer.url}"`,
   };
   return { home, cwd, peer, spawn, login: () => spawn('login', 'chief', '--no-browser') };
 }
+
+test('two processes that renew one sign-in at the same time use the refresh token once', async () => {
+  const { home, cwd, peer, spawn, login } = cliOAuth();
+  const signIn = login();
+  const { url } = await loginPrompt(signIn.stdout);
+  expect((await fetch(url)).status).toBe(200);
+  expect(await signIn.exited).toBe(0);
+  const path = join(home, 'state/oauth/chief.json');
+  const grant = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+  writeFileSync(path, JSON.stringify({ ...grant, expiresAt: Date.now() + 60000 }), { mode: 0o600 });
+  const initialized = peer.counts.initialize;
+  const runtime = mcpRuntime(cwd, join(home, 'state'));
+  // Both processes read the old sign-in and queue for the lock, held here until both are connected.
+  const children = await runtime.withGrantLock('chief', AbortSignal.timeout(1000), async () => {
+    const started = [spawn('list'), spawn('list')];
+    const deadline = Date.now() + 6000;
+    while (peer.counts.initialize < initialized + 2 && Date.now() < deadline) await Bun.sleep(10);
+    expect(peer.counts.refresh).toBe(0);
+    return started;
+  });
+  expect(await Promise.all(children.map((child) => child.exited))).toEqual([0, 0]);
+  expect(peer.counts.refresh).toBe(1);
+  expect(peer.counts.refreshReplay).toBe(0);
+  expect(readFileSync(path, 'utf8')).toContain('fixture-access-refreshed-1');
+});
+
+test.each(['ready', 'unavailable'])(
+  'a renewal by one client leaves the request of a %s one in flight',
+  async (state) => {
+    const gate = Promise.withResolvers<void>();
+    const arrived = Promise.withResolvers<void>();
+    const { home, cwd, peer } = cliOAuth({
+      callGate: gate.promise,
+      onCall: () => arrived.resolve(),
+    });
+    const path = join(home, 'state/oauth/chief.json');
+    const signIn = (expiresIn: number) =>
+      put(
+        path,
+        JSON.stringify({
+          resource: peer.url,
+          client: { client_id: 'fixture-client' },
+          tokens: {
+            access_token: 'fixture-access-initial',
+            refresh_token: 'fixture-refresh',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          },
+          expiresAt: Date.now() + expiresIn,
+        }),
+      );
+    signIn(3600000);
+    const source = {
+      name: 'chief',
+      source: 'global' as const,
+      config: { transport: 'http' as const, url: peer.url, oauth: true },
+    };
+    const runtime = mcpRuntime(cwd, join(home, 'state'));
+    const [first, second] = [new McpClient(source, runtime), new McpClient(source, runtime)];
+    cleanup.push(() => {
+      first.close();
+      second.close();
+    });
+    const signal = AbortSignal.timeout(5000);
+    expect(await first.probe(signal)).toBe('ok');
+    const held = first.call('echo', { text: 'held' }, signal);
+    await arrived.promise;
+    signIn(60000);
+    expect(await second.probe(signal)).toBe('ok');
+    while (!readFileSync(path, 'utf8').includes('refreshed') && !signal.aborted)
+      await Bun.sleep(10);
+    // A failed request beside the held one keeps the connection and marks it unavailable.
+    first.status = state;
+    expect(first.grantStatus()).toMatchObject({ signedIn: true });
+    gate.resolve();
+    expect(JSON.stringify(await held)).toContain('held');
+    expect(peer.counts).toMatchObject({ refresh: 1, initialize: 2 });
+  },
+);
 
 async function loginPrompt(stdout: ReadableStream<Uint8Array>) {
   const output = stdout.getReader();
