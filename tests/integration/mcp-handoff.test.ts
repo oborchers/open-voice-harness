@@ -20,10 +20,6 @@ adapter="gpt-live"
 model="test"
 voice="nuri"
 responsesModel="test"
-[profile.dispatcher]
-adapter="openai"
-model="test"
-api_key="env:OPENAI_API_KEY"
 `;
 const ask = {
   name: 'sessions__ask_session',

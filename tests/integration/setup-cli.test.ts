@@ -471,17 +471,14 @@ api_key="secret:fixture"
     },
   ]);
 
-  // A separate text model with titles and summaries off needs nothing from the voice key.
+  // With titles and summaries off, typed replies still need the text model.
   config(`conversation_titles=false
 [profile.summary]
-enabled=false
-[profile.dispatcher]
-adapter="openai"
-model="gpt-6-luna"`);
+enabled=false`);
   const before = requests.length;
-  answers = [live];
-  expect(await text()).toEqual([]);
-  expect(requests).toHaveLength(before + 1);
+  answers = [live, () => models('gemini-live-1', 'gemini-helium')];
+  expect(await text()).toMatchObject([{ status: 'OK' }]);
+  expect(requests).toHaveLength(before + 2);
 });
 
 test('doctor reports a missing database table without repairing it', async () => {

@@ -591,9 +591,8 @@ returns 409 while typed work is unfinished. Restart marks unfinished work
 `interrupted` without repeating a potentially executed effect. Send a new key
 to explicitly continue after inspecting the previous result.
 
-Without a call, the text model answers without opening audio. An explicit
-`profile.dispatcher` takes priority and uses its own credential. Otherwise, OVH
-uses the selected Live adapter's text model when the adapter supplies one.
+Without a call, the text model answers without opening audio. It is the text
+model of the selected Live adapter, on the same credential.
 GPT-Live in Responses mode uses `responsesModel`, `responsesEffort` and its Live
 credential for the separate OpenAI Responses request. Gemini Live uses
 `gemini-helium` with its Live credential. Leaving the effort unset uses the
@@ -606,7 +605,7 @@ and lets OVH change it. Without an adapter setting for the text model,
 `modelRoles.typed.choices` lists the models. `GET /v1/settings/live` reports this route in
 `typedInput`, including whether the adapter can accept plain typed text
 directly during a call. If the route needs a text model and there is none, the composer
-explains how to configure one and disables sending. The message API reports the
+says that the adapter has none and disables sending. The message API reports the
 same explanation if a client submits anyway.
 
 A live adapter that accepts text directly can accept a plain typed message
@@ -635,8 +634,7 @@ session as the assistant's own context.
 During a Gemini Live call, OVH sends plain typed messages directly as live
 text. It waits up to five seconds for the provider during setup or reconnection.
 Gemini handles its response as part of the call. Messages with attachments go to
-the Gemini text model, or to the dispatcher when one is configured. The text
-reply appears in the thread.
+the Gemini text model. The text reply appears in the thread.
 
 GPT-Live reports `imageInput: false`. Images always go to the text backend,
 including during calls. OVH does not send an undocumented image event to the
@@ -693,9 +691,7 @@ seconds later. A scanned, broken or encrypted file, or one that takes longer,
 is stored without text. The upload itself never fails for that reason.
 
 The text model receives image bytes accompanied by an external envelope.
-An image rejected by the text provider produces a visible error. For a known
-text-only dispatcher, set `image_input = false` to reject a new image before
-sending it. Prior images remain available by reference in that mode.
+An image rejected by the text provider produces a visible error.
 An `agent_submit` tool call can include `attachments` with upload IDs.
 OVH resolves them only within that conversation. ACP receives image content
 parts or embedded file resources. Builtin agents receive the same model

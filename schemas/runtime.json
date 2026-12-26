@@ -1392,9 +1392,6 @@
             },
             "attachments": {
               "$ref": "#/$defs/AttachmentPolicy"
-            },
-            "dispatcher": {
-              "$ref": "#/$defs/ModelConfig"
             }
           },
           "required": []
@@ -1813,9 +1810,6 @@
             },
             "attachments": {
               "$ref": "#/$defs/AttachmentPolicy"
-            },
-            "dispatcher": {
-              "$ref": "#/$defs/ModelConfig"
             }
           },
           "required": ["live", "budget", "strings"]
@@ -10057,76 +10051,18 @@
     },
     "ModelRoleOverrides": {
       "type": "object",
-      "description": "Browser overrides of configured connections. Supplied connection blocks replace their overrides. Null restores the profile.",
+      "description": "Browser choices for titles and summaries. Null restores the profile.",
       "additionalProperties": false,
       "properties": {
         "summaries": {
           "type": ["boolean", "null"],
           "description": "Enable or disable conversation summaries. Null restores the profile choice."
         },
-        "dispatcher": {
-          "oneOf": [{ "$ref": "#/$defs/ModelConnectionOverride" }, { "type": "null" }]
-        },
         "titles": {
           "type": ["boolean", "null"],
           "description": "Enable or disable model titles. Null restores the profile choice."
         }
       }
-    },
-    "ModelConnectionOverride": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "model": { "type": "string", "minLength": 1 },
-        "reasoningEffort": {
-          "description": "Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.",
-          "enum": ["none", "low", "medium", "high", "xhigh", "max", "provider-default"]
-        }
-      }
-    },
-    "ModelConnectionSettings": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "catalog": { "$ref": "#/$defs/ModelCatalogStatus" },
-        "provider": { "type": "string" },
-        "model": { "type": "string" },
-        "modelOrigin": { "type": "string" },
-        "reasoningEffort": { "type": "string" },
-        "effortOrigin": { "type": "string" },
-        "inheritedModel": { "type": "string" },
-        "inheritedEffort": { "type": "string" },
-        "inheritedEffortOrigin": { "type": "string" },
-        "overrides": { "$ref": "#/$defs/ModelConnectionOverride" },
-        "choices": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "model": { "type": "string" },
-              "label": { "type": "string" },
-              "efforts": { "type": "array", "items": { "type": "string" } },
-              "defaultEffort": { "type": "string" },
-              "available": {
-                "type": "boolean",
-                "description": "False retains metadata for a configured model without recommending it in a menu."
-              }
-            },
-            "required": ["model", "label"]
-          }
-        }
-      },
-      "required": [
-        "provider",
-        "model",
-        "modelOrigin",
-        "effortOrigin",
-        "inheritedModel",
-        "inheritedEffortOrigin",
-        "overrides",
-        "choices"
-      ]
     },
     "ModelRoleSettings": {
       "type": "object",
@@ -10158,13 +10094,12 @@
           },
           "required": ["enabled", "inherited", "overridden", "available"]
         },
-        "dispatcher": { "$ref": "#/$defs/ModelConnectionSettings" },
         "summaries": { "enum": ["model", "local", "off"] },
         "typed": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "source": { "enum": ["dispatcher", "live-adapter", "none"] },
+            "source": { "enum": ["live-adapter", "none"] },
             "model": { "type": "string" },
             "sharedReasoning": { "const": true },
             "choices": {

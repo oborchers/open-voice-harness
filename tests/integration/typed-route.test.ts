@@ -31,10 +31,6 @@ model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
 typedInput="${typedInput}"
-[profile.dispatcher]
-adapter="openai-compatible"
-model="fixture"
-base_url="http://127.0.0.1:1"
 `,
   );
   const spoken: string[] = [];

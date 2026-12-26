@@ -1,6 +1,7 @@
 /**
- * Explicit paid probe for typed replies with Gemini. It sends nothing without --execute,
- * never retries and reserves the worst-case price of each request before sending it.
+ * Explicit paid probe for typed replies with the text model of either voice provider. It sends
+ * nothing without --execute, never retries and reserves the worst-case price of each request
+ * before sending it.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,19 +17,31 @@ import { modelPrice } from '../../packages/live/src/model-pricing';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, digest, identity } from '../../packages/server/src/platform/runtime';
 
+const providers = {
+  'gemini-live': { model: 'gemini-helium', key: 'GEMINI_API_KEY', config: { adapter: 'google' } },
+  'gpt-live': {
+    model: 'gpt-6-luna',
+    key: 'OPENAI_API_KEY',
+    config: { adapter: 'openai', api: 'responses' },
+  },
+} as const;
+
 const { values } = parseArgs({
   options: {
     'max-usd': { type: 'string' },
-    model: { type: 'string', default: 'gemini-helium' },
+    provider: { type: 'string', default: 'gemini-live' },
+    model: { type: 'string' },
     report: { type: 'string' },
     execute: { type: 'boolean', default: false },
   },
 });
 const maxUsd = Number(values['max-usd']);
-const model = values.model;
-if (!(maxUsd > 0 && maxUsd <= 2) || !modelPrice(model, 0, 0))
+const live = values.provider as keyof typeof providers;
+const selected = Object.hasOwn(providers, live) ? providers[live] : undefined;
+const model = values.model ?? selected?.model ?? '';
+if (!selected || !(maxUsd > 0 && maxUsd <= 2) || !modelPrice(model, 0, 0))
   throw new Error(
-    'Usage: typed-text-probe.ts --max-usd <0..2> [--model <gemini text model>] [--report <file>] [--execute]',
+    'Usage: typed-text-probe.ts --max-usd <0..2> [--provider gemini-live|gpt-live] [--model <text model>] [--report <file>] [--execute]',
   );
 const maxOutputTokens = 8192;
 /** Confirmed costs, plus the full reservation of every request without a usage report. */
@@ -47,10 +60,10 @@ const http: ModelHttp = (url, init) => {
   return fetch(url, init);
 };
 const provider = sdkModelProvider({
-  config: { adapter: 'google', model },
+  config: { ...selected.config, model },
   http,
   maxRetries: 0,
-  key: () => Promise.resolve(process.env['GEMINI_API_KEY']),
+  key: () => Promise.resolve(process.env[selected.key]),
   usage: () => (usage) => {
     if (usage.usd === undefined) return;
     spentUsd += usage.usd - openUsd;
@@ -188,9 +201,18 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
 
 /** The tools a typed message really gets, read from a local server without any provider call. */
 async function typedTools(cwd: string) {
+  // No titles or summaries: they would call the provider around the injected text model.
   writeFileSync(
     join(cwd, 'config.toml'),
-    'config_version=1\n[profile.live]\nadapter="gemini-live"\n',
+    `config_version=1
+[profile]
+conversation_titles=false
+[profile.summary]
+enabled=false
+[profile.live]
+adapter="${live}"
+${live === 'gpt-live' ? `[profile.live.adapters.gpt-live]\nresponsesModel="${model}"` : ''}
+`,
   );
   const offered = Promise.withResolvers<LiveTool[]>();
   // The local server gets a placeholder instead of the key and no way to a provider.
@@ -230,7 +252,7 @@ async function typedTools(cwd: string) {
   }
 }
 
-const cwd = mkdtempSync(join(tmpdir(), 'ovh-gemini-probe-'));
+const cwd = mkdtempSync(join(tmpdir(), 'ovh-typed-probe-'));
 const store = new Store(openDatabase(':memory:'), clock, identity, { digest });
 const sessionId = store.create(cwd).id;
 try {
@@ -272,6 +294,7 @@ try {
   ];
   console.log(
     JSON.stringify({
+      provider: live,
       model,
       maxUsd,
       maxOutputTokens,
@@ -281,7 +304,7 @@ try {
     }),
   );
   if (values.execute) {
-    if (!process.env['GEMINI_API_KEY']) throw new Error('Set GEMINI_API_KEY');
+    if (!process.env[selected.key]) throw new Error(`Set ${selected.key}`);
     const results: JsonValue[] = [];
     for (const scenario of scenarios) {
       const result = await run(scenario, store, sessionId).catch((error: unknown) => ({

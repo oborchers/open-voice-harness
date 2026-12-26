@@ -16,10 +16,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="fake"
-[profile.dispatcher]
-adapter="openai"
-model="fake"
-api_key="env:OPENAI_API_KEY"
 `;
 
 type ProviderFrame = { type?: string };

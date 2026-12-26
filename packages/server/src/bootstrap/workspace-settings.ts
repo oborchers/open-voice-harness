@@ -1,4 +1,4 @@
-import { parseConfig, RetiredSettingsError } from '@ovh/core';
+import { parseConfig } from '@ovh/core';
 import type { ConfigLayer } from '@ovh/core/contracts';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 
@@ -27,7 +27,10 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function readWorkspaceSettings(path: string): WorkspaceSettings | undefined {
+export function readWorkspaceSettings(
+  path: string,
+  warn?: (message: string) => void,
+): WorkspaceSettings | undefined {
   try {
     const raw = readLayer(path);
     if (raw === undefined) return;
@@ -48,16 +51,13 @@ export function readWorkspaceSettings(path: string): WorkspaceSettings | undefin
       source: raw['source'],
       requiresTrust: raw['requiresTrust'],
       layers: {
-        ...(global === undefined ? {} : { global: parseConfig(global) }),
-        ...(unlock === undefined ? {} : { unlock: parseConfig(unlock) }),
-        ...(project === undefined ? {} : { project: parseConfig(project) }),
+        ...(global === undefined ? {} : { global: parseConfig(global, warn) }),
+        ...(unlock === undefined ? {} : { unlock: parseConfig(unlock, warn) }),
+        ...(project === undefined ? {} : { project: parseConfig(project, warn) }),
       },
       browser: raw['browser'],
     };
   } catch (error) {
-    // A retired setting names the lines to change, so that message must not be replaced.
-    if (error instanceof RetiredSettingsError)
-      throw new RetiredSettingsError(`${error.message} The lines are in ${path}.`);
     throw new Error(
       'Could not read the imported working folder settings. Inspect the file or run ovh migrate restore.',
       { cause: error },

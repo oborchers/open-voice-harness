@@ -5,7 +5,6 @@ import { digest, readLayer, writeLayer } from '../../platform/runtime';
 import type { configuration } from '../configuration';
 import { mergedProfile, type Profile } from '../live-settings-profile';
 import type { LiveRegistry } from '../live-registry';
-import { loadModelRoles } from '../model-role-connections';
 import { updateWorkspaceSettings, type BrowserGroups } from '../workspace-settings';
 import { lookup, selectionIssue, validateBlock } from './validation';
 import type { DefinitionMap } from './validation';
@@ -58,7 +57,7 @@ export function loadLive(
   const normalized = {
     adapters: Object.fromEntries(adapters),
     ...(parsed.language != null ? { language: parsed.language } : {}),
-    ...(parsed.modelRoles ? { modelRoles: loadModelRoles(base, parsed.modelRoles) } : {}),
+    ...(parsed.modelRoles ? { modelRoles: parsed.modelRoles } : {}),
   };
   if (!parsed.adapter) return normalized;
   if (
@@ -73,15 +72,19 @@ export function loadLive(
   return normalized;
 }
 
-/** Old summary connections and title sources are dropped, so that the other choices survive. */
+/** Old model choices are dropped, so that the other choices survive. */
 function withoutRetiredRoles(value: unknown): unknown {
   const roles = (value as { modelRoles?: { [key: string]: unknown } } | undefined)?.modelRoles;
   if (!roles) return value;
   const retained = { ...roles };
+  // A saved "off" stays off. An old title source leaves the default, which is on.
+  if (retained['titles'] === 'off') retained['titles'] = false;
   if (typeof retained['titles'] === 'string') delete retained['titles'];
   delete retained['summary'];
-  if (Object.keys(retained).length === Object.keys(roles).length) return value;
-  console.warn('Ignoring saved title and summary model settings. They follow the voice provider.');
+  delete retained['dispatcher'];
+  const unchanged = Object.entries(roles).every(([key, role]) => retained[key] === role);
+  if (unchanged) return value;
+  console.warn('Ignoring saved model settings. Models follow the voice provider.');
   return { ...(value as object), modelRoles: retained };
 }
 

@@ -207,7 +207,6 @@ export async function fixtures(): Promise<number> {
     'inline-profile-secret.json',
     'inline-credential-secret.json',
     'profile-env-secret.json',
-    'summary-env-secret.json',
   ]) {
     let rejectedSecret = false;
     try {

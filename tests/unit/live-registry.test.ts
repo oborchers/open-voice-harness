@@ -7,7 +7,7 @@ const fakeConfig = () =>
   );
 import { FakeLive, liveAdapterDefinitions, registerLiveAdapter } from '@ovh/live';
 import { LiveAdapterDescriptor } from '../../packages/core/src/generated/validators.js';
-import { dispatcherSecrets, liveSecrets } from '../../packages/server/src/bootstrap/secrets';
+import { liveSecrets, searchSecrets } from '../../packages/server/src/bootstrap/secrets';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { welcomeFrame } from '../../packages/server/src/ingress/relay-output';
 import { harness } from './helpers';
@@ -59,12 +59,8 @@ test('every credential owner rejects an unqualified unknown slot and a qualified
   const gemini = registry.definitions.find(
     ({ descriptor }) => descriptor.id === 'gemini-live',
   )!.descriptor;
-  profile.dispatcher = {
-    adapter: 'openai',
-    model: 'fixture',
-    api_key: 'env:OVH_DISPATCHER_FIXTURE',
-  };
-  const owners = [liveSecrets(profile, gemini, options), dispatcherSecrets(profile, options)];
+  profile.tools = { search: { provider: 'brave', api_key: 'env:OVH_SEARCH_FIXTURE' } };
+  const owners = [liveSecrets(profile, gemini, options), searchSecrets(profile, options)];
   try {
     for (const { resolve } of owners) {
       expect(() => resolve('other')).toThrow('Unknown secret slot');

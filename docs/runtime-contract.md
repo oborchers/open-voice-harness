@@ -359,13 +359,28 @@ and `low` thinking. The provider output limit applies unless
 tokens so that one summary does not reserve the whole provider limit. The `fake`
 adapter summarizes offline. The other provider is never used as a fallback.
 
-A profile with `[profile.dispatcher]` keeps it for typed replies. A profile
-that still names a removed setting does not start, and the message lists every
-line to change: `adapter`, `model`, `api_key`, `credentialSource`,
-`reasoningEffort`, `store`, `networkIdleMs`, `inputUsdPerMillion`,
-`outputUsdPerMillion` and `contextWindowTokens` under `[profile.summary]`, and
-`conversation_title_model`. One line is still accepted: `adapter = "none"`,
-which `ovh setup` wrote, means `enabled = false`.
+### Model settings of version 0.14.0
+
+The separate text model (`[profile.dispatcher]`) and the own connections for
+titles and summaries are gone. A profile that still has them starts and prints a
+hint, so the update needs no edit. Reading these lines never turns on something
+that was off:
+
+- `[profile.dispatcher]` is ignored. The voice provider answers typed messages.
+  Delete the block.
+- `adapter`, `model`, `api_key`, `credentialSource`, `reasoningEffort`, `store`,
+  `networkIdleMs`, `inputUsdPerMillion`, `outputUsdPerMillion` and
+  `contextWindowTokens` under `[profile.summary]` are ignored.
+  `adapter = "none"` means `enabled = false`.
+- `conversation_title_model = "text"` in a file that also has
+  `[profile.dispatcher]`, and `"summary"` in a file whose `[profile.summary]`
+  names an adapter, is ignored, so titles keep their setting, which is on by
+  default. Every other value means `conversation_titles = false`. Each file is
+  read on its own: a file that turns titles off still wins over an old line that
+  turned them on in a higher layer.
+
+Before you delete a line that keeps something off, write the new one:
+`conversation_titles = false`, or `enabled = false` for `adapter = "none"`.
 
 Client delegation was removed. A profile that still has `delegation`,
 `clientReadOnly` or `confirmationTimeoutSeconds` under
@@ -445,7 +460,7 @@ hour, published rates, limits of that evidence and a bounded paid-probe proposal
 ## Dispatcher model
 
 The [role glossary](architecture.md#role-glossary) distinguishes Voice, Dispatcher,
-Agent and Effect gate. Voice listens and speaks. The Dispatcher formulates tasks
+Text model, Agent and Effect gate. Voice listens and speaks. The Dispatcher formulates tasks
 and chooses tools. Agents execute delegated tasks through `AgentBackend`.
 The Effect gate authorizes and journals local tool effects.
 
@@ -463,10 +478,10 @@ responsesModel = "gpt-6-luna"
 ```
 
 `responsesModel` selects the OpenAI-hosted Responses model. Set
-`profile.backend_prompt` to supply its instructions. For separate typed replies, an explicit
-dispatcher uses its own model and credential. Without one, GPT-Live in
-Responses mode uses `responsesModel` and the Live credential. Direct live text
-delivery needs no dispatcher. Agent models are configured under `profile.agents`.
+`profile.backend_prompt` to supply its instructions. For separate typed replies,
+GPT-Live in Responses mode uses `responsesModel` and the Live credential. Direct
+live text delivery needs no text model. Agent models are configured under
+`profile.agents`.
 
 Set `store = true` in `[profile.live.adapters.gpt-live.options]` to let
 OpenAI store a recording. When you return to the conversation, the call can
@@ -3471,7 +3486,7 @@ secret_store = "bun"
 api_key = "secret:openai"
 ```
 
-Live adapters, the dispatcher and external search each
+Live adapters and external search each
 declare their own slots. Titles and summaries use the Live adapter's key. A service can resolve only its slots. Multiple
 services may explicitly use the same reference. GPT-Live defaults to
 `OPENAI_API_KEY`; Gemini defaults to `GEMINI_API_KEY`.
@@ -3648,7 +3663,7 @@ Omitting the field preserves the endpoint default. It applies to Chat
 Completions with `openai-compatible`. Voice and its hosted delegation use the
 separate OpenAI credential.
 
-For `profile.dispatcher` and a built-in agent's `model`, OpenAI defaults to
+For a built-in agent's `model`, OpenAI defaults to
 Responses. Set `api = "chat-completions"` to use Chat Completions. Compatible
 endpoints default to Chat Completions and can opt into `api = "responses"`.
 Set `stream = false` to disable incremental output.
@@ -4074,17 +4089,13 @@ references, endpoints and profile-only fields have no browser write path.
 The optional `modelRoles` field reports the configured connections for typed
 replies, call control, summaries and titles, with their inherited settings and
 sources. GPT-Live Responses delegation shares its reasoning selection with the
-text-model fallback when no dispatcher is configured. An active adapter may also
+text model. An active adapter may also
 accept plain typed messages directly in the call. The `typedInput` and
 `callReasoning` fields keep their existing meanings.
 
-Send `modelRoles.dispatcher` in a PUT to replace that connection's browser
-override. Only published model and effort choices can be edited. A `null`
-connection restores its profile settings. Set `reasoningEffort` to
-`"provider-default"` to omit the effort from requests. New text-model requests
-use the saved connection. A running text turn keeps its model. Local call
-control keeps its current connection until the next call. Built-in and external
-agents retain their own models.
+Text replies have no connection or key choice: they follow the voice provider.
+A conversation can choose another text model and effort. A running text turn
+keeps its model. Built-in and external agents retain their own models.
 
 Titles and summaries have no connection, key or model choice: both follow the
 voice provider. Send `modelRoles.summaries` or `modelRoles.titles` as `true` or
@@ -4093,8 +4104,8 @@ voice provider. Send `modelRoles.summaries` or `modelRoles.titles` as `true` or
 override status, the label of the fixed model and whether the voice API key can
 be read. A running call keeps its original summary worker until it ends. A
 change applies to the next title attempt. Displaying or saving these settings
-does not start inference. Saved browser values of the removed summary connection
-and title sources are ignored with a warning; other saved choices stay.
+does not start inference. Saved browser values of the removed text model, summary
+connection and title sources are ignored with a warning; other saved choices stay.
 
 Writes require a same-origin browser operator. A bearer token alone cannot
 change voice settings. Both methods stay on the browser listener when the API

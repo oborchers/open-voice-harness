@@ -28,10 +28,6 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "fixture"
-[profile.dispatcher]
-adapter = "openai"
-model = "fixture"
-api_key = "env:OPENAI_API_KEY"
 [profile.idle]
 policy="active"
 [profile.recovery]

@@ -2,13 +2,14 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { start } from '@ovh/server';
+import { createToken, start } from '@ovh/server';
 import { nativeTarget } from '../../scripts/distribution';
 import { lookedToday } from '../fixtures/releases';
 import {
   syntheticConfig,
   syntheticModel,
   typedRequest,
+  agentRequest,
   until,
   spansOf,
   type ExportBody,
@@ -29,9 +30,19 @@ test('typed HTTP request exports its actual committed failed tool through the co
   });
   const model = syntheticModel();
   const home = syntheticConfig(root, model.url, collector.url.origin, true);
+  let turns = 0;
+  const call = { id: 'synthetic_0', name: 'read', input: { path: 'missing-canary-file' } };
   const runtime = start(
     { cwd: root, home, port: 0 },
     {
+      textModel: {
+        turn: () =>
+          Promise.resolve(
+            turns++
+              ? { text: 'Synthetic answer', toolCalls: [], finish: 'stop' as const }
+              : { text: '', toolCalls: [call], finish: 'tools' as const },
+          ),
+      },
       secrets: {
         registry: new Map([
           [
@@ -77,7 +88,7 @@ test('typed HTTP request exports its actual committed failed tool through the co
     );
     expect(JSON.stringify(bodies)).not.toContain('canary');
     expect(runtime.store.events(0).some((event) => event.type === 'call.started')).toBe(false);
-    expect(model.requests()).toBe(2);
+    expect(turns).toBe(2);
   } finally {
     runtime.close();
     await collector.stop(true);
@@ -87,7 +98,7 @@ test('typed HTTP request exports its actual committed failed tool through the co
 });
 
 for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
-  test(`compiled extracted program: ${mode}, ambient variables and usable typed tool`, async () => {
+  test(`compiled extracted program: ${mode}, ambient variables and usable agent tool`, async () => {
     const root = mkdtempSync(join(tmpdir(), 'ovh-telemetry-native-'));
     const bodies: ExportBody[] = [];
     let requests = 0;
@@ -128,6 +139,7 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
     ]);
     expect(extract.exitCode).toBe(0);
     lookedToday(home);
+    const token = createToken({ cwd: root, home }, 'telemetry', true);
     const child = Bun.spawn([join(root, 'ovh'), '--home', home, '--no-open', '--port', '0'], {
       cwd: root,
       env: {
@@ -151,7 +163,7 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
         output += new TextDecoder().decode(part.value);
       }
       const url = /^http:\/\/127\.0\.0\.1:\d+/m.exec(output)![0];
-      await typedRequest(url);
+      await agentRequest(url, token);
       if (mode === 'enabled') {
         const spans = await until(
           () => spansOf(bodies),

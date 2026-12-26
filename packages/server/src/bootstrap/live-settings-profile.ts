@@ -9,7 +9,7 @@ import type {
   LiveSettingsInput,
   RuntimeConfig,
 } from '@ovh/core/contracts';
-import { applyModelRoles, updateModelRoles } from './model-role-connections';
+import { applyModelRoles, updateModelRoles } from './model-roles';
 
 export type Profile = RuntimeConfig['profile'];
 
@@ -37,7 +37,7 @@ export function nextLiveSettings(
   const adapter = value.adapter ?? overrides.adapter;
   const language = value.language === undefined ? overrides.language : value.language;
   const modelRoles = value.modelRoles
-    ? updateModelRoles(profile, overrides.modelRoles, value.modelRoles)
+    ? updateModelRoles(overrides.modelRoles, value.modelRoles)
     : overrides.modelRoles;
   return {
     ...(adapter && adapter !== profile.live.adapter ? { adapter } : {}),

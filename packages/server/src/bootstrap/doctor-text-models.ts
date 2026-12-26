@@ -9,11 +9,11 @@ type Check = { status: 'OK' | 'FAIL'; message: string };
 
 /** The text models that run on the voice provider's key: typed replies, titles and summaries. */
 function textModels(profile: Profile, live: SelectedLive): string[] {
-  const typed = textModelConnection(profile, live);
+  const typed = textModelConnection(live);
   const background = providerBackground(profile);
   return [
     ...new Set([
-      ...(typed?.source === 'live-adapter' ? [typed.config.model] : []),
+      ...(typed ? [typed.config.model] : []),
       ...(background && titlesEnabled(profile) ? [background.title.config.model] : []),
       ...(background && summariesEnabled(profile) ? [background.summary.config.model] : []),
     ]),

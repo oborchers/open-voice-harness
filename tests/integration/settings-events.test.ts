@@ -14,12 +14,12 @@ const profile = `[profile]
 secret_store="fixture"
 [profile.tools]
 enabled=[]
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
 api_key="secret:VOICE_TOKEN"
-[profile.dispatcher]
-adapter="responses"
-model="gpt-6-luna"
-api_key="secret:TEXT_TOKEN"
 `;
 
 function folder() {
@@ -147,7 +147,9 @@ test('a conversation text choice is announced to the other conversations of the 
   const first = store.conversations.selected(options.cwd)!;
   const other = store.create(options.cwd).id;
   const path = `/v1/conversations/${conversationId(first)}/text-model`;
-  const { model } = (await (await send('GET', path)).json()) as ConversationTextModelSettings;
+  const current = (await (await send('GET', path)).json()) as ConversationTextModelSettings;
+  const { model } = current;
+  expect(model).toBe('gpt-6-luna');
   const mark = store.watermark();
   const save = () => send('PUT', path, { model: model ?? null, reasoningEffort: null });
   // Clearing an unset choice changes nothing.

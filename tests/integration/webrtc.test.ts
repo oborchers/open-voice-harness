@@ -49,7 +49,7 @@ function options(extra = '', profile?: string) {
   writeFileSync(
     join(home, 'config.toml'),
     profile ??
-      `config_version=1\n[profile]\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n`,
+      `config_version=1\n[profile]\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n`,
   );
   return { cwd: root, home, port: 0 };
 }

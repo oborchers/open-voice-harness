@@ -6,10 +6,9 @@ validators and OpenAPI remain reproducible through `bun run generate`.
 ## Roles
 
 The [role glossary](architecture.md#role-glossary) defines Voice, Dispatcher,
-Agent and Effect gate. Hosted Responses delegation uses the adapter’s
+Text model, Agent and Effect gate. Hosted Responses delegation uses the adapter’s
 `responsesModel`. Separate
-text inference uses the dispatcher when configured, or the selected Live
-adapter's text model when available.
+text inference uses the selected Live adapter's text model when available.
 Agents are the executing backends configured in `profile.agents` and exposed
 through `AgentBackend` and `agent_submit`. The Dispatcher chooses an Agent tool;
 it is separate from the Agent's own model. The Effect gate owns local effects.
@@ -121,7 +120,7 @@ sequence and interruption during a pending hook without an effect.
 ## Credentials and platform boundary
 
 `profile.credentials` maps names used by HTTP tools to `{store, name}` references.
-Live adapters, dispatcher, summary and external search each resolve only their
+Live adapters, summary and external search each resolve only their
 own declared slots. References use `secret:<name>` or `env:<name>`. The server
 resolves them lazily through the selected `SecretStore`. See [provider secret references](runtime-contract.md#provider-secret-references).
 Existing runtime credentials keep their owning stores. Raw values do not belong in
