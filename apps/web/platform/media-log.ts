@@ -37,3 +37,10 @@ export class MediaLog {
     if (this.count++ < perMinute) this.send({ time, ...body });
   }
 }
+
+/** The log of a connection that has no call device around it. */
+export const mediaLog = (clock: { now(): number }, events: { state(state: DeviceState): void }) =>
+  new MediaLog(
+    () => clock.now(),
+    (state) => events.state(state),
+  );

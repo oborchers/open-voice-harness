@@ -283,6 +283,7 @@ function deviceEnvironment(
         return audio;
       },
       meter: () => ({ rms: () => world.voice, close() {} }),
+      silence: () => ({ resume() {}, close() {} }),
       stream: (track) => ({ getAudioTracks: () => [track] }) as unknown as MediaStream,
       scheduler: world.scheduler,
       now: () => world.scheduler.now(),

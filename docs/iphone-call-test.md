@@ -165,3 +165,35 @@ lock-screen controls the operating system actually shows.
 Simulated browsers can check the interface, routing and provider closure with
 test devices. Lock-screen behavior, Bluetooth and audible output need evidence
 from a physical iPhone.
+
+## Start of playback
+
+iOS Safari starts its audio output only when sound first reaches a media element,
+and the sound of that moment is lost. A provider that sends no audio before its
+first answer loses the start of that answer.
+
+Measured on 2026-12-26 on an iPhone with iOS Safari 27.2, microphone on, with the
+web app's RTC media path and a local peer in place of the provider. The peer sent
+no packet and then a known sequence of tones. A second device recorded the
+loudspeaker. Three calls for each setup, two for the silence of the peer:
+
+| Setup                                          | Lost at the loudspeaker |
+| ---------------------------------------------- | ----------------------- |
+| No packet before the sound                     | the first 0.8 s         |
+| The peer sends silence first                   | at most 80 ms           |
+| A silent track of the page in the same element | at most 120 ms          |
+
+The `MediaRecorder` on the received track had the whole sequence in every call,
+so the loss is after reception. The Web Audio meter on that track missed 240 to
+280 ms without a remedy and nothing with one. Desktop WebKit does not show the
+loss at the loudspeaker, so the desktop tests cannot show it.
+
+The web app therefore plays a silent track on an element of its own for as long as
+a media connection lasts, and starts it again when the phone ends an interruption
+([`rtc-silence.ts`](../apps/web/platform/rtc-silence.ts)). WebKit stops every
+track of a muted element, and the voice element is muted after an interruption
+([`updateRenderer`][webkit-update-renderer]), so the track does not share it.
+The setup measured above had the track in the voice element. The element of its
+own and playback after muting are not measured yet.
+
+[webkit-update-renderer]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/platform/mediastream/AudioTrackPrivateMediaStream.cpp

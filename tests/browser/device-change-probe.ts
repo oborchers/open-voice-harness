@@ -1,6 +1,7 @@
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import { rtcEnvironment } from '../../apps/web/platform/rtc';
 import { rtcMeter } from '../../apps/web/platform/rtc-meter';
+import { rtcSilence } from '../../apps/web/platform/rtc-silence';
 import type { DeviceState } from '../../apps/web/client/ports';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -75,6 +76,7 @@ async function run() {
           return peer;
         },
         audio: () => audio,
+        silence: () => rtcSilence(context, document.createElement('audio')),
         meter: (stream) => {
           meters++;
           return rtcMeter(context, stream);

@@ -61,6 +61,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   let fixedElementVolume = false;
   const peers: ReturnType<typeof makePeer>[] = [];
   const audios: ReturnType<typeof makeAudio>[] = [];
+  const silences: { plays: number; closed: number }[] = [];
   // The page captures before a call connects, which lets it play without a tap.
   const stream = source ?? phone.grant();
   const track = stream.getAudioTracks()[0]!;
@@ -195,6 +196,18 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
         },
       };
     },
+    silence() {
+      const silence = { plays: 1, closed: 0 };
+      silences.push(silence);
+      return {
+        resume() {
+          silence.plays++;
+        },
+        close() {
+          silence.closed++;
+        },
+      };
+    },
     stream: () => stream,
     scheduler: time.scheduler,
     now,
@@ -219,6 +232,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
     rtc,
     peers,
     audios,
+    silences,
     controls,
     states,
     time,

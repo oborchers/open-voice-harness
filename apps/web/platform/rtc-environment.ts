@@ -2,7 +2,7 @@ import { browserScheduler } from './network';
 import type { RtcEnvironment } from './rtc-context';
 
 /** The browser behind a WebRTC call. A test passes its own. */
-export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
+export const rtcEnvironment: Omit<RtcEnvironment, 'meter' | 'silence'> = {
   peer: () => new RTCPeerConnection(),
   audioCodecs: () => RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? [],
   audio: () => document.createElement('audio'),
