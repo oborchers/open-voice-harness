@@ -217,6 +217,9 @@ test('cancelling a typed request after it left still collects the reply', async 
   held.release();
   await until(app.runtime, () => replies(app.runtime, id).length === 1);
   expect(app.server.calls[1]).toEqual(app.server.calls[0]);
+  // The abort left the call unknown until the server answered the repeat.
+  const callId = replies(app.runtime, id)[0]!.toolEvent!.callId!;
+  expect(app.runtime.store.remoteMcp.read(id, callId)?.state).toBe('succeeded');
 }, 15000);
 
 test('the next call of the conversation knows the reply to a typed request', async () => {
