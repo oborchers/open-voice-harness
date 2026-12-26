@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [0004fdb2, fix/flaky-tests]
+        ref: [0004fdb2158de7b331282b4ef394601113435ab3, fix/flaky-tests]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
