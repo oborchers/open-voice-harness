@@ -131,10 +131,12 @@ const defaults: ConfigLayer = {
       agent_queued: 'The task is waiting for a free slot.',
       agent_start_failed: 'The start could not be confirmed.',
       agent_silent: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
+      resume_unheard:
+        'The caller did not hear your last answer from the sentence on that starts with “{words}”, even if the conversation shows more of it as said. Say that sentence again, word for word, and go on until the whole answer is finished. ',
       resume_gap:
-        'The connection dropped briefly and is back, so the caller can hear you again. If your last answer was cut off, continue from the start of the interrupted sentence. If the caller’s last words are still unanswered, answer them. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
+        'The connection dropped briefly and is back, so the caller can hear you again. {unheard}If the caller’s last words are still unanswered, answer them. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
       resume_brief:
-        'The connection was gone for a while and is back, so the caller can hear you again. Say in one short sentence what you were talking about, then finish your cut off answer or answer the open question. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
+        'The connection was gone for a while and is back, so the caller can hear you again. Say in one short sentence what you were talking about. {unheard}If the caller’s last words are still unanswered, answer them. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
       session_limit:
         'The voice session has reached its time limit. Start a new session to continue.',
       call_idle_warning: 'I’ll end this call because it has been quiet.',

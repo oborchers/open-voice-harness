@@ -538,6 +538,10 @@ had no answer yet, or a tool call was still running. A drop in a quiet moment
 prompts nothing. The request is `profile.strings.resume_gap` for a gap shorter
 than `recovery.briefAfterSeconds` (default 60) and `resume_brief` for a longer
 one. Both support `{seconds}`, `{tasks}`, `{requests}` and `{messages}`.
+`{unheard}` becomes `resume_unheard` when an answer was cut off, and nothing otherwise. The
+restored history shows sentences as said that nobody heard: the transcript runs ahead of the
+audio, and the voice can go on until the loss is noticed. `{words}` names where to start
+again, with the first words of the sentence that was running when the page last reported.
 It waits for the page's `audio_running` report, so a tap that the
 browser asks for comes first. It is sent once, also when the connection drops
 again on the way. New words or a typed message from the caller, Stop and the end

@@ -125,7 +125,15 @@ export function resumeLine(store: Store, id: SessionId, template: string, gap: n
 export function connectionNotice(
   profile: RuntimeConfig['profile'],
   gapMs: number,
+  unheardFrom: string | undefined,
 ): string | undefined {
+  const { strings } = profile;
+  const unheard = unheardFrom
+    ? (strings['resume_unheard']?.replaceAll('{words}', () => unheardFrom) ?? '')
+    : '';
   const threshold = (profile.recovery?.briefAfterSeconds ?? 60) * 1000;
-  return profile.strings[gapMs >= threshold ? 'resume_brief' : 'resume_gap'];
+  return strings[gapMs >= threshold ? 'resume_brief' : 'resume_gap']?.replaceAll(
+    '{unheard}',
+    () => unheard,
+  );
 }
