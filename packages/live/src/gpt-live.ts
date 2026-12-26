@@ -306,6 +306,7 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     return this.textInput.inject(input, mode);
   }
   sendText(input: ExternalEnvelope, reply?: ProfileText): boolean {
+    if (!this.responses) return false;
     return this.textInput.sendText(input, reply, this.responses);
   }
   appendAssistant(
