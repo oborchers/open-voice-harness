@@ -8,8 +8,7 @@ import { settingsQueries } from './settings-queries';
 function unavailable({ adapters, modelRoles }: LiveSettings) {
   return (
     adapters.some(({ catalog }) => catalog === 'unavailable') ||
-    modelRoles?.dispatcher?.catalog === 'unavailable' ||
-    modelRoles?.summary?.catalog === 'unavailable'
+    modelRoles?.dispatcher?.catalog === 'unavailable'
   );
 }
 

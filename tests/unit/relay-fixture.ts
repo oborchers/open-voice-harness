@@ -81,7 +81,7 @@ export function fixture(
             scheduler: time.scheduler,
             model: summaryModel,
             pricing: summaryModel,
-            config: profile.summary ?? { adapter: 'fake' },
+            config: profile.summary ?? {},
           }),
         }
       : {}),

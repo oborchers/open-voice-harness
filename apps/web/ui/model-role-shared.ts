@@ -1,22 +1,12 @@
-import type { ModelRoleOverrides, ModelRoleSettings } from '@ovh/core/contracts';
+import type { ModelRoleOverrides } from '@ovh/core/contracts';
 import { effortLabel } from './effort-label';
 import { settingSource } from './setting-source';
-
-export type Role = 'dispatcher' | 'summary';
-
-type Titles = ModelRoleSettings['titles'];
-
-export type TitleChoice = Titles['selected'];
 
 export type SaveRoles = (input: ModelRoleOverrides) => void;
 
 export const inherit = 'inherit';
 
 export const providerDefault = 'provider-default';
-
-export const roleNames = { dispatcher: 'Text model', summary: 'Summary model' };
-
-export const titleNames = { off: 'Local title', text: 'Text model', summary: 'Summary model' };
 
 export function modelSource(origin: string) {
   return origin === 'defaults' ? 'Built-in default' : settingSource(origin);

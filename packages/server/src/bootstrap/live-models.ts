@@ -14,7 +14,7 @@ import {
 import { liveCatalogGet } from '../platform/provider';
 import { digest } from '../platform/runtime';
 import type { SecretOptions } from '../platform/secrets';
-import { dispatcherSecrets, liveSecrets, summarySecrets } from './secrets';
+import { dispatcherSecrets, liveSecrets } from './secrets';
 
 type Options = SecretOptions & { catalogGet?: LiveModelCatalogPorts['get'] };
 type List = NonNullable<RegisteredLiveAdapter['listModels']>;
@@ -88,11 +88,9 @@ export function liveModels(profile: Profile, options: Options) {
         read,
       );
     },
-    forRole(role: 'dispatcher' | 'summary', read: CatalogRead, active = profile) {
-      if (role === 'dispatcher' && active.dispatcher && hasResponsesChoices(active.dispatcher))
+    forDispatcher(read: CatalogRead, active = profile) {
+      if (active.dispatcher && hasResponsesChoices(active.dispatcher))
         return responses(dispatcherSecrets(active, options).resolve, read);
-      if (role === 'summary' && active.summary?.adapter === 'responses')
-        return responses(summarySecrets(active, options).resolve, read);
       return Promise.resolve(unchecked);
     },
   };

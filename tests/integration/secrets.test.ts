@@ -17,13 +17,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { secretStore } from '../../packages/server/src/platform/secrets';
-import { liveSecrets, summarySecrets } from '../../packages/server/src/bootstrap/secrets';
+import { liveSecrets } from '../../packages/server/src/bootstrap/secrets';
 import {
   readRestrictedFile,
   createRestrictedFile,
 } from '../../packages/server/src/platform/restricted-file';
 import { gptSockets } from '../live/transport';
-import { summaryTransport } from '../../packages/server/src/platform/summary';
 import { effectiveConfig } from '@ovh/core';
 const clean: (() => void)[] = [];
 afterEach(() => {
@@ -113,7 +112,7 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
   await secretStore('file', options).set('openai', sentinel);
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\nsecret_store="file"\n[profile.live.adapters.gpt-live]\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n[profile.summary]\nadapter="responses"\napi_key="secret:openai"\n',
+    'config_version=1\n[profile]\nsecret_store="file"\n[profile.live.adapters.gpt-live]\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n',
   );
   const logs: unknown[] = [];
   const log = spyOn(console, 'log').mockImplementation((...args) => {
@@ -122,19 +121,8 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
   clean.push(() => log.mockRestore());
   const runtime = start(options);
   clean.push(() => runtime.close());
-  const key = summarySecrets(runtime.config.values.profile, options).resolve;
-  const transport = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(
-      (_input: URL | RequestInfo, init?: RequestInit) => {
-        expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${sentinel}`);
-        return Promise.resolve(Response.json({ ok: true }));
-      },
-      { preconnect() {} },
-    ),
-  );
-  const summary = summaryTransport(key, 'https://example.com/summary');
-  expect(await summary.send('{}', new AbortController().signal)).toEqual({ ok: true });
-  transport.mockRestore();
+  const key = liveSecrets(runtime.config.values.profile, gpt, options).resolve;
+  expect(await key('api_key')()).toBe(sentinel);
   const config = await (await fetch(runtime.url + 'v1/config/effective')).text();
   const openapi = await (await fetch(runtime.url + 'v1/openapi.json')).text();
   const state = await (await fetch(runtime.url + 'v1/session')).text();

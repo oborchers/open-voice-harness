@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import type { LiveAdapterDescriptor, SlotResolver } from '@ovh/core/contracts';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
@@ -6,10 +6,8 @@ import {
   dispatcherSecrets,
   liveSecrets,
   searchSecrets,
-  summarySecrets,
 } from '../../packages/server/src/bootstrap/secrets';
 import { dispatcherAccess } from '../../packages/server/src/platform/model';
-import { summaryTransport } from '../../packages/server/src/platform/summary';
 import { searchWeb } from '@ovh/live';
 import { livePeer, sdpOffer, recordSlots } from '../conformance/live';
 import { foreignSlot } from '../fixtures/live-guardrails/foreign-slot';
@@ -102,44 +100,23 @@ test('every registry entry binds actual connection calls to its own slots', asyn
   }
 });
 
-test('dispatcher and summary use only their own credential slots on access', async () => {
+test('the dispatcher uses only its own credential slot on access', async () => {
   const { profile, options, reads } = secretFixture();
   profile.dispatcher = {
     adapter: 'openai-compatible',
     model: 'fixture',
     api_key: 'secret:dispatcher',
   };
-  profile.summary = { adapter: 'responses', api_key: 'secret:summary' };
   const dispatch = recordSlots(['api_key'], dispatcherSecrets(profile, options).resolve);
-  const summary = recordSlots(['api_key'], summarySecrets(profile, options).resolve);
-  const fetch = spyOn(globalThis, 'fetch').mockImplementation(
-    Object.assign(
-      (_url: URL | RequestInfo, init?: RequestInit) => {
-        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture:summary');
-        return Promise.resolve(Response.json({ fixture: true }));
-      },
-      { preconnect() {} },
-    ),
+  expect(reads).toEqual([]);
+  expect(await dispatcherAccess(profile.dispatcher, dispatch.secret).key()).toBe(
+    'fixture:dispatcher',
   );
-  try {
-    expect(reads).toEqual([]);
-    expect(await dispatcherAccess(profile.dispatcher, dispatch.secret).key()).toBe(
-      'fixture:dispatcher',
-    );
-    expect(
-      await summaryTransport(summary.secret, 'https://example.com').send('{}', signal),
-    ).toEqual({ fixture: true });
-    expect(reads).toEqual(['dispatcher', 'summary']);
-    for (const guard of [dispatch, summary]) expect(guard.slots).toEqual(['api_key']);
-    expect(() => summarySecrets(profile, options).resolve('dispatcher.api_key')).toThrow(
-      'Unknown secret slot',
-    );
-    expect(() => dispatcherSecrets(profile, options).resolve('summary.api_key')).toThrow(
-      'Unknown secret slot',
-    );
-  } finally {
-    fetch.mockRestore();
-  }
+  expect(reads).toEqual(['dispatcher']);
+  expect(dispatch.slots).toEqual(['api_key']);
+  expect(() => dispatcherSecrets(profile, options).resolve('summary.api_key')).toThrow(
+    'Unknown secret slot',
+  );
 });
 
 test('search resolves credentials only for keyed providers', async () => {

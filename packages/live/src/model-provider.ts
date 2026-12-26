@@ -3,6 +3,7 @@ import {
   generateText,
   isStepCount,
   jsonSchema,
+  Output,
   streamText,
   wrapLanguageModel,
 } from 'ai';
@@ -90,6 +91,7 @@ export function sdkModelProvider(options: {
       ...generationSettings(config),
       ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
       providerOptions: providerOptions(config),
+      ...structuredOutput(input.output),
       ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }),
       stopWhen: isStepCount(1),
       ...(options.usage ? { onLanguageModelCallEnd: usage.finish } : {}),
@@ -117,6 +119,12 @@ export function sdkModelProvider(options: {
     turn,
     turnWithAttachments: turn,
   };
+}
+
+function structuredOutput(output: ModelTurn['output']) {
+  if (!output) return {};
+  const schema = jsonSchema(output.schema as Parameters<typeof jsonSchema>[0]);
+  return { output: Output.object({ name: output.name, schema }) };
 }
 
 function rejectsImages(error: unknown): boolean {

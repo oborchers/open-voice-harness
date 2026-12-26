@@ -21,7 +21,7 @@ model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "gpt-6-luna"
 [profile.summary]
-adapter = "none"
+enabled = false
 `,
   );
   const gpt = provider();

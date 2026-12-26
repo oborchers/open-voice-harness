@@ -1,5 +1,5 @@
 import { workspaceSecrets } from './secrets';
-import { summaryAccess } from './summary-access';
+import { backgroundAccess } from './background-roles';
 import { earconSettings } from './earcon-settings';
 import type {
   CallLimitsInput,
@@ -21,7 +21,6 @@ import {
   applySettings,
   mergedProfile,
   nextLiveSettings,
-  validateModelAccess,
 } from './live-settings-profile';
 import {
   browserSettingsStorage,
@@ -49,7 +48,7 @@ export function configuredLiveSettings(
       ...secrets,
       ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
     }),
-    { summaryAccess: summaryAccess(secrets) },
+    { backgroundAccess: backgroundAccess(secrets) },
   );
   return liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
 }
@@ -117,7 +116,6 @@ export function liveSettings(
       const changes = Object.entries(value.adapters ?? {});
       await validateChanges(changes, defs, listModels, config.values.profile, includeCatalog);
       const next = nextLiveSettings(overrides, value, changes, base.values.profile);
-      await validateModelAccess(value, listModels, base.values.profile, next);
       validateSelections(registry, mergedProfile(base.values.profile, next), changes);
       const before = config.values.profile;
       save({ live: next });

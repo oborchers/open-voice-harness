@@ -58,7 +58,6 @@ function starterProfile(
       },
       tools: { enabled: ['skills_list', 'skill_load'], search_backend: 'disabled' },
       mcp_servers: [],
-      summary: { adapter: 'none' },
     },
   };
 }

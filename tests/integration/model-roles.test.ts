@@ -48,14 +48,6 @@ output_cost_per_token = 0.000002
 `;
 const summary = `
 [profile.summary]
-adapter = "responses"
-model = "fixture-memory"
-api_key = "env:OPENAI_API_KEY"
-contextWindowTokens = 4096
-maxOutputTokens = 48
-inputUsdPerMillion = 0.1
-outputUsdPerMillion = 0.5
-reasoningEffort = "low"
 debounceSeconds = 1
 `;
 
@@ -132,37 +124,60 @@ function fixture(profile: string, ports: Ports) {
   };
 }
 
-function fakeSummary() {
-  const requests: Record<string, unknown>[] = [];
-  const port: NonNullable<Ports['summaryTransport']> = {
-    send(body) {
-      const request = JSON.parse(body) as Record<string, unknown>;
-      requests.push(request);
-      return Promise.resolve({
-        status: 'completed',
-        model: request['model'],
-        output: [
-          {
-            type: 'message',
-            content: [
-              {
-                type: 'output_text',
-                text: '{"conversation":"Local fixture summary","important":""}',
-              },
-            ],
-          },
-        ],
-        usage: { input_tokens: 40, output_tokens: 10 },
-      });
-    },
+const fixtureSummary = '{"conversation":"Local fixture summary","important":""}';
+
+/** Answers as either provider and keeps every request. Typed OpenAI replies go to the peer. */
+function providerModels(peer?: { url: string }) {
+  const requests: { url: string; body: Record<string, unknown> }[] = [];
+  const summaries: Record<string, unknown>[] = [];
+  const http: NonNullable<Ports['textModelHttp']> = (url, init) => {
+    const body = JSON.parse(init!.body as string) as Record<string, unknown>;
+    requests.push({ url: String(url), body });
+    const summary = /json_schema|responseJsonSchema/.test(init!.body as string);
+    if (summary) summaries.push(body);
+    const text = summary ? fixtureSummary : 'Fixture title';
+    if (String(url).includes('googleapis.com'))
+      return Promise.resolve(geminiReply(String(url), text));
+    if (!summary && peer) return fetch(`${peer.url}/responses`, init);
+    return Promise.resolve(openAiReply(text));
   };
-  return { requests, port };
+  return { requests, summaries, http };
+}
+
+function openAiReply(text: string) {
+  return Response.json({
+    id: 'response_fixture',
+    created_at: 1,
+    model: 'gpt-6-luna',
+    status: 'completed',
+    output: [
+      {
+        type: 'message',
+        id: 'message_fixture',
+        role: 'assistant',
+        status: 'completed',
+        content: [{ type: 'output_text', text, annotations: [] }],
+      },
+    ],
+    usage: { input_tokens: 40, output_tokens: 10 },
+  });
+}
+
+function geminiReply(url: string, text: string) {
+  const body = {
+    candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 10, totalTokenCount: 50 },
+  };
+  if (!url.includes('streamGenerateContent')) return Response.json(body);
+  return new Response(`data: ${JSON.stringify(body)}\n\n`, {
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
 }
 
 test('separate text effort affects the next Responses request during an unchanged GPT-Live call', async () => {
   const voice = provider();
   const text = responsesPeer();
-  const memory = fakeSummary();
+  const models = providerModels(text);
   const finishJob = Promise.withResolvers<void>();
   const agent = modelPeer('openai-compatible', 'stop', undefined, () => finishJob.promise);
   cleanup.push(() => {
@@ -179,20 +194,16 @@ model = "fixture-agent"
 base_url = "${agent.url}"
 stream = false
 `;
-  const f = fixture(
-    `conversation_title_model = "summary"\n${gpt}${dispatcher}${summary}${worker}`,
-    {
-      liveSockets: voice.factory,
-      summaryTransport: memory.port,
-      textModelHttp: (_url, init) => fetch(`${text.url}/responses`, init),
-    },
-  );
+  const f = fixture(`${gpt}${dispatcher}${summary}${worker}`, {
+    liveSockets: voice.factory,
+    textModelHttp: models.http,
+  });
   const call = await client(f.app.url, cleanup);
   const initial = await f.read();
   expect(initial).toMatchObject({
     typedInput: { model: 'gpt-6.1-terra', direct: false },
     callReasoning: { model: 'gpt-6-luna' },
-    callSummaryModel: 'fixture-memory',
+    callSummaryModel: 'gpt-6-luna',
     modelRoles: {
       dispatcher: {
         model: 'gpt-6.1-terra',
@@ -201,8 +212,9 @@ stream = false
         modelOrigin: 'global',
         effortOrigin: 'global',
       },
-      summary: { model: 'fixture-memory', reasoningEffort: 'low' },
-      titles: { selected: 'summary', origin: 'global', available: ['text', 'summary'] },
+      summaries: 'model',
+      summaryEnablement: { enabled: true, available: true, model: 'GPT-6 Luna' },
+      titles: { enabled: true, origin: 'defaults', available: true, model: 'GPT-6 Luna' },
     },
   });
   const gptSettings = initial.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
@@ -230,9 +242,9 @@ stream = false
     effortOrigin: 'browser-settings',
     inheritedEffort: 'low',
   });
-  expect(updated.modelRoles?.summary).toEqual(initial.modelRoles?.summary);
+  expect(updated.modelRoles?.summaryEnablement).toEqual(initial.modelRoles?.summaryEnablement);
   expect(updated.callReasoning).toEqual(initial.callReasoning);
-  expect(updated.callSummaryModel).toBe('fixture-memory');
+  expect(updated.callSummaryModel).toBe('gpt-6-luna');
   expect(f.app.store.typed.get(pending.id)?.state).toBe('running');
   expect(call.ws.readyState).toBe(WebSocket.OPEN);
   expect(
@@ -257,92 +269,81 @@ stream = false
     { effort: 'high' },
   ]);
   voice.receive({ type: 'session.input_transcript.delta', delta: 'Record a voice summary' });
-  await waitFor(() => memory.requests[0]);
-  expect(memory.requests[0]).toMatchObject({
-    model: 'fixture-memory',
-    reasoning: { effort: 'low' },
-  });
+  await waitFor(() => models.summaries[0]);
+  expect(models.summaries[0]).toMatchObject({ model: 'gpt-6-luna', store: false });
 });
 
-test('Gemini Live works independently and title changes require model-specific evidence', async () => {
+test('a Gemini key alone types, titles and summarizes without any request to OpenAI', async () => {
   const voice = geminiPeer();
-  const text = responsesPeer();
-  const memory = fakeSummary();
-  cleanup.push(() => text.close());
-  const f = fixture(`conversation_title_model = "text"\n${gemini}${dispatcher}${summary}`, {
+  const models = providerModels();
+  const f = fixture(`${gemini}${summary}maxUsdPerHour = 1\n`, {
     liveSockets: voice.factory,
-    summaryTransport: memory.port,
-    textModelHttp: (_url, init) => fetch(`${text.url}/responses`, init),
+    textModelHttp: models.http,
   });
-  const first = await f.read();
-  expect(first.modelRoles?.callControl).toEqual({ source: 'voice', model: 'gemini-live-1' });
-  expect(first.modelRoles?.titles.available).toEqual(['text', 'summary']);
-  expect((await f.settings({ modelRoles: { dispatcher: { model: 'gpt-6.2-sol' } } })).status).toBe(
-    400,
-  );
-  expect((await f.settings({ modelRoles: { summary: { model: 'gpt-6.2-sol' } } })).status).toBe(
-    400,
-  );
-  expect(
-    (
-      await f.settings({
-        modelRoles: {
-          dispatcher: { model: 'gpt-6.2-sol', reasoningEffort: 'none' },
-          titles: 'off',
-        },
-      })
-    ).status,
-  ).toBe(400);
-  expect((await f.read()).modelRoles).toEqual(first.modelRoles);
-
-  const changed = await f.read({
-    modelRoles: {
-      dispatcher: { model: 'gpt-6.2-sol', reasoningEffort: 'provider-default' },
-      summary: { model: 'gpt-6-luna', reasoningEffort: 'high' },
-      titles: 'off',
-    },
+  expect((await f.read()).modelRoles).toMatchObject({
+    typed: { source: 'live-adapter', model: 'gemini-helium' },
+    summaries: 'model',
+    titles: { enabled: true, available: true, model: 'Gemini Helium' },
   });
-  expect(changed.modelRoles).toMatchObject({
-    dispatcher: { model: 'gpt-6.2-sol', inheritedModel: 'gpt-6.1-terra' },
-    summary: { model: 'gpt-6-luna', inheritedModel: 'fixture-memory' },
-    titles: { selected: 'off', available: ['summary'], overridden: true },
+  const typed = await f.send('Find a paper stock for the newsletter');
+  await waitFor(() => f.app.store.typed.get(typed.id)?.state === 'completed');
+  const title = () => f.app.store.conversations.get(f.folder, conversationId(f.session)).title;
+  await waitFor(() => title() === 'Fixture title');
+  const titleRequest = models.requests.at(-1)!;
+  expect(titleRequest.body).toMatchObject({
+    generationConfig: { maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: 'minimal' } },
+    cacheControl: { mode: 'OFF' },
   });
-  expect(changed.modelRoles?.dispatcher?.reasoningEffort).toBeUndefined();
-  const effective = f.app.config.values.profile;
-  expect(effective.dispatcher?.input_cost_per_token).toBeUndefined();
-  expect(effective.dispatcher?.output_cost_per_token).toBeUndefined();
-  expect(effective.dispatcher?.context_window_tokens).toBeUndefined();
-  expect(effective.summary?.inputUsdPerMillion).toBeUndefined();
-  expect(effective.summary?.outputUsdPerMillion).toBeUndefined();
-  expect(effective.summary?.contextWindowTokens).toBeUndefined();
-  expect((await f.settings({ modelRoles: { titles: 'text' } })).status).toBe(400);
-  expect(text.requests).toHaveLength(0);
-  expect(memory.requests).toHaveLength(0);
-  expect(voice.frames).toHaveLength(0);
-
-  f.restart();
-  expect((await f.read()).modelRoles).toEqual(changed.modelRoles);
-  text.release();
-  const next = await f.send('Check the model defaults');
-  await waitFor(() => f.app.store.typed.get(next.id)?.state === 'completed');
-  expect(text.requests[0]?.body['model']).toBe('gpt-6.2-sol');
-  expect(text.requests[0]?.body['reasoning']).toBeUndefined();
   await client(f.app.url, cleanup);
-  expect(voice.frames[0]?.setup).toMatchObject({ model: 'gemini-live-1' });
   voice.input('Comparing printer prices');
   voice.answer('Use the local estimate.');
-  await waitFor(() => memory.requests[0]);
-  expect(memory.requests[0]).toMatchObject({ model: 'gpt-6-luna', reasoning: { effort: 'high' } });
-  const localTitle = f.app.store.conversations.get(f.folder, conversationId(f.session));
-  expect(localTitle.title).toBe('Check the model defaults');
-  expect(localTitle.titleSource).toBeUndefined();
-  expect(text.requests).toHaveLength(1);
-
-  const reset = await f.read({ modelRoles: { dispatcher: null, summary: null, titles: null } });
-  expect(reset.modelRoles).toEqual(first.modelRoles);
-  expect(reset.callSummaryModel).toBe('gpt-6-luna');
+  await waitFor(() => models.summaries[0]);
+  expect(models.summaries[0]).toMatchObject({
+    generationConfig: { maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'low' } },
+  });
+  await waitFor(() => f.usage().some(({ source, usd }) => source === 'summary' && usd));
+  expect(f.usage().find(({ source }) => source === 'title')).toMatchObject({
+    provider: 'google',
+    model: 'gemini-helium',
+    payer: 'operator',
+  });
+  expect(models.requests.every(({ url }) => url.includes('googleapis.com'))).toBe(true);
   expect(f.catalogRequests).toBe(0);
-  expect(text.requests).toHaveLength(1);
+});
+
+test('the switches stop background requests and survive a restart', async () => {
+  const voice = provider();
+  const text = responsesPeer();
+  const models = providerModels(text);
+  cleanup.push(() => text.close());
+  const f = fixture(`${gpt}${summary}`, {
+    liveSockets: voice.factory,
+    textModelHttp: models.http,
+  });
+  const off = await f.read({ modelRoles: { titles: false, summaries: false } });
+  expect(off.modelRoles).toMatchObject({
+    summaries: 'off',
+    summaryEnablement: { enabled: false, inherited: true, overridden: true },
+    titles: { enabled: false, inherited: true, overridden: true },
+  });
+  f.restart();
+  expect((await f.read()).modelRoles).toEqual(off.modelRoles);
+  text.release();
+  const typed = await f.send('Check the model defaults');
+  await waitFor(() => f.app.store.typed.get(typed.id)?.state === 'completed');
+  expect(f.app.store.conversations.get(f.folder, conversationId(f.session)).title).toBe(
+    'Check the model defaults',
+  );
+  expect(models.requests).toHaveLength(1);
+  const on = await f.read({ modelRoles: { titles: null, summaries: null } });
+  expect(on.modelRoles).toMatchObject({
+    summaries: 'model',
+    titles: { enabled: true, overridden: false },
+  });
+  const next = await f.send('Name this exchange');
+  await waitFor(() => f.app.store.typed.get(next.id)?.state === 'completed');
+  await waitFor(() => models.requests.length === 3);
+  expect(models.requests.every(({ url }) => !url.includes('googleapis.com'))).toBe(true);
 });
 
 test('role overrides leave the configuration of a built-in agent on the same model intact', async () => {
@@ -358,9 +359,9 @@ max_output_tokens = 128
 input_cost_per_token = 0.000003
 output_cost_per_token = 0.000004
 `;
-  const f = fixture(`conversation_title_model = "summary"\n${gpt}${dispatcher}${summary}${agent}`, {
+  const f = fixture(`${gpt}${dispatcher}${summary}${agent}`, {
     liveSockets: voice.factory,
-    summaryTransport: fakeSummary().port,
+    textModelHttp: providerModels().http,
   });
   const agents = () => f.app.config.values.profile.agents;
   const original = structuredClone(agents());
@@ -371,10 +372,10 @@ output_cost_per_token = 0.000004
   });
   const changes: LiveSettingsInput[] = [
     { modelRoles: { dispatcher: { model: 'gpt-6.2-sol', reasoningEffort: 'high' } } },
-    { modelRoles: { summary: { model: 'gpt-6-luna', reasoningEffort: 'high' } } },
-    { modelRoles: { titles: 'off' } },
+    { modelRoles: { summaries: false } },
+    { modelRoles: { titles: false } },
     { adapters: { 'gpt-live': { configVersion: 1, values: { responsesEffort: 'high' } } } },
-    { modelRoles: { dispatcher: null, summary: null, titles: null } },
+    { modelRoles: { dispatcher: null, summaries: null, titles: null } },
   ];
   for (const change of changes) {
     await f.read(change);
@@ -387,7 +388,7 @@ output_cost_per_token = 0.000004
 test('a configured client dispatcher is shared and Gemini starts without any additional model', async () => {
   const gptVoice = provider();
   const shared = fixture(
-    `conversation_title_model = "text"\n${gpt.replace('typedInput = "text-model"', 'delegation = "client"')}${dispatcher}`,
+    `${gpt.replace('typedInput = "text-model"', 'delegation = "client"')}${dispatcher}`,
     {
       liveSockets: gptVoice.factory,
     },
@@ -395,14 +396,14 @@ test('a configured client dispatcher is shared and Gemini starts without any add
   expect((await shared.read()).modelRoles).toMatchObject({
     typed: { source: 'dispatcher', model: 'gpt-6.1-terra' },
     callControl: { source: 'dispatcher', model: 'gpt-6.1-terra' },
-    titles: { selected: 'text', available: ['text', 'summary'] },
+    titles: { enabled: true, available: true, model: 'GPT-6 Luna' },
   });
   const voice = geminiPeer();
   const alone = fixture(gemini, { liveSockets: voice.factory });
   expect((await alone.read()).modelRoles).toMatchObject({
     typed: { source: 'live-adapter', model: 'gemini-helium' },
-    summaries: 'off',
-    titles: { selected: 'off', available: [] },
+    summaries: 'model',
+    titles: { enabled: true, available: true, model: 'Gemini Helium' },
   });
   await client(alone.app.url, cleanup);
   expect(voice.frames[0]?.setup).toMatchObject({ model: 'gemini-live-1' });
@@ -411,16 +412,12 @@ test('a configured client dispatcher is shared and Gemini starts without any add
 test('calendar warnings follow live role changes and do not dispatch model work', async () => {
   const voice = provider();
   const text = responsesPeer();
-  const memory = fakeSummary();
+  const models = providerModels(text);
   cleanup.push(() => text.close());
-  const f = fixture(
-    `conversation_title_model = "off"\n${gpt}${dispatcher}${summary.replace('inputUsdPerMillion = 0.1', 'inputUsdPerMillion = 1')}`,
-    {
-      liveSockets: voice.factory,
-      summaryTransport: memory.port,
-      textModelHttp: (_url, init) => fetch(`${text.url}/responses`, init),
-    },
-  );
+  const f = fixture(`conversation_titles = false\n${gpt}${dispatcher}${summary}`, {
+    liveSockets: voice.factory,
+    textModelHttp: models.http,
+  });
   const first = await client(f.app.url, cleanup);
   await f.costs({ timeZone: 'UTC', dailyUsd: 0.000008, monthlyUsd: 0.01 });
   text.release();
@@ -436,16 +433,11 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   expect((await f.costs()).periods[0]?.reached).toBe(true);
 
   const changed = await f.read({
-    modelRoles: {
-      dispatcher: { model: 'gpt-6.2-sol' },
-      summary: { model: 'gpt-6-luna' },
-      titles: 'summary',
-    },
+    modelRoles: { dispatcher: { model: 'gpt-6.2-sol' }, titles: true },
   });
   expect(changed.modelRoles).toMatchObject({
     dispatcher: { model: 'gpt-6.2-sol', modelOrigin: 'browser-settings' },
-    summary: { model: 'gpt-6-luna', modelOrigin: 'browser-settings' },
-    titles: { selected: 'summary', origin: 'browser-settings' },
+    titles: { enabled: true, origin: 'browser-settings' },
   });
   const next = await f.send('Find a paper stock for the newsletter');
   await waitFor(() => f.app.store.typed.get(next.id)?.state === 'completed');
@@ -461,20 +453,13 @@ test('calendar warnings follow live role changes and do not dispatch model work'
     current.find(({ source, model }) => source === 'text' && model === 'gpt-6.2-sol'),
   ).toMatchObject({ usd: 0.000034, estimated: true });
   voice.receive({ type: 'session.input_transcript.delta', delta: 'A new part of the briefing' });
-  await waitFor(() =>
-    f
-      .usage()
-      .some(
-        ({ source, model, usd }) =>
-          source === 'summary' && model === 'fixture-memory' && usd !== undefined,
-      ),
-  );
+  await waitFor(() => f.usage().some(({ source, usd }) => source === 'summary' && usd));
   expect(f.usage().find(({ source }) => source === 'summary')).toMatchObject({
-    model: 'fixture-memory',
-    priceSource: 'Configured summary token rates',
+    model: 'gpt-6-luna',
     payer: 'operator',
+    estimated: true,
   });
-  expect(f.usage().find(({ source }) => source === 'summary')?.usd).toBeCloseTo(0.000045, 12);
+  expect(f.usage().find(({ source }) => source === 'summary')?.usd).toBeCloseTo(0.000009, 12);
   expect((await f.costs()).periods[0]).toMatchObject({
     reached: true,
     missing: { connection_usage_pending: 1 },
@@ -491,6 +476,7 @@ test('calendar warnings follow live role changes and do not dispatch model work'
     'gpt-6.2-sol',
     'gpt-6-luna',
   ]);
+  expect(text.requests[2]!.body['reasoning']).toEqual({ effort: 'none' });
   const title = f.usage().find(({ source }) => source === 'title');
   expect(title).toMatchObject({
     model: 'gpt-6-luna',
@@ -500,38 +486,11 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   });
   expect(title?.usd).toBeCloseTo(0.0000017, 12);
   const second = await client(f.app.url, cleanup);
-  voice.receive({ type: 'session.input_transcript.delta', delta: 'Remember the next proof' });
-  await waitFor(() =>
-    f
-      .usage()
-      .some(
-        ({ source, model, usd }) =>
-          source === 'summary' && model === 'gpt-6-luna' && usd !== undefined,
-      ),
-  );
-  const updatedSummary = f
-    .usage()
-    .find(({ source, model }) => source === 'summary' && model === 'gpt-6-luna');
-  expect(updatedSummary).toMatchObject({
-    priceSource: 'Built-in GPT-6 Luna summary rates',
-    payer: 'operator',
-    estimated: true,
-  });
-  expect(updatedSummary?.usd).toBeCloseTo(0.000009, 12);
-  const counts = [
-    voice.requests.length,
-    text.requests.length,
-    memory.requests.length,
-    f.catalogRequests,
-  ];
+  const counts = () => [voice.requests.length, text.requests.length, f.catalogRequests];
+  const before = counts();
   await f.costs();
   await f.costs();
-  expect([
-    voice.requests.length,
-    text.requests.length,
-    memory.requests.length,
-    f.catalogRequests,
-  ]).toEqual(counts);
+  expect(counts()).toEqual(before);
   expect(second.ws.readyState).toBe(WebSocket.OPEN);
 });
 

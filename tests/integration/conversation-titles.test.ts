@@ -99,18 +99,6 @@ test('server reuses a blank conversation and creates a fresh one for a populated
   }
 });
 
-const textRoute = `
-[profile.dispatcher]
-adapter="openai-compatible"
-api="chat-completions"
-base_url="http://127.0.0.1:1/v1"
-api_key="env:OVH_FIXTURE_KEY"
-model="fixture-title"
-context_window_tokens=4096
-max_output_tokens=64
-input_cost_per_token=0.000001
-output_cost_per_token=0.000002
-`;
 function secrets() {
   return {
     registry: new Map([
@@ -142,15 +130,35 @@ function titledPeer(
       body: modelBody(init),
     });
     const text = await (typeof result === 'function' ? result(requests.length) : result);
-    return Response.json({
-      id: 'fixture-title',
-      model: 'fixture-title',
-      created: 1,
-      choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
-      ...(usage ? { usage: { prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 } } : {}),
-    });
+    return modelUrl(url).host === 'api.openai.com'
+      ? openAiReply(text, usage)
+      : geminiReply(text, usage);
   };
   return { http, requests };
+}
+function openAiReply(text: string, usage: boolean) {
+  return Response.json({
+    id: 'fixture-title',
+    model: 'gpt-6-luna',
+    created_at: 1,
+    status: 'completed',
+    output: [
+      {
+        type: 'message',
+        id: 'fixture-message',
+        role: 'assistant',
+        status: 'completed',
+        content: [{ type: 'output_text', text, annotations: [] }],
+      },
+    ],
+    ...(usage ? { usage: { input_tokens: 40, output_tokens: 5 } } : {}),
+  });
+}
+function geminiReply(text: string, usage: boolean) {
+  return Response.json({
+    candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }],
+    ...(usage ? { usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 5 } } : {}),
+  });
 }
 async function credentialUses(app: App) {
   const response = await fetch(new URL('/v1/settings/secrets', app.url));
@@ -193,20 +201,24 @@ const callWorkspace = (live: string) =>
 [profile]
 prompt="Fixture voice profile"
 language="en"
-conversation_title_model="text"
+[profile.summary]
+enabled=false
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
-${live}
-${textRoute}`);
+${live}`);
 
 /** The quoted material of one title request. */
 function quoted(request: { body: Record<string, unknown> } | undefined) {
-  const messages = request!.body['messages'] as { content: string }[];
-  const envelope = JSON.parse(messages.at(-1)!.content) as { external: { text: string } };
+  const { input, contents } = request!.body as {
+    input?: { content: { text: string }[] }[];
+    contents?: { parts: { text: string }[] }[];
+  };
+  const material = input ? input.at(-1)!.content[0]!.text : contents!.at(-1)!.parts[0]!.text;
+  const envelope = JSON.parse(material) as { external: { text: string } };
   return JSON.parse(envelope.external.text) as { language: string; call: string };
 }
 
@@ -553,21 +565,37 @@ test.each(['text-model', 'live'])(
 );
 
 test.each([
-  { adapter: 'gpt-live', language: 'de', proposed: 'Umschlagfarbe der Druckerei', manual: true },
-  { adapter: 'gemini-live', language: 'fr', proposed: 'Couleur de la couverture', manual: false },
+  {
+    adapter: 'gpt-live',
+    language: 'de',
+    proposed: 'Umschlagfarbe der Druckerei',
+    manual: true,
+    path: '/v1/responses',
+    body: { model: 'gpt-6-luna', max_output_tokens: 128, reasoning: { effort: 'none' } },
+    usd: 0.0000065,
+  },
+  {
+    adapter: 'gemini-live',
+    language: 'fr',
+    proposed: 'Couleur de la couverture',
+    manual: false,
+    path: '/v1beta/models/gemini-helium:generateContent',
+    body: { generationConfig: { maxOutputTokens: 1024 }, cacheControl: { mode: 'OFF' } },
+    usd: 0.0000975,
+  },
 ])(
-  '$adapter quotes the call, tracks direct use and keeps the chosen title',
-  async ({ adapter, language, proposed, manual }) => {
+  '$adapter titles the call with its own model and key and keeps the chosen title',
+  async ({ adapter, language, proposed, manual, path, body, usd: price }) => {
     const options = workspace(`
 [profile]
 prompt="Fixture voice profile"
 language="${language}"
-conversation_title_model="text"
+[profile.summary]
+enabled=false
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"' : 'model="gemini-live-1"'}
-${textRoute}`);
+${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"' : 'model="gemini-live-1"'}`);
     const peer = voicePeer(adapter);
     const title = Promise.withResolvers<string>();
     // The first call is a greeting. The model confirms that it names no topic.
@@ -590,10 +618,7 @@ ${textRoute}`);
       expect(endpoint.requests).toHaveLength(1);
       await hangUp(voice);
       await eventually(() => endpoint.requests.length === 2);
-      expect(endpoint.requests[1]).toMatchObject({
-        path: '/v1/chat/completions',
-        body: { model: 'fixture-title', max_tokens: 64 },
-      });
+      expect(endpoint.requests[1]).toMatchObject({ path, body });
       expect(quoted(endpoint.requests[1])).toEqual({
         language,
         call: `user: ${question}\nassistant: Kornblumenblau passt.`,
@@ -620,7 +645,7 @@ ${textRoute}`);
           outputTokens: 5,
           estimated: true,
         });
-        expect(row.usd).toBeCloseTo(0.00005, 10);
+        expect(row.usd).toBeCloseTo(price, 10);
       }
       const report = await request(app, '/' + id + '/usage');
       expect(report.status).toBe(200);
@@ -635,7 +660,7 @@ ${textRoute}`);
         outputTokens: 10,
         reportedUsd: 0,
       });
-      expect(titleCost?.estimatedUsd).toBeCloseTo(0.0001, 10);
+      expect(titleCost?.estimatedUsd).toBeCloseTo(price * 2, 10);
       app.close();
       app = startTestRuntime(options, ports);
       const b = await create(app);
@@ -648,9 +673,9 @@ ${textRoute}`);
       expect((await view(app, id)).conversation.title).toBe(expected);
       expect(titleUsage(options)).toEqual(usage);
       const credential = (await credentialUses(app)).find(
-        ({ reference }) => reference === 'dispatcher.api_key',
+        ({ reference }) => reference === `live.${adapter}.api_key`,
       );
-      expect(credential?.use).toContain('conversation titles');
+      expect(credential?.use).toContain('titles');
       expect(endpoint.requests).toHaveLength(2);
     } finally {
       title.resolve(proposed);
@@ -670,15 +695,21 @@ const textModel = {
     Promise.resolve({ text: 'Das Papier ist bestellt.', finish: 'stop' as const, toolCalls: [] }),
 };
 
-test.each(['off', 'text', 'unpriced', 'uncertain', 'unmeasured'])(
-  'the typed exchange respects opt-in, pricing and durable one-shot dispatch (%s)',
-  async (mode) => {
-    const options = workspace(`
+const typedWorkspace = (profile: string) =>
+  workspace(`
 [profile]
 language="de"
-${mode === 'off' ? '' : 'conversation_title_model="text"'}
-${mode === 'unpriced' ? textRoute.replace('output_cost_per_token=0.000002', '') : textRoute}
+${profile}
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="gpt-6-luna"
 `);
+
+test.each(['off', 'on', 'uncertain', 'unmeasured'])(
+  'the typed exchange follows the switch and dispatches durably once (%s)',
+  async (mode) => {
+    const options = typedWorkspace(mode === 'off' ? 'conversation_titles=false' : '');
     // A confirmed empty answer to the greeting leaves the attempt open for the real topic.
     const endpoint = titledPeer(
       (request) => (request === 1 ? '' : 'Papierbestellung'),
@@ -695,7 +726,7 @@ ${mode === 'unpriced' ? textRoute.replace('output_cost_per_token=0.000002', '') 
     try {
       const session = app.store.conversations.selected(options.cwd)!;
       const id = conversationId(session);
-      const titled = mode === 'text' || mode === 'unmeasured';
+      const titled = mode === 'on' || mode === 'unmeasured';
       await send(app, id, greeting);
       if (titled || mode === 'uncertain') await eventually(() => requests.length === 1);
       else expect(requests).toEqual([]);
@@ -719,12 +750,7 @@ ${mode === 'unpriced' ? textRoute.replace('output_cost_per_token=0.000002', '') 
 );
 
 test('an answer that ends while a greeting attempt is open names the topic after an empty result', async () => {
-  const options = workspace(`
-[profile]
-language="de"
-conversation_title_model="text"
-${textRoute}
-`);
+  const options = typedWorkspace('');
   const first = Promise.withResolvers<string>();
   const endpoint = titledPeer((request) => (request === 1 ? first.promise : 'Papierbestellung'));
   const app = startTestRuntime(options, {
@@ -749,67 +775,25 @@ ${textRoute}
   }
 });
 
-test.each([0, 0.01])('summary connection observes its hourly limit (%s USD)', async (limit) => {
-  const options = workspace(`
-[profile]
-language="de"
-conversation_title_model="summary"
-[profile.summary]
-adapter="responses"
-model="fixture-summary"
-api_key="env:OVH_FIXTURE_KEY"
-contextWindowTokens=4096
-maxOutputTokens=48
-networkIdleMs=3000
-maxUsdPerHour=${limit}
-inputUsdPerMillion=0.1
-outputUsdPerMillion=0.5
-`);
-  let calls = 0;
-  const http: ModelHttp = (url, init) => {
-    calls++;
-    expect(modelUrl(url).href).toBe('https://api.openai.com/v1/responses');
-    expect(modelBody(init)).toMatchObject({
-      model: 'fixture-summary',
-      max_output_tokens: 48,
-      store: false,
-    });
-    return Promise.resolve(
-      Response.json({
-        id: 'response_title',
-        status: 'completed',
-        model: 'fixture-summary',
-        created_at: 1,
-        output: [
-          {
-            type: 'message',
-            id: 'message_title',
-            role: 'assistant',
-            content: [
-              { type: 'output_text', text: 'Papierwahl für die Druckerei', annotations: [] },
-            ],
-          },
-        ],
-        usage: { input_tokens: 40, output_tokens: 5, total_tokens: 45 },
-      }),
-    );
-  };
-  const app = startTestRuntime(options, { textModel, textModelHttp: http, secrets: secrets() });
+test.each([0, 0.01])('titles observe the hourly cost limit (%s USD)', async (limit) => {
+  const options = typedWorkspace(`[profile.summary]\nmaxUsdPerHour=${limit}`);
+  const endpoint = titledPeer('Papierwahl für die Druckerei');
+  const app = startTestRuntime(options, {
+    textModel,
+    textModelHttp: endpoint.http,
+    secrets: secrets(),
+  });
   try {
     const session = app.store.conversations.selected(options.cwd)!;
     const id = conversationId(session);
     await send(app, id, 'Welches Papier passt zur Druckerei?');
     if (limit) {
       await eventually(() => app.store.conversations.get(options.cwd, id).titleSource === 'model');
-      expect(calls).toBe(1);
+      expect(endpoint.requests).toHaveLength(1);
       expect(titleUsage(options)[0]?.usd).toBeCloseTo(0.0000065, 12);
-      const credential = (await credentialUses(app)).find(
-        ({ reference }) => reference === 'summary.api_key',
-      );
-      expect(credential?.use).toContain('conversation titles');
-      expect(calls).toBe(1);
     } else {
-      expect(calls).toBe(0);
+      await Bun.sleep(25);
+      expect(endpoint.requests).toEqual([]);
       expect(titleUsage(options)).toEqual([]);
       expect((await view(app, id)).conversation.title).toBe('Welches Papier passt zur Druckerei?');
     }
@@ -818,32 +802,17 @@ outputUsdPerMillion=0.5
   }
 });
 
-test.each(['off', 'text', 'summary', 'unpriced text'] as const)(
-  'key settings show only the explicitly selected title route (%s)',
-  async (mode) => {
-    const titleMode = mode === 'unpriced text' ? 'text' : mode;
-    const dispatch =
-      mode === 'unpriced text'
-        ? textRoute.replace('output_cost_per_token=0.000002', '')
-        : textRoute;
-    const options = workspace(`
-[profile]
-conversation_title_model="${titleMode}"
-[profile.summary]
-adapter="responses"
-api_key="env:OVH_FIXTURE_KEY"
-${dispatch}`);
-    const endpoint = titledPeer('Unused title');
-    const app = startTestRuntime(options, { textModelHttp: endpoint.http, secrets: secrets() });
+test.each([true, false])(
+  'key settings name titles on the voice key only while they are on (%s)',
+  async (enabled) => {
+    const options = typedWorkspace(`conversation_titles=${enabled}`);
+    const app = startTestRuntime(options, { secrets: secrets() });
     try {
-      const uses = await credentialUses(app);
-      const text = uses.find(({ reference }) => reference === 'dispatcher.api_key');
-      const summary = uses.find(({ reference }) => reference === 'summary.api_key');
-      expect(text?.use.includes('conversation titles')).toBe(mode === 'text');
-      expect(summary?.use.includes('conversation titles')).toBe(mode === 'summary');
-      expect(text?.shared).toEqual(['summary.api_key']);
-      expect(summary?.shared).toEqual(['dispatcher.api_key']);
-      expect(endpoint.requests).toHaveLength(0);
+      const voice = (await credentialUses(app)).find(
+        ({ reference }) => reference === 'live.gpt-live.api_key',
+      );
+      expect(voice?.use.includes('titles')).toBe(enabled);
+      expect(voice?.use).toContain('summaries');
     } finally {
       app.close();
     }
@@ -852,15 +821,14 @@ ${dispatch}`);
 
 test('calendar warnings include parallel voice and late title work while the call stays open', async () => {
   const options = workspace(`
-[profile]
-conversation_title_model="text"
+[profile.summary]
+enabled=false
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 voice="nuri"
-responsesModel="gpt-6-luna"
-${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
+responsesModel="gpt-6-luna"`);
   let now = '2026-04-30T21:59:50.000Z';
   const end = '2026-04-30T22:00:00.000Z';
   const wall = spyOn(clock, 'now').mockImplementation(() => now);
@@ -956,7 +924,7 @@ ${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
       { period: 'day', from: end, estimatedUsd: 0.05, reached: false },
       { period: 'month', from: end, estimatedUsd: 0.05, reached: false },
     ]);
-    expect(readUsage(options, april).knownUsd).toBeCloseTo(0.2);
+    expect(readUsage(options, april).knownUsd).toBeCloseTo(0.1500065, 7);
     expect(readUsage(options, april).evidence.filter(({ usd }) => usd !== undefined)).toHaveLength(
       3,
     );
