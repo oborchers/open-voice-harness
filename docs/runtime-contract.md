@@ -1,8 +1,8 @@
 # Runtime contract
 
 The Bun runtime implements durable session state, replay, configuration and
-authentication. Its optional voice path connects a browser to GPT-Live through
-WebRTC, or to Gemini Live through a server WebSocket relay. Local tools, MCP and agent backends share
+authentication. Its optional voice path connects a browser to GPT-Live or
+Gemini Live through WebRTC. Local tools, MCP and agent backends share
 the runtime tool dispatch path. See the [quickstart](../README.md) for voice and
 first-agent setup.
 

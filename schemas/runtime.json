@@ -3884,37 +3884,6 @@
           "additionalProperties": false,
           "properties": {
             "type": {
-              "const": "transportRenewed"
-            },
-            "providerGen": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "phase": {
-              "enum": ["started", "completed", "failed"]
-            },
-            "reason": {
-              "enum": ["go_away", "transport_closed", "transport_error"]
-            },
-            "droppedInputMs": {
-              "type": "number",
-              "minimum": 0
-            },
-            "closeCode": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "failure": {
-              "enum": ["unsafe_boundary", "setup_timeout", "setup_failed", "closed"]
-            }
-          },
-          "required": ["type", "providerGen", "phase", "reason", "droppedInputMs"]
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "type": {
               "const": "contextOmitted"
             },
             "providerGen": {

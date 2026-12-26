@@ -110,21 +110,6 @@ test('the most recent call duration resets at takeover but not at a valid resume
     const resume = f.client('fixture');
     f.hello(resume, { resumeToken: second.controls()[0]!.resumeToken });
     expect(f.relay.describeCall('fixture')).toMatchObject({ id: secondId, durationSeconds: 12 });
-    f.emit({
-      type: 'transportRenewed',
-      providerGen: f.state().providerGen,
-      phase: 'started',
-      reason: 'go_away',
-      droppedInputMs: 0,
-    });
-    f.emit({
-      type: 'transportRenewed',
-      providerGen: f.state().providerGen,
-      phase: 'completed',
-      reason: 'go_away',
-      droppedInputMs: 0,
-    });
-    expect(f.relay.describeCall('fixture')).toMatchObject({ id: secondId, durationSeconds: 12 });
     f.time.advance(8000);
     const takeover = f.client('fixture');
     f.hello(takeover);

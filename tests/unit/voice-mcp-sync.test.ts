@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { LiveEvent } from '@ovh/core/contracts';
 import { voiceMcpReload } from '../../packages/server/src/bootstrap/conversation/settings';
 
-test('the tool offer is matched when a connection is ready or has been renewed', async () => {
+test('the tool offer is matched when a connection is ready', async () => {
   let listener!: (event: LiveEvent) => void;
   let matched = 0;
   const provider = {
@@ -24,7 +24,6 @@ test('the tool offer is matched when a connection is ready or has been renewed',
     await Bun.sleep(1);
     return matched;
   };
-  expect(await after({ type: 'transportRenewed', phase: 'started' })).toBe(0);
-  expect(await after({ type: 'transportRenewed', phase: 'completed' })).toBe(1);
-  expect(await after({ type: 'ready', providerGen: 1 })).toBe(2);
+  expect(await after({ type: 'rtc.disconnected', providerGen: 1 })).toBe(0);
+  expect(await after({ type: 'ready', providerGen: 1 })).toBe(1);
 });

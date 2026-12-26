@@ -1133,3 +1133,45 @@ test('an announcement makes a read stale, a call with an effect stays guarded', 
   expect(requested()).toEqual(['submit', 'before', 'after', 'typed']);
   s.live.close();
 });
+
+test('a read runs again after a call that can have changed what it read', async () => {
+  const s = geminiFixture();
+  const tools = [
+    { ...read, name: 'file', effect: 'read' as const },
+    { ...read, name: 'change', effect: 'write' as const },
+  ];
+  await s.listen({ ...input, tools });
+  const answered = (id: string, name: string) => {
+    s.receive(google.call(id, name, { item: 1 }));
+    const outcome = `{"status":"succeeded","result":"${id}"}`;
+    s.live.submitToolResult(id, envelope(s.time, id, 'result', outcome));
+  };
+  const requested = () => s.ofType('toolRequested').map(({ callId }) => callId);
+  answered('before', 'file');
+  answered('edit', 'change');
+  answered('after', 'file');
+  expect(requested()).toEqual(['before', 'edit', 'after']);
+  // Without a change in between, the repeat still gets the stored result.
+  s.receive(google.call('repeat', 'file', { item: 1 }));
+  expect(requested()).toEqual(['before', 'edit', 'after']);
+  // A read that ran while the change was still open is stale once the change is done.
+  s.receive(google.call('slow', 'change', { item: 2 }));
+  answered('during', 'file');
+  s.live.submitToolResult('slow', envelope(s.time, 'slow', 'result', '{"status":"succeeded"}'));
+  answered('last', 'file');
+  expect(requested()).toEqual(['before', 'edit', 'after', 'slow', 'last']);
+  s.live.close();
+});
+
+test('the wait for a tool that the caller asked for is announced', async () => {
+  const s = geminiFixture();
+  await s.listen({ ...input, tools: [read] });
+  s.receive(google.transcriptStart('words', 'user'));
+  s.receive(google.status('in_progress'));
+  s.receive(google.call('slow', 'read'));
+  s.receive(google.status('requires_action'));
+  const progress = profileText('Still working.');
+  s.live.toolProgress(progress);
+  expect(s.commands()).toEqual([said([progress], 'queue')]);
+  s.live.close();
+});

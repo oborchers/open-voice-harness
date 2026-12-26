@@ -75,7 +75,6 @@ export function closeProvider(call: CallRuntime, reason: ProviderCloseReason): v
   const active = call.state.active;
   call.state.active = false;
   call.state.ready = false;
-  call.state.renewingTransport = false;
   call.idle.providerClosed();
   if (active) {
     call.options.live.activity?.(false);

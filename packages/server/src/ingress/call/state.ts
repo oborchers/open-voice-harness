@@ -59,7 +59,6 @@ export class CallState {
   started = false;
   active = false;
   ready = false;
-  renewingTransport = false;
   stopped = false;
   claimed = false;
   awayAt: number | undefined;

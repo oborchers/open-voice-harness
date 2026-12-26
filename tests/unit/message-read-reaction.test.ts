@@ -138,31 +138,6 @@ test('a late acknowledgement for a displaced pending handoff reads it without to
   }
 });
 
-for (const resume of ['supported', 'unsupported', 'unverified'] as const)
-  for (const phase of ['completed', 'failed'] as const)
-    test(`transport renewal keeps a handoff only with preserved context: ${resume}, ${phase}`, () => {
-      const f = fixture();
-      try {
-        Object.assign(f.live.capabilities, { resume });
-        const message = f.notify();
-        for (const step of ['started', phase] as const)
-          f.event({
-            type: 'transportRenewed',
-            providerGen: 0,
-            phase: step,
-            reason: 'transport_closed',
-            droppedInputMs: 0,
-          });
-        message.ack();
-        expect(message.read()).toBe(
-          resume === 'supported' && phase === 'completed' ? 'read' : 'unread',
-        );
-        expect(message.state()).toBe('pending');
-      } finally {
-        f.close();
-      }
-    });
-
 test('one acknowledgement accepts every jointly handed-off task revision', () => {
   const f = fixture();
   try {

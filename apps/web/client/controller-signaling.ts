@@ -60,8 +60,7 @@ async function liveEvent(
   if (event.providerGen !== c.welcome?.providerGen) return;
   if (event.type === 'rtc.command') return c.device?.command?.(event.data);
   observeLiveActivity(c, event);
-  if (event.type === 'transportRenewed') transportReady(c, event.phase === 'completed');
-  else if (event.type === 'rtc.offer_requested') await offer(c, token, event.channel);
+  if (event.type === 'rtc.offer_requested') await offer(c, token, event.channel);
   else if (event.type === 'rtc.disconnected' || event.type === 'rtc.close_requested')
     peerGone(c, event.type);
   else if (event.type === 'paused') power(c, 'standby');
@@ -77,12 +76,6 @@ function peerGone(c: ClientContext, type: 'rtc.disconnected' | 'rtc.close_reques
   c.providerReady = false;
   c.working.interrupt();
   c.device?.rtcProviderReady?.(false);
-}
-function transportReady(c: ClientContext, ready: boolean): void {
-  c.providerReady = ready;
-  if (!ready) c.working.interrupt();
-  if (c.phase === 'active') c.notices.status(ready ? 'active' : 'reconnecting');
-  else if (ready) c.ready();
 }
 function observeLiveActivity(c: ClientContext, event: LiveEvent | AudioContext): void {
   if (event.type === 'context') return c.ports.context?.(event);

@@ -582,15 +582,6 @@ export type LiveEvent =
       parts?: number;
     }
   | {
-      type: "transportRenewed";
-      providerGen: number;
-      phase: "started" | "completed" | "failed";
-      reason: "go_away" | "transport_closed" | "transport_error";
-      droppedInputMs: number;
-      closeCode?: number;
-      failure?: "unsafe_boundary" | "setup_timeout" | "setup_failed" | "closed";
-    }
-  | {
       type: "contextOmitted";
       providerGen: number;
       id: string;

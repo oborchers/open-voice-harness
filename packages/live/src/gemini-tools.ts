@@ -16,7 +16,6 @@ type Requested = Extract<LiveEvent, { type: 'toolRequested' }>;
 type Outcome = Pick<GeminiFunctionResult, 'is_error' | 'result'>;
 
 interface Call {
-  key: string;
   name: string;
   /** The first ID runs. Later ones repeat it and get the same answer. */
   ids: string[];
@@ -41,8 +40,8 @@ function answer(id: string, name: string, outcome: Outcome): GeminiFunctionResul
 
 /**
  * Gemini repeats a call under a new ID, with the same name and arguments. While the first runs, or
- * after its result without new input, the repeat gets the stored state and never runs again. An
- * announcement of our own reports a change, so what a read returned before it is read again.
+ * after its result without new input, the repeat gets the stored state and never runs again. The
+ * result of a call that may change something, or an announcement of our own, makes a read run again.
  */
 export class GeminiTools {
   private scope = '';
@@ -80,7 +79,7 @@ export class GeminiTools {
   newInput(): void {
     for (const [key, call] of this.calls) if (call.outcome) this.calls.delete(key);
   }
-  /** After an announcement a read is stale. A call with an effect stays guarded. */
+  /** After a change or an announcement a read is stale. A call with an effect stays guarded. */
   announced(): void {
     for (const [key, call] of this.calls)
       if (call.outcome && this.reads.has(call.name)) this.calls.delete(key);
@@ -106,7 +105,7 @@ export class GeminiTools {
       return {};
     }
     if (!this.hasPending) this.round = id;
-    this.calls.set(key, { key, name, ids: [id] });
+    this.calls.set(key, { name, ids: [id] });
     return {
       event: {
         type: 'toolRequested',
@@ -131,6 +130,7 @@ export class GeminiTools {
       is_error: status !== 'succeeded' && status !== 'pending',
       result: output,
     };
+    if (!this.reads.has(call.name)) this.announced();
     return call.ids.map((callId) => answer(callId, call.name, call.outcome!));
   }
 }

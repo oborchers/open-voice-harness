@@ -19,8 +19,8 @@ provider charges. Use synthetic phrases and keep one call open at a time.
 
 In Chrome, test the site in a tab. Then use **Share → Add to Home Screen**,
 enable **Open as Web App** if offered, and launch the new OVH icon. In each
-launch mode test GPT-Live (WebRTC) and, where configured, Gemini Live
-(WebSocket). Record the browser identifier and observed features for each launch.
+launch mode test GPT-Live and, where configured, Gemini Live, both
+over WebRTC. Record the browser identifier and observed features for each launch.
 Use Safari as a comparison if a Chrome run fails. Record the Home Screen launch
 mode and browser identifier separately.
 

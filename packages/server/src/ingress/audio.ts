@@ -58,13 +58,7 @@ export class VoiceRelay implements AudioRelay {
       control: (control, link) =>
         control.type === 'leaving' ? this.leave(link) : this.control(control, link),
       packet: (frame) =>
-        forwardAudio(
-          frame,
-          options,
-          this.state.session.id,
-          this.state.ready || this.state.renewingTransport,
-          this.idle,
-        ),
+        forwardAudio(frame, options, this.state.session.id, this.state.ready, this.idle),
       away: (reason) => this.clientAway(reason),
       retry: (error, path) => this.recovery.retry(error, path),
       exhausted: () => this.endRecovery('invalid_audio_control', 'audio_reconnects_exhausted'),
@@ -322,8 +316,7 @@ export class VoiceRelay implements AudioRelay {
   private recordControl(control: AudioControl): void {
     if (control.type === 'activity') {
       this.idle.activity(control.speaking);
-      if (this.state.ready || this.state.renewingTransport)
-        this.options.live.activity?.(control.speaking);
+      if (this.state.ready) this.options.live.activity?.(control.speaking);
     }
     if (control.type === 'diagnostic' && control.microphoneState)
       this.guard.microphone(control.microphoneState);

@@ -136,9 +136,14 @@ export class GeminiLive implements LiveAdapter {
     else if (status === 'idle') {
       this.output.ended();
       this.context.boundary();
-    } else if (status === 'requires_action') this.output.ended();
+    } else if (status === 'requires_action') this.awaitingTools();
     else if (status === 'failed') this.ended('provider_failed');
     else if (status === 'completed' || status === 'cancelled') this.ended('transport_closed');
+  }
+  /** The model waits for a running tool. Its progress may be said; queued context stays held. */
+  private awaitingTools(): void {
+    this.output.ended();
+    if (this.tools.hasPending) this.context.boundary();
   }
   private providerError(event: Record<string, unknown>): void {
     // A refused command leaves the session usable.
