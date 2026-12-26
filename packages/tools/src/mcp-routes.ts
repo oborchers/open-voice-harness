@@ -42,7 +42,11 @@ export class McpRoutes {
       recoverable,
     );
   }
-  private publish(server: McpClient, descriptors: Tool[], previousRoutes = this.port.routes): void {
+  private describe(
+    server: McpClient,
+    descriptors: Tool[],
+    previousRoutes = this.port.routes,
+  ): void {
     for (const tool of descriptors) {
       if (!selectedTool(server.source.config, tool.name)) continue;
       const name = this.name(server, tool.name);
@@ -66,6 +70,11 @@ export class McpRoutes {
       };
       this.port.routes.set(name, route);
     }
+  }
+  private publish(server: McpClient, descriptors: Tool[], previousRoutes = this.port.routes): void {
+    const describe = () => this.describe(server, descriptors, previousRoutes);
+    if (this.port.registry) this.port.registry.batch(describe);
+    else describe();
     server.source.qualifiedNames = [...this.serverRoutes(server)].flatMap(([name, route]) =>
       this.unfit(route) ? [] : [name],
     );
