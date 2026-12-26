@@ -3,6 +3,7 @@ import { executionRouteLabel } from '../state/agent-execution';
 import type { ThreadItem } from '../state/thread';
 import { loadsSkill, toolDescription, toolStates } from '../state/tool-groups';
 import { cn } from './cn';
+import { useSeenRow } from './seen-rows';
 
 type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
 
@@ -11,12 +12,16 @@ export function ToolDetails({
   event,
   detail,
   input,
+  inbox,
 }: {
   id: string;
   event: ToolEvent;
   detail: string;
   input: string;
+  inbox?: ThreadItem['inbox'];
 }) {
+  // Only the opened result counts, as the folded row shows no more than a title and a state.
+  const result = useSeenRow(inbox);
   return (
     <details
       id={`tool-${id}`}
@@ -51,7 +56,10 @@ export function ToolDetails({
             .filter(Boolean)
             .join(' · ')}
         </p>
-        <pre className="max-h-64 overflow-auto font-mono text-xs break-words whitespace-pre-wrap">
+        <pre
+          ref={result}
+          className="max-h-64 overflow-auto font-mono text-xs break-words whitespace-pre-wrap"
+        >
           {detail || 'No details recorded.'}
         </pre>
       </div>

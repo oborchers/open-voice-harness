@@ -14,6 +14,7 @@ import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from '
 import { JumpToEnd } from './jump-to-end';
 import { EarlierMessages, NewerMessages } from './history-edges';
 import { useOlderMessages } from './older-messages';
+import { SeenRows } from './seen-rows';
 import type { Ports } from './hooks';
 import type { Workspace } from './workspace';
 
@@ -71,6 +72,7 @@ function converter({ conversation, liveId, playingId, inCall, openQuestions }: N
           conversation,
           ...(item.calls ? { calls: item.calls } : {}),
           ...(item.replyTo ? { replyTo: item.replyTo } : {}),
+          ...(item.inbox ? { inbox: item.inbox } : {}),
           live: item.id === liveId,
           fresh: inCall && item.fresh,
           text,
@@ -238,7 +240,9 @@ export function Thread({
             >
               {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}
               <EarlierMessages edges={edges} load={older.load} />
-              <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
+              <SeenRows access={ports.api.inbox}>
+                <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
+              </SeenRows>
               <NewerMessages edges={edges} />
               {footer}
             </div>
