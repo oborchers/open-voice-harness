@@ -30,7 +30,6 @@ const profile = () =>
                 'gemini-live': { secrets: { api_key: 'env:GOOGLE' } },
               },
             },
-            dispatcher: { adapter: 'openai', model: 'gpt-4.1', api_key: 'env:TEXT' },
           },
         },
       },
@@ -44,7 +43,6 @@ function catalogFixture(
 ) {
   const keys = new Map([
     ['VOICE', 'voice-key'],
-    ['TEXT', 'text-key'],
     ['GOOGLE', 'google-key'],
   ]);
   const models = liveModels(input, {
@@ -146,25 +144,25 @@ test('catalogs share an endpoint only with its actual credential and cache succe
     requests.push({ url, key: await authorization.secret() });
     return url.includes('googleapis') ? { models: [] } : { data: [] };
   });
-  expect(await models.forDispatcher(false)).toEqual({ status: 'unchecked' });
+  expect(await models.forText(gemini, false)).toEqual({ status: 'unchecked' });
   expect(requests).toHaveLength(0);
   const results = await Promise.all([
-    models.forDispatcher(true),
-    models.forDispatcher(true),
+    models.forText(gemini, true),
+    models.forText(gemini, true),
     models.forAdapter(gpt, true),
     models.forAdapter(gemini, true),
   ]);
   expect(results[0]).toEqual({ status: 'ready', models: [] });
   expect(results[1]).toEqual(results[0]);
-  expect(requests.map(({ key }) => key).sort()).toEqual(['google-key', 'text-key', 'voice-key']);
-  expect(requests.find(({ key }) => key === 'google-key')?.url).toContain('googleapis.com');
-  expect(await models.forDispatcher(true)).toEqual({ status: 'ready', models: [] });
+  expect(requests.map(({ key }) => key).sort()).toEqual(['google-key', 'google-key', 'voice-key']);
+  expect(await models.forText(gemini, true)).toEqual({ status: 'ready', models: [] });
   expect(requests).toHaveLength(3);
-  keys.set('TEXT', 'replacement-key');
-  expect(await models.forDispatcher(false)).toEqual({ status: 'unchecked' });
-  await models.forDispatcher(true);
+  keys.set('GOOGLE', 'replacement-key');
+  expect(await models.forText(gemini, false)).toEqual({ status: 'unchecked' });
+  await models.forText(gemini, true);
   expect(requests.at(-1)?.key).toBe('replacement-key');
   expect(requests).toHaveLength(4);
+  expect(await models.forText(gpt, true)).toBeUndefined();
 });
 
 test('failure is distinct from empty and an explicit refresh retries without losing configured IDs', async () => {
@@ -174,20 +172,24 @@ test('failure is distinct from empty and an explicit refresh retries without los
     calls++;
     return failing
       ? Promise.reject(new Error('Unavailable'))
-      : Promise.resolve({ data: [{ id: 'gpt-6-sol' }] });
+      : Promise.resolve({
+          models: [
+            { name: 'models/gemini-helium', supportedGenerationMethods: ['generateContent'] },
+          ],
+        });
   });
-  expect(await models.forDispatcher(true)).toEqual({ status: 'unavailable' });
-  expect(await models.forDispatcher(true)).toEqual({ status: 'unavailable' });
+  expect(await models.forText(gemini, true)).toEqual({ status: 'unavailable' });
+  expect(await models.forText(gemini, true)).toEqual({ status: 'unavailable' });
   expect(calls).toBe(1);
   failing = false;
-  expect(await models.forDispatcher('refresh')).toEqual({
+  expect(await models.forText(gemini, 'refresh')).toEqual({
     status: 'ready',
-    models: ['gpt-6-sol'],
+    models: ['gemini-helium'],
   });
   expect(calls).toBe(2);
 });
 
-test('a late response from a rotated credential is discarded and custom endpoints stay local', async () => {
+test('a late response from a rotated credential is discarded and a missing key stays local', async () => {
   let finish: (value: unknown) => void = () => {};
   const { models, keys } = catalogFixture(
     () =>
@@ -195,19 +197,16 @@ test('a late response from a rotated credential is discarded and custom endpoint
         finish = resolve;
       }),
   );
-  const pending = models.forDispatcher(true);
+  const pending = models.forText(gemini, true);
   for (let tick = 0; tick < 10; tick++) await Promise.resolve();
-  keys.set('TEXT', 'new-key');
-  finish({ data: [{ id: 'gpt-6-luna' }] });
+  keys.set('GOOGLE', 'new-key');
+  finish({ models: [] });
   expect(await pending).toEqual({ status: 'unavailable' });
   let calls = 0;
-  const custom = profile();
-  custom.dispatcher!.base_url = 'http://localhost:9000/v1';
   const local = catalogFixture(() => {
     calls++;
     return Promise.resolve({ data: [] });
-  }, custom);
-  expect(await local.models.forDispatcher(true)).toEqual({ status: 'unchecked' });
+  });
   local.keys.delete('GOOGLE');
   expect(await local.models.forAdapter(gemini, true)).toMatchObject({
     model: { status: 'unchecked' },
@@ -219,14 +218,14 @@ test('the per-connection cache evicts old credentials after its bounded capacity
   let calls = 0;
   const { models, keys } = catalogFixture(() => {
     calls++;
-    return Promise.resolve({ data: [] });
+    return Promise.resolve({ models: [] });
   });
   for (let index = 0; index < 33; index++) {
-    keys.set('TEXT', 'fixture-key-' + index);
-    await models.forDispatcher(true);
+    keys.set('GOOGLE', 'fixture-key-' + index);
+    await models.forText(gemini, true);
   }
-  keys.set('TEXT', 'fixture-key-0');
-  await models.forDispatcher(true);
+  keys.set('GOOGLE', 'fixture-key-0');
+  await models.forText(gemini, true);
   expect(calls).toBe(34);
 });
 

@@ -213,7 +213,7 @@ function setupRuntime(useEnvironment: boolean, scenario: Scenario) {
             ? name === 'pi'
             : scenario !== 'empty' && ['pi', 'codex', 'npx'].includes(name),
         agents: { processes: agent.processes },
-        dispatcherModel: {
+        textModel: {
           turn: () => Promise.reject(new Error('Setup must not dispatch work on its own')),
         },
         async liveModelGet(url, auth) {

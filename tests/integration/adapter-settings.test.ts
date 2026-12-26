@@ -31,10 +31,6 @@ typedInput="text-model"
 [profile.live.adapters.gpt-responses]
 responsesModel="test"
 typedInput="text-model"
-[profile.dispatcher]
-adapter="openai-compatible"
-model="fixture"
-base_url="http://127.0.0.1:1"
 `;
 const settings = async (url: string, value?: LiveSettingsInput) =>
   fetch(new URL('/v1/settings/live', url), {
@@ -391,7 +387,8 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
         })
       ).status,
     ).toBe(200);
-    expect(calls).toHaveLength(4);
+    // Gemini's text models are listed too, over two pages, once it is the selected provider.
+    expect(calls).toHaveLength(6);
   } finally {
     runtime.close();
     warning.mockRestore();

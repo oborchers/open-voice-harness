@@ -47,10 +47,6 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "fake"
-[profile.dispatcher]
-adapter = "openai"
-model = "fake"
-api_key = "env:OPENAI_API_KEY"
 `,
   );
   if (config?.includes('earcons/custom.wav')) {
@@ -533,10 +529,6 @@ adapter="gpt-live"
 model = "future-profile-model"
 voice = "future-profile-voice"
 responsesModel = "fake"
-[profile.dispatcher]
-adapter = "openai"
-model = "fake"
-api_key = "env:OPENAI_API_KEY"
 `,
   );
   try {

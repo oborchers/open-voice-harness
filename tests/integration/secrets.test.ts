@@ -326,7 +326,7 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
   await secretStore('file', options).set('openai', sentinel);
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\nsecret_store="file"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test"\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile]\nsecret_store="file"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test"\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n',
   );
   const events: unknown[] = [];
   const printed: unknown[] = [];

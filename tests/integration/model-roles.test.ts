@@ -9,9 +9,6 @@ import type {
   LiveSettingsInput,
   TypedMessage,
 } from '@ovh/core/contracts';
-import { parseId } from '@ovh/core/contracts';
-import { waitAgentTask } from './agent-wait';
-import { modelPeer } from './model-peer';
 import { conversationId } from '@ovh/core';
 import { readUsage } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
@@ -38,16 +35,6 @@ const gemini = `
 adapter = "gemini-live"
 [profile.live.adapters.gemini-live]
 model = "gemini-live-1"
-`;
-const dispatcher = `
-[profile.dispatcher]
-adapter = "openai"
-model = "gpt-6.1-terra"
-api_key = "env:OPENAI_API_KEY"
-reasoning_effort = "low"
-context_window_tokens = 4096
-input_cost_per_token = 0.000001
-output_cost_per_token = 0.000002
 `;
 const summary = `
 [profile.summary]
@@ -178,105 +165,6 @@ function geminiReply(url: string, text: string) {
   });
 }
 
-test('separate text effort affects the next Responses request during an unchanged GPT-Live call', async () => {
-  const voice = provider();
-  const text = responsesPeer();
-  const models = providerModels(text);
-  const finishJob = Promise.withResolvers<void>();
-  const agent = modelPeer('openai-compatible', 'stop', undefined, () => finishJob.promise);
-  cleanup.push(() => {
-    finishJob.resolve();
-    agent.close();
-    text.close();
-  });
-  const worker = `
-[profile.agents.worker]
-backend = "builtin"
-[profile.agents.worker.model]
-adapter = "openai-compatible"
-model = "fixture-agent"
-base_url = "${agent.url}"
-stream = false
-`;
-  const f = fixture(`${gpt}${dispatcher}${summary}${worker}`, {
-    liveSockets: voice.factory,
-    textModelHttp: models.http,
-  });
-  const call = await client(f.app.url, cleanup);
-  const initial = await f.read();
-  expect(initial).toMatchObject({
-    typedInput: { model: 'gpt-6.1-terra', direct: false },
-    callReasoning: { model: 'gpt-6-luna' },
-    callSummaryModel: 'gpt-6-luna',
-    modelRoles: {
-      dispatcher: {
-        model: 'gpt-6.1-terra',
-        reasoningEffort: 'low',
-        inheritedEffort: 'low',
-        modelOrigin: 'global',
-        effortOrigin: 'global',
-      },
-      summaries: 'model',
-      summaryEnablement: { enabled: true, available: true, model: 'GPT-6 Luna' },
-      titles: { enabled: true, origin: 'defaults', available: true, model: 'GPT-6 Luna' },
-    },
-  });
-  const gptSettings = initial.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
-  expect(gptSettings.defaultOrigins?.['responsesEffort']).toBe('global');
-
-  const submitted = await f.app.tools.invoke('agent_submit', {
-    agent: 'worker',
-    prompt: 'Hold this independent task',
-    idempotency_key: 'model-roles-agent',
-  });
-  const result = JSON.parse(submitted.text) as { result: { taskId: string } };
-  const task = parseId('task', result.result.taskId);
-  await agent.ready;
-  await waitAgentTask(f.app.store, task, 'running');
-
-  const pending = await f.send('First part of the proof');
-  await waitFor(() => text.requests[0]);
-  expect(text.requests[0]?.body).toMatchObject({
-    model: 'gpt-6.1-terra',
-    reasoning: { effort: 'low' },
-  });
-  const updated = await f.read({ modelRoles: { dispatcher: { reasoningEffort: 'high' } } });
-  expect(updated.modelRoles?.dispatcher).toMatchObject({
-    reasoningEffort: 'high',
-    effortOrigin: 'browser-settings',
-    inheritedEffort: 'low',
-  });
-  expect(updated.modelRoles?.summaryEnablement).toEqual(initial.modelRoles?.summaryEnablement);
-  expect(updated.callReasoning).toEqual(initial.callReasoning);
-  expect(updated.callSummaryModel).toBe('gpt-6-luna');
-  expect(f.app.store.typed.get(pending.id)?.state).toBe('running');
-  expect(call.ws.readyState).toBe(WebSocket.OPEN);
-  expect(
-    voice.requests
-      .filter((frame) => ['session.start', 'session.update'].includes(String(frame['type'])))
-      .map((frame) => frame['type']),
-  ).toEqual(['session.start']);
-  expect(text.requests).toHaveLength(1);
-  expect(f.catalogRequests).toBe(0);
-  await waitAgentTask(f.app.store, task, 'running');
-  finishJob.resolve();
-  await waitAgentTask(f.app.store, task, 'completed');
-  expect(agent.requests.map(({ body }) => body['model'])).toEqual(['fixture-agent']);
-
-  text.release();
-  await waitFor(() => f.app.store.typed.get(pending.id)?.state === 'completed');
-  const next = await f.send('Check the next request');
-  await waitFor(() => f.app.store.typed.get(next.id)?.state === 'completed');
-  const typed = text.requests.filter(({ body }) => body['model'] === 'gpt-6.1-terra');
-  expect(typed.map(({ body }) => body['reasoning'])).toEqual([
-    { effort: 'low' },
-    { effort: 'high' },
-  ]);
-  voice.receive({ type: 'session.input_transcript.delta', delta: 'Record a voice summary' });
-  await waitFor(() => models.summaries[0]);
-  expect(models.summaries[0]).toMatchObject({ model: 'gpt-6-luna', store: false });
-});
-
 test('a Gemini key alone types, titles and summarizes without any request to OpenAI', async () => {
   const voice = geminiPeer();
   const models = providerModels();
@@ -362,6 +250,8 @@ language="de-DE"
 [live.modelRoles]
 summaries=false
 titles="off"
+[live.modelRoles.dispatcher]
+model="gpt-6.1-terra"
 [live.modelRoles.summary]
 model="gpt-6-luna"
 credentialSource="voice"
@@ -377,7 +267,7 @@ credentialSource="voice"
     titles: { enabled: true, overridden: false },
   });
   expect(warnings).toHaveBeenCalledWith(
-    'Ignoring saved title and summary model settings. They follow the voice provider.',
+    'Ignoring saved model settings. Models follow the voice provider.',
   );
 });
 
@@ -394,7 +284,7 @@ max_output_tokens = 128
 input_cost_per_token = 0.000003
 output_cost_per_token = 0.000004
 `;
-  const f = fixture(`${gpt}${dispatcher}${summary}${agent}`, {
+  const f = fixture(`${gpt}${summary}${agent}`, {
     liveSockets: voice.factory,
     textModelHttp: providerModels().http,
   });
@@ -406,11 +296,10 @@ output_cost_per_token = 0.000004
     max_output_tokens: 128,
   });
   const changes: LiveSettingsInput[] = [
-    { modelRoles: { dispatcher: { model: 'gpt-6.2-sol', reasoningEffort: 'high' } } },
     { modelRoles: { summaries: false } },
     { modelRoles: { titles: false } },
     { adapters: { 'gpt-live': { configVersion: 1, values: { responsesEffort: 'high' } } } },
-    { modelRoles: { dispatcher: null, summaries: null, titles: null } },
+    { modelRoles: { summaries: null, titles: null } },
   ];
   for (const change of changes) {
     await f.read(change);
@@ -420,11 +309,11 @@ output_cost_per_token = 0.000004
   expect(agents()).toEqual(original);
 });
 
-test('a configured dispatcher answers typed messages and Gemini starts without any additional model', async () => {
+test('each provider types with its own model and starts without any additional one', async () => {
   const gptVoice = provider();
-  const shared = fixture(`${gpt}${dispatcher}`, { liveSockets: gptVoice.factory });
-  expect((await shared.read()).modelRoles).toMatchObject({
-    typed: { source: 'dispatcher', model: 'gpt-6.1-terra' },
+  const openai = fixture(gpt, { liveSockets: gptVoice.factory });
+  expect((await openai.read()).modelRoles).toMatchObject({
+    typed: { source: 'live-adapter', model: 'gpt-6-luna', sharedReasoning: true },
     callControl: { source: 'live-reasoning' },
     titles: { enabled: true, available: true, model: 'GPT-6 Luna' },
   });
@@ -444,29 +333,29 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   const text = responsesPeer();
   const models = providerModels(text);
   cleanup.push(() => text.close());
-  const f = fixture(`conversation_titles = false\n${gpt}${dispatcher}${summary}`, {
+  const f = fixture(`conversation_titles = false\n${gpt}${summary}`, {
     liveSockets: voice.factory,
     textModelHttp: models.http,
   });
   const first = await client(f.app.url, cleanup);
-  await f.costs({ timeZone: 'UTC', dailyUsd: 0.000008, monthlyUsd: 0.01 });
+  await f.costs({ timeZone: 'UTC', dailyUsd: 0.000001, monthlyUsd: 0.01 });
   text.release();
   const initial = await f.send('Check the original direct text price');
   await waitFor(() => f.app.store.typed.get(initial.id)?.state === 'completed');
   expect(f.usage().find(({ source }) => source === 'text')).toMatchObject({
-    model: 'gpt-6.1-terra',
+    model: 'gpt-6-luna',
     payer: 'operator',
     executionRoute: 'direct_model_api',
     estimated: true,
-    usd: 0.000008,
   });
   expect((await f.costs()).periods[0]?.reached).toBe(true);
 
   const changed = await f.read({
-    modelRoles: { dispatcher: { model: 'gpt-6.2-sol' }, titles: true },
+    adapters: { 'gpt-live': { configVersion: 1, values: { responsesModel: 'gpt-6.2-sol' } } },
+    modelRoles: { titles: true },
   });
   expect(changed.modelRoles).toMatchObject({
-    dispatcher: { model: 'gpt-6.2-sol', modelOrigin: 'browser-settings' },
+    typed: { model: 'gpt-6.2-sol' },
     titles: { enabled: true, origin: 'browser-settings' },
   });
   const next = await f.send('Find a paper stock for the newsletter');
@@ -502,7 +391,7 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   // The running call is named with the changed title role once it ends.
   await waitFor(() => f.usage().some(({ source, usd }) => source === 'title' && usd !== undefined));
   expect(text.requests.map(({ body }) => body['model'])).toEqual([
-    'gpt-6.1-terra',
+    'gpt-6-luna',
     'gpt-6.2-sol',
     'gpt-6-luna',
   ]);

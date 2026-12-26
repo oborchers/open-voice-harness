@@ -13,7 +13,6 @@ import type {
   LiveSettings,
   LiveSettingsInput,
   LiveSelectionStatus,
-  ModelConnectionSettings,
   ModelRoleSettings,
   McpServerStatus,
   McpToolPermissions,
@@ -2368,29 +2367,20 @@ test('Models restores the active voice combination and explains how to set up an
 });
 
 function roleSettings(): ModelRoleSettings {
-  const dispatcher: ModelConnectionSettings = {
-    provider: 'OpenAI',
-    model: 'text-default',
-    inheritedModel: 'text-default',
-    reasoningEffort: 'low',
-    inheritedEffort: 'low',
-    modelOrigin: 'global',
-    effortOrigin: 'global',
-    inheritedEffortOrigin: 'global',
-    overrides: {},
-    choices: [
-      {
-        model: 'text-default',
-        label: 'Text default',
-        efforts: ['low', 'high'],
-        defaultEffort: 'medium',
-      },
-      { model: 'text-other', label: 'Text other', efforts: ['xhigh', 'max'] },
-    ],
-  };
   return {
-    dispatcher,
-    typed: { source: 'dispatcher', model: 'text-default' },
+    typed: {
+      source: 'live-adapter',
+      model: 'text-default',
+      choices: [
+        {
+          model: 'text-default',
+          label: 'Text default',
+          efforts: ['low', 'high'],
+          defaultEffort: 'medium',
+        },
+        { model: 'text-other', label: 'Text other', efforts: ['xhigh', 'max'] },
+      ],
+    },
     callControl: { source: 'live-reasoning', model: 'call-reasoning' },
     summaries: 'model',
     summaryEnablement: {
@@ -2429,7 +2419,7 @@ test('model settings preview the shared text role and give titles and summaries 
     });
   const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
   app.ports.api.saveLiveSettings = (input) => {
-    const { titles, summaries, dispatcher } = input.modelRoles ?? {};
+    const { titles, summaries } = input.modelRoles ?? {};
     if (titles !== undefined)
       roles.titles = {
         ...roles.titles,
@@ -2442,25 +2432,13 @@ test('model settings preview the shared text role and give titles and summaries 
         enabled: summaries ?? true,
         overridden: summaries !== null,
       };
-    if (dispatcher)
-      roles.dispatcher = { ...roles.dispatcher!, model: dispatcher.model!, overrides: dispatcher };
     return save(input);
   };
   await settings(app);
-  expect(activePanel().textContent).toContain('Call reasoning uses separate settings.');
+  expect(activePanel().textContent).toContain('Uses text-default from the voice adapter');
   expect(activePanel().textContent).toContain('Attached files use the text model');
   expect(activePanel().textContent).toContain('GPT-6 Luna');
-  expect(combo('Text model reasoning effort').textContent).toContain(
-    'Inherit Low (Global configuration)',
-  );
-  await choose('Text model selection', 'text-other');
-  await choose('Text model reasoning effort', 'max');
-  await click('Save text model settings');
-  expect(saves.at(-1)).toEqual({
-    modelRoles: { dispatcher: { model: 'text-other', reasoningEffort: 'max' } },
-  });
-  await click('Reset text model settings');
-  expect(saves.at(-1)).toEqual({ modelRoles: { dispatcher: null } });
+  expect(activePanel().textContent).not.toContain('Text model selection');
 
   for (const [label, key] of [
     ['Conversation titles', 'titles'],
@@ -2479,7 +2457,7 @@ test('model settings preview the shared text role and give titles and summaries 
   }
 });
 
-test('model settings explain the default routes without a separate dispatcher or summary', async () => {
+test('model settings explain the default routes without a text model or summary', async () => {
   const app = fakes();
   const { initial } = voiceSettings(app);
   const roles: ModelRoleSettings = {
@@ -2510,10 +2488,12 @@ test('model settings explain the default routes without a separate dispatcher or
   expect(activePanel().textContent).toContain(
     'The voice model also handles tool decisions during calls',
   );
-  expect(activePanel().textContent).toContain('No separate text model is configured');
+  expect(activePanel().textContent).toContain('This voice adapter offers no text model');
   expect(activePanel().textContent).toContain('No title model');
   expect(switchOf('Conversation titles').hasAttribute('disabled')).toBe(true);
-  expect(activePanel().textContent).toContain('Configure a text model to send attachments');
+  expect(activePanel().textContent).toContain(
+    'This voice adapter has no text model for attachments',
+  );
   expect(activePanel().textContent).toContain('Built-in default');
   roles.typed = { source: 'live-adapter', model: 'fixture-fallback' };
   roles.summaries = 'local';
@@ -2532,16 +2512,10 @@ test('model settings explain the default routes without a separate dispatcher or
   expect(switchOf('Conversation summaries').hasAttribute('disabled')).toBe(false);
 });
 
-test('models preserve an unverified endpoint and automatically discover models on opening', async () => {
+test('models are discovered on opening and a failed list can be refreshed', async () => {
   const app = fakes();
   const { initial, saves } = voiceSettings(app);
   const roles = roleSettings();
-  roles.dispatcher = {
-    ...roles.dispatcher!,
-    provider: 'OpenAI-compatible endpoint',
-    modelOrigin: 'defaults',
-    choices: [{ model: 'text-default', label: 'Text default' }],
-  };
   roles.callControl = { source: 'voice' };
   roles.summaries = 'off';
   initial.modelRoles = roles;
@@ -2555,11 +2529,6 @@ test('models preserve an unverified endpoint and automatically discover models o
   };
   await settings(app);
   expect(reads.filter(Boolean)).toHaveLength(1);
-  expect(activePanel().textContent).toContain('OpenAI-compatible endpoint · Built-in default');
-  expect(activePanel().textContent).toContain(
-    'Settings has no verified choices for this model and endpoint',
-  );
-  expect(named('Save text model settings')).toBeUndefined();
   expect(activePanel().textContent).toContain('Some model lists could not be refreshed');
   failed = false;
   await click('Refresh available models');
@@ -2897,18 +2866,18 @@ test('the composer shows the server text route and blocks sending when no model 
   expect(field.value).toBe('Hello');
 });
 
-test('the composer shows an explicit dispatcher as a fixed model', async () => {
+test('the composer shows a text model without a choice as fixed', async () => {
   const app = fakes();
   reasoningFixture(app);
   const read = app.ports.api.liveSettings.bind(app.ports.api);
   app.ports.api.liveSettings = async () => ({
     ...(await read()),
-    typedInput: { direct: false, model: 'dispatcher-fixture' },
+    typedInput: { direct: false, model: 'fixed-text-fixture' },
   });
   await render(app);
   expect(named('Model and reasoning')).toBeDefined();
   await click('Model and reasoning');
-  expect(page()).toContain('dispatcher-fixture');
+  expect(page()).toContain('fixed-text-fixture');
 });
 
 for (const managed of [false, true]) {
@@ -2921,7 +2890,7 @@ for (const managed of [false, true]) {
       callReasoning: managed
         ? { model: 'call-model' }
         : { model: 'voice-model', usesVoiceModel: true },
-      typedInput: { direct: false, model: 'text-dispatcher' },
+      typedInput: { direct: false, model: 'text-route' },
       agents: [
         { name: 'writer', executionRoute: 'direct_model_api' },
         { name: 'legacy', executionRoute: 'unknown' },
@@ -2930,7 +2899,7 @@ for (const managed of [false, true]) {
     });
     await render(app);
     await click('Start conversation');
-    expect(page()).toContain('Text · text-dispatcher');
+    expect(page()).toContain('Text · text-route');
     await click('Model and reasoning');
     await click('Show call settings');
     expect(page()).toContain(managed ? 'Call reasoning · call-model' : 'Call model · voice-model');
@@ -3059,7 +3028,6 @@ for (const background of ['unchecked', 'other adapter unavailable']) {
       settings.adapters[1]!.catalog =
         catalog && background === 'other adapter unavailable' ? 'unavailable' : 'unchecked';
       const roles = roleSettings();
-      roles.dispatcher!.catalog = catalog ? 'ready' : 'unchecked';
       settings.modelRoles = roles;
       return settings;
     };
@@ -3085,13 +3053,11 @@ test('Calls still offers retry when the selected adapter catalog is unavailable'
     settings.typedInput = { direct: false, model: 'text-default', selectable: true };
     settings.adapters[0]!.catalog = catalog ? 'unavailable' : 'unchecked';
     const roles = roleSettings();
-    roles.dispatcher!.catalog = catalog ? 'ready' : 'unchecked';
     settings.modelRoles = roles;
     return settings;
   };
   await render(app);
   await click('Model and reasoning');
-  expect(named('Show text settings')).toBeDefined();
   expect(page()).toContain('Couldn’t load the model list. Your current choice stays in effect.');
   expect(named('Try again')).toBeDefined();
 });
@@ -6155,13 +6121,7 @@ function withoutVoiceList(initial: LiveSettings) {
 function conversationPickerFixture(app: Fakes) {
   const { initial, saves } = voiceSettings(app);
   withoutVoiceList(initial);
-  const roles = roleSettings();
-  roles.dispatcher!.catalog = 'ready';
-  roles.dispatcher!.choices = roles.dispatcher!.choices.map((choice) => ({
-    ...choice,
-    available: true,
-  }));
-  initial.modelRoles = roles;
+  initial.modelRoles = roleSettings();
   initial.typedInput = { direct: false, model: 'text-default', selectable: true };
   const choices = new Map<string, string>();
   const writes: { id: string; model: string | null }[] = [];
@@ -6284,7 +6244,7 @@ test('Home offers the thinking level and saves it with the new conversation', as
   await click('Model and reasoning');
   expect(page()).toContain('Thinking');
   expect(page()).not.toContain('Use default');
-  expect(reasonSelect('Text thinking').textContent).toContain('Low');
+  expect(reasonSelect('Text thinking').textContent).toContain('Medium');
   await chooseFrom(reasonSelect('Text thinking'), 'high');
   expect(efforts).toEqual([]);
   expect(f.writes).toEqual([]);
@@ -6341,8 +6301,7 @@ test('starting without a text choice never writes text preferences even when tha
 test('a failed empty catalog on Home stays reachable for retry and preserves the current text choice', async () => {
   const app = fakes();
   const f = conversationPickerFixture(app);
-  f.initial.modelRoles!.dispatcher!.choices = [];
-  f.initial.modelRoles!.dispatcher!.catalog = 'unchecked';
+  f.initial.modelRoles!.typed.choices = [];
   const gate = Promise.withResolvers<LiveSettings>();
   const requests: { catalog: boolean | undefined; refresh: boolean | undefined }[] = [];
   let next = () => gate.promise;
@@ -6355,14 +6314,14 @@ test('a failed empty catalog on Home stays reachable for retry and preserves the
   await click('Model and reasoning');
   expect(page()).toContain('Loading models');
   const unavailable = structuredClone(f.initial);
-  unavailable.modelRoles!.dispatcher!.catalog = 'unavailable';
+  unavailable.adapters[0]!.catalog = 'unavailable';
   await push(() => gate.resolve(unavailable));
   expect(page()).toContain('Couldn’t load the model list');
   await closeTextPicker();
   expect(get('Model and reasoning').textContent).toContain('text-default');
   await click('Model and reasoning');
   const empty = structuredClone(f.initial);
-  empty.modelRoles!.dispatcher!.catalog = 'ready';
+  empty.adapters[0]!.catalog = 'ready';
   next = () => Promise.resolve(empty);
   await click('Try again');
   expect(requests.at(-1)).toEqual({ catalog: true, refresh: true });
@@ -6392,7 +6351,7 @@ test('a late conversation text read cannot replace the choice in another viewed 
   expect(get('Model and reasoning').textContent).not.toContain('wrong-conversation');
 });
 
-test('adapter text catalog failure keeps retry and the effective model visible without a dispatcher', async () => {
+test('adapter text catalog failure keeps retry and the effective model visible', async () => {
   const app = fakes();
   reasoningFixture(app);
   const read = app.ports.api.liveSettings.bind(app.ports.api);
@@ -6418,53 +6377,34 @@ test('adapter text catalog failure keeps retry and the effective model visible w
   expect(get('Model and reasoning').textContent).toContain('gpt-6-luna');
 });
 
-test('Home shows a fixed text connection as text even if its model role has a retained current choice', async () => {
+test('Home shows a fixed text connection by its model ID', async () => {
   const app = fakes();
   const { initial } = voiceSettings(app);
   withoutVoiceList(initial);
-  const roles = roleSettings();
-  roles.dispatcher!.choices = [roles.dispatcher!.choices[0]!];
-  roles.dispatcher!.catalog = 'unchecked';
-  initial.modelRoles = roles;
+  initial.modelRoles = roleSettings();
   initial.typedInput = { direct: false, model: 'text-default' };
   await render(app);
-  expect(page()).toContain('Text default');
-  expect(get('Model and reasoning').textContent).toContain('Text default');
+  expect(get('Model and reasoning').textContent).toContain('text-default');
 });
 
 for (const explicit of [false, true]) {
   test(`saved text defaults refresh the composer while preserving an explicit choice (${explicit})`, async () => {
     const app = fakes();
     const f = conversationPickerFixture(app);
-    const roles = f.initial.modelRoles!;
     if (explicit) f.choices.set(conversationId(1), 'conversation-fixed');
+    let inherited = 'text-default';
     app.ports.api.conversationTextModel = () =>
       Promise.resolve({
-        model: explicit ? 'conversation-fixed' : roles.dispatcher!.model,
-        defaultModel: roles.dispatcher!.model,
+        model: explicit ? 'conversation-fixed' : inherited,
+        defaultModel: inherited,
         ...(explicit ? { override: 'conversation-fixed' } : {}),
         selectable: true,
       });
-    const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
-    app.ports.api.saveLiveSettings = (input) => {
-      const model = input.modelRoles?.dispatcher?.model;
-      if (model) {
-        roles.dispatcher = { ...roles.dispatcher!, model, overrides: { model } };
-        f.initial.typedInput!.model = model;
-      }
-      // The server announces the saved change to every page, this one included.
-      app.events().event({ ...record({}), type: 'config.changed', seq: 900 });
-      return save(input);
-    };
     await render(app);
     await click('Import test');
-    await openMenu(get('Settings'));
-    await click('Voice and preferences');
-    await choose('Text model selection', 'text-other');
-    await choose('Text model reasoning effort', 'max');
-    await click('Save text model settings');
-    expect(roles.dispatcher!.model).toBe('text-other');
-    await click('Back to app');
+    inherited = 'text-other';
+    f.initial.typedInput!.model = inherited;
+    await push(() => app.events().event({ ...record({}), type: 'config.changed', seq: 900 }));
     expect(get('Model and reasoning').textContent).toContain(
       explicit ? 'conversation-fixed' : 'Text other',
     );
@@ -6532,19 +6472,6 @@ test('typed call delivery appears only beside text replies and respects adapter 
   expect(activePanel().textContent).not.toContain('Typed messages during a call');
   await click('Models');
   expect(activePanel().querySelector('[aria-label="Typed messages during a call"]')).toBeNull();
-});
-
-test('model catalog retains an unavailable saved ID visibly without offering it as a menu choice', async () => {
-  const app = fakes();
-  const { initial } = voiceSettings(app);
-  const roles = roleSettings();
-  Object.assign(roles.dispatcher!.choices[0]!, { available: false });
-  initial.modelRoles = roles;
-  await settings(app);
-  expect(combo('Text model selection').textContent).toContain('Text default (configured default)');
-  await openMenu(combo('Text model selection'));
-  expect(document.querySelector('[role="option"][data-value="text-default"]')).toBeNull();
-  expect(document.querySelector('[role="option"][data-value="text-other"]')).not.toBeNull();
 });
 
 test('a conversation has its own address: opening pushes it, back and forward only change the view', async () => {

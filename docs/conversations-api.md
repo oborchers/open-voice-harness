@@ -684,9 +684,7 @@ seconds later. A scanned, broken or encrypted file, or one that takes longer,
 is stored without text. The upload itself never fails for that reason.
 
 The text model receives image bytes accompanied by an external envelope.
-An image rejected by the text provider produces a visible error. For a known
-text-only text model, set `image_input = false` to reject a new image before
-sending it. Prior images remain available by reference in that mode.
+An image rejected by the text provider produces a visible error.
 An `agent_submit` tool call can include `attachments` with upload IDs.
 OVH resolves them only within that conversation. ACP receives image content
 parts or embedded file resources. Builtin agents receive the same model

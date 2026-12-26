@@ -57,7 +57,6 @@ test.each(['ready', 'unavailable', 'unchecked'] as const)(
         calls.push([adapter.descriptor.id, Boolean(read)]);
         return Promise.resolve({ model: catalog });
       },
-      forDispatcher: () => Promise.resolve({ status: 'unchecked' }),
       forText: () => Promise.resolve({ status: 'unchecked' }),
     };
     const definitions = new Map([['fixture', definition]]);
@@ -112,7 +111,6 @@ test.each([
   async (id, block, message) => {
     const models: ModelList = {
       forAdapter: () => Promise.reject(new Error('Invalid input must not request a catalog')),
-      forDispatcher: () => Promise.resolve({ status: 'unchecked' }),
       forText: () => Promise.resolve({ status: 'unchecked' }),
     };
     await rejectsInput(

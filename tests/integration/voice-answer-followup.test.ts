@@ -27,10 +27,6 @@ test('fake provider omits answer, receives server correction and returns the ans
       'model="test"',
       'voice="nuri"',
       'responsesModel="test"',
-      '[profile.dispatcher]',
-      'adapter="openai"',
-      'model="test"',
-      'api_key="env:OPENAI_API_KEY"',
     ].join('\n'),
   );
   const options = { cwd, home, port: 0 };

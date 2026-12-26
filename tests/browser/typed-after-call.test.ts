@@ -43,11 +43,7 @@ function fixture(gemini: boolean) {
 adapter = "gemini-live"
 [profile.live.adapters.gemini-live]
 model = "gemini-live-1"
-voice = "Kore"
-[profile.dispatcher]
-adapter = "openai"
-model = "gpt-6-luna"
-api_key = "env:OPENAI_API_KEY"`
+voice = "Kore"`
     : `[profile.live]
 adapter = "gpt-live"
 [profile.live.adapters.gpt-live]

@@ -45,10 +45,6 @@ for (const device of devices)
 mode="none"
 [profile.approvals]
 mode="auto"
-[profile.dispatcher]
-adapter="openai-compatible"
-model="fixture"
-base_url="http://127.0.0.1:1"
 `);
     const peer = httpPeer({
       tools: [{ name: 'capture', inputSchema: { type: 'object', additionalProperties: false } }],

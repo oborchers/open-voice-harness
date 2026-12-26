@@ -45,7 +45,6 @@ test('credential references and adapter settings are schema-checked independentl
   for (const profile of [
     { credentials: { model: { store: 'environment', name: 'sk_fixture_value' } } },
     { live: { adapters: { fake: { secrets: { api_key: 'sk-fixture-value' } } } } },
-    { summary: { adapter: 'responses', api_key: 'sk-fixture-value' } },
     { live: { adapter: 'fake', unknownMode: 'unreviewed-mode' } },
     { minimum_effect_guarantee: 'best-effort' },
   ])

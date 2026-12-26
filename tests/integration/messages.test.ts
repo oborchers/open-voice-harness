@@ -84,7 +84,7 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\n[profile.dispatcher]\nadapter="openai"\nmodel="test"\napi_key="env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\n',
   );
   const peer = provider();
   const runtime = launch(options, { liveSockets: peer.factory });
@@ -550,7 +550,7 @@ test('one Live dispatcher exposes answer, returns the spoken answer and does not
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test"\nvoice = "nuri"\nresponsesModel = "test"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
+    'config_version=1\n[profile]\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test"\nvoice = "nuri"\nresponsesModel = "test"\n',
   );
   let provider!: LiveSocketEvents;
   let ready!: () => void, answered!: (value: ExternalInput) => void;

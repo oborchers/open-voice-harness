@@ -19,10 +19,6 @@ responsesModel="gpt-5.4"
 api_key="env:VOICE"
 [profile.live.adapters.gemini-live.secrets]
 api_key="env:GOOGLE"
-[profile.dispatcher]
-adapter="openai"
-model="gpt-4.1"
-api_key="env:TEXT"
 `);
   let catalogCalls = 0;
   let voiceStarts = 0;
@@ -86,60 +82,36 @@ api_key="env:TEXT"
   await read('?catalog=false');
   expect(catalogCalls).toBe(0);
   const initial = await read('');
-  const text = initial.modelRoles!.dispatcher!;
-  expect(text.model).toBe('gpt-4.1');
-  expect(text.choices.filter(({ available }) => available).map(({ model }) => model)).toEqual([
+  const gptLive = (settings: LiveSettings) =>
+    settings.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
+  const options_ = (settings: LiveSettings, field: string) =>
+    gptLive(settings)
+      .descriptor.settings.find(({ key }) => key === field)!
+      .options?.map(({ value }) => value);
+  expect(options_(initial, 'model')).toEqual(['gpt-live-1.1']);
+  expect(options_(initial, 'responsesModel')).toEqual([
     'gpt-6-luna',
     'gpt-6-sol',
     'gpt-6.1-terra',
     'gpt-6.2-sol',
     'gpt-6.3-astra',
   ]);
-  expect(text.choices.find(({ model }) => model === 'gpt-4.1')?.available).toBe(false);
-  expect(text.choices.find(({ model }) => model === 'gpt-4.1')?.efforts).toBeUndefined();
-  const voice = initial.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
-  expect(
-    voice.descriptor.settings
-      .find(({ key }) => key === 'model')!
-      .options!.map(({ value }) => value),
-  ).toEqual(['gpt-live-1.1']);
-  expect(
-    voice.descriptor.settings
-      .find(({ key }) => key === 'responsesModel')!
-      .options!.map(({ value }) => value),
-  ).not.toContain('gpt-5.4');
   const saved = await read('?catalog=false', {
-    modelRoles: { dispatcher: { model: 'gpt-6-sol' } },
+    adapters: { 'gpt-live': { configVersion: 1, values: { responsesModel: 'gpt-6-sol' } } },
   });
-  expect(saved.modelRoles!.dispatcher!.model).toBe('gpt-6-sol');
-  expect(catalogCalls).toBe(3);
+  expect(saved.modelRoles!.typed.model).toBe('gpt-6-sol');
+  expect(catalogCalls).toBe(2);
   app.close();
   app = start();
-  expect((await read('?catalog=false')).modelRoles!.dispatcher!.model).toBe('gpt-6-sol');
+  expect((await read('?catalog=false')).modelRoles!.typed.model).toBe('gpt-6-sol');
   mode = 'empty';
   const empty = await read('?refresh=true');
-  expect(empty.modelRoles!.dispatcher!.catalog).toBe('ready');
-  expect(empty.modelRoles!.dispatcher!.choices.every(({ available }) => available === false)).toBe(
-    true,
-  );
-  expect(
-    empty.adapters
-      .find(({ descriptor }) => descriptor.id === 'gpt-live')!
-      .descriptor.settings.find(({ key }) => key === 'model')!.options,
-  ).toBeUndefined();
+  expect(gptLive(empty).catalog).toBe('ready');
+  expect(options_(empty, 'model')).toBeUndefined();
   mode = 'failure';
   const failed = await read('?refresh=true');
-  expect(failed.modelRoles!.dispatcher!.catalog).toBe('unavailable');
-  expect(failed.modelRoles!.dispatcher!.model).toBe('gpt-6-sol');
-  const unrelated = await read('?catalog=false', {
-    adapters: {
-      'gpt-live': {
-        configVersion: 1,
-        values: { voice: 'nuri', responsesModel: 'gpt-5.4' },
-      },
-    },
-  });
-  expect(unrelated.modelRoles!.dispatcher!.model).toBe('gpt-6-sol');
+  expect(gptLive(failed).catalog).toBe('unavailable');
+  expect(failed.modelRoles!.typed.model).toBe('gpt-6-sol');
   expect(voiceStarts).toBe(0);
 });
 
@@ -152,10 +124,6 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 responsesModel="gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
-api_key="env:SHARED"
-[profile.dispatcher]
-adapter="openai"
-model="gpt-6-luna"
 api_key="env:SHARED"
 `);
   let requests = 0;
@@ -184,7 +152,9 @@ api_key="env:SHARED"
     );
     expect(response.status).toBe(200);
     const settings = (await response.json()) as LiveSettings;
-    expect(settings.modelRoles!.dispatcher!.catalog).toBe('ready');
+    expect(settings.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!.catalog).toBe(
+      'ready',
+    );
     expect(
       settings.adapters.find(({ descriptor }) => descriptor.id === 'gemini-live')!.catalog,
     ).toBe('unchecked');

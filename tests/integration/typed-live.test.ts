@@ -30,10 +30,6 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "test-backend"
-[profile.dispatcher]
-adapter="openai-compatible"
-model="fixture"
-base_url="http://127.0.0.1:1"
 `,
     );
     // The backend answers each run at once, so that no run keeps the call busy.
@@ -271,11 +267,6 @@ model="gpt-live-1.1"
 voice="nuri"
 responsesModel="gpt-6-luna"
 responsesEffort="high"
-[profile.dispatcher]
-adapter="openai"
-model="gpt-6-luna"
-api_key="env:OPENAI_API_KEY"
-reasoning_effort="high"
 `,
   );
   const voice = provider();

@@ -176,10 +176,6 @@ const gptProfile = `[profile.live.adapters.gpt-live]
 model="test"
 voice="nuri"
 responsesModel="test"
-[profile.dispatcher]
-adapter="openai"
-model="test"
-api_key="env:OPENAI_API_KEY"
 `;
 
 function gptCall(peer: ReturnType<typeof provider>) {
