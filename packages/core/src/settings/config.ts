@@ -132,9 +132,9 @@ const defaults: ConfigLayer = {
       agent_start_failed: 'The start could not be confirmed.',
       agent_silent: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
       resume_gap:
-        'The connection dropped briefly and is back, so the caller can hear you again. If your last answer was cut off, continue from the start of the interrupted sentence. If the caller’s last words are still unanswered, answer them. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
+        'The connection dropped briefly and is back, so the caller can hear you again. If your last answer was cut off, the caller did not hear its last sentence, even if the conversation shows it as complete. Start with that last sentence again, word for word, and then go on until the whole answer is finished. If the caller’s last words are still unanswered, answer them. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
       resume_brief:
-        'The connection was gone for a while and is back, so the caller can hear you again. Say in one short sentence what you were talking about, then finish your cut off answer or answer the open question. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
+        'The connection was gone for a while and is back, so the caller can hear you again. Say in one short sentence what you were talking about, then finish your cut off answer or answer the open question. The caller did not hear the last sentence of a cut off answer, even if the conversation shows it as complete, so say it again. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
       session_limit:
         'The voice session has reached its time limit. Start a new session to continue.',
       call_idle_warning: 'I’ll end this call because it has been quiet.',
