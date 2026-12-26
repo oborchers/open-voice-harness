@@ -325,6 +325,18 @@ microphone was off count for the first two rows.
 | GPT-Live answered correctly in all three states.                          | 3 of 3, 4 of 4 and 4 of 4.                                                                                                                                                             |
 | GPT-Live does not always hand the request to turn the microphone off.     | 4 of 8 on `fdb8671d`: no handoff and no call, three times after announcing it ("Sure, muting your microphone now.") and once after saying that it cannot. Also seen before the change. |
 
+### Typed answers
+
+`typed-text-probe.ts` with the text models `gemini-helium` and `gpt-6-luna`, four runs per case in
+German and English, 2026-12-27: `3b690f82` against `e00758b2` with the same test files (DR-2054).
+A recap asks for a summary of a conversation with a delegated job, a text and a notice.
+
+| Finding                                                           | Evidence                                                                                                                                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Asking for the user's words keeps internal wording out of Gemini. | Recap with Gemini: 0 of 8 before, 8 of 8 after. All 8 earlier replies named a revision, 6 of them also an internal ID.                                              |
+| GPT recaps were plain before the change.                          | 8 of 8 before and after.                                                                                                                                            |
+| A typed cancellation still sends the user to the app.             | Gemini 8 of 8, GPT 8 of 8. The probe scored GPT 6 of 8: its rule did not read “hasn’t been cancelled yet”. Both replies pass the corrected rule. Old state not run. |
+
 ### Limits of the probe
 
 - The transcription mishears single spoken numbers. The closing answer after a lost connection is
