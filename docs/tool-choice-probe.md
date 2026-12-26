@@ -546,6 +546,7 @@ Two cases that the flows above do not reach, checked apart from them and not par
 bun run test:wait-live --max-usd 0.3 --report wait.json
 ```
 
-The run needs `GEMINI_API_KEY`. The report holds a timeline of each call. `--replacement` runs
+The run needs `GEMINI_API_KEY`. macOS makes the spoken request of the progress case with `say`;
+elsewhere `--recordings <folder>` holds it. The report holds a timeline of each call. `--replacement` runs
 both cases against the local stand-in instead, which shows that OVH sends what it should and says
 nothing about Google. No paid run is recorded yet.

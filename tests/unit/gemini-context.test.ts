@@ -50,6 +50,7 @@ test('context batches material at the observed boundary and only the spoken batc
     context.userInput();
     time.advance(0);
     context.activity(false);
+    time.advance(1000);
     context.inject(external('latest', 'state', 'runtime'), 'silent');
     context.inject(profileText('Read this notice.'), 'silent');
     const fragment = external('fragment', 'ask');
@@ -139,7 +140,7 @@ test('an input that its sender withdraws is left out, and speech holds back the 
   context.activity(false);
   context.tools(true);
   context.boundary();
-  time.advance(0);
+  time.advance(1000);
   expect(context.canSpeak).toBe(true);
   expect(context.available).toBe(false);
   context.tools(false);
@@ -264,7 +265,16 @@ test('a noise that Google does not recognize holds back only while it is heard',
   time.advance(60_000);
   expect(frames).toEqual([]);
   context.activity(false);
-  time.advance(0);
+  time.advance(999);
+  expect(frames).toEqual([]);
+  // The caller goes on, so the pause starts again.
+  context.activity(true);
+  time.advance(60_000);
+  context.activity(false);
+  context.activity(false);
+  time.advance(999);
+  expect(frames).toEqual([]);
+  time.advance(1);
   expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
 });
 
@@ -278,7 +288,7 @@ test("Google's end of turn counts although the page still hears something", () =
   time.advance(0);
   expect(frames).toEqual([]);
   context.activity(false);
-  time.advance(0);
+  time.advance(1000);
   expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
 });
 
@@ -297,4 +307,18 @@ test('a turn that Google opened outlasts a pause in the speech', () => {
   context.boundary();
   time.advance(0);
   expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
+});
+
+test("an answer that Google ends right after the caller's words releases the turn", () => {
+  const { time, frames, context, listen } = fixture();
+  listen();
+  context.boundary();
+  context.activity(true);
+  context.userInput();
+  context.inject(profileText('Waiting notice.'), 'spoken');
+  context.activity(false);
+  context.boundary();
+  time.advance(1000);
+  expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
+  context.close();
 });

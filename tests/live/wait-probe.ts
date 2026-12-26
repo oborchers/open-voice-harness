@@ -11,13 +11,16 @@ import { pcmWave } from './pcm-wave';
 import { ProbeBudget } from './tool-choice/budget';
 import { browserClient } from './tool-choice/client';
 import { redactConsole, takeKeys } from './tool-choice/keys';
+import { probeCases } from './tool-choice/cases';
 import { probeProviders } from './tool-choice/providers';
 import { liveTiming } from './tool-choice/session';
+import { prepareRecordings } from './tool-choice/speech';
 import { hum, runWait, toolMs, waitFlows, type WaitFlow } from './wait-flows';
 
 const provider = 'gemini-live';
 const usage = `Usage: bun tests/live/wait-probe.ts --report <file.json> (--max-usd <0..5> | --replacement)
-  [--flow ${waitFlows.join(',')}] [--noise <24 kHz mono PCM16 wav>]`;
+  [--flow ${waitFlows.join(',')}] [--noise <24 kHz mono PCM16 wav>]
+  [--recordings <folder with ${probeCases[0]!.id}.wav, needed outside macOS>]`;
 
 // Before anything else: no key stays where a child process or a diagnostic could read it.
 const keys = takeKeys(process.env, [probeProviders[provider].key]);
@@ -28,6 +31,7 @@ async function main(): Promise<number> {
     options: {
       flow: { type: 'string', default: waitFlows.join(',') },
       noise: { type: 'string' },
+      recordings: { type: 'string' },
       report: { type: 'string' },
       'max-usd': { type: 'string' },
       replacement: { type: 'boolean', default: false },
@@ -43,6 +47,14 @@ async function main(): Promise<number> {
   if (!values.replacement && !keys.get(probeProviders[provider].key))
     throw new Error(`Not set in the environment: ${probeProviders[provider].key}`);
   const noise = values.noise ? await pcmWave(values.noise) : hum();
+  // The request of the progress case, made before anything is paid. The stand-in takes no audio.
+  const recording =
+    values.replacement || !flows.includes('progress')
+      ? () => new Int16Array(24_000)
+      : await prepareRecordings(
+          [probeCases[0]!],
+          values.recordings ? { folder: values.recordings } : {},
+        );
   const budget = new ProbeBudget(Number(values['max-usd'] ?? 0));
   const results = [];
   for (const flow of flows) {
@@ -58,7 +70,7 @@ async function main(): Promise<number> {
         connect: (url) => browserClient(url, values.replacement ? dataPeer : undefined),
         timing: { ...liveTiming, maxMs: liveTiming.maxMs + toolMs },
         input: 'speech',
-        recording: () => new Int16Array(24_000),
+        recording,
         maxCostUsd: reserved,
         ...(values.replacement ? { replacement: 'faithful' as const } : {}),
       },

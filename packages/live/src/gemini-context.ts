@@ -4,6 +4,9 @@ import { quoted } from './protocol';
 
 // Without a word from the page, the ready tone counts as heard after this long.
 const READY_TONE_MS = 4000;
+// The page reports quiet early. The caller often goes on, and Google's word of the turn takes a
+// moment, so the quiet counts only after this long.
+const PAUSE_MS = 1000;
 
 interface Entry {
   input: ExternalEnvelope | ProfileText;
@@ -94,6 +97,7 @@ function words({ input, replyTo, reply, ownAnswer }: Entry): string[] {
 export class GeminiContext {
   private idle = false;
   private speaking = false;
+  private cancelPause: (() => void) | undefined;
   private userTurn = false;
   private toolsPending = false;
   private heard = false;
@@ -113,7 +117,7 @@ export class GeminiContext {
   }
 
   get canSpeak(): boolean {
-    return this.heard && this.idle && !this.speaking && !this.userTurn;
+    return this.heard && this.idle && !this.speaking && !this.cancelPause && !this.userTurn;
   }
 
   /** A new peer: nothing is said before the caller has heard the ready tone. */
@@ -136,8 +140,19 @@ export class GeminiContext {
 
   /** The page's own detection also hears noise, so it holds back only while it hears speech. */
   activity(speaking: boolean): void {
+    const ended = this.speaking && !speaking;
     this.speaking = speaking;
-    if (!speaking) this.schedule();
+    if (speaking) this.endPause();
+    else if (ended)
+      this.cancelPause = this.scheduler.after(PAUSE_MS, () => {
+        this.cancelPause = undefined;
+        this.schedule();
+      });
+  }
+
+  private endPause(): void {
+    this.cancelPause?.();
+    this.cancelPause = undefined;
   }
 
   userInput(): void {
@@ -191,6 +206,7 @@ export class GeminiContext {
     this.cancelTone?.();
     this.cancelTone = undefined;
     this.heard = false;
+    this.endPause();
     this.scheduled?.();
     this.scheduled = undefined;
     this.queue = [];

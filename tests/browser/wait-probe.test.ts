@@ -18,6 +18,7 @@ test('a notice behind a noise that Google does not hear goes out after it', asyn
   });
   expect(result).toMatchObject({
     errors: [],
+    conclusive: true,
     pageHeard: true,
     googleHeard: false,
     sentWhileHearing: false,

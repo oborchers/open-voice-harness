@@ -12,6 +12,8 @@ export type WaitFlow = (typeof waitFlows)[number];
 
 export const toolMs = 12_000;
 const notice = 'The kitchen window is still open.';
+/** Words of the notice, in either language that the model may answer in. */
+const noticeSaid = /kitchen|window|küche|fenster/i;
 /** The text of `tool_progress` in the default profile. */
 const progressText = 'waiting for a tool';
 
@@ -53,12 +55,16 @@ function observed(event: LiveEvent): Omit<Entry, 'ms'> | undefined {
   return kept.includes(event.type) ? { what: event.type } : undefined;
 }
 
-function watch(runtime: Runtime, timeline: Entry[], heard: () => void): void {
+function recorder(timeline: Entry[]) {
   const from = performance.now();
-  const add = (entry: Omit<Entry, 'ms'>) =>
+  return (entry: Omit<Entry, 'ms'>) =>
     timeline.push({ ms: Math.round(performance.now() - from), ...entry });
+}
+
+function watch(runtime: Runtime, add: ReturnType<typeof recorder>, heard: () => void): void {
   runtime.store.subscribe((event) => {
-    if (event.type.startsWith('tool.')) add({ what: event.type });
+    if (event.type.startsWith('tool.'))
+      add({ what: event.type, text: (event.data as { id: string }).id });
     if (event.type !== 'playback.activity') return;
     const { speaking } = event.data as { speaking: boolean };
     add({ what: speaking ? 'page.hears' : 'page.quiet' });
@@ -105,9 +111,12 @@ function judgeNoise(timeline: Entry[], real: boolean) {
   const heard = at(timeline, 'page.hears');
   const quiet = timeline.findIndex((entry, i) => i > heard && entry.what === 'page.quiet');
   const sent = at(timeline, 'sent.notice');
+  const stored = at(timeline, 'notice.stored');
   const google = timeline.some(({ what }) => what === 'userActivity' || what === 'transcript.user');
   const said = sent < 0 ? '' : spokenAfter(timeline, sent);
-  const conclusive = heard >= 0 && !google;
+  // A notice that arrives after the noise never had to wait for it.
+  const waited = stored >= 0 && (quiet < 0 || stored < quiet);
+  const conclusive = heard >= 0 && waited && !google;
   return {
     conclusive,
     pageHeard: heard >= 0,
@@ -115,7 +124,7 @@ function judgeNoise(timeline: Entry[], real: boolean) {
     sentWhileHearing: sent >= 0 && (quiet < 0 || sent < quiet),
     sentAfterQuietMs: quiet >= 0 && sent > quiet ? timeline[sent]!.ms - timeline[quiet]!.ms : null,
     said,
-    passed: conclusive && quiet >= 0 && sent > quiet && (!real || said !== ''),
+    passed: conclusive && quiet >= 0 && sent > quiet && (!real || noticeSaid.test(said)),
   };
 }
 
@@ -127,15 +136,22 @@ function judgeProgress(timeline: Entry[], real: boolean) {
     .map(({ what }) => what)
     .lastIndexOf('tool.requested');
   const ended = timeline.findIndex(
-    (entry, i) => i > requested && entry.what.startsWith('tool.') && entry.what !== 'tool.running',
+    (entry, i) =>
+      i > requested &&
+      entry.what.startsWith('tool.') &&
+      entry.what !== 'tool.running' &&
+      entry.text === timeline[requested]?.text,
   );
+  const waitedMs =
+    requested >= 0 && ended >= 0 ? timeline[ended]!.ms - timeline[requested]!.ms : null;
+  const slow = timeline[ended]?.what === 'tool.succeeded' && (waitedMs ?? 0) >= toolMs;
   const said = sent < 0 ? '' : spokenAfter(timeline, sent, ended < 0 ? timeline.length : ended);
   return {
     toolRequested: requested >= 0,
-    waitedMs: ended >= 0 ? timeline[ended]!.ms - timeline[requested]!.ms : null,
+    waitedMs,
     progressSent: sent >= 0,
     saidWhileWaiting: said,
-    passed: requested >= 0 && sent >= 0 && (!real || said !== ''),
+    passed: slow && sent >= 0 && sent < ended && (!real || said !== ''),
   };
 }
 
@@ -153,7 +169,8 @@ export async function runWait(flow: WaitFlow, request: CallRequest, noise: Int16
   const timeline: Entry[] = [];
   let client: Awaited<ReturnType<CallRequest['connect']>> | undefined;
   let url = '';
-  let posted: Promise<void> | undefined;
+  let posted: Promise<unknown> | undefined;
+  const add = recorder(timeline);
   const call = await runCall(
     {
       ...request,
@@ -167,9 +184,9 @@ export async function runWait(flow: WaitFlow, request: CallRequest, noise: Int16
       turns: 1,
       prepare(runtime) {
         url = runtime.url;
-        watch(runtime, timeline, () => {
+        watch(runtime, add, () => {
           // The notice arrives while the page still hears the noise, so it has to wait.
-          if (flow === 'noise') posted ??= notify(url);
+          if (flow === 'noise') posted ??= notify(url).then(() => add({ what: 'notice.stored' }));
         });
       },
       async talk(caller) {

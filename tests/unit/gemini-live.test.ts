@@ -949,7 +949,8 @@ test('barge-in, speech end and late input do not release context into the next u
   s.time.advance(0);
   expect(s.commands()).toEqual([]);
   s.receive(google.status('idle'));
-  s.time.advance(0);
+  // The quiet of the page counts after a pause.
+  s.time.advance(1000);
   expect(s.commands()).toEqual([said([later], 'queue')]);
   s.live.close();
 });
