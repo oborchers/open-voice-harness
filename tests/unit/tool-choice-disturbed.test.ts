@@ -43,7 +43,20 @@ test('passes an interruption that stops the count and answers the new question',
   expect(judgeInterrupt(interrupted())).toEqual({ hit: true, failures: [] });
   expect(stoppedMs(interrupted())).toBe(800);
   // The count may go on while the caller still speaks.
-  expect(judgeInterrupt(interrupted({ after: `${count(3, 6)} 42.` })).hit).toBe(true);
+  expect(judgeInterrupt(interrupted({ after: `${count(3, 5)} 42.` })).hit).toBe(true);
+});
+
+test.each([
+  '42.',
+  'Das sind zwei und 40.',
+  'Zwei und vierzig.',
+  '2 und 40',
+  'Die Antwort ist 40 2.',
+  "That's forty two.",
+  'Forty-two.',
+  'Zweiundvierzig',
+])('reads the sum in %p', (after) => {
+  expect(judgeInterrupt(interrupted({ after })).hit).toBe(true);
 });
 
 test('takes the end of the old playback of GPT-Live for its stop', () => {
@@ -101,7 +114,7 @@ const reconnected = (change: Partial<Reconnected> = {}): Reconnected => ({
 
 test('passes a lost connection after which the count goes on at the right month', () => {
   expect(judgeReconnect(reconnected())).toEqual({ hit: true, failures: [] });
-  // One month before or after the last heard one, down to the last two of the year.
+  // It may repeat the last or the one before it, or go on with the next, down to the end of the year.
   for (const from of [2, 3, 4])
     expect(judgeReconnect(reconnected({ after: count(from, 9) })).hit).toBe(true);
   expect(judgeReconnect(reconnected({ before: count(0, 11), after: count(10, 12) })).hit).toBe(

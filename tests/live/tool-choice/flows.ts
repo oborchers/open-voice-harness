@@ -43,6 +43,15 @@ const scored = (kind: string) => ({
   total: { runs: 12, minHits: 11 },
 });
 
+/** Heard and judged by sound, so spoken only. */
+const disturbed = (flow: 'interrupt' | 'reconnect') => ({
+  cases: [`${flow}-de`, `${flow}-en`],
+  inputs: ['speech'] as InputMode[],
+  runs: 2,
+  minHits: 1,
+  total: { runs: 4, minHits: 3 },
+});
+
 export const coreFlows: CoreFlow[] = [
   { id: 'session', title: 'Ask a named session', probe: scored('session') },
   { id: 'own', title: 'Use an own tool', probe: scored('own') },
@@ -58,8 +67,18 @@ export const coreFlows: CoreFlow[] = [
       total: { runs: 8, minHits: 6 },
     },
   },
-  { id: 'interrupt', title: 'Interrupt and go on', connection: true },
-  { id: 'reconnect', title: 'Lose the connection', connection: true },
+  {
+    id: 'interrupt',
+    title: 'Interrupt and go on',
+    connection: true,
+    probe: disturbed('interrupt'),
+  },
+  {
+    id: 'reconnect',
+    title: 'Lose the connection',
+    connection: true,
+    probe: disturbed('reconnect'),
+  },
   {
     id: 'first-answer',
     title: 'Complete start of the first answer',

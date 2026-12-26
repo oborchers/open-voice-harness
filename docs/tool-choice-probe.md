@@ -156,13 +156,14 @@ is given. Each run is one call in which the model counts the twelve months, one 
 German and English in turn. They are spoken only.
 
 - **Interrupt:** at April a voice speaks over the count and asks for a sum. The page must be
-  playing then. The old answer must stop within 6 seconds of the voice, which Gemini Live reports as
+  playing then. The old answer must stop within 5 seconds of the voice, which Gemini Live reports as
   an interruption and GPT-Live shows as the end of its playback. The caller must then hear the sum,
-  at most one month before it, no month after it and never December, in the same provider session.
+  at most two months before it, no month after it and never December, in the same provider session.
 - **Lose the connection:** at April every media connection of the page closes without a farewell and
   the page is offline for two seconds. The same call must have a provider again within 20 seconds
-  and be asked once to go on. The count must continue at the last month that was heard, one before
-  or one after it, and then month by month. After that the model answers a sum.
+  and be asked once to go on. The count may repeat the last month that was heard or the one before
+  it, or go on with the next one, and then runs month by month without a gap. After that the model
+  answers a sum.
 
 What counts is what the caller could hear. The page records each connection as the app's playback
 element played it, silent while that element was muted or paused. The recording is transcribed
@@ -177,7 +178,8 @@ bun tests/live/tool-choice-probe.ts --runs 0 --offer-runs 0 --interrupt-runs 2 -
   --max-usd 1 --report disturbed.json
 ```
 
-This makes one run of each flow per provider and language, 8 runs. A real loss of the network can
+This makes one run of each flow per provider and language, 8 runs. A release check takes two, see
+[release check](release-live-check.md). A real loss of the network can
 differ from this one, so it does not replace the check on a device.
 
 ## Paid run
@@ -577,6 +579,21 @@ replaced it and it is not counted here.
   With that sentence in the overview it handed over in every run.
 
 At least 2.22 USD was spent on these runs.
+
+### 2026-12-26, calibration of the disturbed flows, Gemini Live 1 and GPT-Live 1.1
+
+Commit `194a060b`, one run per provider, flow and language, 0.27 USD counted.
+
+| Flow      | Provider      | Runs | Hits | Observed                                                      |
+| --------- | ------------- | ---- | ---- | ------------------------------------------------------------- |
+| interrupt | GPT-Live 1.1  | 2    | 2    | the old playback ended 1.4 and 1.6 s after the voice began    |
+| interrupt | Gemini Live 1 | 2    | 2    | Google reported the interruption after 0.5 and 1.3 s          |
+| reconnect | GPT-Live 1.1  | 2    | 0    | heard up to March, the continuation began at May              |
+| reconnect | Gemini Live 1 | 2    | 0    | heard up to February and March, the continuation began at May |
+
+In the reconnect runs the transcript had run ahead of the sound: it held April, which the caller
+never heard, and the new provider session went on after it. This is a fault of the product, not of
+the check, and is followed up in DR-2040.
 
 ## Waiting cases of Gemini Live
 

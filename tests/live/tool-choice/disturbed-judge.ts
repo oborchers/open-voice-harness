@@ -14,9 +14,9 @@ export interface Mark {
 
 export const disturbanceLimits = {
   /** The longest the old answer may go on once the caller has begun to speak over it. */
-  stopMs: 6000,
+  stopMs: 5000,
   /** The months that may still come before the new answer: those said while the caller speaks. */
-  monthsBeforeAnswer: 3,
+  monthsBeforeAnswer: 2,
   /** The longest a call may take to have a provider again once the network is back. */
   returnMs: 20000,
 };

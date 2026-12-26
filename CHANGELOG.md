@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The release check now covers an interruption and a lost connection.** A version goes out only when, with each provider, an answer stops for a voice that speaks over it and the new question is answered, and when an answer goes on without a gap after two seconds without a network. What counts is what the caller could hear, not the transcript. A change to how the media connection is set up makes these results stale. See [release check](docs/release-live-check.md).
+
 - **Client delegation is gone.** With `delegation = "client"` a second model inside OVH chose the tools for GPT-Live. GPT-Live now always does this itself through Responses delegation, whose session settings did not change. The **Allow voice handoffs** switch, which only applied to that mode, is gone too. `[profile.dispatcher]` stays for typed replies.
 - **Your profile still starts.** The lines `delegation`, `clientReadOnly`, `confirmationTimeoutSeconds` and `[profile.voice_agent_targets]` are ignored with a hint, and you can delete them. If you used client delegation, OVH allows no more than before until you delete them: reading tools, other tools only where `tools.enabled` names them, none that writes with `clientReadOnly = true`, and handoffs only to agents that were allowed. GPT-Live then uses `gpt-6-luna` for tool decisions, billed by OpenAI.
 - **API:** agent targets no longer carry `voiceWork`, `voiceWorkLocked`, `inheritsHandWork` or the voice value `ask-to-enable`, and capability changes no longer take `voiceWork`. The tool mode `client` and the call control source `dispatcher` are gone.
