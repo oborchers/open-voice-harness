@@ -216,7 +216,7 @@ function geminiMonths(google: ReturnType<typeof geminiPeer>): MonthOutput {
     end() {
       google.emit({ event_type: 'output.transcript.stop', transcript_id: transcript() });
       google.emit({ event_type: 'output.audio.stop', stream_id: 'out' });
-      google.status('idle');
+      google.status('idle', geminiUsage);
     },
     interrupted: () => google.emit({ event_type: geminiProviderKeys.interrupted }),
     hush: google.hush,

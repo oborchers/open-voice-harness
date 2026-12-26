@@ -77,10 +77,10 @@ such a change.
 
    ```sh
    bun run build
-   bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 2.05 --report gpt-live-speech.json --record
+   bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.95 --report gpt-live-speech.json --record
    bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --runs 24 --offer-runs 4 --max-usd 1.15 --report gpt-live-typed.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.1 --report gemini-live-speech.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.7 --report gemini-live-typed.json --record
+   bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.25 --report gemini-live-speech.json --record
+   bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.65 --report gemini-live-typed.json --record
    ```
 
 4. Commit the files in `tests/live/results/` with a pull request. Code that changes after the runs
@@ -129,20 +129,21 @@ The limit counts an upper bound for each run, told by the cause of what the prov
 
 The allowance of Gemini Live holds the steps that Google reported. It counts only for a call whose
 turns all finished within their time limit and without an error. After a turn that was cut off, a
-step can be unreported, and the run counts as its reservation.
+step can be unreported, and the run counts as its reservation. A Gemini Live `reconnect` run cuts
+an answer off on purpose, so it always counts so.
 
 The counted amount of a full check, worked out from the reports of 2026-12-25 and 2026-12-26. The
 older ones have no call duration, so GPT-Live counts the longest calls seen with a final time, plus
-a margin. The disturbed flows count the mean of their calibration runs, 8 runs that together counted
-0.27 USD. It is a forecast and not a measurement:
+a margin. The disturbed flows count the mean of their calibration runs, except the reservation for a
+`reconnect` run of Gemini Live. It is a forecast and not a measurement:
 
 | Command            | Runs | Counted about | `--max-usd` |
 | ------------------ | ---- | ------------- | ----------- |
-| GPT-Live, spoken   | 40   | 1.66 USD      | 2.05        |
+| GPT-Live, spoken   | 40   | 1.66 USD      | 1.95        |
 | GPT-Live, typed    | 28   | 0.92 USD      | 1.15        |
-| Gemini Live spoken | 40   | 0.83 USD      | 1.10        |
-| Gemini Live typed  | 28   | 0.51 USD      | 0.70        |
-| Together           | 136  | 3.92 USD      | 5.00        |
+| Gemini Live spoken | 40   | 1.08 USD      | 1.25        |
+| Gemini Live typed  | 28   | 0.51 USD      | 0.65        |
+| Together           | 136  | 4.17 USD      | 5.00        |
 
 The gate prints the known cost of the recorded results, which is less than what the limit counted.
 Each new command has its own limit and knows nothing about earlier ones. Add up the `charged` lines,

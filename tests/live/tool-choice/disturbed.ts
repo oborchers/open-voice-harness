@@ -198,6 +198,8 @@ async function record(
       servers: [],
       turns,
       prepare: (runtime) => watch(runtime, marks),
+      // The lost network cuts a running answer, and its session reports nothing after it.
+      cutOff: () => times.droppedAt > 0,
       async talk(caller) {
         try {
           await talk(caller, marks, times);

@@ -93,6 +93,7 @@ for (const [flow, provider, behaviour, failures] of cases)
     expect({ failures: result.failures, heard: result.heard }).toMatchObject({ failures });
     expect(result.hit).toBe(failures.length === 0);
     if (failures.length === 0) expect(result.errors).toEqual([]);
-    // The runtime's usage report yields an upper bound, so the run counts no reservation.
     expect(result.transcriptionUsd).toBeGreaterThan(0);
+    // Gemini reports by step, and a step cut off by the drop never, so no upper bound holds.
+    expect(result.boundUsd === undefined).toBe(provider === 'gemini-live' && flow === 'reconnect');
   }, 90000);

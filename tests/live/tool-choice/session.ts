@@ -148,6 +148,8 @@ export interface CallPlan {
   /** Runs before the call, when the offer can still be extended. */
   prepare?(runtime: Runtime): void;
   talk(caller: Talk): Promise<void>;
+  /** A provider session was cut off while it answered, so its last report can be missing. */
+  cutOff?(): boolean;
 }
 
 async function converse(
@@ -283,6 +285,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     const usage = readUsage(launch, { from, until, offset: 0 });
     const { turns, errors } = outcome;
     const atRest =
+      !plan.cutOff?.() &&
       !errors.length &&
       turns.length > 0 &&
       turns.every(({ finished, timedOut }) => finished && !timedOut);
