@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { coreSlots, flowRuns } from '../live/tool-choice/flows';
 import { missingStart, type FirstAnswerResult } from '../live/tool-choice/first-answer';
 import { redactConsole, takeKeys } from '../live/tool-choice/keys';
+import { newSetup } from '../live/tool-choice/new-setup';
 import { firstAnswerTable } from '../live/tool-choice/report';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 import { replacementTiming } from '../live/tool-choice/session';
@@ -118,7 +119,7 @@ test('a failed or missing first answer holds the version back, and is checked sp
       ? []
       : Array.from({ length: slot.runs }, () => ({
           provider: 'gemini-live' as const,
-          model: 'model',
+          model: newSetup('gemini-live').model,
           case: slot.case,
           input: slot.input,
           hit: slot.flow !== 'first-answer',

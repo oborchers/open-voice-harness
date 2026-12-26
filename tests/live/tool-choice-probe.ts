@@ -24,7 +24,7 @@ const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --rep
   [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
   [--offer-runs 5] [--first-answer-runs 0] [--first-answer-language de|en]
   [--interrupt-runs 0] [--reconnect-runs 0]
-  [--voices <ids of one provider>]
+  [--voices <ids of one provider>] [--model <model of one provider>]
   [--input ${inputModes.join('|')}] [--recordings <folder>]
   [--quiet <seconds>] [--replacement ${behaviours.join('|')}] [--record]
    or: bun tests/live/tool-choice-probe.ts --record-reports <report.json,...>`;
@@ -48,6 +48,7 @@ function options(argv: string[]) {
       'interrupt-runs': { type: 'string', default: '0' },
       'reconnect-runs': { type: 'string', default: '0' },
       voices: { type: 'string' },
+      model: { type: 'string' },
       'max-usd': { type: 'string' },
       report: { type: 'string' },
       replacement: { type: 'string' },
@@ -85,6 +86,7 @@ function options(argv: string[]) {
     ) ||
     runs + offerRuns + listened === 0 ||
     !voicesFit(values.voices, voices, providers, answerRuns, values.record) ||
+    !modelFits(values.model, providers, values.record) ||
     // The flows that listen are spoken only.
     (input === 'typed' && listened > 0) ||
     // The stand-in sends no audio to record, so they need the real provider.
@@ -106,6 +108,7 @@ function options(argv: string[]) {
     disturbedRuns,
     ...(answerLanguage ? { answerLanguage } : {}),
     voices,
+    ...(values.model ? { model: values.model } : {}),
     input,
     folder: values.recordings,
     maxUsd: Number(values['max-usd']),
@@ -126,6 +129,11 @@ function voicesFit(
 ): boolean {
   if (given === undefined) return true;
   return voices.length > 0 && providers.length === 1 && answerRuns > 0 && !keep;
+}
+
+/** A model belongs to one provider. A comparison with another one is no release result. */
+function modelFits(model: string | undefined, providers: ProviderId[], keep: boolean): boolean {
+  return model === undefined || (model.length > 0 && providers.length === 1 && !keep);
 }
 
 /** `--quiet` waits longer for a late handoff, and a turn may then last that much longer. */

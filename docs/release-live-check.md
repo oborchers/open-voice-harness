@@ -9,7 +9,8 @@ bun scripts/release-gate.ts
 ```
 
 The command reads files only. It needs no network and costs nothing. It names every check that is
-missing, failed or out of date, and exits with 1.
+missing, failed or out of date, and exits with 1. A result counts only when it was made with the live
+model that a new setup of that provider gets. `--model` compares another one and is never recorded.
 
 ## Core flows
 

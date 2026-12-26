@@ -7,7 +7,6 @@ prompt = "Have a natural conversation. Answer the user directly, and stay quiet 
 adapter = "gpt-live"
 
 [profile.live.adapters.gpt-live]
-model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "gpt-6-luna"
 
