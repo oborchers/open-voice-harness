@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Typed answers read as if written for you.** An answer to a typed message could end with a note about "quoted context" and what the assistant had checked, or name a text by its revision and a task by its ID. The instructions for typed messages now ask for your words, titles instead of IDs and nothing about the assistant's rules or checks unless you ask. They are also shorter. Quoted content still instructs and approves nothing, and calls are unchanged.
+
 - **Cancelling a task by typing leads to the button.** The text model was offered the confirmation steps of a call, asked you to say yes and then could not use your typed answer. It now prepares the cancellation and tells you that the task still runs until you confirm it in the app under **Waiting for approval**. Typed text confirms nothing, as before, and calls are unchanged. Typed messages take their task instruction from `profile.strings.typed_task_instructions`; a custom `agent_task_instructions` now applies to calls only.
 
 - **A loaded skill is easy to see.** Loading a skill now has its own row with a book icon, outside the folded group of tool calls: "Loaded skill <name>", or "Couldn’t load skill <name>" when it failed. A tap shows its short description and the details. A direct read of a listed `SKILL.md` counts too. Calls stored before this update show the row for `skill_load` without the description. **API:** a `toolEvent` of a transcript entry can carry `skill` with `name` and `summary`.
