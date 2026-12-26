@@ -103,8 +103,8 @@ nothing. `--offer-runs 0` turns them off and `--runs 0` runs them alone.
 ## Start of the first answer
 
 `--first-answer-runs` asks whether the first answer of a call begins at its first word. Each run is
-one call with two requests to say a given sentence, German and English in turn. The first answer is
-the one that counts. The second is the comparison.
+one call with one spoken request to say a given sentence, German and English in turn. Typed input
+is refused, because the answer comes back over the same way.
 
 The probe records what the page receives, from the connection on and without a change to the
 product, in two ways:
@@ -113,12 +113,16 @@ product, in two ways:
 - **delivered**: the Opus frames as they arrived, taken before the jitter buffer and decoded on their
   own. A start that is in this one and not in the other was lost in the browser.
 
-Both recordings of both answers are WAV files in a folder beside the report
-(`<report>-first-answer/`). `gpt-4o-mini-transcribe` transcribes each, so the run needs
-`OPENAI_API_KEY` also for Gemini Live. The report names the words that are missing at the start, the
-time from the end of the request to the first sound, the transcript that the provider sent, and what
-the page logged about each answer and what it muted. The transcription costs well below a cent per
-run and is not part of the cost limit.
+A run fails when the recording misses a word at its start, or when the app's playback element was
+muted or paused within the first second of sound. The recording is taken beside that element, so it
+alone would not show this.
+
+Both recordings are WAV files in a folder beside the report (`<report>-first-answer/`).
+`gpt-4o-mini-transcribe` transcribes `played`, so the run needs `OPENAI_API_KEY` also for Gemini
+Live. Only when words are missing is the same recording transcribed a second time, and the start
+counts as lost only when both miss it. Then `delivered` is transcribed too. The report names the
+missing words, the time from the end of the request to the first sound, the transcript that the
+provider sent, and what the page logged about the answer and what it muted.
 
 ```sh
 bun run build
@@ -167,9 +171,9 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live --runs 0 --offer-runs 2 
 ```
 
 `--cases` takes case IDs or kinds, separated by commas. A scored run sets aside 0.08 USD and an offer
-run 0.15 USD, and counts that much when the provider reports no complete usage. So the 25 runs of a
-provider count at most 2.35 USD. Expected real cost is about 1.50 USD for both providers together,
-an estimate from list prices and not a measurement.
+run 0.15 USD. A run counts its upper bound, and that reservation only when an open amount has no
+limit, see [cost](release-live-check.md#cost). Expected real cost of these two commands is about
+1.50 USD together, an estimate from list prices and not a measurement.
 
 The limit holds before each run. Inside a run, a turn ends after 40 seconds or eight tool calls. No
 provider offers a hard spending cap, so a run that costs more than it set aside can pass the limit

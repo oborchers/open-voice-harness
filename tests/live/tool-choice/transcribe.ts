@@ -4,6 +4,13 @@ import type { Utterance } from './cases';
 const transcriptionModel = 'gpt-4o-mini-transcribe';
 export const transcriptionKey = 'OPENAI_API_KEY';
 
+/**
+ * The most one transcription costs: every started minute of the recording at the list estimate of
+ * 0.003 USD, from https://developers.openai.com/api/docs/pricing, checked 2026-12-26.
+ */
+export const transcriptionUsd = (samples: number, rate: number): number =>
+  Math.ceil(samples / rate / 60) * 0.003;
+
 export type Transcribe = (
   wave: Uint8Array<ArrayBuffer>,
   language: Utterance['language'],

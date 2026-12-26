@@ -57,7 +57,7 @@ function options(argv: string[]) {
   const offerRuns = Number(values['offer-runs']);
   const answerRuns = Number(values['first-answer-runs']);
   const voices = values.voices?.split(',').filter(Boolean) ?? [];
-  // Voices are compared by ear, so all of them say the same sentences.
+  // Voices are compared by ear, so all of them say the same sentence.
   const answerLanguage = (values['first-answer-language'] ?? (voices.length ? 'de' : undefined)) as
     'de' | 'en' | undefined;
   const replacement = values.replacement as Behaviour | undefined;
@@ -72,6 +72,8 @@ function options(argv: string[]) {
     [runs, offerRuns, answerRuns].some((count) => !Number.isInteger(count) || count < 0) ||
     runs + offerRuns + answerRuns === 0 ||
     !voicesFit(values.voices, voices, providers, answerRuns, values.record) ||
+    // The first answer is checked spoken only.
+    (input === 'typed' && answerRuns > 0) ||
     // The stand-in sends no audio to record, so a first answer needs the real provider.
     (replacement !== undefined &&
       (!behaviours.includes(replacement) || values.record || answerRuns > 0)) ||
@@ -137,8 +139,8 @@ async function recordings({
       ...languages.flatMap((language) =>
         (['ask', 'again', 'gone'] as const).map((turn) => offerUtterance(language, turn)),
       ),
-      ...(answerLanguage ? [answerLanguage] : (['de', 'en'] as const).slice(0, answerRuns)).flatMap(
-        (language) => ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn)),
+      ...(answerLanguage ? [answerLanguage] : (['de', 'en'] as const).slice(0, answerRuns)).map(
+        firstAnswerUtterance,
       ),
     ],
     folder ? { folder } : {},

@@ -22,6 +22,7 @@ const current: Checksum = {
   adapters: 'a1',
   call: 'c1',
   flows: 'f1',
+  connection: 'n1',
 };
 const stamp = { date: '2030-01-02', commit: 'abc', checksum: current };
 
@@ -68,7 +69,7 @@ test('every live provider of the product has a probe and needs a result', () => 
   });
 });
 
-test('passes with every probed flow, spoken and typed, and names the flows without a probe', () => {
+test('passes with every probed flow and names the flows without a probe', () => {
   folder((path) => {
     record([report(passing())], path);
     const outcome = check(path);
@@ -76,9 +77,24 @@ test('passes with every probed flow, spoken and typed, and names the flows witho
     expect(outcome.lines[1]).toStartWith(`gpt-live: ${coreSlots().length} of `);
     expect(outcome.lines.join()).toContain('not checked for any provider: Interrupt and go on');
   });
-  for (const flow of coreFlows.filter((entry) => entry.probe))
-    for (const input of ['speech', 'typed'])
-      expect(coreSlots().some((slot) => slot.flow === flow.id && slot.input === input)).toBe(true);
+  for (const { id, probe } of coreFlows.filter((entry) => entry.probe)) {
+    const checked = new Set(coreSlots().flatMap((slot) => (slot.flow === id ? [slot.input] : [])));
+    expect([...checked]).toEqual(probe!.inputs ?? ['speech', 'typed']);
+  }
+});
+
+test('the media connection makes only the flows that check it stale', () => {
+  folder((path) => {
+    record([report(passing())], path);
+    const { open, lines } = check(path, { ...current, connection: 'n2' });
+    expect(open).toEqual(['gpt-live']);
+    expect(lines.filter((line) => line.includes('stale'))).toEqual(
+      ['de', 'en'].map(
+        (language) =>
+          `  first-answer-${language} speech: stale, changed since the run of 2030-01-02: connection`,
+      ),
+    );
+  });
 });
 
 test('stops on a stale, a missing, a short and a failed result and names each', () => {
@@ -283,10 +299,10 @@ function tree(root: string) {
 }
 
 test('finds every part of the checksum in this repository', () => {
-  expect(Object.keys(checksum())).toEqual(['tools', 'instructions', 'adapters', 'call', 'flows']);
+  expect(Object.keys(checksum())).toEqual(Object.keys(current));
 });
 
-test('changes the checksum with behaviour, not with the web app, docs or HTTP routes', () => {
+test('changes the checksum with behaviour and the media connection, not with docs or routes', () => {
   folder((root) => {
     const { put, schema } = tree(root);
     const before = checksum(root);
@@ -305,6 +321,12 @@ test('changes the checksum with behaviour, not with the web app, docs or HTTP ro
     put('packages/core/src/settings/config.ts', 'new instructions');
     put('tests/live/tool-choice/x.ts', 'new flow');
     expect(changed()).toEqual(['instructions', 'adapters', 'flows']);
+    // The microphone gate and the end of a peer are part of the connection.
+    for (const path of ['apps/web/platform/device-capture.ts', 'apps/web/platform/device.ts']) {
+      const was = checksum(root);
+      put(path, 'changed microphone gate or peer end');
+      expect(changedParts(was, checksum(root))).toEqual(['connection']);
+    }
     rmSync(join(root, 'packages/core/src/envelope.ts'));
     expect(() => checksum(root)).toThrow('No file matches');
   });

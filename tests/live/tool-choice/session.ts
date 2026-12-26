@@ -8,6 +8,7 @@ import type { Capture } from './capture';
 import type { ReplacementServer } from './catalog';
 import type { Utterance } from './cases';
 import type { Connect } from './client';
+import { boundUsd } from './cost-bound';
 import { releaseQuietMs } from './flows';
 import { startMcpServer, type Effect } from './mcp-server';
 import {
@@ -68,7 +69,9 @@ export interface CallRecord {
   errors: string[];
   knownUsd: number;
   costComplete: boolean;
-  /** What the usage ledger of the run holds behind the two cost fields. */
+  /** The most the call can have cost. Absent when an open amount has no limit. */
+  boundUsd?: number;
+  /** What the usage ledger of the run holds behind the cost fields. */
   usage: object[];
 }
 
@@ -193,6 +196,19 @@ async function converse(
   return { turns, errors: seen.errors };
 }
 
+/** What the cost bound needs and the usage report does not hold. */
+function billing(runtime: Runtime) {
+  const heard = { usdPerMinute: null as number | null, allowanceUsd: 0 };
+  runtime.live.subscribe((event) => {
+    if (event.type === 'usage') heard.allowanceUsd += event.limitEstimateUsd ?? 0;
+  });
+  runtime.store.subscribe((event) => {
+    if (event.type === 'provider.opened')
+      heard.usdPerMinute = (event.data as { usdPerMinute: number | null }).usdPerMinute;
+  });
+  return heard;
+}
+
 export async function runCall(request: CallRequest, plan: CallPlan): Promise<CallRecord> {
   const root = mkdtempSync(join(tmpdir(), 'ovh-tool-choice-'));
   const effects: Effect[] = [];
@@ -252,6 +268,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
       collectCommandNames(event, offered);
       collectInput(event, onInput);
     });
+    const billed = billing(runtime);
     // The usage ledger starts with the runtime, so an earlier time would read as incomplete.
     const from = new Date().toISOString();
     let outcome: Awaited<ReturnType<typeof converse>>;
@@ -261,14 +278,16 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     } finally {
       runtime.close();
     }
-    const usage = readUsage(launch, { from, until: new Date().toISOString(), offset: 0 });
-    return {
+    const until = new Date().toISOString();
+    const usage = readUsage(launch, { from, until, offset: 0 });
+    const bound = boundUsd({ usage, until, ...billed });    return {
       ...outcome,
       effects,
       offered: [...offered].sort(),
       inputTokens,
       knownUsd: usage.knownUsd,
       costComplete: usage.complete,
+      ...(bound === undefined ? {} : { boundUsd: bound }),
       usage: usage.totals.map(({ source, payer, model, seconds, totalTokens, missing }) => ({
         source,
         payer,

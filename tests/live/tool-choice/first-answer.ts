@@ -1,16 +1,17 @@
 /**
- * Is the start of the first answer of a call there? The model says a given sentence, then a second
- * one as a comparison. What the page received is recorded, transcribed again and compared.
+ * Is the start of the first answer of a call there? The model says a given sentence. What the page
+ * received is recorded, transcribed again and compared, and the app's playback element must have
+ * played from the first sound on.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { waveOf } from '../pcm-wave';
-import { captureRate, type Capture, type CapturedAudio } from './capture';
+import { captureRate, type Capture, type CapturedAudio, type Held } from './capture';
 import { firstAnswerUtterance, sentences, type Utterance } from './cases';
 import { probeProviders, type ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest, type Runtime } from './session';
 import type { InputMode } from './speech';
-import type { Transcribe } from './transcribe';
+import { transcriptionUsd, type Transcribe } from './transcribe';
 
 type Language = Utterance['language'];
 
@@ -41,7 +42,7 @@ export function missingStart(expected: string, heard: string): string[] {
   return wanted;
 }
 
-/** One source of one answer. */
+/** One source of the answer. */
 export interface Heard {
   /** The new transcript of the recording, or null without a recording or a transcription. */
   text: string | null;
@@ -58,6 +59,8 @@ export interface Answer {
   /** What the browser played, and what arrived before it could drop anything. */
   played: Heard;
   delivered: Heard;
+  /** The app's playback element did not play at the start. */
+  held: Held | null;
   /** The browser played the sentence from its first word. Null: the run could not tell. */
   complete: boolean | null;
 }
@@ -66,8 +69,6 @@ export interface Answer {
 const audible = 328;
 
 interface Span {
-  from: number;
-  to: number;
   asked: number;
 }
 interface Recorded {
@@ -76,19 +77,19 @@ interface Recorded {
   wave?: Uint8Array<ArrayBuffer>;
 }
 
-/** Writes the part of one source that belongs to one answer. */
+/**
+ * Writes one source of the answer. It is taken from the start of the recording, not only from the
+ * request on.
+ */
 async function keep(audio: CapturedAudio | null, span: Span, path: string): Promise<Recorded> {
   const none: Heard = { text: null, missing: null, firstSoundMs: null, file: null };
-  if (!audio) return { heard: none };
-  const at = (time: number) =>
-    Math.max(0, Math.round(((time - audio.startMs) * captureRate) / 1000));
-  const samples = audio.samples.subarray(at(span.from), at(span.to));
-  if (!samples.length) return { heard: none };
+  if (!audio?.samples.length) return { heard: none };
+  const { samples } = audio;
   const wave = waveOf(samples);
   await Bun.write(path, wave);
   const first = samples.findIndex((value) => Math.abs(value) > audible);
   if (first < 0) return { heard: { ...none, text: '', file: path } };
-  const began = audio.startMs + ((at(span.from) + first) * 1000) / captureRate;
+  const began = audio.startMs + (first * 1000) / captureRate;
   return { heard: { ...none, firstSoundMs: Math.round(began - span.asked), file: path }, wave };
 }
 
@@ -107,10 +108,12 @@ export interface FirstAnswerResult extends CallRecord {
   /** Set for a run that compares voices. */
   voice?: string;
   input: InputMode;
-  answers: Answer[];
+  answer?: Answer;
   codec: string;
-  /** What the page reported about each answer and what it muted or held, on its own clock. */
+  /** What the page reported about the answer and what it muted or held, on its own clock. */
   diagnostics: object[];
+  /** Paid beside the call for the recordings. */
+  transcriptionUsd: number;
 }
 
 function diagnostics(runtime: Runtime): object[] {
@@ -133,78 +136,79 @@ interface Asked {
 const spokenMs = (request: CallRequest, utterance: Utterance) =>
   request.input === 'speech' ? (request.recording(utterance).length * 1000) / captureRate : 0;
 
-/** Every recording is on disk before the first transcription, which can fail. */
-async function recordings(
-  request: FirstAnswerRequest,
-  turns: Asked[],
-  capture: Capture | undefined,
-) {
-  const kept = [];
-  for (const [turn, { utterance, at, said }] of turns.entries()) {
-    // The first answer is taken from the start of the recording, not only from the request on.
-    const span = {
-      from: turn ? at : 0,
-      to: turns[turn + 1]?.at ?? Infinity,
-      asked: at + spokenMs(request, utterance),
-    };
-    const file = (source: string) =>
-      join(request.folder, `${request.name}-answer${turn + 1}-${source}.wav`);
-    kept.push({
-      said,
-      played: await keep(capture?.played ?? null, span, file('played')),
-      delivered: await keep(capture?.delivered ?? null, span, file('delivered')),
-    });
-  }
-  return kept;
+/** Null without a playback element that held the start back and without a transcript to judge. */
+function completeness(played: Heard, capture: Capture | undefined): boolean | null {
+  // A second connection is not recorded, so its silence says nothing about the start.
+  if (capture?.replaced) return null;
+  if (capture?.held) return false;
+  return played.missing ? played.missing.length === 0 : null;
 }
 
+interface Compared {
+  answer: Answer;
+  transcriptionUsd: number;
+}
+
+/**
+ * Both recordings are on disk before the first transcription, which can fail. Words that are
+ * missing get a second opinion on the same recording before they count as lost, and then what
+ * arrived is transcribed too.
+ */
 async function compare(
   request: FirstAnswerRequest,
-  turns: Asked[],
+  { utterance, at, said }: Asked,
   capture: Capture | undefined,
   errors: string[],
-): Promise<Answer[]> {
-  const answers: Answer[] = [];
-  const kept = await recordings(request, turns, capture);
-  for (const [turn, { said, ...sources }] of kept.entries()) {
-    const expected = sentences[request.language][turn]!;
-    const check = async ({ heard, wave }: Recorded): Promise<Heard> => {
-      let { text } = heard;
-      if (wave)
-        text = await request.transcribe(wave, request.language).catch((error: unknown) => {
-          errors.push(error instanceof Error ? error.message : String(error));
-          return null;
-        });
-      return { ...heard, text, missing: text === null ? null : missingStart(expected, text) };
-    };
-    const played = await check(sources.played);
-    const delivered = await check(sources.delivered);
-    // A second connection is not recorded, so its silence says nothing about the start.
-    const known = played.missing !== null && !capture?.replaced;
-    const complete = known ? played.missing!.length === 0 : null;
-    answers.push({ expected, said, played, delivered, complete });
+): Promise<Compared> {
+  const span = { asked: at + spokenMs(request, utterance) };
+  const file = (source: string) => join(request.folder, `${request.name}-${source}.wav`);
+  const recorded = {
+    played: await keep(capture?.played ?? null, span, file('played')),
+    delivered: await keep(capture?.delivered ?? null, span, file('delivered')),
+  };
+  const expected = sentences[request.language];
+  let cost = 0;
+  const check = async ({ heard, wave }: Recorded): Promise<Heard> => {
+    let { text } = heard;
+    if (wave) {
+      // A 16 bit wave file has 44 bytes of header. A refused request can be billed all the same.
+      cost += transcriptionUsd((wave.length - 44) / 2, captureRate);
+      text = await request.transcribe(wave, request.language).catch((error: unknown) => {
+        errors.push(error instanceof Error ? error.message : String(error));
+        return null;
+      });
+    }
+    return { ...heard, text, missing: text === null ? null : missingStart(expected, text) };
+  };
+  let played = await check(recorded.played);
+  let delivered = recorded.delivered.heard;
+  if (played.missing?.length) {
+    played = await check(recorded.played);
+    if (played.missing?.length) delivered = await check(recorded.delivered);
   }
-  return answers;
+  const held = capture?.held ?? null;
+  const complete = completeness(played, capture);
+  return {
+    answer: { expected, said, played, delivered, held, complete },
+    transcriptionUsd: cost,
+  };
 }
 
 export async function runFirstAnswer(request: FirstAnswerRequest): Promise<FirstAnswerResult> {
-  const turns: Asked[] = [];
+  const utterance = firstAnswerUtterance(request.language);
+  const asked: Asked = { utterance, at: 0, said: '' };
   let capture: Capture | undefined;
   let reports: object[] = [];
   let runtime: Runtime | undefined;
   mkdirSync(request.folder, { recursive: true });
   const call = await runCall(request, {
     servers: [],
-    turns: 2,
+    turns: 1,
     prepare: (started) => (runtime = started),
     async talk(caller) {
       try {
-        for (const turn of [0, 1] as const) {
-          const utterance = firstAnswerUtterance(request.language, turn);
-          const asked: Asked = { utterance, at: Date.now(), said: '' };
-          turns.push(asked);
-          asked.said = (await caller.say(utterance)).answer;
-        }
+        asked.at = Date.now();
+        asked.said = (await caller.say(utterance)).answer;
       } finally {
         capture = await caller.capture();
         reports = diagnostics(runtime!);
@@ -212,10 +216,13 @@ export async function runFirstAnswer(request: FirstAnswerRequest): Promise<First
     },
   });
   const errors = [...call.errors, ...(capture?.errors ?? ['No recording of the page'])];
-  const answers = await compare(request, turns, capture, errors).catch((error: unknown) => {
-    errors.push(error instanceof Error ? error.message : String(error));
-    return [];
-  });
+  // Without a request there is no answer to compare.
+  const compared = asked.at
+    ? await compare(request, asked, capture, errors).catch((error: unknown) => {
+        errors.push(error instanceof Error ? error.message : String(error));
+        return undefined;
+      })
+    : undefined;
   return {
     provider: request.provider,
     model: probeProviders[request.provider].model,
@@ -224,8 +231,9 @@ export async function runFirstAnswer(request: FirstAnswerRequest): Promise<First
     input: request.input,
     ...call,
     errors,
-    answers,
+    ...(compared && { answer: compared.answer }),
     codec: capture?.codec ?? '',
     diagnostics: reports,
+    transcriptionUsd: compared?.transcriptionUsd ?? 0,
   };
 }
