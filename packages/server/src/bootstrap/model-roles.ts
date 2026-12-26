@@ -6,11 +6,9 @@ import type {
   SelectedLive,
 } from '@ovh/core/contracts';
 import { fakeSummaryAdapter, textChoiceModels } from '@ovh/live';
+import { providerBackground, summariesEnabled, titlesEnabled } from './background-roles';
 import { modelConnectionSettings } from './model-role-connections';
-import { titleCredentialReference } from './title-model';
 import { textModelConnection } from './typed-model';
-import { summaryConnection, summariesEnabled, summaryModelReady } from './summary-connection';
-import { textTitleCredentialAvailable, type SummaryAccess } from './summary-access';
 import type { CatalogResult } from './live-models';
 
 /** A connection without an adapter setting that names text models lists them here. */
@@ -63,91 +61,68 @@ export function modelRoles(
   live: SelectedLive,
   catalogs: {
     dispatcher: CatalogResult;
-    summary: CatalogResult;
     text: CatalogResult | undefined;
-    access: SummaryAccess;
+    /** Whether the voice provider's API key can be read. */
+    backgroundKey: boolean;
   },
 ): ModelRoleSettings {
   const { profile } = effective.values;
-  const { access } = catalogs;
+  const local = profile.live.adapter === fakeSummaryAdapter;
+  const summaryAvailable = local || catalogs.backgroundKey;
   const dispatcher = modelConnectionSettings(
     base,
     effective,
-    'dispatcher',
     saved?.dispatcher,
     catalogs.dispatcher,
   );
-  const summary = modelConnectionSettings(
-    base,
-    effective,
-    'summary',
-    saved?.summary,
-    catalogs.summary,
-  );
   return {
     ...(dispatcher ? { dispatcher } : {}),
-    ...(summary ? { summary } : {}),
-    summaries: summaryMode(live, profile, access.available),
-    summaryEnablement: summaryEnablement(base.values.profile, profile, saved, access),
+    summaries:
+      !live.resolved.summary || !summariesEnabled(profile) || !summaryAvailable
+        ? 'off'
+        : local
+          ? 'local'
+          : 'model',
+    summaryEnablement: summaryEnablement(base, profile, saved, summaryAvailable),
     typed: typedConnection(profile, live, catalogs.text),
     callControl: callControl(dispatcher, live),
-    titles: {
-      selected: profile.conversation_title_model ?? 'off',
-      inherited: base.values.profile.conversation_title_model ?? 'off',
-      origin: effective.origins['profile.conversation_title_model'] ?? 'defaults',
-      overridden: saved?.titles != null,
-      available: (['text', 'summary'] as const).filter(
-        (choice) =>
-          (choice === 'summary'
-            ? access.available
-            : textTitleCredentialAvailable(profile, access)) &&
-          titleCredentialReference({ ...profile, conversation_title_model: choice }),
-      ),
-    },
+    titles: titleSettings(base, effective, saved, catalogs.backgroundKey),
+  };
+}
+
+function titleSettings(
+  base: EffectiveConfig,
+  effective: EffectiveConfig,
+  saved: ModelRoleOverrides | undefined,
+  key: boolean,
+): ModelRoleSettings['titles'] {
+  const { profile } = effective.values;
+  const model = providerBackground(profile)?.label;
+  return {
+    enabled: titlesEnabled(profile),
+    inherited: titlesEnabled(base.values.profile),
+    origin: effective.origins['profile.conversation_titles'] ?? 'defaults',
+    overridden: saved?.titles != null,
+    available: Boolean(model) && key,
+    ...(model ? { model } : {}),
   };
 }
 
 function summaryEnablement(
-  base: EffectiveConfig['values']['profile'],
+  base: EffectiveConfig,
   profile: EffectiveConfig['values']['profile'],
   saved: ModelRoleOverrides | undefined,
-  access: SummaryAccess,
-): NonNullable<ModelRoleSettings['summaryEnablement']> {
-  const summaryAvailable = access.available;
-  return {
-    ...(access.credentialChoices ? { credentialChoices: access.credentialChoices } : {}),
-    ...(summaryConnection(profile)?.adapter === 'responses'
-      ? { credentialSource: summaryConnection(profile)?.credentialSource ?? ('summary' as const) }
-      : {}),
-    enabled: summariesEnabled(profile),
-    inherited: summariesEnabled(base),
-    overridden: saved?.summaries != null,
-    available: Boolean(summaryConnection(profile)) && summaryAvailable,
-    ...(!summaryConnection(profile)
-      ? { problem: 'Set up a compatible OpenAI connection to use model summaries.' }
-      : access.problem
-        ? { problem: access.problem }
-        : !summaryAvailable
-          ? {
-              problem:
-                'The summary API key is unavailable. Check the existing connection in API keys.',
-            }
-          : {}),
-  };
-}
-
-function summaryMode(
-  live: SelectedLive,
-  profile: EffectiveConfig['values']['profile'],
   available: boolean,
-): ModelRoleSettings['summaries'] {
-  if (
-    !live.resolved.summary ||
-    !summariesEnabled(profile) ||
-    !available ||
-    !summaryModelReady(profile)
-  )
-    return 'off';
-  if (profile.summary?.adapter === fakeSummaryAdapter) return 'local';
-  return profile.summary?.adapter === 'responses' ? 'model' : 'off';
+): NonNullable<ModelRoleSettings['summaryEnablement']> {
+  const model = providerBackground(profile)?.label;
+  return {
+    enabled: summariesEnabled(profile),
+    inherited: summariesEnabled(base.values.profile),
+    overridden: saved?.summaries != null,
+    available,
+    ...(model ? { model } : {}),
+    ...(model && !available
+      ? { problem: 'The API key of the voice provider is unavailable. Check it in API keys.' }
+      : {}),
+  };
 }

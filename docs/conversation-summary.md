@@ -20,40 +20,34 @@ four to estimate tokens. Real usage comes from the provider's
 The fake keeps verbatim discussion and its usage is unrelated to real summary
 quality or billing.
 
-The default production model is GPT-6 Luna. Its context window has 1,050,000
-tokens and its output allowance is 128,000 tokens. The model has separate
-long-context rates. The adapter uses the provider's default reasoning effort
-unless the profile supplies a value. It tracks measured usage with or without an
-optional hourly budget.
-[OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-6-luna), read 2026-12-12.
+Summaries run on the voice provider's text model: GPT-6 Luna with GPT-Live and
+Gemini Helium with Gemini Live. GPT-6 Luna has a context window of 1,050,000
+tokens and an output allowance of 128,000, with separate long-context rates.
+Gemini Helium has 1,048,576 and 65,536. Measured usage is tracked with or
+without an optional hourly budget.
+[OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-6-luna),
+[Google model documentation](https://aistudio.google.com/docs/models/gemini-helium),
+read 2026-12-26.
 
 The tests cover role-preserving renewal, long-gap recovery, idle wake, silence
 during same-session standby recovery, one bridge per provider generation,
 lossless append splitting, context overflow, durable opt-in budgets, and
 aborting a request on finish. No paid model request ran in these tests.
 
-## Proposed paid probe, not run
+## Paid probe
 
-After explicit approval, ovh-main can run one synthetic transcript batch through
-the Responses adapter, with one request, `max_output_tokens=18512`, and a maximum
-reservation of USD 0.01. Use the existing credential runner, never a new secret
-file. Proposed command interface:
+The probe makes four titles and four summaries per provider from invented German
+and English conversations, 16 requests in total. It sends nothing without
+`--execute`, never retries, reserves the worst-case price of each request before
+sending it and prints the duration and cost of each.
 
 ```sh
-bun run test:summary-live --max-usd 0.01 --requests 1
+bun run test:titles-summaries-live --max-usd 0.5            # plan only
+bun run test:titles-summaries-live --max-usd 0.5 --execute  # paid run
 ```
 
-The command exists but was exercised only with `--fake`. The paid invocation
-above remains a proposal for ovh-main after approval. It sends exactly one
-synthetic batch, rejects quotes above the explicit cap before HTTP, applies the
-same durable rolling-hour reservation, times out after 15 seconds and never
-retries. Known unsent failures refund the reservation. Unknown outcomes retain it. Its state defaults
-to `.ovh/state/summary-probe.sqlite`; `--state <path>` isolates a probe.
-`--api-key-env <name>` selects an existing credential environment variable.
-
-Offline verification uses the identical command with `--fake` and prints
-estimated tokens. A paid invocation prints returned token usage, calculated
-cost, the summary and the preflight quote. Compare the early decision and open
-point with the fixed transcript. A real one-hour run requires separate approval.
-The synthetic estimate does not substitute for a real quality or invoice
-measurement.
+It reads `OPENAI_API_KEY` and `GEMINI_API_KEY` from the environment.
+`--provider openai` or `--provider gemini` limits the run, `--report <file>`
+writes the results as JSON. A title passes with one to eight words, a summary
+when it keeps the names and numbers of the conversation. Read the wording
+yourself; no run has judged its quality yet.

@@ -308,16 +308,16 @@ is opened, reading its ID returns 404.
 
 ## Optional topic titles
 
-Set `profile.conversation_title_model = "text"` to use the configured
-`profile.dispatcher`, or `"summary"` to use the Responses summary connection.
-Models settings can reuse an existing native OpenAI credential for this connection,
-including when automatic summaries are off. Omit the setting or use `"off"` to
-use the local title. The model names the topic, so greetings and audio checks
-need no word list: an empty answer means there is no topic. Text models need
-verified input and output token prices and a context window before the harness
-can use them for titles. The title request uses the profile language and follows
-the selected connection's context and output limits and the summary
-connection's hourly budget when configured.
+The text model of the voice provider names each conversation: `gpt-6-luna`
+with GPT-Live and `gemini-helium` with Gemini Live, both with the voice API key.
+The model is fixed, so its price and context window are known. Model titles are
+on by default. Set `profile.conversation_titles = false` or switch them off in
+Models settings to use the local title. The model names the topic, so greetings
+and audio checks need no word list: an empty answer means there is no topic. The
+title request uses the profile language, sends no tools and never retries.
+`profile.summary.maxUsdPerHour`, when set, covers titles too. GPT-6 Luna runs
+without reasoning and with at most 128 output tokens. Gemini Helium uses
+`minimal` thinking, at most 1,024 output tokens and no implicit cache write.
 
 A call gets one title request after it ends, by hangup, a limit, the provider,
 a closed tab or a switch to another conversation. A reconnect does not end the

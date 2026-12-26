@@ -22,9 +22,6 @@ api_key = "env:GEMINI_API_KEY"
 [profile.idle]
 policy = "active"
 
-[profile.summary]
-adapter = "none"
-
 # Optional. Use a URL for a SearXNG instance you run.
 # [profile.tools.search]
 # provider = "searxng"

@@ -4,30 +4,24 @@ import { effortLabel } from './effort-label';
 import { SettingSelect } from './setting-select';
 import { settingSource } from './setting-source';
 import {
-  type Role,
   type SaveRoles,
   inherit,
   providerDefault,
-  roleNames,
   modelSource,
   effortDefault,
 } from './model-role-shared';
 import { useDraft } from './settings-draft';
 
+const label = 'Text model';
+
 export function Connection({
-  role,
   config,
   uses,
-  titles,
-  currentSummary,
   disabled,
   save,
 }: {
-  role: Role;
   config: ModelConnectionSettings;
   uses: string;
-  titles: boolean;
-  currentSummary?: string | undefined;
   disabled: boolean;
   save: SaveRoles;
 }) {
@@ -38,8 +32,6 @@ export function Connection({
   const draft = listed(edited.value.connection) ? edited.value.connection : saved;
   const setDraft = (connection: Draft) => edited.change({ connection });
   const choice = config.choices.find(({ model }) => model === draft.model)!;
-  const label = roleNames[role];
-  const blocked = titles && !choice.titleEligible;
   return (
     <section className="space-y-3">
       <div className="space-y-1">
@@ -48,11 +40,6 @@ export function Connection({
         <p className="text-xs break-words text-muted">
           {config.model} · {config.provider} · {modelSource(config.modelOrigin)}
         </p>
-        {currentSummary && currentSummary !== config.model && (
-          <p className="text-xs break-words text-muted">
-            Current call summaries use {currentSummary}.
-          </p>
-        )}
       </div>
       <ConnectionCatalog config={config} />
       {config.choices.length > 1 && config.choices.some(({ available }) => available !== false) && (
@@ -80,15 +67,8 @@ export function Connection({
             This connection lists no suitable {label.toLowerCase()} choices.
           </p>
         )}
-      <ConnectionEffort {...{ config, draft, label, disabled }} change={setDraft} />
-      {!choice.titleEligible && (
-        <p className="text-xs text-muted">
-          {blocked
-            ? 'Choose local titles before switching models. This model needs token prices and a context limit.'
-            : 'Model titles require both token prices and a context limit for this model.'}
-        </p>
-      )}
-      <ConnectionActions {...{ role, config, saved, draft, disabled, blocked, titles, save }} />
+      <ConnectionEffort {...{ config, draft, disabled }} change={setDraft} />
+      <ConnectionActions {...{ config, saved, draft, disabled, save }} />
     </section>
   );
 }
@@ -112,22 +92,16 @@ function ConnectionCatalog({ config }: { config: ModelConnectionSettings }) {
 }
 
 function ConnectionActions({
-  role,
   config,
   saved,
   draft,
   disabled,
-  blocked,
-  titles,
   save,
 }: {
-  role: Role;
   config: ModelConnectionSettings;
   saved: Draft;
   draft: Draft;
   disabled: boolean;
-  blocked: boolean;
-  titles: boolean;
   save: SaveRoles;
 }) {
   const overridden =
@@ -135,28 +109,14 @@ function ConnectionActions({
   const baseline = config.choices.find(({ model }) => model === config.inheritedModel)!;
   if (config.choices.length === 1 && !baseline.efforts && !overridden) return null;
   const dirty = saved.model !== draft.model || saved.effort !== draft.effort;
-  const label = roleNames[role].toLowerCase();
   return (
     <div className="flex flex-wrap gap-2">
-      <Button
-        disabled={disabled || !dirty || blocked}
-        onClick={() => saveConnection(role, draft, config, save)}
-      >
-        Save {label} settings
+      <Button disabled={disabled || !dirty} onClick={() => saveConnection(draft, config, save)}>
+        Save {label.toLowerCase()} settings
       </Button>
       {overridden && (
-        <Button
-          variant="ghost"
-          disabled={disabled || (titles && !baseline.titleEligible)}
-          onClick={() =>
-            save({
-              [role]: config.overrides.credentialSource
-                ? { credentialSource: config.overrides.credentialSource }
-                : null,
-            })
-          }
-        >
-          Reset {label} settings
+        <Button variant="ghost" disabled={disabled} onClick={() => save({ dispatcher: null })}>
+          Reset {label.toLowerCase()} settings
         </Button>
       )}
     </div>
@@ -168,13 +128,11 @@ type Draft = { model: string; effort: string };
 function ConnectionEffort({
   config,
   draft,
-  label,
   disabled,
   change,
 }: {
   config: ModelConnectionSettings;
   draft: Draft;
-  label: string;
   disabled: boolean;
   change: (draft: Draft) => void;
 }) {
@@ -206,20 +164,12 @@ function ConnectionEffort({
   );
 }
 
-function saveConnection(
-  role: Role,
-  draft: Draft,
-  config: ModelConnectionSettings,
-  save: SaveRoles,
-) {
+function saveConnection(draft: Draft, config: ModelConnectionSettings, save: SaveRoles) {
   const value: ModelConnectionOverride = {
-    ...(config.overrides.credentialSource
-      ? { credentialSource: config.overrides.credentialSource }
-      : {}),
     ...(draft.model === config.inheritedModel ? {} : { model: draft.model }),
     ...(draft.effort === inherit
       ? {}
       : { reasoningEffort: draft.effort as ModelConnectionOverride['reasoningEffort'] & string }),
   };
-  save({ [role]: value });
+  save({ dispatcher: value });
 }

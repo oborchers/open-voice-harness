@@ -56,7 +56,7 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
     resolved: resolvedLive(runtime.profile),
     definitions: () => [],
     hostedTools: [],
-    summarySecrets: () => () => {
+    backgroundKey: () => () => {
       throw new Error('Unexpected summary request');
     },
   });

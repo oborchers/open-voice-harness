@@ -1,8 +1,10 @@
 import { liveVoice, matchesVoice } from './live-selection-changes';
-import { conversationSummary, summaryModelId } from './summary';
+import { conversationSummary } from './summary';
+import { summaryModelId } from './background-roles';
 import type { Store } from '@ovh/core';
 import type {
   LiveAdapter,
+  ModelHttp,
   LiveAdapterPorts,
   AttentionSignal,
   LiveSocketFactory,
@@ -16,7 +18,6 @@ import type {
   DelegatedUsage,
   VoiceUsageObserver,
   SlotResolver,
-  SummaryTransport,
   Scheduler,
   ResolvedLive,
   SelectedLive,
@@ -81,8 +82,8 @@ export function voiceRelay(
     backgroundWork?: () => boolean;
     watchServers?: RelayOptions['watchServers'];
     hearingCapture?: import('@ovh/core/contracts').HearingCapture | undefined;
-    summarySecrets: SlotResolver;
-    summaryTransport?: SummaryTransport | undefined;
+    backgroundKey: SlotResolver | undefined;
+    textModelHttp?: ModelHttp | undefined;
     timers?: Scheduler | undefined;
     spend?: LiveSpend | undefined;
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
@@ -112,13 +113,10 @@ export function voiceRelay(
     token: newToken,
     summary: !resolved.summary
       ? undefined
-      : conversationSummary(
-          store,
-          sessionId,
-          config.profile,
-          tools.summaryTransport,
-          tools.summarySecrets,
-        ),
+      : conversationSummary(store, sessionId, config.profile, {
+          key: tools.backgroundKey,
+          http: tools.textModelHttp,
+        }),
     ...voiceHooks(tools),
     input: () => {
       const available = catalog();

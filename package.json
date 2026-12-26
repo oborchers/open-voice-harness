@@ -26,7 +26,7 @@
     "test:mcp-clients": "bun tests/live/mcp-clients-probe.ts",
     "test:agent-live": "bun tests/live/agent-probe.ts",
     "test:typed-text-live": "bun run build && bun tests/live/typed-text-probe.ts",
-    "test:summary-live": "bun tests/live/summary-probe.ts",
+    "test:titles-summaries-live": "bun tests/live/titles-summaries-probe.ts",
     "build:distribution": "bun run build && bun scripts/distribution.ts",
     "test:distribution": "bun test tests/integration/distribution*.test.ts",
     "test:rtc-browser": "bun tests/browser/rtc-probe-server.ts",

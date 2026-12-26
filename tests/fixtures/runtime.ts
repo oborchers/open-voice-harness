@@ -45,8 +45,12 @@ export function startTestRuntime(options: LaunchOptions, ports: NonNullable<Para
     after: (ms, work) =>
       ms === geminiStepWindowMs ? scheduler.after(20, work) : clock.after(ms, work),
   };
+  // Titles and summaries are on by default. A test model server is local, so block providers.
+  const textModelHttp: NonNullable<typeof ports.textModelHttp> = (url, init) =>
+    /api\.openai\.com|googleapis\.com/.test(String(url)) ? offline() : fetch(url, init);
   return start(options, {
     ...ports,
+    textModelHttp: ports.textModelHttp ?? textModelHttp,
     ...(liveScheduler ? { liveScheduler } : {}),
     liveHttp: fake?.http ?? ports.liveHttp ?? offline,
     ...(webRtc ? { webRtc } : {}),

@@ -314,7 +314,8 @@ test('Gemini example profile creates the interaction with the API key and runs a
 test('typed Gemini input queues through slow startup and reconnect, and is interrupted on explicit hangup', async () => {
   const time = virtualTime();
   const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-typed-ready-'));
-  writeFileSync(join(root, 'config.toml'), exampleProfile().replace('language = "de-DE"\n', ''));
+  const profile = exampleProfile().replace('language = "de-DE"\n', 'conversation_titles = false\n');
+  writeFileSync(join(root, 'config.toml'), profile);
   const peer = geminiPeer();
   let gate = Promise.withResolvers<void>();
   const http: LiveAdapterPorts['http'] = async (request) => {

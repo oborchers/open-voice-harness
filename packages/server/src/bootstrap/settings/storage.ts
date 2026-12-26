@@ -42,7 +42,7 @@ export function loadLive(
   registry: LiveRegistry,
   issues: Map<string, string>,
 ): LiveSettingsInput {
-  const parsed = savedGroup('Live', value, parseLiveSettingsInput, {});
+  const parsed = savedGroup('Live', withoutRetiredRoles(value), parseLiveSettingsInput, {});
   const adapters = new Map<string, AdapterSettingsBlock>();
   for (const [id, block] of Object.entries(parsed.adapters ?? {})) {
     try {
@@ -71,6 +71,18 @@ export function loadLive(
     return { ...normalized, adapter: parsed.adapter };
   console.warn('Ignoring saved Live adapter selection. Using the profile adapter.');
   return normalized;
+}
+
+/** Old summary connections and title sources are dropped, so that the other choices survive. */
+function withoutRetiredRoles(value: unknown): unknown {
+  const roles = (value as { modelRoles?: { [key: string]: unknown } } | undefined)?.modelRoles;
+  if (!roles) return value;
+  const retained = { ...roles };
+  if (typeof retained['titles'] === 'string') delete retained['titles'];
+  delete retained['summary'];
+  if (Object.keys(retained).length === Object.keys(roles).length) return value;
+  console.warn('Ignoring saved title and summary model settings. They follow the voice provider.');
+  return { ...(value as object), modelRoles: retained };
 }
 
 export function readBrowserGroups(path: string): BrowserGroups {

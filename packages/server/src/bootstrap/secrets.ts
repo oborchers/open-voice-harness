@@ -1,6 +1,5 @@
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
-import { summaryCredentialAdapter, searchNeedsKey, summaryKeySlot } from '@ovh/live';
-import { compatibleSummaryCredential, summaryConnection } from './summary-connection';
+import { searchNeedsKey } from '@ovh/live';
 import type { LiveAdapterDescriptor, RuntimeConfig, SlotResolver } from '@ovh/core/contracts';
 import type { SecretSlot } from '../ingress/provider-credentials';
 import { secretStore, validateSecretName } from '../platform/secrets';
@@ -121,36 +120,6 @@ export function dispatcherSecrets(profile: Profile, options: SecretOptions): Bou
     { api_key: config?.api_key },
     options,
     { store: config?.secret_store ?? profile.secret_store },
-  );
-}
-
-export function summarySecrets(profile: Profile, options: SecretOptions): BoundSlots {
-  const config = summaryConnection(profile);
-  const source = config?.credentialSource;
-  if (source && !compatibleSummaryCredential(profile, source))
-    return slotSecrets('summary', [{ slot: 'api_key' }], {}, options, {
-      store: profile.secret_store,
-    });
-  if (source && source !== 'summary') {
-    const bound =
-      source === 'dispatcher'
-        ? dispatcherSecrets(profile, options)
-        : liveSecrets(profile, summaryCredentialAdapter(profile)!, options);
-    const entry = [...bound.entries.values()][0];
-    return {
-      resolve: bound.resolve,
-      entries: new Map(entry ? [['summary.api_key', entry]] : []),
-      separate: new Map(),
-    };
-  }
-  return slotSecrets(
-    'summary',
-    config?.adapter === 'responses'
-      ? [source === 'summary' ? { slot: 'api_key' } : summaryKeySlot]
-      : [],
-    { api_key: config?.api_key },
-    options,
-    { store: profile.secret_store },
   );
 }
 
