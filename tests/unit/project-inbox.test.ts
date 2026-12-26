@@ -301,4 +301,3 @@ test('unread pages use a stable cursor while delivered entries become read', () 
     f.close();
   }
 });
-

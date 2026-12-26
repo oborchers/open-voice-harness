@@ -56,10 +56,7 @@ export class ProjectInbox {
 
   constructor(private readonly messages: ProjectInboxMessagesPort) {}
 
-  read(
-    { view, offset, id, topic, cursor }: InboxReadInput,
-    context?: ToolExecutionContext,
-  ) {
+  read({ view, offset, id, topic, cursor }: InboxReadInput, context?: ToolExecutionContext) {
     const { store, clock } = this.messages.ports;
     const start = offset ?? 0;
     const asOf = clock.now();
