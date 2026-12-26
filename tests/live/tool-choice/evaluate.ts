@@ -133,10 +133,13 @@ function flaws(probe: ProbeCase, { calls, offered }: Observation, catalog: strin
 const counts = (probe: ProbeCase, tool: string) =>
   !lookups.includes(tool) || (probe.kind === 'skill' && tool === 'skill_load');
 
+/** A tool of the replacement servers that only reads, as its name says. */
+const reading = /__(?:list|read|search|get|lookup)_/;
+
 /**
  * Everything that acted. A replacement server records what really reached it. Own tools only have
- * their journal. A refused call did nothing. A wrong skill that was loaded on the way to the right
- * one only read, so it shows as a flaw and fails nothing.
+ * their journal. A refused call did nothing. In a skill case a call that only reads, before or
+ * after the loading, and a wrong skill on the way to the right one show as flaws and fail nothing.
  */
 function acted(probe: ProbeCase, { calls, effects }: Observation) {
   const own = calls
@@ -145,7 +148,8 @@ function acted(probe: ProbeCase, { calls, effects }: Observation) {
     .filter(({ tool }) => !tool.includes('__'));
   return [...effects, ...own].filter(
     ({ tool, input }) =>
-      !lookups.includes(tool) || (counts(probe, tool) && Boolean(probe.target?.matches(input))),
+      !(probe.kind === 'skill' && reading.test(tool)) &&
+      (!lookups.includes(tool) || (counts(probe, tool) && Boolean(probe.target?.matches(input)))),
   );
 }
 

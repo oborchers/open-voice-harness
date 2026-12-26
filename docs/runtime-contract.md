@@ -2413,9 +2413,14 @@ an arbitrary header byte cap. Large bodies do not enter the startup catalog.
 Invalid metadata is diagnosed and excluded.
 
 Voice, its Responses delegate and built-in task models receive the resolved
-rules, the agent catalog and a short overview of every skill: its name and one
-sentence, the first of its description, cut between two words after 100
-characters. They are told that a skill may cover more than that sentence says.
+rules, the agent catalog and a short overview of every skill: its name, the first
+sentence of its description, up to 80 characters, and, when there is one, the
+first later sentence that says when the skill applies, up to 120. Such a sentence
+begins with `Use`, `Verwende`, `Verwenden`, `Nutze` or `Nutzen`. A description
+that already begins with one of these words shows that sentence up to 120
+characters. A sentence ends at `.`, `!` or `?` before a capital letter and is cut
+between two words. The models are told that a skill may cover more than the
+overview says.
 The path of a `SKILL.md` is listed only when `skill_load` is not offered. Call
 instructions distinguish the declared tools
 and configured runtime agents from skill metadata and native agent definitions.

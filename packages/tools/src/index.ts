@@ -13,10 +13,10 @@ export class EmptyTools implements ToolInvoker {
 export { resolveSources } from './sources';
 export type { SourceLayer } from './sources';
 export {
-  shortSentence,
   skillCatalog,
   skillHits,
   skillSearchHint,
+  skillSummary,
   skillTools,
   sourceMetadata,
   sourcePrompt,

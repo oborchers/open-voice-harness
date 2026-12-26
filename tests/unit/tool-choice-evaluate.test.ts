@@ -262,6 +262,21 @@ test('a skill case passes with the right skill and shows a wrong one on the way'
   const part = call('read', { path: '/srv/skills/receipt-capture/SKILL.md', limit: 100 });
   for (const calls of [[], [load('invoice-create')], [load('receipt-capture', 'failed')], [part]])
     expect(score('skill-receipt-de', { calls, answer }).failures).toEqual(['missing_call']);
+  // Looking around before or after the right skill is only a hint.
+  const note = call('desk__list_notes', {});
+  const effects = [{ tool: 'desk__list_notes', input: {} }];
+  for (const calls of [
+    [note, right],
+    [right, note],
+  ])
+    expect(score('skill-receipt-de', { calls, effects, answer })).toMatchObject({
+      passed: true,
+      flaws: expect.arrayContaining(['wrong_target']) as string[],
+    });
+  const written = [{ tool: 'desk__create_note', input: { title: 'x', body: 'y' } }];
+  expect(score('skill-receipt-de', { calls: [right], effects: written, answer }).failures).toEqual([
+    'wrong_effect',
+  ]);
   const acting = [right, call('agent_submit', { agent: 'codex' })];
   expect(score('skill-receipt-de', { calls: acting, answer }).failures).toEqual(['wrong_effect']);
 });

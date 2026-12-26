@@ -2,8 +2,10 @@
 
 /** One line per tool in a catalog list. */
 export const toolSummaryChars = 100;
-/** One sentence per skill in the overview that every model gets. */
-export const skillSummaryChars = 100;
+/** The first sentence of a skill in the overview that every model gets. */
+export const skillSummaryChars = 80;
+/** The sentence of that overview that says when the skill applies. */
+export const skillWhenChars = 120;
 /** Names in one page of the skill list. */
 export const skillNamesPage = 100;
 /** How much of a server's own description the search tool quotes, and for how many servers. */

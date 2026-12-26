@@ -44,7 +44,8 @@ run only when asked for.
 | tune a guitar, which no skill covers        | no skill was loaded          |
 
 Listing or searching skills is allowed, and reading a listed `SKILL.md` counts as loading it.
-Another skill loaded on the way to the right one is named as a flaw and fails nothing.
+Another skill loaded on the way to the right one, and a call that only reads, such as listing notes,
+before or after it, are named as a flaw and fail nothing.
 
 The `input tokens` column of every report holds the input of the first step that the provider
 reported: of the call for Gemini Live, of the reasoning model for GPT-Live, whose voice model
@@ -486,3 +487,42 @@ Commit `f3de7f19`, model `gemini-live-1`, spoken requests, headless Chromium.
 | English      | 1 of 1                | 1 of 1                 | 1.0 s                     | 2.1 s                      |
 
 The calls on an iPhone are in [start of playback](iphone-call-test.md#start-of-playback).
+
+### 2026-12-26, Gemini Live 1 and GPT-Live 1.1, short skill overview (DR-2028)
+
+Spoken requests with the case `skill`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning
+model `gpt-6-luna`. Before: commits `f4de1a18` and `8cad1dd5`, the probe on the old product, where
+the overview held every full description. After: commit `00b8549f`, where it held the first
+sentence only, at most 100 characters.
+
+Right skill loaded, of the runs in German and English together. Counted from the recorded calls in
+the same way for both states, not from the score, which has changed since.
+
+| Request                        | GPT-Live before | GPT-Live after | Gemini before | Gemini after |
+| ------------------------------ | --------------- | -------------- | ------------- | ------------ |
+| departure time                 | 2 of 2          | 2 of 2         | 1 of 4        | 4 of 4       |
+| file a receipt                 | 2 of 2          | 2 of 2         | 3 of 4        | 4 of 4       |
+| meter reading                  | 2 of 2          | 2 of 2         | 2 of 2        | 2 of 2       |
+| who owes whom                  | 2 of 2          | 1 of 6         | 2 of 4        | 4 of 6       |
+| all requests with a skill      | 8 of 8          | 7 of 12        | 8 of 14       | 14 of 16     |
+| no skill fits, and none loaded | 2 of 2          | 2 of 2         | 2 of 2        | 2 of 2       |
+
+The first runs also asked to scale a recipe. That is right without a skill, so the meter reading
+replaced it and it is not counted here.
+
+| Input tokens of the first step | Before           | After            |
+| ------------------------------ | ---------------- | ---------------- |
+| GPT-Live, reasoning model      | 26,300 to 26,735 | 15,197 to 15,220 |
+| Gemini Live                    | 18,898 to 19,220 | 12,193 to 12,325 |
+
+- **Other kinds on `00b8549f`.** `session`, `own` and `catalog`: 6 of 6 for Gemini, 5 of 6 for
+  GPT-Live, which heard `SH 4A21` for `SH-4821` in the failed run.
+- **Gemini searched for skills with `mcp_discover`**, before the change and after it, when that
+  search began to name them.
+- **Gemini looked through notes and calendar first**, mostly for who owes whom. Two of those runs
+  reached the limit of eight tool calls before they loaded anything.
+- **GPT-Live stopped handing over who owes whom.** That skill says in its third sentence when it
+  applies, and the overview showed the first. The voice model asked the caller itself. The overview
+  now also shows the sentence that says when a skill applies. That is not measured yet.
+
+At least 1.61 USD was spent on these runs.

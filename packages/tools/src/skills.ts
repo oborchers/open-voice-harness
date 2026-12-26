@@ -9,6 +9,7 @@ import {
   skillHitsBesideTools,
   skillNamesPage,
   skillSummaryChars,
+  skillWhenChars,
 } from './context-limits';
 import { rankTools } from './mcp-ranking';
 import type { Tools } from './registry';
@@ -18,27 +19,42 @@ type Skills = ResolvedSources['skills'];
 
 /** The overview is short, so a model has to know that there is more to read. */
 export const skillSearchHint =
-  'Each skill is listed with one short sentence and may cover more than it says. Before you say that something cannot be done, or when several skills sound alike, call skills_list with a query to read their full descriptions.';
+  'Each skill is listed with a short summary and may cover more than it says. Before you say that something cannot be done, or when several skills sound alike, call skills_list with a query to read their full descriptions.';
 
-/** The first sentence of a description, cut between two words when it is too long. */
-export function shortSentence(description: string): string {
-  const flat = description.replace(/\s+/g, ' ').trim();
-  const sentence = /^.+?(?:[.!?](?= \p{Lu}|$)|[。！？])/u.exec(flat)?.[0] ?? flat;
+/**
+ * How a description usually starts the sentence that says when its skill applies. Many say it only
+ * after what the skill does, and without it a model does not know that there is something to load.
+ */
+const whenStarts = /^(?:Use|Verwende|Verwenden|Nutze|Nutzen)\b/u;
+
+/** Cut between two words when it is too long. */
+function cut(sentence: string, limit: number): string {
   const characters = Array.from(sentence);
-  if (characters.length <= skillSummaryChars) return sentence;
-  const start = characters.slice(0, skillSummaryChars).join('');
+  if (characters.length <= limit) return sentence;
+  const start = characters.slice(0, limit).join('');
   const space = start.lastIndexOf(' ');
   // Text without spaces, as in Chinese, has no other place to cut.
-  const kept =
-    space > 0 ? start.slice(0, space) : characters.slice(0, skillSummaryChars - 1).join('');
+  const kept = space > 0 ? start.slice(0, space) : characters.slice(0, limit - 1).join('');
   return `${kept.replace(/[\s,;:(]+$/, '')}…`;
+}
+
+/** The first sentence of a description, and the one that says when the skill applies. */
+export function skillSummary(description: string): string {
+  const flat = description.replace(/\s+/g, ' ').trim();
+  const [first = '', ...rest] = flat.split(/(?<=[.!?])(?= \p{Lu})|(?<=[。！？])/u);
+  if (whenStarts.test(first)) return cut(first, skillWhenChars);
+  const when = rest
+    .map((sentence) => sentence.trim())
+    .find((sentence) => whenStarts.test(sentence));
+  const summary = cut(first, skillSummaryChars);
+  return when ? `${summary} ${cut(when, skillWhenChars)}` : summary;
 }
 
 export function skillCatalog(sources: Pick<ResolvedSources, 'skills'>) {
   return {
     skills: sources.skills.map(({ name, description }) => ({
       name,
-      description: shortSentence(description),
+      description: skillSummary(description),
     })),
   };
 }
@@ -116,7 +132,7 @@ export function sourceMetadata(
       ? {
           skills: sources.skills.map(({ name, description, path }) => ({
             name,
-            description: shortSentence(description),
+            description: skillSummary(description),
             path,
           })),
         }

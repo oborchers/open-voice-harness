@@ -573,7 +573,7 @@ test('trusted rules and skill metadata are included in full', () => {
   catalogSources.skills[0]!.description = 'x'.repeat(1024);
   const catalog = skillCatalog(catalogSources);
   expect(catalog.skills).toHaveLength(10);
-  expect(catalog.skills[0]!.description).toBe(`${'x'.repeat(99)}…`);
+  expect(catalog.skills[0]!.description).toBe(`${'x'.repeat(79)}…`);
   expect(JSON.stringify(catalog)).not.toContain('/skills/');
   expect(
     sourcePrompt({
