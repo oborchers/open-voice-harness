@@ -1,6 +1,32 @@
+import type { RuntimeConfig } from '@ovh/core/contracts';
 import { removedGeminiModel } from './gemini-models';
 
 const removedKeys = ['transport', 'audioFormat', 'interruptionSource'];
+
+type Blocks = NonNullable<RuntimeConfig['profile']['live']['adapters']>;
+
+/** Lines that `ovh setup` of v0.14.0 wrote itself. */
+const setupLines = {
+  'gemini-live': { transport: 'websocket', interruptionSource: 'provider' },
+};
+
+/**
+ * Drops those lines, with exactly those values, so that the written profile still starts. Any
+ * other value stays for removedSettings to refuse.
+ */
+export function withoutSetupLines(blocks: Blocks, warn: (message: string) => void): Blocks {
+  const kept = { ...blocks };
+  for (const [adapter, lines] of Object.entries(setupLines)) {
+    const block = { ...blocks[adapter] };
+    const old = Object.entries(lines).filter(([key, value]) => block[key] === value);
+    if (!old.length) continue;
+    for (const [key] of old) delete block[key];
+    kept[adapter] = block;
+    const named = old.map(([key, value]) => `${key} = "${value}"`).join(', ');
+    warn(`Ignoring ${named} in [profile.live.adapters.${adapter}]. You can delete them.`);
+  }
+  return kept;
+}
 
 /**
  * Settings of earlier versions are refused together, so one edit clears all of them. Returns the
