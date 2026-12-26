@@ -51,15 +51,18 @@ function matches(word: string, token: string): boolean {
 interface Query {
   /** The things that are asked for. */
   things: string[];
-  /** The general verbs, as written. */
+  /** What to do with them, as general verbs. */
   actions: string[];
 }
 
 function parse(query: string): Query {
   const terms = [...new Set(words(query))].filter((word) => !ignored.has(word));
+  // The first general verb says what to do. One of another group is a thing, as in get the update.
+  const group = verbs.get(terms.find((word) => verbs.has(word)) ?? '');
+  const acts = (word: string) => group !== undefined && verbs.get(word) === group;
   return {
-    things: [...new Set(terms.filter((word) => !verbs.has(word)).map(singular))],
-    actions: terms.filter((word) => verbs.has(word)),
+    things: [...new Set(terms.filter((word) => !acts(word)).map(singular))],
+    actions: terms.filter(acts),
   };
 }
 
@@ -83,10 +86,16 @@ function read<T extends Ranked>(tool: T, { things, actions }: Query) {
       groups.has(verbs.get(word) ?? -1) ||
       things.some((thing) => matches(thing, nameForms[index]!)),
   );
+  const described = tool.fields.concat(tool.text).flatMap(forms);
+  // A verb counts by the name. Elsewhere it is part of a sentence, unless the name has none.
+  const action = [...groups].some((group) => own.has(group))
+    ? 1
+    : own.size === 0 && described.some((word) => groups.has(verbs.get(word) ?? -1))
+      ? 0.25
+      : 0;
   return {
     tool,
-    // A verb counts by the name only. In a description it is part of a sentence.
-    actions: [...groups].filter((group) => own.has(group)).length,
+    action,
     // A short name that says just what was asked for is worth more than a long one.
     name: {
       tokens: nameForms,
@@ -141,7 +150,7 @@ export function rankTools<T extends Ranked>(tools: readonly T[], query: string):
     ? rarities.reduce((sum, rarity) => sum + rarity, 0) / rarities.length
     : 1;
   for (const document of documents) {
-    document.score += verbWeight * document.actions;
+    document.score += verbWeight * document.action;
     const { name, tool } = document.tool;
     // A name that was copied into the query is what the model means.
     if ([name, tool].includes(query.trim())) document.score += 1000;

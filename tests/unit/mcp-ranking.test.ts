@@ -135,6 +135,31 @@ test('verbs of one group count the same, and a singular word finds what a plural
   expect(names(linear, 'remove issues')[0]).toBe('DeleteIssue');
 });
 
+test('for the requests of the call ListIssues is first, with and without a chosen server', () => {
+  for (const query of ['get issues', 'search issues']) {
+    expect(names(linear, `linear ${query}`)[0]).toBe('ListIssues');
+    expect(names(all, `linear ${query}`)[0]).toBe('ListIssues');
+  }
+});
+
+test('a general verb after the first one is a thing', () => {
+  const projects = catalog('tracker', {
+    ListProjects: 'List projects.',
+    ListProjectUpdates: 'List what was written about projects.',
+  });
+  for (const query of ['get project update', 'get project updates'])
+    expect(names(projects, query)[0]).toBe('ListProjectUpdates');
+});
+
+test('a name without a verb is told apart by the verb of its description', () => {
+  const skills = catalog('', {
+    'release-notes': 'Read the notes of a release.',
+    'release-publishing': 'Creates a release.',
+  });
+  expect(names(skills, 'create release')[0]).toBe('release-publishing');
+  expect(names(skills, 'create')).toEqual(['release-publishing']);
+});
+
 test('the name of the only server still counts where a tool name holds it', () => {
   const calendar = catalog('calendar', {
     list_events: 'List the entries of one day.',
