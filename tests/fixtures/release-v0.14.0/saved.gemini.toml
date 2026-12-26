@@ -1,0 +1,9 @@
+[live.adapters.gemini-live]
+configVersion = 1
+
+[live.adapters.gemini-live.values]
+model = "gemini-4-live"
+voice = "Puck"
+transport = "websocket"
+interruptionSource = "local"
+maxCostUsd = 2

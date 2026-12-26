@@ -9,6 +9,8 @@ type Profile = RuntimeConfig['profile'];
 const handOffs = ['agent_submit', 'agent_working_folder'];
 
 /**
+ * TRANSITION CODE for the update from v0.14.0, see previous-release.ts in live.
+ *
  * Keeps what v0.14.0 allowed a profile with client delegation: reading tools, other tools only
  * where the tool list names them, and handoffs only to allowed agents. The limit is the tool list,
  * which every path already obeys. It ends when the user deletes the old lines. Without that mode,
