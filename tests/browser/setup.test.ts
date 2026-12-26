@@ -558,7 +558,6 @@ async function connectAgent(
       (button) => document.activeElement === button && button.matches(':focus-visible'),
     ),
   ).toBe(true);
-  const voice = page.getByRole('switch', { name: 'Allow voice handoffs to Pi' });
   await page
     .getByText('Incoming handoffs from connected programs are off for this agent.')
     .waitFor();
@@ -574,7 +573,6 @@ async function connectAgent(
   ]);
   expect(settings.tokens).toEqual([]);
   expect(app.agent.launches).toEqual([]);
-  expect(await voice.count()).toBe(0);
   const check = page.getByRole('button', { name: 'Check connection for pi' });
   await page.getByText(/launcher may download the adapter/i).waitFor();
   await check.click();

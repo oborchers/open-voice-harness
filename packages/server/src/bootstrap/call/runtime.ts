@@ -7,7 +7,8 @@ import { ToolDispatcher } from '../tool-dispatcher';
 import { voiceRelay } from '../voice';
 import type { configuration } from '../configuration';
 import type { VoiceRuntimePorts } from '../runtime-ports';
-import { summarySecrets, workspaceSecrets } from '../secrets';
+import { workspaceSecrets } from '../secrets';
+import { backgroundKey } from '../background-roles';
 import { clock } from '../../platform/runtime';
 import { scheduler } from '../../platform/provider';
 import { callCatalog } from './catalog';
@@ -83,8 +84,8 @@ export function callAudio(
           ? ports.liveRegistry.spend(resolved.billing.adapter)
           : undefined,
       hearingCapture: ports.hearingCapture,
-      summarySecrets: summarySecrets(profile, workspaceSecrets(loaded, ports.secrets)).resolve,
-      summaryTransport: ports.summaryTransport,
+      backgroundKey: backgroundKey(profile, workspaceSecrets(loaded, ports.secrets)),
+      textModelHttp: ports.textModelHttp,
       attention: agentControl.attention,
       backgroundWork: () => dispatcher.hasDeferred,
       watchServers: (returned) =>

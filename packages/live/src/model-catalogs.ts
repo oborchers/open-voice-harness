@@ -56,6 +56,12 @@ export function adapterTextCatalog({ descriptor }: RegisteredLiveAdapter) {
   return { endpoint: `${geminiModelsUrl}?generateContent`, list: listGeminiTextModels };
 }
 
+/** Lists the text models that a voice provider's key can reach. */
+export function textModelList(adapter: string) {
+  if (adapter === 'gpt-live') return listOpenAiModels;
+  if (adapter === 'gemini-live') return listGeminiTextModels;
+}
+
 export function supportedResponsesModel(id: string): boolean {
   return responsesModel(id) !== undefined || additionalResponsesModels.has(id);
 }

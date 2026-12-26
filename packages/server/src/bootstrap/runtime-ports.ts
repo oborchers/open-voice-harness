@@ -9,7 +9,6 @@ import type {
   AudioWelcome,
   RegisteredLiveAdapter,
   Scheduler,
-  SummaryTransport,
 } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
 import type { agentAdmission } from './agent-admission';
@@ -38,7 +37,6 @@ export interface RuntimePorts {
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
   textModelHttp?: import('@ovh/core/contracts').ModelHttp;
-  summaryTransport?: SummaryTransport;
   /** Test seam for the live connection. Adapter extensions use liveDefinitions. */
   live?: (id: SessionId) => LiveAdapter;
   dispatcherModel?: import('@ovh/core/contracts').ModelProvider;

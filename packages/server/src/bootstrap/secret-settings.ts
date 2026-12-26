@@ -1,14 +1,8 @@
 import { agentKeyList } from './agent-key-list';
 import { agentKeys, type AgentKeys } from './agent-keys';
-import { summariesEnabled } from './summary-connection';
+import { providerBackground, summariesEnabled, titlesEnabled } from './background-roles';
 import type { LiveRegistry } from './live-registry';
-import {
-  dispatcherSecrets,
-  liveSecrets,
-  searchSecrets,
-  summarySecrets,
-  workspaceSecrets,
-} from './secrets';
+import { dispatcherSecrets, liveSecrets, searchSecrets, workspaceSecrets } from './secrets';
 import { browserAssets } from './browser';
 import type { Store } from '@ovh/core';
 import type { BrowserAuth } from '../ingress/browser-auth';
@@ -28,23 +22,10 @@ import type { CheckRecords, ProviderUse, SecretSlot } from '../ingress/provider-
 import { providerChecks } from '../platform/provider-credentials';
 import { checkedProviderModels } from './model-check';
 import { SetupFailure } from '../ingress/setup';
-import { titleCredentialReference } from './title-model';
-import { searchChoices, summaryProvider } from '@ovh/live';
+import { searchChoices } from '@ovh/live';
 import type { RuntimePorts } from './conversation-runtime';
 
 type AccessPorts = Pick<RuntimePorts, 'liveModelGet' | 'textModel' | 'dispatcherModel'>;
-
-function summaryCredentialListed(profile: RuntimeConfig['profile']): boolean {
-  const summary = profile.summary;
-  if (summary?.adapter !== 'responses') return false;
-  return (
-    !summary.credentialSource ||
-    summary.credentialSource === 'summary' ||
-    Boolean(summary.api_key) ||
-    summariesEnabled(profile) ||
-    profile.conversation_title_model === 'summary'
-  );
-}
 
 export function secretSlots(
   profile: RuntimeConfig['profile'],
@@ -54,7 +35,6 @@ export function secretSlots(
   const bindings = [
     ...registry.definitions.map(({ descriptor }) => liveSecrets(profile, descriptor, options)),
     dispatcherSecrets(profile, options),
-    ...(summaryCredentialListed(profile) ? [summarySecrets(profile, options)] : []),
     searchSecrets(profile, options),
   ];
   return new Map<string, SecretSlot>(bindings.flatMap(({ entries }) => [...entries]));
@@ -81,12 +61,13 @@ function catalogCheck(
 function liveUse(
   slot: string,
   resolved: ResolvedLive | undefined,
-  context: { selected: boolean; hasTextModel: boolean },
+  context: { selected: boolean; hasTextModel: boolean; background: string[] },
 ): string {
   const uses = [context.selected ? 'Voice (selected)' : 'Voice'];
   if (resolved?.delegationCredentialSlot === slot) uses.push('integrated reasoning');
   if (!context.hasTextModel && resolved?.textModel?.credentialSlot === slot)
     uses.push('text chat with or without attachments');
+  if (slot === 'api_key') uses.push(...context.background);
   return uses.join(', ');
 }
 
@@ -111,6 +92,13 @@ function liveUses(
   const hasTextModel = Boolean(
     profile.dispatcher || selection.ports.textModel || selection.ports.dispatcherModel,
   );
+  const background =
+    selected && providerBackground(profile)
+      ? [
+          ...(titlesEnabled(profile) ? ['titles'] : []),
+          ...(summariesEnabled(profile) ? ['summaries'] : []),
+        ]
+      : [];
   return descriptor.secrets.map(({ slot, label }) => {
     const reference = `live.${descriptor.id}.${slot}`;
     const local = profile.live.adapter && separate.get(reference);
@@ -119,7 +107,11 @@ function liveUses(
       reference,
       {
         provider: descriptor.label,
-        use: liveUse(slot, selected ? selection.resolved : undefined, { selected, hasTextModel }),
+        use: liveUse(slot, selected ? selection.resolved : undefined, {
+          selected,
+          hasTextModel,
+          background,
+        }),
         slot: label,
         ...(local ? { local } : {}),
         ...(checksKey
@@ -152,21 +144,12 @@ function providerSnapshot(
       use: 'Text chat',
       slot: 'API key',
     });
-  if (summaryCredentialListed(profile))
-    uses.set('summary.api_key', {
-      provider: summaryProvider,
-      use: summariesEnabled(profile) ? 'Summaries' : 'Summaries (off)',
-      slot: 'API key',
-    });
   if (search && slots.has(`search.${search.provider}.api_key`))
     uses.set(`search.${search.provider}.api_key`, {
       provider: searchChoices.find(({ id }) => id === search.provider)?.label ?? search.provider,
       use: 'Web search',
       slot: 'API key',
     });
-  const title = titleCredentialReference(profile);
-  const titleUse = title && slots.has(title) ? uses.get(title) : undefined;
-  if (titleUse) titleUse.use += ', conversation titles';
   for (const [reference, use] of agentKeyRows.uses) uses.set(reference, use);
   return { slots, uses, ...agentKeyRows.naming };
 }

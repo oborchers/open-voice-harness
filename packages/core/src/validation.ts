@@ -59,27 +59,87 @@ function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
     profile: { ...config.profile, live: { ...config.profile?.live, adapters: retained } },
   };
 }
-type ClientDelegationProfile = {
+type RetiredProfile = {
+  conversation_title_model?: unknown;
+  summary?: { [key: string]: unknown };
   live?: { adapters?: { 'gpt-live'?: { [key: string]: unknown } } };
   voice_agent_targets?: unknown;
 };
-const clientDelegationKeys = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds'];
-/** Names every line of the removed client delegation at once, so that a file changes only once. */
-function rejectClientDelegation(value: unknown): unknown {
-  const profile = (value as { profile?: ClientDelegationProfile } | null | undefined)?.profile;
-  if (!profile || typeof profile !== 'object') return value;
-  const edits: string[] = [];
-  const block = profile.live?.adapters?.['gpt-live'];
-  const present = clientDelegationKeys.filter((key) => block && Object.hasOwn(block, key));
-  if (present.length)
-    edits.push(`Remove from [profile.live.adapters.gpt-live]: ${present.join(', ')}.`);
-  if (block?.['delegation'] === 'client')
-    edits.push('GPT-Live then uses Responses delegation, which needs responsesModel there.');
-  if (profile.voice_agent_targets !== undefined)
-    edits.push(
-      'Remove [profile.voice_agent_targets]. It no longer blocks voice handoffs to any agent.',
+type Retirement = (profile: RetiredProfile) => string | undefined;
+export class RetiredSettingsError extends InputError {}
+const retiredSummaryKeys = [
+  'adapter',
+  'model',
+  'api_key',
+  'credentialSource',
+  'reasoningEffort',
+  'store',
+  'networkIdleMs',
+  'inputUsdPerMillion',
+  'outputUsdPerMillion',
+  'contextWindowTokens',
+];
+const summaryAndTitleSettings: Retirement[] = [
+  ({ summary }) => {
+    // Only enabled = true keeps this line here: it contradicts the other one.
+    if (summary?.['adapter'] !== 'none') return;
+    return 'Remove adapter = "none" from [profile.summary], or set enabled = false there.';
+  },
+  ({ summary }) => {
+    // adapter = "none" has its own entry above.
+    const present = retiredSummaryKeys.filter(
+      (key) =>
+        summary && Object.hasOwn(summary, key) && !(key === 'adapter' && summary[key] === 'none'),
     );
-  if (edits.length) throw new InputError(`Client delegation was removed. ${edits.join(' ')}`);
+    if (present.length) return `Remove from [profile.summary]: ${present.join(', ')}.`;
+  },
+  ({ conversation_title_model: titles }) => {
+    if (titles === undefined) return;
+    const old = typeof titles === 'string' ? titles : 'text';
+    return `Replace conversation_title_model = "${old}" with conversation_titles = ${old !== 'off'}.`;
+  },
+];
+const clientDelegationKeys = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds'];
+const clientDelegationSettings: Retirement[] = [
+  ({ live }) => {
+    const block = live?.adapters?.['gpt-live'];
+    const present = clientDelegationKeys.filter((key) => block && Object.hasOwn(block, key));
+    if (!present.length) return;
+    const remove = `Remove from [profile.live.adapters.gpt-live]: ${present.join(', ')}.`;
+    if (block?.['delegation'] !== 'client') return remove;
+    return `${remove} GPT-Live then uses Responses delegation, which needs responsesModel there.`;
+  },
+  ({ voice_agent_targets: targets }) => {
+    if (targets === undefined) return;
+    return 'Remove [profile.voice_agent_targets]. It no longer blocks voice handoffs to any agent.';
+  },
+];
+/** One entry per retired setting, under the change that retired it. */
+const retiredSettings = [
+  {
+    change: 'Titles and summaries now use the provider in profile.live.adapter.',
+    settings: summaryAndTitleSettings,
+  },
+  { change: 'Client delegation was removed.', settings: clientDelegationSettings },
+];
+/** ovh setup wrote adapter = "none" itself, so this one line still starts and means enabled = false. */
+function withoutSetupSummaryAdapter(value: unknown): unknown {
+  const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
+  const summary = profile?.summary;
+  if (summary?.['adapter'] !== 'none' || summary['enabled'] === true) return value;
+  const kept: NonNullable<RetiredProfile['summary']> = { ...summary, enabled: false };
+  delete kept['adapter'];
+  return { ...(value as object), profile: { ...profile, summary: kept } };
+}
+/** Names every old line at once, so that a profile changes only one time. */
+function rejectRetiredSettings(value: unknown): unknown {
+  const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
+  if (!profile || typeof profile !== 'object') return value;
+  const messages = retiredSettings.flatMap(({ change, settings }) => {
+    const edits = settings.flatMap((edit) => edit(profile) ?? []);
+    return edits.length ? [`${change} ${edits.join(' ')}`] : [];
+  });
+  if (messages.length) throw new RetiredSettingsError(messages.join(' '));
   return value;
 }
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
@@ -87,7 +147,7 @@ export function parseConfig(value: unknown, warn?: (message: string) => void): C
     validateHarnessModels(
       assertValid(
         validators.ConfigLayer,
-        rejectClientDelegation(withoutRetiredReplyBridge(value, warn)),
+        rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
         'configuration',
       ),
     ),

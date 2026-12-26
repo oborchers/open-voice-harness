@@ -355,32 +355,36 @@ a higher upload limit does not raise these protocol limits.
 
 ## Optional conversation memory
 
-Conversation summaries are off by default. Enable them in a trusted profile:
+Conversation summaries are on by default. They run on the text model of the
+voice provider with the voice API key: `gpt-6-luna` with GPT-Live and
+`gemini-helium` with Gemini Live. Configure them in a trusted profile:
 
 ```toml
 [profile.summary]
-adapter = "responses"
-model = "gpt-6-luna"
+# enabled = false # no summary requests
 debounceSeconds = 5
 # intervalSeconds = 60 # optional spacing between requests
-# maxUsdPerHour = 0.10 # optional across summaries sharing this database
-# reasoningEffort = "low" # optional, use a value supported by the selected model
-# store = true # opt into OpenAI response storage
-# networkIdleMs = 30000 # optional inactivity deadline
+# maxUsdPerHour = 0.10 # optional, summaries and titles sharing this database
+# maxOutputTokens = 4096 # optional output limit of one summary
 # instructions = "Summarize unresolved decisions and current work."
 ```
 
-`summary.adapter` and `summary.model` are open string selectors. The composition
-root registers `responses`, `fake` (offline labelled fixtures), and `none`.
-Unknown adapters fail during profile validation, before state or voice resources
-are built. Set `profile.summary.api_key = "env:OPENAI_API_KEY"` to select an
-independent credential. The default Responses summary slot uses
-`OPENAI_API_KEY` for every Live adapter.
-A different model requires
-`inputUsdPerMillion` and `outputUsdPerMillion` in the summary configuration.
-Prices are USD per million tokens, including output reasoning tokens. Defaults
-come from adapter metadata. The provider chooses the reasoning effort unless the
-profile supplies it. OpenAI response storage is off unless the profile enables it.
+The model is fixed, so its price and context window are known. OpenAI requests
+use a strict JSON schema and `store: false`. Gemini requests use a JSON schema
+and `low` thinking. The provider output limit applies unless
+`maxOutputTokens` is set. With `maxUsdPerHour`, Gemini sends a limit of 8,192
+tokens so that one summary does not reserve the whole provider limit. The `fake`
+adapter summarizes offline. The other provider is never used as a fallback.
+
+A profile with `[profile.dispatcher]` keeps it for typed replies. A profile
+that still names a removed setting does not start, and the message lists every
+line to change: `adapter`, `model`, `api_key`, `credentialSource`,
+`reasoningEffort`, `store`, `networkIdleMs`, `inputUsdPerMillion`,
+`outputUsdPerMillion` and `contextWindowTokens` under `[profile.summary]`, and
+`conversation_title_model`. One line is still accepted: `adapter = "none"`,
+which `ovh setup` wrote, means `enabled = false`. The same holds for
+`delegation`, `clientReadOnly` and `confirmationTimeoutSeconds` under
+`[profile.live.adapters.gpt-live]` and for `[profile.voice_agent_targets]`.
 
 The dependency-free `ConversationSummarizer` port accepts one branded internal
 envelope and an AbortSignal, and returns a structured summary plus token usage.
@@ -395,31 +399,29 @@ save the cursor and prune covered journal rows. Pending rows remain available
 through outages. Long entries split at Unicode character boundaries.
 
 The worker debounces new entries and processes remaining batches as soon as the
-previous batch completes. One request runs at a time in the background. An
-optional network inactivity deadline resets on progress. Closing the worker
-aborts the request. Late results do not advance the cursor. Transient failures
-leave the previous summary and journal available, then retry with the provider's
-`Retry-After` delay or exponential backoff. A rejected request with a permanent
-HTTP error is held until the worker is refreshed or restarted.
+previous batch completes. One request runs at a time in the background.
+Closing the worker aborts the request. Late results do not advance the cursor.
+Transient failures leave the previous summary and journal available, then retry
+with the provider's `Retry-After` delay or exponential backoff. The model SDK
+does not retry on its own. A rejected request with a permanent HTTP error is
+held until the worker is refreshed or restarted.
 Summary input and recovery reads use transient branded envelopes.
 
-GPT-6 Luna provides a 1,050,000-token context window and a 128,000-token
-output allowance. The strict result schema has two strings. The summary describes
-the conversation in chronological order and preserves unresolved requests,
-ongoing tasks, names and numbers in a section labelled `Wichtig`. Stored
-summaries retain the full model response. Generated assistant text has uncertain
-playback. For a custom model, supply the provider context window in
-`contextWindowTokens`. Set `maxOutputTokens` to declare its output limit when
-needed for an opt-in budget.
+GPT-6 Luna has a 1,050,000-token context window and a 128,000-token output
+allowance, Gemini Helium 1,048,576 and 65,536. The strict result schema has two
+strings. The summary describes the conversation in chronological order and
+preserves unresolved requests, ongoing tasks, names and numbers in the
+`important` string, without a heading of its own. It is written in the language
+the caller mostly speaks, about what was said rather than about its records. Stored summaries retain the full model response. Generated
+assistant text has uncertain playback.
 
 `maxUsdPerHour` is optional. When configured, SQLite reserves a conservative
-maximum charge from input bytes and the model's output allowance before sending.
-A custom model needs `maxOutputTokens` for this calculation. A successful response
-settles the reservation with measured usage. A known unsent failure refunds
-it, and an unknown outcome retains it. Exhaustion marks memory stale and emits
-`summary.budget_exhausted` once per session per hour. The rolling hour applies across
-sessions sharing the database and survives restart. Usage and measured cost are
-recorded with or without a configured budget.
+maximum charge from input bytes and the output allowance before sending. A
+successful response settles the reservation with measured usage. A known unsent
+failure refunds it, and an unknown outcome retains it. Exhaustion marks memory
+stale and emits `summary.budget_exhausted` once per session per hour. The rolling
+hour applies across sessions sharing the database and survives restart. Usage
+and measured cost are recorded with or without a configured budget.
 
 Each new provider connection receives the state brief, then one internal
 compaction as a separate developer message, any saved agent results and the role-labelled history.
@@ -3471,8 +3473,8 @@ secret_store = "bun"
 api_key = "secret:openai"
 ```
 
-Live adapters, the dispatcher, Responses summaries and external search each
-declare their own slots. A service can resolve only its slots. Multiple
+Live adapters, the dispatcher and external search each
+declare their own slots. Titles and summaries use the Live adapter's key. A service can resolve only its slots. Multiple
 services may explicitly use the same reference. GPT-Live defaults to
 `OPENAI_API_KEY`; Gemini defaults to `GEMINI_API_KEY`.
 Use `env:NAME` to select an environment variable or `secret:NAME` to use the
@@ -3542,8 +3544,8 @@ slots whose sources could be read. Neither list carries the stored value.
 The instance and credential name together identify a shared storage target.
 The page names every affected use in this working folder before a save.
 The selected voice key includes the adapter’s own reasoning and any text chat
-that uses the same adapter for inference. If explicitly enabled, conversation
-titles are shown on the text or summary credential selected for title generation. `POST /settings/secrets` requires the current `target` from the
+that uses the same adapter for inference. Titles and summaries are shown on the
+selected voice key. `POST /settings/secrets` requires the current `target` from the
 listing for a shared replacement. If either the source or its uses changed,
 reload the page before retrying. Any other workspace that refers to the same
 name in that store also reads the replacement.
@@ -4022,8 +4024,7 @@ and offers no suitable suggestions. An unavailable catalog uses documented
 fallback suggestions. Discovery does not change configured model IDs, prices,
 capabilities or inferred access, and does not start a conversation or inference.
 Custom text endpoints retain their configured model without a native catalog
-request. The Responses summary adapter uses its own credential and fixed native
-endpoint. Local summaries perform no discovery. Extension adapters retain their
+request. Titles and summaries use a fixed model and need no model list. Extension adapters retain their
 own catalog method, receiver and declared secret slots, including zero or multiple
 slots.
 
@@ -4076,51 +4077,23 @@ text-model fallback when no dispatcher is configured. An active adapter may also
 accept plain typed messages directly in the call. The `typedInput` and
 `callReasoning` fields keep their existing meanings.
 
-Send `modelRoles.dispatcher` or `modelRoles.summary` in a PUT to replace that
-connection's browser override. Existing connections and compatible native OpenAI
-credential references can supply the summary connection. Only published model
-and effort choices can be edited. A `null` connection restores its profile
-settings. Set `reasoningEffort` to `"provider-default"` to omit the effort from
-requests. New text-model requests use the saved connection. A running text turn
-keeps its model. Local call control and summaries keep their current connection
-until the next call. Built-in and external agents retain their own models.
+Send `modelRoles.dispatcher` in a PUT to replace that connection's browser
+override. Only published model and effort choices can be edited. A `null`
+connection restores its profile settings. Set `reasoningEffort` to
+`"provider-default"` to omit the effort from requests. New text-model requests
+use the saved connection. A running text turn keeps its model. Local call
+control keeps its current connection until the next call. Built-in and external
+agents retain their own models.
 
-Send `modelRoles.summaries` as `true` to enable automatic summaries, `false`
-to disable them, or `null` to restore the profile choice. `summaryEnablement`
-reports the effective and inherited choices, override status and whether model
-inference is ready with a compatible credential and verified metadata. Missing credentials have an actionable
-problem message. New profiles keep summaries off. An existing explicit summary
-configuration remains enabled unless `profile.summary.enabled = false`.
-A running call keeps its original summary worker until it ends.
-
-The harness can offer the native Responses summary connection using an existing
-OpenAI dispatcher or GPT-Live credential. `profile.summary.credentialSource`
-identifies that original connection (`dispatcher` or `voice`), without copying
-its secret. An explicit independent summary credential remains independent.
-A disabled summary connection remains eligible for optional model titles.
-`summaryEnablement.credentialSource` names the existing connection used by
-summaries and summary-model titles. Shared key references have one source entry. Each credential choice reports
-key availability separately from model readiness.
-When sources differ, `credentialChoices` offers explicit alternatives.
-Set `modelRoles.summary.credentialSource` to choose an existing source without
-copying its key. A missing configured source never silently changes payer.
-The saved source survives restart. Explicit summary or title opt-in pins the
-source shown before saving, even when there is only one shared source.
-If its model loses required price or context evidence, the saved model and
-source remain visible but unavailable. No replacement model or key runs. Explicit summary configuration keeps its
-model, instructions and pricing when only its credential source changes.
-GPT-6 Luna has built-in context and price evidence only on the native OpenAI
-endpoint. Other models require their own verified evidence. A model catalog
-listing supplies neither prices nor context limits.
-
-Send `modelRoles.titles` as `"off"` for local titles, `"text"` to use the
-dispatcher, `"summary"` to use the Responses summary connection, or `null`
-to restore the profile choice. An eligible model title uses the configured
-connection at the next title attempt. Displaying or saving these settings does
-not start inference. A model title requires token prices and a context limit.
-When changing models, OVH uses evidence for the selected model and does not
-carry prices or context limits across model IDs. If a change would leave model
-titles without that evidence, choose local titles first or in the same write.
+Titles and summaries have no connection, key or model choice: both follow the
+voice provider. Send `modelRoles.summaries` or `modelRoles.titles` as `true` or
+`false` to switch them, or `null` to restore the profile choice.
+`summaryEnablement` and `titles` report the effective and inherited choice, the
+override status, the label of the fixed model and whether the voice API key can
+be read. A running call keeps its original summary worker until it ends. A
+change applies to the next title attempt. Displaying or saving these settings
+does not start inference. Saved browser values of the removed summary connection
+and title sources are ignored with a warning; other saved choices stay.
 
 Writes require a same-origin browser operator. A bearer token alone cannot
 change voice settings. Both methods stay on the browser listener when the API
@@ -4324,8 +4297,6 @@ the system instructions.
 
 [Live Interactions](https://aistudio.google.com/docs/live-api/live-interactions),
 checked 2026-12-24.
-
-`profile.summary.api_key = "env:OPENAI_API_KEY"` selects an independent OpenAI summary credential.
 
 ## Browser call diagnostics
 

@@ -374,20 +374,20 @@ Opening Models settings or a model picker loads identifiers using its configured
 connection. Native OpenAI Responses choices intersect that list with exact
 documented text, image and function support, then keep the highest numeric major.
 The independently checked effort matrix above supplies effort controls.
-Other dispatcher endpoints retain their profile configuration. Native Responses
-summaries require strict JSON support plus model-specific context and price
-evidence. The browser retains current and inherited IDs outside recommendations.
+Other dispatcher endpoints retain their profile configuration. The browser
+retains current and inherited IDs outside recommendations.
 Catalog availability supplies no new capability or price claim.
 `provider-model-catalog.test.ts` checks generations, credentials, extension slots,
 empty results, retries and save plus reopen. `model-roles.test.ts` inspects text
 and summary requests using isolated GPT-Live and Gemini Live peers.
 
-The browser can reuse native OpenAI credential references for an optional
-summary and title connection. Summaries remain off until explicitly enabled.
-Model titles can use this connection while summaries are off. GPT-6 Luna has
-built-in context and token-price evidence on the native Responses endpoint.
-Custom endpoints keep their own metadata, with no price or context assumptions
-from a model name.
+Titles and summaries follow `profile.live.adapter`, use the voice API key and
+never fall back to the other provider. Both are on by default.
+
+| Voice adapter | Model | Titles | Summaries |
+| --- | --- | --- | --- |
+| `gpt-live` | `gpt-6-luna` | Responses, `reasoning.effort = none`, 128 output tokens | Responses, strict JSON schema, `store: false` |
+| `gemini-live` | `gemini-helium` | generateContent, `minimal`, 1,024 tokens, no cache write | generateContent, JSON schema, `low`, 8,192 tokens with a budget |
 
 The SDK maps portable parameters to each API. For OpenAI, [reasoning model
 limitations][text-reasoning] govern sampling and effort. Omit generation fields

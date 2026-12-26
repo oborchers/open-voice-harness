@@ -66,7 +66,7 @@ adapter = "${layout.adapter}"
 model = "${layout.model}"
 ${layout.settings}
 [profile.summary]
-adapter = "none"
+enabled = false
 `,
   );
   let remote: LiveSocketEvents | undefined;
