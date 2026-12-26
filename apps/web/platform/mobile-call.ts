@@ -26,6 +26,8 @@ export class MobileCall {
   private lock: WakeLockSentinel | undefined;
   private requestingLock = false;
   private previousAudioType: string | undefined;
+  /** The last sound of an ended call, which still needs the audio session. */
+  private sounding: Promise<unknown> | undefined;
   private readonly audio: AudioSession | undefined;
   private readonly media: CallMediaSession | undefined;
   readonly canWake: boolean;
@@ -82,22 +84,33 @@ export class MobileCall {
     this.wanted = this.confirmed = true;
     this.request++;
     this.refused = controls.refused;
+    this.sounding = undefined;
     if (this.audio && this.tapForCapture) {
-      this.previousAudioType = this.audio.type;
+      this.previousAudioType ??= this.audio.type;
       this.setAudioType('play-and-record');
     }
     this.action('hangup', controls.finish);
     this.action('togglemicrophone', controls.toggleMute);
   }
 
+  /** Keeps the audio session until the ended call has played its last sound. */
+  hold(sound: Promise<unknown>): void {
+    this.sounding = sound;
+    const done = () => {
+      if (this.sounding !== sound) return;
+      this.sounding = undefined;
+      if (this.phase === 'idle') this.releaseSession();
+    };
+    void sound.then(done, done);
+  }
+
   update(state: CallState): void {
     this.phase = state.phase;
     this.interrupted = state.audioInterrupted === true;
-    const active = !['idle', 'starting', 'ending'].includes(state.phase);
+    const active = !['idle', 'starting'].includes(state.phase);
     const newlyActive = active && !this.active;
     this.active = active;
     if (newlyActive) void this.acquireLock();
-    // The ending phase still owns the hangup sound and its audio session.
     if (state.phase === 'idle') this.end();
     else if (active) this.updateMedia();
   }
@@ -222,6 +235,12 @@ export class MobileCall {
     this.lock = undefined;
   }
 
+  private releaseSession(): void {
+    if (this.previousAudioType === undefined) return;
+    this.setAudioType(this.previousAudioType);
+    this.previousAudioType = undefined;
+  }
+
   private action(action: Action, handler: MediaSessionActionHandler | null): void {
     try {
       this.media?.setActionHandler(action, handler);
@@ -232,10 +251,7 @@ export class MobileCall {
 
   private end(): void {
     this.releaseLock();
-    if (this.previousAudioType !== undefined) {
-      this.setAudioType(this.previousAudioType);
-      this.previousAudioType = undefined;
-    }
+    if (!this.sounding) this.releaseSession();
     actions.forEach((action) => this.action(action, null));
     this.speaking = this.muted = false;
     this.refused = undefined;

@@ -109,8 +109,16 @@ export class Earcons {
     };
     source.stop(now + 0.025);
   }
-  /** With `wanted` the sound waits for a steady audio clock and plays quietly, if still wanted. */
-  play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
+  /**
+   * With `wanted` the sound waits for a steady audio clock and plays quietly, if still wanted.
+   * With `settle` the hangup sound waits for that clock too, after the microphone was released.
+   */
+  play(
+    name: string,
+    started?: () => void,
+    wanted?: () => boolean,
+    settle?: boolean,
+  ): Promise<void> {
     const request = ++this.requested;
     if (wanted && this.enabled && this.buffers.has(name))
       return steadyAudio(this.context, this.scheduler).then(() =>
@@ -121,11 +129,20 @@ export class Earcons {
     if (name !== 'ended') return this.playLoaded(name, started);
     const previousType = this.audioSession?.type;
     this.setAudioType('playback');
-    const prepared = this.prepareHangup();
+    const prepared = settle ? this.settleHangup() : this.prepareHangup();
     const playing = prepared
       ? prepared.then(() => this.playLoaded(name, started))
       : this.playLoaded(name, started);
-    return playing.finally(() => this.setAudioType(previousType));
+    // A newer call may have taken the audio session meanwhile.
+    return playing.finally(() => {
+      if (this.audioSession?.type === 'playback') this.setAudioType(previousType);
+    });
+  }
+  /** Releasing the microphone reroutes a phone's output, which may stall or pause the context. */
+  private async settleHangup(): Promise<void> {
+    await this.prepareHangup();
+    await steadyAudio(this.context, this.scheduler);
+    await this.prepareHangup();
   }
   private setAudioType(type: string | undefined): void {
     try {

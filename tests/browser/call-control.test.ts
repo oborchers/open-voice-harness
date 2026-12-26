@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import type { CallStatus, LiveEvent, RequestAnswer } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Locator, type Page } from 'playwright';
 import { tlsFixture } from '../fixtures/browser-tls';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { startTestRuntime } from '../fixtures/runtime';
@@ -872,7 +872,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
   }
 }, 30_000);
 
-test('End keeps the phone audio session until the hangup sound finishes naturally', async () => {
+test('End frees the phone page at once and keeps the audio session until the hangup sound is over', async () => {
   const fixture = callFixture();
   try {
     const browser = await chromium.launch();
@@ -947,28 +947,37 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
     );
     await banner(phone).getByRole('button', { name: 'End call', exact: true }).tap();
     await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
-    const events = await phone.evaluate(
-      () =>
-        (
-          window as unknown as {
-            hangupProbe: {
-              events: { kind: string; type: string; time: number; duration?: number }[];
-            };
-          }
-        ).hangupProbe.events,
+    const recorded = () =>
+      phone.evaluate(
+        () =>
+          (
+            window as unknown as {
+              hangupProbe: {
+                events: { kind: string; type: string; time: number; duration?: number }[];
+              };
+            }
+          ).hangupProbe.events,
+      );
+    // The page is free while the sound has yet to finish.
+    expect((await recorded()).map(({ kind }) => kind)).not.toContain('ended');
+    await phone.waitForFunction(() =>
+      (
+        window as unknown as { hangupProbe: { events: { kind: string; type: string }[] } }
+      ).hangupProbe.events.some((event) => event.kind === 'session' && event.type === 'auto'),
     );
+    const events = await recorded();
     expect(events.map(({ kind }) => kind)).toEqual([
+      'track-stop',
       'session',
       'start',
       'ended',
       'session',
-      'track-stop',
       'close',
       'session',
     ]);
-    expect(events.slice(0, 3).every((event) => event.type === 'playback')).toBe(true);
-    expect(events[2]!.time - events[1]!.time).toBeGreaterThan(events[1]!.duration! * 1000 - 100);
-    expect(events[3]!.type).toBe('play-and-record');
+    expect(events.slice(1, 4).every((event) => event.type === 'playback')).toBe(true);
+    expect(events[3]!.time - events[2]!.time).toBeGreaterThan(events[2]!.duration! * 1000 - 100);
+    expect(events[4]!.type).toBe('play-and-record');
     expect(events[6]!.type).toBe('auto');
     expect(await status(phone)).toBeNull();
   } finally {
@@ -1018,6 +1027,111 @@ function microphoneEnabled(page: Page) {
       .getAudioTracks()
       .every((track) => track.enabled),
   );
+}
+
+interface HangupSound {
+  /** How long the hangup sound played, once it is over. */
+  seconds?: number;
+  length?: number;
+  context?: AudioContext;
+}
+
+/** Follows the hangup sound on the audio clock. Runs after `observeEarcons`. */
+function observeHangupSound() {
+  const sound: HangupSound = {};
+  Object.assign(window, { hangupSound: sound });
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+    const context = this.context as AudioContext;
+    const from = context.currentTime;
+    start.call(this, when, offset, duration);
+    const played = (window as unknown as { testEarcons: string[] }).testEarcons;
+    if (played.at(-1) !== 'ended.wav' || sound.context) return;
+    sound.context = context;
+    sound.length = this.buffer!.duration;
+    this.addEventListener('ended', () => (sound.seconds = context.currentTime - from));
+  };
+}
+
+function hangupSound(page: Page) {
+  return page.evaluate(() => {
+    const { seconds, length, context } = (window as unknown as { hangupSound: HangupSound })
+      .hangupSound;
+    return { seconds, length, context: context?.state };
+  });
+}
+
+async function desktopPage(browser: Awaited<ReturnType<typeof chromium.launch>>, url: URL) {
+  const desktop = await browser.newPage({ baseURL: url.href, ignoreHTTPSErrors: true });
+  await desktop.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => {
+      const { stream } = new AudioContext().createMediaStreamDestination();
+      Object.assign(window, { testMicrophone: stream });
+      return Promise.resolve(stream);
+    };
+  });
+  await signIn(desktop, url);
+  return desktop;
+}
+
+for (const { device, width, height } of [
+  { device: 'phone', width: 390, height: 844 },
+  { device: 'desktop', width: 1440, height: 900 },
+]) {
+  test(`a new call starts while the last sound of the one before still plays at ${width}x${height}`, async () => {
+    const fixture = callFixture();
+    try {
+      const browser = await chromium.launch();
+      fixture.cleanup.unshift(() => browser.close());
+      const phone = device === 'phone';
+      const page = await (phone ? phonePage : desktopPage)(browser, fixture.url);
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(observeEarcons);
+      await page.addInitScript(observeHangupSound);
+      await page.reload();
+      const press = (name: string, scope: Page | Locator = page) => {
+        const button = scope.getByRole('button', { name, exact: true });
+        return phone ? button.tap() : button.click();
+      };
+      const dock = banner(page);
+      await press('Start conversation');
+      await dock.getByText('Listening', { exact: true }).waitFor();
+      const first = (await status(page))!;
+      const microphone = await page.evaluateHandle(
+        () => (window as unknown as { testMicrophone: MediaStream }).testMicrophone.getTracks()[0]!,
+      );
+
+      await press('End call', dock);
+      await dock.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+      expect(await microphone.evaluate((track) => track.readyState)).toBe('ended');
+      await page.waitForFunction(
+        () => !!(window as unknown as { hangupSound: HangupSound }).hangupSound.context,
+      );
+      await press('Start call');
+      // Still sounding when the next call was asked for.
+      expect((await hangupSound(page)).seconds).toBeUndefined();
+      await dock.getByText('Listening', { exact: true }).waitFor();
+      expect((await status(page))!.id).not.toBe(first.id);
+      // A phone has one audio session, so the new call ends the old sound. A desktop plays it out.
+      await page.waitForFunction(
+        () =>
+          (window as unknown as { hangupSound: HangupSound }).hangupSound.context?.state ===
+          'closed',
+      );
+      if (!phone) {
+        const sound = await hangupSound(page);
+        expect(sound.seconds!).toBeGreaterThan(sound.length! - 0.1);
+      }
+      await dock.getByText('Listening', { exact: true }).waitFor();
+      expect(fixture.live.open).toBe(true);
+      await press('End call', dock);
+      await dock.waitFor({ state: 'hidden' });
+    } finally {
+      for (const close of fixture.cleanup) await close();
+    }
+  }, 30_000);
 }
 
 test('MCP call_control turns off the microphone, switches the sound and hangs up', async () => {

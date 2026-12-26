@@ -85,7 +85,7 @@ export class BrowserDevice implements VoiceDevice {
       if (!this.closed) this.events.state(this.state());
       if (resumed) changeDevice(this, 'context_resumed');
       // The interruption held the voice back. It is over, so the next words are heard at once.
-      if (resumed && this.rtc?.stopped) this.rtc.release('audio_context_resumed');
+      if (resumed && this.capturing && this.rtc?.stopped) this.rtc.release('audio_context_resumed');
     };
     this.reportContext = observeContext(this.context, events);
   }
@@ -354,7 +354,9 @@ export class BrowserDevice implements VoiceDevice {
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
     // Only the connection sound passes `wanted`. A phone switches the microphone on right before it.
     const waiting = this.tapForCapture && wanted;
-    return this.earcons.play(name, started, waiting ? () => !this.closed && wanted() : undefined);
+    const still = waiting ? () => !this.closed && wanted() : undefined;
+    // The hangup sound follows the release of the microphone, which a phone needs time for.
+    return this.earcons.play(name, started, still, this.tapForCapture && name === 'ended');
   }
   /** Plays through the context like the other call sounds. A second media element could pause speech on iPhone. */
   workingTone(): (() => void) | undefined {
@@ -369,13 +371,6 @@ export class BrowserDevice implements VoiceDevice {
     return deviceState(this.context, this.stream);
   }
 
-  pauseCapture(): number {
-    this.capturing = false;
-    this.captureGeneration++;
-    this.muted = true;
-    this.refreshCaptureMute('capture_paused');
-    return this.context.currentTime * 1000;
-  }
   stopCapture(): number {
     this.capturing = false;
     this.captureGeneration++;

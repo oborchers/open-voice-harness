@@ -249,7 +249,6 @@ test('microphone and relay output changes are reported with their reason', async
     device.mute(true);
     device.power('active');
     device.mute(false);
-    device.pauseCapture();
     device.stopCapture();
   } finally {
     await device.close();
@@ -264,7 +263,6 @@ test('microphone and relay output changes are reported with their reason', async
     'microphone paused standby',
     'microphone paused user_mute',
     'microphone released user_unmute',
-    'microphone paused capture_paused',
     'microphone paused capture_stopped',
   ]);
 });
@@ -1153,7 +1151,7 @@ test('capture release stops the track synchronously and close does not stop it t
   expect(f.counts.stopped).toBe(1);
 });
 
-test('hangup pauses capture and recovery while retaining microphone and RTC peer until release', async () => {
+test('hangup releases the microphone while the RTC peer stays for the last sound', async () => {
   const f = fixture();
   const rtc = rtcFixture(f.stream);
   f.environment.rtc = rtc.environment;
@@ -1163,10 +1161,9 @@ test('hangup pauses capture and recovery while retaining microphone and RTC peer
   await device.offer();
   await device.answer('answer');
   device.rtcProviderReady(true);
-  expect(f.track.enabled).toBe(true);
-  expect(device.pauseCapture()).toBe(1000);
-  expect(f.track.enabled).toBe(false);
-  expect(f.counts.stopped).toBe(0);
+  device.stop();
+  device.stopCapture();
+  expect(f.counts.stopped).toBe(1);
   expect(rtc.peers[0]!.closes).toBe(0);
   f.context.state = 'suspended';
   f.context.onstatechange?.();
@@ -1174,11 +1171,9 @@ test('hangup pauses capture and recovery while retaining microphone and RTC peer
   f.context.onstatechange?.();
   f.change();
   await settle();
+  // Neither a new capture nor the stopped voice comes back.
   expect(f.sources).toEqual([f.stream]);
-  expect(f.counts.stopped).toBe(0);
-  device.stopCapture();
-  expect(f.counts.stopped).toBe(1);
-  expect(rtc.peers[0]!.closes).toBe(0);
+  expect(device.rtc!.stopped).toBe(true);
   await device.close();
   expect(rtc.peers[0]!.closes).toBe(1);
 });

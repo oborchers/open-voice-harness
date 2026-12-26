@@ -38,6 +38,8 @@ export interface DeviceEvents {
   startup?(phase: CallStartMark['phase'], detail?: StartupDetail): void;
 }
 export interface VoiceDevice {
+  /** A phone: capture and playback share one audio session, and only a tap starts them. */
+  readonly tapForCapture?: boolean;
   prepare(): Promise<void>;
   audioPaths?(): AudioPaths;
   audioDiagnostics?(): string;
@@ -66,8 +68,6 @@ export interface VoiceDevice {
   setDialing?(active: boolean): void;
   /** 'device' is the page's own stop after an audio disturbance, not the person's. */
   stop(reason?: 'device'): void;
-  /** Silence capture without releasing the tracks needed by the hangup sound. */
-  pauseCapture?(): number;
   stopCapture?(): number;
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void>;
   /** One quiet working tone. Returns how to cut it off, or nothing when it stays silent. */
@@ -96,6 +96,8 @@ export interface ClientPorts {
   health?(): void;
   /** Resolves once the call can be heard and can hear. */
   audioRunning?(): Promise<void>;
+  /** An ended call still plays its last sound. `closed` settles once its audio is released. */
+  closing?(closed: Promise<unknown>): void;
   output?(playing: boolean): void;
   context?(snapshot: AudioContext | undefined): void;
   /** The server asks to press a call key. */

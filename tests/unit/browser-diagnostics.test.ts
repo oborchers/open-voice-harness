@@ -102,6 +102,25 @@ test('unload and failed requests retry immutable batches for server deduplicatio
   expect(f.sent[1]).toEqual(f.sent[0]);
 });
 
+test('an ended call reports its last sound to its own session after the next call began', () => {
+  const f = fixture();
+  const diagnostics = new BrowserDiagnostics(f.env);
+  const first = diagnostics.begin();
+  diagnostics.bind(f.welcome);
+  const second = diagnostics.begin();
+  diagnostics.bind({ ...f.welcome, clientGen: f.welcome.clientGen + 1 });
+  first.record({ kind: 'earcon', name: 'ended', outcome: 'ended' });
+  first.end();
+  first.record({ kind: 'offline' });
+  second.record({ kind: 'online' });
+  expect(
+    f.stored().flatMap((batch) => batch.events.map(({ kind }) => [batch.clientGen, kind])),
+  ).toEqual([
+    [f.welcome.clientGen, 'earcon'],
+    [f.welcome.clientGen + 1, 'online'],
+  ]);
+});
+
 test('capture is limited to calls, 120 events per minute and 128 queued events', () => {
   const f = fixture();
   const diagnostics = new BrowserDiagnostics(f.env);

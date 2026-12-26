@@ -81,12 +81,17 @@ function completedStatus(status: number): boolean {
   return (status >= 200 && status < 300) || [400, 404, 409, 413].includes(status);
 }
 
+/** The call that observations belong to. An ended one may still report its last sound. */
+interface Call {
+  open: boolean;
+  target?: Pick<BrowserDiagnosticBatch, 'sessionId' | 'clientGen'>;
+  early: BrowserDiagnostic[];
+}
+
 /** Fixed vocabulary only. Never connect the local text/transcript log to this sink. */
 export class BrowserDiagnostics {
-  private active = false;
-  private target: Pick<BrowserDiagnosticBatch, 'sessionId' | 'clientGen'> | undefined;
+  private call: Call = { open: false, early: [] };
   private readonly queue: BrowserDiagnosticBatch[];
-  private beforeWelcome: BrowserDiagnostic[] = [];
   private readonly sealed = new WeakSet<BrowserDiagnosticBatch>();
   private sending: BrowserDiagnosticBatch | undefined;
   private cancel: (() => void) | undefined;
@@ -102,45 +107,53 @@ export class BrowserDiagnostics {
     this.queue.forEach((batch) => this.sealed.add(batch));
     env.save(this.queue);
   }
-  begin(): void {
-    if (this.active) return;
-    this.active = true;
-    this.target = undefined;
-    this.beforeWelcome = [];
+  /** Returns the new call's own sink, which stays its own when a next call begins. */
+  begin(): { record: (observation: BrowserObservation) => void; end: () => void } {
+    const call: Call = { open: true, early: [] };
+    this.call = call;
+    return {
+      record: (observation) => this.add(call, observation),
+      end: () => this.close(call),
+    };
   }
   bind(welcome: AudioWelcome): void {
+    const call = this.call;
     if (!welcome.diagnosticSessionId) return;
-    this.target = { sessionId: welcome.diagnosticSessionId, clientGen: welcome.clientGen };
-    for (const event of this.beforeWelcome) this.enqueue(event);
-    this.beforeWelcome = [];
+    call.target = { sessionId: welcome.diagnosticSessionId, clientGen: welcome.clientGen };
+    for (const event of call.early) this.enqueue(call.target, event);
+    call.early = [];
     this.schedule();
   }
-  record = (observation: BrowserObservation): void => {
-    if (!this.active) return;
+  record = (observation: BrowserObservation): void => this.add(this.call, observation);
+  private add(call: Call, observation: BrowserObservation): void {
+    if (!call.open) return;
     const minute = Math.floor(this.env.now() / 60_000);
     if (minute !== this.minute) [this.minute, this.count] = [minute, 0];
     if (this.count++ >= 120) return;
     const event = { ...observation, at: new Date(this.env.now()).toISOString() };
-    if (this.target) this.enqueue(event);
-    else if (this.beforeWelcome.length < 128) this.beforeWelcome.push(event);
-  };
-  private enqueue(event: BrowserDiagnostic): void {
+    if (call.target) this.enqueue(call.target, event);
+    else if (call.early.length < 128) call.early.push(event);
+  }
+  private enqueue(target: NonNullable<Call['target']>, event: BrowserDiagnostic): void {
     if (this.queue.reduce((sum, batch) => sum + batch.events.length, 0) >= 128) return;
     const last = this.queue.at(-1);
     if (
       last &&
       !this.sealed.has(last) &&
-      last.sessionId === this.target!.sessionId &&
-      last.clientGen === this.target!.clientGen &&
+      last.sessionId === target.sessionId &&
+      last.clientGen === target.clientGen &&
       last.events.length < 32
     )
       last.events.push(event);
-    else this.queue.push({ ...this.target!, id: this.env.uuid(), events: [event] });
+    else this.queue.push({ ...target, id: this.env.uuid(), events: [event] });
     this.env.save(this.queue);
     this.schedule();
   }
   end(): void {
-    this.active = false;
+    this.close(this.call);
+  }
+  private close(call: Call): void {
+    call.open = false;
     void this.flush();
   }
   private schedule(ms = 250): void {
@@ -182,7 +195,7 @@ export class BrowserDiagnostics {
       // Offline reports retain their original session and browser timestamp.
     } finally {
       this.sending = undefined;
-      if (drained || rateLimited || this.active) this.schedule(delay);
+      if (drained || rateLimited || this.call.open) this.schedule(delay);
     }
   }
 }

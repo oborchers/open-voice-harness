@@ -84,7 +84,8 @@ function fixture(
   let closes = 0;
   let stops = 0;
   let captureStops = 0;
-  let capturePauses = 0;
+  let phone = false;
+  const closed: number[] = [];
   let confirmations = 0;
   let disconnected = 0;
   let peersClosed = 0;
@@ -122,8 +123,9 @@ function fixture(
     device(events) {
       if (fails === 'create') throw new Error('device failed');
       audio = events;
-      creates++;
+      const own = ++creates;
       return {
+        ...(phone ? { tapForCapture: true } : {}),
         ...(withPosition ? { position: () => cursor } : {}),
         finalPosition: () => finalPosition,
         audioPaths: () => ({
@@ -138,10 +140,6 @@ function fixture(
         },
         ...(withCapture
           ? {
-              pauseCapture() {
-                capturePauses++;
-                return 0;
-              },
               stopCapture() {
                 captureStops++;
                 return 0;
@@ -198,6 +196,7 @@ function fixture(
         },
         close() {
           closes++;
+          closed.push(own);
           return fails === 'close' ? Promise.reject(new Error('close failed')) : Promise.resolve();
         },
       };
@@ -232,8 +231,9 @@ function fixture(
     get captureStops() {
       return captureStops;
     },
-    get capturePauses() {
-      return capturePauses;
+    closed,
+    onPhone() {
+      phone = true;
     },
     spoken,
     answers,
@@ -1664,19 +1664,27 @@ test('silence safety closure ends capture with one end tone and never reconnects
   expect(f.counts.creates).toBe(1);
 });
 
-test('normal hangup sends finish immediately and keeps local resources until the end tone finishes once', async () => {
+/** A started call whose end tone plays until `over` is called. */
+async function soundingCall(phone = false) {
   const f = fixture(false, true);
+  if (phone) f.onPhone();
   await f.start();
-  let ended!: () => void;
+  let over!: () => void;
   f.deferEndTone(
     new Promise<void>((resolve) => {
-      ended = resolve;
+      over = resolve;
     }),
   );
+  return { ...f, f, over };
+}
+
+test('hangup frees the client and the microphone at once, while the end tone and cleanup go on', async () => {
+  const { f, over } = await soundingCall();
   const finishing = f.client.finish();
-  expect(f.capturePauses).toBe(1);
+  expect(f.client.phase).toBe('idle');
+  expect(f.states.at(-1)).toBe('ended');
+  expect(f.captureStops).toBe(1);
   await settle();
-  expect(f.captureStops).toBe(0);
   expect(f.plays).toEqual(['ready', 'ended']);
   expect(f.counts.closes).toBe(0);
   expect(f.counts.disconnected).toBe(0);
@@ -1691,12 +1699,50 @@ test('normal hangup sends finish immediately and keeps local resources until the
   expect(f.counts.creates).toBe(1);
   await f.client.finish();
   expect(f.plays).toEqual(['ready', 'ended']);
-  ended();
+  over();
   await finishing;
-  expect(f.captureStops).toBe(1);
   expect(f.counts.disconnected).toBe(1);
   expect(f.counts.closes).toBe(1);
-  expect(f.client.phase).toBe('idle');
+});
+
+test('closing the page during the end tone neither leaves the call open nor resumes it', async () => {
+  const { f, over } = await soundingCall();
+  const finishing = f.client.finish();
+  await settle();
+  const sent = f.sent.length;
+  await f.client.leave();
+  expect(f.sent).toHaveLength(sent);
+  expect(f.stored.at(-1)).toBeUndefined();
+  over();
+  await finishing;
+  expect(f.counts.closes).toBe(1);
+});
+
+test('a new call during the end tone starts at once and leaves the old device to finish', async () => {
+  const { f, over } = await soundingCall();
+  const finishing = f.client.finish();
+  await f.client.start();
+  expect(f.client.phase).toBe('starting');
+  expect(f.counts.creates).toBe(2);
+  expect(f.closed).toEqual([]);
+  over();
+  await finishing;
+  expect(f.closed).toEqual([1]);
+  expect(f.client.phase).toBe('starting');
+  await f.client.finish();
+});
+
+test('on a phone the next call ends the last sound, and its failed close stays out of the way', async () => {
+  const { f, over } = await soundingCall(true);
+  const finishing = f.client.finish();
+  f.fail('close');
+  const starting = f.client.start();
+  expect(f.closed).toEqual([1]);
+  await starting;
+  expect(f.counts.creates).toBe(2);
+  over();
+  await finishing;
+  expect(f.states.at(-1)).toBe('starting');
 });
 
 test('local detector loading and inference failures visibly end the call instead of leaving Gemini waiting', async () => {
