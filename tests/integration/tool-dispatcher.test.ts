@@ -7,6 +7,7 @@ import {
   rmSync,
   realpathSync,
   existsSync,
+  symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -570,23 +571,30 @@ test('voice delegation receives only skill metadata, then loads and uses a skill
   // A direct read of the listed SKILL.md is the same load. A later page and another file are not.
   const path = join(opts.home, 'skills/voice-example/SKILL.md');
   await invoke('skill-read', 'read', { path });
+  symlinkSync(path, join(opts.cwd, 'alias.md'));
+  await invoke('skill-alias', 'read', { path: 'alias.md', offset: 0 });
   await invoke('skill-page', 'read', { path, offset: 3 });
   await invoke('other-read', 'read', { path: join(opts.home, 'AGENTS.md') });
   await invoke('skill-gone', 'skill_load', { name: 'absent', resource: null });
   const skill = { name: 'voice-example', summary: 'Write the demonstration file' };
-  const shown = runtime.store
+  const events = runtime.store
     .events(0)
     .flatMap(({ type, data }) =>
       type === 'conversation.transcript'
-        ? [(data as { toolEvent?: TranscriptToolEvent }).toolEvent]
+        ? [(data as { toolEvent?: TranscriptToolEvent }).toolEvent!]
         : [],
     )
-    .filter((event) => event?.kind === 'tool_result')
-    .map((event) => [event!.tool, event!.state, event!.skill]);
-  expect(shown).toEqual([
+    .filter(Boolean);
+  const results = events.filter(({ kind }) => kind === 'tool_result');
+  // The start says it too, so a running load already has its words.
+  expect(events.filter(({ kind }) => kind === 'tool_call').map((event) => event.skill)).toEqual(
+    results.map((event) => event.skill),
+  );
+  expect(results.map((event) => [event.tool, event.state, event.skill])).toEqual([
     ['skills_list', 'completed', undefined],
     ['skill_load', 'completed', skill],
     ['write', 'completed', undefined],
+    ['read', 'completed', skill],
     ['read', 'completed', skill],
     ['read', 'completed', undefined],
     ['read', 'completed', undefined],
