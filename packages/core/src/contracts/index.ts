@@ -3,6 +3,7 @@ export { runtimeErrorClass } from './runtime-failure';
 export type * from './ports';
 export type * from './live-adapter';
 export { localAttachmentId, parseId } from './ids';
+export { playableMedia } from './media';
 export type { IdTypes } from './ids';
 export type * from './tools';
 export type { McpRuntime, McpTaskPort, McpTaskReceipt, McpTaskTarget, RemoteMcpTask } from './mcp';

@@ -14,6 +14,7 @@ export const testSeconds: Readonly<Record<string, number>> = {
   'tests/browser/call-dock.test.ts': 42,
   'tests/browser/history-window.test.ts': 38,
   'tests/browser/html-sheet.test.ts': 36,
+  'tests/browser/media-sheet.test.ts': 35,
   'tests/browser/single-call-key.test.ts': 23,
   'tests/browser/artifact.test.ts': 22,
   'tests/browser/voice-choices.test.ts': 20,

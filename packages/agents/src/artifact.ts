@@ -1,4 +1,4 @@
-import { parseId, textPage } from '@ovh/core/contracts';
+import { parseId, playableMedia, textPage } from '@ovh/core/contracts';
 import type { Artifact, ArtifactInput, JsonValue, ToolExecutionContext } from '@ovh/core/contracts';
 
 type Edits = NonNullable<ArtifactInput['edits']>;
@@ -60,6 +60,19 @@ const pageLength = 16_000;
 const noText =
   'No readable text was found in this file. Hand its file ID to agent_submit to have it read.';
 
+const unheard =
+  'This is audio or video that nobody listened to or watched for you. You know only its name, type, size and the words of its sender, so claim nothing about its content.';
+
+/** What the model knows of a file beside its text. */
+function fileFacts({ data }: Artifact, source: string) {
+  const { file } = data;
+  if (!file) return;
+  const named = { fileId: file.id, mediaType: file.mediaType };
+  if (!playableMedia(file.mediaType)) return source ? named : { ...named, note: noText };
+  const { name, size } = file;
+  return { ...named, name, size, senderWords: data.text, note: unheard };
+}
+
 /** A file is read from its document; its artifact holds only a summary of it. */
 function page(ports: ArtifactToolPorts, artifact: Artifact, offset: number) {
   const { id, data, state } = artifact;
@@ -70,8 +83,7 @@ function page(ports: ArtifactToolPorts, artifact: Artifact, offset: number) {
   return {
     artifactId: id,
     title: data.title,
-    ...(file && { fileId: file.id, mediaType: file.mediaType }),
-    ...(file && !source && { note: noText }),
+    ...fileFacts(artifact, source),
     text,
     state,
     revision: data.revision,
