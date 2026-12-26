@@ -11,8 +11,6 @@ export {
 export type { Layer } from './settings';
 export { Tokens, ownsResource, jobPrincipal } from './access';
 export { extractResultImages, imageNote } from './result-images';
-export { withoutClientDelegation, withoutSavedPreviousRelease } from './previous-release';
-export type { ClientDelegationLimit } from './previous-release';
 export {
   externalEnvelope,
   internalEnvelope,

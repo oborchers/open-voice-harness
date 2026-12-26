@@ -1,7 +1,6 @@
 import { agentDefinitions } from '@ovh/agents';
 import type { RuntimeConfig } from '@ovh/core/contracts';
-import type { ClientDelegationLimit } from '@ovh/core';
-import { hostedSearch } from '@ovh/live';
+import { hostedSearch, type ClientDelegationLimit } from '@ovh/live';
 import { builtinDefinitions } from '@ovh/tools';
 import { agentJobTargetAllowed } from './agent-jobs';
 import { instructionReaderDefinition } from './instruction-reader';
@@ -10,7 +9,7 @@ type Profile = RuntimeConfig['profile'];
 const handOffs = ['agent_submit', 'agent_working_folder'];
 
 /**
- * TRANSITION CODE for the update from v0.14.0, see previous-release.ts in core.
+ * TRANSITION CODE for the update from v0.14.0, see previous-release.ts in live.
  *
  * Keeps what v0.14.0 allowed a profile with client delegation: reading tools, other tools only
  * where the tool list names them, and handoffs only to allowed agents. The limit is the tool list,

@@ -1,6 +1,7 @@
 import { InputError } from '@ovh/core/contracts';
 import type { AdapterSettingsBlock, LiveSettingsInput } from '@ovh/core/contracts';
-import { parseLiveSettingsInput, withoutSavedPreviousRelease } from '@ovh/core';
+import { parseLiveSettingsInput } from '@ovh/core';
+import { withoutSavedPreviousRelease } from '@ovh/live';
 import { digest, readLayer, writeLayer } from '../../platform/runtime';
 import type { configuration } from '../configuration';
 import { mergedProfile, type Profile } from '../live-settings-profile';
@@ -75,7 +76,7 @@ export function loadLive(
 }
 
 /**
- * TRANSITION CODE for the update from v0.14.0, see previous-release.ts in core.
+ * TRANSITION CODE for the update from v0.14.0, see previous-release.ts in live.
  *
  * The saved choices for calls as this release reads them. The hints also reach `ovh doctor`.
  */

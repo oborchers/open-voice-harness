@@ -1,5 +1,5 @@
 // TRANSITION CODE for the update from v0.14.0. Delete this test and its fixtures after the next
-// release, together with packages/core/src/previous-release.ts.
+// release, together with previous-release.ts in packages/core and packages/live.
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

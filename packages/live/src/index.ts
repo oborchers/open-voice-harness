@@ -47,3 +47,9 @@ export {
 } from './instruction-budget';
 
 export { gptCallRejectedMessage } from './gpt-capabilities';
+export {
+  withoutClientDelegation,
+  withoutRemovedAdapterSettings,
+  withoutSavedPreviousRelease,
+} from './previous-release';
+export type { ClientDelegationLimit } from './previous-release';
