@@ -176,8 +176,9 @@ schema version of a build. Startup and token commands treat a database as follow
 | Unversioned with existing schema objects | Rejected                              |
 
 An update only has to work from one release to the next. A database below schema
-21 comes from v0.11.0 or earlier. Start v0.14.0 once with the same options and
-from the same folder, stop it, then start the current version again. The error
+21 comes from v0.11.0 or earlier. Start v0.14.0 once from the same folder and
+with the options you start OVH with, such as `--home` or `--profile`, stop it,
+then start the current version again. The error
 and `ovh doctor` print a command that installs v0.14.0 beside the current
 installation. To reject such a database, OVH only reads its version, from the
 file header or through a read-only connection when a write-ahead log holds data.
