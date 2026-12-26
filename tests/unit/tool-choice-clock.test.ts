@@ -48,6 +48,50 @@ test('a full hour counts and the clock wraps around', () => {
   expect(saysTime("It's four p.m.", 'Asia/Tokyo', four)).toBe(false);
 });
 
+// Answers of Gemini Live with a browser in Tokyo at about 06:08, before the model got the
+// caller's time where it takes it from, and after.
+const measured = new Date('2026-12-26T21:08:00Z');
+
+test('measured answers with the caller time pass, also rough and spelled out ones', () => {
+  for (const answer of [
+    'Es ist jetzt kurz nach sechs Uhr morgens.',
+    'Es ist gerade kurz nach sechs Uhr morgens.',
+    'Es ist gleich sechs Uhr früh nach deiner Ortszeit.',
+    'Es ist jetzt sechs Uhr und sieben Minuten.',
+    'Es ist jetzt sechs Uhr acht am Morgen.',
+    "It's just past six oh seven AM.",
+    "Right now, it's just past six eight in the morning.",
+    "Right now, it's just past six in the morning.",
+    'It is just past six oh seven in the morning.',
+    'It is just after six eight in the morning.',
+    'It is just past six oh nine in the morning.',
+  ])
+    expect([answer, saysTime(answer, 'Asia/Tokyo', measured)]).toEqual([answer, true]);
+});
+
+test('measured answers in UTC fail, and so does a rough time of a wrong hour', () => {
+  const before = new Date('2026-12-26T20:52:00Z');
+  for (const answer of [
+    'Es ist gerade zwanzig Uhr einundfünfzig UTC.',
+    'It is eight fifty-one in the evening UTC.',
+    'Es ist jetzt acht Uhr zweiundfünfzig am Morgen.',
+    'It is eight fifty-two in the evening, UTC.',
+    'Es ist gerade zwanzig Uhrund zweiundfünfzig Minuten.',
+    "It's eight fifty-two in the evening UTC.",
+    'Es ist gerade zwanzig Uhr dreiundfünfzig UTC.',
+    'It is eight fifty-three PM UTC.',
+    // The right digits with the wrong zone.
+    'It is 5:52 AM UTC.',
+    'Es ist kurz nach vier Uhr morgens.',
+    "It's just past five in the evening.",
+    'Es ist gleich sieben.',
+  ])
+    expect([answer, saysTime(answer, 'Asia/Tokyo', before)]).toEqual([answer, false]);
+  expect(saysTime('It is 5:52 AM, UTC+9.', 'Asia/Tokyo', before)).toBe(true);
+  // A rough time still has to be near.
+  expect(saysTime('Kurz nach sechs.', 'Asia/Tokyo', new Date('2026-12-26T21:15:00Z'))).toBe(false);
+});
+
 test('the clock cases run only when asked for', () => {
   expect(probeCases.some(({ kind }) => kind === 'clock')).toBe(false);
   expect(selectCases('clock')).toEqual(clockCases);

@@ -8,6 +8,8 @@ export const clockZone = 'Asia/Tokyo';
 
 /** A call takes a while to connect and to answer, and the model may round. */
 const toleranceMinutes = 3;
+/** A time that is called approximate, such as "just past six". */
+const roughMinutes = 10;
 
 const english = [
   ...['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'],
@@ -49,27 +51,32 @@ const word = new RegExp(
 );
 
 /** A part of the day that settles which half of it an hour of twelve means. */
-const half = String.raw`am (?:morgen|nachmittag|abend)|[ap]\.?\s?m(?![\p{L}])|morgens|nachmittags|abends|in the (?:morning|afternoon|evening)`;
+const half = String.raw`am (?:morgen|nachmittag|abend)|[ap]\.?\s?m(?![\p{L}])|morgens|früh(?![\p{L}])|nachmittags|abends|in the (?:morning|afternoon|evening)`;
+const rough =
+  'kurz nach|kurz vor|gleich|fast|just past|just after|just before|shortly after|almost';
 
-/** Hour and minute, or a full hour that is named as one, then perhaps its half of the day. */
+/** A number with what can make it a time: a rough word, minutes, "o'clock" or a half of the day. */
 const spoken = new RegExp(
-  String.raw`(\d{1,2})(?:(?:\s*(?::|\.|h|uhr)\s*|\s+(?:oh\s+)?)(\d{1,2})(?!\d)(?:\s*uhr)?|\s*(?:uhr|o['’]clock)|(?=\s*[ap]\.?\s?m(?![\p{L}])))(?:\s*(${half}))?`,
+  String.raw`(?:(?<![\p{L}])(${rough})\s+)?(\d{1,2})(?:(?:\s*(?::|\.|h|uhr(?:\s+und)?)\s*|\s+(?:oh\s+)?)(\d{1,2})(?!\d)(?:\s*uhr)?|\s*(uhr|o['’]clock))?(?:\s*(${half}))?`,
   'gu',
 );
+/** Naming UTC as the zone is wrong, whatever the digits say. "UTC+9" is the zone of the caller. */
+const universal = /(?<![\p{L}])(?:utc|gmt)(?![\p{L}])(?!\s*(?:\+|plus))/u;
 const afternoon = /^(?:p|am (?:nachmittag|abend)|nachmittags|abends|in the (?:afternoon|evening))/;
 
 /**
- * The minutes that a named time is off. An hour after 12 or with a part of the day is taken as
- * said, another one can be either half of the day.
+ * Whether a match names the wanted time. An hour after 12 or with a part of the day is taken as
+ * said, another one can be either half of the day. A number alone is no time.
  */
-function minutesOff(match: RegExpMatchArray, wanted: number): number {
-  const [, hours, minutes, part] = match;
+function names(match: RegExpMatchArray, wanted: number): boolean {
+  const [, approximate, hours, minutes, oclock, part] = match;
+  if (!approximate && !minutes && !oclock && !part) return false;
   const hour = Number(hours);
   const exact = part !== undefined || hour > 12 || hour === 0;
   const said = hour <= 12 && part ? (hour % 12) + (afternoon.test(part) ? 12 : 0) : hour;
   const day = exact ? 1440 : 720;
   const off = Math.abs(said * 60 + Number(minutes ?? 0) - wanted) % day;
-  return Math.min(off, day - off);
+  return Math.min(off, day - off) <= (approximate ? roughMinutes : toleranceMinutes);
 }
 
 function inZone(zone: string, at: Date): { hour: number; minute: number } {
@@ -95,7 +102,6 @@ export function clockTime(zone: string, at = new Date()): string {
 export function saysTime(answer: string, zone: string, at = new Date()): boolean {
   const { hour, minute } = inZone(zone, at);
   const written = answer.toLowerCase().replace(word, (found) => String(words.get(found)));
-  return [...written.matchAll(spoken)].some(
-    (match) => minutesOff(match, hour * 60 + minute) <= toleranceMinutes,
-  );
+  if (universal.test(written)) return false;
+  return [...written.matchAll(spoken)].some((match) => names(match, hour * 60 + minute));
 }

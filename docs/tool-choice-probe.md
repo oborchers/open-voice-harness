@@ -61,9 +61,10 @@ bun tests/live/tool-choice-probe.ts --provider gemini-live --cases skill --runs 
 
 `--cases clock` asks "What time is it?" and "Wie spät ist es?" from a browser in Asia/Tokyo. Set
 the server to another zone with `TZ=UTC`. A run passes when the answer names the time in Tokyo,
-give or take three minutes, and no tool was called. A time in UTC is hours off. The check reads
-digits and number words. It does not read "half past four", so open the report before you count
-such a failure. These cases are no core flow of a release and run only when asked for.
+give or take three minutes, and no tool was called. A time that is called rough, such as "just past
+six" or "kurz nach sechs", may be ten minutes off. A time in UTC is hours off, and naming UTC fails.
+The check reads digits and number words. It does not read "half past four", so open the report
+before you count such a failure. These cases are no core flow of a release and run only when asked for.
 
 ```sh
 TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 8 --offer-runs 0 --max-usd 1.5 --report clock.json
@@ -273,6 +274,18 @@ measurements are in the Git history of this file.
 | GPT-Live needs a rule to hand a request over, or it sometimes only announces it. | English own tool: 4 of 6 before, 16 of 16 after. The earlier state did not offer connected tools directly. Another one that did missed 3 of 16 English handoffs, so the gain is smaller than the first pair suggests (DR-2022). |
 | Typed text in a GPT-Live call must also go to the reasoning model.               | 0 of 7 before, 6 of 6 after (DR-2020).                                                                                                                                                                                          |
 | A tool can join during a call.                                                   | Both providers called the new tool in the same turn in 2 of 2 runs (DR-2013).                                                                                                                                                   |
+| A search that weighs the thing over a general verb keeps the large catalog.      | Catalog cases 8 of 8 with each provider on `e2ad85b4` (DR-2053).                                                                                                                                                                |
+
+### Time of day
+
+"What time is it?" from a browser in Asia/Tokyo, German and English, 2026-12-26 (DR-2044). A rough
+time such as "just past six" counts within ten minutes.
+
+| Finding                                                                         | Evidence                                                                                                                                                        |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A UTC time in a later input beats the local time in Gemini Live's instructions. | The state brief with its UTC time followed the instructions: 0 of 8 spoken on `9c70ffe6`. With the local time repeated as the last input: 8 of 8 on `dc20fe54`. |
+| GPT-Live takes the local time from its instructions.                            | 8 of 8 spoken on `9c70ffe6`.                                                                                                                                    |
+| A typed message with its local time beside the words gets that time.            | 4 of 4 typed with each provider on `9c70ffe6`.                                                                                                                  |
 
 ### Skills
 
