@@ -112,3 +112,32 @@ test('a shared language reaches both folders, and a trusted override resets to t
     for (const close of cleanup.splice(0).reverse()) close();
   }
 }, 15000);
+
+test('a call replaces a library voice that Google no longer lists and says so', async () => {
+  const options = workspace(
+    '[profile]\nprompt="Fixture"\nlanguage="de-DE"\n[profile.live]\nadapter="gemini-live"\n[profile.live.adapters.gemini-live]\nvoice="de-de-gone-1"\n',
+  );
+  const peer = geminiPeer();
+  const local: (() => void)[] = [];
+  const listed = { id: 'de-de-assistant-5', language_code: 'de-DE' };
+  const runtime = startTestRuntime(options, {
+    liveSockets: peer.factory,
+    liveModelGet: (url) => Promise.resolve(url.includes('/voices') ? { voices: [listed] } : {}),
+  });
+  try {
+    const { received } = await client(runtime.url, local);
+    const setup = peer.frames[0]?.setup as { generation_config?: { speech_config?: unknown } };
+    expect(setup.generation_config?.speech_config).toEqual([
+      { voice: 'de-de-assistant-5', language: 'de-DE' },
+    ]);
+    const notice = () => received.find(({ reason }) => reason === 'voice_replaced');
+    for (let tries = 0; !notice() && tries < 200; tries++) await Bun.sleep(5);
+    expect(notice()?.['message']).toBe(
+      'Die Stimme de-de-gone-1 gibt es nicht mehr. Dieser Anruf nutzt de-de-assistant-5. Eine andere wählst du in den Einstellungen.',
+    );
+  } finally {
+    for (const close of local) close();
+    runtime.close();
+    for (const close of cleanup.splice(0).reverse()) close();
+  }
+}, 15000);
