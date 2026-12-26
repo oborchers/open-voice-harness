@@ -62,7 +62,7 @@ function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
 type RetiredProfile = {
   conversation_title_model?: unknown;
   summary?: { [key: string]: unknown };
-  live?: { adapters?: { 'gpt-live'?: { [key: string]: unknown } } };
+  live?: { adapters?: { [id: string]: { [key: string]: unknown } } };
   voice_agent_targets?: unknown;
 };
 type Retirement = (profile: RetiredProfile) => string | undefined;
@@ -102,12 +102,15 @@ const summaryAndTitleSettings: Retirement[] = [
 const clientDelegationKeys = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds'];
 const clientDelegationSettings: Retirement[] = [
   ({ live }) => {
-    const block = live?.adapters?.['gpt-live'];
-    const present = clientDelegationKeys.filter((key) => block && Object.hasOwn(block, key));
-    if (!present.length) return;
-    const remove = `Remove from [profile.live.adapters.gpt-live]: ${present.join(', ')}.`;
-    if (block?.['delegation'] !== 'client') return remove;
-    return `${remove} GPT-Live then uses Responses delegation, which needs responsesModel there.`;
+    const edits = Object.entries(live?.adapters ?? {}).flatMap(([id, block]) => {
+      const present = clientDelegationKeys.filter((key) => block && Object.hasOwn(block, key));
+      if (!present.length) return [];
+      const remove = `Remove from [profile.live.adapters.${id}]: ${present.join(', ')}.`;
+      // Without that mode the adapter needs the backend model that it could leave out before.
+      const next = block['delegation'] === 'client' ? ' Then set responsesModel there.' : '';
+      return [remove + next];
+    });
+    if (edits.length) return edits.join(' ');
   },
   ({ voice_agent_targets: targets }) => {
     if (targets === undefined) return;

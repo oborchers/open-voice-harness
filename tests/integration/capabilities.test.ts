@@ -371,25 +371,6 @@ test('removing the provider by hand keeps the running settings', async () => {
   expect(f.toolNames()).toEqual([]);
 });
 
-test('an unrestricted client delegation profile gains no grant when a tool is switched off', async () => {
-  const f = fixture(
-    'config_version = 1\n[profile.live]\nadapter = "fake"\n[profile.live.adapters.fake]\ndelegation = "client"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "fixture-model"\napi_key = "env:FIXTURE_KEY"\n',
-  );
-  const before = await f.settings();
-  expect(before.tools.find(({ name }) => name === 'bash')?.enabled).toBe(false);
-  const after = await f.change({ tools: { read: false } });
-  expect(
-    after.tools
-      .filter(({ enabled }) => enabled)
-      .map(({ name }) => name)
-      .sort(),
-  ).toEqual(['glob', 'grep']);
-  expect(after.skillTools).toEqual([
-    { name: 'skills_list', enabled: true },
-    { name: 'skill_load', enabled: true },
-  ]);
-});
-
 test('a reload still serves requests after the startup conversation was deleted', async () => {
   const f = fixture();
   const listed = await f.call('/v1/conversations');

@@ -3,15 +3,7 @@ import { settingsPath } from '../../packages/server/src/bootstrap/live-settings'
 import { invalidSavedSettings } from '../fixtures/browser-settings';
 import { earconWav } from '../fixtures/earcons';
 import { expect, spyOn, test } from 'bun:test';
-import {
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-  rmSync,
-  realpathSync,
-  readdirSync,
-} from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createToken } from '@ovh/server';
@@ -507,17 +499,10 @@ for (const fixture of invalidSavedSettings) {
   });
 }
 
-test('removing the dispatcher invalidates saved client delegation without discarding sound settings', async () => {
+test('removing the adapter block invalidates saved Live settings without discarding sound settings', async () => {
   const f = fixtureRuntime();
   const warning = spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    const configPath = join(f.home, 'config.toml');
-    const clientConfig = readFileSync(configPath, 'utf8').replace(
-      'responsesModel = "fake"',
-      'delegation = "client"',
-    );
-    writeFileSync(configPath, clientConfig);
-    f.restart();
     expect((await f.request(patch({ voice: 'juni' }))).status).toBe(200);
     expect((await f.request({ adapter: 'gpt-live' })).status).toBe(200);
     await f.sound({ enabled: false });

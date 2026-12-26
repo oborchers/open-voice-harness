@@ -17,7 +17,7 @@ test('a profile with client delegation is told every line to delete at once', ()
     voice_agent_targets: { worker: false },
   };
   expect(layer(profile)).toThrow(
-    'Client delegation was removed. Remove from [profile.live.adapters.gpt-live]: delegation, clientReadOnly, confirmationTimeoutSeconds. GPT-Live then uses Responses delegation, which needs responsesModel there. Remove [profile.voice_agent_targets]. It no longer blocks voice handoffs to any agent.',
+    'Client delegation was removed. Remove from [profile.live.adapters.gpt-live]: delegation, clientReadOnly, confirmationTimeoutSeconds. Then set responsesModel there. Remove [profile.voice_agent_targets]. It no longer blocks voice handoffs to any agent.',
   );
 });
 
@@ -29,11 +29,8 @@ test('each removed setting is refused on its own, whatever its value', () => {
   expect(layer({ voice_agent_targets: {} })).toThrow('Remove [profile.voice_agent_targets].');
 });
 
-test('a profile without these lines loads, and other adapters keep their own settings', () => {
+test('a profile without these lines loads', () => {
   expect(
     layer({ live: { adapters: { 'gpt-live': { responsesModel: 'fixture' } } } }),
-  ).not.toThrow();
-  expect(
-    layer({ live: { adapters: { 'future-adapter': { delegation: 'client' } } } }),
   ).not.toThrow();
 });

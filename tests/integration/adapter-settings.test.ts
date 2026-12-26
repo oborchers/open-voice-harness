@@ -26,8 +26,7 @@ base_url="http://127.0.0.1:1"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-delegation="client"
-clientReadOnly=true
+responsesModel="test"
 typedInput="text-model"
 [profile.live.adapters.gpt-responses]
 responsesModel="test"
@@ -42,19 +41,6 @@ const settings = async (url: string, value?: LiveSettingsInput) =>
     ...(value ? { method: 'PUT', body: JSON.stringify(value) } : {}),
     headers: { Origin: new URL(url).origin },
   });
-
-test('server setup requires a dispatcher when the selected adapter uses client delegation', () => {
-  const home = root();
-  try {
-    writeFileSync(
-      join(home, 'config.toml'),
-      profile.split('[profile.live.adapters.gpt-responses]')[0]!,
-    );
-    expect(() => start({ home, cwd: home, port: 0 })).toThrow('requires profile.dispatcher');
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
 
 test('a Gemini profile of an earlier version is refused with every line to delete', () => {
   const home = root();
@@ -134,26 +120,23 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
   );
   const clean: (() => void)[] = [];
   const cases = [
-    { adapter: 'gpt-live', next: 'gpt-responses', delegation: 'client', readOnly: true },
-    { adapter: 'gpt-responses', next: 'gemini-live', delegation: 'responses', readOnly: false },
+    { adapter: 'gpt-live', next: 'gpt-responses', delegated: true },
+    { adapter: 'gpt-responses', next: 'gemini-live', delegated: true },
     { adapter: 'gemini-live', next: 'gpt-live' },
-    { adapter: 'gpt-live', delegation: 'client', readOnly: true },
+    { adapter: 'gpt-live', delegated: true },
   ];
   try {
     for (const [index, entry] of cases.entries()) {
       const connection = await client(runtime.url, clean);
       const event = started[index]!;
-      if (entry.delegation) {
+      if (entry.delegated) {
         const session = event['session'] as {
-          delegation: { type: string; responses?: { tools: { type: string; name?: string }[] } };
+          delegation: { type: string; responses: { tools: { type: string; name?: string }[] } };
         };
-        expect(session.delegation.type).toBe(entry.delegation);
-        if (entry.readOnly) expect(session.delegation.responses).toBeUndefined();
-        else {
-          const tools = session.delegation.responses!.tools;
-          expect(tools).toContainEqual({ type: 'web_search' });
-          expect(tools.some(({ name }) => name === 'write')).toBe(true);
-        }
+        expect(session.delegation.type).toBe('responses');
+        const { tools } = session.delegation.responses;
+        expect(tools).toContainEqual({ type: 'web_search' });
+        expect(tools.some(({ name }) => name === 'write')).toBe(true);
       } else {
         const setup = event['setup'] as { tools: { type: string; name: string }[] };
         const declarations = setup.tools;
@@ -161,7 +144,7 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
         expect(declarations.some(({ name }) => name === 'web_search')).toBe(true);
         expect(declarations.every(({ type }) => type === 'function')).toBe(true);
       }
-      if (entry.delegation) {
+      if (entry.delegated) {
         const tools = new Promise<LiveTool[]>((resolve) => {
           observeTools = resolve;
         });
@@ -172,7 +155,7 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
           body: JSON.stringify({ text: 'Read the configured tool list.' }),
         });
         expect(accepted.status).toBe(200);
-        expect((await tools).some(({ name }) => name === 'write')).toBe(!entry.readOnly);
+        expect((await tools).some(({ name }) => name === 'write')).toBe(true);
       }
       const active = runtime.live;
       if (entry.next)
