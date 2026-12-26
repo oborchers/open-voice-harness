@@ -37,6 +37,25 @@ public HTTPS URL, enable [remote OAuth for REST and MCP](runtime-contract.md#rem
 Personal bearer tokens stay on the loopback API. See
 [the listener contract](runtime-contract.md#separate-local-api-listener).
 
+## Sign-in to other servers
+
+This section is about the other direction: OVH as the client of a server with `oauth = true`.
+
+### Renewal of a sign-in
+
+When the server states how long its access lasts, OVH renews it in the last third of
+that time. A message to the server starts the renewal and goes on at once with the access
+it has. There is no timer: an unused server is not renewed, and a reconnecting event
+stream does not count as use.
+
+If the renewal fails for now, the current access stays in use until it expires, and the
+next message after 30 seconds tries again. After the expiry, a refused request renews
+and waits, as for a server that states no lifetime.
+
+The service and the command line share one stored sign-in per server and renew it one at a
+time. A provider that refuses a refresh token ends the sign-in only when no newer one is
+stored.
+
 ## Send and fetch files
 
 A file never goes into a tool argument. The agent declares it, sends the raw bytes to the

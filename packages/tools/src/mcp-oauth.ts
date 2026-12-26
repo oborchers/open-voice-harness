@@ -8,7 +8,6 @@ import type {
   OAuthDiscoveryState,
 } from '@modelcontextprotocol/sdk/client/auth.js';
 import {
-  OAuthClientInformationFullSchema,
   OAuthTokensSchema,
   OAuthClientInformationSchema,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
@@ -18,6 +17,8 @@ import type {
   OAuthClientInformationMixed,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { JsonValue, McpRuntime, McpSource } from '@ovh/core/contracts';
+import { McpRenewal } from './mcp-renewal';
+import { selectRedirect } from './mcp-redirect';
 
 type AuthOptions = Parameters<typeof auth>[1];
 type Grant = { [key: string]: JsonValue };
@@ -31,6 +32,9 @@ export type McpLogin =
     }
   | { status: 'failed' | 'unavailable' };
 
+/** Another writer used the same refresh token first and has stored its successor. */
+class RenewedElsewhere extends Error {}
+
 export class McpOAuth implements OAuthClientProvider {
   private grant: Grant = {};
   private snapshot: string | undefined;
@@ -41,12 +45,16 @@ export class McpOAuth implements OAuthClientProvider {
   private discovered: OAuthDiscoveryState | undefined;
   private redirect: string;
   private staged = false;
+  private readonly renewal: McpRenewal;
+  /** Still accepted by the server after an early renewal, so it stays redacted. */
+  private retired: string | undefined;
 
   constructor(
     private readonly source: McpSource,
     private readonly runtime: McpRuntime,
   ) {
     this.redirect = source.config.oauth_redirect_uri ?? 'http://127.0.0.1:0/callback';
+    this.renewal = new McpRenewal(() => runtime.now());
     this.load();
   }
   private readGrant(): JsonValue | undefined {
@@ -144,14 +152,25 @@ export class McpOAuth implements OAuthClientProvider {
     this.discovered = state;
   }
   invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery'): void {
+    // The loser of two renewals is refused. It must not delete the sign-in that the winner stored.
+    if (scope === 'tokens' && this.renewedElsewhere()) throw new RenewedElsewhere();
     if (scope === 'all') this.grant = { resource: this.source.config.url! };
     else delete this.grant[scope];
     if (scope === 'all' || scope === 'discovery') this.discovered = undefined;
     if (!this.staged) this.persist(this.grant);
   }
+  private renewedElsewhere(): boolean {
+    const stored = this.readGrant();
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return false;
+    const parsed = OAuthTokensSchema.safeParse(stored['tokens']);
+    const own = this.tokens()?.refresh_token;
+    const newer = parsed.success ? parsed.data.refresh_token : undefined;
+    return own !== undefined && newer !== undefined && newer !== own;
+  }
   redact(text: string): string {
     const tokens = this.tokens();
     const secrets = [tokens?.access_token, tokens?.refresh_token, this.grant['verifier']];
+    secrets.push(this.retired);
     const client = this.grant['client'];
     if (client && typeof client === 'object' && !Array.isArray(client))
       secrets.push(client['client_secret']);
@@ -169,6 +188,8 @@ export class McpOAuth implements OAuthClientProvider {
       headers.set('Authorization', `Bearer ${token}`);
       return this.runtime.fetch(input, { ...init, headers }, limits);
     };
+    // Only a message to the server counts as use. A reconnecting event stream does not.
+    if (init?.method === 'POST') this.renewEarly(sent);
     const response = await send(sent.access_token);
     const challenge = extractWWWAuthenticateParams(response);
     if (
@@ -178,21 +199,41 @@ export class McpOAuth implements OAuthClientProvider {
       return response;
     await response.body?.cancel();
     const signal = init?.signal ?? AbortSignal.timeout(refreshLockWaitMs);
-    const token = await this.runtime.withGrantLock(
+    return send(await this.renew(sent, signal, () => Promise.resolve(challenge)));
+  };
+
+  private renewEarly(sent: OAuthTokens): void {
+    const expiresAt = this.grant['expiresAt'];
+    if (!sent.refresh_token || !sent.expires_in || typeof expiresAt !== 'number') return;
+    this.renewal.start(expiresAt, sent.expires_in * 1000, async () => {
+      this.retired = sent.access_token;
+      const signal = AbortSignal.timeout(refreshLockWaitMs);
+      // Asked like a sign-in, so that discovery finds the same provider as after a refusal.
+      await this.renew(sent, signal, () =>
+        this.challenge(this.source.config.url!, this.authFetch(signal)),
+      );
+    });
+  }
+
+  private renew(
+    sent: OAuthTokens,
+    signal: AbortSignal,
+    challenge: () => Promise<Partial<AuthOptions>>,
+  ): Promise<string> {
+    return this.runtime.withGrantLock(
       this.source.name,
       signal,
-      () =>
+      async () =>
         this.refresh(sent, {
+          ...(await challenge()),
           serverUrl: this.source.config.url!,
           // The provider may already have replaced the refresh token. An abandoned request must not
           // discard the answer, or the next refresh uses a spent token and ends the sign-in.
           fetchFn: this.authFetch(AbortSignal.timeout(refreshLockWaitMs)),
-          ...challenge,
         }),
       refreshLockWaitMs,
     );
-    return send(token);
-  };
+  }
 
   private async refresh(sent: OAuthTokens, options: AuthOptions): Promise<string> {
     const client = this.clientInformation()?.client_id;
@@ -215,6 +256,9 @@ export class McpOAuth implements OAuthClientProvider {
     try {
       if ((await auth(this, options)) !== 'AUTHORIZED') throw new UnauthorizedError();
     } catch (error) {
+      if (error instanceof RenewedElsewhere) return this.refresh(sent, options);
+      // Discovery during an outage can guess the wrong provider. The next attempt asks again.
+      this.discovered = undefined;
       // The SDK asks for a new sign-in after any failed refresh, but drops the tokens only when
       // the provider rejected them. Kept tokens mean that the refresh can be tried again.
       if (error instanceof UnauthorizedError && this.tokens()?.refresh_token)
@@ -266,7 +310,17 @@ export class McpOAuth implements OAuthClientProvider {
     let expectedClient = stored['client'];
     const receive = (code: string, state: string) =>
       this.exchange(code, state, options, callback, expectedClient);
-    this.selectRedirect(stored, receive, browserRedirect);
+    const selected = selectRedirect({
+      source: this.source,
+      runtime: this.runtime,
+      grant: this.grant,
+      stored,
+      fallback: this.redirect,
+      receive,
+      browserRedirect,
+    });
+    this.redirect = selected.redirect;
+    this.listener = selected.listener;
     await this.authorize({ ...options, fetchFn: this.authFetch(prepare) });
     prepare.throwIfAborted();
     if (!stored['tokens']) {
@@ -279,51 +333,6 @@ export class McpOAuth implements OAuthClientProvider {
       });
     }
     return receive;
-  }
-
-  private selectRedirect(
-    stored: Grant,
-    receive: (code: string, state: string) => Promise<boolean>,
-    browserRedirect?: string,
-  ): void {
-    const registered = stored['tokens'] ? this.registeredRedirect() : undefined;
-    if (browserRedirect) {
-      if (registered !== browserRedirect) delete this.grant['client'];
-      this.grant['browser'] = true;
-      this.redirect = browserRedirect;
-      return;
-    }
-    if (stored['browser'] === true) delete this.grant['client'];
-    delete this.grant['browser'];
-    this.listener = this.bindCallback(stored['browser'] === true ? undefined : registered, receive);
-    this.redirect = this.listener.url;
-  }
-
-  private bindCallback(
-    registered: string | undefined,
-    receive: (code: string, state: string) => Promise<boolean>,
-  ) {
-    const configured = this.source.config.oauth_redirect_uri;
-    if (configured && registered && configured !== registered) delete this.grant['client'];
-    try {
-      return this.runtime.callback(
-        configured ?? registered ?? this.redirect,
-        receive,
-        this.source.name,
-      );
-    } catch (error) {
-      if (configured || !registered || (error as { code?: string }).code !== 'EADDRINUSE')
-        throw error;
-      delete this.grant['client'];
-      return this.runtime.callback(this.redirect, receive, this.source.name);
-    }
-  }
-
-  private registeredRedirect(): string | undefined {
-    const saved = this.grant['redirect'];
-    if (typeof saved === 'string') return saved;
-    const client = OAuthClientInformationFullSchema.safeParse(this.grant['client']);
-    return client.success ? client.data.redirect_uris[0] : undefined;
   }
 
   private async authorize(options: AuthOptions): Promise<void> {
