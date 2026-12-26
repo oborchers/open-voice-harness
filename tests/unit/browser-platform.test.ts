@@ -121,7 +121,10 @@ function fixture() {
         return module;
       },
     },
-    createMediaStreamDestination: () => ({ stream }),
+    createMediaStreamDestination: () => ({ stream: { getTracks: () => [] } }),
+    createOscillator: () => ({ connect: <T>(next: T) => next, start() {}, stop() {} }),
+    addEventListener() {},
+    removeEventListener() {},
     createMediaStreamSource(value: MediaStream) {
       sources.push(value);
       return node;
@@ -215,6 +218,32 @@ test('the sound key keeps the working tone silent', async () => {
     await device.close();
   }
   expect(device.workingTone()).toBeUndefined();
+});
+
+test('the silent track starts in the tap, outlives a connection and is named with the answer', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  // Before anything was awaited, so the page is still visible and the tap still counts.
+  expect(f.element.srcObject).not.toBeNull();
+  expect(f.element.paused).toBe(false);
+  try {
+    await device.prepare();
+    await device.configure(welcome);
+    await device.offer();
+    rtc.peers.at(-1)!.ontrack?.({ track: rtc.track, streams: [f.stream] });
+    await device.answer('answer');
+    await rtc.tick(true);
+    device.reportReception();
+    expect(f.states.flatMap(({ reception }) => reception?.silentTrack ?? [])).toEqual(['playing']);
+    device.disconnect();
+    expect(f.element.paused).toBe(false);
+  } finally {
+    await device.close();
+  }
+  expect(f.element.paused).toBe(true);
+  expect(f.element.srcObject).toBeNull();
 });
 
 test('microphone and output changes are reported with their reason', async () => {
@@ -587,7 +616,7 @@ test('browser platform defaults request browser processing and allow a device-ra
   const f = fixture();
   const phone = webkitAudio();
   const saved = new Map<string, PropertyDescriptor | undefined>();
-  for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'location'])
+  for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'location', 'document'])
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   let attempts = 0;
   const capture: MediaStreamConstraints[] = [];
@@ -638,7 +667,10 @@ test('browser platform defaults request browser processing and allow a device-ra
       (error: unknown) => String(error),
     );
     expect(failure).toContain('Network access is forbidden');
-    Object.assign(globalThis, { location: { href: 'http://localhost/' } });
+    Object.assign(globalThis, {
+      location: { href: 'http://localhost/' },
+      document: Object.assign(new EventTarget(), { createElement: () => phone.element() }),
+    });
     const statuses: string[] = [];
     const call = createCall(({ status }) => statuses.push(status), undefined, {
       microphone: () => 'chosen-input',

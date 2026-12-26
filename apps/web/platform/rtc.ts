@@ -21,7 +21,7 @@ import type {
   SpeechStopEvidence,
 } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
-import type { RtcContext, RtcEnvironment, RtcSilence } from './rtc-context';
+import type { RtcContext, RtcEnvironment, RtcPage } from './rtc-context';
 import { observe } from './rtc-stats';
 import { receipt, output, withCounts, positionBase, finalReceipt } from './rtc-receipt';
 export type { RtcEnvironment } from './rtc-context';
@@ -34,6 +34,7 @@ export class RtcMedia implements RtcContext {
   private readonly log: MediaLog;
   private readonly resumeOnTap: boolean;
   private readonly requestedSink: string;
+  private readonly silentTrack: (() => string) | undefined;
   reception: RtcReception | undefined;
   private readonly recovery: RtcRecovery;
   private confirmation = new SpeechConfirmation();
@@ -44,7 +45,6 @@ export class RtcMedia implements RtcContext {
   volume: RtcVolume | undefined;
   peer: RTCPeerConnection | undefined;
   audio: HTMLAudioElement | undefined;
-  private silence: RtcSilence | undefined;
   private routedSink = '';
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
@@ -70,8 +70,9 @@ export class RtcMedia implements RtcContext {
     private welcome: AudioWelcome,
     readonly events: DeviceEvents,
     readonly environment: RtcEnvironment,
-    page: { resumeOnTap?: boolean; sink?: string | undefined; log?: MediaLog } = {},
+    page: RtcPage = {},
   ) {
+    this.silentTrack = page.silentTrack;
     this.resumeOnTap = page.resumeOnTap ?? false;
     this.requestedSink = page.sink ?? '';
     this.log = page.log ?? mediaLog(environment, events);
@@ -125,7 +126,6 @@ export class RtcMedia implements RtcContext {
       this.welcome.player.rtcFalseStopMs,
     );
     const audio = (this.audio = this.environment.audio());
-    this.silence = this.environment.silence();
     this.routedSink = '';
     this.volume = new RtcVolume(
       audio,
@@ -137,6 +137,7 @@ export class RtcMedia implements RtcContext {
       this.segment,
       () => this.environment.now(),
       (report) => this.log.reception(report),
+      this.silentTrack,
     );
     this.volume.silence(this.soundOff);
     this.counts.silence(this.soundOff);
@@ -245,7 +246,6 @@ export class RtcMedia implements RtcContext {
     return this.audio ? String(this.audio.paused) : 'unavailable';
   }
   resumePlayback(): Promise<void> | undefined {
-    this.silence?.resume();
     if (this.playbackPaused()) return this.audio!.play();
   }
   get outputSink(): string | undefined {
@@ -393,8 +393,6 @@ export class RtcMedia implements RtcContext {
       this.audio.srcObject = null;
     }
     this.audio = undefined;
-    this.silence?.close();
-    this.silence = undefined;
     output(this, false);
     this.metrics = undefined;
     this.pairObserved = false;

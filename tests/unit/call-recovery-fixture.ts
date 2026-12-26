@@ -214,7 +214,8 @@ function audioContext(world: World): AudioContext & { render(ms: number): void }
       audioWorklet: { addModule: () => Promise.resolve() },
       createGain: node,
       createMediaStreamSource: node,
-      createMediaStreamDestination: () => ({ stream: {} }),
+      createMediaStreamDestination: () => ({ stream: { getTracks: () => [] } }),
+      createOscillator: () => ({ connect: <T>(next: T) => next, start() {}, stop() {} }),
       decodeAudioData: () => Promise.resolve({ duration: 0.2 }),
       createBufferSource() {
         const source = {
@@ -267,6 +268,7 @@ function deviceEnvironment(
     microphone: () => world.phone.mediaDevices.getUserMedia(),
     node: () => ({ port, connect() {}, disconnect() {} }) as unknown as AudioWorkletNode,
     element,
+    page: () => world.phone.document,
     model: () =>
       Promise.resolve({
         probability: () => Promise.resolve(0),
@@ -283,7 +285,6 @@ function deviceEnvironment(
         return audio;
       },
       meter: () => ({ rms: () => world.voice, close() {} }),
-      silence: () => ({ resume() {}, close() {} }),
       stream: (track) => ({ getAudioTracks: () => [track] }) as unknown as MediaStream,
       scheduler: world.scheduler,
       now: () => world.scheduler.now(),

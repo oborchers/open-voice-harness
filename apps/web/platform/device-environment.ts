@@ -12,6 +12,8 @@ export interface DeviceEnvironment {
   node(context: AudioContext): AudioWorkletNode;
   /** The media element that keeps an iPhone's playback open with a silent track. */
   element(): HTMLAudioElement;
+  /** Reports the changes of the page's visibility. */
+  page?(): EventTarget;
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
   /** The clock of the call sounds. Tests replace the browser's timers with it. */
@@ -43,6 +45,7 @@ export const deviceEnvironment: DeviceEnvironment = {
       channelCountMode: 'explicit',
     }),
   element: () => document.createElement('audio'),
+  page: () => document,
   model: loadSilero,
   asset: audioAsset,
 };

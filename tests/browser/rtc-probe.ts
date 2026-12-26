@@ -2,7 +2,6 @@ import type { AudioControl, AudioWelcome } from '@ovh/core/contracts';
 import type { DeviceState } from '../../apps/web/client/ports';
 import { RtcMedia, rtcEnvironment } from '../../apps/web/platform/rtc';
 import { rtcMeter } from '../../apps/web/platform/rtc-meter';
-import { rtcSilence } from '../../apps/web/platform/rtc-silence';
 
 const welcome: AudioWelcome = {
   type: 'welcome',
@@ -85,7 +84,6 @@ async function run() {
       peer: () => local,
       audio: () => element,
       meter: (stream) => rtcMeter(context, stream),
-      silence: () => rtcSilence(context, document.createElement('audio')),
     },
   );
   const latest = () => controls.filter((c) => c.type === 'media_output').at(-1)?.playing;
