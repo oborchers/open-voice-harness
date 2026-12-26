@@ -133,6 +133,22 @@ test('a phone that refuses it keeps the call, is asked once per pause and names 
   silence.close();
 });
 
+test('without a refusal it names whether the element is paused or still starting', async () => {
+  const f = silentTrack();
+  f.refuse(new TypeError('no such output') as unknown as DOMException);
+  const silence = f.start();
+  await settle();
+  expect(silence.state()).toBe('Error');
+  silence.close();
+  const g = silentTrack();
+  const other = g.start();
+  // The phone has not reported playing yet.
+  expect(other.state()).toBe('starting');
+  g.element.paused = true;
+  expect(other.state()).toBe('paused');
+  other.close();
+});
+
 test('the report of an answer says whether the silent track played at its first sound', () => {
   let state = 'paused';
   const reports: ReceptionReport[] = [];
