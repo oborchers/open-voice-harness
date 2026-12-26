@@ -82,6 +82,12 @@ const visibleHistory = (page: Page) =>
     return Math.min(box.bottom, innerHeight) - Math.max(box.top, 0);
   });
 
+/** Leaving sends a finish that still waits. Closing an automated page tells it nothing. */
+async function leave(page: Page) {
+  await page.goto('about:blank');
+  await page.close();
+}
+
 async function start(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Start call', exact: true }).click();
@@ -220,7 +226,7 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       // The draft keeps the field's one action as Send; the phone key returns when it is empty.
       await field.fill('');
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
-      await page.close();
+      await leave(page);
     }
   } finally {
     await browser.close();
@@ -350,7 +356,7 @@ test('the sound key turns the output off and on and leaves the microphone alone'
       expect(await sounds()).toEqual([true, false]);
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
-      await page.close();
+      await leave(page);
     }
   } finally {
     await browser.close();
