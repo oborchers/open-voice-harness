@@ -36,6 +36,7 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 ### Agent page
 
 - Settings > Agents lists each added agent with one line: its saved model and thinking level, or "Default model". A tap opens its page in the same area.
+- An installed agent that is not added yet has one line about what it needs and "Add agent". One that is not installed sits in the closed "More agents" with what is missing and a link to its maker.
 - The page has "Model" (with a search) and "Thinking", both on "Agent default", then one quiet line for a trait of the agent that changes the choice. Everything else is under "Advanced".
 - The saved choice stays visible while the list loads and when it fails. "Agent default" can always be chosen.
 - Under the model is "Key": one row per variable with its name and "Set", "Not set" or "Missing", then "Set key" or "Change key" and "Remove key", which is inactive while nothing is stored. A value is never shown again. Removing asks first. One line says when a stored sign-in of the agent wins, and one when a missing key stops its tasks. "Other variable" appears only at the server.
