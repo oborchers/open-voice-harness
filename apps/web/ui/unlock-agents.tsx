@@ -12,10 +12,30 @@ import { AgentDetails } from './unlock-agent-details';
 import { field, Section, SwitchRow } from './unlock-kit';
 import type { Unlock } from './unlock-kit';
 
-const names = { claude: 'Claude Code', codex: 'Codex', pi: 'Pi' };
+/** What the list of addable agents calls each one, and where its maker explains the install. */
+const known: Record<CapabilityAgent['name'], { label: string; site: string; found?: string }> = {
+  claude: { label: 'Claude Code', site: 'https://code.claude.com/docs/en/setup' },
+  codex: { label: 'Codex', site: 'https://developers.openai.com/codex/cli' },
+  pi: { label: 'Pi', site: 'https://pi.dev/' },
+  opencode: {
+    label: 'OpenCode',
+    site: 'https://opencode.ai/',
+    found: 'Without a sign-in or key, tasks run on OpenCode’s own free models.',
+  },
+  goose: {
+    label: 'Goose',
+    site: 'https://goose-docs.ai/',
+    found: 'It starts only with a provider and a model set up in Goose.',
+  },
+};
 
 export function agentLabel(name: string): string {
-  return Object.hasOwn(names, name) ? names[name as keyof typeof names] : name;
+  return Object.hasOwn(known, name) ? known[name as keyof typeof known].label : name;
+}
+
+/** An agent of the list that this computer does not have yet. */
+function missing(agent: CapabilityAgent | undefined): agent is CapabilityAgent {
+  return agent !== undefined && !agent.configured && !agent.detected;
 }
 
 function state({ name, configured, detected, runner }: CapabilityAgent): string {
@@ -24,7 +44,7 @@ function state({ name, configured, detected, runner }: CapabilityAgent): string 
   if (!detected)
     return `Install ${agentLabel(name)} and make it available on this computer’s PATH.`;
   return runner
-    ? 'Program found. Sign-in is unverified.'
+    ? `Program found. ${known[name].found ?? 'Sign-in is unverified.'}`
     : 'Program found. Install Node.js for npx, then restart OVH.';
 }
 
@@ -52,7 +72,7 @@ function SetupAgent({
       variant={adding && !onboarding ? 'primary' : 'outline'}
       aria-disabled={fixed}
       className="aria-disabled:cursor-default aria-disabled:opacity-50"
-      aria-label={`${adding ? 'Add' : 'Remove'} agent ${names[name]}`}
+      aria-label={`${adding ? 'Add' : 'Remove'} agent ${agentLabel(name)}`}
       onClick={() => {
         if (!fixed) unlock.change({ agents: { [name]: adding } });
       }}
@@ -142,11 +162,38 @@ function Agent(props: AgentProps) {
             <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">{label}</h4>
           )}
           <p className="text-sm text-muted">{status(agent, target)}</p>
+          {missing(agent) && <VendorLink agent={agent} />}
         </div>
         {agent && <SetupAgent {...{ agent, locked, unlock, onboarding }} />}
       </div>
       <AgentControls {...props} />
     </li>
+  );
+}
+
+function VendorLink({ agent }: { agent: CapabilityAgent }) {
+  const { label, site } = known[agent.name];
+  return (
+    <a
+      className="inline-flex min-h-11 items-center text-sm text-accent underline"
+      href={site}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Get ${label} (opens in a new tab)`}
+    >
+      Get {label}
+    </a>
+  );
+}
+
+/** Agents that are not installed stay out of the way until asked for. */
+function MoreAgents({ children }: { children: React.ReactNode[] }) {
+  if (!children.length) return null;
+  return (
+    <details>
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">More agents</summary>
+      <ul>{children}</ul>
+    </details>
   );
 }
 
@@ -318,7 +365,8 @@ export function UnlockAgents({
       <Agent key={name} {...{ name, agent, target, locked: settings.locked, unlock, onboarding }} />
     );
   };
-  const list = <ul className="mt-2">{entries.map(entry)}</ul>;
+  const absent = (name: string) => missing(installed.get(name)) && !targets.has(name);
+  const list = <ul className="mt-2">{entries.filter((name) => !absent(name)).map(entry)}</ul>;
   if (onboarding)
     return (
       <>
@@ -350,6 +398,7 @@ export function UnlockAgents({
         </p>
       )}
       {list}
+      <MoreAgents>{entries.filter(absent).map(entry)}</MoreAgents>
     </Section>
   );
 }

@@ -45,4 +45,18 @@ export const codingAgents = {
     effect_guarantee: 'opaque',
     startTimeoutMs: 120000,
   },
+  opencode: {
+    backend: 'acp',
+    command: 'opencode',
+    args: ['acp'],
+    env_allow: [],
+    effect_guarantee: 'opaque',
+  },
+  goose: {
+    backend: 'acp',
+    command: 'goose',
+    args: ['acp'],
+    env_allow: [],
+    effect_guarantee: 'opaque',
+  },
 } satisfies Record<string, AgentProfile>;

@@ -22349,7 +22349,9 @@
         "enum": [
           "claude",
           "codex",
-          "pi"
+          "pi",
+          "opencode",
+          "goose"
         ]
       },
       "CapabilitySearchChoice": {
@@ -22479,6 +22481,12 @@
               },
               "pi": {
                 "type": "boolean"
+              },
+              "opencode": {
+                "type": "boolean"
+              },
+              "goose": {
+                "type": "boolean"
               }
             }
           },
@@ -22499,6 +22507,12 @@
                 "type": "boolean"
               },
               "pi": {
+                "type": "boolean"
+              },
+              "opencode": {
+                "type": "boolean"
+              },
+              "goose": {
                 "type": "boolean"
               }
             }
@@ -26679,7 +26693,8 @@
           "session_expired",
           "session_settings_unavailable",
           "session_settings_failed",
-          "agent_key_missing"
+          "agent_key_missing",
+          "agent_setup_missing"
         ]
       },
       "AgentSecretReferences": {
@@ -26952,6 +26967,10 @@
               "listed",
               "failed"
             ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why the read failed and what to do, when OVH knows it."
           },
           "models": {
             "type": "array",

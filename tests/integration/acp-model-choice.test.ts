@@ -157,6 +157,14 @@ test('the list read again after a refusal stays readable', async () => {
   expect(JSON.stringify(f.app.agents.acpResult(result.taskId))).toContain('openai/gpt-6.2-sol');
 }, 15_000);
 
+test('goose without a provider says what to set and gets no prompt', async () => {
+  const f = fixture('goose', 'unset');
+  const result = await run(f.app, 'unset');
+  expect(result).toMatchObject({ state: 'failed', rejectionCode: 'agent_setup_missing' });
+  expect(result.rejectionMessage).toContain('goose configure');
+  expect(f.prompts()).toBe(0);
+});
+
 test('an agent without a choice says so and runs nothing else', async () => {
   const f = fixture('pi', 'none');
   const result = await run(f.app, 'none', { model: 'GPT 6.2 Sol' });

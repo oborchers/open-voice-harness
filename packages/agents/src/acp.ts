@@ -22,7 +22,13 @@ import { AcpRemoteError, AgentRpc, object, text } from './rpc';
 import { AcpRequests } from './requests';
 import { AcpActivity } from './acp-activity';
 import { promptContent } from './acp-prompt';
-import { AcpSettings, AcpStartupError, initializeParams, sessionSetup } from './acp-session';
+import {
+  AcpSettings,
+  AcpStartupError,
+  initializeParams,
+  sessionRefused,
+  sessionSetup,
+} from './acp-session';
 
 /** Historical Codex acceptance version, not a handshake requirement. */
 export const codexAcpVersion = '2.13.0';
@@ -180,7 +186,7 @@ export class AcpAgent implements AgentBackend {
           const code = error.code === -32002 ? 'session_expired' : 'session_load_failed';
           throw new AcpStartupError(code, { cause: error });
         }
-        throw error;
+        throw sessionRefused(error);
       });
     if (!this.session.trim()) throw new Error('ACP session missing');
     await settings.apply(input.acpSession, choice, this.ports.saved?.());
