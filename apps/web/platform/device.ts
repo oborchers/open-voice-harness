@@ -90,7 +90,7 @@ export class BrowserDevice implements VoiceDevice {
       if (!this.closed) this.events.state(this.state());
       if (resumed) changeDevice(this, 'context_resumed');
       // The interruption held the voice back. It is over, so the next words are heard at once.
-      if (resumed && this.rtc?.stopped) this.rtc.release('audio_context_resumed');
+      if (resumed && this.capturing && this.rtc?.stopped) this.rtc.release('audio_context_resumed');
     };
     this.reportContext = observeContext(this.context, events);
   }
@@ -399,6 +399,7 @@ export class BrowserDevice implements VoiceDevice {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.earcons.release();
     this.setDialing(false);
     this.disconnect();
     this.positionReply?.(undefined);

@@ -1501,6 +1501,8 @@ function browserController(connect: () => ReturnType<typeof socket>) {
     async retry(phase: 'idle' | 'active') {
       time.advance(4000);
       await waitFor(phase);
+      // An ended call is idle before its device has closed.
+      await Bun.sleep(0);
     },
     end: () => client.finish(),
   };

@@ -54,5 +54,7 @@ export function conversationTextRoute(options: {
         : {}),
     });
   };
-  return Object.assign(route, { fits });
+  /** During a call, text stays on the previous provider while settings already show the new one. */
+  const switched = () => connection().profile.live.adapter !== options.profile().live.adapter;
+  return Object.assign(route, { fits, switched });
 }

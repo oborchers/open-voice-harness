@@ -8,10 +8,12 @@ import type {
   ConversationTextModelSettings,
   ConversationUsage,
   LiveSettings,
+  LiveSocketFactory,
   ModelHttp,
   TypedMessage,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { client, geminiPeer } from './live-tool-helper';
 
 const cleanup: (() => void)[] = [];
 afterEach(() =>
@@ -88,7 +90,7 @@ function openAiAnswer(model: string) {
   ]);
 }
 
-function setup(adapter: 'gemini-live' | 'gpt-live') {
+function setup(adapter: 'gemini-live' | 'gpt-live', liveSockets?: LiveSocketFactory) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-gemini-text-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -116,6 +118,7 @@ api_key="env:OPENAI_KEY"
   const peer = providers();
   const ports = {
     textModelHttp: peer.http,
+    ...(liveSockets ? { liveSockets } : {}),
     liveModelGet: (url: string) =>
       Promise.resolve(
         url.includes('generativelanguage')
@@ -151,7 +154,12 @@ api_key="env:OPENAI_KEY"
   const request = (path: string, method = 'GET', body?: unknown) =>
     fetch(new URL(path, runtime.url), {
       method,
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': crypto.randomUUID(),
+        // Settings changes need a browser origin.
+        Origin: new URL(runtime.url).origin,
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   const json = async <T>(path: string, method?: string, body?: unknown) =>
@@ -167,6 +175,7 @@ api_key="env:OPENAI_KEY"
   }
   return {
     ...peer,
+    url: () => runtime.url,
     base,
     json,
     request,
@@ -259,6 +268,17 @@ test('the text choice follows the provider and the other choice rests until you 
     'api.openai.com',
   ]);
   expect(f.requests[2]!.body['model']).toBe('gpt-6-sol');
+});
+
+test('during a call, a switched provider offers no list for the text route that stays', async () => {
+  const voice = geminiPeer();
+  const f = setup('gemini-live', voice.factory);
+  await client(f.url(), cleanup);
+  const settings = await f.json<LiveSettings>('/v1/settings/live?catalog=false', 'PUT', {
+    adapter: 'gpt-live',
+  });
+  expect(settings.selected).toBe('gpt-live');
+  expect(settings.typedInput).toEqual({ direct: true, model: 'gemini-helium' });
 });
 
 test('Gemini offers the listed text models and applies the chosen model and effort', async () => {

@@ -93,6 +93,21 @@ and a call view that does not reach a provider, or a test profile approved for i
 5. Fail: **Audio paused** appears after unmute, or the microphone key flips between
    **Mute** and **Unmute**.
 
+## Check the hang-up sound and the next call
+
+The page is free as soon as you hang up, while the hang-up sound still plays. Capture
+is silenced at once. The microphone tracks, the peer connection and the audio
+context are released after the sound, because an iPhone that releases the
+microphone first plays the sound quietly or not at all.
+
+1. Under **Call test log**, tap **Start recording**. Start a call, wait for
+   **Listening**, then tap **End**.
+2. Pass: the call bar is gone at once, you hear the whole hang-up sound, also with
+   the phone in silent mode, and the microphone indicator of iOS goes out after the
+   sound, about two seconds after the tap.
+3. Start a call, tap **End** and tap **Start call** during the sound. Pass: the
+   sound stops, the new call connects and you can hear and be heard.
+
 ## Check the sound key without a provider call
 
 This probe needs no paid call. Use the call test log from **Settings → Device**.

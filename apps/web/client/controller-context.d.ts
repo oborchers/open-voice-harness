@@ -19,7 +19,7 @@ export interface ClientContext {
   readonly startup: CallStartup;
   readonly working: WorkingTone;
   readonly pendingAudio: AudioPacket[];
-  phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending';
+  phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking';
   device: VoiceDevice | undefined;
   link: Reconnect | undefined;
   resumeToken: string | undefined;

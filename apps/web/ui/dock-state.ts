@@ -121,7 +121,7 @@ export function dockState(input: DockInput, reading: DockReading): DockModel | n
     elsewhere: conversationId !== undefined && conversationId !== viewed && phase !== 'connecting',
     local,
     phase,
-    ending: reading.ending || (local && state.phase === 'ending'),
+    ending: reading.ending,
     audio: audioHealth(local, state),
     speaking: phase === 'live' && state.playing === true,
     muted: input.muted,

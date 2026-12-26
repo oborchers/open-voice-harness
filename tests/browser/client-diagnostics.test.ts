@@ -295,6 +295,11 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
         (event) => observation(event).name === 'ended' && observation(event).outcome === outcome,
       );
       if (mode === 'buffer_missing') expect(observation(diagnostic).reason).toBe('buffer_missing');
+      await page.waitForFunction(() =>
+        (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe.events.some(
+          (event) => event.kind === 'context-close',
+        ),
+      );
       const events = await page.evaluate(
         () => (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe.events,
       );

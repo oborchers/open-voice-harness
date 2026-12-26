@@ -135,8 +135,6 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   f.handlers.get('togglemicrophone')?.();
   f.handlers.get('hangup')?.();
   expect(controls).toEqual(['returned', 'returned', 'returned', 'mute', 'finish']);
-  mobile.update({ phase: 'ending', status: 'ended' });
-  expect(f.session.type).toBe('play-and-record');
   mobile.update({ phase: 'idle', status: 'ended' });
   expect(f.session.type).toBe('auto');
   expect(f.handlers.get('hangup')).toBeNull();
@@ -189,8 +187,6 @@ test.each(['returns undefined', 'throws synchronously'])(
     await Bun.sleep(0);
     expect(f.media.playbackState).toBe('playing');
     expect(f.locks).toHaveLength(1);
-    mobile.update({ phase: 'ending', status: 'ended' });
-    expect(f.session.type).toBe('play-and-record');
     mobile.update({ phase: 'idle', status: 'ended' });
 
     expect(f.microphone).toEqual([false]);
@@ -202,6 +198,43 @@ test.each(['returns undefined', 'throws synchronously'])(
     expect(f.locks[0]!.released).toBe(true);
   },
 );
+
+test('an ended call frees the system keys at once and the phone audio after its sound', async () => {
+  const f = phone();
+  const mobile = new MobileCall(f.window, () => {}, undefined);
+  const sound = Promise.withResolvers<void>();
+  mobile.begin({ finish() {}, toggleMute() {} });
+  mobile.update(ready);
+  mobile.hold(sound.promise);
+  mobile.update({ phase: 'idle', status: 'ended' });
+  expect(f.handlers.get('hangup')).toBeNull();
+  // Switching the microphone off before the sound would mute it on an iPhone.
+  expect(f.microphone).toEqual([]);
+  expect(f.media.playbackState).toBe('playing');
+  expect(f.session.type).toBe('play-and-record');
+  sound.resolve();
+  await Bun.sleep(0);
+  expect(f.microphone).toEqual([false]);
+  expect(f.media.metadata).toBeNull();
+  expect(f.session.type).toBe('auto');
+});
+
+test('a new call during the last sound keeps the audio session and restores the original one', async () => {
+  const f = phone();
+  const mobile = new MobileCall(f.window, () => {}, undefined);
+  const sound = Promise.withResolvers<void>();
+  mobile.begin({ finish() {}, toggleMute() {} });
+  mobile.update(ready);
+  mobile.hold(sound.promise);
+  mobile.update({ phase: 'idle', status: 'ended' });
+  mobile.begin({ finish() {}, toggleMute() {} });
+  mobile.update(ready);
+  sound.reject(new Error('close failed'));
+  await Bun.sleep(0);
+  expect(f.session.type).toBe('play-and-record');
+  mobile.update({ phase: 'idle', status: 'ended' });
+  expect(f.session.type).toBe('auto');
+});
 
 test('screen lock can remain off, reject or resolve after a call ends', async () => {
   const f = phone();

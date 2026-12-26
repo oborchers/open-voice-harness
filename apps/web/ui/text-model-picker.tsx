@@ -1,4 +1,3 @@
-import type { LiveSettings } from '@ovh/core/contracts';
 import type { LivePreferences } from './live-preferences';
 import { reasoningSettings } from './reasoning-controls';
 import { CatalogStatus } from './catalog-status';
@@ -18,19 +17,8 @@ function textChoices(preferences: LivePreferences) {
       .filter((choice) => !('available' in choice) || choice.available !== false)
       .map(({ model, label }) => ({ model, label }));
   if (!settings?.typedInput?.selectable) return [];
-  return providerChoices(settings) ?? adapterChoices(settings);
-}
-
-/** The models the server lists for the voice provider's text connection. */
-function providerChoices({ modelRoles, typedInput }: LiveSettings) {
-  const listed = modelRoles?.typed.choices;
-  // During a call, text can still use the previous provider, whose models these are not.
-  if (listed?.some(({ model }) => model === typedInput?.model))
-    return listed.map(({ model, label }) => ({ model, label }));
-}
-
-/** The models of the adapter setting that the call shares with typed replies. */
-function adapterChoices(settings: LiveSettings) {
+  const listed = settings.modelRoles?.typed.choices;
+  if (listed) return listed.map(({ model, label }) => ({ model, label }));
   const adapter = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected);
   if (adapter?.catalog === 'unavailable') return [];
   return (reasoningSettings(settings)?.model.options ?? []).map(({ value, label }) => ({
