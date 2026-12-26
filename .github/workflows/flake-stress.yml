@@ -1,0 +1,43 @@
+name: Temporary flake stress
+on:
+  push:
+    branches: [fix/flaky-tests]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile && bun run build
+      - run: |
+          fails=0
+          for i in $(seq 1 40); do
+            out=$(OVH_COVERAGE_FILE=/tmp/cov.json bun test --preload ./tests/coverage.preload.ts tests/integration/tool-choice-probe.test.ts -t 'mistakes|kind of case' 2>&1) || { fails=$((fails+1)); echo "=== run $i"; echo "$out" | grep -E 'TIMING|\(fail\)|^ *[-+] ' | head -40; }
+          done
+          echo "RESULT fails=$fails of 40"
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile && bun run build
+      - run: bun node_modules/.bin/playwright install chromium --only-shell && bun node_modules/.bin/playwright install webkit
+      - run: |
+          for i in $(seq 1 $(nproc)); do yes >/dev/null & done
+          fails=0
+          for i in $(seq 1 25); do
+            out=$(bun test tests/browser/call-control.test.ts tests/browser/device-settings.test.ts -t 'phone reconnects after offline|selected audio devices' 2>&1) || { fails=$((fails+1)); echo "=== run $i"; echo "$out" | grep -E '\(fail\)|Timeout|waiting for|\.test\.ts:[0-9]+|^ *[-+] ' | head -30; }
+          done
+          echo "RESULT fails=$fails of 25"

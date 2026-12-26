@@ -63,6 +63,7 @@ for (const provider of providerIds) {
         replacement: behaviour,
         requests,
       });
+      if (!result.finished) console.log('TIMING', behaviour, JSON.stringify({ calls: result.calls, errors: result.errors, effects: result.effects, answer: result.answer, handoffs: result.handoffs, heard: result.heard, spokeMs: result.spokeMs }));
       expect(result).toMatchObject({ passed: false, flaws: flaws[behaviour] });
       // A loaded tool takes placeholder values. Before its catalog arrives the call is refused.
       const reached = behaviour === 'placeholder' && result.rejected === 0;
