@@ -26,25 +26,13 @@ export { gptWebRtcProvider } from './gpt-webrtc-provider';
 
 export { geminiProviderKeys, gptProviderEvents } from './provider-events';
 export { sdkModelProvider, modelTools } from './model-provider';
-export { validateResponsesEffort } from './responses-models';
 export {
   adapterModelCatalog,
   latestModelGeneration,
   adapterTextCatalog,
   textModelList,
-  listOpenAiModels,
-  openAiModelsUrl,
-  supportedResponsesModel,
 } from './model-catalogs';
-export {
-  configuredTextEffort,
-  fitsTextProvider,
-  hasResponsesChoices,
-  modelProviderLabel,
-  replaceTextEffort,
-  textChoiceModels,
-  textReasoningModels,
-} from './model-connection-settings';
+export { fitsTextProvider, textChoiceModels } from './model-connection-settings';
 export {
   searchWeb,
   searchNeedsKey,

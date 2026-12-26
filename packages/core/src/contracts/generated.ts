@@ -862,13 +862,6 @@ export type CodingAgentTokenChange =
  */
 export type ArtifactConflict = Error | ArtifactRefusal;
 /**
- * A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices.
- *
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ModelCatalogStatus".
- */
-export type ModelCatalogStatus = "ready" | "unavailable" | "unchecked";
-/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SetupInput".
  */
@@ -889,6 +882,13 @@ export type SetupInput =
  */
 export type SetupIssue =
   "adapter_missing" | "invalid_live_configuration" | "credential_missing" | "credential_store_unavailable";
+/**
+ * A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelCatalogStatus".
+ */
+export type ModelCatalogStatus = "ready" | "unavailable" | "unchecked";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EarconChoice".
@@ -1749,7 +1749,6 @@ export interface ConfigLayer {
       require_idle_voice?: boolean;
     };
     attachments?: AttachmentPolicy;
-    dispatcher?: ModelConfig;
   };
 }
 /**
@@ -2489,7 +2488,6 @@ export interface RuntimeConfig {
       require_idle_voice?: boolean;
     };
     attachments?: AttachmentPolicy;
-    dispatcher?: ModelConfig;
   };
 }
 /**
@@ -6521,7 +6519,7 @@ export interface TypedMessageDelta {
   text: string;
 }
 /**
- * Browser overrides of configured connections. Supplied connection blocks replace their overrides. Null restores the profile.
+ * Browser choices for titles and summaries. Null restores the profile.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ModelRoleOverrides".
@@ -6531,48 +6529,10 @@ export interface ModelRoleOverrides {
    * Enable or disable conversation summaries. Null restores the profile choice.
    */
   summaries?: boolean | null;
-  dispatcher?: ModelConnectionOverride | null;
   /**
    * Enable or disable model titles. Null restores the profile choice.
    */
   titles?: boolean | null;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ModelConnectionOverride".
- */
-export interface ModelConnectionOverride {
-  model?: string;
-  /**
-   * Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.
-   */
-  reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max" | "provider-default";
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ModelConnectionSettings".
- */
-export interface ModelConnectionSettings {
-  catalog?: ModelCatalogStatus;
-  provider: string;
-  model: string;
-  modelOrigin: string;
-  reasoningEffort?: string;
-  effortOrigin: string;
-  inheritedModel: string;
-  inheritedEffort?: string;
-  inheritedEffortOrigin: string;
-  overrides: ModelConnectionOverride;
-  choices: {
-    model: string;
-    label: string;
-    efforts?: string[];
-    defaultEffort?: string;
-    /**
-     * False retains metadata for a configured model without recommending it in a menu.
-     */
-    available?: boolean;
-  }[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -6590,10 +6550,9 @@ export interface ModelRoleSettings {
     model?: string;
     problem?: string;
   };
-  dispatcher?: ModelConnectionSettings;
   summaries: "model" | "local" | "off";
   typed: {
-    source: "dispatcher" | "live-adapter" | "none";
+    source: "live-adapter" | "none";
     model?: string;
     sharedReasoning?: true;
     /**

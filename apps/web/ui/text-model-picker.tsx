@@ -10,12 +10,6 @@ const providerDefault = 'provider-default';
 
 function textChoices(preferences: LivePreferences) {
   const { settings } = preferences;
-  const connection = settings?.modelRoles?.dispatcher;
-  if (connection?.catalog === 'unavailable') return [];
-  if (connection)
-    return connection.choices
-      .filter((choice) => !('available' in choice) || choice.available !== false)
-      .map(({ model, label }) => ({ model, label }));
   if (!settings?.typedInput?.selectable) return [];
   const listed = settings.modelRoles?.typed.choices;
   if (listed) return listed.map(({ model, label }) => ({ model, label }));
@@ -27,9 +21,8 @@ function textChoices(preferences: LivePreferences) {
   }));
 }
 
-function connectionChoice(preferences: LivePreferences, model: string | undefined) {
-  const roles = preferences.settings?.modelRoles;
-  const choices = roles?.dispatcher?.choices ?? roles?.typed.choices;
+function listedChoice(preferences: LivePreferences, model: string | undefined) {
+  const choices = preferences.settings?.modelRoles?.typed.choices;
   return model ? choices?.find((choice) => choice.model === model) : undefined;
 }
 
@@ -48,7 +41,7 @@ function sharedDefault(preferences: LivePreferences, model: string | undefined) 
 
 /** The efforts a model supports, known before a conversation exists. */
 function effortsOf(preferences: LivePreferences, model: string | undefined) {
-  const listed = connectionChoice(preferences, model)?.efforts;
+  const listed = listedChoice(preferences, model)?.efforts;
   if (listed) return listed;
   const shared = reasoningSettings(preferences.settings);
   const byModel = shared?.sharesTyped ? shared.effort.optionsBy?.options : undefined;
@@ -57,15 +50,8 @@ function effortsOf(preferences: LivePreferences, model: string | undefined) {
 
 /** The level a model uses without a conversation choice, before a conversation exists. */
 function homeDefaultEffort(preferences: LivePreferences, model: string | undefined) {
-  const connection = preferences.settings?.modelRoles?.dispatcher;
-  const configured =
-    model === connection?.model
-      ? (connection?.reasoningEffort ?? connection?.inheritedEffort)
-      : undefined;
   return (
-    configured ??
-    connectionChoice(preferences, model)?.defaultEffort ??
-    sharedDefault(preferences, model)
+    listedChoice(preferences, model)?.defaultEffort ?? sharedDefault(preferences, model)
   );
 }
 
@@ -144,13 +130,12 @@ export function textSummary(selection: Selection) {
 
 /** The text list failed to load. */
 export function textCatalogProblem(preferences: LivePreferences) {
-  const role = preferences.settings?.modelRoles?.dispatcher;
   const adapter = preferences.settings?.adapters.find(
     ({ descriptor }) => descriptor.id === preferences.settings?.selected,
   );
   return (
     preferences.catalog !== 'loading' &&
-    (preferences.catalog === 'failed' || (role?.catalog ?? adapter?.catalog) === 'unavailable')
+    (preferences.catalog === 'failed' || adapter?.catalog === 'unavailable')
   );
 }
 

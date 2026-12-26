@@ -7,9 +7,10 @@ import type {
 } from '@ovh/core/contracts';
 import { fakeSummaryAdapter, textChoiceModels } from '@ovh/live';
 import { providerBackground, summariesEnabled, titlesEnabled } from './background-roles';
-import { modelConnectionSettings } from './model-role-connections';
 import { textModelConnection } from './typed-model';
 import type { CatalogResult } from './live-models';
+
+type Profile = EffectiveConfig['values']['profile'];
 
 /** A connection without an adapter setting that names text models lists them here. */
 function listedChoices(config: ModelConfig, catalog: CatalogResult | undefined) {
@@ -26,21 +27,17 @@ function listedChoices(config: ModelConfig, catalog: CatalogResult | undefined) 
 }
 
 function typedConnection(
-  profile: EffectiveConfig['values']['profile'],
   live: SelectedLive,
   catalog: CatalogResult | undefined,
 ): ModelRoleSettings['typed'] {
-  const selected = textModelConnection(profile, live);
+  const selected = textModelConnection(live);
   if (!selected) return { source: 'none' };
-  const choices =
-    selected.source === 'live-adapter' ? listedChoices(selected.config, catalog) : undefined;
+  const choices = listedChoices(selected.config, catalog);
   return {
-    source: selected.source,
+    source: 'live-adapter',
     model: selected.config.model,
     ...(choices ? { choices } : {}),
-    ...(selected.source === 'live-adapter' && selected.sharesDelegation
-      ? { sharedReasoning: true }
-      : {}),
+    ...(selected.sharesDelegation ? { sharedReasoning: true } : {}),
   };
 }
 
@@ -50,13 +47,40 @@ function callControl(live: SelectedLive): ModelRoleSettings['callControl'] {
   return { source: 'voice', ...(connection.model ? { model: connection.model } : {}) };
 }
 
+export function applyModelRoles(
+  profile: Profile,
+  overrides: ModelRoleOverrides | undefined,
+  origins?: Record<string, string>,
+) {
+  const { summaries, titles } = overrides ?? {};
+  if (summaries != null) {
+    profile.summary = { ...profile.summary, enabled: summaries };
+    if (origins) origins['profile.summary.enabled'] = 'browser-settings';
+  }
+  if (titles != null) {
+    profile.conversation_titles = titles;
+    if (origins) origins['profile.conversation_titles'] = 'browser-settings';
+  }
+}
+
+export function updateModelRoles(
+  saved: ModelRoleOverrides | undefined,
+  input: ModelRoleOverrides,
+): ModelRoleOverrides {
+  const next = { ...saved };
+  if (input.titles === null) delete next.titles;
+  else if (input.titles !== undefined) next.titles = input.titles;
+  if (input.summaries === null) delete next.summaries;
+  else if (input.summaries !== undefined) next.summaries = input.summaries;
+  return next;
+}
+
 export function modelRoles(
   base: EffectiveConfig,
   effective: EffectiveConfig,
   saved: ModelRoleOverrides | undefined,
   live: SelectedLive,
   catalogs: {
-    dispatcher: CatalogResult;
     text: CatalogResult | undefined;
     /** Whether the voice provider's API key can be read. */
     backgroundKey: boolean;
@@ -65,14 +89,7 @@ export function modelRoles(
   const { profile } = effective.values;
   const local = profile.live.adapter === fakeSummaryAdapter;
   const summaryAvailable = local || catalogs.backgroundKey;
-  const dispatcher = modelConnectionSettings(
-    base,
-    effective,
-    saved?.dispatcher,
-    catalogs.dispatcher,
-  );
   return {
-    ...(dispatcher ? { dispatcher } : {}),
     summaries:
       !live.resolved.summary || !summariesEnabled(profile) || !summaryAvailable
         ? 'off'
@@ -80,7 +97,7 @@ export function modelRoles(
           ? 'local'
           : 'model',
     summaryEnablement: summaryEnablement(base, profile, saved, summaryAvailable),
-    typed: typedConnection(profile, live, catalogs.text),
+    typed: typedConnection(live, catalogs.text),
     callControl: callControl(live),
     titles: titleSettings(base, effective, saved, catalogs.backgroundKey),
   };
@@ -106,7 +123,7 @@ function titleSettings(
 
 function summaryEnablement(
   base: EffectiveConfig,
-  profile: EffectiveConfig['values']['profile'],
+  profile: Profile,
   saved: ModelRoleOverrides | undefined,
   available: boolean,
 ): NonNullable<ModelRoleSettings['summaryEnablement']> {

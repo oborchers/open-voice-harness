@@ -4,17 +4,11 @@ import type {
   RuntimeConfig,
   SlotResolver,
 } from '@ovh/core/contracts';
-import {
-  adapterModelCatalog,
-  adapterTextCatalog,
-  hasResponsesChoices,
-  listOpenAiModels,
-  openAiModelsUrl,
-} from '@ovh/live';
+import { adapterModelCatalog, adapterTextCatalog } from '@ovh/live';
 import { liveCatalogGet } from '../platform/provider';
 import { digest } from '../platform/runtime';
 import type { SecretOptions } from '../platform/secrets';
-import { dispatcherSecrets, liveSecrets } from './secrets';
+import { liveSecrets } from './secrets';
 
 type Options = SecretOptions & { catalogGet?: LiveModelCatalogPorts['get'] };
 type List = NonNullable<RegisteredLiveAdapter['listModels']>;
@@ -40,16 +34,6 @@ const unavailable = { status: 'unavailable' } as const;
 
 export function liveModels(profile: Profile, options: Options) {
   const cache = catalogCache(options.catalogGet);
-  const responses = (secret: SlotResolver, read: CatalogRead) =>
-    cache(
-      {
-        endpoint: openAiModelsUrl,
-        list: listOpenAiModels,
-        resolve: secret,
-        slots: [{ slot: 'api_key', required: true }],
-      },
-      read,
-    );
   return {
     async forAdapter(
       definition: RegisteredLiveAdapter,
@@ -74,10 +58,10 @@ export function liveModels(profile: Profile, options: Options) {
         ]),
       );
     },
-    /** Text models of the voice adapter's key, for typed replies without a dispatcher. */
+    /** Text models of the voice adapter's key, for typed replies. */
     async forText(definition: RegisteredLiveAdapter, read: CatalogRead, active = profile) {
       const catalog = adapterTextCatalog(definition);
-      if (!catalog || active.dispatcher) return;
+      if (!catalog) return;
       const { descriptor } = definition;
       return cache(
         {
@@ -87,11 +71,6 @@ export function liveModels(profile: Profile, options: Options) {
         },
         read,
       );
-    },
-    forDispatcher(read: CatalogRead, active = profile) {
-      if (active.dispatcher && hasResponsesChoices(active.dispatcher))
-        return responses(dispatcherSecrets(active, options).resolve, read);
-      return Promise.resolve(unchecked);
     },
   };
 }

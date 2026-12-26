@@ -44,10 +44,11 @@ function withoutRetiredReplyBridge(value: unknown, warn?: (message: string) => v
   return { ...value, auth: retained };
 }
 type RetiredProfile = {
+  dispatcher?: unknown;
   conversation_title_model?: unknown;
+  conversation_titles?: unknown;
   summary?: { [key: string]: unknown };
 };
-export class RetiredSettingsError extends InputError {}
 const retiredSummaryKeys = [
   'adapter',
   'model',
@@ -60,46 +61,56 @@ const retiredSummaryKeys = [
   'outputUsdPerMillion',
   'contextWindowTokens',
 ];
-/** One entry per retired setting. Each returns the edit for what this profile still has. */
-const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
-  ({ summary }) => {
-    // Only enabled = true keeps this line here: it contradicts the other one.
-    if (summary?.['adapter'] !== 'none') return;
-    return 'Remove adapter = "none" from [profile.summary], or set enabled = false there.';
-  },
-  ({ summary }) => {
-    // adapter = "none" has its own entry above.
-    const present = retiredSummaryKeys.filter(
-      (key) =>
-        summary && Object.hasOwn(summary, key) && !(key === 'adapter' && summary[key] === 'none'),
-    );
-    if (present.length) return `Remove from [profile.summary]: ${present.join(', ')}.`;
-  },
-  ({ conversation_title_model: titles }) => {
-    if (titles === undefined) return;
-    const old = typeof titles === 'string' ? titles : 'text';
-    return `Replace conversation_title_model = "${old}" with conversation_titles = ${old !== 'off'}.`;
-  },
-];
-/** ovh setup wrote adapter = "none" itself, so this one line still starts and means enabled = false. */
-function withoutSetupSummaryAdapter(value: unknown): unknown {
-  const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
-  const summary = profile?.summary;
-  if (summary?.['adapter'] !== 'none' || summary['enabled'] === true) return value;
-  const kept: NonNullable<RetiredProfile['summary']> = { ...summary, enabled: false };
-  delete kept['adapter'];
-  return { ...(value as object), profile: { ...profile, summary: kept } };
+type Warn = (message: string) => void;
+/** Titles stay on only where the file itself shows the model that made them. */
+function withoutTitleModel(profile: RetiredProfile, warn?: Warn): void {
+  const source = profile.conversation_title_model;
+  if (source === undefined) return;
+  const adapter = profile.summary?.['adapter'];
+  const made =
+    (source === 'text' && profile.dispatcher !== undefined) ||
+    (source === 'summary' && adapter !== undefined && adapter !== 'none');
+  delete profile.conversation_title_model;
+  const off = !made && profile.conversation_titles === undefined;
+  if (off) profile.conversation_titles = false;
+  warn?.(
+    off
+      ? 'Reading conversation_title_model as conversation_titles = false, so titles stay off. Write that line instead.'
+      : 'Ignoring conversation_title_model. Titles now use the voice provider. You can delete the line.',
+  );
 }
-/** Names every old line at once, so that a profile changes only one time. */
-function rejectRetiredSettings(value: unknown): unknown {
-  const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
-  if (!profile || typeof profile !== 'object') return value;
-  const edits = retiredSettings.flatMap((edit) => edit(profile) ?? []);
-  if (edits.length)
-    throw new RetiredSettingsError(
-      `Titles and summaries now use the provider in profile.live.adapter. ${edits.join(' ')}`,
+function withoutSummaryConnection(profile: RetiredProfile, warn?: Warn): void {
+  const { summary } = profile;
+  const present = retiredSummaryKeys.filter((key) => summary && Object.hasOwn(summary, key));
+  if (!summary || !present.length) return;
+  const kept = { ...summary };
+  for (const key of present) delete kept[key];
+  const off = summary['adapter'] === 'none';
+  if (off) kept['enabled'] = false;
+  profile.summary = kept;
+  warn?.(
+    off
+      ? 'Reading adapter = "none" in [profile.summary] as enabled = false. Write that line instead.'
+      : `Ignoring ${present.join(', ')} in [profile.summary]. Summaries now use the voice provider. You can delete these lines.`,
+  );
+}
+/**
+ * Lines of v0.14.0 that chose a model apart from the voice provider must not stop the start, and
+ * reading them never turns something on that was off.
+ */
+function withoutRetiredModels(value: unknown, warn?: Warn): unknown {
+  const old = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
+  if (!old || typeof old !== 'object') return value;
+  const profile = { ...old };
+  withoutTitleModel(profile, warn);
+  withoutSummaryConnection(profile, warn);
+  if (profile.dispatcher !== undefined) {
+    delete profile.dispatcher;
+    warn?.(
+      'Ignoring [profile.dispatcher]. The voice provider now answers typed messages. You can delete the block.',
     );
-  return value;
+  }
+  return { ...(value as object), profile };
 }
 type SchemaError = {
   keyword: string;
@@ -119,9 +130,7 @@ function assertConfig(value: unknown): ConfigLayer {
 }
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
   return validateHarnessModels(
-    assertConfig(
-      rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
-    ),
+    assertConfig(withoutRetiredModels(withoutRetiredReplyBridge(value, warn), warn)),
   );
 }
 export const parseConnection = (value: unknown): ConnectionRequest =>

@@ -353,8 +353,9 @@ and identifies sources that cannot fit.
 
 ## Text inference
 
-This matrix applies to `profile.dispatcher`, the built-in agent's `model`, and
-the Live adapters' own text connections for separate typed replies.
+This matrix applies to the built-in agent's `model` and to the Live adapters' own
+text connections for separate typed replies. Separate typed replies use only the
+two Live rows.
 Provider references were checked on 2026-12-12, the Google rows on 2026-12-26. Protocol probes are offline and
 inspect actual HTTP requests from the SDK. Live probes inspect the request for
 each model and transport, including omitted, explicit and disabled options.
@@ -363,8 +364,8 @@ Invalid combinations must fail before creating a provider connection.
 | Endpoint | Model selection | Transport | Settings and limits | Offline conformance |
 | --- | --- | --- | --- | --- |
 | [OpenAI Responses][text-responses] | Default for `openai`. Select any supported model ID. GPT-5.1 covers reasoning and function calls. | HTTP with server-sent events by default. Set `stream = false` for JSON. | Output tokens, reasoning effort, text verbosity, storage and sampling where the model supports it. The API has no stop sequences, seed, top-k or frequency/presence penalty fields. | `model-responses.test.ts` checks the default request, incremental text, completion, partial arguments, abort and replay with `store = false`. |
-| [GPT-Live Responses fallback][text-luna] | Uses `responsesModel` and the Live credential when no dispatcher is configured. GPT-6 Luna accepts image input. | Responses over HTTP with server-sent events for Live voice. | `responsesEffort` selects reasoning effort. Separate inference uses the local tool catalog. | `typed-messages.test.ts` checks the endpoint, model, credential, reasoning, image bytes and dispatcher priority. |
-| [Gemini text connection][text-gemini] | Used with `gemini-live` and its Live credential when no dispatcher is configured. `gemini-helium` by default. A conversation can choose `gemini-4-neon` or `gemini-4-carbon` when the key lists them. | `generateContent` with server-sent events. | Text, images, PDF, audio and video files and the local tool catalog with each schema as written. Thinking is `minimal` to `xhigh` on Helium, `low` to `xhigh` on Neon and `low` to `high` on Carbon. It cannot be turned off, and an unset level stays with Google. Costs use the [list prices][gemini-pricing] with cached input. Google reports no cache writes, so their surcharge from 2027-01-12 is not included. Google's hosted tools are not offered. | `typed-gemini-text.test.ts` checks the endpoint, credential, image bytes, thought signatures, thinking level, model choice and cost. `tests/live/typed-text-probe.ts` is the paid check. |
+| [GPT-Live Responses fallback][text-luna] | Uses `responsesModel` and the Live credential. GPT-6 Luna accepts image input. | Responses over HTTP with server-sent events for Live voice. | `responsesEffort` selects reasoning effort. Separate inference uses the local tool catalog. | `typed-messages.test.ts` checks the endpoint, model, credential, reasoning and image bytes. |
+| [Gemini text connection][text-gemini] | Used with `gemini-live` and its Live credential. `gemini-helium` by default. A conversation can choose `gemini-4-neon` or `gemini-4-carbon` when the key lists them. | `generateContent` with server-sent events. | Text, images, PDF, audio and video files and the local tool catalog with each schema as written. Thinking is `minimal` to `xhigh` on Helium, `low` to `xhigh` on Neon and `low` to `high` on Carbon. It cannot be turned off, and an unset level stays with Google. Costs use the [list prices][gemini-pricing] with cached input. Google reports no cache writes, so their surcharge from 2027-01-12 is not included. Google's hosted tools are not offered. | `typed-gemini-text.test.ts` checks the endpoint, credential, image bytes, thought signatures, thinking level, model choice and cost. `tests/live/typed-text-probe.ts` is the paid check. |
 | [OpenAI Chat Completions][text-chat] | Select `api = "chat-completions"`. GPT-4.1 covers sampling and tool calls. | HTTP with server-sent events or JSON. | Sampling, penalties, seed, stop sequences and output tokens depend on the model. The endpoint has no top-k field. Use the model's documented reasoning effort and text verbosity where supported. | `model-provider.test.ts` checks the endpoint, generation fields, usage and tool exchange. |
 | [OpenRouter Chat Completions][text-openrouter] | Default with `openai-compatible`. Select a model with the required parameters and tool support, for example DeepSeek V4 Flash. | HTTP with server-sent events or JSON. | OpenRouter routes parameters according to model and provider. Use `reasoning_enabled` or `reasoning_effort` for models that accept them. | `model-provider.test.ts` checks reasoning settings, function arguments and replay of indexed reasoning details. |
 | [Ollama OpenAI endpoints][text-ollama] | Chat Completions is the default with `openai-compatible`. Opt into `api = "responses"` on a server that supports it. Choose an installed, tool-capable model, for example Gemma 4 or GPT-OSS. | HTTP with server-sent events or JSON. | Chat uses `max_tokens` and supports model-defined thinking effort. Use `store = false` on Ollama's stateless Responses endpoint. Ollama documents that stateful Responses and built-in web search are unavailable there. | `model-provider.test.ts` and `model-responses.test.ts` check both endpoints without credentials or network calls to Ollama. |
@@ -374,8 +375,7 @@ Opening Models settings or a model picker loads identifiers using its configured
 connection. Native OpenAI Responses choices intersect that list with exact
 documented text, image and function support, then keep the highest numeric major.
 The independently checked effort matrix above supplies effort controls.
-Other dispatcher endpoints retain their profile configuration. The browser
-retains current and inherited IDs outside recommendations.
+The browser retains current and inherited IDs outside recommendations.
 Catalog availability supplies no new capability or price claim.
 `provider-model-catalog.test.ts` checks generations, credentials, extension slots,
 empty results, retries and save plus reopen. `model-roles.test.ts` inspects text
@@ -407,7 +407,7 @@ receive display text while inference runs.
 
 Gemini Live sends plain typed messages over the call's data channel as an
 `input` event. Images, attachments and text outside a call use the Gemini text
-connection, or the dispatcher when one is configured. The fake Gemini peer in
+connection. The fake Gemini peer in
 `gemini-live.test.ts` checks typed delivery, tool responses and routing to text
 inference.
 

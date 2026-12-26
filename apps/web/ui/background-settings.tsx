@@ -1,7 +1,8 @@
-import type { ModelRoleSettings } from '@ovh/core/contracts';
+import type { ModelRoleOverrides, ModelRoleSettings } from '@ovh/core/contracts';
 import { Button } from './button';
-import type { SaveRoles } from './model-role-shared';
 import { ToggleRow } from './toggle-row';
+
+export type SaveRoles = (input: ModelRoleOverrides) => void;
 
 /** Titles and summaries run on the voice provider's own model, so each has one switch. */
 export function BackgroundSettings({

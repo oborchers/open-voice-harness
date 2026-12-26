@@ -5,11 +5,8 @@ import type { Api } from '../platform/api';
 import { refresh as readAgain } from '../platform/server-state';
 import { settingsQueries } from './settings-queries';
 
-function unavailable({ adapters, modelRoles }: LiveSettings) {
-  return (
-    adapters.some(({ catalog }) => catalog === 'unavailable') ||
-    modelRoles?.dispatcher?.catalog === 'unavailable'
-  );
+function unavailable({ adapters }: LiveSettings) {
+  return adapters.some(({ catalog }) => catalog === 'unavailable');
 }
 
 /**

@@ -134,8 +134,8 @@ Google documents these fields without saying whether they apply over WebRTC.
 Titles and summaries use `gemini-helium` with the same Gemini key and may incur
 costs. Set `conversation_titles = false` under `[profile]` or `enabled = false`
 under `[profile.summary]` to switch them off. A typed message without attachments
-uses the live connection. Text inference for attachments uses `gemini-helium`, or
-`profile.dispatcher` and its own credential when configured.
+uses the live connection. Text inference for attachments uses `gemini-helium` with
+the same key.
 The configured `profile.language` is sent in the live speech settings.
 
 The adapter declares the enabled workspace tools. Calls pass through the same

@@ -11,8 +11,9 @@ browser disconnects or the voice provider closes.
 | Role        | Responsibility                                                                                                                                                                          |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Voice       | Listens and speaks through the selected Live adapter.                                                                                                                                   |
-| Dispatcher  | Optional text model. Separate text replies prefer it and can use GPT-Live's `responsesModel` as a fallback.                                                                             |
-| Agent       | Executes a task through a configured backend. Its task model can differ from both Voice and Dispatcher.                                                                                 |
+| Dispatcher  | Chooses tools for the voice: GPT-Live's `responsesModel`, or Gemini Live itself.                                                                                                       |
+| Text model  | Answers separate typed replies. It comes from the voice provider and uses the same credential.                                                                                          |
+| Agent       | Executes a task through a configured backend. Its task model can differ from all of the above.                                                                                          |
 | Effect gate | Validates and authorizes local calls. Model-generated effects use its durable call journal.                                                                                             |
 
 ## Packages and runtime flow

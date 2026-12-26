@@ -2,7 +2,7 @@ import { agentKeyList } from './agent-key-list';
 import { agentKeys, type AgentKeys } from './agent-keys';
 import { providerBackground, summariesEnabled, titlesEnabled } from './background-roles';
 import type { LiveRegistry } from './live-registry';
-import { dispatcherSecrets, liveSecrets, searchSecrets, workspaceSecrets } from './secrets';
+import { liveSecrets, searchSecrets, workspaceSecrets } from './secrets';
 import { browserAssets } from './browser';
 import type { Store } from '@ovh/core';
 import type { BrowserAuth } from '../ingress/browser-auth';
@@ -25,7 +25,7 @@ import { SetupFailure } from '../ingress/setup';
 import { searchChoices } from '@ovh/live';
 import type { RuntimePorts } from './conversation-runtime';
 
-type AccessPorts = Pick<RuntimePorts, 'liveModelGet' | 'textModel' | 'dispatcherModel'>;
+type AccessPorts = Pick<RuntimePorts, 'liveModelGet' | 'textModel'>;
 
 export function secretSlots(
   profile: RuntimeConfig['profile'],
@@ -34,7 +34,6 @@ export function secretSlots(
 ) {
   const bindings = [
     ...registry.definitions.map(({ descriptor }) => liveSecrets(profile, descriptor, options)),
-    dispatcherSecrets(profile, options),
     searchSecrets(profile, options),
   ];
   return new Map<string, SecretSlot>(bindings.flatMap(({ entries }) => [...entries]));
@@ -89,9 +88,7 @@ function liveUses(
   const { descriptor, setup } = definition;
   const { separate } = liveSecrets(profile, descriptor, options);
   const selected = profile.live.adapter === descriptor.id;
-  const hasTextModel = Boolean(
-    profile.dispatcher || selection.ports.textModel || selection.ports.dispatcherModel,
-  );
+  const hasTextModel = Boolean(selection.ports.textModel);
   const background =
     selected && providerBackground(profile)
       ? [
@@ -136,14 +133,7 @@ function providerSnapshot(
       liveUses(profile, options, definition, { resolved, ports }),
     ),
   );
-  const { dispatcher, tools } = profile;
-  const search = tools?.search;
-  if (dispatcher)
-    uses.set('dispatcher.api_key', {
-      provider: dispatcher.adapter,
-      use: 'Text chat',
-      slot: 'API key',
-    });
+  const search = profile.tools?.search;
   if (search && slots.has(`search.${search.provider}.api_key`))
     uses.set(`search.${search.provider}.api_key`, {
       provider: searchChoices.find(({ id }) => id === search.provider)?.label ?? search.provider,
