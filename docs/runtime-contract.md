@@ -2622,8 +2622,15 @@ upstream call.
 
 `mcp_discover(query, server?)` is the one search over the tools of every
 selected server. Words in `query` are matched against tool names, server names,
-argument names and descriptions, and rare words count more. Catalogs are often
-English, so the model is told to search in the language of the catalog.
+argument names and descriptions, and rare words count more. A word counts most in
+a tool name, and more in a short name than in a long one. A word and its plural
+are the same. General verbs count less than the thing they act on, and by the
+name only: `get`, `list`, `search`, `find`, `show`, `read` and the like mean the
+same, as do the verbs that create, that change and that delete. When the words
+only ask to read, the name of a tool that writes counts no more than a
+description. The name of the only server searched counts only where a tool name
+holds it. Catalogs are often English, so the model is told to search in the
+language of the catalog.
 
 The answer holds the five best matches with their full description and input
 schema, the total number of matches, and every server with its status and number

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The tool search finds the obvious tool.** A request such as "linear get issues" or "linear search issues" now names `ListIssues` first. Before, it was not among the five matches, because a verb such as "get" counted more than "issues". General verbs now count less than the thing they act on, a word and its plural are the same, a short exact name beats a long one, and the name of the server you chose changes nothing. The same ranking finds skills.
+
 - **v0.14.0 updates to this release in one step.** OVH starts with every line that v0.14.0 accepted, keeps your conversations and your settings, and says at startup and in `ovh doctor` what you can delete. A line that changed its name is read as its successor. Reading an old line allows nothing that was off and drops no cost limit. Saved browser settings lose only the removed lines, so a saved voice and cost limit stay. The next release no longer reads these lines. Update one release after the other. See [update from the previous release](docs/runtime-contract.md#update-from-the-previous-release).
 
 - **A short server error no longer makes a request "unclear".** When a session server answers with an error such as HTTP 503 and OVH repeats the request by itself (`idempotency_keys`), the assistant now learns that it is being repeated and no longer says that it may have arrived. The call waits for its reply in the conversation, and the reason names the HTTP status (`http_503`) instead of `connection_lost`. A call that was left `unknown` is no longer unknown once the server has answered the repeat.
