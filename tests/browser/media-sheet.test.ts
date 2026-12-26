@@ -108,7 +108,8 @@ async function lockedInCall(page: Page, memo: Locator, audio: Locator, shot: Sho
   const held = (await state(audio)).currentTime;
   expect(held).toBeGreaterThan(0.4);
   await shot('audio-in-call');
-  // The hang-up sound still runs; playback is free and nothing starts by itself.
+  // Playback is free right after hang-up and nothing starts by itself. Whether the hang-up sound
+  // stays whole on an iPhone is a device check, see docs/iphone-call-test.md.
   await page.getByRole('button', { name: 'End call' }).click();
   await memo.getByText('You can play this after the call.').waitFor({ state: 'detached' });
   const after = await state(audio);
