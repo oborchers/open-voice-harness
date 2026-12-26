@@ -33,6 +33,32 @@ function validateHarnessModels<T extends ConfigLayer | RuntimeConfig>(config: T)
   }
   return config;
 }
+const retiredReplyBridge = 'reply_bridge_token_id';
+function withoutRetiredReplyBridge(value: unknown, warn?: (message: string) => void): unknown {
+  if (!value || typeof value !== 'object' || !('auth' in value)) return value;
+  const auth = value.auth;
+  if (!auth || typeof auth !== 'object' || !Object.hasOwn(auth, retiredReplyBridge)) return value;
+  const retained = { ...auth } as { [key: string]: unknown };
+  delete retained[retiredReplyBridge];
+  warn?.('Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.');
+  return { ...value, auth: retained };
+}
+function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
+  const adapters = config.profile?.live?.adapters;
+  if (!adapters) return config;
+  const retained = Object.fromEntries(
+    Object.entries(adapters).map(([id, block]) => {
+      const settings = { ...block };
+      // This unreleased setting no longer controls speech. Keep old files loadable.
+      delete settings.typedResponseSpoken;
+      return [id, settings];
+    }),
+  );
+  return {
+    ...config,
+    profile: { ...config.profile, live: { ...config.profile?.live, adapters: retained } },
+  };
+}
 type RetiredProfile = {
   conversation_title_model?: unknown;
   summary?: { [key: string]: unknown };
@@ -107,9 +133,13 @@ function assertConfig(value: unknown): ConfigLayer {
   const path = [...error.instancePath.split('/').slice(1), error.params.additionalProperty];
   throw new InputError(`Invalid configuration: unknown field ${path.join('.')}`);
 }
-export function parseConfig(value: unknown): ConfigLayer {
-  return validateHarnessModels(
-    assertConfig(rejectRetiredSettings(withoutSetupSummaryAdapter(value))),
+export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
+  return withoutRetiredLiveSettings(
+    validateHarnessModels(
+      assertConfig(
+        rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
+      ),
+    ),
   );
 }
 export const parseConnection = (value: unknown): ConnectionRequest =>

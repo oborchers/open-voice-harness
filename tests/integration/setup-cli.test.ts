@@ -767,22 +767,30 @@ test('doctor verifies owner identity without clearing stale or malformed locks',
   }
 });
 
-test('a leftover retired setting stops the start, is named without its value and stays', async () => {
-  for (const [lines, named] of [
-    ['[auth]\nreply_bridge_token_id="fixture-value"', 'unknown field auth.reply_bridge_token_id'],
-    [
-      '[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\ntypedResponseSpoken=true',
-      'Invalid adapter setting: typedResponseSpoken',
-    ],
-  ] as const) {
-    const path = home();
-    const config = `config_version=1\n${lines}\n`;
-    writeFileSync(join(path, 'config.toml'), config);
-    const options = { cwd: path, home: path, port: 0 };
-    expect(() => start(options)).toThrow(named);
-    const checks = await doctor(options);
-    expect(checks[0]?.message).toContain(named);
-    expect(JSON.stringify(checks)).not.toContain('fixture-value');
-    expect(readFileSync(join(path, 'config.toml'), 'utf8')).toBe(config);
+test('the retired reply bridge setting is ignored and reported once without its value', async () => {
+  const path = home();
+  const config = 'config_version=1\n[auth]\nreply_bridge_token_id="fixture-retired-setting"\n';
+  writeFileSync(join(path, 'config.toml'), config);
+  mkdirSync(join(path, 'profiles/default'), { recursive: true });
+  writeFileSync(
+    join(path, 'profiles/default/profile.toml'),
+    config + '[profile.live]\nadapter="fake"',
+  );
+  const options = { cwd: path, home: path, port: 0 };
+  const log = spyOn(console, 'warn').mockImplementation(() => {});
+  cleanup.push(() => log.mockRestore());
+  const warning = 'Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.';
+  const runtime = start(options);
+  try {
+    expect(runtime.config.values.auth).not.toHaveProperty('reply_bridge_token_id');
+    expect(log.mock.calls).toEqual([[warning]]);
+  } finally {
+    runtime.close();
   }
+  const checks = await doctor(options);
+  expect(checks.filter(({ message }) => message.includes('reply_bridge_token_id'))).toEqual([
+    { status: 'WARN', message: warning },
+  ]);
+  expect(JSON.stringify(checks)).not.toContain('fixture-retired-setting');
+  expect(readFileSync(join(path, 'config.toml'), 'utf8')).toBe(config);
 });

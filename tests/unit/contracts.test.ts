@@ -40,13 +40,18 @@ test('schema and branded ID boundaries reject invalid wire data', () => {
     expect(() => parse({})).toThrow('Invalid');
 });
 test('configuration names an unknown field and never its value', () => {
-  const stale = { mode: 'token', reply_bridge_token_id: 'fixture-value' };
-  expect(() => parseConfig({ config_version: 1, auth: stale })).toThrow(
-    /^Invalid configuration: unknown field auth\.reply_bridge_token_id$/,
+  expect(() => parseConfig({ config_version: 1, auth: { token: 'fixture-value' } })).toThrow(
+    /^Invalid configuration: unknown field auth\.token$/,
   );
   expect(() => parseConfig({ config_version: 1, surprise: true })).toThrow(
     /^Invalid configuration: unknown field surprise$/,
   );
+});
+test('configuration accepts the retired reply bridge key without accepting other invalid auth fields', () => {
+  expect(
+    parseConfig({ config_version: 1, auth: { mode: 'token', reply_bridge_token_id: 'retired' } })
+      .auth,
+  ).toEqual({ mode: 'token' });
   expect(() => parseConfig({ config_version: 1, auth: null })).toThrow('configuration');
   expect(() => parseConfig({ config_version: 1, auth: 'token' })).toThrow('configuration');
 });
