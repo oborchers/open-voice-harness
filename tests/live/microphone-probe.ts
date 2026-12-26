@@ -87,8 +87,10 @@ async function main(): Promise<number> {
             media: true,
           }
         : {}),
+      // Gemini holds silent context until the ready tone counts as heard, at the latest after 4 s,
+      // and a stand-in call is shorter than that without these pauses.
       timing: replacement
-        ? { ...replacementTiming, readyMs: 20000, maxMs: 15000, pauseMs: 500 }
+        ? { ...replacementTiming, readyMs: 20000, maxMs: 15000, pauseMs: 2500 }
         : liveTiming,
       input: 'speech',
       recording,

@@ -11,8 +11,8 @@ for (const provider of providerIds) {
       provider,
       secret: () => undefined,
       prepare: (page) => dataPeer(page, { speaks: true }),
-      // A caller needs a moment between the press and the question.
-      timing: { ...replacementTiming, readyMs: 20_000, maxMs: 15_000, quietMs: 500, pauseMs: 500 },
+      // Gemini holds silent context until the ready tone counts as heard, at the latest after 4 s.
+      timing: { ...replacementTiming, readyMs: 20_000, maxMs: 15_000, quietMs: 500, pauseMs: 2500 },
       input: 'speech',
       recording: () => new Int16Array(),
       maxCostUsd: 0.1,
