@@ -89,7 +89,8 @@ export function attachTyped(owned: ReturnType<typeof ownedVoice>, options: Typed
         ? {
             direct,
             model: selected.model,
-            ...(selected.selectable ? { selectable: true } : {}),
+            // The lists in settings belong to the selected provider, not to this route.
+            ...(selected.selectable && !route.switched() ? { selectable: true } : {}),
           }
         : { direct, problem: noTextModel };
     },
