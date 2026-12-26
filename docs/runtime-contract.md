@@ -382,9 +382,17 @@ line to change: `adapter`, `model`, `api_key`, `credentialSource`,
 `reasoningEffort`, `store`, `networkIdleMs`, `inputUsdPerMillion`,
 `outputUsdPerMillion` and `contextWindowTokens` under `[profile.summary]`, and
 `conversation_title_model`. One line is still accepted: `adapter = "none"`,
-which `ovh setup` wrote, means `enabled = false`. The same holds for
-`delegation`, `clientReadOnly` and `confirmationTimeoutSeconds` under
-`[profile.live.adapters.gpt-live]` and for `[profile.voice_agent_targets]`.
+which `ovh setup` wrote, means `enabled = false`.
+
+Client delegation was removed. A profile that still has `delegation`,
+`clientReadOnly` or `confirmationTimeoutSeconds` under
+`[profile.live.adapters.gpt-live]`, or `[profile.voice_agent_targets]`,
+starts and prints a hint. With `delegation = "client"` OVH keeps what that mode
+allowed: reading tools, other tools only where `tools.enabled` names them,
+`clientReadOnly = true` removes the writing ones, and handoffs reach only the
+agents that `voice_agent_targets` or `agent_jobs.agents` allowed. Such a
+profile has no search of the voice provider and uses `gpt-6-luna` for
+Responses. Delete the lines to lift the limit.
 
 The dependency-free `ConversationSummarizer` port accepts one branded internal
 envelope and an AbortSignal, and returns a structured summary plus token usage.

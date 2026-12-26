@@ -1738,6 +1738,12 @@ export interface ConfigLayer {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    /**
+     * Retired with client delegation. Read only to keep its limit after the update.
+     */
+    voice_agent_targets?: {
+      [k: string]: boolean;
+    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;
@@ -2472,6 +2478,12 @@ export interface RuntimeConfig {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    /**
+     * Retired with client delegation. Read only to keep its limit after the update.
+     */
+    voice_agent_targets?: {
+      [k: string]: boolean;
+    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;

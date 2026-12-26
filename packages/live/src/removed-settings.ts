@@ -28,6 +28,51 @@ export function withoutSetupLines(blocks: Blocks, warn: (message: string) => voi
   return kept;
 }
 
+/** Adapters for which v0.14.0 knew `delegation = "client"`. */
+const clientAdapters = ['gpt-live', 'fake'];
+const clientLines = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds'];
+/** The model that `ovh setup` stores. A client delegation profile named none. */
+const defaultBackend = 'gpt-6-luna';
+
+/** What a profile with client delegation could not do, which it still must not after the update. */
+export type ClientDelegationLimit = { readOnly: boolean };
+
+/**
+ * Drops the lines of the removed client delegation, so that such a profile still starts. Under
+ * that mode no Responses setting applied, so none of them applies now either.
+ */
+export function withoutClientDelegation(
+  blocks: Blocks,
+  warn: (message: string) => void,
+): { blocks: Blocks; limit?: ClientDelegationLimit } {
+  const kept = { ...blocks };
+  let limit: ClientDelegationLimit | undefined;
+  for (const adapter of clientAdapters) {
+    const block = { ...blocks[adapter] };
+    const present = clientLines.filter((key) => Object.hasOwn(block, key));
+    if (!present.length) continue;
+    if (block['delegation'] === 'client') {
+      limit = { readOnly: limit?.readOnly === true || block['clientReadOnly'] === true };
+      if (adapter === 'gpt-live') useResponsesDefaults(block);
+    }
+    for (const key of present) delete block[key];
+    kept[adapter] = block;
+    warn(
+      `Ignoring ${present.join(', ')} in [profile.live.adapters.${adapter}]. You can delete them.`,
+    );
+  }
+  return { blocks: kept, ...(limit ? { limit } : {}) };
+}
+
+function useResponsesDefaults(block: Blocks[string]): void {
+  delete block['responsesEffort'];
+  block['responsesModel'] = defaultBackend;
+  if (!block.options) return;
+  const options = { ...block.options };
+  delete options['responses'];
+  block.options = options;
+}
+
 /**
  * Settings of earlier versions are refused together, so one edit clears all of them. Returns the
  * message that names the lines to delete.

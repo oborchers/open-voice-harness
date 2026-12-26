@@ -1,5 +1,6 @@
 import type { logLevel } from '../platform/process-diagnostics';
-import { validateSearchConfig, withoutSetupLines } from '@ovh/live';
+import { validateSearchConfig, withoutClientDelegation, withoutSetupLines } from '@ovh/live';
+import { keepClientDelegationLimit } from './client-delegation-limit';
 import { validateSecretName } from '../platform/secrets';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
@@ -179,8 +180,7 @@ export function resolveConfiguration(
   const { name, named, workspace } = selection;
   const layers = configurationLayers(options, files, selection);
   const config = effectiveConfig(layers, trusted, warn);
-  const { live } = config.values.profile;
-  if (live.adapters) live.adapters = withoutSetupLines(live.adapters, warn);
+  migrateProfile(config.values.profile, warn);
   validateProfile(config.values.profile);
   return {
     config,
@@ -211,6 +211,17 @@ export function resolveConfiguration(
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
+/** Lines of earlier versions that must not stop the start. */
+function migrateProfile(
+  profile: EffectiveConfig['values']['profile'],
+  warn: (message: string) => void,
+): void {
+  const { live } = profile;
+  const old = withoutClientDelegation(withoutSetupLines(live.adapters ?? {}, warn), warn);
+  if (live.adapters) live.adapters = old.blocks;
+  keepClientDelegationLimit(profile, old.limit, warn);
+}
+
 function sharedSkillConfiguration(
   config: EffectiveConfig,
   layers: Layer[],
