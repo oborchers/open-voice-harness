@@ -29,7 +29,6 @@
     "gptOptions",
     "backendModel",
     "wakeThreshold",
-    "confirmationTimeoutSeconds",
     "responsesModel",
     "functionStrict",
     "safety_identifier",

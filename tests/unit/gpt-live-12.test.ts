@@ -188,10 +188,9 @@ for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
 
 test('a silent success still tells the voice model that the request is settled', async () => {
   const settled = 'Done, nothing to say.';
-  const session = async (delegation: 'client' | 'responses') => {
+  const session = async () => {
     const f = liveFixture('gpt-live', {
       model: 'gpt-live-1.2',
-      delegation,
       responsesModel: 'gpt-6-luna',
     });
     try {
@@ -202,13 +201,12 @@ test('a silent success still tells the voice model that the request is settled',
       f.close();
     }
   };
-  const both = await session('responses');
+  const both = await session();
   expect(both.instructions).toContain(settled);
   expect(both.instructions).not.toContain('must never be empty');
   expect(JSON.stringify(both.delegation)).toContain('must never be empty');
-  expect(JSON.stringify(await session('client'))).not.toContain(settled);
   // A recording from before the note must not continue without it.
-  const input = { model: 'gpt-live-1.2', options: { delegation: 'responses' } };
+  const input = { model: 'gpt-live-1.2', options: {} };
   const { inherited } = recordingConfiguration(input as unknown as LiveConnect);
   expect(inherited).toMatchObject({ note: expect.stringContaining(settled) as string });
 });

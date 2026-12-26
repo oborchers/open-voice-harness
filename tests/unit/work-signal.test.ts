@@ -128,14 +128,10 @@ test('a returning browser learns about a call that still runs', async () => {
   f.done();
 });
 
-function delegating(toolMode?: 'client') {
+function delegating() {
   const f = fixture();
   const backend = { working: false };
   Object.defineProperty(f.live, 'delegatedWork', { get: () => backend.working });
-  if (toolMode)
-    Object.defineProperty(f.live, 'capabilities', {
-      value: { ...f.live.capabilities, toolMode },
-    });
   const connectedCall = connected(f);
   const step = async (working: boolean) => {
     backend.working = working;
@@ -203,17 +199,6 @@ test('the working sound setting applies to the running call', async () => {
   expect(f.signals()).toEqual([]);
   await change(true);
   await change(false);
-  expect(f.signals()).toEqual([true, false]);
-  f.done();
-});
-
-test('client delegation is noticed without any event', () => {
-  const f = delegating('client');
-  f.backend.working = true;
-  f.time.advance(500);
-  expect(f.signals()).toEqual([true]);
-  f.backend.working = false;
-  f.time.advance(500);
   expect(f.signals()).toEqual([true, false]);
   f.done();
 });

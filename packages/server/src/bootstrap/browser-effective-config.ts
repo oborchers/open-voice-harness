@@ -5,7 +5,6 @@ import type {
   EffectiveSetting,
   LiveAdapterDescriptor,
   LiveDelegationSelection,
-  ResolvedLive,
 } from '@ovh/core/contracts';
 import { settingsDisplayPath } from '../platform/source-locations';
 import { adapterInput, profileValues } from './adapter-profile';
@@ -178,7 +177,6 @@ function runtimeSections(config: EffectiveConfig, setting: Setting): Section[] {
 
 function effectiveCapabilities(
   loaded: BrowserWorkspace,
-  resolved: ResolvedLive,
   setting: Setting,
 ): NonNullable<BrowserEffectiveConfig['capabilities']> {
   const { profile } = loaded.config.values;
@@ -188,10 +186,9 @@ function effectiveCapabilities(
   return {
     profileFile,
     tools: [
-      ...capabilityTools(profile, resolved.needsDispatcher === true, [
-        ...toggleTools,
-        ...skillToggleTools,
-      ]).map(({ name, enabled }) => setting(name, enabled, 'profile.tools.enabled')),
+      ...capabilityTools(profile, [...toggleTools, ...skillToggleTools]).map(({ name, enabled }) =>
+        setting(name, enabled, 'profile.tools.enabled'),
+      ),
       setting('web_search', search !== 'off', searchPath(profile, search)),
     ],
     agents: [...agentNames].map((agent) =>
@@ -259,7 +256,7 @@ export function browserEffectiveConfig(
   });
   return {
     profile: config.values.default_profile,
-    capabilities: effectiveCapabilities(loaded, resolved, setting),
+    capabilities: effectiveCapabilities(loaded, setting),
     voice,
     sections: [
       {

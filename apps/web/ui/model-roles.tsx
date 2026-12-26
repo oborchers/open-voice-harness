@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import type { LiveSettings, ModelRoleOverrides, ModelRoleSettings } from '@ovh/core/contracts';
+import type { LiveSettings, ModelRoleOverrides } from '@ovh/core/contracts';
 import type { LivePreferences } from './live-preferences';
 import { BackgroundSettings } from './background-settings';
 import { Connection } from './model-connection';
@@ -29,7 +29,7 @@ export function ModelRoles({
       {roles.dispatcher ? (
         <Connection
           config={roles.dispatcher}
-          uses={dispatcherUses(roles)}
+          uses={dispatcherUses}
           disabled={disabled}
           save={save}
         />
@@ -63,11 +63,7 @@ function RoleNote({ title, children }: { title: string; children: string }) {
   );
 }
 
-function dispatcherUses(roles: ModelRoleSettings) {
-  return [
-    'Default for typed replies unless you choose another model in a conversation.',
-    roles.callControl.source === 'dispatcher'
-      ? 'Also handles tool decisions from the next call. This model setting changes both uses.'
-      : 'Call reasoning uses separate settings.',
-  ].join(' · ');
-}
+const dispatcherUses = [
+  'Default for typed replies unless you choose another model in a conversation.',
+  'Call reasoning uses separate settings.',
+].join(' · ');

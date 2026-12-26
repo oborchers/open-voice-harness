@@ -420,17 +420,12 @@ output_cost_per_token = 0.000004
   expect(agents()).toEqual(original);
 });
 
-test('a configured client dispatcher is shared and Gemini starts without any additional model', async () => {
+test('a configured dispatcher answers typed messages and Gemini starts without any additional model', async () => {
   const gptVoice = provider();
-  const shared = fixture(
-    `${gpt.replace('typedInput = "text-model"', 'delegation = "client"')}${dispatcher}`,
-    {
-      liveSockets: gptVoice.factory,
-    },
-  );
+  const shared = fixture(`${gpt}${dispatcher}`, { liveSockets: gptVoice.factory });
   expect((await shared.read()).modelRoles).toMatchObject({
     typed: { source: 'dispatcher', model: 'gpt-6.1-terra' },
-    callControl: { source: 'dispatcher', model: 'gpt-6.1-terra' },
+    callControl: { source: 'live-reasoning' },
     titles: { enabled: true, available: true, model: 'GPT-6 Luna' },
   });
   const voice = geminiPeer();

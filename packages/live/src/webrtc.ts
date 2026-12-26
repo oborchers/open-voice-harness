@@ -2,7 +2,6 @@ import { providerDiagnostic } from './provider-diagnostic';
 import { LiveConnectionRejected, retryDelay } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
-  ClientDispatcherPorts,
   LiveCapabilities,
   LiveConnect,
   LiveEvent,
@@ -64,7 +63,6 @@ export class GptWebRtc extends GptLive {
     private readonly reattachDelayMs = 250,
     options: {
       contextLimit?: number;
-      client?: ClientDispatcherPorts;
       typedInput?: LiveCapabilities['typedInput'];
     } = {},
   ) {
@@ -90,7 +88,6 @@ export class GptWebRtc extends GptLive {
         ...(options.typedInput ? { typedInput: options.typedInput } : {}),
         ...(options.contextLimit === undefined ? {} : { contextLimit: options.contextLimit }),
       },
-      options.client,
     );
     this.bridge = bridge;
   }
@@ -308,7 +305,6 @@ export class GptWebRtc extends GptLive {
       this.forkFailed();
       return;
     }
-    this.suspendClient();
     const old = this.attachment;
     this.attachment = undefined;
     this.ready = false;

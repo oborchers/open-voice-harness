@@ -13,7 +13,7 @@ import type {
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
-function fixture(mode = 'responses', echoPending = false, typedInput = 'live') {
+function fixture(echoPending = false, typedInput = 'live') {
   const root = mkdtempSync(join(tmpdir(), 'ovh-typed-route-'));
   const home = join(root, 'home');
   mkdirSync(home);
@@ -31,7 +31,6 @@ model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
 typedInput="${typedInput}"
-delegation="${mode}"
 [profile.dispatcher]
 adapter="openai-compatible"
 model="fixture"
@@ -192,102 +191,100 @@ for (const replacement of [false, true]) {
   });
 }
 
-for (const mode of ['responses', 'client']) {
-  for (const caption of ['', 'So', 'A test image for the voice chat']) {
-    test(`image input with caption ${JSON.stringify(caption)} waits for its answer in ${mode} delegation`, async () => {
-      const f = fixture(mode, true);
-      try {
-        await f.call();
-        const image = (await (
-          await f.request(`${f.base}/attachments`, {
-            name: 'image.png',
-            mediaType: 'image/png',
-            data: 'YWJj',
-          })
-        ).json()) as ConversationAttachment;
-        const before = f.voice.requests.length;
-        const message = await f.submit(caption, [image.id]);
-        await f.started;
-        // A fake provider must receive no pending-image stimulus to echo or
-        // interpret as its own upload while the text model is still working.
-        const appends = () =>
-          f.voice.requests
-            .slice(before)
-            .filter((frame) =>
-              [
-                'session.thinking.append',
-                'session.commentary.append',
-                'session.instructions.append',
-              ].includes(String(frame['type'])),
-            );
-        expect(f.spoken).toEqual([]);
-        expect(appends()).toEqual([]);
-        expect(f.turns[0]?.attachments?.[0]?.data).toBe('YWJj');
-        expect(String(f.turns[0]?.task)).toBe(
-          caption || 'Respond to the attached external material.',
-        );
-        f.release();
-        expect(await f.settled(message.id)).toMatchObject({
-          state: 'completed',
-          response: 'Long answer',
-        });
-        expect(f.spoken).toEqual(['Long answer']);
-        const thinking = appends().filter((frame) => frame['type'] === 'session.thinking.append');
-        const contributions = appends()
-          .filter((frame) => frame['type'] === 'session.commentary.append')
-          .map(
-            (frame) =>
-              JSON.parse(String(frame['content'])) as {
-                assistantReply: {
-                  role: string;
-                  text: string;
-                  replyTo: string;
-                };
-              },
+for (const caption of ['', 'So', 'A test image for the voice chat']) {
+  test(`image input with caption ${JSON.stringify(caption)} waits for its answer`, async () => {
+    const f = fixture(true);
+    try {
+      await f.call();
+      const image = (await (
+        await f.request(`${f.base}/attachments`, {
+          name: 'image.png',
+          mediaType: 'image/png',
+          data: 'YWJj',
+        })
+      ).json()) as ConversationAttachment;
+      const before = f.voice.requests.length;
+      const message = await f.submit(caption, [image.id]);
+      await f.started;
+      // A fake provider must receive no pending-image stimulus to echo or
+      // interpret as its own upload while the text model is still working.
+      const appends = () =>
+        f.voice.requests
+          .slice(before)
+          .filter((frame) =>
+            [
+              'session.thinking.append',
+              'session.commentary.append',
+              'session.instructions.append',
+            ].includes(String(frame['type'])),
           );
-        expect(contributions).toHaveLength(1);
-        expect(contributions[0]!.assistantReply.role).toBe('assistant');
-        expect(contributions[0]!.assistantReply.text).toBe('Long answer');
-        expect(
-          JSON.parse(
-            String(
-              (JSON.parse(String(thinking[0]!['content'])) as { external: { text: string } })
-                .external.text,
-            ),
+      expect(f.spoken).toEqual([]);
+      expect(appends()).toEqual([]);
+      expect(f.turns[0]?.attachments?.[0]?.data).toBe('YWJj');
+      expect(String(f.turns[0]?.task)).toBe(
+        caption || 'Respond to the attached external material.',
+      );
+      f.release();
+      expect(await f.settled(message.id)).toMatchObject({
+        state: 'completed',
+        response: 'Long answer',
+      });
+      expect(f.spoken).toEqual(['Long answer']);
+      const thinking = appends().filter((frame) => frame['type'] === 'session.thinking.append');
+      const contributions = appends()
+        .filter((frame) => frame['type'] === 'session.commentary.append')
+        .map(
+          (frame) =>
+            JSON.parse(String(frame['content'])) as {
+              assistantReply: {
+                role: string;
+                text: string;
+                replyTo: string;
+              };
+            },
+        );
+      expect(contributions).toHaveLength(1);
+      expect(contributions[0]!.assistantReply.role).toBe('assistant');
+      expect(contributions[0]!.assistantReply.text).toBe('Long answer');
+      expect(
+        JSON.parse(
+          String(
+            (JSON.parse(String(thinking[0]!['content'])) as { external: { text: string } }).external
+              .text,
           ),
-        ).toEqual({
-          text: caption,
-          attachments: [{ kind: 'image', name: 'image.png', mediaType: 'image/png' }],
-        });
-        expect(appends().some((frame) => frame['type'] === 'session.commentary.append')).toBe(true);
-        expect(JSON.stringify(appends())).not.toContain('YWJj');
-        expect(JSON.stringify(appends())).not.toContain('responsePending');
-        const session = f.runtime.store.events(0)[0]!.sessionId;
-        const answers = f.runtime.store.conversations
-          .history(session)
-          .filter((entry) => entry.role === 'assistant' && entry.text === 'Long answer');
-        expect(answers).toHaveLength(2);
-        expect(answers.map((entry) => entry.origin)).toEqual(['typed', 'voice']);
-        expect(answers[0]!.typedMessageId).toBe(message.id);
-        expect(
-          f.runtime.store
-            .events(0)
-            .filter(
-              (event) =>
-                event.type === 'external.input' &&
-                JSON.stringify(event.data).includes('assistant') &&
-                JSON.stringify(event.data).includes('notify'),
-            ),
-        ).toEqual([]);
-      } finally {
-        f.close();
-      }
-    });
-  }
+        ),
+      ).toEqual({
+        text: caption,
+        attachments: [{ kind: 'image', name: 'image.png', mediaType: 'image/png' }],
+      });
+      expect(appends().some((frame) => frame['type'] === 'session.commentary.append')).toBe(true);
+      expect(JSON.stringify(appends())).not.toContain('YWJj');
+      expect(JSON.stringify(appends())).not.toContain('responsePending');
+      const session = f.runtime.store.events(0)[0]!.sessionId;
+      const answers = f.runtime.store.conversations
+        .history(session)
+        .filter((entry) => entry.role === 'assistant' && entry.text === 'Long answer');
+      expect(answers).toHaveLength(2);
+      expect(answers.map((entry) => entry.origin)).toEqual(['typed', 'voice']);
+      expect(answers[0]!.typedMessageId).toBe(message.id);
+      expect(
+        f.runtime.store
+          .events(0)
+          .filter(
+            (event) =>
+              event.type === 'external.input' &&
+              JSON.stringify(event.data).includes('assistant') &&
+              JSON.stringify(event.data).includes('notify'),
+          ),
+      ).toEqual([]);
+    } finally {
+      f.close();
+    }
+  });
 }
 
 test('own image answer always requests a short response', async () => {
-  const f = fixture('responses', false, 'live');
+  const f = fixture();
   try {
     await f.call();
     const image = (await (
@@ -366,7 +363,7 @@ test('own image answer always requests a short response', async () => {
 });
 
 test('text-model fallback keeps the caller context once when the pending request was already injected', async () => {
-  const f = fixture('responses', false, 'text-model');
+  const f = fixture(false, 'text-model');
   try {
     await f.call();
     const before = f.voice.requests.length;

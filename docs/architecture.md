@@ -11,7 +11,7 @@ browser disconnects or the voice provider closes.
 | Role        | Responsibility                                                                                                                                                                          |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Voice       | Listens and speaks through the selected Live adapter.                                                                                                                                   |
-| Dispatcher  | Selects tools and formulates tasks. Client delegation requires `profile.dispatcher`. Separate text replies prefer the dispatcher and can use GPT-Live's `responsesModel` as a fallback. |
+| Dispatcher  | Optional text model. Separate text replies prefer it and can use GPT-Live's `responsesModel` as a fallback.                                                                             |
 | Agent       | Executes a task through a configured backend. Its task model can differ from both Voice and Dispatcher.                                                                                 |
 | Effect gate | Validates and authorizes local calls. Model-generated effects use its durable call journal.                                                                                             |
 
@@ -110,7 +110,7 @@ in the server.
 
 | Adapter     | Connection                                                        | Tool path                       |
 | ----------- | ----------------------------------------------------------------- | ------------------------------- |
-| GPT-Live    | WebRTC.                                                           | Responses or Client delegation. |
+| GPT-Live    | WebRTC.                                                           | Responses delegation.           |
 | Gemini Live | WebRTC, with the data channel passed through the page.           | Native function calls.          |
 | Fake        | In-process fixture. The browser keeps the call silent.            | Provider-free local tests.      |
 
@@ -137,10 +137,9 @@ profile or enable individual tools. See [Add tools and agents](../README.md#add-
 
 Tools declare a `read`, `write` or `unknown` effect. Reads can run in parallel
 where the dispatch path supports it. Writes and unknown effects keep their
-ordering. Client delegation can select a read-only catalog. Within that path,
-the profile can grant particular effects explicitly. The gate validates
-arguments and runs configured `pre_tool` hooks before local execution. A
-configured hook can require approval or deny an operation.
+ordering. The gate validates arguments and runs configured `pre_tool` hooks
+before local execution. A configured hook can require approval or deny an
+operation.
 
 The journal records a model call before execution and saves its result before
 delivery. Duplicate calls can reuse the saved result. If the server can no

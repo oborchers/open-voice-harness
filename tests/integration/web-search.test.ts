@@ -70,7 +70,7 @@ test('pre_tool denial blocks HTTP and credential reads and returns an external e
   expect(outcome(await app.tools.invoke('web_search', { query: '' })).status).toBe('failed');
 });
 
-test('a read-only built-in loop receives local search tools and external results with hosted search off', async () => {
+test('a built-in loop receives local search tools and external results with hosted search off', async () => {
   const { options, ports, seen } = launch();
   const h = harness();
   close.push(() => h.store.close());
@@ -87,13 +87,8 @@ test('a read-only built-in loop receives local search tools and external results
   expect(services.voiceTools.definitions().some((tool) => tool.name === 'web_search')).toBe(true);
   expect(services.tools.modelDefinitions().some((tool) => tool.name === 'web_search')).toBe(true);
   const credentials = { home: options.home, ...ports.secrets };
-  expect(
-    builtinPorts(services, gate, credentials)
-      .tools()
-      .some(({ name }) => name === 'write'),
-  ).toBe(true);
-  const builtin = builtinPorts(services, gate, credentials, () => true);
-  expect(builtin.tools().some(({ name }) => name === 'write')).toBe(false);
+  const builtin = builtinPorts(services, gate, credentials);
+  expect(builtin.tools().some(({ name }) => name === 'write')).toBe(true);
   const turns: ModelTurn[] = [];
   const agentId = parseId('agt', h.ids.next('agt')),
     taskId = parseId('task', h.ids.next('task'));

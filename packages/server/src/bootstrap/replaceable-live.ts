@@ -9,7 +9,6 @@ import { callVoices, createVoiceCache } from './live-voices';
 import { voiceLanguageOfCall } from '@ovh/live';
 import { liveSecrets, workspaceSecrets } from './secrets';
 import { delegatedUsage, voiceUsage } from './live-usage';
-import { clientDispatcherPorts } from './client-dispatcher';
 import { callCatalog } from './call/catalog';
 import { toolOfferRecord, type ToolOfferObserver } from './tool-offer-record';
 import type {
@@ -208,15 +207,6 @@ export function runtimeLive(
           secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
           delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),
           lateVoiceUsage: observeUsage,
-          dispatcher: clientDispatcherPorts({
-            enabled: selection.resolved.needsDispatcher,
-            profile,
-            store,
-            sessionId,
-            secrets,
-            validate: (name, input) => services.tools.validateArguments(name, input),
-            ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
-          }),
         });
       return {
         adapter,
