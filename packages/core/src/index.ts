@@ -21,7 +21,6 @@ export {
 export type { LiveRecordingCheckpoint, TranscriptRequest } from './conversation';
 export {
   parseConfig,
-  RetiredSettingsError,
   parseHooks,
   parseMcp,
   parseConnection,

@@ -2,12 +2,7 @@ import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import type { LiveAdapterDescriptor, SlotResolver } from '@ovh/core/contracts';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
-import {
-  dispatcherSecrets,
-  liveSecrets,
-  searchSecrets,
-} from '../../packages/server/src/bootstrap/secrets';
-import { dispatcherAccess } from '../../packages/server/src/platform/model';
+import { liveSecrets, searchSecrets } from '../../packages/server/src/bootstrap/secrets';
 import { searchWeb } from '@ovh/live';
 import { livePeer, sdpOffer, recordSlots } from '../conformance/live';
 import { foreignSlot } from '../fixtures/live-guardrails/foreign-slot';
@@ -98,25 +93,6 @@ test('every registry entry binds actual connection calls to its own slots', asyn
   } finally {
     registry.close();
   }
-});
-
-test('the dispatcher uses only its own credential slot on access', async () => {
-  const { profile, options, reads } = secretFixture();
-  profile.dispatcher = {
-    adapter: 'openai-compatible',
-    model: 'fixture',
-    api_key: 'secret:dispatcher',
-  };
-  const dispatch = recordSlots(['api_key'], dispatcherSecrets(profile, options).resolve);
-  expect(reads).toEqual([]);
-  expect(await dispatcherAccess(profile.dispatcher, dispatch.secret).key()).toBe(
-    'fixture:dispatcher',
-  );
-  expect(reads).toEqual(['dispatcher']);
-  expect(dispatch.slots).toEqual(['api_key']);
-  expect(() => dispatcherSecrets(profile, options).resolve('summary.api_key')).toThrow(
-    'Unknown secret slot',
-  );
 });
 
 test('search resolves credentials only for keyed providers', async () => {

@@ -35,7 +35,7 @@ export function attachTyped(owned: ReturnType<typeof ownedVoice>, options: Typed
     secrets: workspaceSecrets(loaded, ports.secrets),
     http: ports.textModelHttp,
   });
-  const override = ports.textModel ?? ports.dispatcherModel;
+  const override = ports.textModel;
   const { backend_prompt, prompt, strings } = loaded.config.values.profile;
   const typed = new TypedConversation({
     store,

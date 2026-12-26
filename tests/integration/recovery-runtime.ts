@@ -109,7 +109,7 @@ class CheckpointAgent extends FakeAgent {
 const runtime = start(options, {
   liveSockets: sockets,
   ...(options.observeModels && {
-    dispatcherModel: {
+    textModel: {
       turn: () => {
         requests.push({ type: 'dispatcher.turn' });
         return Promise.reject(new Error('Unexpected dispatcher model request'));

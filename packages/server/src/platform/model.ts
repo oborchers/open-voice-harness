@@ -1,4 +1,4 @@
-import type { ModelConfig, ModelHttp, SlotResolver } from '@ovh/core/contracts';
+import type { ModelConfig, ModelHttp } from '@ovh/core/contracts';
 import { secretStore, validateSecretName } from './secrets';
 import type { SecretOptions } from './secrets';
 
@@ -30,16 +30,6 @@ export function modelAccess(
       } catch {
         throw new Error(`Model credential unavailable: ${reference}`);
       }
-    },
-  };
-}
-
-export function dispatcherAccess(config: ModelConfig, secret: SlotResolver) {
-  return {
-    http: modelHttp,
-    async key() {
-      if (config.api_key === undefined) return undefined;
-      return secret('api_key')();
     },
   };
 }

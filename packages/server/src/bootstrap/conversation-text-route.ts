@@ -22,21 +22,16 @@ export function conversationTextRoute(options: {
     const configured = options.profile();
     const call = options.callProfile();
     const profile =
-      !configured.dispatcher &&
-      options.callActive() &&
-      call.live.adapter !== configured.live.adapter
-        ? call
-        : configured;
+      options.callActive() && call.live.adapter !== configured.live.adapter ? call : configured;
     return { profile, live: options.registry.resolveLive(profile) };
   };
   const fits = () => {
-    const { profile, live } = connection();
-    return textModelFits(profile, live);
+    return textModelFits(connection().live);
   };
   // An omitted model or effort takes the saved choice; null takes the connection's default.
   const route = (reference?: TypedMessageId, model?: string | null, effort?: string | null) => {
     const { profile, live } = connection();
-    const saved = savedTextChoice(store, session, textModelFits(profile, live));
+    const saved = savedTextChoice(store, session, textModelFits(live));
     const chosen = model === undefined ? saved.model : model;
     const level = effort === undefined ? saved.effort : effort;
     return typedModelRoute(profile, live, options.secrets, options.http, {

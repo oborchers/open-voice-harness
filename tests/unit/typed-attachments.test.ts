@@ -64,21 +64,7 @@ test('ACP prompt carries image content and file resources, and idempotency inclu
   }
 });
 
-test('a configured dispatcher does not resolve its key eagerly', () => {
-  const profile = effectiveConfig([], false).values.profile;
-  profile.live.adapter = 'fake';
-  const live = liveRegistry().resolveLive(profile);
-  for (const dispatcher of [
-    { adapter: 'openai', model: 'test', api_key: 'env:FIXTURE' },
-    { adapter: 'openai-compatible', model: 'test', base_url: 'http://127.0.0.1:1' },
-  ])
-    expect(
-      typeof requireTextModel(typedModelRoute({ ...profile, dispatcher }, live, { home: '/test' }))
-        .turn,
-    ).toBe('function');
-});
-
-test('the inherited text route reports a missing Live credential before inference', async () => {
+test('the text route reports a missing Live credential before inference', async () => {
   const profile = effectiveConfig([], false).values.profile;
   profile.live = {
     adapter: 'gpt-live',
@@ -98,7 +84,6 @@ test('the inherited text route reports a missing Live credential before inferenc
     home: '/test',
     registry: new Map([['env', missing]]),
   });
-  expect(route?.source).toBe('live-adapter');
   await rejects(
     requireTextModel(route).turn(modelTurn(), new AbortController().signal),
     'The voice adapter credential is unavailable',

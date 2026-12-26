@@ -32,7 +32,7 @@ function options(live = false) {
   if (live)
     writeFileSync(
       join(home, 'config.toml'),
-      'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n',
+      'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n',
     );
   return { cwd: root, home, port: 0 };
 }
@@ -425,7 +425,7 @@ test('agent completion wakes a closed provider through the shared signal and inj
   const launch = options(true);
   writeFileSync(
     join(launch.home, 'config.toml'),
-    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=6\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
+    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=6\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
   );
   let connections = 0;
   let complete!: () => void;

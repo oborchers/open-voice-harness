@@ -40,10 +40,6 @@ test('a wide table scrolls on its own on a phone, in the transcript and the inbo
   cleanup.push(() => void browser.close());
   const options = workspace(`[auth]
 mode="none"
-[profile.dispatcher]
-adapter="openai-compatible"
-model="fixture"
-base_url="http://127.0.0.1:1"
 `);
   const app = startTestRuntime(options, {
     textModel: { turn: () => Promise.resolve({ text: report, toolCalls: [], finish: 'stop' }) },

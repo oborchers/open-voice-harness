@@ -94,11 +94,16 @@ adapter="gpt-live"
 responsesModel="gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
 api_key="env:OVH_TEST_LIVE_KEY"
-[profile.dispatcher]
+[profile.agents.worker]
+backend="builtin"
+minimum_effect_guarantee="gated"
+[profile.agents.worker.model]
 adapter="openai-compatible"
 model="synthetic"
 base_url="${model}"
 stream=false
+[profile.agent_jobs]
+agents=["worker"]
 [profile.approvals]
 mode="auto"
 `,
@@ -143,4 +148,29 @@ export async function typedRequest(url: string) {
   expect(completed.state).toBe('completed');
   expect(completed.response).toBe('Synthetic answer');
   return snapshot.session.id;
+}
+
+/** A built-in agent task, which the program runs without any voice provider. */
+export async function agentRequest(url: string, token: string) {
+  const post = async <T>(path: string, body: object) => {
+    const response = await fetch(new URL(path, url), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok)
+      throw new Error(
+        `Synthetic agent request failed: ${response.status} ${await response.text()}`,
+      );
+    return (await response.json()) as T;
+  };
+  const { taskId } = await post<{ taskId: string }>('/v1/agents/submit', {
+    agent: 'worker',
+    prompt: 'Synthetic request canary-prompt',
+    idempotency_key: 'synthetic-job',
+  });
+  await until(
+    () => post<{ tasks: { state: string }[] }>('/v1/agents/status', { task_id: taskId }),
+    (value) => JSON.stringify(value).includes('"completed"'),
+  );
 }

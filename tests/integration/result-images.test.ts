@@ -19,10 +19,6 @@ const profile = (log: string) => `[auth]
 mode="none"
 [profile.approvals]
 mode="auto"
-[profile.dispatcher]
-adapter="openai-compatible"
-model="fixture"
-base_url="http://127.0.0.1:1"
 [profile.agents.worker]
 backend="acp"
 command=${JSON.stringify(process.execPath)}

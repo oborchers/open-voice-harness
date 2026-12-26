@@ -7,34 +7,22 @@ import type {
   RuntimeConfig,
   SelectedLive,
 } from '@ovh/core/contracts';
-import {
-  configuredTextEffort,
-  fitsTextProvider,
-  replaceTextEffort,
-  sdkModelProvider,
-  textChoiceModels,
-} from '@ovh/live';
-import { dispatcherAccess, modelHttp } from '../platform/model';
-import { dispatcherSecrets, liveSecrets } from './secrets';
+import { fitsTextProvider, sdkModelProvider, textChoiceModels } from '@ovh/live';
+import { modelHttp } from '../platform/model';
+import { liveSecrets } from './secrets';
 import type { SecretOptions } from '../platform/secrets';
 
 type Profile = RuntimeConfig['profile'];
 
-export const noTextModel =
-  'No text model is available. Configure a text model for the selected voice adapter or set a dispatcher (profile.dispatcher).';
+export const noTextModel = 'The selected voice adapter offers no text model.';
 
-export function textModelConnection(profile: Profile, live?: SelectedLive) {
-  if (profile.dispatcher) return { config: profile.dispatcher, source: 'dispatcher' as const };
+export function textModelConnection(live?: SelectedLive) {
   if (!live?.resolved.textModel) return;
-  return {
-    ...live.resolved.textModel,
-    descriptor: live.descriptor,
-    source: 'live-adapter' as const,
-  };
+  return { ...live.resolved.textModel, descriptor: live.descriptor };
 }
 
-export function textModelFits(profile: Profile, live?: SelectedLive) {
-  const config = textModelConnection(profile, live)?.config;
+export function textModelFits(live?: SelectedLive) {
+  const config = textModelConnection(live)?.config;
   if (config)
     return (choice: { model?: string; effort?: string }) => fitsTextProvider(config, choice);
 }
@@ -50,26 +38,12 @@ export function typedModelRoute(
     effort?: string;
   } = {},
 ) {
-  const connection = textModelConnection(profile, live);
+  const connection = textModelConnection(live);
   if (!connection) return;
-  const { source } = connection;
   const config = selectedTextConfig(connection.config, options.model, options.effort);
   const { track } = options;
-  if (connection.source === 'dispatcher')
-    return {
-      ...textFacts(config),
-      source,
-      create: () =>
-        sdkModelProvider({
-          config,
-          ...(track ? { usage: track(config) } : {}),
-          ...dispatcherAccess(config, dispatcherSecrets(profile, secrets).resolve),
-          ...(http ? { http } : {}),
-        }),
-    };
   return {
     ...textFacts(config),
-    source,
     create: () =>
       sdkModelProvider({
         config,
@@ -94,8 +68,7 @@ export function typedModelRoute(
 function textFacts(config: ModelConfig) {
   const choices = textChoiceModels(config);
   const known = choices.find(({ id }) => id === config.model);
-  const configured = configuredTextEffort(config)?.value;
-  const effort = configured ?? known?.default;
+  const effort = config.reasoning_effort ?? known?.default;
   return {
     model: config.model,
     selectable: choices.length > 0,
@@ -111,7 +84,7 @@ function selectedTextConfig(base: ModelConfig, selected?: string, effort?: strin
     const choice = choices.find(({ id }) => id === selected);
     if (!choices.length || !fitsTextProvider(config, { model: selected }))
       throw new InputError('This text connection does not support that model choice.');
-    const configured = configuredTextEffort(config)?.value;
+    const configured = config.reasoning_effort;
     if (
       configured &&
       effort === undefined &&
@@ -122,10 +95,6 @@ function selectedTextConfig(base: ModelConfig, selected?: string, effort?: strin
         'This model does not support the configured reasoning effort. Choose another model or change the text settings.',
       );
     config.model = selected;
-    // These values describe the configured model, not an arbitrary replacement.
-    delete config.context_window_tokens;
-    delete config.input_cost_per_token;
-    delete config.output_cost_per_token;
   }
   if (effort !== undefined) {
     const known = textChoiceModels(config).find(({ id }) => id === config.model);
@@ -133,7 +102,7 @@ function selectedTextConfig(base: ModelConfig, selected?: string, effort?: strin
       throw new InputError(
         `This text connection does not support reasoning effort "${effort}" for ${config.model}.`,
       );
-    replaceTextEffort(config, effort);
+    config.reasoning_effort = effort;
   }
   return config;
 }

@@ -28,10 +28,6 @@ adapter="gpt-live"
 model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "demo"
-[profile.dispatcher]
-adapter = "openai"
-model = "demo"
-api_key = "env:OPENAI_API_KEY"
 [profile.agents.codex]
 backend = "acp"
 harness = "codex"

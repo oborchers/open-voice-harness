@@ -1,7 +1,7 @@
 import { digest } from '../../packages/server/src/platform/runtime';
 import { start } from '@ovh/server';
 import { expect, spyOn, test } from 'bun:test';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '@ovh/core';
@@ -40,24 +40,27 @@ test('summary, journal cursor and worst-case reservation survive SQLite reopen',
   }
 });
 
-test('an old summary profile stops the start before any state and names the lines', () => {
+test('an old summary profile starts and reads its lines without turning anything on', () => {
   const folder = mkdtempSync(join(tmpdir(), 'ovh-summary-config-'));
   const home = join(folder, 'home');
   mkdirSync(home);
   let runtime: ReturnType<typeof start> | undefined;
+  const log = spyOn(console, 'warn').mockImplementation(() => {});
   try {
     writeFileSync(
       join(home, 'config.toml'),
       'config_version=1\n[profile]\nconversation_title_model="off"\n[profile.summary]\nadapter="responses"\nmodel="gpt-6-luna"\n',
     );
-    expect(() => {
-      runtime = start({ cwd: folder, home, port: 0 });
-    }).toThrow(
-      'Remove from [profile.summary]: adapter, model. Replace conversation_title_model = "off" with conversation_titles = false.',
+    runtime = start({ cwd: folder, home, port: 0 });
+    const { profile } = runtime.config.values;
+    expect(profile.summary).toEqual({});
+    expect(profile.conversation_titles).toBe(false);
+    expect(log.mock.calls.flat().join(' ')).toContain(
+      'Ignoring adapter, model in [profile.summary]',
     );
-    expect(existsSync(join(home, 'state/runtime.sqlite'))).toBe(false);
   } finally {
     runtime?.close();
+    log.mockRestore();
     rmSync(folder, { recursive: true, force: true });
   }
 });
@@ -143,6 +146,9 @@ startTimeoutMs = 120000
     expect(block).not.toHaveProperty('interruptionSource');
     expect(log.mock.calls).toEqual([
       [
+        'Reading adapter = "none" in [profile.summary] as enabled = false. Write that line instead.',
+      ],
+      [
         'Ignoring transport = "websocket", interruptionSource = "provider" in [profile.live.adapters.gemini-live]. You can delete them.',
       ],
     ]);
@@ -153,19 +159,19 @@ startTimeoutMs = 120000
   }
 });
 
-test('summaries use the voice key and typed replies keep the dispatcher key', async () => {
+test('summaries and typed replies both use the voice key of the selected provider', async () => {
   const { effectiveConfig } = await import('@ovh/core');
   const { conversationSummary } = await import('../../packages/server/src/bootstrap/summary');
   const { backgroundKey } = await import('../../packages/server/src/bootstrap/background-roles');
   const { requireTextModel, typedModelRoute } =
     await import('../../packages/server/src/bootstrap/typed-model');
   const { secretStore } = await import('../../packages/server/src/platform/secrets');
+  const { liveRegistry } = await import('../../packages/server/src/bootstrap/live-registry');
   const { harness } = await import('../unit/helpers');
   const { modelTurn } = await import('../model-turn');
   const folder = mkdtempSync(join(tmpdir(), 'ovh-summary-credentials-'));
   const store = secretStore('file', { home: folder });
   await store.set('voice', 'fixture-voice-only');
-  await store.set('text', 'fixture-text-only');
   const sent: { url: string; key: string }[] = [];
   let requested = () => {};
   const http = (url: unknown, init?: RequestInit) => {
@@ -184,11 +190,14 @@ test('summaries use the voice key and typed replies keep the dispatcher key', as
     ] as const) {
       const h = harness();
       const id = h.store.create('/test').id;
+      const block = {
+        secrets: { api_key: 'secret:voice' },
+        ...(adapter === 'gpt-live' ? { responsesModel: 'test' } : {}),
+      };
       const profile = {
         ...effectiveConfig([], false).values.profile,
-        live: { adapter, adapters: { [adapter]: { secrets: { api_key: 'secret:voice' } } } },
+        live: { adapter, adapters: { [adapter]: block } },
         secret_store: 'file',
-        dispatcher: { adapter: 'openai', model: 'test', api_key: 'secret:text' },
         summary: { debounceSeconds: 1 },
       };
       const called = new Promise<void>((resolve) => {
@@ -209,10 +218,13 @@ test('summaries use the voice key and typed replies keep the dispatcher key', as
         ]);
         expect(sent.at(-1)!.url).toContain(host);
         expect(sent.at(-1)!.key).toBe(key);
-        await requireTextModel(typedModelRoute(profile, undefined, { home: folder }, http))
+        const asked = sent.length;
+        const live = liveRegistry().resolveLive(profile);
+        await requireTextModel(typedModelRoute(profile, live, { home: folder }, http))
           .turn(modelTurn(), new AbortController().signal)
           .catch(() => {});
-        expect(sent.at(-1)!.key).toBe('Bearer fixture-text-only');
+        expect(sent).toHaveLength(asked + 1);
+        expect(sent.at(-1)!.key).toBe(key);
       } finally {
         worker.close();
         h.store.close();

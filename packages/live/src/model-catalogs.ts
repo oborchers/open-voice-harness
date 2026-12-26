@@ -7,7 +7,7 @@ import { geminiModels, geminiTextModels, removedGeminiModel } from './gemini-mod
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
-export const openAiModelsUrl = 'https://api.openai.com/v1/models';
+const openAiModelsUrl = 'https://api.openai.com/v1/models';
 const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // Exact IDs with documented Responses, text, image and function support.

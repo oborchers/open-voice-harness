@@ -75,10 +75,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
-[profile.dispatcher]
-adapter="openai"
-model="test-backend"
-api_key="env:OPENAI_API_KEY"
 [profile.idle]
 policy="active"
 ${extra}`);

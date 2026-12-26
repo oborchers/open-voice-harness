@@ -92,7 +92,8 @@ export function configuration(
   const files = configurationFiles(options);
   const { home, cwd, trusted } = files;
   const path = workspaceSettingsPath(home, cwd);
-  const imported = options.profile === undefined ? readWorkspaceSettings(path) : undefined;
+  const imported =
+    options.profile === undefined ? readWorkspaceSettings(path, files.warn) : undefined;
   if (imported?.requiresTrust && !trusted)
     throw new Error(
       'This working folder is no longer trusted. Run ovh migrate restore or explicitly trust it again.',

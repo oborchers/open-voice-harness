@@ -27,10 +27,6 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="fake"
-[profile.dispatcher]
-adapter="openai-compatible"
-model="fixture"
-base_url="http://127.0.0.1:1"
 `;
 
 /** A provider that accepts every session, so a call can start without a network. */

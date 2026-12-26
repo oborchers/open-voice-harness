@@ -39,7 +39,6 @@ export interface RuntimePorts {
   textModelHttp?: import('@ovh/core/contracts').ModelHttp;
   /** Test seam for the live connection. Adapter extensions use liveDefinitions. */
   live?: (id: SessionId) => LiveAdapter;
-  dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
   liveSockets?: LiveSocketFactory;
   /** Test seam for the provider's HTTP requests. */
   liveHttp?: import('@ovh/core/contracts').LiveAdapterPorts['http'];

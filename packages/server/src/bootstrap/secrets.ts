@@ -112,17 +112,6 @@ export function liveSecrets(
   );
 }
 
-export function dispatcherSecrets(profile: Profile, options: SecretOptions): BoundSlots {
-  const config = profile.dispatcher;
-  return slotSecrets(
-    'dispatcher',
-    config ? [{ slot: 'api_key' }] : [],
-    { api_key: config?.api_key },
-    options,
-    { store: config?.secret_store ?? profile.secret_store },
-  );
-}
-
 export function searchSecrets(profile: Profile, options: SecretOptions): BoundSlots {
   const config = profile.tools?.search;
   const needsKey = searchNeedsKey(config);

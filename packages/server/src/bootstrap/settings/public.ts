@@ -42,9 +42,8 @@ export async function publicSettings(
   const definition = registry.definitions.find(
     (entry) => entry.descriptor.id === live.descriptor.id,
   )!;
-  const [adapters, dispatcherCatalog, textCatalog, backgroundKey] = await Promise.all([
+  const [adapters, textCatalog, backgroundKey] = await Promise.all([
     publicAdapters(base, snapshot, context),
-    listModels.forDispatcher(includeCatalog, snapshot.values.profile),
     listModels.forText(definition, includeCatalog, snapshot.values.profile),
     listModels.backgroundAccess?.(snapshot.values.profile) ?? true,
   ]);
@@ -61,7 +60,6 @@ export async function publicSettings(
     },
     adapters,
     modelRoles: modelRoles(base, snapshot, saved.modelRoles, live, {
-      dispatcher: dispatcherCatalog,
       text: textCatalog,
       backgroundKey,
     }),

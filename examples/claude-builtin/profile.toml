@@ -14,10 +14,6 @@ voice = "nuri"
 responsesModel = "gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
 api_key = "secret:openai"
-[profile.dispatcher]
-adapter = "openai"
-model = "gpt-6-luna"
-api_key = "secret:openai"
 [profile.tools]
 search_backend = "disabled"
 

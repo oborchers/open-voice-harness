@@ -38,10 +38,6 @@ const gpt = `${profile('gpt-live')}[profile.live.adapters.gpt-live]
 model="test"
 voice="nuri"
 responsesModel="test"
-[profile.dispatcher]
-adapter="openai"
-model="test"
-api_key="env:OPENAI_API_KEY"
 `;
 
 const noFields = {
