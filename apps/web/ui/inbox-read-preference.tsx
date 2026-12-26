@@ -25,8 +25,7 @@ export function InboxReadPreference({
     if (attempted.current) return;
     attempted.current = true;
     const { id, readState, readRevision } = displayed;
-    if (readState !== 'read' && readRevision !== undefined)
-      report({ id, readRevision }, marked);
+    if (readState !== 'read' && readRevision !== undefined) report({ id, readRevision }, marked);
   });
   const stale = current.readRevision !== displayed.readRevision;
   return (
