@@ -230,6 +230,11 @@ test('reads the names of an offer that changes through the page, and of no tool 
 });
 
 test('the run profile keeps default approvals and always limits cost and time', () => {
+  const chosen = Bun.TOML.parse(
+    profileToml('gemini-live', 0.1, 60000, { voice: 'de-de-assistant-1', language: 'de' }),
+  ) as { profile: { language: string; live: { adapters: Record<string, { voice: string }> } } };
+  expect(chosen.profile.language).toBe('de-DE');
+  expect(chosen.profile.live.adapters['gemini-live']!.voice).toBe('de-de-assistant-1');
   const profile = Bun.TOML.parse(profileToml('gemini-live', 0.1, 60000)) as {
     profile: { approvals?: object; live: { adapters: Record<string, Record<string, unknown>> } };
   };
