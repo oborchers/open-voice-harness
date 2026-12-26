@@ -27,6 +27,7 @@ import { installHttp } from './http';
 import { builtinApproval } from './builtin-approval';
 import { diagnosedMcp, installMcpTools, mcpReload, type RemoteTaskTiming } from './tools-mcp';
 import { installSourceTools, searchCatalog, sourceTools } from './tools-sources';
+import { loadedSkill } from './loaded-skill';
 import type { McpConnections } from './mcp-connections';
 import { mcpCatalogs } from './mcp-loading';
 import { namingUndeclared } from './mcp-search-note';
@@ -117,12 +118,14 @@ type ForwardedList = (input: JsonValue) => ForwardedAttachment[];
 function newGate(
   options: Omit<ConstructorParameters<typeof EffectGate>[0], 'identity'>,
   mcp: McpTools,
+  toolSkill: ReturnType<typeof loadedSkill>,
 ) {
   return new EffectGate({
     ...options,
     identity,
     toolSource: (name) => mcp.source(name),
     toolDisplayName: (name) => mcp.displayName(name),
+    toolSkill,
   });
 }
 function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
@@ -137,6 +140,15 @@ function contextEnvelope(boundary: ToolBoundary, text: string) {
     time: boundary.now(),
     text,
   });
+}
+
+function localSources(
+  loaded: Parameters<typeof workspaceSkills>[0],
+  rules: Parameters<typeof loadSources>[2],
+  skills: Parameters<typeof loadSources>[3],
+  connections: McpConnections | undefined,
+) {
+  return loadSources(loaded, hookLayers(loaded), rules, skills, connections?.sources(loaded));
 }
 
 export function toolServices(
@@ -158,13 +170,7 @@ export function toolServices(
   const rules = ports.rules ?? workspaceRules(loaded);
   const skills = ports.skills ?? workspaceSkills(loaded);
   const connections = ports.mcpConnections;
-  const local = loadSources(
-    loaded,
-    hookLayers(loaded),
-    rules.current(),
-    skills.current(),
-    connections?.sources(loaded),
-  );
+  const local = localSources(loaded, rules.current(), skills.current(), connections);
   const { sources } = local;
   const diagnostic = (message: string) =>
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
@@ -198,7 +204,11 @@ export function toolServices(
     httpBridge: http.bridge,
     approval,
     createGate: (attachments?: ForwardedList, images?: ResultImageKeeper) =>
-      newGate({ store, sessionId, executor: tools, boundary, approval, attachments, images }, mcp),
+      newGate(
+        { store, sessionId, executor: tools, boundary, approval, attachments, images },
+        mcp,
+        loadedSkill(ruleState.skillCatalog, cwd),
+      ),
     bind(effectGate: EffectGate) {
       gate = effectGate;
       return bindTools(tools, gate, () => {
