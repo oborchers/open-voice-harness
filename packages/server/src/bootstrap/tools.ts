@@ -68,6 +68,7 @@ function toolBoundary(
 ): ToolBoundary {
   return {
     envelope: (input) => externalEnvelope(store, sessionId, input),
+    batch: (work) => store.transaction(work),
     now: () => clock.now(),
     next: () => identity.next('call'),
     event: (type, data) => store.recordEvent(sessionId, type, data),
