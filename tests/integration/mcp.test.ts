@@ -293,8 +293,15 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
     `config_version=1\n[servers.cyclic]\ntransport="http"\nurl="${cyclic.url}"\n[servers.oversized]\ntransport="http"\nurl="${oversized.url}"`,
   );
   const app = launch(opts);
+  // One write per tool blocks the server for seconds where the disk is slow.
+  let storedTogether = false;
+  const unsubscribe = app.store.subscribe(({ type, seq }) => {
+    if (type !== 'external.input') return;
+    storedTogether = app.store.events(seq + 999).length > 0;
+    unsubscribe();
+  });
   // The load at the start reads two pages of the cyclic catalog before it gives up.
-  for (let tries = 0; cyclic.counts.list < 2 && tries < 500; tries++) await Bun.sleep(5);
+  while (cyclic.counts.list < 2) await Bun.sleep(5);
   expect(await app.mcp.load('cyclic')).toMatchObject({
     status: 'failed',
     reason: 'MCP repeated cursor',
@@ -304,6 +311,7 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
   // A list of names stays in one piece instead of reaching the model in pages.
   expect((catalog as { tools: unknown[] }).tools).toHaveLength(1001);
   expect(catalog).not.toHaveProperty('resultId');
+  expect(storedTogether).toBe(true);
   expect(await app.mcp.accepts('oversized__t1000', { text: 'last tool' })).toBe(true);
   expect(
     outcome(
@@ -313,6 +321,25 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
       }),
     ).status,
   ).toBe('succeeded');
+});
+
+test('a catalog whose descriptions cannot be stored is not offered', async () => {
+  const opts = workspace();
+  const peer = httpPeer();
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
+  );
+  const app = launch(opts);
+  const external = app.store.external.bind(app.store);
+  app.store.external = () => {
+    throw new Error('Disk full');
+  };
+  const failed = await app.mcp.load('remote').catch((error: unknown) => String(error));
+  expect(failed).toContain('Disk full');
+  expect(app.mcp.catalog('remote')).toBeUndefined();
+  app.store.external = external;
+  expect(await app.mcp.load('remote')).toMatchObject({ status: 'ready' });
 });
 
 test('standalone MCP port can discover and route without a voice registry', async () => {

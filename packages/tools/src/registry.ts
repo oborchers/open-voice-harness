@@ -213,6 +213,10 @@ export class Tools implements ToolRegistration, EffectExecutor {
     if (!this.enabled || this.enabled.includes(name)) return true;
     return connected === true && this.enabled.includes('mcp_call');
   }
+  /** A whole catalog quotes one description per tool. One write each would block the server. */
+  batch<T>(work: () => T): T {
+    return this.boundary.batch ? this.boundary.batch(work) : work();
+  }
   externalDescription(source: string, text: string): string {
     return JSON.stringify(
       this.boundary.envelope({

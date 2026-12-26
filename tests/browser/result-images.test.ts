@@ -116,6 +116,8 @@ base_url="http://127.0.0.1:1"
     await page.waitForFunction(
       () => document.activeElement?.getAttribute('aria-label') === 'Open image.png',
     );
+    // The closed dialog gives its history entry back a moment later, which would abort a reload.
+    await page.waitForFunction(() => !(history.state as { layer?: number } | null)?.layer);
     // A reload reads the picture back from the server.
     await page.reload();
     await open.waitFor();

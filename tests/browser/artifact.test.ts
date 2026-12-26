@@ -164,6 +164,9 @@ for (const layout of layouts) {
       await panel.getByRole('button', { name: 'Close text' }).click();
       await gone(panel);
 
+      // The closed text gives its history entry back a moment later, which would abort a reload.
+      await page.waitForFunction(() => !(history.state as { layer?: number } | null)?.layer);
+
       // Closed stays closed after a reload. The card opens it, and every device agrees.
       const card = page.getByRole('button', { name: /Park trees.*Open text/ });
       await page.reload();
