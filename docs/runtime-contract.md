@@ -161,47 +161,30 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The last entry in the [migration register](../packages/core/src/migrations/index.ts)
-determines the SQLite schema version for a given build. Startup and token commands
-apply the same migrations to a fresh database or upgrade an older one in place.
+A new database is created directly at schema 21, the schema that v0.12.0 to
+v0.14.0 used. The [migration register](../packages/core/src/migrations/index.ts)
+holds that baseline and every later numbered step. Its last entry determines the
+schema version of a build. Startup and token commands treat a database as follows:
 
-Upgrades preserve conversation history. Version 3 removes the obsolete session
-questions table and legacy reply references from messages. Version 4 adds the
-transcript verification permission, disabled for all existing tokens. Version 5
-adds the [direct usage journal](direct-usage.md) and its collection start time.
-Version 6 records call intervals independently of the diagnostic log, recovers
-intervals from retained call events, and indexes usage by conversation. An
-interval with no confirmed end remains incomplete. Earlier diagnostic events
-stay available in their conversation reports.
-Version 7 records whether title generation was attempted and whether the
-current title came from the user or a model.
-Version 8 indexes embedded files in the stored answers from Agent Client Protocol
-tasks, including older results. Each index entry points to its original task
-and output record. Downloads read that record's bytes. Deleting the task
-removes its file references with its journal.
-Version 9 records standalone message grants by sender and conversation and
-preserves eligible older senders through a transition policy. Version 20 removes
-them again: a valid sender credential is the whole permission.
-Version 10 adds display folders for organizing conversations within a working folder.
-Version 11 indexes inbox lookups of saved outcomes, open questions and shared notices.
-Version 12 stores conversation pins and archive flags separately. Existing
-conversations start unpinned and unarchived, with their folder and selection
-preserved.
-Version 13 adds an ordered index for external notices and stores the operator's
-inbox removals separately from the original message and its delivery evidence.
-Version 14 stores the text-model choice separately for each conversation.
-Version 15 adds personal inbox read preferences keyed by the source record and
-exact outcome revision. Earlier records start unknown, later records unread.
-Deleting a source cascades its preference without changing message evidence.
-Version 16 adds an index for reading the latest inbox change of a snapshot.
-Version 17 stores the reasoning effort for typed replies separately for each
-conversation. It only adds a table; existing data stays as it is.
-Version 18 removes the transcript verification permission from issued tokens and
-the stored transcript proofs from MCP tool call records.
+| Database                                 | Behavior                              |
+| ---------------------------------------- | ------------------------------------- |
+| Empty                                    | Created at the current schema         |
+| Current version                          | Opened as it is                       |
+| Older, schema 21 or later                | Backed up, then upgraded step by step |
+| Schema 1 to 20                           | Rejected and left as it is            |
+| Newer than the build supports            | Rejected                              |
+| Unversioned with existing schema objects | Rejected                              |
 
-OVH rejects newer versions and unversioned databases with existing schema objects.
-The error reports the database path and the found and expected versions. The
-schema includes the tables for remote OAuth even when the feature is off.
+An update only has to work from one release to the next. A database below schema
+21 comes from v0.11.0 or earlier. Start v0.14.0 once from the same folder and
+with the options you start OVH with, such as `--home` or `--profile`, stop it,
+then start the current version again. The error
+and `ovh doctor` print a command that installs v0.14.0 beside the current
+installation. To reject such a database, OVH only reads its version, from the
+file header or through a read-only connection when a write-ahead log holds data.
+
+Rejections report the database path and the found version. The schema includes
+the tables for remote OAuth even when the feature is off.
 
 #### Backups before upgrades
 
@@ -1563,7 +1546,7 @@ request `refresh_token` in the registration's grant types to receive refresh tok
 
 ## Durability and generations
 
-The core applies migrations in order. Each step commits its schema changes and
+The core applies schema steps in order. Each step commits its schema changes and
 its version number in one transaction. If a step fails, SQLite rolls back that
 step. The next open resumes from the last committed version.
 WAL and foreign keys are enabled. Only the platform implementation imports `bun:sqlite`.

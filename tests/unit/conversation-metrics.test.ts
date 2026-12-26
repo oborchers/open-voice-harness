@@ -12,8 +12,7 @@ import { CallGuard } from '../../packages/server/src/ingress/call-guard';
 import { digest, fixture } from './relay-fixture';
 import { virtualTime } from './time';
 import { clock, database, harness } from './helpers';
-import { migrations } from '../../packages/core/src/migrations';
-import { initializeVersionedSchema } from '../../packages/core/src/sqlite-schema';
+import { initializeSchema } from '../../packages/core/src/sqlite-schema';
 
 const metricsPath = (id: string) =>
   new Request('http://localhost/v1/conversations/' + id + '/usage');
@@ -212,13 +211,10 @@ test('a valid resume after process loss retains call identity and excludes the u
   }
 });
 
-test('schema 5 upgrades retained call intervals and marks an interrupted call', () => {
+test('intervals recovered from an earlier log keep an interrupted call incomplete', () => {
   const db = database();
   try {
-    initializeVersionedSchema(
-      db,
-      migrations.filter(({ version }) => version <= 5),
-    );
+    initializeSchema(db);
     const id = parseId('ses', 'ses_00000000000000000000000001');
     const at = (second: number) =>
       new Date(Date.parse(clock.now()) + second * 1000 + 123).toISOString();
@@ -226,19 +222,17 @@ test('schema 5 upgrades retained call intervals and marks an interrupted call', 
     db.query(
       'INSERT INTO conversations (session_id,title,created_at,activity_at) VALUES (?,?,?,?)',
     ).run(id, '', at(0), at(0));
-    const events = [
-      ['call.started', 1],
-      ['call.client', 2],
-      ['voice.finished', 16],
-      ['call.started', 25],
-      ['call.client', 28],
-      ['server.started', 90],
-    ] as const;
-    for (const [type, second] of events)
-      db.query('INSERT INTO events(session_id,time,value) VALUES (?,?,?)').run(
+    // Calls without a call ID of their own. 2 marks an end that nothing confirmed.
+    for (const [call, from, to, ended] of [
+      ['imported:1', 1, 16, 1],
+      ['imported:4', 25, 28, 2],
+    ] as const)
+      db.query('INSERT INTO conversation_calls VALUES (?,?,0,?,?,?)').run(
         id,
-        at(second),
-        JSON.stringify({ type }),
+        call,
+        Date.parse(at(from)),
+        Date.parse(at(to)),
+        ended,
       );
     const { store } = harness(db, { now: () => at(100) });
     const conversation = store.conversations.get('/workspace', conversationId(id));

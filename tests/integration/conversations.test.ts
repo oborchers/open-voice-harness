@@ -7,12 +7,10 @@ import { copyFileSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { FakeLive } from '@ovh/live';
 import { FakeAgent } from '@ovh/agents';
-import { conversationId, messageScope, runtimeSchemaVersion } from '@ovh/core';
+import { conversationId, messageScope } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import { listTokens } from '@ovh/server';
 import { rpc } from './mcp-helper';
 import type {
   AgentEvent,
@@ -976,26 +974,9 @@ function externalRequests(f: ReturnType<typeof fixture>) {
 
 const deletedRetry = 'Idempotency key belongs to deleted content';
 
-function copyIntoPreviousSchema(source: string, destination: string) {
-  using db = createRuntimeDatabase(destination, 4);
-  db.query('ATTACH DATABASE ? AS established').run(source);
-  db.exec(`
-    INSERT INTO sessions SELECT * FROM established.sessions;
-    INSERT INTO conversations (ordinal,session_id,title,title_open,created_at,activity_at)
-      SELECT ordinal,session_id,title,title_open,created_at,activity_at FROM established.conversations;
-    INSERT INTO selected_conversations SELECT * FROM established.selected_conversations;
-    INSERT INTO records (id, session_id, value) SELECT id, session_id, value FROM established.records;
-    INSERT INTO transcript SELECT * FROM established.transcript;
-    INSERT INTO issued_tokens (id,digest,sender,agent_submit)
-      SELECT id,digest,sender,agent_submit FROM established.issued_tokens;
-    INSERT INTO idempotency SELECT * FROM established.idempotency;
-  `);
-}
-
-function migrationConversation(path: string) {
+function savedConversation(path: string) {
   using db = new Database(path, { readonly: true });
   return {
-    version: db.query('PRAGMA user_version').get(),
     integrity: db.query('PRAGMA integrity_check').get(),
     records: db
       .query("SELECT id, state, session_id FROM records WHERE kind IN ('task','msg') ORDER BY id")
@@ -1008,7 +989,7 @@ function migrationConversation(path: string) {
   };
 }
 
-test('restoring the previous schema keeps the question and does not resubmit either job', async () => {
+test('restoring a saved database keeps the question and does not resubmit either job', async () => {
   const f = fixture(2);
   const client = externalRequests(f);
   const submit = async (key: string) => {
@@ -1050,14 +1031,16 @@ test('restoring the previous schema keeps the question and does not resubmit eit
     });
 
     const recorded = join(f.cwd, 'home');
-    const updateHome = join(f.cwd, 'update');
-    const updatePath = join(updateHome, 'state/runtime.sqlite');
-    mkdirSync(join(updateHome, 'state'), { recursive: true });
-    copyFileSync(join(recorded, 'config.toml'), join(updateHome, 'config.toml'));
+    const restoreHome = join(f.cwd, 'restored');
+    const restored = join(restoreHome, 'state/runtime.sqlite');
+    mkdirSync(join(restoreHome, 'state'), { recursive: true });
+    copyFileSync(join(recorded, 'config.toml'), join(restoreHome, 'config.toml'));
     // Capture the running job before shutdown can settle it as unknown.
-    copyIntoPreviousSchema(join(recorded, 'state/runtime.sqlite'), updatePath);
-    const before = migrationConversation(updatePath);
-    expect(before.version).toEqual({ user_version: 4 });
+    {
+      using db = new Database(join(recorded, 'state/runtime.sqlite'), { readonly: true });
+      db.query('VACUUM INTO ?').run(restored);
+    }
+    const before = savedConversation(restored);
     expect(before.integrity).toEqual({ integrity_check: 'ok' });
     expect(before.transcript.filter(({ text }) => text === 'Keep my conversation')).toHaveLength(1);
     expect(before.records).toContainEqual({ id: active, state: 'running', session_id: sessionId });
@@ -1071,20 +1054,6 @@ test('restoring the previous schema keeps the question and does not resubmit eit
       state: 'queued',
       session_id: sessionId,
     });
-    listTokens({ cwd: f.cwd, home: updateHome });
-    expect(migrationConversation(updatePath)).toMatchObject({
-      ...before,
-      version: { user_version: runtimeSchemaVersion },
-    });
-    const backups = migrationBackups(updatePath);
-    expect(backups).toHaveLength(1);
-
-    const restoreHome = join(f.cwd, 'restored');
-    const restored = join(restoreHome, 'state/runtime.sqlite');
-    mkdirSync(join(restoreHome, 'state'), { recursive: true });
-    copyFileSync(join(updateHome, 'config.toml'), join(restoreHome, 'config.toml'));
-    copyFileSync(backups[0]!, restored);
-    expect(migrationConversation(restored)).toEqual(before);
     f.restart(f.cwd, restoreHome);
     expect(f.runtime.store.conversations.selected(f.cwd)).toBe(sessionId);
     expect(f.runtime.store.record(message.id)?.state).toBe('queued');

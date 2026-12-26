@@ -8,6 +8,9 @@ export const clock: Clock = { now: () => '2026-12-10T12:00:00.000Z' };
 export function database(path = ':memory:'): DatabasePort {
   const db = new Database(path, { strict: true });
   db.exec('PRAGMA foreign_keys=ON');
+  return port(db);
+}
+export function port(db: Database): DatabasePort {
   return {
     exec: (sql) => db.exec(sql),
     query: (sql) => {

@@ -1,8 +1,17 @@
 import { Database } from 'bun:sqlite';
-import { chmodSync, mkdirSync, statSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import type { DatabasePort, Statement } from '@ovh/core/contracts';
 import { prepareRuntimeSchema, type RuntimeSchema } from './database-backup';
+import { outdatedSchema } from './outdated-schema';
 
 const busyTimeoutMs = 5000;
 
@@ -15,10 +24,41 @@ export function openRuntimeDatabase<T>(
   schema: RuntimeSchema,
   initialize: (port: DatabasePort) => T,
 ): T {
+  // Opening a database for writing folds its log into the file, so reject an old one before that.
+  const stored = path === ':memory:' ? undefined : storedSchemaVersion(path);
+  if (stored !== undefined && stored > 0 && stored < schema.oldest)
+    throw new Error(outdatedSchema(stored));
   return open(path, (port) => {
     if (path !== ':memory:') prepareRuntimeSchema(path, port, schema);
     return initialize(port);
   });
+}
+
+/** Reads user_version without writing to the database or to its write-ahead log. */
+function storedSchemaVersion(path: string): number | undefined {
+  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return;
+  const file = realpathSync(path);
+  // Without a log the file header is current, and a read-only connection may not open the file.
+  if (!statSync(`${file}-wal`, { throwIfNoEntry: false })?.size) return headerSchemaVersion(file);
+  const db = new Database(file, { readonly: true, strict: true });
+  try {
+    db.exec(`PRAGMA busy_timeout=${busyTimeoutMs}`);
+    return (db.query('PRAGMA user_version').get() as { user_version: number }).user_version;
+  } finally {
+    db.close();
+  }
+}
+
+function headerSchemaVersion(path: string): number | undefined {
+  const header = Buffer.alloc(64);
+  const fd = openSync(path, 'r');
+  try {
+    readSync(fd, header, 0, header.length, 0);
+  } finally {
+    closeSync(fd);
+  }
+  if (header.toString('latin1', 0, 16) !== 'SQLite format 3\0') return;
+  return header.readInt32BE(60);
 }
 
 function open<T>(path: string, initialize: (port: DatabasePort) => T): T {

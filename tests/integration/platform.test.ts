@@ -12,19 +12,16 @@ import {
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
-import { conversationId } from '@ovh/core';
-import { parseId, type Session } from '@ovh/core/contracts';
+import { runtimeSchemaVersion } from '@ovh/core';
 import { createToken, start } from '@ovh/server';
 import { useFakeProfile } from '../fixtures/runtime';
 import { lookedToday } from '../fixtures/releases';
-import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
 import { bindPolicy } from '../../packages/server/src/ingress/security';
 import { argumentsFor, main } from '../../apps/cli';
 import { withoutGitEnvironment } from '../../scripts/environment';
 import { run } from '../../scripts/run';
-import { migrations } from '../../packages/core/src/migrations';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -39,43 +36,6 @@ function options() {
 }
 function statePath(config: ReturnType<typeof options>) {
   return join(config.home, 'state/runtime.sqlite');
-}
-function versionOneDatabase(config: ReturnType<typeof options>, fixture = 'v0.3.0') {
-  const db = openDatabase(statePath(config));
-  db.exec(
-    readFileSync(new URL(`../fixtures/runtime-schema-${fixture}.sql`, import.meta.url), 'utf8'),
-  );
-  return db;
-}
-function normalizeSql(sql: string | null): string | null {
-  // Collapse formatting whitespace without changing quoted identifiers or values.
-  return (
-    sql
-      ?.replace(
-        /('(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\])|\s+/g,
-        (_match, quoted: string | undefined) => quoted ?? ' ',
-      )
-      .trim() ?? null
-  );
-}
-function runtimeSchema(config: ReturnType<typeof options>) {
-  const db = openDatabase(statePath(config));
-  try {
-    const objects = db
-      .query('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')
-      .all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
-    return {
-      version: db.query('PRAGMA user_version').get(),
-      objects: objects.map((object) => ({ ...object, sql: normalizeSql(object.sql) })),
-    };
-  } finally {
-    db.close();
-  }
-}
-function expectFreshSchema(config: ReturnType<typeof options>) {
-  const fresh = options();
-  start(fresh).close();
-  expect(runtimeSchema(config)).toEqual(runtimeSchema(fresh));
 }
 test('runtime paths and in-memory database stay behind the platform port', () => {
   const db = openDatabase(':memory:');
@@ -99,7 +59,7 @@ test('startup stamps a new runtime database and reopens the same state', () => {
   expect(existsSync(statePath(config) + '.backups')).toBe(false);
   const db = openDatabase(join(config.home, 'state/runtime.sqlite'));
   try {
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: migrations.length });
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: runtimeSchemaVersion });
     expect(
       db.query("SELECT name FROM sqlite_schema WHERE name GLOB 'oauth_*' ORDER BY name").all(),
     ).toEqual([
@@ -121,142 +81,7 @@ test('startup stamps a new runtime database and reopens the same state', () => {
     reopened.close();
   }
 });
-test('startup upgrades an existing version 1 database and preserves its conversation', () => {
-  const config = options();
-  const cwd = realpathSync(config.cwd);
-  const id = parseId('ses', 'ses_00000000000000000000000001');
-  const session: Session = {
-    id,
-    conversationId: conversationId(id),
-    folder: cwd,
-    state: 'created',
-    clientGen: 0,
-    providerGen: 0,
-    backendGen: 0,
-    playbackEpoch: 0,
-  };
-  const db = versionOneDatabase(config);
-  try {
-    db.query('INSERT INTO sessions VALUES(?,?,?)').run(id, cwd, JSON.stringify(session));
-    db.query(
-      'INSERT INTO conversations(session_id,title,created_at,activity_at) VALUES(?,?,?,?)',
-    ).run(id, '', '2026-12-10T12:00:00Z', '2026-12-10T12:00:00Z');
-    db.query('INSERT INTO selected_conversations VALUES(?,?)').run(cwd, id);
-    const text = JSON.stringify({ role: 'user', text: 'Keep my conversation' });
-    db.query('INSERT INTO transcript(session_id,value,model_value) VALUES(?,?,?)').run(
-      id,
-      text,
-      text,
-    );
-  } finally {
-    db.close();
-  }
-  const runtime = start(config);
-  try {
-    const selected = runtime.store.conversations.selected(cwd)!;
-    expect(selected).toBe(id);
-    expect(runtime.store.session(selected)).toEqual(session);
-    expect(runtime.store.conversations.get(cwd, session.conversationId).title).toBe(
-      'Keep my conversation',
-    );
-  } finally {
-    runtime.close();
-  }
-  const backups = migrationBackups(statePath(config));
-  expect(backups).toHaveLength(1);
-  using snapshot = new Database(backups[0], { readonly: true });
-  expect(snapshot.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
-  expect(snapshot.query('SELECT id FROM sessions').all()).toEqual([{ id }]);
-  const upgraded = openDatabase(statePath(config));
-  try {
-    expect(upgraded.query('PRAGMA user_version').get()).toEqual({
-      user_version: migrations.length,
-    });
-    expect(
-      upgraded
-        .query(
-          `
-      SELECT name FROM sqlite_schema WHERE name IN
-        ('records_open_mcp_tasks', 'session_questions', 'session_questions_open', 'transcript_voice_input') ORDER BY name
-    `,
-        )
-        .all(),
-    ).toEqual([{ name: 'records_open_mcp_tasks' }, { name: 'transcript_voice_input' }]);
-  } finally {
-    upgraded.close();
-  }
-});
-test.each(['v0.3.0', 'v0.4.0', 'v0.5.0'])(
-  '%s upgrades to the same SQL schema as a fresh runtime database',
-  (fixture) => {
-    const legacy = options();
-    const original = versionOneDatabase(legacy, fixture);
-    expect(original.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
-    original.close();
-    start(legacy).close();
-    expectFreshSchema(legacy);
-  },
-);
-test('startup upgrades v0.4.0 with a manually added session questions table and index', () => {
-  const config = options();
-  const db = versionOneDatabase(config, 'v0.4.0');
-  try {
-    db.exec(`
-      CREATE TABLE session_questions (
-        reference TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-        sender TEXT NOT NULL, question TEXT NOT NULL, reply_id TEXT, delivery_unknown INTEGER NOT NULL DEFAULT 0
-      );
-      CREATE INDEX session_questions_open ON session_questions(session_id,reference) WHERE reply_id IS NULL;
-    `);
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
-  } finally {
-    db.close();
-  }
-  start(config).close();
-  expectFreshSchema(config);
-});
-test('version 2 data keeps delivered text and removes the old session questions table', () => {
-  const established = options();
-  const cwd = realpathSync(established.cwd);
-  const config = { ...options(), cwd };
-  useFakeProfile(config);
-  useFakeProfile(established);
-  const first = start(established);
-  const id = first.messages.ports.sessionId;
-  const message = first.messages.notify({
-    text: 'Keep my answer',
-    sender: 'worker',
-    priority: 'pause',
-  });
-  first.close();
-  mkdirSync(join(config.home, 'state'));
-  {
-    using db = createRuntimeDatabase(statePath(config), 2);
-    db.query('ATTACH DATABASE ? AS established').run(statePath(established));
-    db.exec(`
-      INSERT INTO sessions SELECT * FROM established.sessions;
-      INSERT INTO conversations (ordinal,session_id,title,title_open,created_at,activity_at)
-        SELECT ordinal,session_id,title,title_open,created_at,activity_at FROM established.conversations;
-      INSERT INTO selected_conversations SELECT * FROM established.selected_conversations;
-      INSERT INTO records (id, session_id, value) SELECT id, session_id, value FROM established.records;
-      INSERT INTO transcript SELECT * FROM established.transcript;
-    `);
-    db.query(
-      "UPDATE records SET value=json_set(value,'$.data.in_reply_to','old-question') WHERE id=?",
-    ).run(message.message.id);
-  }
-  const next = start(config);
-  try {
-    expect(next.store.conversations.selected(cwd)).toBe(id);
-    const restored = next.messages.get(message.message.id);
-    expect(restored.details.text).toBe('Keep my answer');
-    expect(restored.details).not.toHaveProperty('in_reply_to');
-  } finally {
-    next.close();
-  }
-  expectFreshSchema(config);
-});
-test.each([0, migrations.length + 1])(
+test.each([0, runtimeSchemaVersion + 1])(
   'startup rejects schema version %i without changing the state',
   (version) => {
     const raw = options();
@@ -269,7 +94,7 @@ test.each([0, migrations.length + 1])(
       db.exec("INSERT INTO probe VALUES('keep')");
       const original = readFileSync(path);
       const permissions = statSync(path).mode;
-      const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected ${migrations.length}.`;
+      const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected ${runtimeSchemaVersion}.`;
       expect(() => start(config)).toThrow(message);
       expect(() => createToken(config, 'test-agent')).toThrow(message);
       expect(readFileSync(path)).toEqual(original);

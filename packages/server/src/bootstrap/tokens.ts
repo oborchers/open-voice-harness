@@ -1,11 +1,21 @@
 import { diagnosticSecrets } from '../platform/diagnostic-secrets';
-import { initializeSchema, runtimeSchemaVersion, Store, Tokens } from '@ovh/core';
+import {
+  initializeSchema,
+  oldestSchemaVersion,
+  runtimeSchemaVersion,
+  Store,
+  Tokens,
+} from '@ovh/core';
 import { openRuntimeDatabase } from '../platform/database';
 import { logRuntimeFailure } from '../platform/process-diagnostics';
 import { clock, digest, identity, newToken } from '../platform/runtime';
 import { configuration, type LaunchOptions } from './configuration';
 
-const schema = { version: runtimeSchemaVersion, initialize: initializeSchema };
+const schema = {
+  version: runtimeSchemaVersion,
+  oldest: oldestSchemaVersion,
+  initialize: initializeSchema,
+};
 
 type FilePorts = Pick<ConstructorParameters<typeof Store>[3], 'fileKind' | 'removeFile'>;
 

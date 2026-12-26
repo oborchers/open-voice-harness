@@ -22,11 +22,11 @@ composition. `agent-task` and `tool-call` are separate domains at rank 5.
 | 2    | conversation                 | Conversation, Viewed, Selected, transcript and typed interaction: `conversations`, `selected_conversations`, `conversation_folders`, `transcript`, `model_attachments`, `live_recordings`, `conversation_entries`, `conversation_memory`, `summary_charges`, `conversation_text_models`, `conversation_text_efforts`, `typed_inputs`, `typed_output`. |
 | 3    | call                         | Call, Connection, recovery and generations: `voice_state`, `conversation_calls`, `conversation_call_gaps`. Owns the meaning of generation counters in `sessions`.                                                                                                                                                                                     |
 | 3    | artifact                     | Texts shown beside a conversation, at most one open: `art_` records.                                                                                                                                                                                                                                                                                  |
-| 4    | request                      | Open requests, answers and Approval: `req_` records and `approval_modes`. Historical `session_questions` storage was removed by schema step 003.                                                                                                                                                                                                      |
+| 4    | request                      | Open requests, answers and Approval: `req_` records and `approval_modes`.                                                                                                                                                                                                                                                                             |
 | 5    | agent-task                   | Agent task and Result: `task_` records, `acp_output`, `acp_output_text`, `acp_result_files`.                                                                                                                                                                                                                                                          |
 | 5    | tool-call                    | Tool call, remote Model Context Protocol (MCP) tasks and effect execution: `call_` records and `hosted_results`.                                                                                                                                                                                                                                      |
 | 6    | message                      | Notice, Question, Delivery attempt, relevance, forwarding and routing queries: `msg_` and `att_` records.                                                                                                                                                                                                                                             |
-| 7    | inbox                        | Views across conversations and read state, also of texts that another sender wrote: `inbox_hidden_notices`, `inbox_read_preferences`.                                                                                                                                                                                                                                                          |
+| 7    | inbox                        | Views across conversations and read state, also of texts that another sender wrote: `inbox_hidden_notices`, `inbox_read_preferences`.                                                                                                                                                                                                                 |
 | 8    | composition                  | Assembly, cross-domain use cases, the shared transaction and central write command. Store remains the public facade.                                                                                                                                                                                                                                  |
 
 The `records` table stays shared physically. Domain ownership follows record
@@ -42,24 +42,23 @@ including Store and composition, import through that entry. An owner may import
 its own private modules directly. Tests outside core may inspect private modules.
 Cross-package code uses package exports.
 
-| Owner                                 | Paths relative to `packages/core/src`                                                                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner                                 | Paths relative to `packages/core/src`                                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | kernel                                | `kernel/`, `backend-contracts.ts`, `deleted-file.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts` |
-| contracts                             | `contracts/`                                                                                                                                                                    |
-| generated                             | `generated/`                                                                                                                                                                    |
-| schema                                | `migrations/`, `acp-result-file.ts`                                                                                                                                             |
-| usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                       |
-| conversation, call, artifact, request | Each owner's named folder                                                                                                                                                       |
-| agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                       |
-| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`          |
+| contracts                             | `contracts/`                                                                                                                                                                                       |
+| generated                             | `generated/`                                                                                                                                                                                       |
+| schema                                | `migrations/`                                                                                                                                                                                      |
+| usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                                          |
+| conversation, call, artifact, request | Each owner's named folder                                                                                                                                                                          |
+| agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                                          |
+| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`       |
 
 Folders include files recursively, including declarations. Unknown folders and
 zero or multiple module assignments fail. Contracts, generated validation and
 schema are infrastructure roles rather than domain entry points.
 
-`migrations/008.ts` imports the retained schema helper `acp-result-file.ts`.
-Both belong to schema. This is an ordinary same-owner import, with no exception
-to direction or cycle checks. Keep historical migration behavior stable.
+`migrations/021.ts` creates the complete baseline schema. Later steps follow it
+from 022. Keep published steps stable.
 
 ## Ports, composition and writes
 
@@ -119,8 +118,7 @@ Both `check:fast` and full CI run the following checks:
   Store and composition follow the same rule as domains.
 - `core-store-backref` allows only the package `index.ts` to import `store.ts`.
 - `kernel-independent` limits kernel imports to kernel, contracts, generated
-  validation and migrations. The historical schema helper is not a direct
-  kernel dependency.
+  validation and migrations.
 - `scripts/table-ownership.ts` checks SQL write targets in every core TypeScript
   file against the same ownership map. `INSERT`, `REPLACE`, `UPDATE` and `DELETE`
   may target only the owner's tables or run in composition. Schema steps may

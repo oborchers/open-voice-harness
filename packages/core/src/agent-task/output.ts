@@ -10,12 +10,7 @@ import type {
   TranscriptAttachment,
 } from '../contracts';
 import { deletedFile } from '../deleted-file';
-import {
-  acpReturnedFile,
-  readAcpFrame,
-  type AcpFrame,
-  type ReturnedFile,
-} from '../acp-result-file';
+import { acpReturnedFile, readAcpFrame, type AcpFrame, type ReturnedFile } from './result-file';
 
 // Keep the pending writer and page reads bounded independently of total history.
 const batchSize = 64_000;
