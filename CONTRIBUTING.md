@@ -83,11 +83,8 @@ with its SQLite `user_version`. Leave transaction control and version updates
 to the runner. Check that the step preserves existing rows. A test upgrades the
 v0.14.0 database in `tests/fixtures` and compares it with a new one.
 
-Keep the SQL fixtures in `tests/fixtures/runtime-schema-*.sql` frozen. The
-platform test upgrades them and compares their table, index, and trigger
-definitions with those of a fresh database. Use the platform and SQLite schema
-tests for focused verification. The distribution test also runs a migration
-using the compiled executable.
+Keep `tests/fixtures/runtime-v0.14.0.sql` frozen. It is the database a release
+created, so every later step has to start from it.
 
 ## Verify changes
 
