@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The start of an answer is heard on an iPhone.** The iPhone starts its audio output only when sound first arrives, so a provider that sends nothing before its first answer lost its first words. The web app now plays a silent track on an element of its own while the media connection lasts, also while the voice is muted. See [start of playback on an iPhone](docs/live-capabilities.md#start-of-playback-on-an-iphone).
+
 - **A key of its own for each agent.** An agent such as Pi, OpenCode or Goose can run with its own key, for example for OpenRouter, that no other agent gets. Enter it on the agent's page in Settings, or declare `env_secrets` in the profile. The value is read just before the process starts, is never shown again and is redacted from what the agent writes back. A missing key starts nothing and the task says which one. See [keys per agent](docs/runtime-contract.md#keys-per-agent).
 
 - **One search finds any connected tool.** A large catalog took three to four steps: list the servers, list the tools, look one up, then call it through `mcp_call`. `mcp_discover` now searches all servers at once and returns the five best matches with their arguments. A match is added to the tool list first, so the model calls it by its name, also in typed chat and the built-in agent. `mcp_list` is gone. An allowlist that still names it starts as before, and the entry does nothing. Add `mcp_discover` if it is missing and the model should list or search servers. A call to a tool that does not exist now answers `failed`, not sent, with the next step. A wrong agent name no longer adds advice to search the MCP servers.

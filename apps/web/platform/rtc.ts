@@ -20,12 +20,12 @@ import type {
 } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
 import { browserScheduler } from './network';
-import type { RtcContext, RtcEnvironment } from './rtc-context';
+import type { RtcContext, RtcEnvironment, RtcSilence } from './rtc-context';
 import { observe } from './rtc-stats';
 import { receipt, output, withCounts, positionBase, finalReceipt } from './rtc-receipt';
 export type { RtcEnvironment } from './rtc-context';
 
-export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
+export const rtcEnvironment: Omit<RtcEnvironment, 'meter' | 'silence'> = {
   peer: () => new RTCPeerConnection(),
   audioCodecs: () => RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? [],
   audio: () => document.createElement('audio'),
@@ -52,6 +52,7 @@ export class RtcMedia implements RtcContext {
   volume: RtcVolume | undefined;
   peer: RTCPeerConnection | undefined;
   audio: HTMLAudioElement | undefined;
+  private silence: RtcSilence | undefined;
   private routedSink = '';
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
@@ -126,6 +127,7 @@ export class RtcMedia implements RtcContext {
     );
     const audio = this.environment.audio();
     this.audio = audio;
+    this.silence = this.environment.silence();
     this.routedSink = '';
     this.volume = new RtcVolume(
       audio,
@@ -227,6 +229,7 @@ export class RtcMedia implements RtcContext {
     return this.audio ? String(this.audio.paused) : 'unavailable';
   }
   resumePlayback(): Promise<void> | undefined {
+    this.silence?.resume();
     if (this.playbackPaused()) return this.audio!.play();
   }
   get outputSink(): string | undefined {
@@ -388,6 +391,8 @@ export class RtcMedia implements RtcContext {
       this.audio.srcObject = null;
     }
     this.audio = undefined;
+    this.silence?.close();
+    this.silence = undefined;
     output(this, false);
     this.metrics = undefined;
     this.pairObserved = false;
