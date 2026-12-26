@@ -1029,20 +1029,27 @@ test('tool disclosures update one row and keep the delayed reply readable when c
       }),
     );
   });
-  expect(details()).toHaveLength(6);
+  expect(details()).toHaveLength(7);
   expect(details()[0]).toBe(group);
   expect(details()[1]).toBe(first);
   expect(first.querySelector('summary')?.textContent).toContain('Called ask_sessionDone');
   const transcript = document.querySelector('[role=log]')?.textContent ?? '';
   expect(transcript).toMatch(/The build is still running\.[\s\S]*The debug build is ready\./);
-  expect(transcript.match(/The debug build is ready\./g)).toHaveLength(1);
+  // Once as the folded preview and once as the text of the same message.
+  expect(document.querySelectorAll('[role=log] [data-session-message]')).toHaveLength(1);
+  expect(transcript.match(/The debug build is ready\./g)).toHaveLength(2);
   expect(get('View ask_session call').getAttribute('href')).toBe(`#${first.id}`);
-  expect(details()[3]?.querySelector('pre')?.textContent).toBe('{"saved":true}');
-  expect(details()[4]?.querySelector('summary')?.textContent).toContain(
+  // The reply of the other session is folded like a call, with its result details inside.
+  expect(details()[3]?.open).toBe(false);
+  expect(details()[3]?.querySelector('summary')?.textContent).toContain(
+    'Message from fixtureThe debug build is ready.',
+  );
+  expect(details()[4]?.querySelector('pre')?.textContent).toBe('{"saved":true}');
+  expect(details()[5]?.querySelector('summary')?.textContent).toContain(
     'Assigning a task to workerFailed',
   );
-  expect(details()[4]?.textContent).toContain('worker · Run tests');
-  expect(details()[5]?.querySelector('pre')?.textContent).toBe('No details recorded.');
+  expect(details()[5]?.textContent).toContain('worker · Run tests');
+  expect(details()[6]?.querySelector('pre')?.textContent).toBe('No details recorded.');
   let scrolled = false;
   first.scrollIntoView = () => {
     scrolled = true;
@@ -1450,7 +1457,8 @@ test('a remote task links to its transcript until a confirmed result replaces th
   expect(get('View result').getAttribute('href')).toBe('#result-4');
   // The link takes the reader to the message.
   await click('View result');
-  expect(document.activeElement?.id).toBe('result-4');
+  const reached = document.activeElement?.closest('details');
+  expect([reached?.id, reached?.open]).toEqual(['result-4', true]);
 });
 test('on a phone a task link closes the page before the message takes focus', async () => {
   const app = fakes([narrowQuery]);

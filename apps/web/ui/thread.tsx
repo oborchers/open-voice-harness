@@ -5,7 +5,7 @@ import {
   useThreadViewport,
 } from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { threadItemTarget, type ThreadItem } from '../state/thread';
 import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
@@ -24,6 +24,18 @@ interface Now {
   /** The answer being played. */
   playingId: string | undefined;
   inCall: boolean;
+  openQuestions: ReadonlySet<string> | undefined;
+}
+/** Without the list of open questions, a question counts as open, so none gets folded unseen. */
+function extras(item: ThreadItem, openQuestions: Now['openQuestions']) {
+  const { attachments, sender, error, requestId } = item;
+  const waits = !!requestId && (openQuestions?.has(requestId) ?? true);
+  return {
+    ...(attachments ? { attachments } : {}),
+    ...(sender ? { sender } : {}),
+    ...(waits ? { open: true } : {}),
+    ...(error ? { error } : {}),
+  };
 }
 function content(item: ThreadItem, text: string): Exclude<ThreadMessageLike['content'], string> {
   const { id, toolEvent: tool } = item;
@@ -39,7 +51,7 @@ function playingAnswer(items: ThreadItem[]): string | undefined {
   // Audio can precede its text, which must not mark an earlier answer.
   return answer?.role === 'assistant' && answer.playback === 'unconfirmed' ? answer.id : undefined;
 }
-function converter({ conversation, liveId, playingId, inCall }: Now) {
+function converter({ conversation, liveId, playingId, inCall, openQuestions }: Now) {
   return (item: ThreadRow): ThreadMessageLike => {
     // Display captions without indenting the row. The projection preserves every delta.
     const text = item.text.trimStart();
@@ -65,13 +77,29 @@ function converter({ conversation, liveId, playingId, inCall }: Now) {
           ...(item.role === 'assistant' && !item.toolEvent && text
             ? { answerText: item.text }
             : {}),
-          ...(item.attachments ? { attachments: item.attachments, sender: item.sender } : {}),
+          ...extras(item, openQuestions),
           outputLimited: item.outputLimited,
-          ...(item.error ? { error: item.error } : {}),
         },
       },
     };
   };
+}
+function useConverter(
+  items: ThreadItem[],
+  {
+    conversation,
+    inCall,
+    playing,
+    openQuestions,
+  }: Pick<Now, 'conversation' | 'inCall' | 'openQuestions'> & { playing: boolean },
+) {
+  const last = items.at(-1);
+  const liveId = inCall && last?.role === 'user' ? last.id : undefined;
+  const playingId = inCall && playing ? playingAnswer(items) : undefined;
+  return useMemo(
+    () => converter({ conversation, liveId, playingId, inCall, openQuestions }),
+    [conversation, liveId, playingId, inCall, openQuestions],
+  );
 }
 /** The input row below sends by itself, so the thread's own composer stays unused. */
 export const refuse = () => Promise.resolve();
@@ -150,6 +178,7 @@ export function Thread({
   inCall,
   playing,
   sentCount,
+  openQuestions,
   edges,
   empty,
   footer,
@@ -164,6 +193,8 @@ export function Thread({
   /** Provider audio is coming out of this device. */
   playing: boolean;
   sentCount: number;
+  /** The questions that wait in this conversation. Absent while that is not known. */
+  openQuestions?: ReadonlySet<string> | undefined;
   edges: Workspace['edges'];
   empty: string;
   footer?: ReactNode;
@@ -176,13 +207,7 @@ export function Thread({
   const viewport = useRef<HTMLDivElement>(null);
   useDestinationFocus(env, log, destination, items);
   const older = useOlderMessages(env, viewport, edges, { conversation, first: items[0]?.id });
-  const last = items.at(-1);
-  const liveId = inCall && last?.role === 'user' ? last.id : undefined;
-  const playingId = inCall && playing ? playingAnswer(items) : undefined;
-  const convertMessage = useCallback(
-    (item: ThreadRow) => converter({ conversation, liveId, playingId, inCall })(item),
-    [conversation, liveId, playingId, inCall],
-  );
+  const convertMessage = useConverter(items, { conversation, inCall, playing, openQuestions });
   const messages = useMemo(() => groupToolCalls(items), [items]);
   const runtime = useExternalStoreRuntime({
     messages,

@@ -104,6 +104,25 @@ These checks establish self-consistency against our reading of the specification
 Interoperability with deployed Claude Code, Codex or a separate Tasks requester
 has not been certified. No paid service is required by these tests.
 
+## Who answered
+
+This concerns the other direction: OVH calls a tool of your MCP server, and the answer
+arrives as a task result. The conversation shows it as "Message from" your server's
+configured name. To name who answered behind the server, such as one of several
+sessions, put `sender` into `structuredContent`:
+
+```json
+{
+  "content": [{ "type": "text", "text": "All set." }],
+  "structuredContent": { "sender": "planner" }
+}
+```
+
+OVH reads only this field, and only a short identifier: up to 64 letters, digits, dots,
+underscores or hyphens. Any other value leaves the server name. The name is a claim of
+your server and grants nothing, so the opened message also says which server sent it.
+A notice or question you send with `notify` or `ask` shows its `sender` in the same way.
+
 ## REST and polling
 
 Send JSON to these routes on the running harness:
