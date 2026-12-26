@@ -26,15 +26,15 @@ const layouts = [
     device: 'mobile',
     width: 390,
     height: 844,
-    failing: 'skill_load',
+    failing: 'read',
     unknown: 'status',
-    summary: 'Loading skill missing-skill, Listed skills …',
+    summary: 'Calling read, Listed skills …',
   },
 ] as const;
 const toolArgs: Record<string, object> = {
   mcp_discover: { query: '' },
   skills_list: { offset: 0 },
-  skill_load: { name: 'missing-skill' },
+  read: { path: 'missing-file.txt' },
   status: statusArgs(`task_${'9'.repeat(26)}`),
 };
 

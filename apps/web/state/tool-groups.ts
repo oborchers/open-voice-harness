@@ -9,9 +9,10 @@ export function groupToolCalls(items: readonly ThreadItem[]): ThreadRow[] {
   const rows: ThreadRow[] = [];
   let active: { providerGen: number | undefined; calls: ThreadItem[] } | undefined;
   for (const item of items) {
-    // A call that opened a text shows as its own card.
-    if (!item.toolStart || item.toolEvent?.artifactId) {
-      rows.push(item);
+    // A call that opened a text shows as its own card, and a loaded skill as its own row.
+    if (!item.toolStart || item.toolEvent?.artifactId || loadsSkill(item.toolEvent!)) {
+      // Its row still reads the arguments of its own start.
+      rows.push(item.toolStart ? { ...item, calls: [item] } : item);
       active = undefined;
       continue;
     }
@@ -31,6 +32,11 @@ export function groupToolCalls(items: readonly ThreadItem[]): ThreadRow[] {
     }
   }
   return rows;
+}
+
+/** A call of `skill_load`, or one that the server matched to a listed skill. */
+export function loadsSkill(event: ToolEvent): boolean {
+  return event.tool === 'skill_load' || !!event.skill;
 }
 
 function argumentsOf(detail: string) {
@@ -56,7 +62,6 @@ const descriptions: ReadonlyMap<string, Forms> = new Map([
   ['skills_list', ['List skills', 'Listing skills', 'Listed skills']],
   ['artifact', ['Update the shown text', 'Updating the shown text', 'Updated the shown text']],
   ['agent_list', ['List agents', 'Listing agents', 'Listed agents']],
-  ['skill_load', ['Load', 'Loading', 'Loaded']],
   ['agent_submit', ['Assign a task to', 'Assigning a task to', 'Assigned a task to']],
   ['agent_steer', ['Send instructions to', 'Sending instructions to', 'Sent instructions to']],
 ]);
@@ -73,7 +78,17 @@ function displayTitle(value: string): string {
   return title.length > 80 ? title.slice(0, 79).join('') + '…' : title.join('');
 }
 
+function skillDescription(event: ToolEvent, detail: string): string {
+  const name =
+    displayTitle(event.skill?.name ?? '') || identifier(argumentsOf(detail)['name']) || '';
+  const skill = name ? `skill ${name}` : 'a skill';
+  if (event.state === 'failed') return `Couldn’t load ${skill}`;
+  if (event.state === 'completed') return `Loaded ${skill}`;
+  return `${event.state === 'running' ? 'Loading' : 'Load'} ${skill}`;
+}
+
 export function toolDescription(event: ToolEvent, detail: string): string {
+  if (loadsSkill(event)) return skillDescription(event, detail);
   const forms = descriptions.get(event.tool);
   const form = descriptionForm(event.state);
   if (!forms) {
@@ -87,10 +102,6 @@ export function toolDescription(event: ToolEvent, detail: string): string {
 function toolDescriptionWithArgument(event: ToolEvent, detail: string, action: string): string {
   const args = argumentsOf(detail);
   switch (event.tool) {
-    case 'skill_load': {
-      const skill = identifier(args['name']);
-      return `${action} ${skill ? `skill ${skill}` : 'a skill'}`;
-    }
     case 'agent_submit':
     case 'agent_steer':
       return `${action} ${identifier(args['agent'] ?? event.source) || 'an agent'}`;

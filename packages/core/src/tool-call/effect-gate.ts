@@ -10,6 +10,7 @@ import type {
   Call,
   Identity,
   JsonValue,
+  LoadedSkill,
   ResultImageKeeper,
   SessionId,
   ToolBoundary,
@@ -41,6 +42,8 @@ export class EffectGate {
       approval?: EffectApproval;
       toolSource?(name: string): string | undefined;
       toolDisplayName?(name: string): string | undefined;
+      /** The listed skill that a call of this tool loads. */
+      toolSkill?(name: string, input: JsonValue): LoadedSkill | undefined;
       /** References to the user's recent attachments and to the files the arguments name. */
       attachments?: ((input: JsonValue) => ForwardedAttachment[]) | undefined;
       /** Stores the images of a journalled call for its conversation entry. */
@@ -116,10 +119,12 @@ export class EffectGate {
     const name = voiceToolName(input.name, input.input);
     const source = this.options.toolSource?.(name);
     const displayName = this.options.toolDisplayName?.(name);
+    const skill = this.options.toolSkill?.(input.name, input.input);
     return this.journal.prepare({
       ...input,
       ...(source && source !== 'mcp:catalog' ? { source } : {}),
       ...(displayName ? { displayName } : {}),
+      ...(skill ? { skill } : {}),
     });
   }
   private conversation(): string {

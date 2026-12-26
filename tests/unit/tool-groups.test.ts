@@ -37,17 +37,42 @@ const gptLiveCalls = ['skill_load', 'mcp_discover', 'mcp_call', 'sessions'].flat
   ];
 });
 
-test('successive GPT-Live responses produce one group live and in history', () => {
+test('a loaded skill keeps its own row outside the group, live and in history', () => {
   const live = Object.fromEntries(gptLiveCalls.map((item) => [item.sequence, item]));
   const running = groupToolCalls(threadItems([], live, conversationId(1)));
   const restored = groupToolCalls(threadItems(gptLiveCalls, {}, conversationId(1)));
-  expect(running).toHaveLength(1);
-  expect(restored).toHaveLength(1);
-  for (const row of [running[0]!, restored[0]!]) {
+  for (const rows of [running, restored]) {
+    expect(rows).toHaveLength(2);
+    const [skill, group] = rows;
+    expect(skill!.calls).toHaveLength(1);
+    expect(toolDescription(skill!.toolEvent!, skill!.toolStart!.detail)).toBe('Loaded skill ovh');
     expect(
-      row.calls?.map((call) => toolDescription(call.toolEvent!, call.toolStart!.detail)),
-    ).toEqual(['Loaded skill ovh', 'Searched tools', 'Called mcp_call', 'Sessions']);
+      group!.calls?.map((call) => toolDescription(call.toolEvent!, call.toolStart!.detail)),
+    ).toEqual(['Searched tools', 'Called mcp_call', 'Sessions']);
   }
+});
+
+test('a read of a listed SKILL.md is a skill row, and each state has its words', () => {
+  const skill = { name: 'receipt-capture', summary: 'Files a receipt.' };
+  const read = start(3, 1);
+  const rows = groupToolCalls(
+    threadItems(
+      [start(1, 1), { ...read, toolEvent: { ...read.toolEvent, skill } }, start(5, 1)],
+      {},
+      conversationId(1),
+    ),
+  );
+  expect(rows.map((row) => row.calls?.length)).toEqual([1, 1, 1]);
+  const states = ['running', 'completed', 'failed', 'denied', 'unknown'] as const;
+  expect(states.map((state) => toolDescription({ ...read.toolEvent, skill, state }, '{}'))).toEqual(
+    [
+      'Loading skill receipt-capture',
+      'Loaded skill receipt-capture',
+      'Couldn’t load skill receipt-capture',
+      'Load skill receipt-capture',
+      'Load skill receipt-capture',
+    ],
+  );
 });
 
 test('speech, a new provider session and non-tool rows break groups', () => {
@@ -128,7 +153,7 @@ test('tool descriptions use a checked argument, a metadata title, or the tool na
   );
   expect(toolDescription({ ...event, tool: 'lookup' }, '')).toBe('Called lookup');
   expect(toolDescription({ ...event, tool: 'skill_load', state: 'failed' }, '{}')).toBe(
-    'Loading a skill',
+    'Couldn’t load a skill',
   );
   expect(toolDescription({ ...event, tool: 'agent_steer' }, '{}')).toBe(
     'Sent instructions to an agent',

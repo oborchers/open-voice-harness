@@ -18,6 +18,7 @@ import type {
   ModelTurn,
   SkillSettings,
   SkillSettingsInput,
+  TranscriptToolEvent,
   TypedMessage,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -931,6 +932,16 @@ ${gpt ? 'responsesModel="fixture"' : ''}`);
     });
     expect(active.welcome?.resumeToken).not.toBe(token);
     const previous = await getSkill('before');
+    // The stored call keeps the description of the call's own catalog, not of the reloaded one.
+    const summaries = app.store
+      .events(0)
+      .flatMap(({ type, data }) =>
+        type === 'conversation.transcript'
+          ? [(data as { toolEvent?: TranscriptToolEvent }).toolEvent?.skill?.summary]
+          : [],
+      )
+      .filter(Boolean);
+    expect(summaries).toEqual(['CATALOG_BEFORE_SCAN', 'CATALOG_BEFORE_SCAN']);
     expect(previous).toContain(original);
     expect(previous).toContain('ORIGINAL_CONTENT');
     expect(previous).not.toContain('AFTER_CONTENT');

@@ -49,6 +49,7 @@ function toolDetails(entry: TranscriptEntry): string[] {
   if (!event || event.artifactDeleted) return [];
   const description = [event.tool, event.title, event.source].filter(Boolean).join(' · ');
   const details = [`${toolKinds[event.kind]}: ${line(description)} (${toolStates[event.state]})`];
+  if (event.skill) details.push(`Skill: ${line(event.skill.name)}. ${line(event.skill.summary)}`);
   if (event.callId) details.push(`Call: ${reference(event.callId)}`);
   if (entry.taskId) details.push(`Task: ${reference(entry.taskId)}`);
   if (event.detail && event.detail !== entry.text) details.push(literal(event.detail));
