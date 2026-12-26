@@ -185,15 +185,17 @@ test('after a released microphone the hangup tone waits until the audio clock ru
   expect(session.type).toBe('play-and-record');
 });
 
-test('a last sound leaves the audio session that a newer call has taken', async () => {
+test('the sound of a closed device leaves the audio session to the next call', async () => {
   const session = { type: 'play-and-record' };
   const f = fixture(session);
   await f.earcons.configure(true, { ended: '/ended.wav' });
   await Promise.resolve();
   session.type = 'auto';
   const ending = f.earcons.play('ended');
-  session.type = 'play-and-record';
+  // The next call is over too and plays its own sound, before the first one settles.
+  f.earcons.release();
+  session.type = 'playback';
   f.sources[0]!.onended!();
   await ending;
-  expect(session.type).toBe('play-and-record');
+  expect(session.type).toBe('playback');
 });

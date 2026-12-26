@@ -88,7 +88,8 @@ function useHangUpElsewhere(ws: Workspace, reading: Reading) {
   latest.current = { reading, live: ws.live };
   useLayoutEffect(() => {
     const { reading, live } = latest.current;
-    if (hungUp && reading.call?.conversationId === live) reading.endLocal(reading.call?.id, live);
+    if (hungUp && (reading.call?.conversationId ?? live) === live)
+      reading.endLocal(reading.call?.id, live);
   }, [hungUp]);
 }
 

@@ -1034,6 +1034,8 @@ interface HangupSound {
   seconds?: number;
   length?: number;
   context?: AudioContext;
+  /** How long after its start the sound's audio context closed, in seconds. */
+  closedAfter?: number;
 }
 
 /** Follows the hangup sound on the audio clock. Runs after `observeEarcons`. */
@@ -1050,15 +1052,19 @@ function observeHangupSound() {
     if (played.at(-1) !== 'ended.wav' || sound.context) return;
     sound.context = context;
     sound.length = this.buffer!.duration;
+    const started = performance.now();
+    context.addEventListener('statechange', () => {
+      if (context.state === 'closed') sound.closedAfter = (performance.now() - started) / 1000;
+    });
     this.addEventListener('ended', () => (sound.seconds = context.currentTime - from));
   };
 }
 
 function hangupSound(page: Page) {
   return page.evaluate(() => {
-    const { seconds, length, context } = (window as unknown as { hangupSound: HangupSound })
+    const { seconds, length, closedAfter } = (window as unknown as { hangupSound: HangupSound })
       .hangupSound;
-    return { seconds, length, context: context?.state };
+    return { seconds, length, closedAfter };
   });
 }
 
@@ -1117,13 +1123,11 @@ for (const { device, width, height } of [
       // A phone has one audio session, so the new call ends the old sound. A desktop plays it out.
       await page.waitForFunction(
         () =>
-          (window as unknown as { hangupSound: HangupSound }).hangupSound.context?.state ===
-          'closed',
+          (window as unknown as { hangupSound: HangupSound }).hangupSound.closedAfter !== undefined,
       );
-      if (!phone) {
-        const sound = await hangupSound(page);
-        expect(sound.seconds!).toBeGreaterThan(sound.length! - 0.1);
-      }
+      const sound = await hangupSound(page);
+      if (phone) expect(sound.closedAfter!).toBeLessThan(sound.length! - 0.5);
+      else expect(sound.seconds!).toBeGreaterThan(sound.length! - 0.1);
       await dock.getByText('Listening', { exact: true }).waitFor();
       expect(fixture.live.open).toBe(true);
       await press('End call', dock);

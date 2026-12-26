@@ -14,6 +14,7 @@ export class Earcons {
   private configuration = 0;
   /** A sound that waits for the audio clock gives way to any sound that was requested later. */
   private requested = 0;
+  private released = false;
   constructor(
     private readonly context: AudioContext,
     private readonly asset: AudioAsset,
@@ -47,6 +48,10 @@ export class Earcons {
       if (generation === this.configuration) this.report(name, 'load_failed');
       // Optional sound loading must not delay or fail the call.
     }
+  }
+  /** The device closed. A sound that still waits leaves the audio session to the next call. */
+  release(): void {
+    this.released = true;
   }
   /** With `wanted` the loop waits like `play` and plays quietly. */
   loop(name: string, wanted?: () => boolean): void {
@@ -133,9 +138,8 @@ export class Earcons {
     const playing = prepared
       ? prepared.then(() => this.playLoaded(name, started))
       : this.playLoaded(name, started);
-    // A newer call may have taken the audio session meanwhile.
     return playing.finally(() => {
-      if (this.audioSession?.type === 'playback') this.setAudioType(previousType);
+      if (!this.released) this.setAudioType(previousType);
     });
   }
   /** Releasing the microphone reroutes a phone's output, which may stall or pause the context. */

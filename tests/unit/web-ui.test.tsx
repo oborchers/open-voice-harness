@@ -3997,6 +3997,29 @@ test.each(['ended', 'call_ended'])(
   },
 );
 
+test('a voice hang-up before the first status response keeps the call bar away', async () => {
+  const app = fakes();
+  const first = Promise.withResolvers<CallStatus>();
+  app.ports.api.callStatus = () => first.promise;
+  await render(app);
+  await click('Start conversation');
+  app.env.later = () => () => {};
+  await push(() => app.status('call_ended', 'idle'));
+  await push(() =>
+    first.resolve({
+      call: {
+        id: 'local-call',
+        conversationId: conversationId(1),
+        title: 'Import test',
+        state: 'ready',
+        durationSeconds: 30,
+      },
+    }),
+  );
+  expect(named('End call')).toBeUndefined();
+  expect(page()).not.toContain('Call in progress');
+});
+
 test('the dock leads to waiting requests from a conversation that is not the call', async () => {
   const app = fakes();
   await render(app);

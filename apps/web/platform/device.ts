@@ -386,6 +386,7 @@ export class BrowserDevice implements VoiceDevice {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.earcons.release();
     this.setDialing(false);
     this.disconnect();
     this.positionReply?.(undefined);
