@@ -450,6 +450,11 @@ attention path.
 | Unconfirmed speech clear                                                               | Attempt `interrupted` with the `spoken` mark: no repeat in this call until speech confirms it                        |
 | Unconfirmed device interruption                                                        | Attempt `interrupted`, message available for a later eligible pause                                                  |
 | Output ends or the connection is lost before the model accepted the item               | Attempt `interrupted` with the `spoken` mark, message `queued`: no repeat in this call, available in a later call    |
+| The connection is lost while the item still waits to be sent                           | Attempt `interrupted` without the `spoken` mark, message `queued`: said when the same call continues                 |
+
+A provider without acknowledgements, such as Gemini, can hold a handed-over item
+until it can send it, for example while an answer is running. Until then the item
+was never sent, which differs from sent and not confirmed.
 
 There are three delivery stages: handed off, accepted by the model and
 interrupted. Playback is no stage. Transcript text, silence or a playback
