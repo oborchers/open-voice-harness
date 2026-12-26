@@ -11,8 +11,8 @@ Agent and Effect gate. Hosted Responses delegation uses the adapter’s
 text inference uses the dispatcher when configured, or the selected Live
 adapter's text model when available.
 Agents are the executing backends configured in `profile.agents` and exposed
-through `AgentBackend` and `agent_submit`. The voice provider's model chooses an
-Agent tool; it is separate from the Agent's own model. The Effect gate owns local effects.
+through `AgentBackend` and `agent_submit`. The Dispatcher chooses an Agent tool;
+it is separate from the Agent's own model. The Effect gate owns local effects.
 
 ## Identity and persistence
 

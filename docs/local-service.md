@@ -60,15 +60,15 @@ executable paths for agents and secret commands, or provide a nonsecret
 Use these names when configuring the service's credential resolver. Set only
 the variables needed by the selected profile and enabled services.
 
-| Name                                             | Used for                                                                                                                               |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `OVH_OIDC_CLIENT_SECRET`                         | Google sign-in. Set `auth.oidc.client_secret_env` to this name, as in the example.                                                     |
-| `OVH_OAUTH_ENCRYPTION_KEY`                       | Optional remote OAuth. Set `auth.remote_oauth.encryption_key_env` to this name and supply a 32-byte key encoded as unpadded base64url. |
-| `OPENAI_API_KEY`                                 | OpenAI Live and profiles that reference it for task or summary requests.                                                               |
-| `GEMINI_API_KEY`                                 | Gemini Live and profiles that reference it.                                                                                            |
-| `BRAVE_API_KEY`                                  | Brave Search when configured with `env:BRAVE_API_KEY`.                                                                                 |
-| `TUNNEL_TOKEN`                                   | Cloudflared's remotely managed tunnel. Pass it only to the cloudflared job.                                                            |
-| `OP_SERVICE_ACCOUNT_TOKEN` or `OP_CONNECT_TOKEN` | Optional 1Password CLI authentication for the private credential resolver.                                                             |
+| Name | Used for |
+| --- | --- |
+| `OVH_OIDC_CLIENT_SECRET` | Google sign-in. Set `auth.oidc.client_secret_env` to this name, as in the example. |
+| `OVH_OAUTH_ENCRYPTION_KEY` | Optional remote OAuth. Set `auth.remote_oauth.encryption_key_env` to this name and supply a 32-byte key encoded as unpadded base64url. |
+| `OPENAI_API_KEY` | OpenAI Live and profiles that reference it for task or summary requests. |
+| `GEMINI_API_KEY` | Gemini Live and profiles that reference it. |
+| `BRAVE_API_KEY` | Brave Search when configured with `env:BRAVE_API_KEY`. |
+| `TUNNEL_TOKEN` | Cloudflared's remotely managed tunnel. Pass it only to the cloudflared job. |
+| `OP_SERVICE_ACCOUNT_TOKEN` or `OP_CONNECT_TOKEN` | Optional 1Password CLI authentication for the private credential resolver. |
 
 Set the OpenID Connect client ID in `auth.oidc.client_id` in `config.toml`.
 The server has no `OVH_OIDC_CLIENT_ID` environment setting. Remote OAuth
