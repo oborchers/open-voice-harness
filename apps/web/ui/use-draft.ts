@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { draftStore } from '../platform/draft-store';
-import { admit, mediaTypeOf } from '../state/attachments';
+import { admit, mediaTypeOf, pickerTypes } from '../state/attachments';
 import type { DraftFile } from '../state/attachments';
 import type { AttachmentPolicy } from '@ovh/core/contracts';
 import type { Ports } from './hooks';
@@ -95,7 +95,7 @@ export function useDraft(
   };
   return {
     ...slot,
-    accept: policy?.mediaTypes!.join(','),
+    accept: policy && pickerTypes(policy),
     write: (text) => edit({ text }),
     replaceUnchanged: () => {
       const captured = latest.current[name];

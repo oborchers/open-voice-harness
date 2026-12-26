@@ -9,7 +9,7 @@ import type {
 } from '@ovh/core/contracts';
 import { identity } from '../platform/runtime';
 import type { AttachmentFiles } from '../platform/attachments';
-import { createFileArtifact, documentFile } from './file-artifacts';
+import { createFileArtifact, sheetFile } from './file-artifacts';
 import type { ArtifactSender } from '../ingress/artifact-client';
 
 export interface ClientArtifactOptions {
@@ -88,10 +88,10 @@ function fileArtifact(
 ): Made {
   const existing = store.artifacts.forFile(session, named);
   if (existing) return { artifact: existing, fresh: false };
-  const found = documentFile(files, session, named);
+  const found = sheetFile(files, session, named);
   if (!found)
     throw new InputError(
-      `This conversation has no PDF or HTML file ${named}. Store it there with file_upload first.`,
+      `This conversation has no PDF, HTML, audio or video file ${named}. Store it there with file_upload first.`,
     );
   const { title, text } = content;
   const artifact = createFileArtifact({ store, files, session }, found, {

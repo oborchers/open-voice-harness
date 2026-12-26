@@ -307,10 +307,10 @@ changes nothing and returns the current text, so the second writer in a race can
 again and overwrites nothing. `idempotency_key` recognises a repeat before the revision is
 checked. The REST routes are in the [conversation API](conversations-api.md#shown-texts).
 
-`artifact_create` with `file_id` instead of `text` shows a PDF or HTML file that
-`file_upload` stored in the conversation, as
+`artifact_create` with `file_id` instead of `text` shows a PDF, HTML, audio or video file
+that `file_upload` stored in the conversation, as
 [a file artifact](conversations-api.md#files-as-artifacts). Make an HTML file
-self-contained.
+self-contained. Declare M4A audio as `audio/mp4`.
 
 `artifact_delete` takes `artifact_id` and removes that text for good, as
 [described there](conversations-api.md#shown-texts). It needs no revision and cannot be

@@ -514,3 +514,21 @@ test('a page that left the view or cannot be drawn leaves no canvas behind', asy
   await Bun.sleep(1);
   expect(boxes[0]!.childElementCount).toBe(0);
 });
+
+test('a recording has a player in its sheet, which a call locks', async () => {
+  const app = fakes();
+  const read = reads(app);
+  const memo = fileArtifact(3, 'memo.m4a', 'audio/mp4');
+  app.artifacts[memo.id] = memo;
+  await render(app);
+  await reported(app, memo);
+  const player = panel()!.querySelector('audio')!;
+  expect(player.getAttribute('src')).toStartWith('blob:');
+  expect(read).toEqual([]);
+  await push(() => player.dispatchEvent(new Event('loadedmetadata')));
+  expect(read).toEqual([{ id: memo.id, readRevision: 1 }]);
+  expect(panel()!.textContent).not.toContain('after the call');
+  await click('Start call');
+  await reported(app, memo);
+  expect(panel()!.textContent).toContain('You can play this after the call.');
+});

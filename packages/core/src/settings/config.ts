@@ -47,6 +47,7 @@ const defaults: ConfigLayer = {
         'image/webp',
         'image/gif',
         'audio/mpeg',
+        'audio/mp4',
         'audio/wav',
         'video/mp4',
         'video/webm',

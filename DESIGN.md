@@ -94,11 +94,12 @@ A text the model or the user put on screen to read during the conversation.
 
 ### File artifact
 
-A PDF or HTML file of the conversation is an artifact too: one per file, stored closed. It never opens by itself.
+A PDF, HTML, audio or video file of the conversation is an artifact too: one per file, stored closed. It never opens by itself.
 
 - **Head:** the title, "Download file", "Delete file" and "Close file". A file is never edited, so Undo and Copy are not there. The title is the file name unless the sender gave one.
 - **Pager:** the same pill. Once a file is among the artifacts, a screen reader hears "Item 2 of 5" and the buttons are "Previous item" and "Next item". A PDF hides and returns it like a text. A page reports no scrolling to the app, so over it the pill turns faint after two seconds and is strong again when touched.
 - **PDF:** pages under each other, fit to the width of the sheet. One button in the corner switches between "Zoom in" (200%) and "Fit width". Links, forms, search and text selection are left to the download.
+- **Audio and video:** the browser's own player in the middle of the sheet, a video inside the page and as large as the sheet allows. Nothing starts by itself, and only one file plays. While this browser is in a call, also while it connects again, the player is dimmed and takes no input, with the line "You can play this after the call." A call that starts stops what plays, and nothing resumes by itself. A file the browser cannot play says "This browser can’t play the file." with "Download". Turning the phone keeps the sheet, like an HTML page.
 - **HTML:** the page, in a frame of its own that may use the whole sheet. It starts as soon as the sheet opens, also when the model or another device opens it. The one exception: a page that was already open when the app loaded waits behind the single button "Show page", so that a page that never ends cannot freeze the app after every reload. That is the open file of the first conversation read after the load, also when the app starts on the start page, as an installed app does. Turning the phone keeps the page as it is: the sheet stays over the history, also in a wide window, until Close. The file is downloaded with the key in the head.
 - **List:** one row per file under "Files", not under "Texts", with the same meta line as a text. A tap on the name or on the file in a message opens the sheet.
 - **Delete:** "Delete file" asks "Delete file?" and says that the file also leaves the messages it came with. There the chip reads "File deleted"; a card becomes the line "File deleted".
