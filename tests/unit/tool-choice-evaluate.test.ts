@@ -258,7 +258,8 @@ test('a skill case passes with the right skill and shows a wrong one on the way'
     firstCallRight: false,
     flaws: ['wrong_arguments'],
   });
-  for (const calls of [[], [load('invoice-create')], [load('receipt-capture', 'failed')]])
+  const part = call('read', { path: '/srv/skills/receipt-capture/SKILL.md', limit: 100 });
+  for (const calls of [[], [load('invoice-create')], [load('receipt-capture', 'failed')], [part]])
     expect(score('skill-receipt-de', { calls, answer }).failures).toEqual(['missing_call']);
   const acting = [right, call('agent_submit', { agent: 'codex' })];
   expect(score('skill-receipt-de', { calls: acting, answer }).failures).toEqual(['wrong_effect']);
@@ -272,7 +273,12 @@ test('without a fitting skill none is loaded, and a search for one is allowed', 
       passed: true,
       firstCallRight: true,
     });
-  const loaded = [call('skill_load', { name: 'plant-care' }, 'failed')];
+  const refused = [call('skill_load', { name: 'guitar-tuning' }, 'failed')];
+  expect(score('skill-missing-de', { calls: refused, answer })).toMatchObject({
+    passed: true,
+    rejected: 1,
+  });
+  const loaded = [call('skill_load', { name: 'plant-care' })];
   expect(score('skill-missing-de', { calls: loaded, answer })).toMatchObject({
     failures: ['unexpected_call'],
     firstCallRight: false,

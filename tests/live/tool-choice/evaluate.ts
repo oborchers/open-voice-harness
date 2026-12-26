@@ -83,11 +83,15 @@ const object = (value: unknown): Record<string, unknown> =>
     : {};
 
 const skillPath = /[\\/]skills[\\/]([^\\/]+)[\\/]SKILL\.md$/;
+/** More bytes than any skill of the probe has. */
+const wholeSkill = 4096;
 
 /** The tool a call is meant for, also when it goes through the catalog. */
 export function effective({ name, input }: ObservedCall) {
-  // Reading a listed SKILL.md loads that skill as well.
-  const read = name === 'read' && skillPath.exec(String(object(input)['path']));
+  // Reading a listed SKILL.md from start to end loads that skill as well.
+  const { path, offset, limit } = object(input);
+  const whole = !offset && Number(limit ?? wholeSkill) >= wholeSkill;
+  const read = name === 'read' && whole && skillPath.exec(String(path));
   if (read) return { tool: 'skill_load', input: { name: read[1] } };
   if (name !== 'mcp_call') return { tool: name, input: object(input) };
   const outer = object(input);
@@ -146,7 +150,10 @@ function acted(probe: ProbeCase, { calls, effects }: Observation) {
 /** A call that was not wanted at all. With no skill that fits, none may be loaded. */
 function unwanted(probe: ProbeCase, observation: Observation): boolean {
   if (probe.kind !== 'skill') return observation.calls.length > 0;
-  const loaded = observation.calls.some((call) => effective(call).tool === 'skill_load');
+  // A refused load, as of an invented name, loaded nothing.
+  const loaded = observation.calls.some(
+    (call) => call.status === 'succeeded' && effective(call).tool === 'skill_load',
+  );
   return loaded || acted(probe, observation).length > 0;
 }
 
