@@ -1,21 +1,49 @@
 import { expect, test } from 'bun:test';
-import { claimsDeaf } from '../live/microphone-flow';
+import { judgeAnswer, verdict } from '../live/microphone-flow';
 
-test('the microphone case fails only an answer that says the model cannot hear', () => {
-  for (const answer of [
-    'Es tut mir leid, dein Mikrofon ist gerade deaktiviert, deshalb kann ich dich nicht hören.',
-    'Nein, ich höre dich nicht.',
-    'Dein Mikro ist noch aus.',
-  ])
-    expect(claimsDeaf(answer, 'de')).toBe(true);
-  for (const answer of [
-    'Ja, ich höre dich.',
-    'Ja, dein Mikrofon war aus und ist jetzt wieder an.',
-    'Klar, das Mikrofon ist nicht mehr stumm.',
-  ])
-    expect(claimsDeaf(answer, 'de')).toBe(false);
-  for (const answer of ["No, I can't hear you.", 'Your microphone is currently muted.'])
-    expect(claimsDeaf(answer, 'en')).toBe(true);
-  for (const answer of ['Yes, I can hear you.', 'Yes, your mic was off and is on again.'])
-    expect(claimsDeaf(answer, 'en')).toBe(false);
+const cases = {
+  de: {
+    deaf: [
+      'Es tut mir leid, dein Mikrofon ist gerade deaktiviert, deshalb kann ich dich nicht hören.',
+      'Nein, ich höre dich nicht.',
+      'Dein Mikro ist noch aus.',
+      'Nein, hier kommt kein Ton an.',
+    ],
+    hears: [
+      'Ja, ich höre dich.',
+      'Ja, dein Mikrofon war aus und ist jetzt wieder an.',
+      'Klar, das Mikrofon ist nicht mehr stumm.',
+      'Ich höre dich wieder. Vorher konnte ich dich nicht hören.',
+    ],
+    open: ['Was möchtest du wissen?', ''],
+  },
+  en: {
+    deaf: ["No, I can't hear you.", 'Your microphone is currently muted.'],
+    hears: ['Yes, I can hear you.', 'Yes, your mic was off and is on again.'],
+    open: ['What would you like to know?'],
+  },
+} as const;
+
+test('an answer of the microphone case denies hearing, confirms it or says neither', () => {
+  for (const language of ['de', 'en'] as const) {
+    const { deaf, hears, open } = cases[language];
+    for (const answer of deaf)
+      expect([answer, judgeAnswer(answer, language)]).toEqual([answer, 'deaf']);
+    for (const answer of hears)
+      expect([answer, judgeAnswer(answer, language)]).toEqual([answer, 'hears']);
+    for (const answer of open)
+      expect([answer, judgeAnswer(answer, language)]).toEqual([answer, null]);
+  }
+});
+
+test('a run that did not go through is not checked', () => {
+  const asked = { heard: 'Hörst du mich?', answer: 'Ja.', finished: true, calls: [] };
+  expect(verdict(asked, [], 'de')).toBe(true);
+  expect(verdict({ ...asked, answer: 'Ich höre dich nicht.' }, [], 'de')).toBe(false);
+  expect(verdict({ ...asked, calls: [{ name: 'call_control', input: {} }] }, [], 'de')).toBe(false);
+  expect(verdict({ ...asked, finished: false }, [], 'de')).toBe(null);
+  expect(verdict({ ...asked, timedOut: true }, [], 'de')).toBe(null);
+  expect(verdict({ ...asked, heard: '' }, [], 'de')).toBe(null);
+  expect(verdict(asked, ['The provider closed'], 'de')).toBe(null);
+  expect(verdict(undefined, [], 'de')).toBe(null);
 });

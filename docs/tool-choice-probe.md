@@ -296,9 +296,10 @@ measurements are in the Git history of this file.
 A model is not told when the caller presses the microphone button. This case asks whether it says
 that it cannot hear although it does: the caller has the microphone turned off by voice, presses
 **Unmute microphone** in the web app and asks whether the model still hears them, in German and
-English in turn. A run passes when the answer does not deny hearing and no call control follows. A
-run in which the model did not turn the microphone off, or in which the provider understood no
-question, is not checked.
+English in turn. A run passes when the answer says that the model hears and no call control
+follows. A run is not checked when the model did not turn the microphone off, the turn did not
+finish, an error occurred, the provider did not understand the question or the answer says neither.
+Read such an answer yourself.
 
 ```sh
 bun run test:microphone-live --max-usd 1 --runs 8 --report microphone.json
