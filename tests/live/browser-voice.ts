@@ -90,7 +90,13 @@ export async function browserVoice(
   url?: string,
   prepare?: (page: Page) => Promise<void>,
 ) {
-  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  // On SIGTERM and SIGHUP Playwright would only close its browser and let the probe go on, so every
+  // further run would still be paid and could record nothing. The signal ends the probe instead.
+  const browser = await chromium.launch({
+    args: ['--autoplay-policy=no-user-gesture-required'],
+    handleSIGTERM: false,
+    handleSIGHUP: false,
+  });
   const open = async () => {
     const page = await browser.newPage();
     if (url) {

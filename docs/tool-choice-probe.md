@@ -170,6 +170,9 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live --cases session-de --run
 bun tests/live/tool-choice-probe.ts --provider gpt-live --runs 0 --offer-runs 2 --max-usd 0.35 --report gpt-offer.json
 ```
 
+A time limit around the command, as with `timeout`, ends the whole probe and leaves no report. Four
+runs of one process have taken 80 to 110 seconds, so give it no limit or a generous one.
+
 `--cases` takes case IDs or kinds, separated by commas. A scored run sets aside 0.08 USD and an offer
 run 0.15 USD. A run counts its upper bound, and that reservation only when an open amount has no
 limit, see [cost](release-live-check.md#cost). Expected real cost of these two commands is about

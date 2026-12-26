@@ -91,6 +91,49 @@ for (const provider of providerIds) {
   }, 90000);
 }
 
+/**
+ * A process of its own with one run against the stand-in, which gets `signal` during the call, as
+ * from a time limit around the probe command.
+ */
+const signalled = (signal: NodeJS.Signals) => `
+  import { dataPeer } from './tests/browser/data-peer';
+  import { recordingClient } from './tests/live/tool-choice/client';
+  import { runFirstAnswer } from './tests/live/tool-choice/first-answer';
+  import { replacementTiming } from './tests/live/tool-choice/session';
+  import { mkdtempSync, rmSync } from 'node:fs';
+  const folder = mkdtempSync((process.env.TMPDIR ?? '/tmp') + '/ovh-signal-');
+  process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
+  const result = await runFirstAnswer({
+    provider: 'gemini-live', language: 'de', input: 'speech', folder, name: 'signalled',
+    recording: () => new Int16Array(12000), transcribe: async () => '', secret: () => undefined,
+    connect: async (url) => {
+      const client = await recordingClient(url, (page) => dataPeer(page, { speaks: true }));
+      const speak = async (samples) => {
+        process.kill(process.pid, '${signal}');
+        await Bun.sleep(1000);
+        return client.speak(samples);
+      };
+      return { ...client, speak };
+    },
+    timing: { ...replacementTiming, readyMs: 20000, maxMs: 5000 },
+    maxCostUsd: 0.1, replacement: 'faithful', media: true,
+  });
+  console.log(JSON.stringify(result.errors));
+  process.exit(0);
+`;
+
+// Playwright would close its browser and let the script go on with runs that cannot record.
+for (const signal of ['SIGTERM', 'SIGHUP'] as const)
+  test(`${signal} ends the whole probe, not only its browser`, async () => {
+    const child = Bun.spawn([process.execPath, '-e', signalled(signal)], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const printed = await new Response(child.stdout).text();
+    await child.exited;
+    expect({ printed, signal: child.signalCode }).toEqual({ printed: '', signal });
+  }, 60000);
+
 test('counts a start as lost when both transcriptions of the recording miss it', async () => {
   const result = await firstAnswer('gpt-live', [cut, cut, sentences.de]);
   expect(result.answer).toMatchObject({ complete: false, held: null });
