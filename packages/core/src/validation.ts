@@ -106,6 +106,27 @@ function withoutSetupSummaryAdapter(value: unknown): unknown {
   delete kept['adapter'];
   return { ...(value as object), profile: { ...profile, summary: kept } };
 }
+/** ovh setup of v0.14.0 wrote these lines into every Gemini profile itself. */
+const setupGeminiLines = { transport: 'websocket', interruptionSource: 'provider' };
+function withoutSetupGeminiLines(value: unknown, warn?: (message: string) => void): unknown {
+  const config = value as { profile?: { live?: { adapters?: { [id: string]: object } } } };
+  const adapters = config?.profile?.live?.adapters;
+  const block = adapters?.['gemini-live'] as { [key: string]: unknown } | undefined;
+  const old = Object.entries(setupGeminiLines).filter(([key, line]) => block?.[key] === line);
+  if (!old.length) return value;
+  const kept = { ...block };
+  for (const [key] of old) delete kept[key];
+  const lines = old.map(([key, line]) => `${key} = "${line}"`).join(', ');
+  warn?.(`Ignoring ${lines} in [profile.live.adapters.gemini-live]. You can delete them.`);
+  const profile = config.profile;
+  return {
+    ...config,
+    profile: {
+      ...profile,
+      live: { ...profile?.live, adapters: { ...adapters, 'gemini-live': kept } },
+    },
+  };
+}
 /** Names every old line at once, so that a profile changes only one time. */
 function rejectRetiredSettings(value: unknown): unknown {
   const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
@@ -118,11 +139,12 @@ function rejectRetiredSettings(value: unknown): unknown {
   return value;
 }
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
+  const current = withoutSetupGeminiLines(withoutRetiredReplyBridge(value, warn), warn);
   return withoutRetiredLiveSettings(
     validateHarnessModels(
       assertValid(
         validators.ConfigLayer,
-        rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
+        rejectRetiredSettings(withoutSetupSummaryAdapter(current)),
         'configuration',
       ),
     ),
