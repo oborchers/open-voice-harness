@@ -1,5 +1,5 @@
 import type { ArtifactToolPorts } from '@ovh/agents';
-import { artifactRead, markInboxRead, type Store } from '@ovh/core';
+import { artifactRead, type Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { Call, SessionId, Task } from '@ovh/core/contracts';
 import { identity } from '../platform/runtime';
@@ -38,7 +38,8 @@ export function artifactPorts(
       const before = covered.get(version) ?? 0;
       const end = from <= before ? Math.max(before, to) : before;
       covered.set(version, end);
-      if (length && end >= length) markInboxRead(store, session, artifactRead(artifact));
+      if (length && end >= length)
+        store.inbox.read.conveyed(session, artifactRead(artifact), 'artifact_tool');
     },
     get: (id) => store.artifacts.get(session, id),
     create: (input) =>

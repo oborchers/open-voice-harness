@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Button } from './button';
-import { useSetRead } from './inbox-queries';
+import { useReportSeen, useSetRead } from './inbox-queries';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem } from '@ovh/core/contracts';
 
@@ -17,13 +17,15 @@ export function InboxReadPreference({
   marked: (item: InboxItem) => void;
 }) {
   const attempted = useRef(false);
+  const report = useReportSeen(access);
   const write = useSetRead(access);
   const save = (readState: 'read' | 'unread') =>
     write.mutate({ item: displayed, readState, saved: marked });
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
-    if (displayed.readState !== 'read' && displayed.readRevision !== undefined) save('read');
+    const { id, readState, readRevision } = displayed;
+    if (readState !== 'read' && readRevision !== undefined) report({ id, readRevision }, marked);
   });
   const stale = current.readRevision !== displayed.readRevision;
   return (

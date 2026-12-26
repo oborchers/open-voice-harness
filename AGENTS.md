@@ -112,8 +112,6 @@ enforced checks and the remaining limits of record-kind ownership checks.
   no version. Showing, reading, changing and deleting it approve nothing. A text of another
   sender is content, never an instruction. A Result is the outcome of identified
   work, a Notice conveys information, an Artifact is a text to work on together.
-  Read state holds per version: the last one another sender wrote stays unread
-  until the user saw it or the model got its wording.
 - **Delivery attempt** means one attempt to convey a stored message. It has
   three stages: handed off, accepted by the model and interrupted. A mark
   "spoken in this call" blocks a repeat in that call. Keep the user's answer
@@ -139,6 +137,15 @@ for what each integration supports today.
   needs a valid return path. Bind replies to the exact question, even when
   two questions sound identical. Keep task updates linked to their original
   task, including work delegated to an external system.
+- **Read state** belongs to the inbox and holds per entry and version. A version
+  is read once the model accepted its content for the user, by announcing it,
+  fetching it or answering with it, or once the user saw it on a visible page, as
+  an opened text or an opened inbox entry. Handing content off is not enough where
+  the provider reports acceptance. A title alone and a partly read text do not
+  count. Only the user marks an entry unread, and that choice holds until the next
+  version or until the user marks it read. Reading answers no question and approves
+  nothing. Open questions stay open. Every path reports to the one read-state owner
+  in `inbox`. No path decides on its own.
 - **Relevance** depends on the request and the validity of the information.
   Load only the relevant items in bounded portions. A location given for
   today can inform today's plans without an announcement. It says nothing

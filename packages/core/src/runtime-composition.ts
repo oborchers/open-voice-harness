@@ -4,7 +4,6 @@ import {
   MessageDelivery as DomainMessageDelivery,
   askMessageForRequest,
 } from './message';
-import { markInboxRead } from './inbox';
 import type { AgentRuntimeStorePort, ComposedMessagePorts } from './runtime-composition-ports';
 
 /** Bind upward collaboration while keeping the public constructors unchanged. */
@@ -15,10 +14,8 @@ export class AgentTasks extends DomainAgentTasks {
     const { store } = ports;
     super(ports, {
       hasLinkedMessage: (request) => askMessageForRequest(store, request) !== undefined,
-      modelResultRead: (session, task) => {
-        const entry = store.inbox.outcomeRevision(session, task);
-        if (entry) markInboxRead(store, session, [entry]);
-      },
+      modelResultRead: (session, task) =>
+        store.inbox.read.conveyedOutcome(session, task, 'agent_result'),
     });
   }
 }
@@ -36,7 +33,7 @@ export class MessageDelivery extends DomainMessageDelivery {
     super(messages, {
       modelMessageRead: (session, view) => {
         const entry = store.inbox.deliveryRead(view);
-        if (entry) markInboxRead(store, session, [entry]);
+        if (entry) store.inbox.read.conveyed(session, [entry], 'announcement');
       },
     });
   }

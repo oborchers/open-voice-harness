@@ -7,7 +7,7 @@ import {
   noticeIsCurrent,
   profileText,
 } from '@ovh/core';
-import type { Store } from '@ovh/core';
+import type { Carried, ReadRef, Store } from '@ovh/core';
 import type { Artifact, ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 import { parseMessageData } from '@ovh/core';
 
@@ -37,31 +37,33 @@ function briefWording(text: string, file: boolean) {
   if (file) return { summary: text.slice(0, briefText) };
   return text.length <= briefText ? { text } : { textOmitted: true };
 }
-/** What a state that carries this text stands for as a read. A later "unread" choice stays. */
-export function briefRead(artifact: Artifact | undefined) {
+/** The versions that a state with the wording of this text stands for. */
+export function briefRefs(artifact: Artifact | undefined): ReadRef[] {
   // The summary of a file is never a read of it.
   if (!artifact || artifact.data.file || artifact.data.text.length > briefText) return [];
-  return artifactRead(artifact).map((read) => ({ ...read, keepChoice: true }));
+  return artifactRead(artifact);
 }
 /** The text on screen. Refreshes name it only, so its wording is not sent again and again. */
-function shownArtifact(store: Store, id: SessionId, withText = false) {
+function shownArtifact(store: Store, id: SessionId) {
   const artifact = store.artifacts.current(id);
-  return artifact ? { artifact: artifactBrief(artifact, withText) } : {};
+  return artifact ? { artifact: artifactBrief(artifact, false) } : {};
 }
 const namedClosedTexts = 10;
 /**
  * The shown text with its wording, and the closed ones by name so that the model can open
  * the one the caller means. A total says that there are more than those named.
  */
-export function artifactContext(store: Store, id: SessionId) {
+export function artifactContext(store: Store, id: SessionId): Carried<object> {
+  const shown = store.artifacts.current(id);
   const closed = store.artifacts.closed(id);
-  return {
-    ...shownArtifact(store, id, true),
+  const content = {
+    ...(shown && { artifact: artifactBrief(shown, true) }),
     ...(closed.length && {
       closedArtifacts: closed.slice(0, namedClosedTexts).map((a) => artifactBrief(a, false)),
     }),
     ...(closed.length > namedClosedTexts && { closedArtifactsTotal: closed.length }),
   };
+  return { content, refs: briefRefs(shown) };
 }
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
@@ -97,18 +99,22 @@ export function voiceSnapshot(store: Store, id: SessionId) {
     ...shownArtifact(store, id),
   };
 }
-/** `connecting` adds the texts for a model that has not seen them. */
-export function voiceContext(store: Store, id: SessionId, connecting = false): ExternalEnvelope {
+export function voiceContext(store: Store, id: SessionId): ExternalEnvelope {
+  return stateEnvelope(store, id, {});
+}
+/** The state brief of a new connection adds the texts for a model that has not seen them. */
+export function connectionContext(store: Store, id: SessionId): Carried<ExternalEnvelope> {
+  const { content, refs } = artifactContext(store, id);
+  return { content: stateEnvelope(store, id, content), refs };
+}
+function stateEnvelope(store: Store, id: SessionId, texts: object): ExternalEnvelope {
   const snapshot = store.snapshot(id);
   return externalEnvelope(store, id, {
     source: 'runtime',
     kind: 'state',
     id: `state_${snapshot.watermark}`,
     time: new Date(store.voice.now()).toISOString(),
-    text: JSON.stringify({
-      ...voiceSnapshot(store, id),
-      ...(connecting ? artifactContext(store, id) : {}),
-    }),
+    text: JSON.stringify({ ...voiceSnapshot(store, id), ...texts }),
   });
 }
 export function resumeLine(store: Store, id: SessionId, template: string, gap: number) {

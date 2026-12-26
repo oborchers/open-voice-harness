@@ -232,6 +232,8 @@ export const parseFileLookup = (value: unknown) =>
 
 export const parseInboxReadChange = (value: unknown) =>
   assertValid(validators.InboxReadChange, value, 'inbox read preference');
+export const parseInboxSeenReport = (value: unknown) =>
+  assertValid(validators.InboxSeenReport, value, 'seen inbox entries');
 
 export const parseBrowserDiagnosticBatch = (value: unknown) =>
   assertValid(validators.BrowserDiagnosticBatch, value, 'browser diagnostic batch');
