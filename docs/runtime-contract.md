@@ -374,8 +374,10 @@ that was off:
   `adapter = "none"` means `enabled = false`.
 - `conversation_title_model = "text"` in a file that also has
   `[profile.dispatcher]`, and `"summary"` in a file whose `[profile.summary]`
-  names an adapter, keep titles on. Every other value means
-  `conversation_titles = false`.
+  names an adapter, is ignored, so titles keep their setting, which is on by
+  default. Every other value means `conversation_titles = false`. Each file is
+  read on its own: a file that turns titles off still wins over an old line that
+  turned them on in a higher layer.
 
 Before you delete a line that keeps something off, write the new one:
 `conversation_titles = false`, or `enabled = false` for `adapter = "none"`.
