@@ -1,4 +1,4 @@
-import type { TranscriptEntry, TypedMessage } from '@ovh/core/contracts';
+import type { InboxVersion, TranscriptEntry, TypedMessage } from '@ovh/core/contracts';
 import { transcriptItemId, voiceBlocks, voiceBlockText } from '@ovh/core/contracts';
 
 export type Playback = 'unconfirmed' | 'interrupted';
@@ -14,15 +14,19 @@ export interface ThreadItem {
   toolStart?: { detail: string; providerGen?: number };
   replyReceived?: true;
   replyTo?: string;
+  /** Set with a question, to tell whether it is still open. */
+  requestId?: string;
   taskId?: string;
   remoteTask?: true;
+  /** The inbox entry this row shows, at the version it shows. */
+  inbox?: InboxVersion;
   time: string;
   /** Absent once all of it is known to have been played, and for the user's own words. */
   playback?: Playback;
   /** Some of it came over the stream after the history was read. */
   fresh: boolean;
   attachments?: NonNullable<TranscriptEntry['attachments']>;
-  /** Set with the files of another sender's message. */
+  /** Set with a message from outside the runtime. */
   sender?: string;
   /** The text model stopped at its output limit. */
   outputLimited?: true;
@@ -46,6 +50,24 @@ function source(entry: TranscriptEntry): NonNullable<ThreadItem['source']> {
   if (entry.kind === 'input_request') return 'Agent request';
   if (entry.kind === 'task_notice') return 'Task update';
   return entry.messageId ? 'Agent message' : 'Agent result';
+}
+/** A result counts with the entry that ended it, a message of another sender has one version. */
+function inboxVersion({
+  toolEvent,
+  taskId,
+  messageId,
+  sender,
+  sequence,
+}: TranscriptEntry): InboxVersion | undefined {
+  const ended = ['completed', 'failed', 'cancelled', 'unknown'];
+  if (
+    toolEvent?.kind === 'agent_result' ||
+    (toolEvent?.kind === 'task_reply' && ended.includes(toolEvent.state))
+  ) {
+    const id = (taskId ?? toolEvent.callId) as InboxVersion['id'] | undefined;
+    return id ? { id, readRevision: sequence } : undefined;
+  }
+  return messageId && sender ? { id: messageId, readRevision: 0 } : undefined;
 }
 function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
   const message = typed[entry.typedMessageId ?? ''];
@@ -85,11 +107,14 @@ function threadItem(
   fresh: boolean,
   typed: Record<string, TypedMessage>,
 ): ThreadItem {
+  const inbox = inboxVersion(entry);
   return {
+    ...(inbox ? { inbox } : {}),
     id: transcriptItemId(entry),
     sequence: entry.sequence,
     role: entry.role,
     ...(entry.taskId ? { taskId: entry.taskId } : {}),
+    ...(entry.requestId ? { requestId: entry.requestId } : {}),
     ...(entry.toolEvent?.state === 'waiting_reply' ? { remoteTask: true } : {}),
     ...(entry.toolEvent
       ? { toolEvent: taskExecution(entry, entry.toolEvent) }
@@ -145,6 +170,8 @@ function startToolRow(item: ThreadItem, entry: TranscriptEntry, key: string | un
 function mergeToolOutcome(prior: ToolRow, item: ThreadItem): void {
   const previous = prior.item.toolEvent!;
   const next = item.toolEvent!;
+  // The row now shows this result, so it stands for the newer version.
+  if (item.inbox) prior.item.inbox = item.inbox;
   if (item.attachments)
     prior.item.attachments = [...(prior.item.attachments ?? []), ...item.attachments];
   // The submit receipt reports acceptance. The agent result reports the task outcome.

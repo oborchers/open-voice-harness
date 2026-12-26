@@ -126,7 +126,7 @@ test(`acceptance for an older agent notice leaves the newer result unread`, () =
   }
 });
 
-test('model acceptance marks a manually unread revision read again', () => {
+test('model acceptance keeps a revision that the user marked unread', () => {
   const f = fixture();
   try {
     const original = f.inbox.page('result', null).items[0]!;
@@ -134,7 +134,7 @@ test('model acceptance marks a manually unread revision read again', () => {
     f.inbox.setRead(original.id, { readState: 'unread', readRevision: original.readRevision! });
     const item = f.delivery.take('pause')!;
     f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    expect(f.read()).toBe('read');
+    expect(f.read()).toBe('unread');
   } finally {
     f.close();
   }

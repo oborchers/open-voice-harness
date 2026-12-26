@@ -54,12 +54,16 @@ export interface CallRequest {
   /** A voice of the provider instead of the probe's usual one, spoken in `language`. */
   voice?: string;
   language?: 'de' | 'en';
+  /** Compares another model with the one of a new setup. */
+  model?: string;
   /** The replacement also sends audio, to a page that records what it receives. */
   media?: boolean;
   /** Receives every request that reaches a replacement MCP server. */
   requests?: string[];
 }
 export interface CallRecord {
+  /** The live model of the call. */
+  model: string;
   turns: Turn[];
   effects: Effect[];
   /** Every tool name that the provider was offered during the call. */
@@ -87,8 +91,9 @@ export function profileToml(
   maxCostUsd: number,
   maxCallMs: number,
   chosen?: { voice: string; language: 'de' | 'en' },
+  model: string = probeProviders[provider].model,
 ): string {
-  const { model, key, settings } = probeProviders[provider];
+  const { key, settings } = probeProviders[provider];
   const values = {
     model,
     ...settings,
@@ -134,6 +139,8 @@ async function within<T>(work: Promise<T>, ms: number, what: string): Promise<T>
 
 interface Talk {
   say(utterance: Utterance, meanwhile?: Meanwhile): Promise<Turn>;
+  /** Speaks a request that needs no answer, so nothing waits for one. */
+  speak(utterance: Utterance): Promise<void>;
   /** The tool names that the provider was offered so far. */
   offered(): string[];
   /** What the page recorded of the call so far. */
@@ -145,6 +152,8 @@ export interface CallPlan {
   skills?: ProbeSkill[];
   /** The most turns that `talk` takes. The time limit of the call covers all of them. */
   turns: number;
+  /** The time zone of the caller's side. */
+  zone?: string | undefined;
   /** Runs before the call, when the offer can still be extended. */
   prepare?(runtime: Runtime): void;
   talk(caller: Talk): Promise<void>;
@@ -164,7 +173,7 @@ async function converse(
   let client: Awaited<ReturnType<Connect>> | undefined;
   try {
     plan.prepare?.(runtime);
-    const connecting = request.connect(runtime.url);
+    const connecting = request.connect(runtime.url, undefined, plan.zone);
     client = await within(connecting, request.timing.readyMs, 'call').catch((error: unknown) => {
       // A caller that arrives late is closed, so no browser stays behind.
       void connecting.then((late) => late.close()).catch(() => {});
@@ -175,6 +184,10 @@ async function converse(
     await plan.talk({
       offered: () => [...offered].sort(),
       capture: async () => client!.capture?.(),
+      async speak(utterance) {
+        await client!.speak(request.recording(utterance));
+        hear?.(utterance);
+      },
       async say(utterance, meanwhile) {
         // A turn that did not finish may still be working, so no further one is paid for.
         if (turns.at(-1)?.finished === false) throw new Error('The last turn did not finish');
@@ -217,6 +230,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
   const effects: Effect[] = [];
   const running: ReturnType<typeof startMcpServer>[] = [];
   const offered = new Set<string>();
+  const model = request.model ?? probeProviders[request.provider].model;
   try {
     const home = join(root, 'home');
     const cwd = join(root, 'work');
@@ -229,6 +243,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
         request.maxCostUsd,
         plan.turns * request.timing.maxMs,
         request.voice ? { voice: request.voice, language: request.language ?? 'de' } : undefined,
+        model,
       ),
     );
     let sources = 'config_version=1\n';
@@ -292,6 +307,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     const bound = boundUsd({ usage, until, atRest, ...billed });
     return {
       ...outcome,
+      model,
       effects,
       offered: [...offered].sort(),
       inputTokens,

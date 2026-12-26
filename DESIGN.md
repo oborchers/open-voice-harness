@@ -64,10 +64,27 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - It says the version, "What’s new", that the command runs on the computer that runs OVH, the command with "Copy", and a button to dismiss it. There is no button that updates.
 - Dismissed, it stays away in this browser until the next version.
 
+### Loaded skills
+
+- **Own row:** loading a skill is one row of its own, never part of a group of tool calls. It covers `skill_load` and a direct read of a listed `SKILL.md` from its start.
+- **Look:** grey like a tool call, with the book icon. Green stays with messages from outside.
+- **Words:** "Loading skill <name>", "Loaded skill <name>", "Couldn’t load skill <name>", else "Load skill <name>", with the state at the end of the row.
+- **Opened:** the short description of the skill, as it was when it was loaded, then the details of the call.
+
+### Messages from other sessions
+
+A reply of another session and a notice sent from outside read as messages of someone else, never as the assistant's own answer.
+
+- **Folded:** one line with an icon, "Message from" and the sender, the start of the text on one line and the time. It is folded the same way whether or not the model has passed it on. A tap opens the full text and, for a reply, the server, "View … call" and "Result details". Keyboard and screen reader work as for a tool call, and the line is at least 44 px high.
+- **Open question:** a question that still waits for the user is shown in full and cannot be folded. Once it is answered or gone, it folds like the others. In a conversation that is not selected, a question stays in full, because its state is not known there.
+- **Colour:** the accent colour of the brand, as a tint with a stripe on the left edge and on the sender. No further colour. Text keeps a contrast of at least 4.5:1 in both themes, and the icon, the words "Message from" and the stripe tell it apart without colour.
+- **Outside the fold:** pictures, files and cards of texts stay visible.
+- **Sender:** a reply names what the server reports as `sender`, else the server. The name is only a claim, so the opened message always says which server it came from. Nothing is read from free text.
+- **Jumps:** a jump from the inbox, "Tasks" or "View … call" opens the target line.
+
 ### Files from another agent
 
-- **Message:** a notice with files is one contribution in the conversation: "Message from" the sender with the time, the text, then each picture as a thumbnail or the file as a download. A tap enlarges a picture. The inbox details show the same files.
-- **Sender:** the name is the one the sender reports, so it is always introduced by "Message from" and cannot read as the assistant's own answer.
+- **Message:** a notice with files is one contribution in the conversation: the folded message, then each picture as a thumbnail or the file as a download. A tap enlarges a picture. The inbox details show the same files.
 
 ### Artifact
 

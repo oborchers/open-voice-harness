@@ -818,9 +818,7 @@ test('a profile that still names a transport or audio format is told which line 
     ['transport', 'websocket'],
     ['audioFormat', 'pcm24'],
   ] as const)
-    expect(() => select({ [key]: value })).toThrow(
-      `Delete the line "${key} = ..." from [profile.live.adapters.gpt-live]`,
-    );
+    expect(() => select({ [key]: value })).toThrow(`Invalid adapter setting: ${key}`);
   expect(() => select({}, { standbyAfterSeconds: 4 })).toThrow('timeout');
 });
 test('unclaimed, stale and duplicate offers cannot create extra provider sessions', async () => {

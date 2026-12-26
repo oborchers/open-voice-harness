@@ -13,6 +13,7 @@ import { gate, liveProviders } from '../../scripts/release-gate';
 import { record, type Report, type SlotResult } from '../../scripts/release-results';
 import { coreFlows, coreSlots, flowRuns, type FlowRun } from '../live/tool-choice/flows';
 import type { OfferResult } from '../live/tool-choice/offer';
+import { newSetup } from '../live/tool-choice/new-setup';
 import { providerIds } from '../live/tool-choice/providers';
 import type { RunResult } from '../live/tool-choice/run';
 
@@ -31,7 +32,7 @@ const passing = (provider: FlowRun['provider'] = 'gpt-live'): FlowRun[] =>
   coreSlots().flatMap((slot) =>
     Array.from({ length: slot.runs }, () => ({
       provider,
-      model: 'model',
+      model: newSetup(provider).model,
       case: slot.case,
       input: slot.input,
       hit: true,
@@ -205,6 +206,25 @@ test('an exception with a reason lets one case through and stays visible', () =>
   });
 });
 
+test('takes no result of another model than the one of a new setup', () => {
+  folder((path) => {
+    const runs = passing();
+    record([report(runs)], path);
+    const file = join(path, 'gpt-live.json');
+    const before = readFileSync(file, 'utf8');
+    const other = runs.map((run) => ({ ...run, model: 'gpt-live-1.1' }));
+    expect(() => record([report(other)], path)).toThrow('Runs with gpt-live-1.1');
+    expect(readFileSync(file, 'utf8')).toBe(before);
+
+    writeFileSync(file, before.replaceAll(newSetup('gpt-live').model, 'gpt-live-1.1'));
+    const { open, lines } = check(path);
+    expect(open).toEqual(['gpt-live']);
+    expect(lines).toContain(
+      `  own-de speech: made with gpt-live-1.1, not the default model ${newSetup('gpt-live').model}`,
+    );
+  });
+});
+
 test('adds up parallel partial runs, replaces only what they hold and keeps no content', () => {
   folder((path) => {
     record([report(passing())], path);
@@ -216,7 +236,7 @@ test('adds up parallel partial runs, replaces only what they hold and keeps no c
       flow: 'none',
       case: 'none-de',
       input: 'typed',
-      model: 'model',
+      model: newSetup('gpt-live').model,
       ...stamp,
       runs: 4,
       hits: 3,
@@ -292,6 +312,7 @@ function tree(root: string) {
         $defs: { Input: { properties: { a: { description: field } } }, Body: { route } },
         'x-agent-tools': { status: { input: 'Input', description } },
         'x-builtins': {},
+        'x-typed-tools': {},
         'x-mcp': {},
         'x-routes': { '/v1': { body: { $ref: '#/$defs/Body' } } },
       }),

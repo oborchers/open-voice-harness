@@ -1,15 +1,21 @@
 import { expect, test } from 'bun:test';
+import type { ReceptionReport } from '../../apps/web/platform/media-log';
 import { rtcSilence } from '../../apps/web/platform/rtc-silence';
-import { rtcFixture } from './rtc-fixture';
+import { RtcReception } from '../../apps/web/platform/rtc-reception';
+import { webkitAudio } from '../fixtures/webkit-audio';
 
 // The loss itself only shows on an iPhone, so these tests fix the setup, not what is heard.
 // Measurement and its limits: docs/iphone-call-test.md#start-of-playback.
 
-test('the silent sound is its own element with a running track at zero gain, and ends completely', () => {
-  const connections: unknown[] = [];
+/** The silent track on a phone's element, whose plays the test counts. */
+function silentTrack() {
+  const phone = webkitAudio();
+  const element = phone.tap(() => phone.element());
   const done: string[] = [];
+  const connections: unknown[] = [];
   const track = { stop: () => done.push('track') };
-  const destination = { stream: { getTracks: () => [track] } };
+  const stream = { getTracks: () => [track] };
+  const destination = { stream };
   const mute = {
     gain: { value: 1 },
     connect: (to: unknown) => connections.push(to),
@@ -23,107 +29,143 @@ test('the silent sound is its own element with a running track at zero gain, and
     start: () => done.push('start'),
     stop: () => done.push('stop'),
   };
-  const audio = {
-    autoplay: false,
-    muted: false,
-    srcObject: null as unknown,
-    setAttribute: (name: string) => done.push(name),
-    play: () => {
-      done.push('play');
-      return Promise.resolve();
-    },
-    pause: () => done.push('pause'),
-  };
   const context = Object.assign(new EventTarget(), {
     state: 'running',
     createMediaStreamDestination: () => destination,
     createOscillator: () => tone,
     createGain: () => mute,
   });
-  const change = (state: string) => {
-    context.state = state;
-    context.dispatchEvent(new Event('statechange'));
+  const play = element.play;
+  let plays = 0;
+  let refusal: DOMException | undefined;
+  element.play = () => {
+    plays++;
+    return refusal ? Promise.reject(refusal) : play();
   };
-  const silence = rtcSilence(
-    context as unknown as AudioContext,
-    audio as unknown as HTMLAudioElement,
-  );
-  expect(mute.gain.value).toBe(0);
-  expect(connections).toEqual([mute, destination]);
-  expect(audio.srcObject).toBe(destination.stream);
-  expect(audio.muted).toBe(false);
-  // It plays from its creation on, and again when the phone paused it.
-  expect(done).toEqual(['start', 'playsinline', 'play']);
-  silence.resume();
-  expect(done.at(-1)).toBe('play');
-  done.length = 0;
-  // An interruption of the phone ends: it plays again without being asked.
-  change('interrupted');
-  expect(done).toEqual([]);
-  change('running');
-  expect(done).toEqual(['play']);
-  done.length = 0;
-  silence.close();
-  expect(audio.srcObject).toBeNull();
-  expect(done).toEqual(['pause', 'stop', 'gain', 'track']);
-  change('running');
-  expect(done).toHaveLength(4);
-});
-
-test('a phone that refuses to play it does not break the call', async () => {
-  const stream = { getTracks: () => [] };
-  const node = { gain: { value: 1 }, connect: () => node, disconnect() {}, start() {}, stop() {} };
-  const context = Object.assign(new EventTarget(), {
-    state: 'suspended',
-    createMediaStreamDestination: () => ({ stream }),
-    createOscillator: () => node,
-    createGain: () => node,
-  });
-  let refusals = 0;
-  const audio = {
-    setAttribute() {},
-    play: () => {
-      refusals++;
-      return Promise.reject(new DOMException('tap first', 'NotAllowedError'));
+  const start = () =>
+    phone.tap(() =>
+      rtcSilence(
+        context as unknown as AudioContext,
+        element as unknown as HTMLAudioElement,
+        phone.document,
+      ),
+    );
+  return {
+    phone,
+    element,
+    done,
+    connections,
+    mute,
+    destination,
+    start,
+    get plays() {
+      return plays;
     },
-    pause() {},
+    refuse(error?: DOMException) {
+      refusal = error;
+    },
+    change(state: string) {
+      context.state = state;
+      context.dispatchEvent(new Event('statechange'));
+    },
   };
-  const silence = rtcSilence(
-    context as unknown as AudioContext,
-    audio as unknown as HTMLAudioElement,
-  );
+}
+const settle = () => Bun.sleep(0);
+
+test('the silent sound is its own element with a running track at zero gain, and ends completely', async () => {
+  const f = silentTrack();
+  const silence = f.start();
+  expect(f.mute.gain.value).toBe(0);
+  expect(f.connections).toEqual([f.mute, f.destination]);
+  expect(f.element.srcObject as unknown).toBe(f.destination.stream);
+  expect(f.element.muted).toBe(false);
+  expect(f.plays).toBe(1);
+  await settle();
+  expect(silence.state()).toBe('playing');
+  f.done.length = 0;
+  silence.close();
+  await settle();
+  expect(f.element.srcObject).toBeNull();
+  expect(f.done).toEqual(['stop', 'gain', 'track']);
+  f.change('running');
+  f.phone.visible(false);
+  expect(f.plays).toBe(1);
+});
+
+test('it plays again after a pause, a change of visibility and the return of the audio context', async () => {
+  const f = silentTrack();
+  const silence = f.start();
+  await settle();
+  // The page goes away right after the tap, and the phone stops the element.
+  f.phone.visible(false);
+  f.element.pause();
+  expect(f.element.paused).toBe(true);
+  await settle();
+  expect(f.element.paused).toBe(false);
+  expect(silence.state()).toBe('playing');
+  let plays = f.plays;
+  f.phone.visible(true);
+  expect(f.plays).toBe(++plays);
+  f.change('interrupted');
+  expect(f.plays).toBe(plays);
+  f.change('running');
+  expect(f.plays).toBe(++plays);
   silence.resume();
-  // Still suspended: nothing is tried again on its own.
-  context.dispatchEvent(new Event('statechange'));
-  await Promise.resolve();
-  expect(refusals).toBe(2);
+  expect(f.plays).toBe(plays + 1);
   silence.close();
 });
 
-test('it starts with the offer, before any voice, and stays while the voice is muted or stopped', async () => {
-  const f = rtcFixture();
-  await f.rtc.offer(f.stream);
-  expect(f.silences).toEqual([{ plays: 1, closed: 0 }]);
-  expect(f.audios.at(-1)!.srcObject ?? null).toBeNull();
-  await f.open();
-  const silence = f.silences.at(-1)!;
-  f.rtc.setSound(true);
-  f.rtc.stop();
-  await f.tick();
-  expect(f.audios.at(-1)!.muted).toBe(true);
-  expect(silence).toEqual({ plays: 1, closed: 0 });
+test('a phone that refuses it keeps the call, is asked once per pause and names the refusal', async () => {
+  const f = silentTrack();
+  f.refuse(new DOMException('tap first', 'NotAllowedError'));
+  const silence = f.start();
+  await settle();
+  expect(silence.state()).toBe('NotAllowedError');
+  // A pause, and no playing since: it is tried once, so a phone cannot make a loop.
+  f.element.onpause?.();
+  f.element.onpause?.();
+  await settle();
+  expect(f.plays).toBe(2);
+  f.refuse();
+  f.phone.tap(() => silence.resume());
+  await settle();
+  expect(silence.state()).toBe('playing');
+  silence.close();
 });
 
-test('it resumes with the playback, is new for a new connection and ends with the call', async () => {
-  const f = rtcFixture();
-  await f.open();
-  await f.rtc.resumePlayback();
-  expect(f.silences).toEqual([{ plays: 2, closed: 0 }]);
-  await f.open();
-  expect(f.silences).toEqual([
-    { plays: 2, closed: 1 },
-    { plays: 1, closed: 0 },
+test('without a refusal it names whether the element is paused or still starting', async () => {
+  const f = silentTrack();
+  f.refuse(new TypeError('no such output') as unknown as DOMException);
+  const silence = f.start();
+  await settle();
+  expect(silence.state()).toBe('Error');
+  silence.close();
+  const g = silentTrack();
+  const other = g.start();
+  // The phone has not reported playing yet.
+  expect(other.state()).toBe('starting');
+  g.element.paused = true;
+  expect(other.state()).toBe('paused');
+  other.close();
+});
+
+test('the report of an answer says whether the silent track played at its first sound', () => {
+  let state = 'paused';
+  const reports: ReceptionReport[] = [];
+  const reception = new RtcReception(
+    0,
+    () => 7,
+    (report) => reports.push(report),
+    () => state,
+  );
+  reception.mark('sound');
+  state = 'playing';
+  reception.mark('sound');
+  reception.quiet();
+  reception.mark('sound');
+  reception.quiet();
+  expect(reports).toEqual([
+    { connection: 0, soundMs: 7, silentTrack: 'paused', packetsDiscarded: 0 },
+    { connection: 0, soundMs: 7, silentTrack: 'playing', packetsDiscarded: 0 },
   ]);
-  f.rtc.closePeer();
-  expect(f.silences.at(-1)).toEqual({ plays: 1, closed: 1 });
 });

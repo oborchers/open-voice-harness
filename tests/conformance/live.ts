@@ -179,6 +179,7 @@ export function liveFixture(id: string, settings: LiveCase['settings']) {
           ...selection.resolved.detection,
           ...(recording
             ? {
+                callTime: profileText('The call time now.'),
                 options: {
                   ...selection.resolved.connection.options,
                   provider: { store: true },

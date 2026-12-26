@@ -16,7 +16,7 @@ import { Home, type HomeAuth } from './home';
 import { useMedia } from './hooks';
 import type { Ports } from './hooks';
 import { type LivePreferences } from './live-preferences';
-import { Thread } from './thread';
+import { FollowCallEnd, Thread } from './thread';
 import { UpdateNotice } from './update-notice';
 import { useInput } from './use-input';
 import type { Workspace } from './workspace';
@@ -26,15 +26,18 @@ function TranscriptFooter({
   ws,
   panels,
   ended,
+  inCall,
 }: {
   ws: Workspace;
   panels: Panels;
   ended: string | undefined;
+  inCall: boolean;
 }) {
   const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
   const unread = ws.historyFailed && !ws.items.length && !ws.destination?.unavailable;
   return (
     <>
+      <FollowCallEnd inCall={inCall} calling={ws.calling} />
       {unread && (
         <Button className="self-center" onClick={ws.retryHistory}>
           Try again
@@ -213,9 +216,10 @@ function ConversationContent({
           inCall={here}
           playing={state.playing === true}
           sentCount={ws.sentCount}
+          openQuestions={ws.openQuestions}
           edges={ws.edges}
           empty={emptyText(ws, here)}
-          footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} />}
+          footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} inCall={here} />}
           head={<ConversationHead ws={ws} />}
         />
       </ArtifactLayer>
@@ -241,12 +245,20 @@ function CallWarning({
   keepCall: (() => void) | undefined;
 }) {
   const message = state.idleWarning ?? state.providerWarning;
-  if (!message) return null;
+  const ended = state.phase === 'idle' && ['ended', 'call_ended'].includes(state.status);
   return (
-    <div className="flex items-center justify-center gap-2 px-4 py-1 text-sm text-warn">
-      <p role="status">{message}</p>
-      {state.idleWarning && <Button onClick={keepCall}>Continue</Button>}
-    </div>
+    <>
+      {/* A normal end shows no line. A screen reader still hears it. */}
+      <p role="status" className="sr-only">
+        {ended ? 'Call ended' : ''}
+      </p>
+      {message && (
+        <div className="flex items-center justify-center gap-2 px-4 py-1 text-sm text-warn">
+          <p role="status">{message}</p>
+          {state.idleWarning && <Button onClick={keepCall}>Continue</Button>}
+        </div>
+      )}
+    </>
   );
 }
 export interface ContentProps {

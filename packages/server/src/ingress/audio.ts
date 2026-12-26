@@ -19,6 +19,7 @@ import {
   VoiceReadyWaiters,
 } from './relay-output';
 import { VoiceRefresh } from './voice-refresh';
+import { VoiceKeys } from './voice-keys';
 import { VoiceIdle } from './voice-idle';
 import { VoiceLimits } from './voice-limits';
 import { CallGuard, CallOwnerMismatch } from './call-guard';
@@ -48,6 +49,7 @@ export class VoiceRelay implements AudioRelay {
   private readonly rtc: RtcRelay;
   private readonly work: WorkSignal;
   private readonly continuation: VoiceContinuation;
+  private readonly keys: VoiceKeys;
   constructor(private readonly options: RelayOptions) {
     this.channel = new AudioChannel(options, {
       status: () => ({ active: this.state.active, ready: this.state.ready }),
@@ -90,6 +92,7 @@ export class VoiceRelay implements AudioRelay {
     this.continuation = this.voiceContinuation();
     this.idle = this.voiceIdle();
     this.work = this.workSignal();
+    this.keys = new VoiceKeys(options);
     this.call = {
       work: this.work,
       continuation: this.continuation,
@@ -111,6 +114,7 @@ export class VoiceRelay implements AudioRelay {
     this.unsubscribe = options.live.subscribe((event) => {
       eventHandler(this.call, event);
       this.work.observe(event);
+      if (event.type === 'ready') this.keys.flush();
     });
   }
   private workSignal(): WorkSignal {
@@ -202,6 +206,12 @@ export class VoiceRelay implements AudioRelay {
     if (spoken) this.idle.hangUp.request();
     else this.endCall('call_ended', 'user_ended', 'call.tool');
     return true;
+  }
+  /** A call control of the model itself, which therefore knows what it turned off. */
+  modelControlCall(action: CallControlInput['action'], spoken: boolean): boolean {
+    const accepted = this.controlCall(action, spoken);
+    if (accepted && action !== 'hang_up') this.keys.pressed(action);
+    return accepted;
   }
   /** The model has the result of its call control, so a requested hang-up may take effect. */
   toolResultDelivered(): void {
@@ -340,6 +350,7 @@ export class VoiceRelay implements AudioRelay {
     this.idle.close();
     this.continuation.reset();
     this.work.stop();
+    this.keys.reset();
     this.state.started = false;
     closeProvider(this.call, reason);
     this.away.clear();
@@ -378,6 +389,7 @@ export class VoiceRelay implements AudioRelay {
     this.channel.closePending();
     this.unsubscribe();
     this.work.close();
+    this.keys.close();
     this.idle.dispose();
   }
 }

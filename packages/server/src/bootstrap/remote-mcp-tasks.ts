@@ -2,7 +2,6 @@ import {
   conversationId,
   externalEnvelope,
   extractResultImages,
-  markInboxRead,
   type Messages,
   type Store,
 } from '@ovh/core';
@@ -20,11 +19,18 @@ import type {
   TranscriptAttachment,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
-import { detailText, fields, noticeText } from './remote-mcp-text';
-import { pollDelay, retryDelay, sameTask } from './remote-mcp-pace';
-import { deadline, notSentView, pending, resultPage, source, taskView } from './remote-mcp-views';
+import { detailText, fields, noticeText, reportedSender } from './remote-mcp-text';
+import { nextTime, pollDelay, retryDelay, sameTask } from './remote-mcp-pace';
+import {
+  confirmed,
+  deadline,
+  notSentView,
+  pending,
+  resultPage,
+  source,
+  taskView,
+} from './remote-mcp-views';
 
-const longPollInterval = 15 * 60 * 1000;
 const pollTimeout = 60000;
 const maxTimerDelay = 2 ** 31 - 1;
 const pageSize = 10;
@@ -109,18 +115,19 @@ export class RemoteMcpTasks implements McpTaskPort {
         this.journal.save(call);
         return known;
       }
-      this.journal.save(call, task);
+      this.journal.save(confirmed(call), task);
       return callId;
     });
     this.schedule(id);
     return id;
   }
-  settleDispatch(callId: string, retry: boolean): void {
-    if (this.abort.signal.aborted) return;
+  settleDispatch(callId: string, retry: boolean): boolean {
+    if (this.abort.signal.aborted) return false;
     const call = this.read(callId);
-    if (call?.data.remoteTask?.state !== 'dispatching') return;
+    if (call?.data.remoteTask?.state !== 'dispatching') return false;
     if (retry) this.retry(callId, false);
     else this.journal.save(call);
+    return retry;
   }
   list(offset: number): JsonValue {
     const calls = this.journal.pending(this.options.sessionId, pageSize + 1, offset);
@@ -132,8 +139,8 @@ export class RemoteMcpTasks implements McpTaskPort {
   detail(callId: string, offset: number): JsonValue {
     const task = this.current(callId);
     if (!task) return notSentView(callId, this.read(callId)?.data) ?? { status: 'unavailable' };
-    const result = this.resultPage(callId, task, offset) ?? null;
-    this.markResultRead(callId);
+    const result = resultPage(callId, task, offset) ?? null;
+    this.conveyed(callId);
     // The same bounded text that reached the model as the outcome. A cut ends with the way to the rest.
     const text =
       !pending(task) && offset === 0 ? noticeText(callId, task.state, task.result) : undefined;
@@ -154,17 +161,13 @@ export class RemoteMcpTasks implements McpTaskPort {
   result(callId: string, offset: number): JsonValue | undefined {
     const task = this.current(callId);
     if (!task) return;
-    const page = this.resultPage(callId, task, offset);
-    if (page) this.markResultRead(callId);
+    const page = resultPage(callId, task, offset);
+    if (page) this.conveyed(callId);
     return page;
   }
-  private resultPage(callId: string, task: RemoteMcpTask, offset: number): JsonValue | undefined {
-    return resultPage(callId, task, offset);
-  }
-  private markResultRead(callId: string): void {
+  private conveyed(callId: string): void {
     const { store, sessionId } = this.options;
-    const entry = store.inbox.outcomeRevision(sessionId, parseId('call', callId));
-    if (entry) markInboxRead(store, sessionId, [entry]);
+    store.inbox.read.conveyedOutcome(sessionId, parseId('call', callId), 'mcp_result');
   }
   resultSource(callId: string): string | undefined {
     const task = this.current(callId);
@@ -185,19 +188,13 @@ export class RemoteMcpTasks implements McpTaskPort {
     // Keep the advertised retention time in the journal. Status comes from the server.
     const expiry = receipt.ttlMs === null ? null : Date.parse(receipt.createdAt) + receipt.ttlMs;
     return {
-      nextPollAt: this.nextTime(
+      nextPollAt: nextTime(
         { createdAt, taskId: receipt.taskId },
         pollDelay(receipt.pollIntervalMs, age),
+        now,
       ),
       expiresAt: expiry === null ? null : new Date(expiry).toISOString(),
     };
-  }
-  private nextTime(task: Pick<RemoteMcpTask, 'createdAt' | 'taskId'>, delay: number): string {
-    const now = Date.parse(this.options.clock.now());
-    const firstDayEnd = deadline(task.createdAt);
-    if (!task.taskId) return new Date(Math.min(now + delay, firstDayEnd)).toISOString();
-    const interval = now >= firstDayEnd ? Math.max(delay, longPollInterval) : delay;
-    return new Date(now + interval).toISOString();
   }
   private retry(callId: string, waitingForAuth: boolean): void {
     const open = this.open(callId);
@@ -209,7 +206,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     this.journal.save(call, {
       ...data,
       retries: count + 1,
-      nextPollAt: this.nextTime(task, retryDelay(count)),
+      nextPollAt: nextTime(task, retryDelay(count), Date.parse(this.options.clock.now())),
       ...(waitingForAuth ? { waitingForAuth: true } : {}),
     });
     this.schedule(callId);
@@ -357,7 +354,9 @@ export class RemoteMcpTasks implements McpTaskPort {
       const data = { ...task, state, account: account ?? task.account };
       delete data.waitingForAuth;
       const kept = result === undefined ? undefined : extractResultImages(result, this.keepImage);
-      this.journal.save(call, kept === undefined ? data : { ...data, result: kept.value });
+      // A repeat answered with its stored result confirms the delivery as a receipt does.
+      const owner = state === 'completed' || state === 'failed' ? confirmed(call) : call;
+      this.journal.save(owner, kept === undefined ? data : { ...data, result: kept.value });
       this.notice(callId, task, state, kept?.value, kept?.attachments);
     });
     this.timers.get(callId)?.();
@@ -372,6 +371,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     attachments?: TranscriptAttachment[],
   ): void {
     const { store, clock, sessionId } = this.options;
+    const sender = reportedSender(result);
     this.messages.toolResult(
       task.server,
       externalEnvelope(store, sessionId, {
@@ -385,6 +385,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         kind: 'task_reply',
         callId: parseId('call', callId),
         source: task.server,
+        ...(sender && { sender }),
         tool: task.tool,
         state,
         detail: result === undefined ? `Call ID: ${callId}` : detailText(callId, result),

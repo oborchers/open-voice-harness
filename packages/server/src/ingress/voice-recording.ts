@@ -13,7 +13,7 @@ import type {
   TranscriptEntry,
 } from '@ovh/core/contracts';
 import { restoration } from './summary-context';
-import { voiceContext } from './voice-context';
+import { connectionContext } from './voice-context';
 
 interface ConnectionContext {
   store: Store;
@@ -23,7 +23,7 @@ interface ConnectionContext {
   resolved: ResolvedLive;
   profile: RuntimeConfig['profile'];
   live: LiveAdapter;
-  input(): LiveConnect;
+  input(timeZone?: string): LiveConnect;
 }
 type Gap = LiveRecordingCheckpoint['missing'][number];
 type VoiceInput = LiveConnect & { stateBrief: ExternalEnvelope };
@@ -37,6 +37,7 @@ export function connectVoiceProvider(
     waiting(): void;
     failed(error: unknown): void;
     callId?: string | undefined;
+    timeZone?: string | undefined;
   },
 ): void {
   const { store, resolved, profile, live, sessionId } = context;
@@ -46,7 +47,7 @@ export function connectVoiceProvider(
     try {
       store.recordEvent(sessionId, 'call.startup', { phase: 'context_preparing' });
       const input = {
-        ...context.input(),
+        ...context.input(callbacks.timeZone),
         ...resolved.detection,
         providerGen,
         ...(profile.idle ? { idle: profile.idle } : {}),
@@ -74,11 +75,16 @@ export function connectVoiceProvider(
   } else start(source);
 }
 
-/** The brief carries the shown text, so it is not injected again for this connection. */
+/**
+ * The brief carries the shown text, so it is not injected again for this connection. The versions
+ * it carries are read once the connection is ready, also when another text is on screen by then.
+ */
 function connectionState(store: Store, id: SessionId, providerGen: number): ExternalEnvelope {
   const shown = store.artifacts.current(id);
   if (shown) store.voice.artifactInContext(shown.id, shown.data.revision, providerGen);
-  return voiceContext(store, id, true);
+  const { content, refs } = connectionContext(store, id);
+  store.voice.holdBrief(id, providerGen, refs);
+  return content;
 }
 
 function openVoiceUsage(

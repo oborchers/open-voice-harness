@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
-import { artifactRead, conversationId, markInboxRead, OperatorInbox } from '@ovh/core';
+import { artifactRead, conversationId, OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { ArtifactInput, ExternalEnvelope, LiveAdapter } from '@ovh/core/contracts';
 import { artifactTool } from '../../packages/agents/src/artifact';
 import { artifactPorts } from '../../packages/server/src/bootstrap/artifacts';
 import { VoiceArtifactChanges } from '../../packages/server/src/ingress/voice-artifact';
-import { briefRead } from '../../packages/server/src/ingress/voice-context';
+import { briefRefs, connectionContext } from '../../packages/server/src/ingress/voice-context';
 import { clock, harness } from './helpers';
 
 const none = {};
@@ -113,7 +113,7 @@ test('an unread choice survives a state brief that repeats the text', () => {
   const made = s.receive();
   s.inbox.setRead(made.id, { readState: 'read', readRevision: 1 });
   s.inbox.setRead(made.id, { readState: 'unread', readRevision: 1 });
-  markInboxRead(s.store, s.session, briefRead(made));
+  s.store.inbox.read.conveyed(s.session, briefRefs(made), 'call_brief');
   expect(s.unread()).toBe(1);
 });
 
@@ -170,9 +170,29 @@ test('the text in the brief of a ready connection is read, a longer one is only 
     ['x'.repeat(16_001), 1],
   ] as const) {
     const s = call();
-    const made = s.receive('Brief', text);
-    s.store.voice.artifactInContext(made.id, 1, 0);
+    s.receive('Brief', text);
+    s.store.voice.holdBrief(s.session, 0, connectionContext(s.store, s.session).refs);
     s.changes.event(ready);
     expect(s.unread()).toBe(left);
   }
+});
+
+test('the brief stands for the text that it carried, not for the one on screen at ready', () => {
+  const s = call();
+  const carried = s.receive('Carried', 'One');
+  s.store.voice.holdBrief(s.session, 0, connectionContext(s.store, s.session).refs);
+  const next = s.receive('Next', 'Two');
+  s.changes.event(ready);
+  expect(s.inbox.detail(carried.id, 0)?.item.readState).toBe('read');
+  expect(s.inbox.detail(next.id, 0)?.item.readState).toBe('unread');
+});
+
+test('a late confirmation leaves a version that arrived after the injection unread', async () => {
+  const s = call();
+  s.changes.start();
+  const made = s.receive();
+  await Promise.resolve();
+  s.store.artifacts.change(made, { revision: 1, text: 'Two' }, sent);
+  s.changes.event({ type: 'injectAck', providerGen: 0, id: `${made.id}_1`, mode: 'silent' });
+  expect(s.unread()).toBe(1);
 });

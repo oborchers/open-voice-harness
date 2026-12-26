@@ -657,6 +657,9 @@ test('typed text, progress and own answers need a connected peer', async () => {
   const offset = s.events.length;
   expect(s.live.sendText(typed)).toBe(true);
   expect(s.commands(offset)).toEqual([said(['Hallo'])]);
+  const contextual = s.events.length;
+  expect(s.live.sendText(typed, undefined, profileText('Typed at 21:00.'))).toBe(true);
+  expect(s.commands(contextual)).toEqual([said(['Typed at 21:00.', 'Hallo'])]);
   expect(s.live.appendAssistant(undefined, envelope(s.time, 'answer', 'typed', 'Yes.'))).toBe(true);
   s.receive(google.status('idle'));
   s.time.advance(0);
@@ -715,7 +718,7 @@ test('relay clears the playback epoch on provider interruption and ends a limite
         live: { adapter: 'gemini-live', adapters: { 'gemini-live': { transport: 'webrtc' } } },
       },
     }),
-  ).toThrow('Delete the line "transport = ..." from [profile.live.adapters.gemini-live]');
+  ).toThrow('Invalid adapter setting: transport');
   const relay = new VoiceRelay({
     store,
     sessionId: id,

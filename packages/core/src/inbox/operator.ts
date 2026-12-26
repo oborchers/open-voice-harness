@@ -8,6 +8,8 @@ import type {
   InboxItem,
   InboxKind,
   InboxReadChange,
+  InboxSeen,
+  InboxSeenReport,
   InboxResult,
   InboxStatus,
   InboxNotice,
@@ -160,12 +162,28 @@ export class OperatorInbox {
       if (!item) return;
       if (change.readRevision !== this.revision(item))
         throw new Conflict('Inbox content changed; open the current detail before marking it');
-      if (this.rows.preferences.state(id, change.readRevision) !== change.readState) {
-        this.rows.preferences.set(id, change.readRevision, change.readState);
-        this.store.recordEvent(item.sessionId, 'inbox.changed', {});
-      }
+      this.rows.read.choose(
+        item.sessionId,
+        { id, revision: change.readRevision },
+        change.readState,
+      );
       return this.describe(item);
     });
+  }
+
+  /**
+   * What the user saw on a visible page. Unknown entries and older versions are ignored. The
+   * answer says how the others stand now, which stays unread where the user chose that.
+   */
+  seen({ items }: InboxSeenReport): InboxSeen {
+    return this.store.transaction(() => ({
+      items: items.flatMap(({ id, readRevision }) => {
+        const item = this.find(id);
+        if (!item || this.revision(item) !== readRevision) return [];
+        this.rows.read.seen(item.sessionId, [{ id, revision: readRevision }]);
+        return [this.describe(item)];
+      }),
+    }));
   }
 
   status(): InboxStatus {

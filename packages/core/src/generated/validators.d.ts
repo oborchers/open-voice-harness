@@ -105,6 +105,8 @@ export function AgentSubmitInput(data: unknown): data is import('../contracts/ge
 export function AgentWorkingFolderInput(data: unknown): data is import('../contracts/generated').AgentWorkingFolderInput;
 export function AgentWorkingFolder(data: unknown): data is import('../contracts/generated').AgentWorkingFolder;
 export function AgentTaskInput(data: unknown): data is import('../contracts/generated').AgentTaskInput;
+export function TypedApprovalModeInput(data: unknown): data is import('../contracts/generated').TypedApprovalModeInput;
+export function TaskFollowUpInput(data: unknown): data is import('../contracts/generated').TaskFollowUpInput;
 export function AnswerInput(data: unknown): data is import('../contracts/generated').AnswerInput;
 export function StatusInput(data: unknown): data is import('../contracts/generated').StatusInput;
 export function MessagePriority(data: unknown): data is import('../contracts/generated').MessagePriority;
@@ -199,6 +201,7 @@ export function SearchConfig(data: unknown): data is import('../contracts/genera
 export function WebFetchConfig(data: unknown): data is import('../contracts/generated').WebFetchConfig;
 export function TranscriptAttachment(data: unknown): data is import('../contracts/generated').TranscriptAttachment;
 export function TranscriptTiming(data: unknown): data is import('../contracts/generated').TranscriptTiming;
+export function LoadedSkill(data: unknown): data is import('../contracts/generated').LoadedSkill;
 export function TranscriptToolEvent(data: unknown): data is import('../contracts/generated').TranscriptToolEvent;
 export function TranscriptInput(data: unknown): data is import('../contracts/generated').TranscriptInput;
 export function TranscriptEntry(data: unknown): data is import('../contracts/generated').TranscriptEntry;
@@ -217,6 +220,9 @@ export function InboxDetail(data: unknown): data is import('../contracts/generat
 export function InboxReadState(data: unknown): data is import('../contracts/generated').InboxReadState;
 export function InboxReadFilter(data: unknown): data is import('../contracts/generated').InboxReadFilter;
 export function InboxReadChange(data: unknown): data is import('../contracts/generated').InboxReadChange;
+export function InboxVersion(data: unknown): data is import('../contracts/generated').InboxVersion;
+export function InboxSeenReport(data: unknown): data is import('../contracts/generated').InboxSeenReport;
+export function InboxSeen(data: unknown): data is import('../contracts/generated').InboxSeen;
 export function InboxCount(data: unknown): data is import('../contracts/generated').InboxCount;
 export function InboxStatus(data: unknown): data is import('../contracts/generated').InboxStatus;
 export function InboxHidden(data: unknown): data is import('../contracts/generated').InboxHidden;

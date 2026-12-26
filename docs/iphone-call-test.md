@@ -111,6 +111,17 @@ microphone first plays the sound quietly or not at all.
    play during the sound. Pass: you hear the whole hang-up sound and the file plays
    through the speaker.
 
+## Check the first words of a call that goes to the background
+
+This needs a physical iPhone and an approved call that reaches a provider.
+
+1. Start a call and at once switch to another app, before the connection sound.
+   Stay there until the first answer is over, or let the assistant greet first.
+2. Pass: you hear the first word of the first answer.
+3. Repeat it and lock the screen instead of switching the app.
+4. In the server's session log, find the first reception report with `soundMs` and
+   record its `silentTrack`. Fail: a missing first word, or any value but `playing`.
+
 ## Check the sound key without a provider call
 
 This probe needs no paid call. Use the call test log from **Settings → Device**.
@@ -139,8 +150,8 @@ This probe needs no paid call. Use the call test log from **Settings → Device*
    `GET /v1/call` response.
 2. On the computer, choose **End call** for that call. Confirm that
    `POST /v1/call/{callId}/end` for the recorded call ID returns
-   `{"ended": true}`. Check for `{"call": null}` in a fresh status response. Check that the iPhone stops capture and shows **Call ended** in
-   the call view. Look for **The call ended.** Correlate
+   `{"ended": true}`. Check for `{"call": null}` in a fresh status response. Check that the iPhone stops capture, that the call bar is gone and that
+   no line about the end appears. Correlate
    the end time with the server events for the
    provider connection. Record a close observation such as `live.closed`, or
    mark closure unconfirmed if you only have `provider.close_requested`.
@@ -212,8 +223,9 @@ without a silent track and nothing with one. Desktop WebKit does not show the
 loss at the loudspeaker, so the desktop tests cannot show it.
 
 The web app therefore plays a silent track on an element of its own for as long as
-a media connection lasts, and starts it again when the phone ends an interruption
-([`rtc-silence.ts`](../apps/web/platform/rtc-silence.ts)). The voice element is
+a call lasts ([`rtc-silence.ts`](../apps/web/platform/rtc-silence.ts)). It starts
+in the tap that starts the call. It plays again after a pause, after a change of
+the page's visibility and when the audio context returns. The voice element is
 muted after an interruption, and WebKit stops the tracks of a muted element
 ([`updateRenderer`][webkit-update-renderer]). In the measurement a silent track
 in the voice element lost as little after muting as one of its own, so muting is
@@ -224,7 +236,32 @@ silent track: the first word of the first answer was heard in each, interrupting
 worked and so did a request to another session. This was heard by ear, not
 recorded.
 
+On 2026-12-26 the first words were missing once with the page hidden from shortly
+after the server's greeting until after the first answer. The answer was received
+in full. The silent track then started only with the media connection, so probably
+while the page was hidden. What WebKit's source says about that:
+
+- A page that is hidden suspends an element that is not yet audibly playing
+  ([`visibilityChanged`][webkit-visibility]). The cause on the phone is not proven,
+  but this rule would leave the silent track paused.
+- `play()` on an element with a media stream is not refused because the page is
+  hidden ([hidden page rule][webkit-hidden-play]), and a page that captures may
+  call it without a tap ([permission][webkit-capture-play]). So the track can be
+  started again from the background.
+- An app in the background interrupts video and Web Audio, not an audio element
+  ([iOS restrictions][webkit-ios-restrictions]).
+
+The microphone is also taken off the sender for a moment before the first sound.
+The capture stays on meanwhile, and calls with the first word heard did the same.
+
+The call's reception report names the state of the silent track at the first sound
+of each answer as `silentTrack`.
+
 Not measured: muting after sound has already played, a lock screen, another app's
 audio and Bluetooth.
 
+[webkit-visibility]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/html/MediaElementSession.cpp#L317-L353
+[webkit-hidden-play]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/html/MediaElementSession.cpp#L1258-L1275
+[webkit-capture-play]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/html/MediaElementSession.cpp#L508-L515
+[webkit-ios-restrictions]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/platform/audio/ios/MediaSessionManagerIOS.mm#L89-L91
 [webkit-update-renderer]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/platform/mediastream/AudioTrackPrivateMediaStream.cpp

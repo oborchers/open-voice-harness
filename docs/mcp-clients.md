@@ -37,6 +37,26 @@ public HTTPS URL, enable [remote OAuth for REST and MCP](runtime-contract.md#rem
 Personal bearer tokens stay on the loopback API. See
 [the listener contract](runtime-contract.md#separate-local-api-listener).
 
+## Sign-in to other servers
+
+This section is about the other direction: OVH as the client of a server with `oauth = true`.
+
+### Renewal of a sign-in
+
+When the server states how long its access lasts, OVH renews it in the last third of
+that time. A message to the server starts the renewal and goes on at once with the access
+it has. There is no timer: an unused server is not renewed, and a reconnecting event
+stream does not count as use.
+
+If the renewal fails for now, the current access stays in use until it expires, and the
+next message after 30 seconds tries again. After the expiry, a refused request renews
+and waits, as for a server that states no lifetime.
+
+The service and the command line share one stored sign-in per server and renew it one at a
+time. A connected client takes over a renewal of the same sign-in without reconnecting, so
+its requests in flight go on. A provider that refuses a refresh token ends the sign-in only when no newer one is
+stored.
+
 ## Send and fetch files
 
 A file never goes into a tool argument. The agent declares it, sends the raw bytes to the
@@ -220,6 +240,11 @@ A different tool can use its own argument, for example
 `idempotency_keys = { enqueue_research = "operation_key" }`. OVH validates the
 arguments, fills a missing key with its durable call ID, and stores them before
 handoff. Recovery repeats the exact arguments using the original account.
+When a voice or typed call gets no receipt, for example after an HTTP 503, the
+model learns that the request is `dispatching`, that OVH repeats it and that it
+must not send it again. The conversation shows the call as waiting for a reply.
+The first repeat follows after five seconds, later ones up to a minute apart,
+for at most 24 hours. After that the outcome is `unknown`.
 Removing the declaration stops pending receipt recovery. Without it, an ambiguous
 call remains unknown and is not sent again. An empty map disables this recovery.
 Status checks for an acknowledged task do not require a replay guarantee.

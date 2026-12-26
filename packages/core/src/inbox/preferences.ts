@@ -8,7 +8,7 @@ export function readPredicate(mode: InboxReadFilter, id: string, revision: strin
   return mode === 'read' ? read : `NOT ${read}`;
 }
 
-/** A preference follows the single owner, not a browser or model reader. */
+/** A preference follows the single owner, not a browser or model reader. ReadState writes it. */
 export class InboxPreferences {
   constructor(private readonly db: DatabasePort) {}
 
@@ -28,48 +28,6 @@ export class InboxPreferences {
         )
         .get(...values) as { total: number }
     ).total;
-  }
-
-  /** Marks every entry of the query read at its current revision and returns how many changed. */
-  markAllRead(query: { sql: string; values: (string | number | null)[] }): number {
-    const { sql, values } = query;
-    this.db
-      .query(
-        `INSERT INTO inbox_read_preferences(record_id,revision,state)
-      SELECT id,revision,'read' FROM (${sql}) items
-      WHERE NOT EXISTS (SELECT 1 FROM inbox_read_preferences p
-        WHERE p.record_id=items.id AND p.revision=items.revision AND p.state='read')
-      ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state=excluded.state`,
-      )
-      .run(...values);
-    return (this.db.query('SELECT changes() AS total').get() as { total: number }).total;
-  }
-
-  /**
-   * Marks a newer revision read. Retrieval also clears an explicit unread choice for this
-   * revision. History that a model sees again on every turn keeps that choice.
-   */
-  markRead(id: string, revision: number, keepChoice = false): boolean {
-    this.db
-      .query(
-        `INSERT INTO inbox_read_preferences(record_id,revision,state)
-      SELECT id,?,'read' FROM records WHERE id=?
-        ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state='read'
-        WHERE inbox_read_preferences.revision<excluded.revision
-          OR (?=0 AND inbox_read_preferences.revision=excluded.revision
-            AND inbox_read_preferences.state!='read')`,
-      )
-      .run(revision, id, keepChoice ? 1 : 0);
-    return (this.db.query('SELECT changes() AS total').get() as { total: number }).total > 0;
-  }
-
-  set(id: string, revision: number, state: 'read' | 'unread'): void {
-    this.db
-      .query(
-        `INSERT INTO inbox_read_preferences(record_id,revision,state) VALUES(?,?,?)
-        ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state=excluded.state`,
-      )
-      .run(id, revision, state);
   }
 }
 

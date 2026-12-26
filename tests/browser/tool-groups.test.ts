@@ -26,15 +26,15 @@ const layouts = [
     device: 'mobile',
     width: 390,
     height: 844,
-    failing: 'skill_load',
+    failing: 'read',
     unknown: 'status',
-    summary: 'Loading skill missing-skill, Listed skills …',
+    summary: 'Calling read, Listed skills …',
   },
 ] as const;
 const toolArgs: Record<string, object> = {
   mcp_discover: { query: '' },
   skills_list: { offset: 0 },
-  skill_load: { name: 'missing-skill' },
+  read: { path: 'missing-file.txt' },
   status: statusArgs(`task_${'9'.repeat(26)}`),
 };
 
@@ -196,11 +196,14 @@ for (const layout of layouts) {
         text: 'A reply arrived after the second round.',
         toolEvent: { kind: 'task_reply', tool: 'skills_list', callId, state: 'completed' },
       });
-      const reply = page.getByText('A reply arrived after the second round.', { exact: true });
-      await reply.waitFor();
+      // The reply is one folded message, whose text shows as its preview.
+      const message = page.locator('[data-session-message]');
+      const reply = message.locator(':scope > summary');
+      await reply.getByText('A reply arrived after the second round.', { exact: true }).waitFor();
       expect(await reply.count()).toBe(1);
       expect(await groups.count()).toBe(2);
       await first.getByText('2 failed · reply received', { exact: true }).waitFor();
+      await reply.click();
       await page.getByRole('link', { name: 'View skills_list call' }).click();
       const call = page.locator(`#tool-${callId}`);
       expect(await call.evaluate((node) => (node as HTMLDetailsElement).open)).toBe(true);

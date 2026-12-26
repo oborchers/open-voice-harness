@@ -178,7 +178,7 @@ function runtimeAdapters(
 function callPorts(audio: () => VoiceRelay) {
   return {
     controlCall: (action: CallControlInput['action'], spoken: boolean) =>
-      audio().controlCall(action, spoken),
+      audio().modelControlCall(action, spoken),
   };
 }
 

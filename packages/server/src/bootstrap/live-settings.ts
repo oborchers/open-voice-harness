@@ -25,6 +25,7 @@ import {
 } from './live-settings-profile';
 import {
   browserSettingsStorage,
+  currentLive,
   loadLive,
   savedGroup,
   type SettingsLocation,
@@ -83,7 +84,13 @@ function liveSettings(
   const sounds = earconSettings(base, earconPaths);
   const issues = new Map<string, string>();
   let overrides = base.values.profile.live.adapter
-    ? loadLive(stored.live, base.values.profile, defs, registry, issues)
+    ? loadLive(
+        currentLive(stored.live, location.warnings),
+        base.values.profile,
+        defs,
+        registry,
+        issues,
+      )
     : {};
   let soundOverrides = savedGroup('sound', stored.earcons, sounds.validate, {});
   let limits = savedGroup('call limits', stored.callLimits, parseCallLimitsInput, {});

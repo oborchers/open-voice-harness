@@ -331,6 +331,10 @@ export type AudioControl =
             string,
             string
           ];
+      /**
+       * IANA zone of the client, such as Europe/Berlin, for the local time that the model gets. Omit it, or send an unknown name, to use the zone of the server.
+       */
+      timeZone?: string;
     }
   | {
       type: "clear";
@@ -459,6 +463,10 @@ export type AudioControl =
          * The page first measured sound in the received audio, ahead of local muting.
          */
         soundMs?: number;
+        /**
+         * State of the silent track that keeps the phone's output running, when `soundMs` was measured: `playing`, or why it did not play: `paused`, `starting` or the name of the refusal.
+         */
+        silentTrack?: string;
         /**
          * Packets the receiver discarded since the previous report.
          */
@@ -721,6 +729,10 @@ export type LiveEvent =
       providerGen: number;
       reason: "time_limit" | "cost_limit";
     };
+/**
+ * The listed skill that a call loads, as it was described at that time.
+ */
+export type LoadedSkill = {name: string; summary: string};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ApprovalScope".
@@ -1594,6 +1606,10 @@ export interface TypedMessageInput {
         AttachmentId,
         AttachmentId
       ];
+  /**
+   * IANA zone of the client, such as Europe/Berlin, for the local time that the model gets with this message. Omit it, or send an unknown name, to use the zone of the server. The stored message does not keep it.
+   */
+  timeZone?: string;
 }
 /**
  * A text shown beside one conversation. At most one artifact of a conversation is open.
@@ -2842,6 +2858,10 @@ export interface LiveConnect {
   summaryBrief?: ExternalEnvelope;
   historyBoundary?: ProfileText;
   historyBrief?: ExternalEnvelope;
+  /**
+   * The line with the caller's local time, which the instructions hold too. A session that keeps older instructions, as a fork of a recording does, gets it appended.
+   */
+  callTime?: ProfileText;
   contextRenewalRatio?: number;
   startSensitivity?: "low" | "high";
   endSensitivity?: "low" | "high";
@@ -3222,6 +3242,7 @@ export interface ToolCallData {
   providerGen: number;
   toolRoundId?: string;
   displayName?: string;
+  skill?: LoadedSkill;
   name: string;
   source?: string;
   input: JsonValue;
@@ -3749,6 +3770,30 @@ export interface AgentTaskInput {
    * task_ ID of the task.
    */
   task_id: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedApprovalModeInput".
+ */
+export interface TypedApprovalModeInput {
+  /**
+   * get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app.
+   */
+  mode: "get" | "ask" | "auto";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskFollowUpInput".
+ */
+export interface TaskFollowUpInput {
+  /**
+   * task_ ID of the running task to follow up.
+   */
+  id: string;
+  /**
+   * The follow-up in the user's own words.
+   */
+  text: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4960,12 +5005,26 @@ export interface TranscriptAttachment {
   problem?: string;
 }
 /**
+ * The listed skill that a call loads, as it was described at that time.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LoadedSkill".
+ */
+export interface LoadedSkill1 {
+  name: string;
+  summary: string;
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TranscriptToolEvent".
  */
 export interface TranscriptToolEvent {
   kind: "tool_call" | "tool_result" | "task_reply" | "agent_call" | "agent_result";
   source?: string;
+  /**
+   * Who answered, as the server reports it. A name only, which grants nothing.
+   */
+  sender?: string;
   tool: string;
   title?: string;
   /**
@@ -4975,6 +5034,7 @@ export interface TranscriptToolEvent {
   executionRoute?: AgentExecutionRoute;
   displayName?: string;
   toolRoundId?: string;
+  skill?: LoadedSkill1;
   /**
    * The artifact this call opened.
    */
@@ -5014,7 +5074,7 @@ export interface TranscriptInput {
   origin: "voice" | "typed" | "agent";
   hearing: "received" | "uncertain" | "heard" | "played" | "interrupted";
   /**
-   * Who sent the files of this message.
+   * Who sent this message. Set only for a message from outside the runtime.
    */
   sender?: string;
   attachments?: TranscriptAttachment[];
@@ -5043,7 +5103,7 @@ export interface TranscriptEntry {
   origin: "voice" | "typed" | "agent";
   hearing: "received" | "uncertain" | "heard" | "played" | "interrupted";
   /**
-   * Who sent the files of this message.
+   * Who sent this message. Set only for a message from outside the runtime.
    */
   sender?: string;
   attachments?: TranscriptAttachment[];
@@ -5284,6 +5344,40 @@ export interface InboxReadChange {
    * Content revision. Zero for messages, the exact outcome transcript sequence for results.
    */
   readRevision: number;
+}
+/**
+ * One inbox entry at the content revision that was on screen.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxVersion".
+ */
+export interface InboxVersion {
+  id: MessageId | TaskId | CallId | ArtifactId;
+  /**
+   * Content revision, as the entry named it.
+   */
+  readRevision: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxSeenReport".
+ */
+export interface InboxSeenReport {
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  items: [InboxVersion, ...InboxVersion[]];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxSeen".
+ */
+export interface InboxSeen {
+  /**
+   * How the reported entries stand now. Unknown entries and older revisions are left out.
+   */
+  items: InboxItem[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

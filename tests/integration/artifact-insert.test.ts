@@ -327,7 +327,9 @@ test('recovery after a restart sends the accepted text, not the changed one', as
   const app = await gpt({ remoteTaskTiming: time }, false);
   app.server.loseReceipt();
   const id = await app.show(exact);
-  expect((await app.call('send', 'mcp_call', viaCall(`{{${id}@1}}`))).status).toBe('unknown');
+  expect((await app.call('send', 'mcp_call', viaCall(`{{${id}@1}}`))).result).toMatchObject({
+    status: 'dispatching',
+  });
   const session = app.runtime.messages.ports.sessionId;
   const { artifacts } = app.runtime.store;
   artifacts.change(

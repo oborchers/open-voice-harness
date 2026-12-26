@@ -18,7 +18,10 @@ it creates the session, and GPT-Live Responses declares it too. A hang-up waits 
 provider and then for one second of silence on the device. It never requires a
 further response of the model. With GPT-Live Responses the adapter also tells the
 voice model silently that a carried out control is settled, because it otherwise
-delegates the same request again. Offline peers exercise the GPT-Live Responses
+delegates the same request again. When the caller turns on again what the model
+turned off, the model of both providers gets that state as silent context, which
+asks for no answer. A press for something the model did not turn off says nothing
+to it. Offline peers exercise the GPT-Live Responses
 and Gemini Live paths. No paid call has checked the timing of a
 spoken goodbye.
 
@@ -83,8 +86,8 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Video input | [GPT-Live 1.2 WebRTC video][openai-model-12] | Audio only | Gap: Video negotiation and video delegation are outside this integration. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
-| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The backend gets a user message and a run, after a running response and open tool results. Receipt covers the voice appends only. |
-| Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1, 1.1 and 1.2 send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
+| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or text model          | The backend gets a user message and a run, after a running response and open tool results. Receipt covers the voice appends only. |
+| Image input during a call | No image append in the [Live client events][openai-wire] | Text model | GPT-Live 1, 1.1 and 1.2 send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript triggers the local stop. Local detector activity without one only ducks. Profiles can disable the confirmation wait. Browser suspicion ducks the received audio. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no general speech cancellation command. `session.output_audio.fixture.play` interrupts speech to play an external recording and mutes incoming audio during playback. OVH does not implement fixture playback. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses | Client delegation needed a second model to choose tools, with its own permission rules that every tool change had to maintain. Decisions delegation has no use case in the voice harness. |
@@ -236,7 +239,7 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
 | Endpoint | [`/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc`][gemini-interactions] | `/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc` |  |
-| Models | [Gemini Live][gemini-live] | gemini-live-1 | Shipped choice and default ([model card][gemini-live-1], checked 2026-12-24). `gemini-4-live` is listed only for the old WebSocket API and is rejected. |
+| Models | [Gemini Live][gemini-live] | gemini-live-1 | Shipped choice and default ([model card][gemini-live-1], checked 2026-12-24). `gemini-4-live` is listed only for the old WebSocket API. OVH does not offer it and reads an old line as `gemini-live-1`. |
 | Transports | [WebRTC and WebSocket][gemini-interactions] | WebRTC | Audio travels between the browser and Google. The page forwards the data channel to OVH, because Google attaches one transport per session. A WebSocket carries only the cancel of a session whose page is gone. |
 | Audio input | [Negotiated media][gemini-interactions] | Negotiated WebRTC track | The browser negotiates media with the provider. No audio passes through OVH, and OVH converts none. |
 | Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Negotiated WebRTC track | The browser plays the negotiated media track. |
@@ -285,7 +288,7 @@ not what it always does.
   right values, in 4 of 4 runs.
 - **Unused required fields of a schema** (measured before DR-2012, when OVH's own tools
   required every field): filled with invented values. OVH refused such calls and the model
-  corrected them. [With optional fields](tool-choice-probe.md#observed-results), no own tool call
+  corrected them. [With optional fields](tool-choice-probe.md#what-we-know), no own tool call
   was refused in 8 runs.
 
 ### Context of the Responses backend
@@ -447,7 +450,7 @@ The [delegation guide][openai-tools] and [GPT-6 Luna model page][openai-luna]
 were checked on 2026-12-13 for the backend model and its reasoning settings.
 
 Set `typedInput = "text-model"` under `profile.live.adapters.gpt-live` to
-choose the separate text model during a call. With `typedInput = "live"`,
+choose the text model during a call. With `typedInput = "live"`,
 text without attachments goes to GPT-Live. The [Live reference][openai-wire]
 exposes user-role items at session startup. During an active call,
 `session.thinking.append` carries the caller's text, and a separate

@@ -8,7 +8,7 @@ import { artifactTool } from '../../packages/agents/src/artifact';
 import { toolInputs } from '../../packages/server/src/bootstrap/artifact-tool-input';
 import { artifactPorts } from '../../packages/server/src/bootstrap/artifacts';
 import { TypedContext } from '../../packages/server/src/ingress/typed-context';
-import { artifactBrief, briefRead } from '../../packages/server/src/ingress/voice-context';
+import { artifactBrief, briefRefs } from '../../packages/server/src/ingress/voice-context';
 import { AttachmentFiles } from '../../packages/server/src/platform/attachments';
 import { harness } from './helpers';
 
@@ -48,7 +48,7 @@ const open = (id: string, offset?: number) =>
 test('the model reads the document page by page, and only the whole of it counts as read', () => {
   const s = setup();
   // Neither the summary in a state brief nor the first page is a read.
-  expect(briefRead(s.artifact)).toEqual([]);
+  expect(briefRefs(s.artifact)).toEqual([]);
   expect(artifactBrief(s.artifact, true)).toMatchObject({
     file: s.file,
     summary: 'A short summary.',
@@ -243,6 +243,7 @@ test('a typed turn sends no file that one of its own steps deleted', async () =>
   const plain = context.turn(
     { turn: (input) => (sent.push(input.attachments!.length), Promise.resolve(done)) },
     message,
+    'UTC',
   );
   const lazy = context.turn(
     {
@@ -253,6 +254,7 @@ test('a typed turn sends no file that one of its own steps deleted', async () =>
       ),
     },
     message,
+    'UTC',
   );
   const step = () => new AbortController().signal;
   await plain({} as never, step(), () => {});

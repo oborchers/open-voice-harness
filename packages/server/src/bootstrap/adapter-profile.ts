@@ -1,5 +1,4 @@
 import { InputError } from '@ovh/core/contracts';
-import { removedSettings } from '@ovh/live';
 import type {
   AdapterProfile,
   AdapterSettingValue,
@@ -27,8 +26,6 @@ export function visibleField(field: Field, values: AdapterValues): boolean {
 
 export function adapterValues(descriptor: LiveAdapterDescriptor, values: AdapterValues) {
   const fields = new Map(descriptor.settings.map((field) => [field.key, field]));
-  const removed = removedSettings(descriptor.id, new Set(fields.keys()), values);
-  if (removed) throw new InputError(removed);
   for (const [key, value] of Object.entries(values)) {
     const field = fields.get(key);
     if (!field || !validField(field, value))

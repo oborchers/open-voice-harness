@@ -21,14 +21,13 @@ type Prepared = {
 };
 
 /** The revision of one inbox item that a model received. Messages have revision zero. */
-type Quoted = { id: string; revision: number; keepChoice?: boolean };
+type Quoted = { id: string; revision: number };
 
 /** The quote keeps the call it answers, so parallel replies of one server stay apart. */
 function taskReply(sequence: number, value: string, onQuote?: (quoted: Quoted) => void): string {
   const { text, attachments, time, toolEvent } = JSON.parse(value) as TranscriptEntry;
   const { source, tool, callId, state } = toolEvent!;
-  if (callId && state !== 'input_required')
-    onQuote?.({ id: callId, revision: sequence, keepChoice: true });
+  if (callId && state !== 'input_required') onQuote?.({ id: callId, revision: sequence });
   return JSON.stringify({
     role: 'agent',
     attachments,

@@ -21,7 +21,7 @@ composition. `agent-task` and `tool-call` are separate domains at rank 5.
 | 1    | diagnostics                  | Runtime failures and diagnostic events. Kernel stores events and increments their counts through an owner command.                                                                                                                                                                                                                                    |
 | 2    | conversation                 | Conversation, Viewed, Selected, transcript and typed interaction: `conversations`, `selected_conversations`, `conversation_folders`, `transcript`, `model_attachments`, `live_recordings`, `conversation_entries`, `conversation_memory`, `summary_charges`, `conversation_text_models`, `conversation_text_efforts`, `typed_inputs`, `typed_output`. |
 | 3    | call                         | Call, Connection, recovery and generations: `voice_state`, `conversation_calls`, `conversation_call_gaps`. Owns the meaning of generation counters in `sessions`.                                                                                                                                                                                     |
-| 3    | artifact                     | Texts shown beside a conversation, at most one open: `art_` records.                                                                                                                                                                                                                                                                                  |
+| 3    | artifact                     | Texts and files shown beside a conversation, at most one open: `art_` records.                                                                                                                                                                                                                                                                        |
 | 4    | request                      | Open requests, answers and Approval: `req_` records and `approval_modes`.                                                                                                                                                                                                                                                                             |
 | 5    | agent-task                   | Agent task and Result: `task_` records, `acp_output`, `acp_output_text`, `acp_result_files`.                                                                                                                                                                                                                                                          |
 | 5    | tool-call                    | Tool call, remote Model Context Protocol (MCP) tasks and effect execution: `call_` records and `hosted_results`.                                                                                                                                                                                                                                      |
@@ -35,6 +35,26 @@ another domain's records. Cross-domain SQL reads must follow the same rank
 direction. The table check verifies physical write targets. It does not prove
 record-kind ownership or SQL read direction.
 
+## Terms, records and code names
+
+- Artifact: `art_` records of `artifact`. `data.file` marks a
+  [file artifact](conversations-api.md#files-as-artifacts).
+- File: the server platform (`AttachmentFiles`) keeps bytes and extracted text on
+  disk, outside the core tables. An agent's result files are in `acp_result_files`.
+- Typed message: `typed_inputs` and `typed_output` of `conversation`, `txt_` IDs,
+  `TypedMessage` and the event `conversation.message`. The
+  [conversation contract](conversations-api.md) describes where one goes.
+- Titles and summaries: `packages/live/src/background-models.ts` fixes the models.
+  With `profile.summary.maxUsdPerHour` both reserve from one hourly budget in
+  `summary_charges` of `conversation`. Usage evidence belongs to `usage`.
+- Read state versions: a result counts by its latest transcript entry, an artifact
+  by the last version that another sender wrote, a notice or question has revision 0.
+- Call: `call_` records, `Call` and `CallId` are tool calls. Voice calls are rows of
+  `conversation_calls` with a plain `callId` string.
+- Message: `Message` and `msg_` records are notices and questions.
+- Dispatcher: the [role](architecture.md#role-glossary) chooses tools.
+  `ToolDispatcher` in server bootstrap only runs the chosen calls.
+
 ## Module ownership and public entries
 
 Every domain lives in its named folder and exposes `index.ts`. Other core owners,
@@ -42,16 +62,16 @@ including Store and composition, import through that entry. An owner may import
 its own private modules directly. Tests outside core may inspect private modules.
 Cross-package code uses package exports.
 
-| Owner                                 | Paths relative to `packages/core/src`                                                                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel                                | `kernel/`, `backend-contracts.ts`, `deleted-file.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts` |
-| contracts                             | `contracts/`                                                                                                                                                                                       |
-| generated                             | `generated/`                                                                                                                                                                                       |
-| schema                                | `migrations/`                                                                                                                                                                                      |
-| usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                                          |
-| conversation, call, artifact, request | Each owner's named folder                                                                                                                                                                          |
-| agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                                          |
-| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`       |
+| Owner                                 | Paths relative to `packages/core/src`                                                                                                                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| kernel                                | `kernel/`, `backend-contracts.ts`, `deleted-file.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts`, `previous-release.ts` |
+| contracts                             | `contracts/`                                                                                                                                                                                                              |
+| generated                             | `generated/`                                                                                                                                                                                                              |
+| schema                                | `migrations/`                                                                                                                                                                                                             |
+| usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                                                                 |
+| conversation, call, artifact, request | Each owner's named folder                                                                                                                                                                                                 |
+| agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                                                                 |
+| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`                              |
 
 Folders include files recursively, including declarations. Unknown folders and
 zero or multiple module assignments fail. Contracts, generated validation and
@@ -96,10 +116,6 @@ transaction. `store.conversations` retains the public `unused()` and `remove()`.
 record, its wording in tool calls, notices, transcript entries, events and
 receipts, and a saved provider recording.
 
-`artifact-deletion.ts` removes one text behind `store.deleteArtifact()`: its
-record, the wording in calls, notices, transcript entries, events and receipts,
-and a saved provider recording.
-
 Record-kind owner commands remain distinct from physical table ownership.
 `message/creation.ts` creates a request record. `message/receipts.ts` clears a
 task's `noticePending` flag. These generic record writes still need owner
@@ -123,10 +139,13 @@ Both `check:fast` and full CI run the following checks:
   file against the same ownership map. `INSERT`, `REPLACE`, `UPDATE` and `DELETE`
   may target only the owner's tables or run in composition. Schema steps may
   initialize and migrate all declared tables. New schema tables need one owner.
-  Duplicate table assignments and unknown write targets fail. The scanner reads
+  Duplicate table assignments and unknown write targets fail. So does a listed
+  table that no schema step creates. The scanner reads
   string literals, concatenations and templates. Fixed `for...of` table lists
   resolve to their members. Unresolved dynamic write targets fail. SQL comments
-  and string values do not count as write statements. This is a static check,
+  and string values do not count as write statements. A table listed under
+  `writers` takes writes from that one file only: `inbox_read_preferences` from
+  `inbox/read-state.ts`, the owner of the read state. This is a static check,
   not general SQL data-flow analysis or a check of server platform repositories.
 - `tsconfig.core-ports.json` checks core port declarations and imports with
   `skipLibCheck: false`, without ambient dependency types.

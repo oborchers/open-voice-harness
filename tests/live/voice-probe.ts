@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { browserVoice, type BrowserVoice } from './browser-voice';
 import { pcmWave } from './pcm-wave';
+import { newSetup } from './tool-choice/new-setup';
 
 const [inputPath, reportPath, questionPath] = process.argv.slice(2);
 if (inputPath === '--reasoning-update') {
@@ -103,8 +104,8 @@ try {
   const report = {
     success,
     reason,
-    model: 'gpt-live-1.1',
-    voice: 'nuri',
+    model: newSetup('gpt-live').model,
+    voice: runtime.config.values.profile.live.adapters?.['gpt-live']?.voice,
     transport: 'webrtc',
     elapsedMs: performance.now() - baseline,
     readyAtMs: readyAt,

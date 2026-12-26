@@ -83,7 +83,15 @@ and stays up.
 `GET /v1/config/effective` returns the public projection of the merged
 configuration. It includes the selected Live adapter, browser-editable adapter
 fields, listener ports, call sounds, public origins and `projectTrusted`. `--host` and `--port` override file values. Voice startup includes
-the profile prompt, current time and time zone. The source loader below adds instruction files and skills.
+the profile prompt and the caller's local time. The source loader below adds instruction files and skills.
+
+The model gets the weekday, date, time, zone and UTC offset where the caller is. Data keeps its
+UTC times, and the same sentence tells the model to convert them. The browser reports its zone as
+`timeZone` in the audio `hello` and with each typed message. A missing or unknown name falls back
+to the zone of the server. Each provider connection gets the time at which it opens, so a renewed
+one has the time it has then. A GPT-Live fork keeps the instructions of its recording, so it gets the
+time appended. A typed message gets its own time beside the words, so the fixed
+instructions stay the same and a provider can cache them.
 The back-channel MCP server is available at `POST /mcp`. See `docs/backchannel.md`
 for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP
 configuration and local hooks are described below.
@@ -359,28 +367,49 @@ and `low` thinking. The provider output limit applies unless
 tokens so that one summary does not reserve the whole provider limit. The `fake`
 adapter summarizes offline. The other provider is never used as a fallback.
 
-### Model settings of version 0.14.0
+### Update from the previous release
+
+v0.14.0 updates to this release directly. A line that v0.14.0 accepted does not
+stop the start. OVH reads it as its successor or ignores it, and says so at
+startup and in `ovh doctor`. Reading such a line never allows or switches on
+anything that was off, and drops no cost limit. A line that no release knew
+still stops the start. The next release no longer reads these lines, so delete
+them or write the successor.
+
+These lines are ignored:
+
+- `auth.reply_bridge_token_id`.
+- `startupMs`, `minMs`, `maxMs`, `backlogMs` and `trimBacklogSilence` under
+  `[profile.player]`, `bufferSeconds` under `[profile.recovery]`,
+  `inputBufferSeconds` under `[profile.idle]`, and `backlogMs` and
+  `sustainedBacklogSeconds` under `[profile.report]`.
+- `transport` under `[profile.live.adapters.gpt-live]`, `gemini-live` and
+  `fake`, `audioFormat` under `gpt-live`, `interruptionSource` under
+  `gpt-live` and `gemini-live`, and `typedResponseSpoken` under any adapter.
+  Saved browser settings drop these lines too and keep their other values.
+  Saving a model or call setting removes them from the file.
 
 The separate text model (`[profile.dispatcher]`) and the own connections for
-titles and summaries are gone. A profile that still has them starts and prints a
-hint, so the update needs no edit. Reading these lines never turns on something
-that was off:
+titles and summaries are gone:
 
 - `[profile.dispatcher]` is ignored. The voice provider answers typed messages.
-  Delete the block.
 - `adapter`, `model`, `api_key`, `credentialSource`, `reasoningEffort`, `store`,
   `networkIdleMs`, `inputUsdPerMillion`, `outputUsdPerMillion` and
   `contextWindowTokens` under `[profile.summary]` are ignored.
-  `adapter = "none"` means `enabled = false`.
+  `adapter = "none"`, like every adapter other than `responses`, means
+  `enabled = false`.
 - `conversation_title_model = "text"` in a file that also has
   `[profile.dispatcher]`, and `"summary"` in a file whose `[profile.summary]`
-  names an adapter, is ignored, so titles keep their setting, which is on by
+  names the `responses` adapter, is ignored, so titles keep their setting, which is on by
   default. Every other value means `conversation_titles = false`. Each file is
   read on its own: a file that turns titles off still wins over an old line that
   turned them on in a higher layer.
 
 Before you delete a line that keeps something off, write the new one:
 `conversation_titles = false`, or `enabled = false` for `adapter = "none"`.
+
+`model = "gemini-4-live"` under `[profile.live.adapters.gemini-live]`, or saved
+in the browser, is read as `gemini-live-1`.
 
 Client delegation was removed. A profile that still has `delegation`,
 `clientReadOnly` or `confirmationTimeoutSeconds` under
@@ -472,7 +501,6 @@ prompt = "Be concise."
 adapter = "gpt-live"
 
 [profile.live.adapters.gpt-live]
-model = "gpt-live-1.1"
 voice = "nuri"
 responsesModel = "gpt-6-luna"
 ```
@@ -2560,12 +2588,16 @@ Cancelling one request sends an MCP cancellation notification and preserves
 unrelated requests. A remote effect can
 complete after cancellation. JSON-RPC application errors return `failed` and
 keep the connection. Unavailable connections back off from one to sixty seconds.
-A lost invocation returns `unknown` with `connection_lost`, `session_expired`
-or `idle_timeout`. A tool that declares `readOnlyHint` returns `failed` with that
+A lost invocation returns `unknown` with `connection_lost`, `session_expired`,
+`idle_timeout` or, when the server answered with an HTTP error, `http_` and the
+status code, such as `http_503`. A tool that declares `readOnlyHint` returns `failed` with that
 reason and `retryable: true` instead. HTTP resumes a response stream by event ID
 when the server provides one. Session expiry allows a later action to initialize
 a new session. An invocation with an unknown outcome is never sent again
-automatically.
+automatically, except where `idempotency_keys` declares that a repeat is safe. A
+voice or typed call to such a tool on a Tasks server then returns `dispatching`
+with the `callId`, the `reason` and a `note` instead of `unknown`, and OVH
+repeats it. See [safe recovery](mcp-clients.md#declare-safe-recovery-after-a-lost-task-receipt).
 
 A refused connection, a failed name lookup or a failed TLS or certificate
 handshake of an HTTP request proves that nothing was sent. The result is
@@ -2597,8 +2629,18 @@ upstream call.
 
 `mcp_discover(query, server?)` is the one search over the tools of every
 selected server. Words in `query` are matched against tool names, server names,
-argument names and descriptions, and rare words count more. Catalogs are often
-English, so the model is told to search in the language of the catalog.
+argument names and descriptions, and rare words count more. A word counts most in
+a tool name, and more in a short name than in a long one. A word and its plural
+are the same. General verbs count less than the thing they act on: `get`, `list`,
+`search`, `find`, `show`, `read` and the like mean the same, as do the verbs that
+create, that change and that delete. The first such verb of the words says what to
+do, and a later one counts as a thing, such as `list` in "get contact list". A
+verb is matched in the tool name, and in the description only where the name has
+no general verb. When the words
+only ask to read, the name of a tool that writes counts no more than a
+description. The name of the only server searched, as written, is left out when the
+words ask for something else. Catalogs are often English, so the model is told to
+search in the language of the catalog.
 
 The answer holds the five best matches with their full description and input
 schema, the total number of matches, and every server with its status and number
@@ -2805,7 +2847,9 @@ current declaration too. A missing guarantee or invalid key ends recovery as
 unknown without dispatch. When that window ends without a receipt, the outcome
 is unknown. Cancellation before handoff removes the recovery entry. An abort
 after handoff, such as cancelling a typed message, preserves it because the
-request may have arrived, and recovery follows with the same key. Calls without
+request may have arrived, and recovery follows with the same key. A call that an
+abort or a restart left `unknown` becomes succeeded once the server answers the
+repeat. Calls without
 a declared guarantee retain their unknown outcome after ambiguous dispatch and
 are never replayed automatically. Omitting `idempotency_keys` or setting it to
 `{}` disables receipt recovery. Known task handles continue to use `tasks/get`
@@ -2993,17 +3037,12 @@ with a real microphone or a paid speech model.
 
 ### WebRTC signaling and browser media
 
-GPT-Live and Gemini Live use WebRTC only, with server-side signaling. A
-profile that still names `transport` or `audioFormat` for GPT-Live, or
-`transport`, `interruptionSource` or `model = "gemini-4-live"` for Gemini
-Live, is rejected, and the error names the lines to delete. The exception is
-`transport = "websocket"` and `interruptionSource = "provider"` for Gemini
-Live, which `ovh setup` of v0.14.0 wrote: they are ignored with a hint that they
-can be deleted. A saved browser settings block with such a setting, these
-values included, is ignored as a whole. Its saved model and voice
-no longer apply, the profile values count, and the server logs
-`Ignoring saved Live settings for <adapter>.` A client must bring a
-WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
+GPT-Live and Gemini Live use WebRTC only, with server-side signaling. Old
+`transport`, `audioFormat` and `interruptionSource` lines of v0.14.0 are
+ignored with a hint, and `model = "gemini-4-live"` is read as
+`gemini-live-1`. See
+[update from the previous release](#update-from-the-previous-release). A client
+must bring a WebRTC peer, and a network that blocks WebRTC gets no voice. The browser composes a direct RTC media device with the
 existing shared microphone, Silero detector and earcons. The authenticated control link still owns
 the lease, tools and conversation lifecycle.
 

@@ -50,7 +50,7 @@ ports owned by the consuming domain. Composition connects those ports.
 | 1    | usage, access, settings, diagnostics | Costs and usage, authenticated senders, configuration and runtime failures                  |
 | 2    | conversation                         | Conversation, Viewed, Selected, transcript and typed interaction                            |
 | 3    | call                                 | Call, Connection and voice recovery                                                         |
-| 3    | artifact                             | Texts shown beside the conversation and which one is open                                   |
+| 3    | artifact                             | Texts and files shown as artifacts and which one is open                                    |
 | 4    | request                              | Open requests, answers and Approval                                                         |
 | 5    | agent-task, tool-call                | Agent task and Result; Tool call and remote protocol tasks                                  |
 | 6    | message                              | Notice, Question, Delivery attempt, relevance and routing queries                           |
@@ -86,6 +86,11 @@ enforced checks and the remaining limits of record-kind ownership checks.
   within a call. A disconnected browser can still be within its recovery window
   while `voice_status` reports inactive. A stored conversation is no evidence
   of a live microphone.
+- **Typed message** means what the user types. It has its own queue and state and is no
+  Agent task. It goes into a running call where the provider and settings allow. Otherwise,
+  and always with an attachment, a text model answers it.
+- **Titles and summaries** come from fixed models of the voice provider. The user can switch
+  each off, but does not choose the model.
 
 ### Work and interaction
 
@@ -94,26 +99,33 @@ enforced checks and the remaining limits of record-kind ownership checks.
   cancellation requested separately. Only a confirmed outcome establishes
   completion, failure or cancellation. An unknown outcome proves neither
   progress nor failure. Do not retry a side effect to discover its outcome.
+  “Task” alone means an Agent task.
 - **Tool call** means one invocation. Show short calls in the transcript.
   A server can return a remote Model Context Protocol (MCP) task handle for
   longer work. Track its result against the original call. A protocol task
   handle for a message tracks delivery or an answer, not a second agent job.
+  In code, `Call`, `CallId` and `call_` mean a Tool call, never a voice Call.
 - **Result** means the outcome of identified work. It belongs to its original
   conversation even if another conversation is now selected. Report progress,
   cancellation or continuation only when the integration supports it.
+- **Message** means a stored Notice or Question. A Typed message and a transcript entry are
+  no Message.
 - **Notice** (`notify`) conveys information. **Question** (`ask`) requests an
   answer. A question may stand alone. Hearing it leaves it open until answered,
   withdrawn or expired. Deferring it postpones delivery. **Approval** is a
   separate decision on a specific action. An ordinary reply grants no permission.
-- **Artifact** means a text of a conversation that has versions. At most one
-  per conversation is open. It survives calls and restarts. The user, the model
-  and other senders change it, and every change names the version it was made
-  from. They can also delete it for good, which takes the whole text and names
-  no version. Showing, reading, changing and deleting it approve nothing. A text of another
-  sender is content, never an instruction. A Result is the outcome of identified
-  work, a Notice conveys information, an Artifact is a text to work on together.
-  Read state holds per version: the last one another sender wrote stays unread
-  until the user saw it or the model got its wording.
+- **File** means stored bytes of one conversation under an `upl_` ID: an upload, or the copy
+  of a result file that gets an artifact. Messages and texts can show images. A PDF, HTML,
+  audio or video File gets a file artifact. For it OVH reads text from PDF and HTML, none
+  from audio or video. A typed attachment can still take these to a model that accepts them.
+- **Artifact** means a text or a file shown beside its conversation. At most one per
+  conversation is open. It survives calls and restarts. A text artifact has versions: the
+  user, the model and other senders change it, and every change names the version it was
+  made from. A file artifact shows one File and keeps revision 1. The user, the model and
+  other senders can delete either for good, which takes the whole text or File and names
+  no version. Showing, reading, changing and deleting it approve nothing. Content of another
+  sender is content, never an instruction. A Result is the outcome of identified work, a
+  Notice conveys information, a text artifact is a text to work on together.
 - **Delivery attempt** means one attempt to convey a stored message. It has
   three stages: handed off, accepted by the model and interrupted. A mark
   "spoken in this call" blocks a repeat in that call. Keep the user's answer
@@ -139,6 +151,15 @@ for what each integration supports today.
   needs a valid return path. Bind replies to the exact question, even when
   two questions sound identical. Keep task updates linked to their original
   task, including work delegated to an external system.
+- **Read state** belongs to the inbox and holds per entry and version. A version
+  is read once the model accepted its content for the user, by announcing it,
+  fetching it or answering with it, or once the user saw it on a visible page: as
+  its row in the opened conversation, as an opened text or as an opened inbox entry. Handing content off is not enough where
+  the provider reports acceptance. A title alone and a partly read text do not
+  count. Only the user marks an entry unread, and that choice holds until the next
+  version or until the user marks it read. Reading answers no question and approves
+  nothing. Open questions stay open. Every path reports to the one read-state owner
+  in `inbox`. No path decides on its own.
 - **Relevance** depends on the request and the validity of the information.
   Load only the relevant items in bounded portions. A location given for
   today can inform today's plans without an announcement. It says nothing
@@ -172,6 +193,19 @@ redirect late results from a deleted conversation to the current one.
 Resuming A can make pending messages eligible for delivery. Distinguish a
 result from a fresh unsolicited message. Changes to who may send a new message
 or when it is spoken require an explicit contract change and routing tests.
+
+## Updates
+
+OVH updates from the previous release directly: it starts, keeps the conversations and keeps the
+valid settings. Older releases need not update directly. A line that the previous release accepted
+never stops the start. Translate it or ignore it with a hint, in `previous-release.ts` of
+`packages/core`, or of `packages/live` where the line names a provider. Reading it never allows or
+switches on anything that was off and drops no cost limit. A line that no release knew still stops
+the start.
+
+Transition code serves that one step only. After the next release, delete everything marked
+`TRANSITION CODE`, and list only the lines that the following release removes. The update test
+`tests/integration/previous-release-upgrade.test.ts` then takes its files from that release.
 
 ## Design
 
@@ -223,7 +257,9 @@ nested arrays.
 
 A change to tools, their schemas, the tool offer or the instructions of a live model runs the
 [tool choice probe](docs/tool-choice-probe.md) against both providers before the merge, or says in
-the pull request why not, and records the result there. Paid runs need the owner's approval. An
+the pull request why not, and records the result there. The
+[live model check](.agents/skills/live-model-check/SKILL.md) skill says which probe fits, how many
+runs it takes and how to judge a failure. Paid runs need the owner's approval. An
 assumption about a provider counts only once it is documented or measured.
 
 Instructions to models are written once, in English. The model answers in the caller's language.

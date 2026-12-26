@@ -17,6 +17,7 @@ const coreOwnership = [
       'kernel-errors.ts',
       'sqlite-schema.ts',
       'validation.ts',
+      'previous-release.ts',
     ],
   },
   { name: 'contracts', rank: 0, entry: false, folders: ['contracts'], files: [] },
@@ -78,7 +79,7 @@ const coreOwnership = [
   { name: 'artifact', rank: 3, folders: ['artifact'], files: [] },
   {
     name: 'request',
-    tables: ['approval_modes', 'session_questions'],
+    tables: ['approval_modes'],
     rank: 4,
     folders: ['request'],
     files: [],
@@ -99,11 +100,6 @@ const coreOwnership = [
   },
   {
     name: 'message',
-    tables: [
-      'standalone_message_grants',
-      'transition_message_senders',
-      'standalone_message_policy',
-    ],
     rank: 6,
     folders: ['message'],
     files: [],
@@ -111,6 +107,7 @@ const coreOwnership = [
   {
     name: 'inbox',
     tables: ['inbox_hidden_notices', 'inbox_read_preferences'],
+    writers: { inbox_read_preferences: 'inbox/read-state.ts' },
     rank: 7,
     folders: ['inbox'],
     files: [],

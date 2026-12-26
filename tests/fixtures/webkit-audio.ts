@@ -164,9 +164,12 @@ export function webkitAudio() {
       if (interrupted) return 'interrupted';
       return allowed ? 'running' : 'suspended';
     };
+    const listeners = new EventTarget();
     const context = {
       state: initial() as AudioContextState,
       onstatechange: null as (() => void) | null,
+      addEventListener: listeners.addEventListener.bind(listeners),
+      removeEventListener: listeners.removeEventListener.bind(listeners),
       resumes,
       // W/WebCore/Modules/webaudio/AudioContext.cpp#L337-L340: while playback may not begin the
       // promise stays open. It does not reject.
@@ -184,6 +187,7 @@ export function webkitAudio() {
         // A refused resume() is a reaction to the running state: AudioContext.cpp#L337-L340.
         if (state === 'running') resumes.splice(0).forEach((resolve) => resolve());
         context.onstatechange?.();
+        listeners.dispatchEvent(new Event('statechange'));
       },
     };
     contexts.add(context);

@@ -98,6 +98,8 @@ export function failureReason(error: unknown): string {
   // The SDK rejects a malformed result, such as image data that is not base64.
   if (error instanceof Error && error.name === '$ZodError')
     return 'The server sent an unreadable result, such as broken image data. The action may have run.';
+  // An HTTP error is an answer over a working connection.
+  if (error instanceof StreamableHTTPError && (error.code ?? 0) >= 400) return `http_${error.code}`;
   return (error instanceof McpError && error.code === Number(ErrorCode.RequestTimeout)) ||
     (error instanceof Error && error.name === 'TimeoutError')
     ? 'idle_timeout'

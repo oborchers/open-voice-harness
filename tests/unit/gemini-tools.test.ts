@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { externalEnvelope, profileText } from '@ovh/core';
+import { externalEnvelope, profileText, storedExternalEnvelope } from '@ovh/core';
 import { GeminiTools } from '../../packages/live/src/gemini-tools';
 import { geminiSetup } from '../../packages/live/src/gemini-setup';
 import { geminiFixture, geminiInput, google } from './gemini-fixture';
@@ -68,6 +68,30 @@ test('setup preserves the JSON Schema and forwards language only when supplied',
     { voice: 'Kore' },
   ]);
   expect(geminiSetup(input)).not.toHaveProperty('tools');
+});
+
+test("the caller's time is the last input, after the state brief with its UTC time", () => {
+  const brief = storedExternalEnvelope({
+    source: 'runtime',
+    kind: 'state',
+    id: 'state_1',
+    time: '2026-12-26T20:51:00.000Z',
+    text: '{}',
+  });
+  const { input: turns, input_mode } = geminiSetup({
+    ...input,
+    history: [{ role: 'user', text: 'Hello' }],
+    stateBrief: brief,
+    callTime: profileText('This voice connection started at 05:51.'),
+  });
+  const texts = JSON.stringify(turns);
+  expect(texts.indexOf('05:51')).toBeGreaterThan(texts.indexOf('2026-12-26T20:51'));
+  expect(texts.indexOf('05:51')).toBeGreaterThan(texts.indexOf('Hello'));
+  expect((turns as unknown[]).at(-1)).toEqual({
+    type: 'user_input',
+    content: [{ type: 'text', text: expect.stringContaining('05:51') as string }],
+  });
+  expect(input_mode).toBe('silent');
 });
 
 test('calls keep their identity, run once per ID and refuse what was not offered', () => {

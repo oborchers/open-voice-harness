@@ -1,7 +1,7 @@
 import { liveVoice, matchesVoice } from './live-selection-changes';
 import { conversationSummary } from './summary';
 import { summaryModelId } from './background-roles';
-import type { Store } from '@ovh/core';
+import { profileText, type Store } from '@ovh/core';
 import type {
   LiveAdapter,
   ModelHttp,
@@ -24,6 +24,7 @@ import type {
 import { VoiceRelay, type RelayOptions } from '../ingress/audio';
 import type { LiveSpend } from '../ingress/voice-limits';
 import { LastClient } from '../ingress/lease';
+import { callerZone, localTime } from '../ingress/local-time';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { instructionCore, planWithConnected } from './live-instructions';
@@ -114,13 +115,16 @@ export function voiceRelay(
           http: tools.textModelHttp,
         }),
     ...voiceHooks(tools),
-    input: () => {
+    input: (timeZone) => {
       const available = catalog();
-      const timestamp = resolved.summary
-        ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
-        : undefined;
-      const connection = plannedConnection(tools, instructionCore(loaded, timestamp), available);
-      return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
+      // Read for each provider connection, so a renewed one starts with the time it has.
+      const time = localTime('This voice connection started', clock.now(), callerZone(timeZone));
+      const connection = plannedConnection(tools, instructionCore(loaded, time), available);
+      return {
+        ...connection,
+        callTime: profileText(time),
+        ...(tools.language ? { language: tools.language } : {}),
+      };
     },
   });
 }

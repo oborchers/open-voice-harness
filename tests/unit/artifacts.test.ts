@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
 import { artifactTool } from '../../packages/agents/src/artifact';
 import { artifactPorts } from '../../packages/server/src/bootstrap/artifacts';
-import { voiceContext, voiceSnapshot } from '../../packages/server/src/ingress/voice-context';
+import {
+  connectionContext,
+  voiceContext,
+  voiceSnapshot,
+} from '../../packages/server/src/ingress/voice-context';
 import { parseId } from '@ovh/core/contracts';
 import type { ArtifactInput, JsonValue, SessionId } from '@ovh/core/contracts';
 import { harness } from './helpers';
@@ -188,9 +192,9 @@ test('a new voice connection gets the shown text, later refreshes only name it',
     changedBy: { kind: 'model' },
   });
   expect(voiceContext(store, session).text).not.toContain('The exact wording');
-  expect(voiceContext(store, session, true).text).toContain('The exact wording');
+  expect(connectionContext(store, session).content.text).toContain('The exact wording');
   tool(open({ title: 'Long', text: 'long '.repeat(4000) }));
-  const brief = voiceContext(store, session, true).text;
+  const brief = connectionContext(store, session).content.text;
   expect(brief).toContain('"title":"Long"');
   expect(brief).toContain('"textOmitted":true');
   expect(brief).not.toContain('long long');

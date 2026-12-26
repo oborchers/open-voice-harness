@@ -73,8 +73,11 @@ export interface LiveAdapter {
   ): boolean | void;
   /** Best-effort spoken status while an existing tool is still pending. */
   toolProgress?(text: ProfileText): void;
-  /** Submit user text to the open channel. Success means acceptance by the transport. */
-  sendText?(input: ExternalEnvelope, reply?: ProfileText): boolean;
+  /**
+   * Submit user text to the open channel. Success means acceptance by the transport. `context` is
+   * what the server knows about this message, such as when it was typed.
+   */
+  sendText?(input: ExternalEnvelope, reply?: ProfileText, context?: ProfileText): boolean;
   /** Add an already displayed own answer. A reply instruction explicitly requests speech. */
   appendAssistant?(
     input: ExternalEnvelope | undefined,

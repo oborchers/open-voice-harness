@@ -32,8 +32,7 @@ export function callTranscript(
   const identity = {
     callId: id,
     ...toolIdentity(data),
-    ...(data.toolRoundId ? { toolRoundId: data.toolRoundId } : {}),
-    ...(data.displayName ? { displayName: data.displayName } : {}),
+    ...labels(data),
   };
   if (previousState === undefined && (state === 'requested' || state === 'running'))
     return {
@@ -57,6 +56,14 @@ export function callTranscript(
     ...(data.attachments
       ? { attachments: data.attachments as unknown as TranscriptAttachment[] }
       : {}),
+  };
+}
+
+function labels({ toolRoundId, displayName, skill }: ToolCallData) {
+  return {
+    ...(toolRoundId ? { toolRoundId } : {}),
+    ...(displayName ? { displayName } : {}),
+    ...(skill ? { skill } : {}),
   };
 }
 
@@ -96,7 +103,8 @@ function callOutcome(
 }
 
 function mcpCallState(taskState: string | undefined) {
-  return taskState === 'working' || taskState === 'input_required' ? 'waiting_reply' : 'completed';
+  const open = ['dispatching', 'working', 'input_required'];
+  return open.includes(taskState ?? '') ? 'waiting_reply' : 'completed';
 }
 
 /** The agent call a failed non-live tool call stands for. A follow-up is an answer to a task. */

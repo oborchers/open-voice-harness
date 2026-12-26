@@ -123,7 +123,9 @@ optional `sender`, the name to show instead of the credential's, and an
 nor changes anything again, also when the revision has moved on since. An unknown ID and
 an ID of another working folder answer 404 alike.
 
-`changedBy.name` is the authenticated sender. A new text opens only when no other text is
+For a `client`, `changedBy.name` is the name to show: the request's `sender`, otherwise
+the name of the credential. The sender can choose it freely, so it is no confirmed
+identity. A new text opens only when no other text is
 open in its conversation and that conversation is selected or in a call. Otherwise it is
 stored closed. Either way the transcript gets an `artifact_create` event with
 `artifactId`, `title` and the sender as `source`.
@@ -401,7 +403,8 @@ is needed.
 After microphone permission, open `audio.url` as a WebSocket on this origin,
 using `audio.protocol`, then send `audio.hello`. GPT-Live and Gemini Live use
 WebRTC, so the returned hello includes `rtc`; continue the existing SDP
-negotiation. For Gemini Live also forward the data channel that
+negotiation. Add `timeZone`, an IANA name such as `Europe/Berlin`, to the hello so that the model
+gets your local time. Without it, it gets the time of the server's zone. For Gemini Live also forward the data channel that
 `rtc.offer_requested` names, as described in the
 [runtime contract](runtime-contract.md#forwarded-data-channel). Microphone permission
 and SDP negotiation remain browser operations. Resume prepares the selected
@@ -570,7 +573,9 @@ that selection. The deleted conversation's content stays deleted.
 ## Typed messages and attachments
 
 `POST /v1/conversations/{id}/messages` accepts JSON with `text` and optional
-`attachments`, an array of uploaded `upl_` IDs. Supply `Idempotency-Key`.
+`attachments`, an array of uploaded `upl_` IDs, and `timeZone`, the IANA name of your zone for
+the local time that the model gets with this message. The stored message does not keep it.
+Supply `Idempotency-Key`.
 At least text or one attachment is required. Text is limited to 32,000 characters.
 The server immediately returns a `TypedMessage` with its `txt_` ID, conversation,
 input and state. A retry returns the same ID with its current state. Changed
@@ -618,6 +623,12 @@ Separate text inference uses the core effect gate
 and existing hooks, tool policies and agent permission requests. During a call,
 typed tool calls use the policy selected when the call began.
 
+Typed text is no spoken confirmation. The text model can prepare a cancellation or
+the switch to automatic approval and send a follow-up to a running task. It cannot
+answer a question, permission or confirmation: its reply points to the app, where
+the pending request has its buttons. Its instruction for tasks is
+`profile.strings.typed_task_instructions`, calls use `agent_task_instructions`.
+
 A typed tool call to an MCP Tasks server requests a task like a voice call does.
 The delayed reply appears in the conversation that sent the message, also after a
 restart, and starts no model turn and no call. The next typed message includes it
@@ -628,7 +639,7 @@ During a GPT-Live call with Responses delegation, OVH queues the typed text as a
 user message for the backend model and runs it, so it can use tools as for a spoken
 request. A running response and open tool results come first. The voice model gets the
 text as context and speaks the backend's answer. Messages with attachments, and every message with
-`typedInput = "text-model"`, go to the separate text model. Its answer joins the voice
+`typedInput = "text-model"`, go to the text model. Its answer joins the voice
 session as the assistant's own context.
 
 During a Gemini Live call, OVH sends plain typed messages directly as live
