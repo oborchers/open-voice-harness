@@ -237,11 +237,20 @@ function KeyLoading({ failed, retry }: { failed: boolean; retry: () => void }) {
 
 /** Only what changes a decision: whether a key saved here is used, and what runs without one. */
 function KeyNotes({ quirk, rows }: { quirk: Quirk | undefined; rows: ProviderCredential[] }) {
-  if (!quirk) return null;
+  const fails = rows.some(({ optional, status }) => !optional && status === 'missing');
+  const warning = fails && (
+    <p role="status" className="text-sm text-warn">
+      Tasks for this agent fail until every missing key is set.
+    </p>
+  );
+  if (!quirk) return warning;
   const note = rows.length ? notes[quirk] : undefined;
-  const free = rows.every(({ status }) => status === 'missing') ? withoutKey[quirk] : undefined;
+  // Without any configured key the agent still starts. A configured one that is missing stops it.
+  const unset = rows.every(({ optional, status }) => optional && status === 'missing');
+  const free = unset ? withoutKey[quirk] : undefined;
   return (
     <>
+      {warning}
       {note && <p className="text-sm text-muted">{note}</p>}
       {free && <p className="text-sm text-muted">{free}</p>}
     </>

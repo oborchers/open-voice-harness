@@ -1,4 +1,4 @@
-import type { AgentOptions, ProviderCredentialCheck } from '@ovh/core/contracts';
+import type { AgentOptions, ProviderCredentialCheck, SecretSlotList } from '@ovh/core/contracts';
 import { ApiError, jsonResponse, mcpSettings } from './api-http';
 import type { Api, Json } from './api-types';
 
@@ -68,7 +68,16 @@ export function secretApi(
 ): Pick<Api, 'secrets' | 'saveSecret' | 'checkSecret' | 'removeSecret'> {
   return {
     secrets: () => json('/v1/settings/secrets'),
-    removeSecret: (reference) => json('/v1/settings/secrets', 'DELETE', { reference }),
+    async removeSecret(reference) {
+      return jsonResponse<SecretSlotList>(
+        await fetch('/v1/settings/secrets', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reference }),
+        }),
+      );
+    },
     async saveSecret(reference, value, target, separate) {
       const response = await secretForm(fetch, '/settings/secrets', {
         reference,
