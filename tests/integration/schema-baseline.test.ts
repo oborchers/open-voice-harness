@@ -109,12 +109,11 @@ test.each(Object.entries(states))(
         `Cannot open runtime state at ${path}: SQLite schema version ${version} is too old`,
       );
       expect(() => openState(path)).toThrow('Start OVH v0.14.0 once');
+      // Whole lines: a copied command must not carry punctuation that sh would take along.
       expect(() => openState(path)).toThrow(
-        '| sh -s -- --version v0.14.0 --prefix /tmp/ovh-0.14.0',
+        '\n  curl -LsSf https://github.com/oborchers/open-voice-harness/releases/download/v0.14.0/ovh-installer.sh | sh -s -- --version v0.14.0 --prefix /tmp/ovh-0.14.0\n',
       );
-      expect(() => openState(path)).toThrow(
-        'Then run /tmp/ovh-0.14.0/bin/ovh from the same folder, with the options you start OVH with',
-      );
+      expect(() => openState(path)).toThrow(/\n {2}\/tmp\/ovh-0\.14\.0\/bin\/ovh$/);
       expect(files(path)).toEqual(before);
       expect(existsSync(path + '.backups')).toBe(false);
     }
