@@ -392,7 +392,7 @@ titles and summaries are gone:
   `enabled = false`.
 - `conversation_title_model = "text"` in a file that also has
   `[profile.dispatcher]`, and `"summary"` in a file whose `[profile.summary]`
-  names an adapter, is ignored, so titles keep their setting, which is on by
+  names the `responses` adapter, is ignored, so titles keep their setting, which is on by
   default. Every other value means `conversation_titles = false`. Each file is
   read on its own: a file that turns titles off still wins over an old line that
   turned them on in a higher layer.
