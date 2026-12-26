@@ -207,7 +207,9 @@ retains the saved override so it can still be inspected and cleared.
 operator access and leave conversation selection unchanged. Model choices use
 the existing connection and its credentials. Unsupported connections expose
 no alternative choices. A choice incompatible with the configured reasoning
-effort is rejected rather than silently changing the effort.
+effort is rejected rather than silently changing the effort. A saved choice for
+the other provider rests: the connection's default applies, and the choice
+returns with its provider unless a new one replaced it.
 
 ### Reasoning effort for typed replies
 
@@ -589,13 +591,15 @@ Without a call, the text model answers without opening audio. An explicit
 `profile.dispatcher` takes priority and uses its own credential. Otherwise, OVH
 uses the selected Live adapter's text model when the adapter supplies one.
 GPT-Live in Responses mode uses `responsesModel`, `responsesEffort` and its Live
-credential for the separate OpenAI Responses request. Leaving the effort unset
-uses the provider default. While a call is active, a change to the selected
-adapter takes effect for typed messages after the call ends.
+credential for the separate OpenAI Responses request. Gemini Live uses
+`gemini-helium` with its Live credential. Leaving the effort unset uses the
+provider default. No request goes to the other provider. While a call is active,
+a change to the selected adapter takes effect for typed messages after the call ends.
 
 The composer shows the model that will handle separate text inference. It
 offers model and effort choices when the selected adapter supplies that model
-and lets OVH change it. `GET /v1/settings/live` reports this route in
+and lets OVH change it. Without an adapter setting for the text model,
+`modelRoles.typed.choices` lists the models. `GET /v1/settings/live` reports this route in
 `typedInput`, including whether the adapter can accept plain typed text
 directly during a call. If the route needs a text model and there is none, the composer
 explains how to configure one and disables sending. The message API reports the
@@ -627,9 +631,9 @@ session as the assistant's own context.
 
 During a Gemini Live call, OVH sends plain typed messages directly as live
 text. It waits up to five seconds for the provider during setup or reconnection.
-Gemini handles its response as part of the call. OVH's Gemini Live adapter
-does not supply a separate text model. Configure a dispatcher for text outside
-a call and for messages with attachments. The text reply appears in the thread.
+Gemini handles its response as part of the call. Messages with attachments go to
+the Gemini text model, or to the dispatcher when one is configured. The text
+reply appears in the thread.
 
 GPT-Live reports `imageInput: false`. Images always go to the text backend,
 including during calls. OVH does not send an undocumented image event to the

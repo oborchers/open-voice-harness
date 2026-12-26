@@ -38,10 +38,15 @@ export async function publicSettings(
   if (!selected) throw new InputError('Live setup required');
   const origin = snapshot.origins['profile.language'] ?? 'defaults';
   const inherited = language.resolve();
-  const [adapters, dispatcherCatalog, summaryCatalog] = await Promise.all([
+  const live = registry.resolveLive(snapshot.values.profile);
+  const definition = registry.definitions.find(
+    (entry) => entry.descriptor.id === live.descriptor.id,
+  )!;
+  const [adapters, dispatcherCatalog, summaryCatalog, textCatalog] = await Promise.all([
     publicAdapters(base, snapshot, context),
     listModels.forRole('dispatcher', includeCatalog, snapshot.values.profile),
     listModels.forRole('summary', includeCatalog, snapshot.values.profile),
+    listModels.forText(definition, includeCatalog, snapshot.values.profile),
   ]);
   return {
     selected,
@@ -55,20 +60,14 @@ export async function publicSettings(
       options: liveLanguages(selected),
     },
     adapters,
-    modelRoles: modelRoles(
-      base,
-      snapshot,
-      saved.modelRoles,
-      registry.resolveLive(snapshot.values.profile),
-      {
-        dispatcher: dispatcherCatalog,
-        summary: summaryCatalog,
-        access: (await listModels.summaryAccess?.(
-          base.values.profile,
-          snapshot.values.profile,
-        )) ?? { available: true },
+    modelRoles: modelRoles(base, snapshot, saved.modelRoles, live, {
+      dispatcher: dispatcherCatalog,
+      summary: summaryCatalog,
+      text: textCatalog,
+      access: (await listModels.summaryAccess?.(base.values.profile, snapshot.values.profile)) ?? {
+        available: true,
       },
-    ),
+    }),
     applies: 'next-call',
   };
 }

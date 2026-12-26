@@ -3,12 +3,12 @@ import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
 import { responsesModel } from './responses-models';
-import { geminiModels, removedGeminiModel } from './gemini-models';
+import { geminiModels, geminiTextModels, removedGeminiModel } from './gemini-models';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
 export const openAiModelsUrl = 'https://api.openai.com/v1/models';
-const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
+export const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // Exact IDs with documented Responses, text, image and function support.
 // The listing provides availability only. Effort metadata has its own matrix.
@@ -79,7 +79,16 @@ export function latestModelGeneration(models: readonly string[]): string[] {
   return models.filter((id) => id === geminiModels[0] || generation(id) === highest);
 }
 
-export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+export function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+  return listGeminiModels(ports, 'bidiGenerateContent');
+}
+
+export async function listGeminiTextModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+  const listed = new Set(await listGeminiModels(ports, 'generateContent'));
+  return geminiTextModels.map(({ id }) => id).filter((id) => listed.has(id));
+}
+
+async function listGeminiModels(ports: LiveModelCatalogPorts, method: string): Promise<string[]> {
   const authorization = { header: 'x-goog-api-key', secret: ports.secret('api_key') };
   const url = new URL(geminiModelsUrl);
   const models = new Set<string>();
@@ -95,7 +104,7 @@ export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promis
       const name = row['name'];
       if (
         Array.isArray(methods) &&
-        methods.includes('bidiGenerateContent') &&
+        methods.includes(method) &&
         typeof name === 'string' &&
         name !== `models/${removedGeminiModel}` &&
         /^models\/[a-zA-Z0-9._-]+$/.test(name) &&

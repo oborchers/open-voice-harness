@@ -3,7 +3,8 @@ import type { ModelHttp, RuntimeConfig, SessionId, TypedMessageId } from '@ovh/c
 import type { LiveRegistry } from './live-registry';
 import type { SecretOptions } from '../platform/secrets';
 import { modelUsage } from './usage';
-import { typedModelRoute } from './typed-model';
+import { savedTextChoice } from './saved-text-choice';
+import { textModelFits, typedModelRoute } from './typed-model';
 
 type Profile = RuntimeConfig['profile'];
 export function conversationTextRoute(options: {
@@ -17,11 +18,7 @@ export function conversationTextRoute(options: {
   http: ModelHttp | undefined;
 }) {
   const { store, session } = options;
-  return (
-    reference?: TypedMessageId,
-    model: string | null = store.textModels.get(session) ?? null,
-    effort: string | null = store.textEfforts.get(session) ?? null,
-  ) => {
+  const connection = () => {
     const configured = options.profile();
     const call = options.callProfile();
     const profile =
@@ -30,25 +27,32 @@ export function conversationTextRoute(options: {
       call.live.adapter !== configured.live.adapter
         ? call
         : configured;
-    return typedModelRoute(
-      profile,
-      options.registry.resolveLive(profile),
-      options.secrets,
-      options.http,
-      {
-        ...(model === null ? {} : { model }),
-        ...(effort === null ? {} : { effort }),
-        ...(reference
-          ? {
-              track: modelUsage(store, {
-                source: 'text',
-                sessionId: session,
-                reference,
-                executionRoute: 'direct_model_api',
-              }),
-            }
-          : {}),
-      },
-    );
+    return { profile, live: options.registry.resolveLive(profile) };
   };
+  const fits = () => {
+    const { profile, live } = connection();
+    return textModelFits(profile, live);
+  };
+  // An omitted model or effort takes the saved choice; null takes the connection's default.
+  const route = (reference?: TypedMessageId, model?: string | null, effort?: string | null) => {
+    const { profile, live } = connection();
+    const saved = savedTextChoice(store, session, textModelFits(profile, live));
+    const chosen = model === undefined ? saved.model : model;
+    const level = effort === undefined ? saved.effort : effort;
+    return typedModelRoute(profile, live, options.secrets, options.http, {
+      ...(chosen ? { model: chosen } : {}),
+      ...(level ? { effort: level } : {}),
+      ...(reference
+        ? {
+            track: modelUsage(store, {
+              source: 'text',
+              sessionId: session,
+              reference,
+              executionRoute: 'direct_model_api',
+            }),
+          }
+        : {}),
+    });
+  };
+  return Object.assign(route, { fits });
 }

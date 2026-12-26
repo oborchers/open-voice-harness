@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Typed messages work with a Google key alone.** With Gemini Live, typed messages outside a call and messages with attachments are now answered by Gemini Helium with the same key, including tools. Before, they needed `[profile.dispatcher]` with a second provider. A dispatcher that is set still has priority. You can choose Gemini 4 Neon or Carbon and a thinking level per conversation. A model chosen for the other provider rests until you switch back. Google bills these answers on your account.
+
 - **First words on an iPhone.** An iPhone starts its audio output only when sound first arrives, so a provider that sends nothing before its first answer can lose its first words. The web app now plays a silent track on an element of its own while the media connection lasts, so the output already runs when the answer arrives. See [start of playback](docs/iphone-call-test.md#start-of-playback).
 
 - **Add OpenCode and Goose with one tap.** Settings, Agents lists them next to Claude Code, Codex and Pi when their program is installed. Neither needs Node.js, and both run with the configuration you already have. Agents that are not installed wait under **More agents** with a link to their maker; OVH installs nothing. Goose starts only with a provider and a model: a task or the agent page now says so and how to set them. Without a sign-in or key, OpenCode runs tasks on its own free models.

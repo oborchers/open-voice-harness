@@ -3,6 +3,7 @@ import { responsesSelection } from './responses-selection';
 import { InputError } from '@ovh/core/contracts';
 import { validateResponsesEffort } from './responses-models';
 import { geminiInstructionLimit } from './instruction-budget';
+import { geminiTextModels } from './gemini-models';
 import {
   detectionSettings,
   gptConnection,
@@ -254,6 +255,10 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
       offerTools: true,
       hostedTools: [],
       needsDispatcher: false,
+      textModel: {
+        credentialSlot: 'api_key',
+        config: { adapter: 'google', model: geminiTextModels[0].id },
+      },
       // Gemini takes each schema as written, optional fields included.
       canonicalTools: true,
       summary: true,

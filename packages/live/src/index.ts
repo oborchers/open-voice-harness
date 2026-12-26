@@ -32,16 +32,20 @@ export { sdkModelProvider, modelTools } from './model-provider';
 export { validateResponsesEffort } from './responses-models';
 export {
   adapterModelCatalog,
+  geminiModelsUrl,
   latestModelGeneration,
+  listGeminiTextModels,
   listOpenAiModels,
   openAiModelsUrl,
   supportedResponsesModel,
 } from './model-catalogs';
 export {
   configuredTextEffort,
+  fitsTextProvider,
   hasResponsesChoices,
   modelProviderLabel,
   replaceTextEffort,
+  textChoiceModels,
   textReasoningModels,
 } from './model-connection-settings';
 export {

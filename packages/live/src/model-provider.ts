@@ -17,6 +17,7 @@ import {
   streamReasoning,
 } from './model-messages';
 import { createAnthropic } from '@ai-sdk/anthropic';
+import { createGoogle } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type {
@@ -56,9 +57,9 @@ export function sdkModelProvider(options: {
   usage?: ModelUsageObserver;
 }): ModelProvider {
   const { config } = options;
-  if (!['anthropic', 'openai', externalAdapter].includes(config.adapter))
+  if (!['anthropic', 'google', 'openai', externalAdapter].includes(config.adapter))
     throw new Error('Unknown model adapter');
-  if (config.adapter === 'anthropic' && config.api !== undefined)
+  if (['anthropic', 'google'].includes(config.adapter) && config.api !== undefined)
     throw new Error('OpenAI API selection requires an OpenAI adapter');
   if (config.adapter === externalAdapter && !config.base_url)
     throw new Error('Compatible model requires base_url');
@@ -302,6 +303,12 @@ function languageModel(
       apiKey: key!,
       baseURL: config.base_url ?? 'https://api.anthropic.com/v1',
     })(config.model);
+  if (config.adapter === 'google')
+    return createGoogle({
+      ...settings,
+      apiKey: key!,
+      ...(config.base_url ? { baseURL: config.base_url } : {}),
+    })(config.model);
   const openai = createOpenAI({
     ...settings,
     apiKey: key ?? 'unused',
@@ -334,7 +341,10 @@ function providerOptions(config: ModelConfig): NonNullable<Request['providerOpti
   const options = structuredClone(config.provider_options ?? {}) as NonNullable<
     Request['providerOptions']
   >;
-  if (config.adapter === 'openai' || usesResponses(config)) {
+  if (config.adapter === 'google') {
+    if (config.reasoning_effort !== undefined)
+      options['google'] = geminiThinking(config.reasoning_effort, options['google'] ?? {});
+  } else if (config.adapter === 'openai' || usesResponses(config)) {
     const openai = { ...options['openai'] };
     if (config.reasoning_effort !== undefined) openai['reasoningEffort'] = config.reasoning_effort;
     if (config.text_verbosity !== undefined) openai['textVerbosity'] = config.text_verbosity;
@@ -349,6 +359,17 @@ function providerOptions(config: ModelConfig): NonNullable<Request['providerOpti
     options['compatible'] = externalChatOptions(config, options['compatible'] ?? {});
   }
   return options;
+}
+
+function geminiThinking(effort: string, options: NonNullable<Request['providerOptions']>[string]) {
+  const existing = options['thinkingConfig'];
+  return {
+    ...options,
+    thinkingConfig: {
+      ...(existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {}),
+      thinkingLevel: effort,
+    },
+  };
 }
 
 function externalChatOptions(
