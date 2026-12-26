@@ -1825,7 +1825,9 @@ missing and never returns a value. `POST /settings/secrets` with the reference
 `agent.<name>.<VARIABLE>` saves one, and `DELETE /v1/settings/secrets` removes
 it. A signed-in operator may do this from anywhere for the listed variables.
 Naming another variable is as powerful as a command and needs the operator at
-the server. Removing an agent in Settings deletes the keys that Settings stored
+the server. With `secret_store` set to `op` or `env`, OVH cannot create an
+entry: there the page lists only the variables that `env_secrets` declares. A key
+whose entry something else uses too can be replaced but not deleted here. Removing an agent in Settings deletes the keys that Settings stored
 for it. Connected agents and the voice model have no access.
 
 ```toml

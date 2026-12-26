@@ -40,7 +40,7 @@ test('every agent name gives a valid secret name of its own', () => {
   expect(agentKeyName('/other', 'pi', 'OPENROUTER_API_KEY')).not.toBe(names[0]);
 });
 
-function rows(agents: NonNullable<RuntimeConfig['profile']['agents']>) {
+function rows(agents: NonNullable<RuntimeConfig['profile']['agents']>, store?: string) {
   const values = new Map<string, string>();
   const backend: SecretStore = {
     get: (name) => Promise.resolve(values.get(name)),
@@ -58,7 +58,8 @@ function rows(agents: NonNullable<RuntimeConfig['profile']['agents']>) {
     forget: () => Promise.resolve(),
   };
   const config = effectiveConfig([], false).values;
-  return { list: agentKeyList({ ...config.profile, agents }, keys), values };
+  const profile = { ...config.profile, agents, ...(store ? { secret_store: store } : {}) };
+  return { list: agentKeyList(profile, keys), values };
 }
 
 test('only a process agent gets rows, and a free variable needs the operator at the server', () => {
@@ -73,6 +74,20 @@ test('only a process agent gets rows, and a free variable needs the operator at 
   expect(list.custom('agent.claude.ANTHROPIC_API_KEY')?.localOnly).toBe(true);
   for (const variable of ['agent.local.K', 'agent.claude.ovh_x', 'search.x.K'])
     expect(list.custom(variable)).toBeUndefined();
+});
+
+test('a store that cannot create entries offers only what the profile declares', () => {
+  for (const store of ['op', 'env']) {
+    const { list } = rows(
+      {
+        pi: { backend: 'acp', command: 'pi-acp' },
+        claude: { backend: 'acp', command: 'claude-acp', env_secrets: { A_KEY: 'env:A' } },
+      },
+      store,
+    );
+    expect([...list.slots.keys()]).toEqual(['agent.claude.A_KEY']);
+    expect(list.custom('agent.pi.OTHER_KEY')).toBeUndefined();
+  }
 });
 
 test('a signed-in operator from afar changes listed keys and names no new variable', async () => {

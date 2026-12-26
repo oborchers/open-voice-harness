@@ -38,7 +38,7 @@ ${extra}
 `;
 }
 
-function fixture(worker = '') {
+function fixture(worker = '', other = '') {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-keys-')));
   const home = join(cwd, 'home');
   const log = join(cwd, 'starts.ndjson');
@@ -52,7 +52,7 @@ mode="none"
 [profile]
 secret_store="file"
 ${profile(log, 'worker', worker)}
-${profile(log, 'other', '')}
+${profile(log, 'other', other)}
 `,
   );
   const options = { cwd, home, port: 0 };
@@ -184,6 +184,32 @@ test('a removed key is deleted and no longer given to the agent', async () => {
   expect(row(await f.list(), 'worker')).toMatchObject({ status: 'missing', optional: true });
   await f.run('worker', 'one');
   expect(f.starts().at(-1)).toMatchObject({ OPENROUTER_API_KEY: null, SECOND_KEY: second });
+});
+
+test('a key that two agents share can be replaced but not deleted through one', async () => {
+  const shared = (name: string) =>
+    `[profile.agents.${name}.env_secrets]\nOPENROUTER_API_KEY="secret:agents/shared"`;
+  const f = fixture(shared('worker'), shared('other'));
+  // Without naming what it affects, the write is refused.
+  expect((await f.save('agent.worker.OPENROUTER_API_KEY', key)).status).toBe(409);
+  const { writeTarget } = row(await f.list(), 'worker')!;
+  const reply = await f.call(
+    '/settings/secrets',
+    'POST',
+    new URLSearchParams({
+      reference: 'agent.worker.OPENROUTER_API_KEY',
+      value: key,
+      target: writeTarget,
+    }),
+  );
+  expect(reply.status).toBe(200);
+  expect(row(await f.list(), 'worker')).toMatchObject({
+    status: 'unverified',
+    shared: ['agent.other.OPENROUTER_API_KEY'],
+    removable: false,
+  });
+  expect((await f.remove('agent.worker.OPENROUTER_API_KEY')).status).toBe(400);
+  expect(f.stored()).toHaveLength(1);
 });
 
 test('removing an agent deletes the keys that the settings stored for it', async () => {

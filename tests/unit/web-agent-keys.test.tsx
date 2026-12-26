@@ -54,7 +54,9 @@ async function submit(fields: Record<string, string>) {
   await fire(form, new Event('submit', { bubbles: true, cancelable: true }));
 }
 
-const key = (more: Partial<ProviderCredential> = {}): ProviderCredential => ({
+const key = (
+  more: { [K in keyof ProviderCredential]?: ProviderCredential[K] | undefined } = {},
+): ProviderCredential => ({
   reference: 'agent.pi.OPENROUTER_API_KEY',
   provider: 'pi',
   use: 'Agent key',
@@ -69,7 +71,7 @@ const key = (more: Partial<ProviderCredential> = {}): ProviderCredential => ({
   separateKey: false,
   catalogCheck: false,
   writeTarget: 'target',
-  ...more,
+  ...(more as Partial<ProviderCredential>),
 });
 const stored = { status: 'unverified', optional: false, removable: true } as const;
 
@@ -151,6 +153,17 @@ test('a refused save says why and keeps the field, and a second press closes it'
   expect(page()).toContain('That did not work.');
   await click('Change key OPENROUTER_API_KEY');
   expect(document.querySelector('input[name=value]')).toBeNull();
+});
+
+test('a key that others read too says so before it is replaced', async () => {
+  await open(undefined, () => [
+    key({ ...stored, shared: ['live', 'agent.codex.K', 'gone'] }),
+    key({ reference: 'live', agent: undefined, provider: 'Voice provider', use: 'Voice' }),
+    key({ reference: 'agent.codex.K', agent: 'codex', slot: 'K' }),
+  ]);
+  expect(page()).not.toContain('Saving also replaces');
+  await click('Change key OPENROUTER_API_KEY');
+  expect(page()).toContain('Saving also replaces the key for Voice provider (Voice), Codex, gone.');
 });
 
 test('every state of a key has its own words, and a missing one says that tasks fail', async () => {

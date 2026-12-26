@@ -292,7 +292,12 @@ async function removeKey(
   if (!valid()) return failed('Sign-in expired', 401);
   const snapshot = options.snapshot();
   const slot = snapshot.slots.get(reference);
-  if (!slot || !removable(snapshot.uses?.get(reference), slot))
+  // An entry that something else uses too can only be replaced.
+  if (
+    !slot ||
+    !removable(snapshot.uses?.get(reference), slot) ||
+    sharedUses(snapshot.slots, slot).length > 1
+  )
     return failed('This key cannot be deleted here', 400);
   if (!canWriteSlot(request, options, slot, peer)) return failed('Local operator required', 403);
   try {

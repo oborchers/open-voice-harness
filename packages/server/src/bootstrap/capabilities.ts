@@ -328,12 +328,12 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
       options.preferredAgent.name = name;
       return get();
     },
-    async set(change) {
+    set(change) {
       requireAddable(change, get().agents);
       save(options, change);
-      await forgetRemoved(options, change);
       return applyWhenIdle();
     },
+    forget: (change) => forgetRemoved(options, change),
     apply() {
       const busy = options.busy();
       if (busy) throw new CapabilityConflict(`${busy} Apply again when it has finished.`);

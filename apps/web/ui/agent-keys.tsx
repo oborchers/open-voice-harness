@@ -5,6 +5,7 @@ import { ApiError, type Api } from '../platform/api';
 import { Button } from './button';
 import { settingsQueries } from './settings-queries';
 import { Skeleton } from './skeleton';
+import { agentLabel } from './unlock-agents';
 import { ConfirmGrant, field } from './unlock-kit';
 
 type Quirk = NonNullable<AgentModelEntry['quirk']>;
@@ -93,7 +94,18 @@ function state({ status, source, optional }: ProviderCredential) {
     : { text: 'Missing', tone: 'text-warn' };
 }
 
-function KeyRow({ api, entry, write }: { api: Api; entry: ProviderCredential; write: Write }) {
+function KeyRow({
+  api,
+  entry,
+  write,
+  others,
+}: {
+  api: Api;
+  entry: ProviderCredential;
+  write: Write;
+  /** Who else reads the same stored entry, and would get a new value too. */
+  others: string[];
+}) {
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const { text, tone } = state(entry);
@@ -130,6 +142,9 @@ function KeyRow({ api, entry, write }: { api: Api; entry: ProviderCredential; wr
           Remove key
         </Button>
       </div>
+      {editing && entry.writable && others.length > 0 && (
+        <p className="text-sm text-warn">Saving also replaces the key for {others.join(', ')}.</p>
+      )}
       {editing && entry.writable && (
         <form onSubmit={save} className="flex flex-wrap gap-2">
           <KeyInput label={`New key for ${entry.slot}`} />
@@ -204,6 +219,10 @@ function OtherVariable({ api, agent, write }: { api: Api; agent: string; write: 
       )}
     </div>
   );
+}
+
+function sharedLabel({ agent, provider, use }: ProviderCredential) {
+  return agent ? agentLabel(agent) : `${provider} (${use})`;
 }
 
 function Frame({ children }: { children: React.ReactNode }) {
@@ -285,7 +304,13 @@ export function AgentKeys({ api, entry }: { api: Api; entry: AgentModelEntry }) 
         <KeyLoading failed={query.isError} retry={() => void query.refetch()} />
       </Frame>
     );
-  const rows = (query.data.providers ?? []).filter(({ agent }) => agent === entry.name);
+  const uses = query.data.providers ?? [];
+  const rows = uses.filter(({ agent }) => agent === entry.name);
+  const others = (row: ProviderCredential) =>
+    row.shared.map((reference) => {
+      const other = uses.find((use) => use.reference === reference);
+      return other ? sharedLabel(other) : reference;
+    });
   const custom = query.data.customVariables === true;
   if (!rows.length && !custom) return null;
   return (
@@ -293,7 +318,7 @@ export function AgentKeys({ api, entry }: { api: Api; entry: AgentModelEntry }) 
       {rows.length > 0 && (
         <ul>
           {rows.map((row) => (
-            <KeyRow key={row.reference} api={api} entry={row} write={write} />
+            <KeyRow key={row.reference} api={api} entry={row} write={write} others={others(row)} />
           ))}
         </ul>
       )}

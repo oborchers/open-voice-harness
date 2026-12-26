@@ -137,7 +137,7 @@ export async function credentialList(
         catalogCheck: use.check !== undefined,
         ...agentFields(use, slot, {
           status: current.status,
-          writable: Boolean(slot && permissions.write(slot)),
+          deletable: Boolean(slot && !shared.length && permissions.write(slot)),
         }),
       };
     }),
@@ -153,13 +153,13 @@ export function removable(use: ProviderUse | undefined, slot: SecretSlot): boole
 function agentFields(
   use: ProviderUse,
   slot: SecretSlot | undefined,
-  { status, writable }: { status: Read['status']; writable: boolean },
+  { status, deletable }: { status: Read['status']; deletable: boolean },
 ) {
   if (use.agent === undefined) return {};
   return {
     agent: use.agent,
     optional: use.optional === true,
-    removable: writable && status === 'unverified' && removable(use, slot!),
+    removable: deletable && status === 'unverified' && removable(use, slot!),
   };
 }
 

@@ -17,13 +17,16 @@ function processAgent(profile: Profile, name: string) {
 
 /** The key rows of every agent: what is configured, plus what a known agent can use. */
 export function agentKeyList(profile: Profile, keys: AgentKeys) {
+  // 1Password and server variables cannot take a new entry: only declared references work there.
+  const creates = !['op', 'env'].includes(profile.secret_store ?? 'bun');
   const slots = new Map<string, SecretSlot>();
   const uses = new Map<string, ProviderUse>();
   for (const name of Object.keys(profile.agents ?? {})) {
     const agent = processAgent(profile, name);
     if (!agent) continue;
     const configured = { ...keys.added(name), ...agent.env_secrets };
-    const variables = new Set([...Object.keys(configured), ...agentKeyVariables(agent)]);
+    const suggested = creates ? agentKeyVariables(agent) : [];
+    const variables = new Set([...Object.keys(configured), ...suggested]);
     for (const variable of variables) {
       const reference = `agent.${name}.${variable}`;
       slots.set(reference, keys.slot(name, variable, agent.env_secrets));
@@ -43,7 +46,7 @@ export function agentKeyList(profile: Profile, keys: AgentKeys) {
     custom: (reference: string): SecretSlot | undefined => {
       const [, name, variable] = requested.exec(reference) ?? [];
       const agent = name ? processAgent(profile, name) : undefined;
-      if (!agent || !variable || reserved.test(variable)) return;
+      if (!creates || !agent || !variable || reserved.test(variable)) return;
       return { ...keys.slot(name!, variable, agent.env_secrets), localOnly: true };
     },
   };
