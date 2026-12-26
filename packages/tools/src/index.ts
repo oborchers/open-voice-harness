@@ -12,7 +12,15 @@ export class EmptyTools implements ToolInvoker {
 }
 export { resolveSources } from './sources';
 export type { SourceLayer } from './sources';
-export { skillCatalog, skillTools, sourceMetadata, sourcePrompt } from './skills';
+export {
+  shortSentence,
+  skillCatalog,
+  skillHits,
+  skillSearchHint,
+  skillTools,
+  sourceMetadata,
+  sourcePrompt,
+} from './skills';
 export { importCodex } from './mcp-import';
 export type { McpLogin } from './mcp-oauth';
 export { McpClient } from './mcp-client';

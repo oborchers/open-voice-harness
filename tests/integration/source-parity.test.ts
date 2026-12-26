@@ -209,24 +209,26 @@ base_url="${peer.url}"
     expect(toolNames).toContain('skill_load');
     expect(toolNames).not.toContain('skill-099');
     expect(toolNames).not.toContain('reviewer');
-    for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(toolNames));
+    // Only a delegate holds the declarations away from the speaking model, which then needs names.
+    for (const prompt of prompts)
+      expect(prompt.includes(JSON.stringify(toolNames))).toBe(Boolean(session));
     expect(builtin).toContain(shared);
     expect(builtin).not.toContain('LAZY_SKILL_BODY');
     expect(builtin).not.toContain('LAZY_AGENT_BODY');
     expect(builtin).toContain('TASK_SPECIFIC_INSTRUCTIONS');
     expect(app.sources.skills).toHaveLength(100);
     const skillPath = app.sources.skills.find(({ name }) => name === 'skill-099')!.path;
-    for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(skillPath));
+    // A skill opens by its name, so no path takes up room.
+    for (const prompt of prompts) expect(prompt).not.toContain(JSON.stringify(skillPath));
     const body = await app.tools.invoke('read', { path: skillPath, offset: 0, limit: 1000 });
     expect(outcome(body).status).toBe('succeeded');
     expect(body.text).toContain('LAZY_SKILL_BODY');
     expect(app.sources.agentDefinitions).toHaveLength(3);
     const list = outcome(await app.tools.invoke('skills_list', { offset: 0 })).result as {
-      skills: unknown[];
-      skipped: unknown[];
+      names: string[];
     };
-    expect(list.skills).toHaveLength(100);
-    expect(list.skipped).toEqual([]);
+    expect(list).toMatchObject({ total: 100, nextOffset: null });
+    expect(list.names).toHaveLength(100);
     expect(JSON.stringify(peer.requests[1]!.body)).toContain('LAZY_SKILL_BODY');
     expect(JSON.stringify(peer.requests[1]!.body)).toContain('tool:skill_load');
     expect(JSON.stringify(peer.requests[1]!.body)).toContain('external');

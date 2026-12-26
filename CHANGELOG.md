@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A call starts with much less to read.** Every skill was listed with its whole description and file path, about 40 percent of what a call with many skills began with. The list now holds each name and one short sentence. The full description comes when it is needed: `skills_list` takes search words and returns the five best matches, and `mcp_discover` also names matching skills. Without search words `skills_list` now returns names only, page by page. A new Gemini Live call no longer gets the text about resuming a conversation or a second list of its tool names.
 - **Large tool catalogs load without stalling the server.** Each tool of a connected server cost one database write while its catalog was read, which also happens when a conversation is prepared. A catalog is now stored in one write.
 - **First words on an iPhone.** An iPhone starts its audio output only when sound first arrives, so a provider that sends nothing before its first answer can lose its first words. The web app now plays a silent track on an element of its own while the media connection lasts, so the output already runs when the answer arrives. See [start of playback](docs/iphone-call-test.md#start-of-playback).
 

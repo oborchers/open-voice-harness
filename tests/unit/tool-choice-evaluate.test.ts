@@ -246,7 +246,7 @@ test('a skill case passes with the right skill and shows a wrong one on the way'
   });
   // Searching first and reading the listed file load the same skill.
   const search = call('skills_list', { query: 'receipt' });
-  const read = call('read', { path: '/home/skills/receipt-capture/SKILL.md' });
+  const read = call('read', { path: '/srv/skills/receipt-capture/SKILL.md' });
   for (const calls of [[search, right], [read], [right, right]])
     expect(score('skill-receipt-de', { calls, answer })).toMatchObject({
       passed: true,

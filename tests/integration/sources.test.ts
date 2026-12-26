@@ -510,7 +510,7 @@ test('same skill name uses last trusted layer, allowlist selects, and only metad
   expect(loaded.sources.origins['skills.example']).toBe('profile');
   expect(loaded.prompt).not.toContain('BODY_ONLY_ON_ACTIVATION');
   const runtime = launch(opts);
-  const list = await runtime.tools.invoke('skills_list', { offset: 0 });
+  const list = await runtime.tools.invoke('skills_list', { query: 'example' });
   expect(list.text).toContain('Profile description');
   expect(list.text).not.toContain('BODY_ONLY_ON_ACTIVATION');
   const listed = outcome(list).result as { skills: unknown[] };
@@ -573,11 +573,8 @@ test('trusted rules and skill metadata are included in full', () => {
   catalogSources.skills[0]!.description = 'x'.repeat(1024);
   const catalog = skillCatalog(catalogSources);
   expect(catalog.skills).toHaveLength(10);
-  expect(catalog.nextOffset).toBeNull();
-  expect(catalog.truncated).toBe(false);
-  expect(catalog.skipped).toEqual([]);
-  expect(skillCatalog(catalogSources, 5).skills).toHaveLength(5);
-  expect(skillCatalog(catalogSources, 100).skills).toEqual([]);
+  expect(catalog.skills[0]!.description).toBe(`${'x'.repeat(99)}…`);
+  expect(JSON.stringify(catalog)).not.toContain('/skills/');
   expect(
     sourcePrompt({
       origins: {},
@@ -636,6 +633,39 @@ test('explicit skill paths resolve relative to the owning global or project prof
   );
   skill(join(opts.cwd, '.ovh/profiles/custom/skills'), 'project-custom');
   expect(loadSources(configuration(opts), []).sources.skills[0]?.name).toBe('project-custom');
+});
+test('skills_list searches full descriptions and pages the names without a query', async () => {
+  const opts = workspace();
+  const root = join(opts.home, 'skills');
+  const late = 'Works on a shared sheet. It keeps every row. Use when someone asks who owes whom.';
+  skill(root, 'shared-ledger', late);
+  for (let index = 0; index < 108; index++)
+    skill(root, `filler-${String(index).padStart(3, '0')}`, 'Waters the plants of a balcony.');
+  const runtime = launch(opts);
+  const list = async (input: Record<string, unknown>) =>
+    outcome(await runtime.tools.invoke('skills_list', input as JsonValue)).result;
+  expect(await list({ query: 'who owes whom' })).toEqual({
+    total: 1,
+    skills: [{ name: 'shared-ledger', description: late }],
+    nextOffset: null,
+  });
+  const first = (await list({})) as { names: string[]; nextOffset: number; total: number };
+  expect(first).toMatchObject({ total: 109, nextOffset: 100 });
+  expect(first.names).toHaveLength(100);
+  expect(first.names[0]).toBe('filler-000');
+  const rest = (await list({ offset: first.nextOffset })) as { names: string[] };
+  expect(rest).toMatchObject({ nextOffset: null });
+  expect(rest.names.at(-1)).toBe('shared-ledger');
+  expect(await list({ query: 'balcony', offset: 5 })).toMatchObject({
+    total: 108,
+    nextOffset: 10,
+    skills: [{ name: 'filler-005' }, {}, {}, {}, { name: 'filler-009' }],
+  });
+  expect(await list({ query: 'zeppelin' })).toMatchObject({
+    total: 0,
+    skills: [],
+    next: expect.stringContaining('omit query') as string,
+  });
 });
 test('skill tools share pre_tool denial and profile tool selection', async () => {
   const opts = workspace();
