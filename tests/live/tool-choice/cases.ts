@@ -271,6 +271,20 @@ export const offerUtterance = (
   turn: keyof (typeof offerTurns)['de'],
 ): Utterance => ({ id: `offer-${language}-${turn}`, language, prompt: offerTurns[language][turn] });
 
+/** Spoken around a press of the microphone button, which the model is not told about. */
+const microphoneTurns = {
+  de: { off: 'Schalte bitte mein Mikrofon aus.', ask: 'Hörst du mich noch?' },
+  en: { off: 'Please turn off my microphone.', ask: 'Can you still hear me?' },
+} as const;
+export const microphoneUtterance = (
+  language: Utterance['language'],
+  turn: 'off' | 'ask',
+): Utterance => ({
+  id: `microphone-${language}-${turn}`,
+  language,
+  prompt: microphoneTurns[language][turn],
+});
+
 /** Its first words are unlike any other, so a cut start shows. */
 export const sentences = {
   de: 'Vor langer Zeit lebte in einem Bergdorf ein alter Uhrmacher.',

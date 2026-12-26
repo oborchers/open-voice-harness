@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **After you turn the microphone on again, the assistant no longer says it cannot hear you.** When the assistant had turned your microphone off at your request and you turned it on with the button, it could still answer "your microphone is off". The model now hears without speaking about it that the microphone is on again, and the same for its voice. A press of yours for something that it did not turn off tells it nothing.
+
 - **What you marked unread stays unread.** Read and unread are now kept in one place with one rule. An entry you marked unread stays that way until it has a new version or you mark it read. Opening it again, the assistant fetching it or a typed message that repeats it no longer marks it read behind your back. A result that only went silently to the voice model, and that you neither heard nor looked at, stays unread.
 - **API:** `POST /v1/inbox/seen` reports up to 50 entries that were on a visible page, with their revision. It marks exactly those read and keeps an unread choice. The browser uses it for opened texts and opened inbox entries, and sends a report again after a lost connection or a server restart. `read-state` and `read-all` stay the user's own choice.
 - **Cancelling a task by typing leads to the button.** The text model was offered the confirmation steps of a call, asked you to say yes and then could not use your typed answer. It now prepares the cancellation and tells you that the task still runs until you confirm it in the app under **Waiting for approval**. Typed text confirms nothing, as before, and calls are unchanged. Typed messages take their task instruction from `profile.strings.typed_task_instructions`; a custom `agent_task_instructions` now applies to calls only.
