@@ -12,13 +12,18 @@ function fixture() {
   const id = store.create('/test').id;
   const state = { ready: true, takes: true };
   const asked: (() => boolean)[] = [];
+  const lines: string[] = [];
   const continuation = new VoiceContinuation({
     store,
     id,
     profile: effectiveConfig([], false).values.profile,
     scheduler: time.scheduler,
     ready: () => state.ready,
-    ask: (_line, _gap, admit) => state.takes && asked.push(admit) > 0,
+    ask: (line, _gap, admit) => {
+      if (!state.takes) return false;
+      lines.push(line);
+      return asked.push(admit) > 0;
+    },
   });
   const generation = () => store.session(id).providerGen;
   const control = (value: object) =>
@@ -28,15 +33,16 @@ function fixture() {
       playbackEpoch: 1,
       ...value,
     } as AudioControl);
-  const say = (role: 'user' | 'assistant') =>
+  const say = (role: 'user' | 'assistant', text = 'Words') =>
     continuation.event({
       type: 'transcript',
       providerGen: generation(),
       role,
-      text: 'Words',
+      text,
     });
   return {
     asked,
+    lines,
     state,
     time,
     continuation,
@@ -219,4 +225,54 @@ test('the next answer after a reported end can be cut off again', () => {
   f.drop();
   f.heard();
   expect(f.asked).toHaveLength(1);
+});
+
+test('an answer that nobody heard to its end starts again at the running sentence', () => {
+  const f = fixture();
+  f.say('assistant', 'One is red. Two is ');
+  f.speaking();
+  f.time.advance(1000);
+  // The radio is gone without a word, and the voice goes on until the server notices.
+  for (const text of ['blue. ', 'Three costs 1.100 euros. ', 'And four']) f.say('assistant', text);
+  f.time.advance(9000);
+  f.drop();
+  f.heard();
+  expect(f.lines).toHaveLength(1);
+  expect(f.lines[0]).toContain('starts with “Two is blue Three costs 1 100 euros”');
+});
+
+test('a sentence that arrived as a whole counts as unheard', () => {
+  const f = fixture();
+  f.say('assistant', 'One is red. Two is blue.');
+  f.speaking();
+  f.drop();
+  f.heard();
+  expect(f.lines[0]).toContain('starts with “Two is blue”');
+});
+
+test('a finished answer is not asked for again when only a question is open', () => {
+  const f = fixture();
+  f.say('assistant', 'One is red.');
+  f.speaking();
+  f.report('outputEnded');
+  f.control({ type: 'media_output', playing: false, time: 0 });
+  f.time.advance(5000);
+  f.say('user');
+  f.drop();
+  f.heard();
+  expect(f.lines).toHaveLength(1);
+  expect(f.lines[0]).not.toContain('starts with');
+  expect(f.lines[0]).not.toContain('{');
+});
+
+test('a second drop before the continuation was heard starts at the same sentence', () => {
+  const f = fixture();
+  f.say('assistant', 'One is red. Two is blue.');
+  f.speaking();
+  f.drop();
+  f.heard();
+  f.drop();
+  f.heard();
+  expect(f.lines).toHaveLength(2);
+  expect(f.lines[1]).toBe(f.lines[0]);
 });
