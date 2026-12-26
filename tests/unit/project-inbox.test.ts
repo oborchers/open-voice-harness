@@ -301,23 +301,3 @@ test('unread pages use a stable cursor while delivered entries become read', () 
     f.close();
   }
 });
-
-test('the deprecated outcome cursor alias still bounds unread results', () => {
-  const f = olderResultsFixture(7);
-  try {
-    const first = f.model.read(recap);
-    if (!('nextCursor' in first)) throw new Error('Inbox cursor is missing');
-    const next = f.model.read({ ...recap, older_before: first.nextCursor!.resultsBefore });
-    expect(next).toMatchObject({
-      results: {
-        items: f.ids
-          .slice(0, 2)
-          .reverse()
-          .map((id) => ({ id })),
-      },
-    });
-    expect(f.operator.status().unreadCount).toBe(0);
-  } finally {
-    f.close();
-  }
-});

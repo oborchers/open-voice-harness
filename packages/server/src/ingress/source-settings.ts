@@ -2,14 +2,12 @@ import { parseSkillSettingsInput } from '@ovh/core';
 import type {
   BrowserEffectiveConfig,
   InstructionSettings,
-  RuleFiles,
   SkillSettings,
   SkillSettingsInput,
 } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 
 export interface SourceSettingsControl {
-  ruleFiles(): RuleFiles;
   instructions(reload: boolean): InstructionSettings;
   skillSettings(action: 'get' | 'reload' | SkillSettingsInput): SkillSettings;
 }
@@ -30,8 +28,6 @@ export async function sourceSettingsRoute(
   const path = new URL(request.url).pathname;
   if (path === '/v1/settings/effective')
     return options.browserEffectiveConfig ? json(options.browserEffectiveConfig()) : unavailable();
-  if (path === '/v1/settings/rule-files')
-    return options.sourceSettings ? json(options.sourceSettings().ruleFiles()) : unavailable();
   if (path === '/v1/settings/instructions')
     return options.sourceSettings
       ? json(options.sourceSettings().instructions(request.method === 'POST'))

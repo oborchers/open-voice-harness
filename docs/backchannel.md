@@ -567,9 +567,6 @@ available in a fresh recap. Recap ignores list offsets; `nextOffset` is null.
 Use `history` to list already-read outcomes and still-open questions again,
 with `offset` and `nextOffset`. Exact IDs retrieve bounded details after a
 preview. Detail text also continues through `nextOffset`.
-The deprecated `older_before` input remains accepted as an alias for the
-outcome cursor until at least 18 January 2027. It no longer selects a separate
-older block. Prefer `cursor`; its outcome bound takes precedence.
 The current conversation keeps using `conversation_updates`. Moving an origin
 to a display folder such as Archive preserves its inbox items and reply path.
 

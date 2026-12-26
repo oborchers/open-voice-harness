@@ -20,7 +20,7 @@ import { skillExecutionContext } from '../platform/source-loader';
 import { instructionReader, registerInstructionReader } from './instruction-reader';
 import { instructionSources } from './live-instructions';
 import { withSkills, type workspaceSkills } from './skill-settings';
-import { selectedRuleFiles, withRules, type workspaceRules } from './sources';
+import { withRules, type workspaceRules } from './sources';
 
 export function sourceTools(
   tools: Tools,
@@ -50,7 +50,6 @@ export function sourceTools(
     captureContext: () => execution.capture(skills.current()),
     skillCatalog: () => (execution.current() ?? pinnedSkills ?? skills.current()).catalog,
     prompt: () => sourcePrompt(sources()),
-    files: () => [...selectedRuleFiles(rules.current().snapshot), ...skills.current().files],
     settings(active: boolean, reload: boolean) {
       if (reload) rules.reload().diagnostics.forEach(diagnostic);
       return {

@@ -120,7 +120,7 @@ test('JSON body read failures other than malformed JSON remain internal failures
 test('source settings report unavailable operations before runtime setup', async () => {
   const f = fixture();
   try {
-    for (const endpoint of ['effective', 'rule-files', 'instructions', 'skills']) {
+    for (const endpoint of ['effective', 'instructions', 'skills']) {
       const response = await f.request(`/v1/settings/${endpoint}`);
       expect(response.status).toBe(503);
       expect(response.headers.get('Cache-Control')).toBe('no-store');

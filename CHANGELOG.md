@@ -8,7 +8,7 @@
 
 - **API: the old audio format fields are gone.** Adapter descriptors no longer have `audio`. In Live capabilities `outputSpan` is gone and `audio` is now `true` or absent instead of a format. Playback receipts no longer take `missing`, `state`, `status`, `evidence.attribution`, `evidence.endConfirmed`, `evidence.deviceKnown` and `evidence.uninterrupted`, which only ever held one value. A voice client that still sends them is refused, so reload a page that stayed open during the update. `ovh report` still reads receipts stored before. Calls behave as before.
 
-- **Deprecated:** `GET /v1/settings/rule-files` can be removed from 2027-01-25 on. `GET /v1/settings/instructions` holds the same entries, see [the runtime contract](docs/runtime-contract.md).
+- **API: two deprecated entries are gone.** `GET /v1/settings/rule-files` is removed, use `GET /v1/settings/instructions`. The inbox read parameter `older_before` is removed, pass `nextCursor` as `cursor`, whose `resultsBefore` bounds the older results. While OVH is Alpha, operations, fields and parameters are removed without a notice period.
 
 - **What a lost connection cut off is said again.** The text of an answer runs ahead of its sound, and the voice can go on for a while when nobody hears it. After a drop the model took those sentences for said and went on with the next one. It now starts again with the first sentence that you did not hear and then finishes the answer.
 
