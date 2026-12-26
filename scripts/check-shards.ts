@@ -32,6 +32,7 @@ export const testSeconds: Readonly<Record<string, number>> = {
   'tests/browser/working-tone.test.ts': 9,
   'tests/browser/settings.test.ts': 8,
   'tests/browser/hangup-scroll.test.ts': 20,
+  'tests/browser/seen-rows.test.ts': 36,
   'tests/integration/distribution.test.ts': 43,
   'tests/integration/mcp-client-tasks.test.ts': 40,
   'tests/integration/recovery-process.test.ts': 37,

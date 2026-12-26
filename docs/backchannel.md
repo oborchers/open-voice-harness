@@ -725,7 +725,11 @@ marks the newer outcome or version.
 `POST /v1/inbox/read-all` atomically marks current visible revisions and returns
 the status with `unreadCount` 0. `POST /v1/inbox/seen` accepts
 `{ "items": [{ "id": "…", "readRevision": n }] }` with up to 50 entries that were on
-a visible page. It marks exactly those versions read, keeps an unread choice for one
+a visible page. In the browser these are opened
+texts, opened inbox entries and rows of the open conversation: the line of a notice, a question
+or a reply, and an agent result in a tool row once that row is opened. A row counts after about
+a second with at least half of it in view, on a visible page and with nothing over it. A folded
+message counts with its line. It marks exactly those versions read, keeps an unread choice for one
 of them and returns how they stand now. Unknown entries and older versions are left
 out. The browser keeps a report until the server took it and sends it again on
 visibility return and reconnection. `read-state` and `read-all` are the user's choice,
