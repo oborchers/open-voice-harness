@@ -105,6 +105,8 @@ export function AgentSubmitInput(data: unknown): data is import('../contracts/ge
 export function AgentWorkingFolderInput(data: unknown): data is import('../contracts/generated').AgentWorkingFolderInput;
 export function AgentWorkingFolder(data: unknown): data is import('../contracts/generated').AgentWorkingFolder;
 export function AgentTaskInput(data: unknown): data is import('../contracts/generated').AgentTaskInput;
+export function TypedApprovalModeInput(data: unknown): data is import('../contracts/generated').TypedApprovalModeInput;
+export function TaskFollowUpInput(data: unknown): data is import('../contracts/generated').TaskFollowUpInput;
 export function AnswerInput(data: unknown): data is import('../contracts/generated').AnswerInput;
 export function StatusInput(data: unknown): data is import('../contracts/generated').StatusInput;
 export function MessagePriority(data: unknown): data is import('../contracts/generated').MessagePriority;

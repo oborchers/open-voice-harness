@@ -3773,6 +3773,30 @@ export interface AgentTaskInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedApprovalModeInput".
+ */
+export interface TypedApprovalModeInput {
+  /**
+   * get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app.
+   */
+  mode: "get" | "ask" | "auto";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskFollowUpInput".
+ */
+export interface TaskFollowUpInput {
+  /**
+   * task_ ID of the running task to follow up.
+   */
+  id: string;
+  /**
+   * The follow-up in the user's own words.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AnswerInput".
  */
 export interface AnswerInput {

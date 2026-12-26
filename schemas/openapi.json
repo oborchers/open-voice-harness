@@ -17687,6 +17687,42 @@
           "task_id"
         ]
       },
+      "TypedApprovalModeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "get",
+              "ask",
+              "auto"
+            ],
+            "description": "get reads the current mode. ask changes it at once. auto only prepares a confirmation that the user gives in the app."
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "TaskFollowUpInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "task_ ID of the running task to follow up."
+          },
+          "text": {
+            "type": "string",
+            "description": "The follow-up in the user's own words."
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
       "AnswerInput": {
         "type": "object",
         "additionalProperties": false,
