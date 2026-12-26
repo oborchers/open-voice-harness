@@ -1,4 +1,9 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeLayer } from '../../packages/server/src/platform/runtime';
+import { readWorkspaceSettings } from '../../packages/server/src/bootstrap/workspace-settings';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { RuntimeConfig } from '@ovh/core/contracts';
 import {
@@ -49,6 +54,10 @@ test('an old profile names every line to change at once', () => {
     'Remove adapter = "none" from [profile.summary] and set enabled = false there.',
   );
   expect(load({ summary: { adapter: 'none' } })).not.toThrow('Remove from');
+  // "none" is also a reasoning effort, which must be named like any other value.
+  expect(load({ summary: { reasoningEffort: 'none' } })).toThrow(
+    'Remove from [profile.summary]: reasoningEffort.',
+  );
   for (const key of [
     'credentialSource',
     'reasoningEffort',
@@ -108,4 +117,24 @@ test('titles and summaries read the voice provider key and no other', async () =
   expect(await access(profile('gpt-live'))).toBe(false);
   expect(await access(profile('fake'))).toBe(false);
   expect(backgroundKey(profile('fake'), secrets)).toBeUndefined();
+});
+
+test('imported working folder settings keep the message that names the lines', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ovh-retired-import-'));
+  const path = join(folder, 'settings.toml');
+  try {
+    writeLayer(path, {
+      version: 1,
+      plan: 'plan',
+      source: 'profile',
+      requiresTrust: false,
+      layers: { global: { config_version: 1, profile: { conversation_title_model: 'off' } } },
+      browser: {},
+    });
+    expect(() => readWorkspaceSettings(path)).toThrow(
+      `conversation_titles = false. The lines are in ${path}.`,
+    );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

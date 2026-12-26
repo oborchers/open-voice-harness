@@ -63,6 +63,7 @@ type RetiredProfile = {
   conversation_title_model?: unknown;
   summary?: { [key: string]: unknown };
 };
+export class RetiredSettingsError extends InputError {}
 const retiredSummaryKeys = [
   'adapter',
   'model',
@@ -82,8 +83,10 @@ const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
     return 'Remove adapter = "none" from [profile.summary] and set enabled = false there.';
   },
   ({ summary }) => {
+    // adapter = "none" has its own entry above, with the replacement.
     const present = retiredSummaryKeys.filter(
-      (key) => summary && Object.hasOwn(summary, key) && summary[key] !== 'none',
+      (key) =>
+        summary && Object.hasOwn(summary, key) && !(key === 'adapter' && summary[key] === 'none'),
     );
     if (present.length) return `Remove from [profile.summary]: ${present.join(', ')}.`;
   },
@@ -99,7 +102,7 @@ function rejectRetiredSettings(value: unknown): unknown {
   if (!profile || typeof profile !== 'object') return value;
   const edits = retiredSettings.flatMap((edit) => edit(profile) ?? []);
   if (edits.length)
-    throw new InputError(
+    throw new RetiredSettingsError(
       `Titles and summaries now use the provider in profile.live.adapter. ${edits.join(' ')}`,
     );
   return value;

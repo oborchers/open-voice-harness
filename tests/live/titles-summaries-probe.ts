@@ -68,7 +68,7 @@ const conversations: Conversation[] = [
       { role: 'user', text: 'Der Transporter ist jetzt gebucht, für 89 Euro bei Frau Berger.' },
       { role: 'assistant', text: 'Gut. Damit fehlen noch 30 Umzugskartons.' },
     ],
-    facts: ['89', 'Berger', '30'],
+    facts: ['14', '89', 'Berger', '30'],
   },
   {
     name: 'talk',

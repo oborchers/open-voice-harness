@@ -376,7 +376,8 @@ and `low` thinking. The provider output limit applies unless
 tokens so that one summary does not reserve the whole provider limit. The `fake`
 adapter summarizes offline. The other provider is never used as a fallback.
 
-A profile with `[profile.dispatcher]` keeps it for typed replies only. A profile
+A profile with `[profile.dispatcher]` keeps it for typed replies and, with
+client delegation, for tool decisions in a call. A profile
 that still names a removed setting does not start, and the message lists every
 line to change: `adapter`, `model`, `api_key`, `credentialSource`,
 `reasoningEffort`, `store`, `networkIdleMs`, `inputUsdPerMillion`,
@@ -3606,8 +3607,8 @@ slots whose sources could be read. Neither list carries the stored value.
 The instance and credential name together identify a shared storage target.
 The page names every affected use in this working folder before a save.
 The selected voice key includes the adapter’s own reasoning and any text chat
-that uses the same adapter for inference. If explicitly enabled, conversation
-titles are shown on the text or summary credential selected for title generation. `POST /settings/secrets` requires the current `target` from the
+that uses the same adapter for inference. Titles and summaries are shown on the
+selected voice key. `POST /settings/secrets` requires the current `target` from the
 listing for a shared replacement. If either the source or its uses changed,
 reload the page before retrying. Any other workspace that refers to the same
 name in that store also reads the replacement.
@@ -4091,8 +4092,7 @@ and offers no suitable suggestions. An unavailable catalog uses documented
 fallback suggestions. Discovery does not change configured model IDs, prices,
 capabilities or inferred access, and does not start a conversation or inference.
 Custom text endpoints retain their configured model without a native catalog
-request. The Responses summary adapter uses its own credential and fixed native
-endpoint. Local summaries perform no discovery. Extension adapters retain their
+request. Titles and summaries use a fixed model and need no model list. Extension adapters retain their
 own catalog method, receiver and declared secret slots, including zero or multiple
 slots.
 

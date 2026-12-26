@@ -353,7 +353,7 @@ test('the switches stop background requests and survive a restart', async () => 
 test('saved choices of removed settings are dropped and the other choices survive', async () => {
   const voice = provider();
   const f = fixture(gpt, { liveSockets: voice.factory, textModelHttp: providerModels().http });
-  const path = settingsPath(f.options.home!, f.folder, 'default');
+  const path = settingsPath(f.options.home, f.folder, 'default');
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,

@@ -1,4 +1,4 @@
-import { parseConfig } from '@ovh/core';
+import { parseConfig, RetiredSettingsError } from '@ovh/core';
 import type { ConfigLayer } from '@ovh/core/contracts';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 
@@ -54,9 +54,13 @@ export function readWorkspaceSettings(path: string): WorkspaceSettings | undefin
       },
       browser: raw['browser'],
     };
-  } catch {
+  } catch (error) {
+    // A retired setting names the lines to change, so that message must not be replaced.
+    if (error instanceof RetiredSettingsError)
+      throw new RetiredSettingsError(`${error.message} The lines are in ${path}.`);
     throw new Error(
       'Could not read the imported working folder settings. Inspect the file or run ovh migrate restore.',
+      { cause: error },
     );
   }
 }
