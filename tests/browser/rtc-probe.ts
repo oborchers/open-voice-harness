@@ -177,13 +177,8 @@ async function run() {
     media.suspect(false);
     assert(
       controls.some((c) => c.type === 'clear') &&
-        controls.some(
-          (c) =>
-            c.type === 'receipt' &&
-            c.progress.status === 'uncertain' &&
-            c.progress.playbackEpoch === 2,
-        ),
-      'Clear and uncertain stop receipt',
+        controls.some((c) => c.type === 'receipt' && c.progress.playbackEpoch === 2),
+      'Clear and stop receipt',
     );
     await wait(350);
     assert(element.muted, 'Mute holds through continued remote output');

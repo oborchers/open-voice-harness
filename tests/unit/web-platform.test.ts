@@ -409,7 +409,6 @@ test('settings API uses server routes and same-origin mutations', async () => {
     adapters: { 'gpt-live': { configVersion: 1, values: { voice: 'juni' } } },
   });
   await api.setApprovalMode('ask');
-  await api.ruleFiles();
   await api.instructions();
   await api.reloadInstructions();
   await api.skillSettings();
@@ -420,7 +419,6 @@ test('settings API uses server routes and same-origin mutations', async () => {
     ['/v1/settings/effective', 'GET'],
     ['/v1/settings/live', 'PUT'],
     ['/v1/settings/approvals', 'PUT'],
-    ['/v1/settings/rule-files', 'GET'],
     ['/v1/settings/instructions', 'GET'],
     ['/v1/settings/instructions', 'POST'],
     ['/v1/settings/skills', 'GET'],

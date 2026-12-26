@@ -343,16 +343,7 @@ test('WebRTC durable attention is accepted by the model and finishes when the ou
       received: 100,
       rendered: 100,
       discarded: 0,
-      missing: 0,
       concealed: 0,
-      state: 'running',
-      status: 'uncertain',
-      evidence: {
-        attribution: 'unknown',
-        endConfirmed: false,
-        deviceKnown: false,
-        uninterrupted: true,
-      },
     },
   });
   expect(messages.get(message.message.id).attempts[0]!.data).toMatchObject({ accepted: true });
@@ -418,10 +409,7 @@ test('GPT-Live transcript stays uncertain after WebRTC silence and local stop', 
     { playing: true },
     { playing: false },
   ]);
-  expect(media.controls.at(-1)).toMatchObject({
-    type: 'receipt',
-    progress: { status: 'uncertain', evidence: { endConfirmed: false } },
-  });
+  expect(media.controls.at(-1)).toMatchObject({ type: 'receipt' });
   expect(f.store.conversations.history(f.id)).toMatchObject([
     { role: 'assistant', text: 'The answer', hearing: 'uncertain' },
   ]);

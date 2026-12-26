@@ -2632,19 +2632,6 @@ export interface LiveAdapterDescriptor {
   contractVersion: 1;
   configVersion: number;
   protocolRevision: string;
-  audio: {
-    input: {
-      encoding: "pcm16le";
-      sampleRate: number;
-      channels: 1;
-    };
-    output: {
-      encoding: "pcm16le";
-      sampleRate: number;
-      channels: 1;
-    };
-    conversion: "none" | "input-resample" | "bidirectional";
-  };
   interruption: {
     sources: ("provider" | "local")[];
     manualStop: "supported" | "unsupported" | "unverified";
@@ -2782,12 +2769,10 @@ export interface LiveCapabilities {
   duplex: "full" | "turn-based";
   toolMode: "none" | "responses" | "native";
   protocolRevision: string;
-  audio?: {
-    encoding: "pcm16le";
-    sampleRate: number;
-    channels: 1;
-  };
-  outputSpan?: "observed" | "estimated" | "unknown";
+  /**
+   * Whether the adapter takes and produces audio.
+   */
+  audio?: boolean;
   cancel?: "supported" | "unsupported" | "unverified";
   resume?: "supported" | "unsupported" | "unverified";
   contextLimit?: number;
@@ -3034,7 +3019,7 @@ export interface TaskToolResultInput {
   length?: number;
 }
 /**
- * Received, rendered, discarded, missing and concealed counts are native receiver samples of the WebRTC track. Rendered is computed from jitter buffer counts and the page's pause, sound and stop state. Evidence never establishes human perception.
+ * Received, rendered, discarded and concealed counts are native receiver samples of the WebRTC track. Rendered is computed from jitter buffer counts and the page's pause, sound and stop state. Evidence never establishes human perception.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "PlaybackProgress".
@@ -3047,15 +3032,8 @@ export interface PlaybackProgress {
   received: number;
   rendered: number;
   discarded: number;
-  missing: number;
   concealed: number;
-  state: "running" | "suspended" | "interrupted" | "closed";
-  status: "uncertain" | "interrupted";
   evidence?: {
-    attribution: "unknown" | "estimated" | "observed";
-    endConfirmed: boolean;
-    deviceKnown: boolean;
-    uninterrupted: boolean;
     /**
      * Receiver sample counts. Rendered and discarded estimate playout disposition from jitter-buffer emissions and the local playback state.
      */
