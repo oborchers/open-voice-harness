@@ -61,12 +61,7 @@ function capture(
     if (!enabled(id)) return;
     const metadata: Partial<HearingChunk> = { ...chunk };
     delete metadata.pcm;
-    insert.run(
-      id,
-      chunk.receivedAtMs,
-      JSON.stringify(metadata),
-      pcm,
-    );
+    insert.run(id, chunk.receivedAtMs, JSON.stringify(metadata), pcm);
     if (seconds > 0) prune.run(id, chunk.receivedAtMs - seconds * 1000);
   });
   let closed = false;
