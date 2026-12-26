@@ -2,6 +2,7 @@
 import { ProbeBudget } from './budget';
 import type { ProbeCase } from './cases';
 import type { Connect } from './client';
+import { runFirstAnswer, type FirstAnswerResult } from './first-answer';
 import type { Keys } from './keys';
 import { runOffer, type OfferResult } from './offer';
 import { probeProviders, type ProviderId } from './providers';
@@ -10,6 +11,7 @@ import { summarize, summarizeOffers } from './report';
 import { runOnce, type RunResult } from './run';
 import type { CallRequest, Timing } from './session';
 import type { InputMode } from './speech';
+import { transcriptionKey, type Transcribe } from './transcribe';
 
 export interface Suite {
   providers: ProviderId[];
@@ -18,6 +20,16 @@ export interface Suite {
   runs: number;
   /** Runs of the offer change per provider, alternating between the languages. */
   offerRuns: number;
+  /** Runs of the first answer per provider, alternating between the languages. */
+  firstAnswer?: {
+    runs: number;
+    /** Runs one language only, so a process stays short. */
+    language?: 'de' | 'en';
+    connect: Connect;
+    transcribe: Transcribe;
+    folder: string;
+    run?: typeof runFirstAnswer;
+  };
   maxUsd: number;
   keys: Keys;
   connect: Connect;
@@ -33,9 +45,12 @@ export interface Suite {
 /** Errors in a row after which a provider is given up, so a broken setup costs little. */
 const giveUpAfter = 3;
 
-function missingKeys({ providers, keys, replacement }: Suite): string[] {
+function missingKeys({ providers, keys, replacement, firstAnswer }: Suite): string[] {
   if (replacement) return [];
-  return providers.map((id) => probeProviders[id].key).filter((name) => !keys.get(name));
+  const wanted = providers.map((id): string => probeProviders[id].key);
+  // The recordings of a first answer are transcribed with an OpenAI model.
+  if (firstAnswer?.runs) wanted.push(transcriptionKey);
+  return [...new Set(wanted)].filter((name) => !keys.get(name));
 }
 
 interface Spent {
@@ -44,14 +59,20 @@ interface Spent {
   errors: string[];
 }
 interface Job {
-  offer: boolean;
+  /** Which runs share a dearest cost, and what one sets aside. */
+  kind: 'case' | 'offer' | 'first-answer';
   run(request: CallRequest): Promise<Spent & { answered: boolean }>;
 }
 
 /** The scored runs first, so a tight limit costs the experiment and not the verdict. */
-function jobs(suite: Suite, results: RunResult[], offers: OfferResult[]): Job[] {
+function jobs(
+  suite: Suite,
+  results: RunResult[],
+  offers: OfferResult[],
+  firstAnswers: FirstAnswerResult[],
+): Job[] {
   const scored: Job[] = Array.from({ length: suite.runs }, (_, index) => ({
-    offer: false,
+    kind: 'case',
     async run(request) {
       const result = await (suite.run ?? runOnce)({
         ...request,
@@ -64,7 +85,7 @@ function jobs(suite: Suite, results: RunResult[], offers: OfferResult[]): Job[] 
     },
   }));
   const changed: Job[] = Array.from({ length: suite.offerRuns }, (_, index) => ({
-    offer: true,
+    kind: 'offer',
     async run(request) {
       const result = await (suite.offer ?? runOffer)({
         ...request,
@@ -75,7 +96,31 @@ function jobs(suite: Suite, results: RunResult[], offers: OfferResult[]): Job[] 
       return { ...result, answered: result.turns.some(({ answer }) => answer !== '') };
     },
   }));
-  return [...scored, ...changed];
+  return [...scored, ...changed, ...answerJobs(suite, firstAnswers)];
+}
+
+function answerJobs(suite: Suite, results: FirstAnswerResult[]): Job[] {
+  const { firstAnswer } = suite;
+  return Array.from({ length: firstAnswer?.runs ?? 0 }, (_, index) => ({
+    kind: 'first-answer',
+    async run(request) {
+      const language = firstAnswer!.language ?? (index % 2 ? 'en' : 'de');
+      const result = await (firstAnswer!.run ?? runFirstAnswer)({
+        ...request,
+        connect: firstAnswer!.connect,
+        media: true,
+        language,
+        folder: firstAnswer!.folder,
+        name: `${request.provider}-${language}-${request.input}-${index + 1}`,
+        transcribe: firstAnswer!.transcribe,
+      });
+      results.push(result);
+      const complete = result.answers[0]?.complete;
+      const verdict = complete ? 'complete' : complete === false ? 'NOT COMPLETE' : 'NOT CHECKED';
+      suite.progress?.(`${result.provider} first-answer-${language} ${verdict}`);
+      return { ...result, answered: result.answers.some(({ said }) => said !== '') };
+    },
+  }));
 }
 
 export async function runSuite(suite: Suite) {
@@ -84,15 +129,16 @@ export async function runSuite(suite: Suite) {
   const budget = new ProbeBudget(suite.maxUsd);
   const results: RunResult[] = [];
   const offers: OfferResult[] = [];
+  const firstAnswers: FirstAnswerResult[] = [];
   let aborted: 'cost_limit' | 'repeated_errors' | undefined;
   for (const provider of suite.providers) {
     if (aborted === 'cost_limit') break;
     const { key, reserveUsd, offerReserveUsd } = probeProviders[provider];
     let failing = 0;
-    for (const job of jobs(suite, results, offers)) {
-      const floor = job.offer ? offerReserveUsd : reserveUsd;
+    for (const job of jobs(suite, results, offers, firstAnswers)) {
+      const floor = job.kind === 'offer' ? offerReserveUsd : reserveUsd;
       // Each kind keeps its own dearest run.
-      const spender = job.offer ? `${provider} offer` : provider;
+      const spender = job.kind === 'case' ? provider : `${provider} ${job.kind}`;
       const reserved = budget.reserve(spender, suite.replacement ? 0 : floor);
       if (reserved === undefined) {
         aborted = 'cost_limit';
@@ -134,5 +180,6 @@ export async function runSuite(suite: Suite) {
     offerSummaries: suite.offerRuns ? summarizeOffers(suite.providers, offers) : [],
     results,
     offers,
+    firstAnswers,
   };
 }

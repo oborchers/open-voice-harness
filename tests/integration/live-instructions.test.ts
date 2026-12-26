@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
 import { doctor, trust } from '@ovh/server';
-import type { LiveSettings, LiveSocketEvents } from '@ovh/core/contracts';
+import type { LiveSettings } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
-import { client, provider } from './live-tool-helper';
+import { client, provider, geminiPeer } from './live-tool-helper';
 import { answerOffers } from '../fixtures/voice-offer';
 
 const close: (() => unknown)[] = [];
@@ -30,8 +30,7 @@ prompt=${JSON.stringify(prompt)}
 [profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
-model="${adapter === gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
-${adapter === gpt ? '' : 'transport = "websocket"'}
+model="${adapter === gpt ? 'gpt-live-1.1' : 'gemini-live-1'}"
 ${adapter === gpt ? 'responsesModel="fixture"' : ''}
 ${extra}`);
 }
@@ -220,43 +219,6 @@ test('default GPT-Live voice and delegated model input requires proof for the ta
   }
 });
 
-function geminiPeer() {
-  let events!: LiveSocketEvents;
-  const sent: Record<string, unknown>[] = [];
-  let respond: (value: object) => void = () => {};
-  return {
-    sent,
-    factory: {
-      open(connection: LiveSocketEvents) {
-        events = connection;
-        queueMicrotask(() => events.open());
-        return {
-          send(raw: string) {
-            const frame = JSON.parse(raw) as Record<string, unknown>;
-            sent.push(frame);
-            if (frame['setup']) events.message(JSON.stringify({ setupComplete: {} }));
-            if (frame['toolResponse']) respond(frame);
-            return true;
-          },
-          close() {},
-        };
-      },
-    },
-    page(source: number, offset: number) {
-      return new Promise<object>((resolve) => {
-        respond = resolve;
-        events.message(
-          JSON.stringify({
-            toolCall: {
-              functionCalls: [{ id: `page-${offset}`, name: reader, args: { source, offset } }],
-            },
-          }),
-        );
-      });
-    },
-  };
-}
-
 test('Gemini is selectable with existing conversation rules and no profile prompt', async () => {
   const peer = geminiPeer();
   const opts = workspace(`[profile]
@@ -297,20 +259,17 @@ enabled=["status"]`);
   });
   expect(selected.status).toBe(200);
   expect(((await selected.json()) as LiveSettings).selected).toBe(gemini);
-  expect(peer.sent).toEqual([]);
+  expect(peer.frames).toEqual([]);
   await client(app.url, close);
-  const setup = peer.sent[0]!['setup'] as {
-    model: string;
-    systemInstruction: { parts: { text: string }[] };
-    generationConfig: { speechConfig: { languageCode: string } };
-    tools: { functionDeclarations: { name: string }[] }[];
+  const setup = peer.frames[0]!.setup as NonNullable<(typeof peer.frames)[number]['setup']> & {
+    generation_config: { speech_config: { language: string }[] };
   };
-  expect(setup.model).toBe('models/gemini-live-1');
-  expect(setup.generationConfig.speechConfig.languageCode).toBe('de-DE');
-  const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('\n');
+  expect(setup.model).toBe('gemini-live-1');
+  expect(setup.generation_config.speech_config[0]!.language).toBe('de-DE');
+  const instructions = setup.system_instruction!;
   expect(instructions).toContain(trustedRule);
   expect(instructions).toContain('Speak in the language "de-DE".');
-  expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain('status');
+  expect(setup.tools!.map(({ name }) => name)).toContain('status');
 });
 
 test('Gemini starts with default instructions and no custom profile text or rule files', async () => {
@@ -320,10 +279,7 @@ test('Gemini starts with default instructions and no custom profile text or rule
   });
   close.push(() => app.close());
   await client(app.url, close);
-  const setup = peer.sent[0]!['setup'] as {
-    systemInstruction: { parts: { text: string }[] };
-  };
-  const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('\n');
+  const instructions = peer.frames[0]!.setup!.system_instruction!;
   expect(instructions).toContain('canSteer is true for that task');
   expect(instructions).toContain('empty recent window proves nothing about earlier work');
   expect(instructions).not.toContain('Speak in the language');
@@ -338,28 +294,22 @@ test('Gemini sends core system instructions and returns referenced rule pages th
   const app = start(opts, { liveSockets: p.factory });
   close.push(() => app.close());
   const firstCall = await client(app.url, close);
-  const setup = p.sent[0]!['setup'] as {
-    systemInstruction: { parts: { text: string }[] };
-    tools: { functionDeclarations: { name: string }[] }[];
-  };
-  const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('');
+  const setup = p.frames[0]!.setup!;
+  const instructions = setup.system_instruction!;
   expect(liveInstructionSize(gemini, instructions)).toBeLessThan(geminiBudget);
   expect(instructions).toContain(core);
   expect(instructions).toContain('canSteer is true for that task');
   expect(instructions).toContain('empty recent window proves nothing about earlier work');
   expect(instructions).toContain('[Instruction source 1:');
   expect(instructions).toContain(reader);
-  expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain(reader);
+  expect(setup.tools!.map(({ name }) => name)).toContain(reader);
   const updatedRules = 'Reloaded rule.\n' + rules;
   put(join(opts.home, 'AGENTS.md'), updatedRules);
   const reload = await fetch(new URL('/v1/settings/instructions', app.url), { method: 'POST' });
   expect(reload.status).toBe(200);
-  const result = (await p.page(1, 0)) as {
-    toolResponse: {
-      functionResponses: { response: { output: { status: string; result: Page } } }[];
-    };
-  };
-  const first = result.toolResponse.functionResponses[0]!.response.output;
+  const paged = p.result('page-0');
+  p.call({ id: 'page-0', name: reader, args: { source: 1, offset: 0 } });
+  const first = (await paged).response.output as { status: string; result: Page };
   expect(first.status).toBe('succeeded');
   expect(first.result.text.length).toBeGreaterThan(8000);
   expect(first.result.text).toBe(rules.slice(0, first.result.nextOffset!));

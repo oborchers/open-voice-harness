@@ -3,7 +3,9 @@
  * probe runs end to end without a paid call. It can also play the mistakes seen in real calls.
  */
 import type { LiveSocketEvents, LiveSocketFactory } from '@ovh/core/contracts';
-import { gptProviderEvents } from '../../../packages/live/src/provider-events';
+import { geminiProviderKeys, gptProviderEvents } from '../../../packages/live/src/provider-events';
+import { registerPeer, type Page } from '../../fixtures/gemini-page';
+import { geminiPeer, type GeminiFrame } from '../../integration/gemini-peer';
 import {
   foundTool,
   offerTurns,
@@ -13,8 +15,10 @@ import {
   spokenText,
   type ProbeCase,
   type Utterance,
+  firstAnswerUtterance,
+  sentences,
 } from './cases';
-import type { ProviderId } from './providers';
+import type { ProviderId, ReplacementPorts } from './providers';
 
 /**
  * `late` uses a found tool only in the next turn, `stale` still calls a removed one. With
@@ -121,14 +125,25 @@ function offerPlay(prompt: string, behaviour: Behaviour): Play | undefined {
   return { steps: behaviour === 'stale' ? [locker] : [], answer: 'I cannot check that.' };
 }
 
+/** The fixed model says the sentence that a first answer asks for. */
+function sentencePlay(prompt: string): Play | undefined {
+  for (const language of ['de', 'en'] as const)
+    for (const turn of [0, 1] as const)
+      if (firstAnswerUtterance(language, turn).prompt === prompt)
+        return { steps: [], answer: sentences[language][turn] };
+}
+
 const prompts = [
+  ...(['de', 'en'] as const).flatMap((language) =>
+    ([0, 1] as const).map((turn) => firstAnswerUtterance(language, turn).prompt),
+  ),
   ...probeCases.map(({ prompt }) => prompt),
   ...Object.values(offerTurns).flatMap((turns) => Object.values(turns)),
 ];
 
 function playFor(prompt: string, behaviour: Behaviour): Play {
   const probe = probeCases.find((entry) => entry.prompt === prompt);
-  return probe ? script(probe, behaviour) : offerPlay(prompt, behaviour)!;
+  return probe ? script(probe, behaviour) : (sentencePlay(prompt) ?? offerPlay(prompt, behaviour)!);
 }
 
 type Frame = Record<string, unknown> & {
@@ -136,36 +151,48 @@ type Frame = Record<string, unknown> & {
   event_id?: string;
   setup?: object;
   item?: { role?: string };
-  realtimeInput?: { text?: string; audio?: { data: string } };
-  toolResponse?: { functionResponses: { id: string }[] };
 };
 
-export interface Replacement {
-  sockets: LiveSocketFactory;
+export interface Replacement extends ReplacementPorts {
   /** A spoken request. The stand-in takes no audio, so it is told what was said. */
   hear(utterance: Utterance): void;
 }
 
-/** The loudest sample of one microphone frame. */
-function peak(data: string): number {
-  const bytes = Buffer.from(data, 'base64');
-  let most = 0;
-  for (let at = 0; at + 1 < bytes.length; at += 2)
-    most = Math.max(most, Math.abs(bytes.readInt16LE(at)));
-  return most;
+/** Invented readings, so the cost accounting of a run has something to add up. */
+const geminiUsage = {
+  total_tokens: 8100,
+  total_input_tokens: 8000,
+  input_tokens_by_modality: [{ modality: 'text', tokens: 8000 }],
+  total_output_tokens: 100,
+  output_tokens_by_modality: [{ modality: 'audio', tokens: 100 }],
+};
+
+/**
+ * GPT-Live's end of the media connection. Its transcripts come from the control connection, so the
+ * page only gets the sign to send audio.
+ */
+function mediaPeer() {
+  let page: Page | undefined;
+  return {
+    answer: registerPeer({ attach: (attached) => (page = attached), command() {} }),
+    speak: () => page?.emit({ event_type: geminiProviderKeys.audioStarted }),
+  };
 }
 
-/** `sound` gets the loudness of each microphone frame. Only Gemini's pass the server. */
 export function replacementProvider(
   id: ProviderId,
   behaviour: Behaviour,
-  sound?: (loudness: number) => void,
+  media?: boolean,
 ): Replacement {
+  const sound = media && id === 'gpt-live' ? mediaPeer() : undefined;
   const waiting = new Map<string, () => void>();
   let connection: LiveSocketEvents | undefined;
   const heard = new Set<string>();
   let calls = 0;
   let delegation = '';
+  // Gemini's data channel passes the page, so the stand-in for Google takes its place.
+  const google =
+    id === 'gemini-live' ? geminiPeer((frame) => queueMicrotask(() => gemini(frame))) : undefined;
   const emit = (value: object) => connection?.message(JSON.stringify(value));
   const answered = (key: string) => {
     waiting.get(key)?.();
@@ -176,16 +203,12 @@ export function replacementProvider(
   const reasoning = (value: object) =>
     emit({ type: gptProviderEvents.responseEvent, delegation_id: delegation, event: value });
   const say = (text: string) =>
-    emit(
-      id === 'gemini-live'
-        ? { serverContent: { outputTranscription: { text } } }
-        : {
-            type: gptProviderEvents.outputTranscriptDelta,
-            delta: text,
-            start_ms: 100,
-            end_ms: 900,
-          },
-    );
+    emit({
+      type: gptProviderEvents.outputTranscriptDelta,
+      delta: text,
+      start_ms: 100,
+      end_ms: 900,
+    });
 
   /** GPT-Live announces a handoff before the reasoning model starts. */
   async function handOff(): Promise<void> {
@@ -200,10 +223,11 @@ export function replacementProvider(
 
   async function call({ name, args }: Step): Promise<void> {
     const callId = `call_${++calls}`;
-    if (id === 'gemini-live') {
-      const result = until(callId);
-      emit({ toolCall: { functionCalls: [{ id: callId, name, args }] } });
-      return result;
+    if (google) {
+      const result = google.result(callId);
+      google.call({ id: callId, name, args: args as Record<string, string> });
+      await result;
+      return;
     }
     const response = `response_${callId}`;
     // The adapter asks for a continuation once it has sent the result.
@@ -218,48 +242,36 @@ export function replacementProvider(
     return continued;
   }
 
-  /** Invented readings, so the cost accounting of a run has something to add up. */
-  function reportUsage(): void {
-    if (id === 'gpt-live') {
-      emit({ type: gptProviderEvents.usageUpdated, event_id: 'usage', usage: { seconds: 12 } });
-      return;
-    }
-    emit({
-      usageMetadata: {
-        promptTokenCount: 8000,
-        responseTokenCount: 100,
-        totalTokenCount: 8100,
-        promptTokensDetails: [{ modality: 'TEXT', tokenCount: 8000 }],
-        responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 100 }],
-      },
-    });
-  }
-
   async function play(prompt: string, typed: boolean): Promise<void> {
     const { steps, answer } = playFor(prompt, behaviour);
-    if (steps.length && id === 'gpt-live') await handOff();
+    if (steps.length && !google) await handOff();
     for (const step of steps) await call(step);
-    reportUsage();
-    if (id === 'gemini-live') {
-      say(answer);
-      emit({ serverContent: { turnComplete: true } });
+    if (google) {
+      // Running totals of the interaction: a repeated report adds nothing.
+      google.status('in_progress', geminiUsage);
+      google.answer(answer);
       return;
     }
+    emit({ type: gptProviderEvents.usageUpdated, event_id: 'usage', usage: { seconds: 12 } });
     // Typed words asked for a run, which ends even without a tool.
     if (steps.length || typed) {
       const last = { id: `response_answer_${++calls}` };
       reasoning({ type: gptProviderEvents.responseCreated, response: last });
       reasoning({ type: gptProviderEvents.responseCompleted, response: last });
     }
+    sound?.speak();
     say(answer);
   }
 
   const transcribe = (text: string) =>
-    emit(
-      id === 'gemini-live'
-        ? { serverContent: { inputTranscription: { text } } }
-        : { type: gptProviderEvents.inputTranscriptDelta, delta: text, start_ms: 0, end_ms: 90 },
-    );
+    google
+      ? google.input(text)
+      : emit({
+          type: gptProviderEvents.inputTranscriptDelta,
+          delta: text,
+          start_ms: 0,
+          end_ms: 90,
+        });
 
   function hearText(text: string, typed = false): void {
     // Later frames can repeat an earlier request, so each one is played once.
@@ -301,22 +313,19 @@ export function replacementProvider(
       emit({ type: gptProviderEvents.sessionClosed, usage: { seconds: 12 } });
   }
 
-  function gemini(frame: Frame): void {
-    if (frame.setup) emit({ setupComplete: {} });
-    const audio = frame.realtimeInput?.audio?.data;
-    if (audio) sound?.(peak(audio));
-    if (frame.realtimeInput?.text) hearText(frame.realtimeInput.text);
-    for (const response of frame.toolResponse?.functionResponses ?? []) answered(response.id);
+  /** What the page passes on from the server: typed words and tool results. */
+  function gemini(frame: GeminiFrame): void {
+    if (frame.content) hearText(frame.content.map(({ text }) => text).join(' '));
   }
 
-  const sockets: LiveSocketFactory = {
+  const sockets: LiveSocketFactory = google?.factory ?? {
     open(events) {
       connection = events;
       queueMicrotask(() => events.open());
       return {
         send(raw) {
           const frame = JSON.parse(raw) as Frame;
-          queueMicrotask(() => (id === 'gemini-live' ? gemini(frame) : gpt(frame, raw)));
+          queueMicrotask(() => gpt(frame, raw));
           return true;
         },
         close() {},
@@ -325,6 +334,8 @@ export function replacementProvider(
   };
   return {
     sockets,
+    ...(google && { http: google.factory.http }),
+    ...(sound && { answer: sound.answer }),
     hear(utterance) {
       transcribe(spokenText(utterance));
       hearText(utterance.prompt);

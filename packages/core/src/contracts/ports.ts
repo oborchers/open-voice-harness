@@ -106,6 +106,10 @@ export interface LiveAdapter {
     report: (status: LiveSelectionStatus) => void,
   ): Promise<LiveSelectionStatus['status']>;
   negotiate?(offer: string, answerReady?: (sdp: string) => void): Promise<string>;
+  /** A message of the provider's data channel, passed on by the page that carries the media. */
+  providerEvent?(connection: number, data: string, more: boolean): void;
+  /** The caller has heard the ready tone, so a first spoken line is not cut off. */
+  readyToneEnded?(): void;
   close(reason?: ProviderCloseReason): void;
 }
 /** Server-owned checkpoint. Provider session identifiers stay off the browser channel. */

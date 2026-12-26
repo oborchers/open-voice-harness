@@ -17,7 +17,15 @@ import type {
 
 import { reportedLiveEvent, connectionSignal, playbackPacket } from './relay-output';
 
-export class AudioFrameError extends Error {}
+export class AudioFrameError extends Error {
+  /** The kind of a rejected control message. Its content is never kept. */
+  constructor(
+    message: string,
+    readonly control?: string,
+  ) {
+    super(message);
+  }
+}
 
 function readAudioControl(data: string) {
   let value: unknown;
@@ -30,8 +38,37 @@ function readAudioControl(data: string) {
   try {
     return parseAudioControl(value);
   } catch {
-    throw new AudioFrameError('Invalid audio control fields');
+    throw new AudioFrameError('Invalid audio control fields', controlKind(value));
   }
+}
+
+// Every kind is listed, so that only our own words reach the diagnostics, never content.
+const controlKinds: { [kind in AudioControl['type']]: true } = {
+  activity: true,
+  audio_running: true,
+  browser_error: true,
+  call_start: true,
+  clear: true,
+  diagnostic: true,
+  finish: true,
+  hearing_pcm: true,
+  hello: true,
+  interruption_released: true,
+  keep_call: true,
+  leaving: true,
+  media_output: true,
+  power: true,
+  provider_event: true,
+  receipt: true,
+  sound: true,
+  webrtc_failed: true,
+  webrtc_offer: true,
+  webrtc_stats: true,
+};
+
+function controlKind(value: unknown): string {
+  const type = (value as { type?: unknown } | null)?.type;
+  return typeof type === 'string' && Object.hasOwn(controlKinds, type) ? type : 'unknown';
 }
 
 function readAudioPacket(data: Uint8Array) {
@@ -212,7 +249,7 @@ export class AudioChannel {
       path = 'receive.pcm.forward';
       this.relay.packet(frame);
     } catch (error) {
-      if (error instanceof AudioFrameError) this.discard(link, path, error.message);
+      if (error instanceof AudioFrameError) this.discard(link, path, error);
       else this.fail(link, path);
     }
   }
@@ -232,7 +269,7 @@ export class AudioChannel {
     store.recordEvent(sessionId, 'playback.sound', { type: 'sound', off });
   }
 
-  private discard(link: ClientLink, path: string, error: string): void {
+  private discard(link: ClientLink, path: string, error: AudioFrameError): void {
     const now = this.options.store.voice.now();
     const current = link === this.options.lease.current;
     if (current) {
@@ -240,7 +277,8 @@ export class AudioChannel {
       this.lastInvalidAt = now;
     }
     const count = this.frameErrors.add(link, now);
-    this.diagnose('audio.frame_discarded', path, error, link, count);
+    const { message, control } = error;
+    this.diagnose('audio.frame_discarded', path, message, link, { count, control });
     if (count < 3) return;
     if (!current) return this.reject(link, 'invalid_audio_control');
     // Allow three replacements for bad frames across the whole call.
@@ -259,7 +297,13 @@ export class AudioChannel {
     link.close();
   }
 
-  diagnose(type: string, path: string, error: string, link?: ClientLink, count?: number): void {
+  diagnose(
+    type: string,
+    path: string,
+    error: string,
+    link?: ClientLink,
+    detail?: { count?: number | undefined; control?: string | undefined },
+  ): void {
     const { store, sessionId, resolved, lease } = this.options;
     store.recordEvent(sessionId, type, {
       path,
@@ -267,7 +311,8 @@ export class AudioChannel {
       state: link ? (link === lease.current ? 'attached' : 'pending') : 'away',
       ...this.relay.status(),
       transport: resolved.transport,
-      ...(count === undefined ? {} : { count }),
+      ...(detail?.count === undefined ? {} : { count: detail.count }),
+      ...(detail?.control === undefined ? {} : { control: detail.control }),
     });
   }
 

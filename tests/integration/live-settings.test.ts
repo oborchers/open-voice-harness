@@ -553,21 +553,19 @@ test('an unreadable settings location warns and starts with profile defaults', a
   }
 });
 
-test('adapter capabilities constrain detection overrides and persist local Gemini choice for the next call', async () => {
+test('adapter capabilities constrain detection overrides and persist Gemini detection settings for the next call', async () => {
   const config = `config_version=1
 [profile]
 prompt="Sprich Deutsch."
 [profile.live]
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
-model = "gemini-4-live"
+model = "gemini-live-1"
 voice = "Kore"
-transport = "websocket"
 `;
   const f = fixtureRuntime('', config);
   try {
     const initial = await f.read();
-    expect(state(initial).values.interruptionSource).toBe('provider');
     for (const key of [
       'startSensitivity',
       'endSensitivity',
@@ -575,15 +573,14 @@ transport = "websocket"
       'silenceDurationMs',
     ])
       expect(state(initial).values).not.toHaveProperty(key);
-    expect(
-      state(initial)
-        .descriptor.settings.find((field) => field.key === 'interruptionSource')
-        ?.options?.map(({ value }) => value),
-    ).toEqual(['provider', 'local']);
+    const keys = state(initial).descriptor.settings.map(({ key }) => key);
+    expect(keys).not.toContain('interruptionSource');
+    expect(keys).not.toContain('transport');
+    for (const removed of [{ interruptionSource: 'local' }, { transport: 'websocket' }])
+      expect((await f.request(patch(removed, 'gemini-live'))).status).toBe(400);
     const response = await f.request(
       patch(
         {
-          interruptionSource: 'local',
           startSensitivity: 'high',
           endSensitivity: 'low',
           prefixPaddingMs: 200,
@@ -594,17 +591,15 @@ transport = "websocket"
     );
     expect(response.status).toBe(200);
     expect(f.runtime.config.values.profile.live.adapters?.['gemini-live']).toMatchObject({
-      interruptionSource: 'local',
       startSensitivity: 'high',
       endSensitivity: 'low',
       prefixPaddingMs: 200,
       silenceDurationMs: 500,
     });
-    expect(state(await f.read()).origins.interruptionSource).toBe('browser-settings');
+    expect(state(await f.read()).origins.startSensitivity).toBe('browser-settings');
     f.restart();
-    expect(state(await f.read()).values.interruptionSource).toBe('local');
+    expect(state(await f.read()).values.startSensitivity).toBe('high');
     const reset = (await (await f.request(patch({}, 'gemini-live'))).json()) as LiveSettings;
-    expect(state(reset).values.interruptionSource).toBe('provider');
     expect(state(reset).values).not.toHaveProperty('startSensitivity');
     expect((await f.request(patch({ prefixPaddingMs: -1 }, 'gemini-live'))).status).toBe(400);
     expect((await f.request(patch({ silenceDurationMs: 2001 }, 'gemini-live'))).status).toBe(400);

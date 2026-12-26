@@ -30,7 +30,13 @@ export function requireLiveCapabilities(
         ]
       : []),
     ...(interruption.sources.includes('provider')
-      ? ['default', 'configured', 'off', 'invalid'].map((state) => 'speech-detection:' + state)
+      ? [
+          'default',
+          'configured',
+          // Provider detection can only be off where a local detector takes its place.
+          ...(interruption.sources.includes('local') ? ['off'] : []),
+          'invalid',
+        ].map((state) => 'speech-detection:' + state)
       : []),
   ];
   for (const transport of descriptor.transports) {

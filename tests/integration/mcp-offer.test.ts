@@ -39,7 +39,6 @@ prompt="Offer fixture"
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
 model="gemini-live-1"
-transport="websocket"
 `;
 
 /** A field that may be left out and no `additionalProperties`, like most real servers. */
@@ -97,10 +96,7 @@ function startOffer(adapter: 'gpt' | 'gemini', options: ReturnType<typeof worksp
       await loaded(app, ...names);
       await client(app.url, cleanup);
       if (adapter === 'gemini') {
-        const setup = google.frames.find((frame) => frame.setup)!.setup as {
-          tools: { functionDeclarations: Declared[] }[];
-        };
-        return setup.tools[0]!.functionDeclarations;
+        return google.frames.find((frame) => frame.setup)!.setup!.tools as Declared[];
       }
       const started = openai.requests.find((frame) => frame['type'] === 'session.start') as {
         session: { delegation: { responses: { tools: Declared[] } } };
@@ -109,6 +105,9 @@ function startOffer(adapter: 'gpt' | 'gemini', options: ReturnType<typeof worksp
     },
   };
 }
+/** The offer changes that Gemini got through the page. */
+const updates = (peer: ReturnType<typeof geminiPeer>) =>
+  JSON.stringify(peer.frames.filter(({ event_type }) => event_type === 'interaction.update'));
 const connected = (tools: Declared[]) => tools.filter(({ name }) => name?.includes('__'));
 
 test.each(['gpt', 'gemini'] as const)(
@@ -170,8 +169,7 @@ test('a large catalog that arrives during a call is announced with the next repl
   await client(app.url, cleanup);
   expect(JSON.stringify(peer.frames)).not.toContain('not declared');
   listed.resolve();
-  await until(() => JSON.stringify(peer.frames.at(-1)).includes('warehouse (60)'));
-  expect(peer.frames.at(-1)!.contextUpdate).toBeDefined();
+  await until(() => updates(peer).includes('warehouse (60)'));
 });
 
 test('19 small tools are all offered', async () => {
@@ -229,20 +227,19 @@ test('a direct call with wrong arguments names the field', async () => {
 
 test('a catalog that arrives between connect and ready is sent once the call is ready', async () => {
   const listed = Promise.withResolvers<void>();
-  const peer = geminiPeer(() => true);
+  const peer = geminiPeer(undefined, () => true);
   const options = workspace(gemini);
   servers(options, { desk: httpPeer({ tools: [ask], listGate: listed.promise }).url });
   const app = start(options, { liveSockets: peer.factory });
   cleanup.push(() => app.close());
   const voice = client(app.url, cleanup);
-  await until(() => peer.frames.some((frame) => frame.setup !== undefined));
+  await until(() => peer.exchanges.length === 1);
   expect(JSON.stringify(peer.frames)).not.toContain('desk__ask_session');
   listed.resolve();
   await loaded(app, 'desk');
-  peer.emit({ setupComplete: {} });
+  peer.emit({ event_type: 'interaction.connected' });
   await voice;
-  await until(() => JSON.stringify(peer.frames.at(-1)).includes('desk__ask_session'));
-  expect(peer.frames.at(-1)!.contextUpdate).toBeDefined();
+  await until(() => updates(peer).includes('desk__ask_session'));
   // The log of the offer shows what joined.
   const recorded = app.store.events(0).filter(({ type }) => type === 'provider.tools');
   expect(recorded.at(-1)!.data).toEqual({
@@ -255,26 +252,22 @@ test('a catalog that arrives between connect and ready is sent once the call is 
 test('a catalog that arrives during a provider renewal is sent afterwards', async () => {
   const listed = Promise.withResolvers<void>();
   let held = false;
-  const peer = geminiPeer(() => held);
+  const peer = geminiPeer(undefined, () => held);
   const options = workspace(gemini);
   servers(options, { desk: httpPeer({ tools: [ask], listGate: listed.promise }).url });
   const app = start(options, { liveSockets: peer.factory });
   cleanup.push(() => app.close());
   await client(app.url, cleanup);
   held = true;
-  // Recent speech, so the call may renew, followed by the end of the model turn.
-  peer.emit({ serverContent: { inputTranscription: { text: 'Hello' } } });
-  peer.emit({ serverContent: { turnComplete: true } });
-  peer.emit({ sessionResumptionUpdate: { resumable: true, newHandle: 'fixture-handle' } });
-  peer.emit({ goAway: { timeLeft: '1s' } });
-  await until(() => peer.frames.filter((frame) => frame.setup).length === 2);
+  // Google drains the server: a new peer of the page takes over the same interaction.
+  peer.emit({ event_type: 'interaction.requires_reconnection' });
+  await until(() => peer.exchanges.length === 2);
   listed.resolve();
   await loaded(app, 'desk');
   await Bun.sleep(20);
   expect(JSON.stringify(peer.frames)).not.toContain('desk__ask_session');
-  peer.emit({ setupComplete: {} });
-  await until(() => JSON.stringify(peer.frames.at(-1)).includes('desk__ask_session'));
-  expect(peer.frames.at(-1)!.contextUpdate).toBeDefined();
+  peer.emit({ event_type: 'interaction.connected' });
+  await until(() => updates(peer).includes('desk__ask_session'));
 });
 
 test('a server that never answers does not delay the start of a call', async () => {
@@ -400,7 +393,7 @@ test.each(['gpt', 'gemini'] as const)(
     const sent = frames.slice(before).map((frame) => JSON.stringify(frame));
     const update = sent.findIndex((frame) => frame.includes('"name":"warehouse__tool_7"'));
     // The result frame of each provider, not the declarations that also speak of a search.
-    const kind = adapter === 'gpt' ? '"response.item.create"' : '"toolResponse"';
+    const kind = adapter === 'gpt' ? '"response.item.create"' : '"function_result"';
     const answer = sent.findIndex((frame) => frame.includes(kind));
     expect(update).toBeGreaterThanOrEqual(0);
     expect(update).toBeLessThan(answer);

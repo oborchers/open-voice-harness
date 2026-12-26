@@ -3,9 +3,9 @@ import { expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Call, JsonValue, LiveSocketEvents, RequestId } from '@ovh/core/contracts';
+import type { Call, JsonValue, RequestId } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { client } from './live-tool-helper';
+import { client, geminiPeer } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 
 function fixture(
@@ -16,9 +16,7 @@ function fixture(
 ) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-builtin-approval-'));
   const cleanup: (() => void)[] = [];
-  let socket!: LiveSocketEvents;
-  const results = new Map<string, (response: JsonValue) => void>();
-  const spoken: string[] = [];
+  const provider = geminiPeer();
   const time = virtualTime();
   prepare?.(root);
   writeFileSync(
@@ -29,8 +27,7 @@ prompt="Test assistant"
 [profile.live]
 adapter="gemini-live"
 [profile.live.adapters.gemini-live]
-model="gemini-4-live"
-transport="websocket"
+model="gemini-live-1"
 [profile.approvals]
 mode="${mode}"
 [profile.tools]
@@ -41,37 +38,20 @@ graceSeconds=${graceSeconds}
   );
   const runtime = start(
     { cwd: root, home: root, port: 0 },
-    {
-      liveScheduler: time.scheduler,
-      liveSockets: {
-        open(events) {
-          socket = events;
-          queueMicrotask(() => events.open());
-          return {
-            close() {},
-            send(raw) {
-              const frame = JSON.parse(raw) as {
-                setup?: object;
-                clientContent?: { turnComplete: boolean };
-                toolResponse?: { functionResponses: { id: string; response: JsonValue }[] };
-              };
-              if (frame.setup) queueMicrotask(() => events.message('{"setupComplete":{}}'));
-              if (frame.clientContent?.turnComplete) spoken.push(raw);
-              for (const { id, response } of frame.toolResponse?.functionResponses ?? [])
-                results.get(id)?.(response);
-              return true;
-            },
-          };
-        },
-      },
-    },
+    { liveScheduler: time.scheduler, liveSockets: provider.factory },
   );
   return {
     root,
     runtime,
-    spoken,
+    provider,
+    /** What the model was asked to say. */
+    spoken: () =>
+      provider
+        .inputs()
+        .filter(({ mode }) => mode === 'queue')
+        .flatMap(({ texts }) => texts)
+        .join('\n'),
     time,
-    emit: (event: object) => socket.message(JSON.stringify(event)),
     answer(requestId: RequestId, optionId: string) {
       return fetch(runtime.url + 'v1/requests/answer', {
         method: 'POST',
@@ -98,10 +78,9 @@ graceSeconds=${graceSeconds}
     },
     audio: () => client(runtime.url, cleanup),
     call(id: string, name: string, args: JsonValue) {
-      const { promise, resolve } = Promise.withResolvers<JsonValue>();
-      results.set(id, resolve);
-      socket.message(JSON.stringify({ toolCall: { functionCalls: [{ id, name, args }] } }));
-      return promise;
+      const result = provider.result(id);
+      provider.call({ id, name, args });
+      return result.then(({ response }) => response);
     },
     close() {
       cleanup.forEach((close) => close());
@@ -180,14 +159,18 @@ test('voice delivers the approval and requires a readback, a new user turn and a
   try {
     await s.audio();
     const { runtime } = s;
-    s.emit({ serverContent: { outputTranscription: { text: 'I will ask.' } } });
+    s.provider.say('I will ask.');
     expect(
       await s.call('edit', 'edit', { path: 'marker.txt', old: 'original', replacement: 'updated' }),
     ).toMatchObject({ output: { status: 'approval_required' } });
     const { requestId } = runtime.inputs.list()[0]!;
     s.time.advance(0);
-    s.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
-    s.time.advance(0);
+    s.provider.status('idle');
+    // The approval reaches the model through the page, a moment after the boundary.
+    for (let tries = 0; !s.spoken().includes(requestId) && tries < 400; tries++) {
+      s.time.advance(0);
+      await Bun.sleep(5);
+    }
     const answer = (id: string, option: string) =>
       s.call(id, 'answer', answerArgs(requestId, { option_id: option }));
     expect(await answer('early', 'allow')).toMatchObject({ output: { status: 'failed' } });
@@ -195,12 +178,14 @@ test('voice delivers the approval and requires a readback, a new user turn and a
     expect(
       await s.call('read', 'read', { path: 'marker.txt', offset: 0, limit: 128 }),
     ).toMatchObject({ output: { status: 'succeeded', result: { text: 'original' } } });
-    expect(s.spoken.join('\n')).toContain(requestId);
-    expect(s.spoken.join('\n')).toContain('marker.txt');
-    s.emit({ serverContent: { outputTranscription: { text: 'Allow editing marker.txt once?' } } });
+    expect(s.spoken()).toContain(requestId);
+    expect(s.spoken()).toContain('marker.txt');
+    s.provider.say('Allow editing marker.txt once?');
+    // Speech without words yet. Gemini's repeated call then runs again instead of being replayed.
+    s.provider.listen().stop();
     expect(await answer('readback-only', 'allow')).toMatchObject({ output: { status: 'failed' } });
     expect(readFileSync(file, 'utf8')).toBe('original');
-    s.emit({ serverContent: { inputTranscription: { text: 'Yes, allow it once.' } } });
+    s.provider.input('Yes, allow it once.');
     const finished = s.callState('edit', 'succeeded');
     expect(await answer('confirmed', 'allow')).toMatchObject({ output: { status: 'succeeded' } });
     await finished;

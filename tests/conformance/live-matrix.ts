@@ -73,7 +73,7 @@ function descriptorRows(descriptor: LiveAdapterDescriptor) {
     'How tools run': list(tools.modes),
     'Provider-run tools': tools.hostedTools.join(', ') || 'None',
     'Context updates': label[context.injection],
-    ...(context.compression ? { 'Context compression': 'Native sliding window' } : {}),
+    ...(context.compression ? { 'Context compression': 'Automatic on the server' } : {}),
     'Context window': tokens(context.windowTokens),
     ...(context.instructionTokens
       ? { 'Startup instructions': tokens(context.instructionTokens) }

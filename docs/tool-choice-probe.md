@@ -10,7 +10,8 @@ tools of OVH, two agents that do nothing and two local MCP servers without effec
 tools and `warehouse`, too large for a start offer. Like real servers, `desk` has optional fields
 (also on `ask_session`) and one schema without `additionalProperties`, which OVH does not declare
 directly today. It opens the web app in a headless browser and plays one request into the
-microphone of the running voice call. The microphone delivers silence before and after it, as a
+microphone of the running voice call. Both providers get that audio over WebRTC, straight from the
+page. The microphone delivers silence before and after it, as a
 real one does: GPT-Live's session time runs only while input audio arrives. Approvals stay at their
 default, so a model cannot run a command or change a file. The read-only file tools need no approval.
 
@@ -67,6 +68,41 @@ or did not search, whether the values were right and whether it still called the
 later turn. Only a direct call of `book_room` counts. A try through `mcp_call` is reported on its
 own. Gemini confirms no update, so only the behaviour counts there. These runs pass or fail
 nothing. `--offer-runs 0` turns them off and `--runs 0` runs them alone.
+
+## Start of the first answer
+
+`--first-answer-runs` asks whether the first answer of a call begins at its first word. Each run is
+one call with two requests to say a given sentence, German and English in turn. The first answer is
+the one that counts. The second is the comparison.
+
+The probe records what the page receives, from the connection on and without a change to the
+product, in two ways:
+
+- **played**: the received track as the browser plays it.
+- **delivered**: the Opus frames as they arrived, taken before the jitter buffer and decoded on their
+  own. A start that is in this one and not in the other was lost in the browser.
+
+Both recordings of both answers are WAV files in a folder beside the report
+(`<report>-first-answer/`). `gpt-4o-mini-transcribe` transcribes each, so the run needs
+`OPENAI_API_KEY` also for Gemini Live. The report names the words that are missing at the start, the
+time from the end of the request to the first sound, the transcript that the provider sent, and what
+the page logged about each answer and what it muted. The transcription costs well below a cent per
+run and is not part of the cost limit.
+
+```sh
+bun run build
+bun tests/live/tool-choice-probe.ts --provider gemini-live --runs 0 --offer-runs 0 \
+  --first-answer-runs 1 --first-answer-language de --max-usd 0.2 --report gemini-first-answer-de.json
+```
+
+A process with one run takes about a minute, an estimate and not a measurement. Without
+`--first-answer-language` the runs alternate between German and English. Listen to a
+recording before you believe a missing word: the transcription can mishear. A run without a
+transcription, or whose call replaced its connection, counts as not checked. The release checksum
+does not cover the web app, so measure again after a change of how the page receives or plays audio.
+
+The check runs in Chromium. In Playwright's WebKit the web app reports a blocked microphone with the
+probe's stand-in microphone, so a WebKit run needs its own stand-in first.
 
 ## Paid run
 
@@ -332,6 +368,52 @@ is right results of runs.
 About 1.36 USD of known cost was spent on these runs. The voice usage stayed unconfirmed, so this
 is a lower bound. The cost limits counted 5.77 USD.
 
+### 2026-12-25, Gemini Live 1 over WebRTC
+
+Commit `83dd591b`, model `gemini-live-1`, the page and Google connected by WebRTC. One run per case
+and input.
+
+| Case       | Spoken, right result | Spoken, first call right | Typed, right result | Typed, first call right |
+| ---------- | -------------------- | ------------------------ | ------------------- | ----------------------- |
+| session-de | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| session-en | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| own-de     | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| own-en     | 1 of 1               | 1                        | 1 of 1              | 1                       |
+| catalog-de | 1 of 1               | 1                        | 1 of 1              | 0                       |
+| catalog-en | 1 of 1               | 0                        | 1 of 1              | 0                       |
+| none-de    | 1 of 1               | 1                        | not run             | -                       |
+| none-en    | 1 of 1               | 1                        | not run             | -                       |
+
+- **All 14 runs passed.** The three with a wrong first call were refused once and corrected
+  themselves.
+- **Offer changed during the call**, typed: the model called the new tool in the same turn with the
+  right values in both languages and never called the removed one. So `interaction.update` over the
+  page's data channel reaches Google.
+
+About 0.28 USD was spent. The reported usage was incomplete, so the cost limit counted more.
+
+### 2026-12-25, start of the first answer, Gemini Live 1 and GPT-Live 1.1
+
+Commit `89ad69e7`, models `gemini-live-1` and `gpt-live-1.1` over WebRTC, spoken requests,
+headless Chromium, one language per process.
+
+| Provider and language | Calls | First answer complete | Second answer complete | First sound, first answer | First sound, second answer |
+| --------------------- | ----- | --------------------- | ---------------------- | ------------------------- | -------------------------- |
+| gemini-live, German   | 5     | 5 of 5                | 5 of 5                 | 1.0 to 1.1 s              | 2.1 to 2.7 s               |
+| gemini-live, English  | 5     | 5 of 5                | 5 of 5                 | 0.8 to 0.9 s              | 1.8 to 1.9 s               |
+| gpt-live, German      | 1     | 1 of 1                | 1 of 1                 | 0.8 s                     | 1.0 s                      |
+| gpt-live, English     | 1     | 1 of 1                | 1 of 1                 | 1.2 s                     | 1.1 s                      |
+
+- **No word was missing at any start**, neither on the track as the browser played it nor in the
+  frames taken before the jitter buffer.
+- **What this shows:** Google sends the start of the answer, and in Chromium it arrives on the
+  received track.
+- **What it does not show:** Safari, the audio element and the loudspeaker of an iPhone were not
+  checked.
+
+The cost limits counted 0.96 USD. That is the upper bound, not the known use: the reported usage was
+incomplete, and the known cost was 0.17 USD without the transcription.
+
 ### 2026-12-25, Gemini Live 1 and GPT-Live 1.1, one search over all servers (DR-2013)
 
 Commit `29cfdf2a`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning model
@@ -356,3 +438,21 @@ Commit `29cfdf2a`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning 
   itself. The description of `query` and the name list were reworded afterwards.
 
 At least 0.57 USD was spent on these runs.
+
+### 2026-12-26, Gemini Live 1 over WebRTC, test build for the iPhone
+
+Commit `f3de7f19`, model `gemini-live-1`, spoken requests, headless Chromium.
+
+| Case       | Right result | First call right | Seconds to the answer |
+| ---------- | ------------ | ---------------- | --------------------- |
+| session-de | 1 of 1       | 1                | 2.5                   |
+| session-en | 1 of 1       | 1                | 5.1                   |
+| catalog-de | 1 of 1       | 1                | 5.5                   |
+| catalog-en | 1 of 1       | 1                | 6.7                   |
+
+| First answer | First answer complete | Second answer complete | First sound, first answer | First sound, second answer |
+| ------------ | --------------------- | ---------------------- | ------------------------- | -------------------------- |
+| German       | 1 of 1                | 1 of 1                 | 1.3 s                     | 2.4 s                      |
+| English      | 1 of 1                | 1 of 1                 | 1.0 s                     | 2.1 s                      |
+
+The calls on an iPhone are in [start of playback](iphone-call-test.md#start-of-playback).

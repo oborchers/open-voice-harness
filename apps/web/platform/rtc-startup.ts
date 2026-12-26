@@ -38,3 +38,23 @@ export function selectedPair(stats: RTCStatsReport): CallStartMark['selectedPair
   const remote = candidate(stats.get(String(pair?.['remoteCandidateId'])) as StatsRow | undefined);
   if (local && remote) return { local, remote };
 }
+
+/** Waits for the local candidates. `cancellable` gets the way to give the wait up. */
+export function gatherIce(
+  peer: RTCPeerConnection,
+  current: () => boolean,
+  cancellable: (cancel: (() => void) | undefined) => void,
+): Promise<boolean> {
+  if (peer.iceGatheringState === 'complete') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (ready: boolean) => {
+      peer.onicegatheringstatechange = null;
+      cancellable(undefined);
+      resolve(ready);
+    };
+    cancellable(() => finish(false));
+    peer.onicegatheringstatechange = () => {
+      if (peer.iceGatheringState === 'complete') finish(current());
+    };
+  });
+}

@@ -1,5 +1,8 @@
 export function GptConnectionOptions(data: unknown): data is import('./provider-contracts').GptConnectionOptions;
 export function GptSessionUpdate(data: unknown): data is import('./provider-contracts').GptSessionUpdate;
+export function GeminiInteractionRequest(data: unknown): data is import('./provider-contracts').GeminiInteractionRequest;
+export function GeminiInput(data: unknown): data is import('./provider-contracts').GeminiInput;
+export function GeminiFunctionResult(data: unknown): data is import('./provider-contracts').GeminiFunctionResult;
 export function GeminiToolUpdate(data: unknown): data is import('./provider-contracts').GeminiToolUpdate;
 export function GptLiveOptions(data: unknown): data is import('./provider-contracts').GptLiveOptions;
 export function GptResponsesOptions(data: unknown): data is import('./provider-contracts').GptResponsesOptions;

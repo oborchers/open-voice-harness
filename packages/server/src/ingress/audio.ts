@@ -58,13 +58,7 @@ export class VoiceRelay implements AudioRelay {
       control: (control, link) =>
         control.type === 'leaving' ? this.leave(link) : this.control(control, link),
       packet: (frame) =>
-        forwardAudio(
-          frame,
-          options,
-          this.state.session.id,
-          this.state.ready || this.state.renewingTransport,
-          this.idle,
-        ),
+        forwardAudio(frame, options, this.state.session.id, this.state.ready, this.idle),
       away: (reason) => this.clientAway(reason),
       retry: (error, path) => this.recovery.retry(error, path),
       exhausted: () => this.endRecovery('invalid_audio_control', 'audio_reconnects_exhausted'),
@@ -186,7 +180,9 @@ export class VoiceRelay implements AudioRelay {
       mayRecover: (kind) => this.guard.mayRecover(kind),
       declined: (path, failure) => this.endCall('provider_ended', 'error', path, failure),
       diagnose: (error, path, attempt) =>
-        this.channel.diagnose('provider.retry', path, error, this.options.lease.current, attempt),
+        this.channel.diagnose('provider.retry', path, error, this.options.lease.current, {
+          count: attempt,
+        }),
       prepare: () => prepareRetry(this.call),
       open: () => openProvider(this.call, true),
       expired: () => this.recovery.failure('provider_expired', 'provider.expiry'),
@@ -320,11 +316,12 @@ export class VoiceRelay implements AudioRelay {
   private recordControl(control: AudioControl): void {
     if (control.type === 'activity') {
       this.idle.activity(control.speaking);
-      if (this.state.ready || this.state.renewingTransport)
-        this.options.live.activity?.(control.speaking);
+      if (this.state.ready) this.options.live.activity?.(control.speaking);
     }
     if (control.type === 'diagnostic' && control.microphoneState)
       this.guard.microphone(control.microphoneState);
+    if (control.type === 'call_start' && /^ready_tone_(ended|skipped)$/.test(control.mark.phase))
+      this.options.live.readyToneEnded?.();
     this.idle.playback(control);
     this.continuation.control(control);
     recordPlaybackControl(this.options.store, this.state.session.id, control, this.options.live);

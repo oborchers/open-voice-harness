@@ -33,7 +33,12 @@ export const checksumFiles = {
     'packages/server/src/ingress/typed-*.ts',
     'packages/server/src/ingress/voice-*.ts',
   ],
-  flows: ['tests/live/tool-choice/**/*.ts', 'tests/live/tool-choice-probe.ts'],
+  flows: [
+    'tests/live/tool-choice/**/*.ts',
+    'tests/live/tool-choice-probe.ts',
+    'tests/live/browser-voice.ts',
+    'tests/live/pcm-wave.ts',
+  ],
 };
 export type ChecksumPart = keyof typeof checksumFiles;
 export type Checksum = Record<ChecksumPart, string>;

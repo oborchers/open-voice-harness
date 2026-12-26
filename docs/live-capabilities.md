@@ -9,22 +9,22 @@ are described in [the runtime contract](runtime-contract.md). Model Context Prot
 and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 
 Local ACP folder selection uses the existing function-tool transport. Gemini
-Live declares the preview and submission in its WebSocket setup. GPT-Live
+Live declares the preview and submission when it creates the session. GPT-Live
 Responses declares both tools. GPT-Live Client delegation offers them to the
 local dispatcher when submission is enabled for the requested agent. The selected path is carried
 as tool result data. Client delegation also sends its readback as speakable
 commentary before the next tool round.
 
 The voice model controls its own call with the function tool `call_control`
-([call control](runtime-contract.md#call-control)). Gemini Live declares it in
-the WebSocket setup, and GPT-Live Responses declares it too. GPT-Live Client
+([call control](runtime-contract.md#call-control)). Gemini Live declares it when
+it creates the session, and GPT-Live Responses declares it too. GPT-Live Client
 delegation offers it to the local dispatcher only when `tools.enabled` lists it, since it changes the call, and
 not to a read-only dispatcher. A hang-up waits for the tool result to reach the
 provider and then for one second of silence on the device. It never requires a
 further response of the model. With GPT-Live Responses the adapter also tells the
 voice model silently that a carried out control is settled, because it otherwise
 delegates the same request again. Offline peers exercise the GPT-Live Responses
-and Gemini Live WebSocket paths. No paid call has checked the timing of a
+and Gemini Live paths. No paid call has checked the timing of a
 spoken goodbye.
 
 The project inbox uses function-tool results for GPT-Live and Gemini Live.
@@ -36,14 +36,12 @@ results for GPT-Live Responses and Gemini Live. A tool retrieval marks the exact
 returned revision read. A pushed message becomes read on provider acknowledgement
 or new model speech after handoff in the same call. GPT-Live uses reflected
 output audio or spoken transcript after one second without either to identify
-new speech because it has no speech-end event. Gemini Live on WebSocket also
+new speech because it has no speech-end event. Gemini Live also
 provides output-end boundaries. Queued Gemini messages count only after transport
 handoff. Existing speech fragments do not count. Interruption and playback end
 retain the correlation for late acknowledgement or new speech. Browser loss and
 resume retain it within the same call and provider connection. Provider disconnect
-or call end clears it. Transport renewal retains unacknowledged handoffs only
-with supported session resumption and a successful renewal, as provided by Gemini
-checkpoint resumption. GPT-Live has no such proof, so later speech after renewal
+or call end clears it. A new peer for the same session keeps them for Gemini. GPT-Live has no such proof, so later speech after renewal
 does not read its earlier unacknowledged handoffs. Read state proves neither playback nor complete hearing and does not change
 an uncertain delivery outcome, retries, answers or approvals. A newer revision
 stays unread. Personal read status never restricts model access to a valid notice.
@@ -248,33 +246,33 @@ calls and reconnect still require a provider acceptance call by the operator.
 
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
-| Endpoint | [`/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`][gemini-wire] | `/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent` |  |
-| Models                         | [Gemini Live][gemini-live]                              | gemini-live-1, gemini-4-live | Shipped choices, `gemini-live-1` by default ([model card][gemini-live-1], checked 2026-12-24). Profile and catalog can select other models.                                                                                                                                                                                                                                          |
-| Transports | [Native WebSocket][gemini-wire] | WebSocket | WebRTC integrations use a separate bridge or partner. |
-| Audio input | [Mono PCM16LE at 16000 Hz][gemini-live] | Mono PCM16LE at 16000 Hz |  |
-| Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz |  |
-| Transcript grouping | [Independent input transcripts and output completion signals][gemini-wire] | Input and output have separate contribution IDs | Output generation ends at `generationComplete` or `interrupted`. `turnComplete` advances the output ID. Browser activity, interim input or a provider interruption can identify a new input. With automatic detection, a completed model reply that returns to idle is the fallback input boundary until the browser first signals speech in that provider session. Late input can arrive across the fallback boundary. Playback still requires device evidence. |
-| Audio format conversion | Native rates above | Input resampling | The browser relay produces 24000 Hz input. |
-| Conversation language | [Live supported languages][gemini-languages] and the narrower [SpeechConfig language codes][gemini-speech] | The Gemini Live WebSocket picker uses the Live list and accepts a custom tag. An explicit language goes in system instructions. OVH also sends `speechConfig.languageCode` for documented SpeechConfig codes. | Unset language leaves both the instruction and code out. Languages outside the SpeechConfig list use instructions alone. Sources checked 2026-12-13. |
+| Endpoint | [`/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc`][gemini-interactions] | `/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc` |  |
+| Models | [Gemini Live][gemini-live] | gemini-live-1 | Shipped choice and default ([model card][gemini-live-1], checked 2026-12-24). `gemini-4-live` is listed only for the old WebSocket API and is rejected. |
+| Transports | [WebRTC and WebSocket][gemini-interactions] | WebRTC | Audio travels between the browser and Google. The page forwards the data channel to OVH, because Google attaches one transport per session. A WebSocket carries only the cancel of a session whose page is gone. |
+| Audio input | [Negotiated media][gemini-interactions] | Mono PCM16LE at 16000 Hz | The browser negotiates media with the provider. No audio passes through OVH. |
+| Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz | The browser plays the negotiated media track. |
+| Audio format conversion | Native rates above | None | The browser and Google negotiate the media. |
+| Transcript grouping | [Transcripts with IDs for both sides][gemini-interactions] | Each utterance keeps its transcript ID | Interim parts only signal that the caller speaks. A turn ends when the status is `idle` or `requires_action`, or on `output.interrupted`. |
+| Conversation language | [Live supported languages][gemini-languages] and the narrower [SpeechConfig language codes][gemini-speech] | The picker uses the Live list and accepts a custom tag. An explicit language goes in system instructions. OVH also sends the code in `speech_config` for documented codes. | Unset language leaves both the instruction and code out. Languages outside the SpeechConfig list use instructions alone. Sources checked 2026-12-13. |
 | Other media input | [Text and images][gemini-live] | User text | Gap: DR-1263 (Bilder und Video aus dem Chat direkt an Gemini Live im Open Voice Harness übergeben). |
-| Interruption | [Automatic detection or explicit client activity][gemini-wire] | Provider, Local | Select local detection to disable provider detection and send client activity. The browser ducks independently. Its local clear waits for a nonempty user transcript by default. The provider can stop through its native interruption event. |
-| Voice and provider detection settings | [Optional voice, sensitivity and timing][gemini-wire] | Explicit voice and detection options only | With no settings the request omits both sections. Local detection sends only the disable flag for provider detection. |
-| Stop speech from a button | [Interruption when user activity starts][gemini-wire] | Unsupported | Gap: The button stops local playback. Gemini interrupts generation when it detects speech or receives a speech activity event. |
-| How tools run | [Native][gemini-tools] | Native | Function calls run while the conversation continues. Results are delivered when Gemini is idle. |
-| Cancel a pending tool                 | [Cancel by tool call ID, for blocking functions][gemini-tools]                                             | Cancel by tool call ID when Google sends one                                                                                                                                                                  | Google sends no cancellation for non-blocking functions, which OVH declares on `gemini-live-1` and `gemini-4-live`. A result still arrives after an interruption. OVH's own cancellation is unaffected. Checked 2026-12-24.                                                                                                                                                                                                                                                                                                                                   |
-| Reload MCP tools               | [Context updates](https://aistudio.google.com/docs/live-api/session-management#context-updates)                                                            | Gemini Live 1 and Gemini 4 Live send `contextUpdate.tools` on the open WebSocket. Other Gemini models receive new direct declarations at the next setup.                                                                               | Updates are ordered and have no separate acknowledgment. Another explicit reload can resend the unconfirmed catalog.                                                                                                                                                                        |
-| Provider-run tools | [Google Search][gemini-tools] | None | Gap: The integration has no path for provider-run tools. |
-| Own text-model answers         | [Client history updates][gemini-client-content] with [model roles][gemini-content-role]; `gemini-live-1` [rejects role `model`][gemini-live-1]             | User content that names the answer as `assistantReply` with role `assistant`, after the attributed caller text. A short spoken response in the model’s own words is always requested.                                                  | One form for every model, because the default model rejects the native role. No provider acceptance acknowledgement.                                                                                                                                                                        |
-| Restored history               | [Client history updates][gemini-client-content] with user and model turns; `gemini-live-1` [accepts no `model` role and no `historyConfig`][gemini-live-1] | One user turn per history item, with the original role inside the quoted record                                                                                                                                                        | The native `model` role is unavailable on the default model. Open: Google documents neither how it rejects the role nor whether it accepts consecutive user turns.                                                                                                                          |
-| Thinking level                 | [`thinkingLevel` from `minimal` to `high`][gemini-live-1]                                                                                                  | Provider default                                                                                                                                                                                                                       | Gap: OVH sends no thinking setting.                                                                                                                                                                                                                                                         |
-| Context updates | [Client content updates][gemini-wire] | Unacknowledged | Silent updates wait for an idle turn. Sending the update gives OVH no confirmation that Gemini used it. |
-| Context window                 | [Gemini Live context and session limits][gemini-resume] | 131072 tokens                | The limit applies to Gemini Live 1 and Gemini 4 Live. Connection lifetime is a separate limit.                                                                                                                                                                                                                                                                                       |
-| Context display                | [Prompt token count][gemini-wire]                                                                                                                          | Estimated share on Gemini Live 1 and Gemini 4 Live over WebSocket                                                                                                                                                                      | OVH divides the latest reported prompt size by the documented input limit. Other model IDs show an unavailable value until their limits are documented.                                                                                                                                     |
-| Context message size | [Client content messages][gemini-wire] | 131072 content tokens | OVH declares the model window as the context budget. |
-| Startup instructions | [Optional text parts in systemInstruction][gemini-wire] | Gemini Live context budget | OVH sends the assembled instructions. A separate profile prompt is optional. When there is no instruction text or history boundary to send, OVH omits the field. Google publishes a [131072-token input limit][gemini-live-1] for both shipped models with no separate instruction field limit. On WebSocket, OVH estimates Google tokens using o200k_base plus 5%. The startup budget uses the context bridge ratio (85% by default) minus tool declarations. Overflow uses paged references. Custom model IDs with unknown limits have no startup estimate. |
-| Keep the same provider session | [Provider resumption handle][gemini-resume]             | Supported                    | Resumption can lose data during generation or tool calls. OVH resumes at an idle turn boundary with a current handle. Any context sent after the handle, also a silent one, retires it. Without a usable handle OVH restores context in a fresh session. A resumption that Google rejects ends the call with a provider error. Google documentation checked 2026-12-24.              |
-| Context compression | [Native sliding window][gemini-resume] | Native sliding window | Google sets the trigger and target. Google documentation checked 2026-12-12. |
-| Usage                          | [Per-message token metadata][gemini-wire]               | Delta tokens                 | The conversation estimate uses classified tokens and the recorded Gemini Live tariff, with the [cached input rates][gemini-pricing] on `gemini-live-1`. OVH keeps unavailable prices and unclassified usage visible. Open: Google does not document whether `promptTokensDetails` includes cached tokens, or whether cache writes will cost extra on this model. Checked 2026-12-24. |
+| Interruption | [Server detection over WebRTC][gemini-interactions] | Provider | Google rejects manual detection over WebRTC. The page mutes on `output.interrupted` and unmutes at the next answer. |
+| Voice and provider detection settings | [Optional voice, sensitivity and timing][gemini-interactions] | Explicit voice and detection options only | With no settings the request omits both sections. Google documents the detection fields without saying whether they apply over WebRTC. |
+| Stop speech from a button | [Interruption when user activity starts][gemini-interactions] | Unsupported | Gap: The button stops local playback. Gemini interrupts generation when it detects speech. |
+| How tools run | [Native][gemini-tools] | Native | Calls run while the conversation continues. A repeat with the same arguments gets the stored answer and never runs again. |
+| Cancel a pending tool | [No cancel event][gemini-interactions] | None from Google | OVH's own cancellation is unaffected. A result still arrives after an interruption. |
+| Reload MCP tools | [`interaction.update`][gemini-interactions] | Sends `interaction.update` with all declarations | Updates have no acknowledgment. Another explicit reload can resend the unconfirmed catalog. |
+| Provider-run tools | [Google Search][gemini-interactions] | None | Gap: The integration has no path for provider-run tools. |
+| Own text-model answers | [Text input][gemini-interactions] | User content that names the answer as `assistantReply` with role `assistant`, after the attributed caller text. A short spoken response in the model’s own words is always requested. | An input carries user content only. No provider acceptance acknowledgement. |
+| Restored history | [Silent input at creation][gemini-interactions] | One `user_input` per history item, with the original role inside the quoted record | The history boundary instruction tells the model to answer no past turn. |
+| Thinking level | [`thinkingLevel` from `minimal` to `high`][gemini-live-1] | Provider default | Gap: OVH sends no thinking setting. |
+| Context updates | [`input` with `silent` or `queue` mode][gemini-interactions] | Unacknowledged | Silent context goes during a pause. A spoken update is queued behind the current answer and first waits for the ready tone. Sending it gives OVH no confirmation that Gemini used it. |
+| Context window | [Gemini Live context limits][gemini-interactions] | 131072 tokens | Connection lifetime is a separate limit. |
+| Context display | [Input tokens in running totals][gemini-interactions] | Estimated share on Gemini Live 1 | OVH divides the input tokens of the latest step by the documented input limit. Other model IDs show an unavailable value until their limits are documented. |
+| Context message size | [One data channel message up to the negotiated maximum][gemini-interactions] | 131072 content tokens | OVH declares the model window as the context budget. |
+| Startup instructions | [`system_instruction`][gemini-interactions] | Gemini Live context budget | OVH sends the assembled instructions. A separate profile prompt is optional. When there is no instruction text or history boundary to send, OVH omits the field. Google publishes a [131072-token input limit][gemini-live-1] with no separate instruction field limit. OVH estimates Google tokens using o200k_base plus 5%. The startup budget uses the context bridge ratio (85% by default) minus tool declarations. Overflow uses paged references. Custom model IDs with unknown limits have no startup estimate. |
+| Keep the same provider session | [Reconnect to the same interaction][gemini-interactions] | Supported | When Google drains a server (`interaction.requires_reconnection`), a new peer takes over the same interaction. A lost network starts a new interaction with restored history and cancels the old one, because Google holds the lost peer for about 43 seconds. |
+| Context compression | [Automatic on the server][gemini-interactions] | Automatic on the server | Google sets the trigger and target. Google documentation checked 2026-12-24. |
+| Usage | [Running totals in status updates][gemini-interactions] | Delta tokens | Each report is priced as the step since the last one, with the recorded Gemini Live tariff, thinking as text output and [cached input rates][gemini-pricing] on `gemini-live-1`. The tokens of an aborted answer can be missing. OVH keeps unavailable prices and unclassified usage visible. Checked 2026-12-24. |
 
 ### Schemas of connected tools
 
@@ -350,9 +348,8 @@ keeps the existing continuation. Sessions that need continuation use a fresh
 provider session with restored OVH history instead of forking a recording with
 possibly unacknowledged instructions.
 
-Gemini [client content][gemini-client-content] adds conversation history. OVH
-sends it as user [content][gemini-content-role] only and names the original
-role inside each quoted record. It cannot carry
+Gemini takes conversation history as silent user input when the session is
+created, and OVH names the original role inside each quoted record. It cannot carry
 trusted system instructions or extend the model's total input limit.
 When Gemini's estimated input budget is exceeded, or GPT-Live lacks room for
 the continuation, OVH replaces the largest sources with references to
@@ -416,8 +413,8 @@ existing parallel execution policy. The client dispatcher uses its tool decision
 without publishing its internal model text. The typed thread and built-in
 agent panel receive display text while inference runs.
 
-Gemini Live sends plain typed messages over its active WebSocket using
-`realtimeInput.text`. The adapter configures a Live audio model and has no
+Gemini Live sends plain typed messages over the call's data channel as an
+`input` event. The adapter configures a Live audio model and has no
 separate text model selection. Use a dispatcher for images and out-of-call
 text. The fake Gemini peer in `gemini-live.test.ts` checks typed delivery, tool
 responses, routing to text inference and the error when a text model is missing.
@@ -491,22 +488,15 @@ when OpenAI requests an acknowledgement. The model may speak earlier, and a
 commentary or thinking append cancels pending acknowledgements. Sources
 checked on 2026-12-13.
 
-On Gemini, [non-blocking function calling][gemini-tools] already lets callers
-continue speaking while a tool runs. OVH sends progress text with realtime
-input when the conversation is idle, and sends a pending function response
-at the configured deadline. The original outcome uses the back-channel.
-OVH uses `WHEN_IDLE` where Gemini supports it. Gemini 3.1 Flash Live Preview
-accepts neither non-blocking declarations nor result scheduling. That model
-waits for the pending function response and has no separate spoken progress
-before that response. Gemini 3.8 Live Extended Thinking accepts
-non-blocking declarations but has no response scheduling. Google sources
-checked on 2026-12-13.
+On Gemini, the caller can keep speaking while a tool runs. OVH sends progress
+text as queued input when the conversation is idle, and sends a pending
+function result at the configured deadline. The original outcome uses the
+back-channel.
 
-Gemini uses the [documented realtime text input][gemini-live] for a typed
-user turn without attachments during a call. Outside a call, the configured
-text model answers typed messages. It also handles image attachments during a
-Gemini call, because OVH does not send image bytes to Gemini Live. Gemini's
-separate history update path continues to carry silent context. Delayed MCP Task
+A typed user turn without attachments goes to Gemini as text input during a
+call. Outside a call, the configured text model answers typed messages. It also
+handles image attachments during a Gemini call, because OVH does not send image
+bytes to Gemini Live. Silent context stays on its own path. Delayed MCP Task
 replies use the back-channel at an idle boundary, with the server name and the
 reply text quoted as external content. Sending that update counts as acceptance by the model,
 without evidence of playback. On a continued provider session,
@@ -576,16 +566,12 @@ delegation.
 [openai-fork-ws]: https://developers.openai.com/api/reference/resources/live/fork-websocket
 [openai-fork-rtc]: https://developers.openai.com/api/reference/resources/live/subresources/sessions/methods/fork
 [gemini-live]: https://aistudio.google.com/docs/live-api
-[gemini-wire]: https://aistudio.google.com/api-reference/live
+[gemini-interactions]: https://aistudio.google.com/docs/live-api/live-interactions
 [gemini-tools]: https://aistudio.google.com/docs/live-api/tools
-[gemini-resume]: https://aistudio.google.com/docs/live-api/session-management
 [search]: web-search.md
-[gemini-cancel]: https://aistudio.google.com/api-reference/live#BidiGenerateContentToolCallCancellation
 [openai-webrtc]: https://developers.openai.com/api/docs/guides/voice-webrtc?api=live
 [gemini-live-1]: https://aistudio.google.com/docs/models/gemini-live-1
 [gemini-pricing]: https://aistudio.google.com/docs/pricing#gemini-live-1
-[gemini-client-content]: https://ai.google.dev/api/live#BidiGenerateContentClientContent
-[gemini-content-role]: https://ai.google.dev/api/generate-content#Resource:Content
 [openai-languages]: https://developers.openai.com/blog/prompting-multilingual-voice-agents
 [gemini-languages]: https://aistudio.google.com/docs/live-api/capabilities#supported-languages
 [gemini-speech]: https://aistudio.google.com/api-reference/generate-content#SpeechConfig
@@ -611,11 +597,11 @@ text-model answer remains one typed entry. No transcript deduplication is inferr
 A live-provider acceptance run is still needed to assess those model behaviors.
 
 Gemini Live receives the caller's attributed text followed by the answer as
-`assistantReply` user content in `clientContent`. An explicit profile instruction requests a short response in its
-own words and completes the turn with `turnComplete: true`. This uses the same
-incremental
-history mechanism as recovery, at an observed idle boundary. The documented
-Gemini Live endpoint and model capability limits still apply.
+`assistantReply` user content in an `input` event. An explicit profile
+instruction requests a short response in its own words, and the input is queued
+with `mode: "queue"` at an observed idle boundary. A new session restores
+history separately, when it is created. The documented Gemini Live endpoint and
+model capability limits still apply.
 
 [openai-model-12]: https://developers.openai.com/api/docs/models/gpt-live-1.2
 [openai-pricing]: https://developers.openai.com/api/docs/pricing#live-session-duration

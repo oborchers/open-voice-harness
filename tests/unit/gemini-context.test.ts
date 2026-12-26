@@ -1,24 +1,39 @@
 import { expect, test } from 'bun:test';
 import { externalEnvelope, profileText } from '@ovh/core';
 import type { InjectionMode } from '@ovh/core/contracts';
-import { GeminiContext } from '../../packages/live/src/gemini-context';
+import { GeminiContext, geminiInputs } from '../../packages/live/src/gemini-context';
 import { harness } from './helpers';
 import { virtualTime } from './time';
 
-test('context batches material at the observed boundary and only the spoken batch completes a turn', () => {
+const input = (texts: string[], mode: 'queue' | 'silent') => ({
+  event_type: 'input',
+  content: texts.map((text) => ({ type: 'text', text })),
+  mode,
+});
+
+function fixture(send: (frame: object) => boolean = () => true) {
   const time = virtualTime();
-  const { store } = harness();
-  const id = store.create('/test').id;
   const frames: object[] = [];
   const sent: { ids: string[]; mode: InjectionMode }[] = [];
   const context = new GeminiContext(
     time.scheduler,
     (frame) => {
       frames.push(frame);
-      return true;
+      return send(frame);
     },
     (ids, mode) => sent.push({ ids, mode }),
   );
+  const listen = () => {
+    context.connected();
+    context.readyToneEnded();
+  };
+  return { time, frames, sent, context, listen };
+}
+
+test('context batches material at the observed boundary and only the spoken batch is queued to be said', () => {
+  const { time, frames, sent, context, listen } = fixture();
+  const { store } = harness();
+  const id = store.create('/test').id;
   const external = (idValue: string, kind: string, source = 'fixture') =>
     externalEnvelope(store, id, {
       id: idValue,
@@ -28,6 +43,7 @@ test('context batches material at the observed boundary and only the spoken batc
       time: time.clock.now(),
     });
   try {
+    listen();
     context.boundary();
     context.inject(external('old', 'state', 'runtime'), 'silent');
     context.activity(true);
@@ -42,21 +58,14 @@ test('context batches material at the observed boundary and only the spoken batc
     context.boundary();
     time.advance(0);
     expect(frames).toEqual([
-      {
-        clientContent: {
-          turns: [
-            {
-              role: 'user',
-              parts: [
-                { text: JSON.stringify({ external: external('latest', 'state', 'runtime') }) },
-                { text: 'Read this notice.' },
-                { text: JSON.stringify({ external: fragment }) },
-              ],
-            },
-          ],
-          turnComplete: true,
-        },
-      },
+      input(
+        [
+          JSON.stringify({ external: external('latest', 'state', 'runtime') }),
+          'Read this notice.',
+          JSON.stringify({ external: fragment }),
+        ],
+        'queue',
+      ),
     ]);
     expect(sent).toEqual([{ ids: ['latest', 'fragment'], mode: 'spoken' }]);
     const silent = external('silent', 'result');
@@ -65,7 +74,7 @@ test('context batches material at the observed boundary and only the spoken batc
     expect(frames).toHaveLength(1);
     context.boundary();
     time.advance(0);
-    expect(frames[1]).toMatchObject({ clientContent: { turnComplete: false } });
+    expect(frames[1]).toMatchObject({ mode: 'silent' });
     expect(sent[1]).toEqual({ ids: ['silent'], mode: 'silent' });
     context.inject(profileText('Do not send after close.'), 'silent');
     context.close();
@@ -77,45 +86,93 @@ test('context batches material at the observed boundary and only the spoken batc
 });
 
 test('transport rejection retains the batch for the next boundary with no premature sent observation', () => {
-  const time = virtualTime();
-  let sent = 0;
   let accepting = false;
-  const frames: object[] = [];
-  const context = new GeminiContext(
-    time.scheduler,
-    (frame) => {
-      frames.push(frame);
-      return accepting;
-    },
-    () => sent++,
-  );
+  const { time, frames, sent, context, listen } = fixture(() => accepting);
+  listen();
   context.boundary();
   context.inject(profileText('Context'), 'silent');
   time.advance(0);
-  expect(sent).toBe(0);
+  expect(sent).toEqual([]);
   expect(frames).toHaveLength(1);
   accepting = true;
   context.boundary();
   time.advance(0);
   expect(frames).toHaveLength(2);
   expect(frames[1]).toEqual(frames[0]);
-  expect(sent).toBe(1);
+  expect(sent).toHaveLength(1);
+});
+
+test('nothing is said before the ready tone, which counts as heard after four seconds', () => {
+  const { time, frames, context } = fixture();
+  context.connected();
+  context.boundary();
+  context.inject(profileText('Hello.'), 'spoken');
+  time.advance(3999);
+  expect(frames).toEqual([]);
+  expect(context.canSpeak).toBe(false);
+  time.advance(1);
+  expect(frames).toEqual([input(['Hello.'], 'queue')]);
+  // A new peer waits for its own tone.
+  context.connected();
+  context.connected();
+  expect(context.canSpeak).toBe(false);
+  expect(time.pending).toBe(1);
+  context.readyToneEnded();
+  expect(time.pending).toBe(0);
+  context.close();
+});
+
+test('an input that its sender withdraws is left out, and speech holds back the boundary', () => {
+  const { time, frames, sent, context, listen } = fixture();
+  listen();
+  context.boundary();
+  context.inject(profileText('Withdrawn.'), 'spoken', () => false);
+  time.advance(0);
+  expect(frames).toEqual([]);
+  expect(context.available).toBe(true);
+  context.activity(true);
+  context.boundary();
+  context.inject(profileText('Later.'), 'silent');
+  time.advance(0);
+  expect(frames).toEqual([]);
+  context.activity(false);
+  context.tools(true);
+  context.boundary();
+  time.advance(0);
+  expect(context.canSpeak).toBe(true);
+  expect(context.available).toBe(false);
+  context.tools(false);
+  // Speech that starts before the scheduled send holds it back.
+  context.userInput();
+  time.advance(0);
+  expect(frames).toEqual([]);
+  context.boundary();
+  time.advance(0);
+  expect(frames).toEqual([input(['Later.'], 'silent')]);
+  expect(sent).toEqual([{ ids: [], mode: 'silent' }]);
+});
+
+test('a close while sending reports nothing as sent', () => {
+  const closing = fixture(() => {
+    closing.context.close();
+    return false;
+  });
+  closing.listen();
+  closing.context.boundary();
+  closing.context.inject(profileText('Context'), 'silent');
+  closing.time.advance(0);
+  closing.listen();
+  closing.context.boundary();
+  closing.time.advance(0);
+  expect(closing.frames).toHaveLength(1);
+  expect(closing.sent).toEqual([]);
 });
 
 for (const spoken of [false, true]) {
   test(`own typed answers reach Gemini as user content with read-aloud ${spoken}`, () => {
-    const time = virtualTime();
+    const { time, frames, context, listen } = fixture();
     const { store } = harness();
     const session = store.create('/test').id;
-    const frames: object[] = [];
-    const context = new GeminiContext(
-      time.scheduler,
-      (frame) => {
-        frames.push(frame);
-        return true;
-      },
-      () => {},
-    );
     const envelope = (id: string, text: string) =>
       externalEnvelope(store, session, {
         id,
@@ -125,10 +182,11 @@ for (const spoken of [false, true]) {
         text,
       });
     try {
-      const input = envelope('request', 'Describe this picture');
+      listen();
+      const request = envelope('request', 'Describe this picture');
       const answer = envelope('answer', 'A red house.');
       context.appendAssistant(
-        input,
+        request,
         answer,
         spoken
           ? profileText('Read the latest assistantReply answer aloud as your own answer.')
@@ -141,21 +199,14 @@ for (const spoken of [false, true]) {
       const assistantReply = { role: 'assistant', text: answer.text, replyTo: 'request' };
       const read = 'Read the latest assistantReply answer aloud as your own answer.';
       expect(frames).toEqual([
-        {
-          clientContent: {
-            turns: [
-              {
-                role: 'user',
-                parts: [
-                  { text: JSON.stringify({ external: input }) },
-                  { text: JSON.stringify({ assistantReply }) },
-                  ...(spoken ? [{ text: read }] : []),
-                ],
-              },
-            ],
-            turnComplete: spoken,
-          },
-        },
+        input(
+          [
+            JSON.stringify({ external: request }),
+            JSON.stringify({ assistantReply }),
+            ...(spoken ? [read] : []),
+          ],
+          spoken ? 'queue' : 'silent',
+        ),
       ]);
       expect(JSON.stringify(frames)).not.toContain('notify');
     } finally {
@@ -164,3 +215,41 @@ for (const spoken of [false, true]) {
     }
   });
 }
+
+test('much context goes as several inputs, and only the last one asks for speech', () => {
+  const { time, frames, sent, context, listen } = fixture();
+  const large = (name: string) => profileText(name.repeat(100_000));
+  listen();
+  context.boundary();
+  context.inject(large('a'), 'silent');
+  context.inject(large('b'), 'silent');
+  context.inject(large('c'), 'spoken');
+  time.advance(0);
+  expect(frames.map((frame) => (frame as { mode: string }).mode)).toEqual([
+    'silent',
+    'silent',
+    'queue',
+  ]);
+  expect(sent).toHaveLength(1);
+});
+
+test('one very long text is split, and nothing of it is lost', () => {
+  const text = '界'.repeat(100_000);
+  const frames = geminiInputs([text]);
+  expect(frames.length).toBeGreaterThan(1);
+  for (const frame of frames)
+    expect(new TextEncoder().encode(JSON.stringify(frame)).length).toBeLessThan(262_144);
+  expect(frames.flatMap(({ content }) => content.map((part) => part.text)).join('')).toBe(text);
+  expect(frames.at(-1)).not.toHaveProperty('mode');
+});
+
+test('a cut never separates the halves of a character, and a fitting text stays whole', () => {
+  const text = 'a' + '😀'.repeat(60_000);
+  const parts = geminiInputs([text]).flatMap(({ content }) => content.map((part) => part.text));
+  expect(parts.join('')).toBe(text);
+  // A lone half would not survive the way through UTF-8.
+  const utf8 = (part: string) => new TextDecoder().decode(new TextEncoder().encode(part));
+  expect(parts.map(utf8)).toEqual(parts);
+  const quoted = JSON.stringify({ external: { text: 'b'.repeat(100_000) } });
+  expect(geminiInputs([quoted]).map(({ content }) => content.length)).toEqual([1]);
+});

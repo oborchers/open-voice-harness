@@ -1,73 +1,62 @@
 import type { LiveConnect } from '@ovh/core/contracts';
+import type { GeminiInteractionRequest } from './generated/provider-contracts';
 import { geminiDeclarations } from './gemini-tools';
 import { quoted } from './protocol';
 import { geminiSpeechCode } from './languages';
 
-function activityDetection(input: LiveConnect) {
-  if (input.interruptionSource === 'local') return { disabled: true };
+type Generation = NonNullable<GeminiInteractionRequest['generation_config']>;
+
+function detection(input: LiveConnect): Generation['audio_config'] {
   const { startSensitivity, endSensitivity, prefixPaddingMs, silenceDurationMs } = input;
   return {
-    ...(startSensitivity === undefined
-      ? {}
-      : { startOfSpeechSensitivity: `START_SENSITIVITY_${startSensitivity.toUpperCase()}` }),
-    ...(endSensitivity === undefined
-      ? {}
-      : { endOfSpeechSensitivity: `END_SENSITIVITY_${endSensitivity.toUpperCase()}` }),
-    ...(prefixPaddingMs === undefined ? {} : { prefixPaddingMs }),
-    ...(silenceDurationMs === undefined ? {} : { silenceDurationMs }),
+    ...(startSensitivity === undefined ? {} : { start_of_speech_sensitivity: startSensitivity }),
+    ...(endSensitivity === undefined ? {} : { end_of_speech_sensitivity: endSensitivity }),
+    ...(prefixPaddingMs === undefined ? {} : { prefix_padding_ms: prefixPaddingMs }),
+    ...(silenceDurationMs === undefined ? {} : { silence_duration_ms: silenceDurationMs }),
   };
 }
 
-export function geminiSetup(input: LiveConnect, handle?: string) {
-  const declarations = geminiDeclarations(input.tools, input.model);
-  const automaticActivityDetection = activityDetection(input);
+function generation(input: LiveConnect): Generation {
   const { voice } = input;
   const language = geminiSpeechCode(input.language);
-  const parts = [
-    ...(input.instructions.trim() ? [{ text: input.instructions }] : []),
-    ...(!handle && input.historyBoundary ? [{ text: input.historyBoundary }] : []),
-  ];
+  const audio = detection(input)!;
   return {
-    setup: {
-      model: `models/${input.model}`,
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        ...(voice || language
-          ? {
-              speechConfig: {
-                ...(voice ? { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } : {}),
-                ...(language ? { languageCode: language } : {}),
-              },
-            }
-          : {}),
-      },
-      ...(parts.length ? { systemInstruction: { parts } } : {}),
-      sessionResumption: handle ? { handle } : {},
-      contextWindowCompression: { slidingWindow: {} },
-      inputAudioTranscription: {},
-      outputAudioTranscription: {},
-      ...(Object.keys(automaticActivityDetection).length
-        ? { realtimeInputConfig: { automaticActivityDetection } }
-        : {}),
-      ...(declarations.length ? { tools: [{ functionDeclarations: declarations }] } : {}),
-    },
+    ...(voice || language
+      ? { speech_config: [{ ...(voice ? { voice } : {}), ...(language ? { language } : {}) }] }
+      : {}),
+    ...(Object.keys(audio).length ? { audio_config: audio } : {}),
   };
 }
 
-export function geminiRestoration(input: LiveConnect) {
-  const parts = [input.stateBrief, input.summaryBrief, input.historyBrief].flatMap((brief) =>
-    brief ? [{ text: quoted(brief) }] : [],
+/** Restored history is silent context. Every record keeps its original role inside. */
+function restoration(input: LiveConnect) {
+  const briefs = [input.stateBrief, input.summaryBrief, input.historyBrief].flatMap((brief) =>
+    brief ? [{ type: 'text', text: quoted(brief) }] : [],
   );
   const turns = input.history.map((item) => ({
-    // Every restored turn is user content. The record inside keeps the original role, because
-    // gemini-live-1 rejects role "model" in clientContent.
-    role: 'user',
-    parts: [{ text: JSON.stringify({ history: item }) }],
+    type: 'user_input',
+    content: [{ type: 'text', text: JSON.stringify({ history: item }) }],
   }));
-  if (parts.length) {
+  if (briefs.length) {
     const first = turns[0];
-    if (first) first.parts.unshift(...parts);
-    else turns.push({ role: 'user', parts });
+    if (first) first.content.unshift(...briefs);
+    else turns.push({ type: 'user_input', content: briefs });
   }
-  return turns.length ? { clientContent: { turns, turnComplete: false } } : undefined;
+  return turns.length ? { input: turns, input_mode: 'silent' as const } : {};
+}
+
+export function geminiSetup(input: LiveConnect): GeminiInteractionRequest {
+  const tools = geminiDeclarations(input.tools);
+  const instructions = [input.instructions, input.historyBoundary ?? '']
+    .filter((part) => part.trim())
+    .join('\n');
+  const config = generation(input);
+  return {
+    model: input.model!,
+    store: false,
+    ...(instructions ? { system_instruction: instructions } : {}),
+    ...(Object.keys(config).length ? { generation_config: config } : {}),
+    ...(tools.length ? { tools } : {}),
+    ...restoration(input),
+  };
 }

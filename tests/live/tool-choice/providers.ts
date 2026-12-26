@@ -2,10 +2,18 @@
  * How each provider is reached through the adapter that the product uses today. The only part of
  * the probe that knows a provider wire, so a changed transport changes this file alone.
  */
-import { offlineSdpAnswer, type LiveSocketFactory, type WebRtcProvider } from '@ovh/core/contracts';
+import { offlineSdpAnswer } from '@ovh/core/contracts';
+import type {
+  LiveAdapterPorts,
+  LiveEvent,
+  LiveSocketFactory,
+  WebRtcProvider,
+} from '@ovh/core/contracts';
 import type { start } from '@ovh/server';
+import { geminiProviderKeys } from '../../../packages/live/src/provider-events';
+import { liveHttp } from '../../../packages/server/src/platform/provider';
 import { socketWebRtc } from '../../fixtures/rtc-provider';
-import { geminiSockets, gptSignaling } from '../transport';
+import { gptSignaling } from '../transport';
 
 export const providerIds = ['gpt-live', 'gemini-live'] as const;
 export type ProviderId = (typeof providerIds)[number];
@@ -30,9 +38,7 @@ export const probeProviders = {
     reserveUsd: 0.08,
     offerReserveUsd: 0.15,
     settings: {
-      transport: 'websocket',
       voice: 'Kore',
-      interruptionSource: 'provider',
       startSensitivity: 'low',
       endSensitivity: 'high',
       prefixPaddingMs: 100,
@@ -45,8 +51,7 @@ export const probeProviders = {
 export function collectToolNames(value: unknown, names: Set<string>): void {
   if (!value || typeof value !== 'object') return;
   const entry = value as Record<string, unknown>;
-  const declares =
-    entry['type'] === 'function' || 'parameters' in entry || 'parametersJsonSchema' in entry;
+  const declares = entry['type'] === 'function' || 'parameters' in entry;
   // A function call of the history names a tool without declaring it.
   if (declares && typeof entry['name'] === 'string') names.add(entry['name']);
   for (const child of Object.values(entry)) collectToolNames(child, names);
@@ -84,11 +89,38 @@ function observedSessions(provider: WebRtcProvider, names: Set<string>): WebRtcP
   return observedProvider;
 }
 
-/** The browser connects no media for this answer, so the replacement serves it as well. */
-function silent(provider: WebRtcProvider): WebRtcProvider {
+/** The browser connects no media for the default answer, so the replacement serves it as well. */
+function answering(provider: WebRtcProvider, answer = offlineSdpAnswer): WebRtcProvider {
   return {
-    create: async (...args) => ({ ...(await provider.create(...args)), answer: offlineSdpAnswer }),
+    create: async (...args) => ({ ...(await provider.create(...args)), answer }),
   };
+}
+
+/** Gemini declares its tools in the request that creates the interaction. */
+function observedHttp(
+  http: LiveAdapterPorts['http'],
+  names: Set<string>,
+): LiveAdapterPorts['http'] {
+  return (request) => {
+    collectToolNames(request.body, names);
+    return http(request);
+  };
+}
+
+/** Gemini's later offer goes through the page, so it shows only as a command of the call. */
+export function collectCommandNames(event: LiveEvent, names: Set<string>): void {
+  if (event.type !== 'rtc.command' || event.data === undefined) return;
+  const frame = JSON.parse(event.data) as { event_type?: string; tools?: unknown };
+  if (frame.event_type === geminiProviderKeys.updateInteraction)
+    collectToolNames(frame.tools, names);
+}
+
+/** The stand-in of a run. Gemini also needs its HTTP requests. */
+export interface ReplacementPorts {
+  sockets: LiveSocketFactory;
+  http?: LiveAdapterPorts['http'];
+  /** The SDP answer of a GPT-Live stand-in that sends audio. */
+  answer?: string;
 }
 
 /**
@@ -99,7 +131,7 @@ export function providerPorts(
   id: ProviderId,
   secret: () => string | undefined,
   names: Set<string>,
-  replacement?: LiveSocketFactory,
+  replacement?: ReplacementPorts,
 ): Ports {
   const { key } = probeProviders[id];
   const value = () => (replacement ? 'replacement-credential' : secret());
@@ -115,13 +147,16 @@ export function providerPorts(
       ],
     ]),
   };
-  if (replacement) {
-    const socket = observed(replacement, names);
-    return id === 'gemini-live'
-      ? { secrets, liveSockets: socket }
-      : { secrets, webRtc: observedSessions(silent(socketWebRtc(socket)), names) };
+  if (id === 'gemini-live') {
+    const http = observedHttp(replacement?.http ?? liveHttp, names);
+    // The control socket only cancels an interaction, so it needs no observation.
+    return { secrets, liveHttp: http, ...(replacement && { liveSockets: replacement.sockets }) };
   }
-  if (id === 'gemini-live') return { secrets, liveSockets: observed(geminiSockets(read), names) };
+  if (replacement) {
+    const socket = observed(replacement.sockets, names);
+    const media = answering(socketWebRtc(socket), replacement.answer);
+    return { secrets, webRtc: observedSessions(media, names) };
+  }
   const signaling = gptSignaling(read, undefined, (factory) => observed(factory, names));
   return { secrets, webRtc: observedSessions(signaling, names) };
 }

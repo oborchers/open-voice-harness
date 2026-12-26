@@ -2,6 +2,8 @@ import { configuration, start, type LaunchOptions } from '@ovh/server';
 import { readLayer, writeLayer } from '../../packages/server/src/platform/runtime';
 import { secretStore } from '../../packages/server/src/platform/secrets';
 import { parseConfig } from '@ovh/core';
+import { geminiStepWindowMs } from '@ovh/live';
+import { scheduler } from '../../packages/server/src/platform/provider';
 import { socketWebRtc } from './rtc-provider';
 
 export function useFakeProfile(options: LaunchOptions): void {
@@ -32,8 +34,21 @@ export function startTestRuntime(options: LaunchOptions, ports: NonNullable<Para
   }
   // A GPT-Live socket fake serves WebRTC calls too: it becomes the media signaling and sideband.
   const webRtc = ports.webRtc ?? (ports.liveSockets && socketWebRtc(ports.liveSockets));
+  // A Gemini fake brings its HTTP side along. No other test request may reach the provider.
+  const offline = () => Promise.reject(new Error('Provider HTTP is not part of this fixture'));
+  // The short wait that gathers the calls of one step always runs on the real clock, and shorter,
+  // so it does not stretch a scripted call past the other timers of a test.
+  const fake = ports.liveSockets as { http?: typeof ports.liveHttp } | undefined;
+  const clock = ports.liveScheduler ?? (fake?.http ? scheduler : undefined);
+  const liveScheduler: typeof ports.liveScheduler = clock && {
+    ...clock,
+    after: (ms, work) =>
+      ms === geminiStepWindowMs ? scheduler.after(20, work) : clock.after(ms, work),
+  };
   return start(options, {
     ...ports,
+    ...(liveScheduler ? { liveScheduler } : {}),
+    liveHttp: fake?.http ?? ports.liveHttp ?? offline,
     ...(webRtc ? { webRtc } : {}),
     secrets: { ...ports.secrets, registry },
   });

@@ -12,7 +12,7 @@ import type {
   LiveSettingsInput,
   RegisteredLiveAdapter,
 } from '@ovh/core/contracts';
-import { client } from './live-tool-helper';
+import { client, geminiPeer } from './live-tool-helper';
 
 const root = () => mkdtempSync(join(tmpdir(), 'ovh-adapter-settings-'));
 const profile = `config_version=1
@@ -56,11 +56,62 @@ test('server setup requires a dispatcher when the selected adapter uses client d
   }
 });
 
+test('a Gemini profile of an earlier version is refused with every line to delete', () => {
+  const home = root();
+  try {
+    writeFileSync(
+      join(home, 'config.toml'),
+      `config_version=1
+[profile]
+prompt="Earlier Gemini profile"
+[profile.live]
+adapter="gemini-live"
+[profile.live.adapters.gemini-live]
+model="gemini-4-live"
+transport="websocket"
+interruptionSource="provider"
+`,
+    );
+    expect(() => start({ home, cwd: home, port: 0 })).toThrow(
+      'Delete from [profile.live.adapters.gemini-live]: model = "gemini-4-live", ' +
+        'transport = "websocket", interruptionSource = "provider". ' +
+        'This adapter always uses WebRTC.',
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('one runtime binds the new tool mode and catalog only after ending the current call', async () => {
   const home = root();
   writeFileSync(join(home, 'config.toml'), profile);
   let observeTools: (tools: LiveTool[]) => void = () => {};
   const started: Record<string, unknown>[] = [];
+  const google = geminiPeer();
+  const sockets = {
+    http: ((request) => {
+      if (!request.url.endsWith(':webrtc')) started.push({ setup: request.body });
+      return google.factory.http(request);
+    }) satisfies typeof google.factory.http,
+    open(events: Parameters<typeof google.factory.open>[0]) {
+      queueMicrotask(() => events.open());
+      return {
+        send(data: string) {
+          const event = JSON.parse(data) as Record<string, unknown>;
+          if (event['type'] === 'session.start') {
+            started.push(event);
+            queueMicrotask(() => events.message('{"type":"session.started","session":{}}'));
+          }
+          if (event['event_type'] === 'interaction.connect')
+            queueMicrotask(() => events.message('{"event_type":"interaction.connected"}'));
+          if (event['event_type'] === 'interaction.cancel')
+            queueMicrotask(() => events.message('{"event_type":"interaction.cancelled"}'));
+          return true;
+        },
+        close() {},
+      };
+    },
+  };
   const gpt = liveAdapterDefinitions().find(({ descriptor }) => descriptor.id === 'gpt-live')!;
   const responses: RegisteredLiveAdapter = {
     ...gpt,
@@ -78,26 +129,7 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
       },
 
       liveModelGet: () => Promise.reject(new Error('Offline fixture')),
-      liveSockets: {
-        open(events) {
-          queueMicrotask(() => events.open());
-          return {
-            send(data) {
-              const event = JSON.parse(data) as Record<string, unknown>;
-              if (event['type'] === 'session.start') {
-                started.push(event);
-                queueMicrotask(() => events.message('{"type":"session.started","session":{}}'));
-              }
-              if (event['setup']) {
-                started.push(event);
-                queueMicrotask(() => events.message('{"setupComplete":{}}'));
-              }
-              return true;
-            },
-            close() {},
-          };
-        },
-      },
+      liveSockets: sockets,
     },
   );
   const clean: (() => void)[] = [];
@@ -123,14 +155,11 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
           expect(tools.some(({ name }) => name === 'write')).toBe(true);
         }
       } else {
-        const setup = event['setup'] as {
-          tools: { functionDeclarations: { name: string; behavior: string }[] }[];
-        };
-        expect(setup.tools).toHaveLength(1);
-        const declarations = setup.tools[0]!.functionDeclarations;
+        const setup = event['setup'] as { tools: { type: string; name: string }[] };
+        const declarations = setup.tools;
         expect(declarations.some(({ name }) => name === 'write')).toBe(true);
         expect(declarations.some(({ name }) => name === 'web_search')).toBe(true);
-        expect(declarations.every(({ behavior }) => behavior === 'NON_BLOCKING')).toBe(true);
+        expect(declarations.every(({ type }) => type === 'function')).toBe(true);
       }
       if (entry.delegation) {
         const tools = new Promise<LiveTool[]>((resolve) => {

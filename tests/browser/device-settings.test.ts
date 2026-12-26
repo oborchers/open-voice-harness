@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { CallStatus, LiveSocketFactory, WebRtcProvider } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { relayDefinition, RelayLive } from '../fixtures/relay-live';
 import { answerOffer } from './rtc-peer';
 
 interface AudioProbe {
@@ -141,17 +142,20 @@ function fakeProvider(peer: Page) {
   let opens = 0;
   let catalogReads = 0;
   const providerErrors: string[] = [];
+  class CountedRelay extends RelayLive {
+    override connect(input: Parameters<RelayLive['connect']>[0]): void {
+      opens++;
+      starts++;
+      super.connect(input);
+    }
+  }
   const liveSockets: LiveSocketFactory = {
     open(events) {
       opens++;
       queueMicrotask(() => events.open());
       return {
         send(raw) {
-          const message = JSON.parse(raw) as { type?: string; setup?: object };
-          if (message.setup) {
-            starts++;
-            events.message(JSON.stringify({ setupComplete: {} }));
-          }
+          const message = JSON.parse(raw) as { type?: string };
           if (message.type === 'session.start') {
             starts++;
             events.message(
@@ -193,6 +197,7 @@ function fakeProvider(peer: Page) {
     },
   };
   return {
+    relay: relayDefinition(() => new CountedRelay()),
     ports: {
       liveSockets,
       webRtc,
@@ -290,8 +295,8 @@ async function startCallFromSettings(page: Page) {
   await page.getByRole('combobox', { name: 'Microphone', exact: true }).waitFor();
 }
 
-// Gemini relays PCM through the server, GPT-Live connects its media in the browser.
-for (const adapter of ['gemini-live', 'gpt-live'] as const) {
+// The fixture adapter relays PCM through the server, GPT-Live connects its media in the browser.
+for (const adapter of ['relay', 'gpt-live'] as const) {
   test(`local tests and a ${adapter} call use the browser's selected audio devices`, async () => {
     const home = mkdtempSync(join(tmpdir(), 'ovh-browser-device-'));
     const browser = await chromium.launch({ timeout: 5000 });
@@ -317,16 +322,18 @@ for (const adapter of ['gemini-live', 'gpt-live'] as const) {
 earcons=false
 [profile.live]
 adapter="${adapter}"
-${
-  adapter === 'gpt-live'
-    ? '[profile.live.adapters.gpt-live]\nmodel="gpt-live-1.1"\nresponsesModel="fake"'
-    : '[profile.live.adapters.gemini-live]\ntransport="websocket"'
-}
+${adapter === 'gpt-live' ? '[profile.live.adapters.gpt-live]\nmodel="gpt-live-1.1"\nresponsesModel="fake"' : ''}
 [profile.detector]
 implementation="manual"
 `,
     );
-    const runtime = startTestRuntime({ home, cwd: home, port: 0 }, provider.ports);
+    const runtime = startTestRuntime(
+      { home, cwd: home, port: 0 },
+      {
+        ...provider.ports,
+        ...(adapter === 'relay' ? { liveDefinitions: [provider.relay] } : {}),
+      },
+    );
     try {
       await main.addInitScript(simulateAudio, true);
       await observer.addInitScript(simulateAudio, false);

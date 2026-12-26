@@ -1,4 +1,3 @@
-import { geminiProviderKeys } from './provider-events';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveConnect, LiveEvent, ProfileText } from '@ovh/core/contracts';
 import {
@@ -22,16 +21,6 @@ export function geminiConnectLimit(input: LiveConnect): number | undefined {
   return limit;
 }
 
-/** Split PCM16 audio into packets of at most one second, as the relay's AudioHeader requires. */
-export function geminiPcmChunks(value: string): string[] {
-  const raw = atob(value);
-  if (!raw.length || raw.length % 2) throw new Error('Invalid Gemini PCM');
-  const chunks: string[] = [];
-  for (let offset = 0; offset < raw.length; offset += 48000)
-    chunks.push(raw.slice(offset, offset + 48000));
-  return chunks;
-}
-
 export function geminiSteerResult(
   providerGen: number,
   sequence: number,
@@ -52,24 +41,6 @@ export function geminiSteerResult(
   };
 }
 
-export function geminiOutputTurn(
-  providerGen: number,
-  responseId: string,
-  startPosition: number,
-  endPosition: number,
-  interrupted: boolean,
-): Extract<LiveEvent, { type: 'outputTurn' }> {
-  return { type: 'outputTurn', providerGen, responseId, startPosition, endPosition, interrupted };
-}
-
-export function geminiAudioEvent(
-  providerGen: number,
-  chunk: string,
-  place: { segment: number; position: number; responseId: string; turnId: number },
-): Extract<LiveEvent, { type: 'audio' }> {
-  return { type: 'audio', providerGen, ...place, audio: btoa(chunk), attribution: 'unknown' };
-}
-
 type ObservedType = 'outputInterrupted' | 'outputStarted' | 'outputEnded' | 'userActivity';
 
 export function geminiObserved(
@@ -85,30 +56,6 @@ export function geminiObserved(
 export function geminiClosed(
   providerGen: number,
   reason: string,
-  closeCode?: number,
 ): Extract<LiveEvent, { type: 'closed' }> {
-  return { type: 'closed', providerGen, reason, ...(closeCode === undefined ? {} : { closeCode }) };
-}
-
-export function geminiUsageEvent(
-  providerGen: number,
-  usage: Omit<Extract<LiveEvent, { type: 'usage' }>, 'type' | 'providerGen'>,
-): Extract<LiveEvent, { type: 'usage' }> {
-  return { type: 'usage', providerGen, ...usage };
-}
-
-export function geminiTextFrame(text: string): object {
-  return { [geminiProviderKeys.realtimeInput]: { text } };
-}
-
-export function geminiAudioFrame(data: string): object {
-  return {
-    [geminiProviderKeys.realtimeInput]: { audio: { data, mimeType: 'audio/pcm;rate=16000' } },
-  };
-}
-
-export function geminiActivityFrame(speaking: boolean): object {
-  return {
-    [geminiProviderKeys.realtimeInput]: speaking ? { activityStart: {} } : { activityEnd: {} },
-  };
+  return { type: 'closed', providerGen, reason };
 }

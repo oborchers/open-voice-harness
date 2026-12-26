@@ -1,4 +1,5 @@
-export { GeminiLive, geminiLiveCapabilities } from './gemini-live';
+export { GeminiLive, geminiLiveCapabilities, geminiStepWindowMs } from './gemini-live';
+export { GeminiInteractions, geminiLiveUrl } from './gemini-webrtc-provider';
 export { liveLanguages } from './languages';
 export { GptLive } from './gpt-live';
 export { gptLiveCapabilities } from './gpt-capabilities';
@@ -20,14 +21,10 @@ export {
   summaryKeySlot,
 } from './summary';
 export { FakeSummarizer } from './summary';
-export {
-  liveAdapterDefinitions,
-  registerLiveAdapter,
-  geminiSocketUrl,
-  liveStartupContextSize,
-} from './registry';
+export { liveAdapterDefinitions, registerLiveAdapter, liveStartupContextSize } from './registry';
 export { gptAuthorization, gptSocketOptions } from './gpt-transport';
 export { liveProviderHostedTools } from './responses-selection';
+export { removedSettings } from './removed-settings';
 export { gptWebRtcProvider } from './gpt-webrtc-provider';
 
 export { geminiProviderKeys, gptProviderEvents } from './provider-events';

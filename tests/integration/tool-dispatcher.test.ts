@@ -190,7 +190,8 @@ test('real voice websocket dispatches file/shell functions, logs envelopes befor
   expect(searches).toHaveLength(1);
   expect(JSON.stringify(searches)).toContain('https://example.org');
 });
-test('a registered adapter supplies hosted result provenance to the journal', async () => {
+/** A call over an adapter whose provider events the test emits itself. */
+async function scripted() {
   const opts = options();
   const config = join(opts.home, 'config.toml');
   writeFileSync(
@@ -204,6 +205,7 @@ test('a registered adapter supplies hosted result provenance to the journal', as
   const descriptor = { ...base.descriptor, id: 'fixture-live' };
   const emit = new Set<(event: LiveEvent) => void>();
   let generation = -1;
+  const created: FakeLive[] = [];
   const runtime = start(opts, {
     liveDefinitions: [
       {
@@ -212,8 +214,8 @@ test('a registered adapter supplies hosted result provenance to the journal', as
           return {
             ...base.select(raw),
             descriptor,
-            create: () =>
-              new (class extends FakeLive {
+            create: () => {
+              const live = new (class extends FakeLive {
                 override subscribe(listener: (event: LiveEvent) => void) {
                   const stop = super.subscribe(listener);
                   emit.add(listener);
@@ -227,7 +229,10 @@ test('a registered adapter supplies hosted result provenance to the journal', as
                   generation = input.providerGen;
                   super.connect(input);
                 }
-              })(),
+              })();
+              created.push(live);
+              return live;
+            },
           };
         },
       },
@@ -236,6 +241,14 @@ test('a registered adapter supplies hosted result provenance to the journal', as
   cleanup.push(() => runtime.close());
   await client(runtime.url, cleanup);
   expect(generation).toBeGreaterThanOrEqual(0);
+  const provide = (event: LiveEvent) => {
+    for (const listener of emit) listener(event);
+  };
+  return { runtime, generation, provide, live: created.at(-1)! };
+}
+
+test('a registered adapter supplies hosted result provenance to the journal', async () => {
+  const { runtime, generation, provide } = await scripted();
   const event = {
     type: 'hostedToolResult',
     providerGen: generation,
@@ -244,7 +257,7 @@ test('a registered adapter supplies hosted result provenance to the journal', as
     source: 'fixture-catalog',
     text: 'Result from the extension',
   } satisfies LiveEvent;
-  for (const listener of emit) listener(event);
+  provide(event);
   const results = runtime.store.events(0).filter(({ type }) => type === 'external.input');
   expect(results.find(({ data }) => JSON.stringify(data).includes(event.text))?.data).toMatchObject(
     {
@@ -252,6 +265,27 @@ test('a registered adapter supplies hosted result provenance to the journal', as
       text: event.text,
     },
   );
+});
+
+test('a provider that cancels a call stops it, and no result goes back', async () => {
+  const { runtime, generation, provide, live } = await scripted();
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<JsonValue>();
+  runtime.tools.register({ ...definition('slow_read', 'Slow read', {}), effect: 'read' }, () => {
+    started.resolve();
+    return finish.promise;
+  });
+  const call = { type: 'toolRequested', providerGen: generation, callId: 'slow' } as const;
+  provide({ ...call, callScope: 'scope', responseId: '', name: 'slow_read', arguments: '{}' });
+  await started.promise;
+  provide({ type: 'toolCancelled', providerGen: generation, callId: 'other' });
+  provide({ type: 'toolCancelled', providerGen: generation, callId: 'slow' });
+  finish.resolve('late');
+  await Bun.sleep(20);
+  expect(live.received.filter(({ kind }) => kind === 'tool_result')).toEqual([]);
+  expect(runtime.store.calls(runtime.messages.ports.sessionId)).toMatchObject([
+    { state: 'unknown' },
+  ]);
 });
 
 test('denying pre_tool blocks effects and logs canonical hook input and denial as external content', async () => {

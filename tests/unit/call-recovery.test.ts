@@ -31,7 +31,7 @@ describe.each(providers)('$name', (provider) => {
   let f: Fixture;
   // A hook's failure is never an expected failure, so a broken setup cannot pass for a known gap.
   beforeEach(async () => {
-    f = recoveryFixture(provider.live());
+    f = recoveryFixture(provider);
     await f.start();
     expect(f.conversation()).toEqual(talking);
   });
@@ -89,8 +89,8 @@ describe.each(providers)('$name', (provider) => {
 
   test('a connection that died behind a locked screen is still replaced', async () => {
     f.phone.visible(false);
+    f.net.die();
     await f.run(6000);
-    f.net.state.stalledChecks = true;
     const { connections } = f.net.state;
     f.phone.visible(true);
     await f.run(10_000);

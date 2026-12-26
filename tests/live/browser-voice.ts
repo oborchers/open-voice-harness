@@ -1,5 +1,5 @@
 /** A headless browser supplies the WebRTC media of a paid probe. Its microphone plays a recording. */
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 
 type ProbeWindow = typeof window & {
   microphone: MediaStream;
@@ -85,12 +85,17 @@ async function createOffer() {
 }
 
 /** With a `url` the page opens the web app there and starts a conversation. */
-export async function browserVoice(samples: Int16Array, url?: string) {
+export async function browserVoice(
+  samples: Int16Array,
+  url?: string,
+  prepare?: (page: Page) => Promise<void>,
+) {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const open = async () => {
     const page = await browser.newPage();
     if (url) {
       await page.addInitScript(installMicrophone);
+      await prepare?.(page);
       await page.goto(url);
       await page.getByRole('button', { name: 'Start conversation' }).click();
     } else await page.evaluate(installMicrophone);
@@ -102,6 +107,7 @@ export async function browserVoice(samples: Int16Array, url?: string) {
   });
   const received = () => page.evaluate(receivedEnergy);
   return {
+    page,
     received,
     /** Resolves once audible provider audio arrived beyond the energy read before. */
     audible: async (after = 0) => {

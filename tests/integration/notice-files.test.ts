@@ -248,14 +248,15 @@ test('a running Gemini call announces the files once from their metadata', async
   const ids = await s.uploadBoth();
   await client(s.runtime.url, cleanup);
   const before = peer.frames.length;
-  const turns = () => peer.frames.slice(before).flatMap((frame) => frame.clientContent ?? []);
-  const spoken = () => turns().filter(({ turnComplete }) => turnComplete);
+  const spoken = () => peer.inputs(before).filter(({ mode }) => mode === 'queue');
   await s.tool('notify', notice(ids));
   await until(() => spoken().length > 0);
   await Bun.sleep(100);
   expect(spoken()).toHaveLength(1);
   expectMetadataOnly(spoken(), ids);
-  expect(JSON.stringify(peer.frames)).not.toContain('inlineData');
+  // No file goes to the model natively: every input part is text.
+  const parts = peer.frames.flatMap((frame) => frame.content ?? []);
+  expect(parts.every((part) => (part as { type?: string }).type === 'text')).toBe(true);
 });
 
 test('the text model gets the metadata of the files and no native attachment', async () => {

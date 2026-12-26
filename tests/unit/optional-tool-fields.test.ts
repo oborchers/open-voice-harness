@@ -79,13 +79,11 @@ test('every own tool reaches Gemini Live with its schema as written', () => {
   const live = liveRegistry();
   expect(live.resolveLive(profile).resolved.canonicalTools).toBe(true);
   live.close();
-  const { setup } = geminiSetup(connect(registry().definitions()));
-  const declarations = setup.tools![0] as {
-    functionDeclarations: { name: string; parametersJsonSchema: JsonValue }[];
-  };
-  expect(
-    declarations.functionDeclarations.map((tool) => [tool.name, tool.parametersJsonSchema]),
-  ).toEqual(own.map((tool) => [tool.name, tool.parameters]));
+  const { tools } = geminiSetup(connect(registry().definitions()));
+  const declarations = tools as { name: string; parameters: JsonValue }[];
+  expect(declarations.map((tool) => [tool.name, tool.parameters])).toEqual(
+    own.map((tool) => [tool.name, tool.parameters]),
+  );
 });
 
 test('every own tool takes a call with its required fields, and null like a missing field', () => {
