@@ -1,6 +1,6 @@
 import { InputError } from '@ovh/core/contracts';
 import type { AdapterSettingsBlock, LiveSettingsInput } from '@ovh/core/contracts';
-import { parseLiveSettingsInput } from '@ovh/core';
+import { parseLiveSettingsInput, withoutRemovedSettings, withoutSavedModelRoles } from '@ovh/core';
 import { digest, readLayer, writeLayer } from '../../platform/runtime';
 import type { configuration } from '../configuration';
 import { mergedProfile, type Profile } from '../live-settings-profile';
@@ -15,6 +15,8 @@ export function settingsPath(home: string, cwd: string, profile: string): string
 
 export type SettingsLocation = Pick<ReturnType<typeof configuration>, 'home' | 'cwd'> & {
   workspace?: ReturnType<typeof configuration>['workspace'];
+  /** Hints that startup and `ovh doctor` show. */
+  warnings?: string[];
 };
 
 export function browserSettingsStorage(
@@ -40,10 +42,22 @@ export function loadLive(
   defs: DefinitionMap,
   registry: LiveRegistry,
   issues: Map<string, string>,
+  warnings?: string[],
 ): LiveSettingsInput {
-  const parsed = savedGroup('Live', withoutRetiredRoles(value), parseLiveSettingsInput, {});
+  // TRANSITION CODE for the update from v0.14.0, see previous-release.ts in core.
+  const warn = (message: string) => {
+    console.warn(message);
+    warnings?.push(message);
+  };
+  const current = withoutSavedModelRoles(value, warn);
+  const parsed = savedGroup('Live', current, parseLiveSettingsInput, {});
   const adapters = new Map<string, AdapterSettingsBlock>();
-  for (const [id, block] of Object.entries(parsed.adapters ?? {})) {
+  for (const [id, saved] of Object.entries(parsed.adapters ?? {})) {
+    const values = withoutRemovedSettings(id, saved.values, warn, {
+      place: `the saved settings of ${id}`,
+      remedy: 'The next change in Settings removes them.',
+    });
+    const block = { ...saved, values };
     try {
       validateBlock(block, lookup(defs, id));
       if (selectionIssue(registry, mergedProfile(base, { adapters: { [id]: block } }), id))
@@ -70,22 +84,6 @@ export function loadLive(
     return { ...normalized, adapter: parsed.adapter };
   console.warn('Ignoring saved Live adapter selection. Using the profile adapter.');
   return normalized;
-}
-
-/** Old model choices are dropped, so that the other choices survive. */
-function withoutRetiredRoles(value: unknown): unknown {
-  const roles = (value as { modelRoles?: { [key: string]: unknown } } | undefined)?.modelRoles;
-  if (!roles) return value;
-  const retained = { ...roles };
-  // A saved "off" stays off. An old title source leaves the default, which is on.
-  if (retained['titles'] === 'off') retained['titles'] = false;
-  if (typeof retained['titles'] === 'string') delete retained['titles'];
-  delete retained['summary'];
-  delete retained['dispatcher'];
-  const unchanged = Object.entries(roles).every(([key, role]) => retained[key] === role);
-  if (unchanged) return value;
-  console.warn('Ignoring saved model settings. Models follow the voice provider.');
-  return { ...(value as object), modelRoles: retained };
 }
 
 export function readBrowserGroups(path: string): BrowserGroups {

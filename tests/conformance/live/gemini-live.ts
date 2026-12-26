@@ -149,7 +149,7 @@ function verifyInvalidDetection(f: LiveFixture): void {
     });
   expect(resolve({ prefixPaddingMs: -1 })).toThrow('Invalid adapter setting: prefixPaddingMs');
   expect(resolve({ interruptionSource: 'local' })).toThrow(
-    'Delete the line "interruptionSource = ..." from [profile.live.adapters.gemini-live]',
+    'Invalid adapter setting: interruptionSource',
   );
   expect(f.peer.requests).toHaveLength(2);
 }

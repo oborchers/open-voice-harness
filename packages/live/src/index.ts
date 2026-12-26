@@ -20,8 +20,6 @@ export type { BackgroundModels } from './background-models';
 export { liveAdapterDefinitions, registerLiveAdapter, liveStartupContextSize } from './registry';
 export { gptAuthorization, gptSocketOptions } from './gpt-transport';
 export { liveProviderHostedTools } from './responses-selection';
-export { removedSettings, withoutClientDelegation, withoutSetupLines } from './removed-settings';
-export type { ClientDelegationLimit } from './removed-settings';
 export { gptWebRtcProvider } from './gpt-webrtc-provider';
 
 export { geminiProviderKeys, gptProviderEvents } from './provider-events';
