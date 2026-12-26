@@ -50,9 +50,7 @@ function effortsOf(preferences: LivePreferences, model: string | undefined) {
 
 /** The level a model uses without a conversation choice, before a conversation exists. */
 function homeDefaultEffort(preferences: LivePreferences, model: string | undefined) {
-  return (
-    listedChoice(preferences, model)?.defaultEffort ?? sharedDefault(preferences, model)
-  );
+  return listedChoice(preferences, model)?.defaultEffort ?? sharedDefault(preferences, model);
 }
 
 /** The thinking level of the open conversation, or the pending one on the start page. */
