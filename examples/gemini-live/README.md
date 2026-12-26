@@ -131,10 +131,11 @@ high: 0.65), while preserving its existing 64 ms confirmation and 800 ms release
 Without an explicit sensitivity, existing detector thresholds remain effective.
 Google documents these fields without saying whether they apply over WebRTC.
 
-Responses summaries use `OPENAI_API_KEY` by default. Set
-`profile.summary.api_key` to choose a different reference. The example disables
-summary inference. A typed message without attachments uses the live connection.
-Text inference for attachments uses `profile.dispatcher` and its own credential.
+Titles and summaries use `gemini-helium` with the same Gemini key and may incur
+costs. Set `conversation_titles = false` under `[profile]` or `enabled = false`
+under `[profile.summary]` to switch them off. A typed message without attachments
+uses the live connection. Text inference for attachments uses `gemini-helium`, or
+`profile.dispatcher` and its own credential when configured.
 The configured `profile.language` is sent in the live speech settings.
 
 The adapter declares the enabled workspace tools. Calls pass through the same

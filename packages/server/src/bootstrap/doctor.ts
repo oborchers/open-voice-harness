@@ -1,3 +1,4 @@
+import { InputError } from '@ovh/core/contracts';
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
 import { instructionCore, planLiveInstructions, sourceSizes } from './live-instructions';
 import { toolServices } from './tools';
@@ -15,6 +16,7 @@ import { liveRegistry } from './live-registry';
 import { configuredLiveSettings } from './live-settings';
 import { providerReachable, validateLiveModel } from './model-check';
 import { liveSecrets, workspaceSecrets } from './secrets';
+import { textModelChecks } from './doctor-text-models';
 import { loadSources } from './sources';
 import { databaseCheck } from './doctor-database';
 
@@ -46,12 +48,13 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
       ...instructionChecks(loaded, registry),
       ...checks,
     ];
-  } catch {
+  } catch (error) {
+    // An input error names the setting to change, such as a retired one.
+    const detail = error instanceof InputError ? ` ${error.message}` : '';
     return [
       {
         status: 'FAIL',
-        message:
-          'Configuration is invalid. Check config.toml and the selected profile, then rerun ovh doctor.',
+        message: `Configuration is invalid. Check config.toml and the selected profile, then rerun ovh doctor.${detail}`,
       },
       ...checks,
     ];
@@ -188,11 +191,11 @@ async function liveChecks(
     `live.${descriptor.id}.api_key`,
   );
   const { check, key } = await checkStorage(slot);
-  return [
-    ...checks,
-    check,
-    await (key ? checkModel(definition, model, key) : reachability(definition)),
-  ];
+  if (!key) return [...checks, check, await reachability(definition)];
+  const live = await checkModel(definition, model, key);
+  const text =
+    live.status === 'OK' ? await textModelChecks(profile, selected, definition, key) : [];
+  return [...checks, check, live, ...text];
 }
 
 const storeLabels: Record<string, string> = {

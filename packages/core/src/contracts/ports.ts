@@ -255,11 +255,6 @@ export interface ConversationSummarizer {
     signal: AbortSignal,
   ): Promise<import('./generated').SummaryResult>;
 }
-/** Runtime owns HTTP and credentials. Errors with chargeable=false establish no charge. */
-export interface SummaryTransport {
-  send(body: string, signal: AbortSignal): Promise<unknown>;
-}
-
 /** Values cross this port only in server memory, never wire configuration or events. */
 export interface SecretStore {
   get(name: string): Promise<string | undefined>;

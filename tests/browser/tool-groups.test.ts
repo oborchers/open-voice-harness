@@ -54,7 +54,7 @@ model = "${gemini ? 'gemini-live-1' : 'gpt-live-1.1'}"
 voice = "${gemini ? 'Kore' : 'nuri'}"
 ${gemini ? '' : 'responsesModel = "gpt-6-luna"'}
 [profile.summary]
-adapter = "none"
+enabled = false
 `,
   );
   const runtime = startTestRuntime(

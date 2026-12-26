@@ -24,7 +24,7 @@ prompt = "Unread text fixture"
 [profile.live]
 adapter = "fake"
 [profile.summary]
-adapter = "none"
+enabled = false
 `,
   );
   const runtime = startTestRuntime({ home, cwd: home, port: 0 });

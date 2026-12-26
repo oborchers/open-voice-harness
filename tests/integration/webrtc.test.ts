@@ -1,4 +1,5 @@
 import { statusArgs } from '../fixtures/tool-args';
+import { startTestRuntime } from '../fixtures/runtime';
 import { exportHearingCapture } from '../../packages/server/src/platform/hearing-capture';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
@@ -308,7 +309,7 @@ test('WebRTC reports its voice and waits for acknowledgment before reporting a r
   expect(rtc.requests).toHaveLength(1);
 });
 
-test('GPT-Live WebRTC uses sideband captions for one title through the text connection', async () => {
+test('GPT-Live WebRTC uses sideband captions for one title through the voice provider', async () => {
   const rtc = peer();
   const config = options(
     '',
@@ -316,41 +317,40 @@ test('GPT-Live WebRTC uses sideband captions for one title through the text conn
 [profile]
 prompt="Fixture voice profile"
 language="de"
-conversation_title_model="text"
+[profile.summary]
+enabled=false
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="gpt-live-1.1"
 responsesModel="test-backend"
-[profile.dispatcher]
-adapter="openai-compatible"
-api="chat-completions"
-base_url="http://127.0.0.1:1/v1"
-model="fixture-title"
-context_window_tokens=4096
-input_cost_per_token=0
-output_cost_per_token=0
 `,
   );
   const bodies: string[] = [];
-  const app = start(config, {
+  const app = startTestRuntime(config, {
     webRtc: rtc.provider,
-    textModelHttp: (_url, init) => {
+    textModelHttp: (url, init) => {
+      expect(url instanceof Request ? url.url : url.toString()).toBe(
+        'https://api.openai.com/v1/responses',
+      );
       if (typeof init?.body !== 'string') throw new Error('Expected model JSON');
       bodies.push(init.body);
       return Promise.resolve(
         Response.json({
           id: 'title-fixture',
-          model: 'fixture-title',
-          created: 1,
-          choices: [
+          model: 'gpt-6-luna',
+          created_at: 1,
+          status: 'completed',
+          output: [
             {
-              index: 0,
-              message: { role: 'assistant', content: 'Papier für die Druckerei' },
-              finish_reason: 'stop',
+              type: 'message',
+              id: 'title-message',
+              role: 'assistant',
+              status: 'completed',
+              content: [{ type: 'output_text', text: 'Papier für die Druckerei', annotations: [] }],
             },
           ],
-          usage: { prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 },
+          usage: { input_tokens: 40, output_tokens: 5 },
         }),
       );
     },

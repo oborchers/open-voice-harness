@@ -111,7 +111,7 @@ api_key="env:${key}"
 [profile.tools]
 search_backend="disabled"
 [profile.summary]
-adapter="none"
+enabled = false
 [profile.agents.codex]
 backend="scripted"
 [profile.agents.claude]

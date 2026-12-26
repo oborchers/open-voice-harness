@@ -38,9 +38,6 @@ token_env="${env}"
 prompt="Example prompt"
 [profile.live]
 adapter="fake"
-[profile.summary]
-adapter="responses"
-api_key="env:${env}"
 `,
   );
   const runtime = startTestRuntime(opts);

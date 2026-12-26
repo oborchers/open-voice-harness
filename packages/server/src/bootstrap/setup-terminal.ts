@@ -10,7 +10,8 @@ async function chooseProvider(): Promise<string> {
   // The registry lists setup providers in recommendation order.
   const providers = liveRegistry().setupProviders;
   const choices = providers.map(({ descriptor }, i) => `${i + 1}. ${descriptor.label}`).join('\n');
-  const answer = (await terminalInput(`${choices}\nChoose a Live provider [1]: `, true)).trim();
+  const prompt = 'Choose the service for voice, text, titles and summaries [1]: ';
+  const answer = (await terminalInput(`${choices}\n${prompt}`, true)).trim();
   const provider = providers[Number(answer || '1') - 1];
   if (!provider) throw new Error('Invalid choice. Run ovh setup and choose a listed provider.');
   return provider.descriptor.id;

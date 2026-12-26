@@ -31,11 +31,9 @@ export function SetupProviders({
 }) {
   return (
     <>
-      <p className="mb-5 text-muted">
-        Choose the service that will handle your voice conversations.
-      </p>
+      <p className="mb-5 text-muted">Choose the service for voice, text, titles and summaries.</p>
       <fieldset className="grid gap-3 sm:grid-cols-2">
-        <legend className="sr-only">Voice provider</legend>
+        <legend className="sr-only">Provider</legend>
         {providers.map((provider) => (
           <div
             key={provider.id}

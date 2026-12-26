@@ -1,161 +1,84 @@
-import { profileText } from '@ovh/core';
+import { profileText, taskText } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { RuntimeConfig, SessionId, SlotResolver, SummaryTransport } from '@ovh/core/contracts';
+import type { ModelHttp, RuntimeConfig, SessionId, SlotResolver } from '@ovh/core/contracts';
 import {
   FakeSummarizer,
-  ResponsesSummarizer,
-  summaryInstructions,
-  summaryDefaults,
-  summaryUsage,
+  ModelSummarizer,
   fakeSummaryAdapter,
-  summaryEndpoint,
-  summaryProvider,
+  sdkModelProvider,
+  summaryInstructions,
 } from '@ovh/live';
 import { ConversationSummaryWorker } from '../ingress/conversation-summary';
+import { modelHttp } from '../platform/model';
 import { scheduler } from '../platform/provider';
-import { identity } from '../platform/runtime';
-import { summaryTransport } from '../platform/summary';
-import {
-  compatibleSummaryCredential,
-  summariesEnabled,
-  summaryModelReady,
-} from './summary-connection';
+import { providerBackground, summariesEnabled } from './background-roles';
+import { modelUsage } from './usage';
 
-export function summaryModelId(profile: RuntimeConfig['profile']) {
-  if (!summaryRuntimeEnabled(profile)) return;
-  if (profile.summary?.adapter === 'responses')
-    return profile.summary.model ?? summaryDefaults.model;
-  if (profile.summary?.adapter === fakeSummaryAdapter) return fakeSummaryAdapter;
-}
-
-export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
-  const config = profile.summary;
-  if (!config || config.adapter === 'none') return;
-  if (unavailableSummarySource(profile)) return;
-  if (!['responses', fakeSummaryAdapter].includes(config.adapter))
-    throw new Error('Unknown conversation summarizer');
-  const model = config.model ?? summaryDefaults.model;
-  if (
-    model !== summaryDefaults.model &&
-    config.maxUsdPerHour !== undefined &&
-    config.maxOutputTokens === undefined
-  )
-    throw new Error('Summary model requires a maximum output token count for an hourly budget');
-  if (
-    model !== summaryDefaults.model &&
-    (config.inputUsdPerMillion === undefined || config.outputUsdPerMillion === undefined)
-  )
-    throw new Error('Summary model requires explicit USD token prices');
-  if (
-    config.adapter === 'responses' &&
-    model !== summaryDefaults.model &&
-    config.contextWindowTokens === undefined
-  )
-    throw new Error('Custom summary model requires its context window in tokens');
-}
-
-function unavailableSummarySource(profile: RuntimeConfig['profile']) {
-  const source = profile.summary?.credentialSource;
-  return Boolean(source && !compatibleSummaryCredential(profile, source));
-}
-
-function summaryRuntimeEnabled(profile: RuntimeConfig['profile']) {
-  return summariesEnabled(profile) && summaryModelReady(profile);
-}
-
-function validateRuntimeSummary(profile: RuntimeConfig['profile']) {
-  // Invalid profile configuration still fails; a saved bound model can remain unavailable.
-  if (!profile.summary?.credentialSource || summaryModelReady(profile))
-    validateSummaryProfile(profile);
-}
+type Profile = RuntimeConfig['profile'];
 
 export function conversationSummary(
   store: Store,
   id: SessionId,
-  profile: RuntimeConfig['profile'],
-  transport: SummaryTransport | undefined,
-  secret: SlotResolver,
+  profile: Profile,
+  access: { key: SlotResolver | undefined; http?: ModelHttp | undefined },
 ): ConversationSummaryWorker | undefined {
-  const config = profile.summary;
-  validateRuntimeSummary(profile);
-  if (!config || !summaryRuntimeEnabled(profile)) return;
-  const model = config.model ?? summaryDefaults.model;
-  const priceSource =
-    config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined
-      ? 'Configured summary token rates'
-      : summaryDefaults.priceSource;
-  const dispatched = (): ((response: unknown) => void) => {
-    const receipt = identity.next('usage');
-    store.usage.record(
-      receipt,
-      {
-        source: 'summary',
-        sessionId: id,
-        provider: summaryProvider,
-        model,
-        payer: 'operator',
-        executionRoute: 'direct_model_api',
-        priceSource,
-      },
-      { requests: 1, gap: 'summary_usage_unconfirmed' },
-    );
-    return (response) => {
-      const usage = summaryUsage(response);
-      if (!usage) return;
-      const actual = (response as { model?: unknown }).model;
-      const reportedModel = typeof actual === 'string' ? actual : model;
-      store.usage.finishResponse(receipt, {
-        ...usage,
-        model: reportedModel,
-        ...(reportedModel === model
-          ? { usd: summarizer.cost(usage), estimated: true }
-          : { gap: 'summary_model_rate_unavailable' }),
-      });
-    };
-  };
-  const summarizer: FakeSummarizer | ResponsesSummarizer =
-    config.adapter === fakeSummaryAdapter
+  if (!summariesEnabled(profile)) return;
+  const summarizer =
+    profile.live.adapter === fakeSummaryAdapter
       ? new FakeSummarizer()
-      : new ResponsesSummarizer({
-          transport: transport
-            ? observedSummary(transport, dispatched)
-            : summaryTransport(secret, summaryEndpoint, config.networkIdleMs, dispatched),
-          instructions: profileText(config.instructions ?? summaryInstructions),
-          ...(config.reasoningEffort === undefined
-            ? {}
-            : { reasoningEffort: config.reasoningEffort }),
-          ...(config.store === undefined ? {} : { store: config.store }),
-          model,
-          ...(config.contextWindowTokens === undefined
-            ? {}
-            : { contextWindowTokens: config.contextWindowTokens }),
-          ...(config.maxOutputTokens === undefined
-            ? {}
-            : { maxOutputTokens: config.maxOutputTokens }),
-          inputUsdPerMillion: config.inputUsdPerMillion ?? summaryDefaults.inputUsdPerMillion,
-          outputUsdPerMillion: config.outputUsdPerMillion ?? summaryDefaults.outputUsdPerMillion,
-        });
+      : providerSummarizer(store, id, profile, access);
+  if (!summarizer) return;
   return new ConversationSummaryWorker({
     store,
     id,
-    config,
+    config: profile.summary ?? {},
     scheduler,
     model: summarizer,
     pricing: summarizer,
   });
 }
 
-function observedSummary(
-  transport: SummaryTransport,
-  begin: () => (response: unknown) => void,
-): SummaryTransport {
-  return {
-    async send(body, signal) {
-      signal.throwIfAborted();
-      const observe = begin();
-      const result = await transport.send(body, signal);
-      observe(result);
-      return result;
-    },
-  };
+function providerSummarizer(
+  store: Store,
+  id: SessionId,
+  profile: Profile,
+  { key, http = modelHttp }: { key: SlotResolver | undefined; http?: ModelHttp | undefined },
+): ModelSummarizer | undefined {
+  const background = providerBackground(profile);
+  if (!background || !key) return;
+  const { config, contextTokens, outputTokens, budgetOutputTokens } = background.summary;
+  const maxOutputTokens =
+    profile.summary?.maxOutputTokens ??
+    (profile.summary?.maxUsdPerHour === undefined ? undefined : budgetOutputTokens);
+  const provider = sdkModelProvider({
+    config,
+    http,
+    key: () => summaryKey(key),
+    maxRetries: 0,
+    usage: modelUsage(store, {
+      source: 'summary',
+      sessionId: id,
+      executionRoute: 'direct_model_api',
+    })(config),
+  });
+  return new ModelSummarizer({
+    provider,
+    model: config.model,
+    instructions: profileText(profile.summary?.instructions ?? summaryInstructions),
+    task: taskText('Compact the conversation.'),
+    contextTokens,
+    outputTokens,
+    ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+  });
+}
+
+async function summaryKey(resolve: SlotResolver): Promise<string> {
+  try {
+    return await resolve('api_key')();
+  } catch {
+    throw Object.assign(new Error('The voice provider API key is unavailable'), {
+      chargeable: false,
+      retryable: false,
+    });
+  }
 }

@@ -60,6 +60,7 @@ function fixture(
   writeFileSync(
     join(home, 'config.toml'),
     `config_version=1
+profile.conversation_titles=false
 ${options.client ? '[profile.live]\nadapter="fake"\n[profile.live.adapters.fake]\ndelegation="client"\n[profile.dispatcher]\nadapter="openai-compatible"\nmodel="test"\nbase_url="http://127.0.0.1:1"' : ''}
 ${options.limits ?? ''}
 `,

@@ -1,7 +1,6 @@
 import type { logLevel } from '../platform/process-diagnostics';
 import { validateSearchConfig } from '@ovh/live';
 import { validateSecretName } from '../platform/secrets';
-import { validateSummaryProfile } from './summary';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
 import type { Layer } from '@ovh/core';
@@ -243,6 +242,5 @@ export function trust(options: LaunchOptions): void {
 function validateProfile(profile: EffectiveConfig['values']['profile']): void {
   if (new TextEncoder().encode(profile.strings['interruption_instructions'] ?? '').length > 500)
     throw new Error('interruption_instructions must fit within 500 UTF-8 bytes');
-  validateSummaryProfile(profile);
   validateSearchConfig(profile.tools?.search, validateSecretName);
 }

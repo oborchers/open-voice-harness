@@ -862,11 +862,6 @@ export type CodingAgentTokenChange =
  */
 export type ArtifactConflict = Error | ArtifactRefusal;
 /**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "SummaryCredentialSource".
- */
-export type SummaryCredentialSource = "summary" | "dispatcher" | "voice";
-/**
  * A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1720,9 +1715,9 @@ export interface ConfigLayer {
     };
     summary?: SummaryConfig;
     /**
-     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     * Title conversations with the text model of the voice provider. Defaults to true. False keeps the local title.
      */
-    conversation_title_model?: "off" | "text" | "summary";
+    conversation_titles?: boolean;
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -2280,44 +2275,27 @@ export interface AcpSessionSettings {
   };
 }
 /**
+ * Conversation summaries run on the text model of the voice provider, with its API key.
+ *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SummaryConfig".
  */
 export interface SummaryConfig {
   /**
-   * Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted.
+   * Summarize conversations for later calls. Defaults to true.
    */
   enabled?: boolean;
-  /**
-   * Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential.
-   */
-  credentialSource?: "summary" | "dispatcher" | "voice";
-  adapter: string;
-  model?: string;
   instructions?: string;
-  reasoningEffort?: string;
-  /**
-   * Allow the summarizer to store responses for later retrieval.
-   */
-  store?: boolean;
-  /**
-   * Network inactivity deadline in milliseconds. Omit or set zero to disable.
-   */
-  networkIdleMs?: number;
   debounceSeconds?: number;
   intervalSeconds?: number;
-  maxUsdPerHour?: number;
-  inputUsdPerMillion?: number;
-  outputUsdPerMillion?: number;
   /**
-   * Provider context window in tokens, required for custom summary models.
+   * Cost limit for summaries and titles together. Omit for no limit. Zero sends no request.
    */
-  contextWindowTokens?: number;
+  maxUsdPerHour?: number;
   /**
-   * Provider output limit for a custom model, required with an hourly budget.
+   * Output limit of one summary. Omit for the provider default. With a cost limit, some providers then get a lower limit.
    */
   maxOutputTokens?: number;
-  api_key?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2477,9 +2455,9 @@ export interface RuntimeConfig {
     };
     summary?: SummaryConfig;
     /**
-     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     * Title conversations with the text model of the voice provider. Defaults to true. False keeps the local title.
      */
-    conversation_title_model?: "off" | "text" | "summary";
+    conversation_titles?: boolean;
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -4700,6 +4678,13 @@ export interface ModelTurn {
   exchanges: ModelExchange[];
   tools: LiveTool[];
   maxOutputTokens?: number;
+  /**
+   * Ask the model for JSON that follows this schema.
+   */
+  output?: {
+    name: string;
+    schema: JsonValue;
+  };
   summary?: ExternalEnvelope;
   compact?: boolean;
   attachments?: AttachmentContent[];
@@ -6553,15 +6538,16 @@ export interface ModelRoleOverrides {
    */
   summaries?: boolean | null;
   dispatcher?: ModelConnectionOverride | null;
-  summary?: ModelConnectionOverride | null;
-  titles?: "off" | "text" | "summary" | null;
+  /**
+   * Enable or disable model titles. Null restores the profile choice.
+   */
+  titles?: boolean | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ModelConnectionOverride".
  */
 export interface ModelConnectionOverride {
-  credentialSource?: SummaryCredentialSource;
   model?: string;
   /**
    * Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.
@@ -6588,7 +6574,6 @@ export interface ModelConnectionSettings {
     label: string;
     efforts?: string[];
     defaultEffort?: string;
-    titleEligible: boolean;
     /**
      * False retains metadata for a configured model without recommending it in a menu.
      */
@@ -6601,21 +6586,17 @@ export interface ModelConnectionSettings {
  */
 export interface ModelRoleSettings {
   summaryEnablement?: {
-    credentialChoices?: {
-      label?: string;
-      source: SummaryCredentialSource;
-      available: boolean;
-      sharedWith?: SummaryCredentialSource[];
-    }[];
-    credentialSource?: "summary" | "dispatcher" | "voice";
     enabled: boolean;
     inherited: boolean;
     overridden: boolean;
     available: boolean;
+    /**
+     * List label of the voice provider's summary model.
+     */
+    model?: string;
     problem?: string;
   };
   dispatcher?: ModelConnectionSettings;
-  summary?: ModelConnectionSettings;
   summaries: "model" | "local" | "off";
   typed: {
     source: "dispatcher" | "live-adapter" | "none";
@@ -6636,11 +6617,18 @@ export interface ModelRoleSettings {
     model?: string;
   };
   titles: {
-    selected: "off" | "text" | "summary";
-    inherited: "off" | "text" | "summary";
+    enabled: boolean;
+    inherited: boolean;
     origin: string;
     overridden: boolean;
-    available: ("text" | "summary")[];
+    /**
+     * The voice provider has a title model.
+     */
+    available: boolean;
+    /**
+     * List label of the voice provider's title model.
+     */
+    model?: string;
   };
 }
 /**
