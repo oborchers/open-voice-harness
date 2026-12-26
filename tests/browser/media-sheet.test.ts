@@ -150,11 +150,13 @@ async function run(engine: typeof chromium, layout: Layout) {
 
     const { memo, audio } = await playsOutsideACall(page, layout, shot);
     // Only one file plays: stepping to another one ends the first.
+    const first = (await audio.elementHandle())!;
     await memo.getByRole('button', { name: 'Previous item' }).click();
     const gate = page.getByRole('region', { name: 'Gate camera' });
     const film = gate.locator('video');
     await film.waitFor();
     expect(await page.locator('audio[src^="blob:"]').count()).toBe(0);
+    await until(() => first.evaluate((node) => (node as HTMLMediaElement).paused));
     await until(
       async () => (await film.evaluate((node) => (node as HTMLVideoElement).videoWidth)) > 0,
     );
