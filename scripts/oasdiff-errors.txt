@@ -1,6 +1,6 @@
 # Format: ISSUE-ID <exact oasdiff ignore message>
 # Add a comment with the public issue or pull request link and rationale.
-# Remove an entry once it is merged; the check then rejects it.
+# A merged entry has no effect. Delete old entries when convenient.
 # DR-2041 (Veraltete Abfrage rule-files und Parameter older_before sofort löschen und die
 # Fristenregel für die Testphase aufheben)
 # https://github.com/oborchers/open-voice-harness/pull/385

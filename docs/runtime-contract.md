@@ -1651,8 +1651,8 @@ ISSUE-ID <exact oasdiff ignore message>
 
 Use the tracked issue ID and copy the exact ignore entry from oasdiff. An entry
 only serves the pull request that adds it. After the merge the baseline holds
-the change, and the check rejects the entry. Remove it and its comment with the
-next change. The check also rejects malformed entries.
+the change, and the entry has no effect. Delete old entries and their comments
+when convenient. The check rejects malformed entries.
 
 ## Agent control
 

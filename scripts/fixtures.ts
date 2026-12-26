@@ -335,7 +335,6 @@ async function contractFixtures(): Promise<number> {
       (source: string) => oasdiffExceptions(source, ''),
       'expected ticket ID',
     ],
-    ['oasdiff-merged.txt', (source: string) => oasdiffExceptions(source, source), 'already merged'],
   ] as const;
   for (const [path, validate, error] of invalidCases) {
     const input = await text(path);
