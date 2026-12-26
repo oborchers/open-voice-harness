@@ -54,7 +54,12 @@ interface Section {
 /** The label of the closed field and of the entry that clears the choice. */
 function useVoiceNames({ value, listed, profileVoice, callLanguage, query }: Props) {
   const { data } = useQuery(query(callLanguage));
-  const voices = [...(data?.voices ?? []), ...listed];
+  const known = [...(data?.voices ?? []), ...listed];
+  // A library voice of another language is named by the list of its own.
+  const unnamed = data && !known.some((voice) => voice.value === value);
+  const own = unnamed ? /^([a-z]{2,3})-([a-z]{2})-/.exec(value ?? '') : null;
+  const other = useQuery(query(own ? `${own[1]}-${own[2]!.toUpperCase()}` : callLanguage));
+  const voices = [...known, ...(other.data?.voices ?? [])];
   const named = (id: string) => voices.find((voice) => voice.value === id)?.label ?? id;
   const standard = data?.defaultVoice ? `Default (${named(data.defaultVoice)})` : 'Default';
   const inherited = profileVoice ? `Profile default (${named(profileVoice)})` : standard;

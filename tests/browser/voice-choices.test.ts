@@ -233,6 +233,20 @@ function google(url: string): Promise<unknown> {
   });
 }
 
+/** Saves the call language and opens the page again. */
+async function speak(page: Page, language: string | null) {
+  const status = await page.evaluate(async (value) => {
+    const response = await fetch('/v1/settings/live', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ language: value }),
+    });
+    return response.status;
+  }, language);
+  expect(status).toBe(200);
+  await page.reload();
+}
+
 test('a German Gemini call lists the library voices and searches them', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-voice-gemini-'));
   const home = join(cwd, 'home');
@@ -267,6 +281,10 @@ test('a German Gemini call lists the library voices and searches them', async ()
         await page.keyboard.press('Enter');
         await field.filter({ hasText: 'Tech agent 7 · Northern German · German' }).waitFor();
         await shot(page, `gemini-settings-chosen-${tag}.png`);
+        // An English call still names the chosen German voice.
+        await speak(page, 'en-US');
+        await field.filter({ hasText: 'Tech agent 7 · Northern German · German' }).waitFor();
+        await speak(page, null);
         await field.click();
         await page.getByRole('option', { name: /^Profile default|^Default/ }).click();
         await field.filter({ hasText: 'Default (Assistant 5)' }).waitFor();
