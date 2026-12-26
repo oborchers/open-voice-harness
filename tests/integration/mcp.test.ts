@@ -301,7 +301,7 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
     unsubscribe();
   });
   // The load at the start reads two pages of the cyclic catalog before it gives up.
-  for (let tries = 0; cyclic.counts.list < 2 && tries < 500; tries++) await Bun.sleep(5);
+  while (cyclic.counts.list < 2) await Bun.sleep(5);
   expect(await app.mcp.load('cyclic')).toMatchObject({
     status: 'failed',
     reason: 'MCP repeated cursor',
@@ -321,6 +321,25 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
       }),
     ).status,
   ).toBe('succeeded');
+});
+
+test('a catalog whose descriptions cannot be stored is not offered', async () => {
+  const opts = workspace();
+  const peer = httpPeer();
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
+  );
+  const app = launch(opts);
+  const external = app.store.external.bind(app.store);
+  app.store.external = () => {
+    throw new Error('Disk full');
+  };
+  const failed = await app.mcp.load('remote').catch((error: unknown) => String(error));
+  expect(failed).toContain('Disk full');
+  expect(app.mcp.catalog('remote')).toBeUndefined();
+  app.store.external = external;
+  expect(await app.mcp.load('remote')).toMatchObject({ status: 'ready' });
 });
 
 test('standalone MCP port can discover and route without a voice registry', async () => {

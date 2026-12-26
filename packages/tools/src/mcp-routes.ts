@@ -73,8 +73,14 @@ export class McpRoutes {
   }
   private publish(server: McpClient, descriptors: Tool[], previousRoutes = this.port.routes): void {
     const describe = () => this.describe(server, descriptors, previousRoutes);
-    if (this.port.registry) this.port.registry.batch(describe);
-    else describe();
+    try {
+      if (this.port.registry) this.port.registry.batch(describe);
+      else describe();
+    } catch (error) {
+      // Nothing was stored, so no route of this catalog may stay.
+      this.forget(server);
+      throw error;
+    }
     server.source.qualifiedNames = [...this.serverRoutes(server)].flatMap(([name, route]) =>
       this.unfit(route) ? [] : [name],
     );
