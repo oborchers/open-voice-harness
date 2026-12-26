@@ -10,6 +10,7 @@ import { DeviceLog } from './device-log';
 import { browserHearingPcm } from './hearing-capture';
 import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
+import { rtcSilence } from './rtc-silence';
 import { routeAudio } from './audio-output';
 import { VoiceElement } from './voice-element';
 import { deviceEnvironment } from './device-environment';
@@ -168,6 +169,7 @@ export class BrowserDevice implements VoiceDevice {
         this.events,
         this.environment.rtc ?? {
           ...rtcEnvironment,
+          silence: () => rtcSilence(this.context, this.environment.element()),
           meter: (stream) =>
             rtcMeter(
               this.context,
