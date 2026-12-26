@@ -175,25 +175,33 @@ first answer loses the start of that answer.
 Measured on 2026-12-26 on an iPhone with iOS Safari 27.2, microphone on, with the
 web app's RTC media path and a local peer in place of the provider. The peer sent
 no packet and then a known sequence of tones. A second device recorded the
-loudspeaker. Three calls for each setup, two for the silence of the peer:
+loudspeaker. Each setup was a new connection. The loudspeaker values are the
+milliseconds missing at the start, one per connection, in steps of 40 ms:
 
-| Setup                                          | Lost at the loudspeaker |
-| ---------------------------------------------- | ----------------------- |
-| No packet before the sound                     | the first 0.8 s         |
-| The peer sends silence first                   | at most 80 ms           |
-| A silent track of the page in the same element | at most 120 ms          |
+| Setup                                                             | Missing at the loudspeaker |
+| ----------------------------------------------------------------- | -------------------------- |
+| Without a silent track                                            | 800, 800, 800              |
+| Silent track on an element of its own, as the web app does        | 0, 0, 0, 0                 |
+| The same, voice element muted until the first sound               | 80, 80, 80, 120            |
+| Silent track in the voice element, muted until the first sound    | 80, 80, 120                |
+| Control: the peer sends silence first                             | 0                          |
+| Calibration: silence first, then 400 ms of the sequence left out | 400                        |
 
-The `MediaRecorder` on the received track had the whole sequence in every call,
-so the loss is after reception. The Web Audio meter on that track missed 240 to
-280 ms without a remedy and nothing with one. Desktop WebKit does not show the
+800 means that none of the tones of the first 0.8 s were heard. The
+`MediaRecorder` on the received track had the whole sequence in every call, so
+the loss is after reception. The Web Audio meter on that track missed 280 ms
+without a silent track and nothing with one. Desktop WebKit does not show the
 loss at the loudspeaker, so the desktop tests cannot show it.
 
 The web app therefore plays a silent track on an element of its own for as long as
 a media connection lasts, and starts it again when the phone ends an interruption
-([`rtc-silence.ts`](../apps/web/platform/rtc-silence.ts)). WebKit stops every
-track of a muted element, and the voice element is muted after an interruption
-([`updateRenderer`][webkit-update-renderer]), so the track does not share it.
-The setup measured above had the track in the voice element. The element of its
-own and playback after muting are not measured yet.
+([`rtc-silence.ts`](../apps/web/platform/rtc-silence.ts)). The voice element is
+muted after an interruption, and WebKit stops the tracks of a muted element
+([`updateRenderer`][webkit-update-renderer]). In the measurement a silent track
+in the voice element lost as little after muting as one of its own, so muting is
+no proven reason for the separate element.
+
+Not measured: muting after sound has already played, a lock screen, another app's
+audio, Bluetooth and a real provider.
 
 [webkit-update-renderer]: https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/platform/mediastream/AudioTrackPrivateMediaStream.cpp

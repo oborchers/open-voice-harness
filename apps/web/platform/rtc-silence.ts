@@ -4,9 +4,10 @@ import type { RtcSilence } from './rtc-context';
  * Plays a silent track on an element of its own for as long as a media connection lasts.
  *
  * iOS Safari starts its audio output only when sound first reaches an element, and about the first
- * 0.7 seconds of that sound are never heard. It stops the output again while the element is muted,
- * as it is after an interruption. This element is never muted, to keep the output running until the
- * voice arrives. Measurement and its limits: docs/iphone-call-test.md#start-of-playback.
+ * 0.8 seconds of that sound are never heard. This silent track starts the output with the
+ * connection, before the voice arrives. Its element is separate from the voice element, which is
+ * muted after an interruption. Measurement and its limits:
+ * docs/iphone-call-test.md#start-of-playback.
  */
 export function rtcSilence(context: AudioContext, audio: HTMLAudioElement): RtcSilence {
   const output = context.createMediaStreamDestination();
