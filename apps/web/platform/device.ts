@@ -11,6 +11,7 @@ import { browserHearingPcm } from './hearing-capture';
 import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
 import { rtcSilence } from './rtc-silence';
+import type { RtcSilence } from './rtc-context';
 import { routeAudio } from './audio-output';
 import { deviceEnvironment } from './device-environment';
 import {
@@ -30,6 +31,7 @@ export class BrowserDevice implements VoiceDevice {
   readonly context: AudioContext;
   private readonly resumed: Promise<void>;
   private readonly earcons: Earcons;
+  private readonly silence: RtcSilence;
   private readonly reportContext: () => void;
   stream: MediaStream | undefined;
   source: MediaStreamAudioSourceNode | undefined;
@@ -73,6 +75,8 @@ export class BrowserDevice implements VoiceDevice {
     );
     this.contextState = this.context.state;
     this.resumed = this.context.resume();
+    // Within the tap, while the page is visible.
+    this.silence = rtcSilence(this.context, environment.element(), environment.page?.());
     this.earcons = new Earcons(this.context, environment.asset, environment.scheduler, (event) =>
       events.browserDiagnostic?.(event),
     );
@@ -142,6 +146,7 @@ export class BrowserDevice implements VoiceDevice {
     await Promise.all(work);
   }
   private playAgain(): Promise<void> | undefined {
+    this.silence.resume();
     return this.rtc?.resumePlayback();
   }
   private recapture(reason: 'context_resumed' | 'track_ended'): Promise<void> {
@@ -161,7 +166,6 @@ export class BrowserDevice implements VoiceDevice {
       this.events,
       this.environment.rtc ?? {
         ...rtcEnvironment,
-        silence: () => rtcSilence(this.context, this.environment.element()),
         meter: (stream) =>
           rtcMeter(
             this.context,
@@ -173,6 +177,7 @@ export class BrowserDevice implements VoiceDevice {
         resumeOnTap: this.tapForCapture,
         sink: this.environment.audioOutput,
         log: this.log.media,
+        silentTrack: () => this.silence.state(),
       },
     );
     this.rtc.configure(welcome);
@@ -332,6 +337,7 @@ export class BrowserDevice implements VoiceDevice {
     this.earcons.release();
     this.setDialing(false);
     this.disconnect();
+    this.silence.close();
     this.source?.disconnect();
     this.processor?.disconnect();
     this.stopCapture();

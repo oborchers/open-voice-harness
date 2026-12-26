@@ -26,9 +26,12 @@ export class RtcReception {
     private readonly connection: number,
     private readonly now: () => number,
     private readonly report: (reception: ReceptionReport) => void,
+    private readonly silentTrack?: () => string,
   ) {}
 
   mark(name: Mark): void {
+    if (name === 'sound' && this.marks.soundMs === undefined && this.silentTrack)
+      this.marks.silentTrack = this.silentTrack();
     this.marks[`${name}Ms`] ??= this.now();
   }
 
