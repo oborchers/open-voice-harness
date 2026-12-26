@@ -12,6 +12,8 @@ import type { Scheduler } from '@ovh/core/contracts';
 export interface RtcSilence {
   /** Plays it again after the phone paused it. */
   resume(): void;
+  /** `playing`, or why it does not play: `paused`, `starting` or the name of the refusal. */
+  state(): string;
   close(): void;
 }
 
@@ -20,7 +22,6 @@ export interface RtcEnvironment {
   audioCodecs?(): RTCRtpCodec[];
   audio(): HTMLAudioElement;
   meter(stream: MediaStream): RtcMeter;
-  silence(): RtcSilence;
   stream(track: MediaStreamTrack): MediaStream;
   scheduler: Scheduler;
   now(): number;

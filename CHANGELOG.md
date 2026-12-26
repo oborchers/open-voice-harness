@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The first words are no longer lost on an iPhone when you leave the app right after starting a call.** The silent sound that keeps the phone's audio output running now starts in the tap on **Start call**, stays for the whole call and starts again when the phone pauses it. The session log shows for each answer whether it played (`silentTrack`). This is tested on a computer only for the order of events; whether the loudspeaker plays the first word shows on an iPhone alone.
+
 - **A short server error no longer makes a request "unclear".** When a session server answers with an error such as HTTP 503 and OVH repeats the request by itself (`idempotency_keys`), the assistant now learns that it is being repeated and no longer says that it may have arrived. The call waits for its reply in the conversation, and the reason names the HTTP status (`http_503`) instead of `connection_lost`. A call that was left `unknown` is no longer unknown once the server has answered the repeat.
 
 - **The release check now covers an interruption and a lost connection.** A version goes out only when, with each provider, an answer stops for a voice that speaks over it and the new question is answered, and when an answer goes on without a gap after two seconds without a network. What counts is what the caller could hear, not the transcript. A change to how the media connection is set up makes these results stale. See [release check](docs/release-live-check.md).
