@@ -31,16 +31,18 @@ if (!(maxUsd > 0 && maxUsd <= 2) || !modelPrice(model, 0, 0))
     'Usage: typed-text-probe.ts --max-usd <0..2> [--model <gemini text model>] [--report <file>] [--execute]',
   );
 const maxOutputTokens = 8192;
-let reservedUsd = 0;
-let knownUsd = 0;
+/** Confirmed costs, plus the full reservation of every request without a usage report. */
+let spentUsd = 0;
+let openUsd = 0;
 let requests = 0;
 
 /** Bytes of the request overestimate its input tokens, images included. */
 const http: ModelHttp = (url, init) => {
   const bytes = new TextEncoder().encode(init!.body as string).length;
   const worst = modelPrice(model, bytes, maxOutputTokens)!.usd;
-  if (knownUsd + worst > maxUsd) throw new Error(`Cost cap USD ${maxUsd} reached`);
-  reservedUsd = Math.max(reservedUsd, knownUsd + worst);
+  if (spentUsd + worst > maxUsd) throw new Error(`Cost cap USD ${maxUsd} reached`);
+  spentUsd += worst;
+  openUsd = worst;
   requests++;
   return fetch(url, init);
 };
@@ -50,7 +52,9 @@ const provider = sdkModelProvider({
   maxRetries: 0,
   key: () => Promise.resolve(process.env['GEMINI_API_KEY']),
   usage: () => (usage) => {
-    knownUsd += usage.usd ?? 0;
+    if (usage.usd === undefined) return;
+    spentUsd += usage.usd - openUsd;
+    openUsd = 0;
   },
 });
 
@@ -279,8 +283,8 @@ try {
       results.push(result);
       console.log(JSON.stringify(result));
     }
-    const summary = { model, requests, knownUsd, highestReservationUsd: reservedUsd, results };
-    console.log(JSON.stringify({ requests, knownUsd }));
+    const summary = { model, requests, spentUsd, results };
+    console.log(JSON.stringify({ requests, spentUsd }));
     if (values.report) writeFileSync(values.report, JSON.stringify(summary, null, 2));
     if (results.some((result) => !(result as { passed: boolean }).passed)) process.exitCode = 1;
   }

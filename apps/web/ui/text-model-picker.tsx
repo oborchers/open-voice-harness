@@ -18,7 +18,9 @@ function textChoices(preferences: LivePreferences) {
       .map(({ model, label }) => ({ model, label }));
   if (!settings?.typedInput?.selectable) return [];
   const listed = settings.modelRoles?.typed.choices;
-  if (listed) return listed.map(({ model, label }) => ({ model, label }));
+  // During a call, text can still use the previous provider, whose models these are not.
+  if (listed?.some(({ model }) => model === settings.typedInput?.model))
+    return listed.map(({ model, label }) => ({ model, label }));
   const adapter = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected);
   if (adapter?.catalog === 'unavailable') return [];
   return (reasoningSettings(settings)?.model.options ?? []).map(({ value, label }) => ({

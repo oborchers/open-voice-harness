@@ -12,6 +12,7 @@ import type {
   LiveSettings,
   LiveSocketEvents,
   LiveSocketFactory,
+  ModelHttp,
   ModelTurn,
   TypedMessage,
   TypedMessageId,
@@ -322,9 +323,20 @@ test('typed Gemini input queues through slow startup and reconnect, and is inter
     return response;
   };
   const sockets = { ...peer.factory, http };
+  const textRequests: string[] = [];
+  const textModelHttp: ModelHttp = (url) => {
+    textRequests.push(url instanceof Request ? url.url : url.toString());
+    const content = { role: 'model', parts: [{ text: 'Text answer' }] };
+    return Promise.resolve(
+      new Response(
+        `data: ${JSON.stringify({ candidates: [{ content, finishReason: 'STOP' }] })}\n\n`,
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    );
+  };
   const runtime = start(
     { cwd: root, home: root, port: 0 },
-    { liveScheduler: time.scheduler, liveSockets: sockets },
+    { liveScheduler: time.scheduler, liveSockets: sockets, textModelHttp },
   );
   const cleanup: (() => void)[] = [];
   const typed = () => peer.inputs().flatMap(({ mode, texts }) => (mode ? [] : texts));
@@ -332,14 +344,12 @@ test('typed Gemini input queues through slow startup and reconnect, and is inter
     const session = runtime.store.events(0)[0]!.sessionId;
     const messages = new URL(`/v1/conversations/${conversationId(session)}/messages`, runtime.url);
     const outside = (await (
-      await post(messages.href, 'without-model', { text: 'Text ohne Anruf' })
+      await post(messages.href, 'outside-call', { text: 'Text ohne Anruf' })
     ).json()) as TypedMessage;
-    const missing = await terminalMessage(runtime.store, outside.id);
-    expect(missing.state).toBe('failed');
-    expect(missing.error).toContain('Configure a text model');
+    expect((await terminalMessage(runtime.store, outside.id)).state).toBe('completed');
     expect(
       await (await fetch(new URL('/v1/settings/live?catalog=false', runtime.url))).json(),
-    ).toMatchObject({ typedInput: { direct: true, problem: missing.error } });
+    ).toMatchObject({ typedInput: { direct: true, model: 'gemini-helium', selectable: true } });
     const call = client(runtime.url, cleanup);
     await until(() => peer.exchanges.length === 1);
     expect(JSON.stringify(peer.frames[0]!.setup)).not.toContain('"language"');
@@ -368,11 +378,11 @@ test('typed Gemini input queues through slow startup and reconnect, and is inter
       await post(upload.href, 'image', { name: 'photo.png', mediaType: 'image/png', data: 'YWJj' })
     ).json()) as ConversationAttachment;
     const withImage = (await (
-      await post(messages.href, 'without-image-model', { text: '', attachments: [image.id] })
+      await post(messages.href, 'image-turn', { text: '', attachments: [image.id] })
     ).json()) as TypedMessage;
-    const imageFailure = await terminalMessage(runtime.store, withImage.id);
-    expect(imageFailure.state).toBe('failed');
-    expect(imageFailure.error).toContain('Configure a text model');
+    expect((await terminalMessage(runtime.store, withImage.id)).state).toBe('completed');
+    expect(textRequests).toHaveLength(2);
+    expect(textRequests[1]).toContain('generativelanguage.googleapis.com');
 
     // Google drains the server: a new peer takes over the same interaction.
     gate = Promise.withResolvers<void>();

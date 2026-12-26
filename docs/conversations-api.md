@@ -209,7 +209,8 @@ the existing connection and its credentials. Unsupported connections expose
 no alternative choices. A choice incompatible with the configured reasoning
 effort is rejected rather than silently changing the effort. A saved choice for
 the other provider rests: the connection's default applies, and the choice
-returns with its provider unless a new one replaced it.
+returns with its provider unless a new one replaced it. A thinking level saved
+without a model applies wherever the connection's model supports it.
 
 ### Reasoning effort for typed replies
 
