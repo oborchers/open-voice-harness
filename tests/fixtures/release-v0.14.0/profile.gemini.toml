@@ -1,0 +1,30 @@
+config_version = 1
+
+[profile]
+prompt = "Have a natural conversation. Reply in the language the user speaks. Answer the user directly, and stay quiet when no one is speaking."
+secret_store = "bun"
+mcp_servers = []
+
+[profile.live]
+adapter = "gemini-live"
+
+[profile.live.adapters.gemini-live]
+model = "gemini-live-1"
+transport = "websocket"
+voice = "Kore"
+interruptionSource = "provider"
+startSensitivity = "low"
+endSensitivity = "high"
+prefixPaddingMs = 100
+silenceDurationMs = 300
+maxCostUsd = 3
+
+[profile.live.adapters.gemini-live.secrets]
+api_key = "secret:gemini-live.setup.example"
+
+[profile.tools]
+enabled = [ "skills_list", "skill_load" ]
+search_backend = "disabled"
+
+[profile.summary]
+adapter = "none"

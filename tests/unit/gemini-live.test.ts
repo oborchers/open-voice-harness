@@ -718,7 +718,7 @@ test('relay clears the playback epoch on provider interruption and ends a limite
         live: { adapter: 'gemini-live', adapters: { 'gemini-live': { transport: 'webrtc' } } },
       },
     }),
-  ).toThrow('Delete the line "transport = ..." from [profile.live.adapters.gemini-live]');
+  ).toThrow('Invalid adapter setting: transport');
   const relay = new VoiceRelay({
     store,
     sessionId: id,

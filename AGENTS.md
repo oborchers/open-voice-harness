@@ -173,6 +173,19 @@ Resuming A can make pending messages eligible for delivery. Distinguish a
 result from a fresh unsolicited message. Changes to who may send a new message
 or when it is spoken require an explicit contract change and routing tests.
 
+## Updates
+
+OVH updates from the previous release directly: it starts, keeps the conversations and keeps the
+valid settings. Older releases need not update directly. A line that the previous release accepted
+never stops the start. Translate it or ignore it with a hint, in `previous-release.ts` of
+`packages/core`, or of `packages/live` where the line names a provider. Reading it never allows or
+switches on anything that was off and drops no cost limit. A line that no release knew still stops
+the start.
+
+Transition code serves that one step only. After the next release, delete everything marked
+`TRANSITION CODE`, and list only the lines that the following release removes. The update test
+`tests/integration/previous-release-upgrade.test.ts` then takes its files from that release.
+
 ## Design
 
 UI text, controls and layout follow [DESIGN.md](DESIGN.md). Load it before changing `apps/web`.
