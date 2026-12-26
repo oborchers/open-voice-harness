@@ -79,11 +79,12 @@ const retiredSummaryKeys = [
 /** One entry per retired setting. Each returns the edit for what this profile still has. */
 const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
   ({ summary }) => {
+    // Only enabled = true keeps this line here: it contradicts the other one.
     if (summary?.['adapter'] !== 'none') return;
-    return 'Remove adapter = "none" from [profile.summary] and set enabled = false there.';
+    return 'Remove adapter = "none" from [profile.summary], or set enabled = false there.';
   },
   ({ summary }) => {
-    // adapter = "none" has its own entry above, with the replacement.
+    // adapter = "none" has its own entry above.
     const present = retiredSummaryKeys.filter(
       (key) =>
         summary && Object.hasOwn(summary, key) && !(key === 'adapter' && summary[key] === 'none'),
@@ -96,6 +97,15 @@ const retiredSettings: ((profile: RetiredProfile) => string | undefined)[] = [
     return `Replace conversation_title_model = "${old}" with conversation_titles = ${old !== 'off'}.`;
   },
 ];
+/** ovh setup wrote adapter = "none" itself, so this one line still starts and means enabled = false. */
+function withoutSetupSummaryAdapter(value: unknown): unknown {
+  const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
+  const summary = profile?.summary;
+  if (summary?.['adapter'] !== 'none' || summary['enabled'] === true) return value;
+  const kept: NonNullable<RetiredProfile['summary']> = { ...summary, enabled: false };
+  delete kept['adapter'];
+  return { ...(value as object), profile: { ...profile, summary: kept } };
+}
 /** Names every old line at once, so that a profile changes only one time. */
 function rejectRetiredSettings(value: unknown): unknown {
   const profile = (value as { profile?: RetiredProfile } | null | undefined)?.profile;
@@ -112,7 +122,7 @@ export function parseConfig(value: unknown, warn?: (message: string) => void): C
     validateHarnessModels(
       assertValid(
         validators.ConfigLayer,
-        rejectRetiredSettings(withoutRetiredReplyBridge(value, warn)),
+        rejectRetiredSettings(withoutSetupSummaryAdapter(withoutRetiredReplyBridge(value, warn))),
         'configuration',
       ),
     ),

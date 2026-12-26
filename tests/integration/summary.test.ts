@@ -62,6 +62,62 @@ test('an old summary profile stops the start before any state and names the line
   }
 });
 
+/** The profile `ovh setup` wrote in v0.14.0, with the adapter settings of each provider. */
+const setupProfile = (adapter: string, settings: string) => `config_version = 1
+[profile]
+prompt = "Have a natural conversation. Reply in the language the user speaks. Answer the user directly, and stay quiet when no one is speaking."
+mcp_servers = []
+[profile.live]
+adapter = "${adapter}"
+[profile.live.adapters.${adapter}]
+${settings}
+[profile.live.adapters.${adapter}.secrets]
+api_key = "env:OVH_SETUP_FIXTURE_KEY"
+[profile.tools]
+enabled = ["skills_list", "skill_load"]
+search_backend = "disabled"
+[profile.summary]
+adapter = "none"
+`;
+const geminiRemoved = 'transport = "websocket"\ninterruptionSource = "provider"';
+const geminiKept =
+  'voice = "Kore"\nstartSensitivity = "low"\nendSensitivity = "high"\nprefixPaddingMs = 100\nsilenceDurationMs = 300';
+
+test.each([
+  ['gpt-live', 'model = "gpt-live-1.2"\nresponsesModel = "gpt-6-luna"'],
+  ['gemini-live', geminiKept],
+])(
+  'the %s profile that ovh setup wrote in v0.14.0 starts with summaries off',
+  (adapter, settings) => {
+    const folder = mkdtempSync(join(tmpdir(), 'ovh-setup-profile-'));
+    mkdirSync(join(folder, 'profiles/default'), { recursive: true });
+    writeFileSync(join(folder, 'profiles/default/profile.toml'), setupProfile(adapter, settings));
+    const runtime = start({ cwd: folder, home: folder, port: 0 });
+    try {
+      const { profile } = runtime.config.values;
+      expect(profile.summary).toEqual({ enabled: false });
+      expect(profile.conversation_titles).toBeUndefined();
+    } finally {
+      runtime.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);
+
+test('a v0.14.0 Gemini setup profile still names the lines that the WebRTC change removed', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ovh-setup-gemini-'));
+  mkdirSync(join(folder, 'profiles/default'), { recursive: true });
+  writeFileSync(
+    join(folder, 'profiles/default/profile.toml'),
+    setupProfile('gemini-live', `${geminiRemoved}\n${geminiKept}`),
+  );
+  try {
+    expect(() => start({ cwd: folder, home: folder, port: 0 }).close()).toThrow('transport');
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('summaries use the voice key and typed replies keep the dispatcher key', async () => {
   const { effectiveConfig } = await import('@ovh/core');
   const { conversationSummary } = await import('../../packages/server/src/bootstrap/summary');

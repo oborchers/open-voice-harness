@@ -382,7 +382,8 @@ that still names a removed setting does not start, and the message lists every
 line to change: `adapter`, `model`, `api_key`, `credentialSource`,
 `reasoningEffort`, `store`, `networkIdleMs`, `inputUsdPerMillion`,
 `outputUsdPerMillion` and `contextWindowTokens` under `[profile.summary]`, and
-`conversation_title_model`.
+`conversation_title_model`. One line is still accepted: `adapter = "none"`,
+which `ovh setup` wrote, means `enabled = false`.
 
 The dependency-free `ConversationSummarizer` port accepts one branded internal
 envelope and an AbortSignal, and returns a structured summary plus token usage.

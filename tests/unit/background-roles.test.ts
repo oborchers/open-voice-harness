@@ -50,10 +50,16 @@ test('an old profile names every line to change at once', () => {
   expect(load({ conversation_title_model: 'off' })).toThrow(
     'Replace conversation_title_model = "off" with conversation_titles = false.',
   );
-  expect(load({ summary: { adapter: 'none' } })).toThrow(
-    'Remove adapter = "none" from [profile.summary] and set enabled = false there.',
+  // ovh setup wrote this line itself, so it keeps summaries off and the start goes on.
+  for (const summary of [{ adapter: 'none' }, { adapter: 'none', enabled: false }])
+    expect(load({ summary })().profile?.summary).toEqual({ enabled: false });
+  expect(load({ summary: { adapter: 'none', enabled: true } })).toThrow(
+    'Remove adapter = "none" from [profile.summary], or set enabled = false there.',
   );
-  expect(load({ summary: { adapter: 'none' } })).not.toThrow('Remove from');
+  // Another old line next to it still stops the start, and only that line is named.
+  expect(load({ summary: { adapter: 'none', model: 'gpt-6-luna' } })).toThrow(
+    'profile.live.adapter. Remove from [profile.summary]: model.',
+  );
   // "none" is also a reasoning effort, which must be named like any other value.
   expect(load({ summary: { reasoningEffort: 'none' } })).toThrow(
     'Remove from [profile.summary]: reasoningEffort.',
