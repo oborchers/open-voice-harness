@@ -2789,11 +2789,6 @@
           "type": "string",
           "enum": ["uncertain", "interrupted"]
         },
-        "renderSampleRate": {
-          "type": "number",
-          "minimum": 8000,
-          "maximum": 192000
-        },
         "evidence": {
           "type": "object",
           "additionalProperties": false,

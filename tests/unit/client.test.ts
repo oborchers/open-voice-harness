@@ -969,6 +969,18 @@ test('successful reconnect resets the consecutive retry budget', async () => {
   await f.client.finish();
 });
 
+test('a wake sound that fails after standby ends the call', async () => {
+  const f = fixture();
+  await f.start();
+  const signal = (power: string) =>
+    f.network.data(JSON.stringify({ type: 'connection', reason: 'power', power, providerGen: 1 }));
+  signal('standby');
+  f.fail('play');
+  signal('active');
+  await settle();
+  expect(f.client.phase).toBe('idle');
+});
+
 test('closed provider keeps the client and device, speech sends wake and restores activity', async () => {
   const f = fixture();
   await f.start();

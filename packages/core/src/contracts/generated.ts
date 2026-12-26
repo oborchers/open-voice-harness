@@ -3064,7 +3064,6 @@ export interface PlaybackProgress {
   concealed: number;
   state: "running" | "suspended" | "interrupted" | "closed";
   status: "uncertain" | "interrupted";
-  renderSampleRate?: number;
   evidence?: {
     attribution: "unknown" | "estimated" | "observed";
     endConfirmed: boolean;

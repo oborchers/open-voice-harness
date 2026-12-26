@@ -33,6 +33,7 @@ test('real worklet wrapper frames the microphone for the detector and taps the R
     expect(messages).toMatchObject([{ type: 'vad' }]);
     expect(messages[0]!.type === 'vad' && messages[0]!.frame).toHaveLength(512);
     const rtc = new (processors.get('ovh-hearing-rtc')!)();
+    rtc.process([], []);
     rtc.process([[Float32Array.of(0.25, -0.5)]], []);
     expect(messages.at(-1)).toEqual({
       type: 'hearing-output',
