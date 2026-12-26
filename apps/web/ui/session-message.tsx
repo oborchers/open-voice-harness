@@ -1,5 +1,7 @@
 import { ChevronRight, MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { InboxVersion } from '@ovh/core/contracts';
+import { useSeenRow } from './seen-rows';
 
 const card = 'w-full min-w-0 rounded-lg border-l-4 border-accent bg-accent/10';
 const row = 'flex min-h-11 items-center gap-x-3 px-3 py-1.5';
@@ -40,6 +42,7 @@ export function SessionMessage({
   time,
   text,
   open,
+  inbox,
   children,
 }: {
   /** The element ID that a jump to this message looks for. */
@@ -49,8 +52,11 @@ export function SessionMessage({
   text: string;
   /** Still waits for the user, so it cannot be folded. */
   open?: boolean | undefined;
+  inbox?: InboxVersion | undefined;
   children: ReactNode;
 }) {
+  // The line with the sender counts, so a long text counts without being read to its end.
+  const line = useSeenRow(inbox);
   const clock = <span className="shrink-0 text-xs text-muted">{time}</span>;
   if (open)
     return (
@@ -60,7 +66,7 @@ export function SessionMessage({
         data-session-message
         className={`${card} scroll-mt-6 focus:outline-2 focus:outline-accent`}
       >
-        <div className={row}>
+        <div ref={line} className={row}>
           <Sender sender={sender} />
           {clock}
         </div>
@@ -77,6 +83,7 @@ export function SessionMessage({
       }}
     >
       <summary
+        ref={line}
         className={`${row} cursor-pointer list-none rounded-lg [&::-webkit-details-marker]:hidden`}
       >
         <Sender sender={sender}>
