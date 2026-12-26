@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A loaded skill is easy to see.** Loading a skill now has its own row with a book icon, outside the folded group of tool calls: "Loaded skill <name>", or "Couldn’t load skill <name>" when it failed. A tap shows its short description and the details. A direct read of a listed `SKILL.md` counts too. Calls stored before this update show the row for `skill_load` without the description. **API:** a `toolEvent` of a transcript entry can carry `skill` with `name` and `summary`.
+
 - **Messages from other sessions are folded.** A reply of another session and a notice sent from outside are now one line with the sender, the start of the text and the time, tinted in the accent colour with a stripe on the left. A tap opens the full text. An open question stays in full, and pictures and files stay visible. A task result can name who answered in `structuredContent.sender`, and the line then shows that name, with the server's name inside. See [who answered](docs/backchannel.md#who-answered). Messages stored before this update keep their old look.
 
 - **The assistant tells your time, not UTC.** Asked for the time during a call, the model could read out UTC, an hour or more off. It now gets the weekday, date, time and zone where you are: the browser reports its zone when a call connects and with each typed message. Without one, the zone of the server counts. Times in notices, tasks and tool results stay in UTC, and the model is told to convert them. **API:** the audio `hello` and `POST /v1/conversations/{id}/messages` take an optional `timeZone`.

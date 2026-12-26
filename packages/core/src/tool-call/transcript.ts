@@ -32,8 +32,7 @@ export function callTranscript(
   const identity = {
     callId: id,
     ...toolIdentity(data),
-    ...(data.toolRoundId ? { toolRoundId: data.toolRoundId } : {}),
-    ...(data.displayName ? { displayName: data.displayName } : {}),
+    ...labels(data),
   };
   if (previousState === undefined && (state === 'requested' || state === 'running'))
     return {
@@ -57,6 +56,14 @@ export function callTranscript(
     ...(data.attachments
       ? { attachments: data.attachments as unknown as TranscriptAttachment[] }
       : {}),
+  };
+}
+
+function labels({ toolRoundId, displayName, skill }: ToolCallData) {
+  return {
+    ...(toolRoundId ? { toolRoundId } : {}),
+    ...(displayName ? { displayName } : {}),
+    ...(skill ? { skill } : {}),
   };
 }
 
