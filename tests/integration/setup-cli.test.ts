@@ -426,6 +426,64 @@ model="gpt-live-1"
   expectFailure(await doctor(options), 'did not list the configured Live model');
 });
 
+test('doctor checks the text model on the voice key and only the ones that are used', async () => {
+  const path = home();
+  const config = (profile: string) =>
+    writeFileSync(
+      join(path, 'config.toml'),
+      `config_version=1
+[profile]
+secret_store="file"
+${profile}
+[profile.live]
+adapter="gemini-live"
+[profile.live.adapters.gemini-live.secrets]
+api_key="secret:fixture"
+`,
+    );
+  const models = (...names: string[]) =>
+    Response.json({
+      models: names.map((name) => ({
+        name: `models/${name}`,
+        supportedGenerationMethods: ['bidiGenerateContent', 'generateContent'],
+      })),
+    });
+  let answers: (() => Response)[] = [];
+  const requests = catalogMock(() => answers.shift()!());
+  await secretStore('file', { home: path }).set('fixture', key);
+  const options = { cwd: path, home: path, port: 0 };
+  const text = async () =>
+    (await doctor(options)).filter(({ message }) => message.includes('text model'));
+  const live = () => models('gemini-live-1');
+
+  config('');
+  answers = [live, () => models('gemini-live-1', 'gemini-helium')];
+  expect(await text()).toEqual([
+    { status: 'OK', message: 'Google Gemini Live listed the text model gemini-helium.' },
+  ]);
+  answers = [live, () => models('gemini-live-1')];
+  expect(await text()).toMatchObject([{ status: 'FAIL' }]);
+  answers = [live, () => new Response(null, { status: 503 })];
+  expect(await text()).toEqual([
+    {
+      status: 'FAIL',
+      message: 'Could not load the text model list. Check the network and provider status.',
+    },
+  ]);
+
+  // A separate text model with titles and summaries off needs nothing from the voice key.
+  config(`conversation_titles=false
+[profile.summary]
+enabled=false
+[profile.dispatcher]
+adapter="openai"
+model="gpt-6-luna"`);
+  const before = requests.length;
+  answers = [live];
+  expect(await text()).toEqual([]);
+  expect(requests).toHaveLength(before + 1);
+});
+
 test('doctor reports a missing database table without repairing it', async () => {
   const path = home();
   const statePath = join(path, 'runtime.sqlite');

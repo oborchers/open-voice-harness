@@ -2537,6 +2537,7 @@ test('models preserve an unverified endpoint and automatically discover models o
   roles.dispatcher = {
     ...roles.dispatcher!,
     provider: 'OpenAI-compatible endpoint',
+    modelOrigin: 'defaults',
     choices: [{ model: 'text-default', label: 'Text default' }],
   };
   roles.callControl = { source: 'voice' };
@@ -2552,7 +2553,7 @@ test('models preserve an unverified endpoint and automatically discover models o
   };
   await settings(app);
   expect(reads.filter(Boolean)).toHaveLength(1);
-  expect(activePanel().textContent).toContain('OpenAI-compatible endpoint');
+  expect(activePanel().textContent).toContain('OpenAI-compatible endpoint · Built-in default');
   expect(activePanel().textContent).toContain(
     'Settings has no verified choices for this model and endpoint',
   );
