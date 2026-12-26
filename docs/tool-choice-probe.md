@@ -438,3 +438,21 @@ Commit `29cfdf2a`, models `gemini-live-1` and `gpt-live-1.1` with the reasoning 
   itself. The description of `query` and the name list were reworded afterwards.
 
 At least 0.57 USD was spent on these runs.
+
+### 2026-12-26, Gemini Live 1 over WebRTC, test build for the iPhone
+
+Commit `f3de7f19`, model `gemini-live-1`, spoken requests, headless Chromium.
+
+| Case       | Right result | First call right | Seconds to the answer |
+| ---------- | ------------ | ---------------- | --------------------- |
+| session-de | 1 of 1       | 1                | 2.5                   |
+| session-en | 1 of 1       | 1                | 5.1                   |
+| catalog-de | 1 of 1       | 1                | 5.5                   |
+| catalog-en | 1 of 1       | 1                | 6.7                   |
+
+| First answer | First answer complete | Second answer complete | First sound, first answer | First sound, second answer |
+| ------------ | --------------------- | ---------------------- | ------------------------- | -------------------------- |
+| German       | 1 of 1                | 1 of 1                 | 1.3 s                     | 2.4 s                      |
+| English      | 1 of 1                | 1 of 1                 | 1.0 s                     | 2.1 s                      |
+
+The calls on an iPhone are in [start of playback](iphone-call-test.md#start-of-playback).
