@@ -47,8 +47,10 @@ test('context batches material at the observed boundary and only the spoken batc
     context.boundary();
     context.inject(external('old', 'state', 'runtime'), 'silent');
     context.activity(true);
+    context.userInput();
     time.advance(0);
     context.activity(false);
+    time.advance(1000);
     context.inject(external('latest', 'state', 'runtime'), 'silent');
     context.inject(profileText('Read this notice.'), 'silent');
     const fragment = external('fragment', 'ask');
@@ -138,7 +140,7 @@ test('an input that its sender withdraws is left out, and speech holds back the 
   context.activity(false);
   context.tools(true);
   context.boundary();
-  time.advance(0);
+  time.advance(1000);
   expect(context.canSpeak).toBe(true);
   expect(context.available).toBe(false);
   context.tools(false);
@@ -252,4 +254,71 @@ test('a cut never separates the halves of a character, and a fitting text stays 
   expect(parts.map(utf8)).toEqual(parts);
   const quoted = JSON.stringify({ external: { text: 'b'.repeat(100_000) } });
   expect(geminiInputs([quoted]).map(({ content }) => content.length)).toEqual([1]);
+});
+
+test('a noise that Google does not recognize holds back only while it is heard', () => {
+  const { time, frames, context, listen } = fixture();
+  listen();
+  context.boundary();
+  context.activity(true);
+  context.inject(profileText('Waiting notice.'), 'spoken');
+  time.advance(60_000);
+  expect(frames).toEqual([]);
+  context.activity(false);
+  time.advance(999);
+  expect(frames).toEqual([]);
+  // The caller goes on, so the pause starts again.
+  context.activity(true);
+  time.advance(60_000);
+  context.activity(false);
+  context.activity(false);
+  time.advance(999);
+  expect(frames).toEqual([]);
+  time.advance(1);
+  expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
+});
+
+test("Google's end of turn counts although the page still hears something", () => {
+  const { time, frames, context, listen } = fixture();
+  listen();
+  context.busy();
+  context.activity(true);
+  context.boundary();
+  context.inject(profileText('Waiting notice.'), 'spoken');
+  time.advance(0);
+  expect(frames).toEqual([]);
+  context.activity(false);
+  time.advance(1000);
+  expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
+});
+
+test('a turn that Google opened outlasts a pause in the speech', () => {
+  const { time, frames, context, listen } = fixture();
+  listen();
+  context.boundary();
+  context.activity(true);
+  context.userInput();
+  context.inject(profileText('Waiting notice.'), 'spoken');
+  // The end of the interrupted answer arrives while the caller is still speaking.
+  context.boundary();
+  context.activity(false);
+  time.advance(60_000);
+  expect(frames).toEqual([]);
+  context.boundary();
+  time.advance(0);
+  expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
+});
+
+test("an answer that Google ends right after the caller's words releases the turn", () => {
+  const { time, frames, context, listen } = fixture();
+  listen();
+  context.boundary();
+  context.activity(true);
+  context.userInput();
+  context.inject(profileText('Waiting notice.'), 'spoken');
+  context.activity(false);
+  context.boundary();
+  time.advance(1000);
+  expect(frames).toEqual([input(['Waiting notice.'], 'queue')]);
+  context.close();
 });

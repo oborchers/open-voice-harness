@@ -33,7 +33,7 @@ export function startMcpServer(server: ReplacementServer, effects: Effect[], req
       const args = (call.params?.['arguments'] ?? {}) as Record<string, unknown>;
       effects.push({ tool: `${server.name}__${name}`, input: args });
       return respond({
-        result: { content: [{ type: 'text', text: server.answer(name, args) }] },
+        result: { content: [{ type: 'text', text: await server.answer(name, args) }] },
       });
     },
   });
