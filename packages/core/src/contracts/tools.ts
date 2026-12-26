@@ -66,9 +66,6 @@ export interface ToolInvocation {
     signal?: AbortSignal,
   ): Promise<ExternalEnvelope>;
 }
-export interface ToolService extends ToolRegistration, ToolInvocation {
-  definitions(): LiveTool[];
-}
 export interface ToolBoundary {
   envelope(input: ExternalInput): ExternalEnvelope;
   /** Stores everything that `work` records in one write. */

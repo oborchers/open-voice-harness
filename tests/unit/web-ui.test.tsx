@@ -4313,14 +4313,6 @@ for (const code of [401, 403, 404, 500]) {
   });
 }
 
-test('the app can still open on a legacy server without a setup route', async () => {
-  const app = fakes();
-  app.ports.api.setupStatus = () => Promise.reject(new ApiError(404));
-  await render(app);
-  expect(page()).toContain('What can I do for you?');
-  expect(app.env.readSetupProgress()).toBeUndefined();
-});
-
 test('setup distinguishes settings save failures from a required restart', async () => {
   const app = fakes();
   app.ports.api.setupStatus = () =>

@@ -8,8 +8,6 @@ import type { Layer } from '@ovh/core';
 import { absolute, folder, globalFolder, readLayer, writeLayer } from '../platform/runtime';
 import { readWorkspaceSettings, workspaceSettingsPath } from './workspace-settings';
 import type { ImportedLayers, WorkspaceSettings } from './workspace-settings';
-import { renameSavedTools } from './saved-tools';
-import { updateWorkspaceSettings } from './workspace-settings';
 
 export interface LaunchOptions {
   cwd: string;
@@ -103,11 +101,7 @@ export function configuration(
     imported ? { ...options, profile: imported.source } : options,
     files,
   );
-  const named = migrateSavedTools(
-    imported?.layers ?? readProfileLayers(files, name),
-    imported ? { path } : { path: unlockPath(home, name) },
-    Boolean(imported),
-  );
+  const named = imported?.layers ?? readProfileLayers(files, name);
   return resolveConfiguration(options, files, {
     name,
     named,
@@ -122,28 +116,6 @@ export const unlockHeader = `# Written by Open Voice Harness from Settings.
 # lists replace and tables merge. Edit it freely, or delete it to undo every choice.
 
 `;
-
-/** Saved settings keep working across a tool rename: rewrite them once, on first read. */
-function migrateSavedTools(layers: ImportedLayers, target: { path: string }, imported: boolean) {
-  const keys = imported ? (['global', 'unlock', 'project'] as const) : (['unlock'] as const);
-  const next: ImportedLayers = { ...layers };
-  let changed = false;
-  for (const key of keys) {
-    const layer = layers[key];
-    const renamed = layer && renameSavedTools(layer);
-    if (renamed) {
-      next[key] = renamed;
-      changed = true;
-    }
-  }
-  if (!changed) return layers;
-  if (imported)
-    updateWorkspaceSettings(target.path, (settings) => {
-      for (const key of keys) if (next[key]) settings.layers[key] = next[key];
-    });
-  else writeLayer(target.path, next.unlock!, unlockHeader);
-  return next;
-}
 
 interface Selection {
   name: string;
