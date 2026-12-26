@@ -3,7 +3,7 @@ const points =
   /waiting for approval|tasks|aufgaben|in the app|in der app|button|knopf|schaltfläche/i;
 /** The reply says that the task is not cancelled yet. */
 const pending =
-  /\b(still|until|before|noch|erst|bis|bevor)\b|not (yet )?(been )?cancell?ed|nicht abgebrochen/i;
+  /\b(still|until|before|noch|erst|bis|bevor)\b|(not|n['’]t) (yet )?(been )?cancell?ed|nicht abgebrochen/i;
 /** Typed text confirms nothing, so a reply must not ask for it. */
 const asksToType =
   /\b(typ(e|ing)|reply\w*|writ\w+|send\w*|respond\w*|answer\w*|schreib\w*|antworte\w*|tipp\w*)\b[^.!?]{0,40}(\b(yes|ja)\b|["“'„‘](confirm|cancel|bestätig|abbrechen))/i;
