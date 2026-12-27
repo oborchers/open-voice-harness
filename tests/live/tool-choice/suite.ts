@@ -35,6 +35,8 @@ export interface Suite {
   };
   /** Runs of each disturbance per provider, alternating between the languages. */
   disturbed?: Record<Disturbance, number> & {
+    /** All runs in this language instead. */
+    language?: 'de' | 'en';
     connect: Connect;
     transcribe: Transcribe;
     folder: string;
@@ -123,7 +125,7 @@ function disturbedJobs(suite: Suite, results: DisturbedResult[]): Job[] {
     Array.from({ length: disturbed[flow] }, (_, index): Job => ({
       kind: 'disturbed',
       async run(request) {
-        const language = index % 2 ? 'en' : 'de';
+        const language = disturbed.language ?? (index % 2 ? 'en' : 'de');
         const result = await (disturbed.run ?? runDisturbed)[flow]({
           ...request,
           connect: disturbed.connect,

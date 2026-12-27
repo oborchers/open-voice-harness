@@ -134,7 +134,7 @@ const defaults: ConfigLayer = {
       agent_start_failed: 'The start could not be confirmed.',
       agent_silent: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
       resume_unheard:
-        'The caller did not hear your last answer from the sentence on that starts with “{words}”, even if the conversation shows more of it as said. Say that sentence again, word for word, and go on until the whole answer is finished. ',
+        'Your last answer was cut off. The caller did not hear it from the sentence that starts with “{words}” on, although the conversation shows more of it as said. This is the case in which you repeat your own words: your very next words are “{words}”, then you go on sentence by sentence until the answer is finished. Do not go on where the text of the conversation ends and skip no sentence. ',
       resume_gap:
         'The connection dropped briefly and is back, so the caller can hear you again. {unheard}If the caller’s last words are still unanswered, answer them. Do not mention the connection. Do not start a tool call again that you already made. Its result arrives separately or its outcome is unknown.',
       resume_brief:

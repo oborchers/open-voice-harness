@@ -15,6 +15,7 @@ import { profileToml, replacementTiming, type Turn } from '../live/tool-choice/s
 import { record, settled, turn, type Runtime } from '../live/tool-choice/turn';
 import type { LiveEvent } from '@ovh/core/contracts';
 import { gptLiveModels } from '../../packages/live/src/gpt-capabilities';
+import type { DisturbedResult } from '../live/tool-choice/disturbed';
 import { runSuite, type Suite } from '../live/tool-choice/suite';
 
 const fake = { OPENAI_API_KEY: 'sk-made-up/openai+1', GEMINI_API_KEY: 'made-up-gemini-2' };
@@ -481,4 +482,38 @@ test('the offer table counts every outcome per provider', () => {
   const text = offerTable(offers, summaries);
   expect(text).toContain('CALLED');
   expect(text).toContain('gemini-live: 1/2 same turn, 0 next turn, 1 never');
+});
+
+test.each([
+  [undefined, ['de', 'en', 'de']],
+  ['en', ['en', 'en', 'en']],
+] as const)('disturbed runs with language %p speak %p', async (language, spoken) => {
+  const said: string[] = [];
+  await runSuite(
+    suite({
+      providers: ['gpt-live'],
+      runs: 0,
+      disturbed: {
+        interrupt: 0,
+        reconnect: 3,
+        ...(language ? { language } : {}),
+        connect: socketClient,
+        transcribe: () => Promise.resolve(''),
+        folder: '.',
+        run: {
+          interrupt: () => Promise.reject(new Error('Not asked for')),
+          reconnect: (request) => {
+            said.push(request.language);
+            const { provider, language } = request;
+            const cost = { knownUsd: 0, boundUsd: 0, costComplete: true, transcriptionUsd: 0 };
+            return Promise.resolve({
+              ...{ provider, language, flow: 'reconnect', hit: true, failures: [], errors: [] },
+              ...cost,
+            } as unknown as DisturbedResult);
+          },
+        },
+      },
+    }),
+  );
+  expect(said).toEqual([...spoken]);
 });

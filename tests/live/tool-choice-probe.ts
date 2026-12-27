@@ -23,7 +23,7 @@ import { withoutGitEnvironment } from '../../scripts/environment';
 const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
   [--provider ${providerIds.join(',')}] [--cases <ids or kinds>] [--runs 20]
   [--offer-runs 5] [--first-answer-runs 0] [--first-answer-language de|en]
-  [--interrupt-runs 0] [--reconnect-runs 0]
+  [--interrupt-runs 0] [--reconnect-runs 0] [--disturbed-language de|en]
   [--voices <ids of one provider>] [--model <model of one provider>]
   [--input ${inputModes.join('|')}] [--recordings <folder>]
   [--quiet <seconds>] [--replacement ${behaviours.join('|')}] [--record]
@@ -47,6 +47,7 @@ function options(argv: string[]) {
       'first-answer-language': { type: 'string' },
       'interrupt-runs': { type: 'string', default: '0' },
       'reconnect-runs': { type: 'string', default: '0' },
+      'disturbed-language': { type: 'string' },
       voices: { type: 'string' },
       model: { type: 'string' },
       'max-usd': { type: 'string' },
@@ -72,12 +73,13 @@ function options(argv: string[]) {
   // Voices are compared by ear, so all of them say the same sentence.
   const answerLanguage = (values['first-answer-language'] ?? (voices.length ? 'de' : undefined)) as
     'de' | 'en' | undefined;
+  const disturbedLanguage = values['disturbed-language'] as 'de' | 'en' | undefined;
   const replacement = values.replacement as Behaviour | undefined;
   const input = values.input as InputMode;
   const timing = waiting(replacement ? replacementTiming : liveTiming, values.quiet);
   if (
     !inputModes.includes(input) ||
-    ![undefined, 'de', 'en'].includes(answerLanguage) ||
+    ![answerLanguage, disturbedLanguage].every((one) => [undefined, 'de', 'en'].includes(one)) ||
     !values.report ||
     !values['max-usd'] ||
     providers.some((id) => !providerIds.includes(id)) ||
@@ -94,8 +96,8 @@ function options(argv: string[]) {
       (!(behaviours as readonly string[]).includes(replacement) ||
         values.record ||
         listened > 0)) ||
-    // A longer wait is for diagnosis. Release results are all made with the same one.
-    (values.quiet !== undefined && values.record)
+    // A longer wait or one language is for diagnosis. Release results are all made the same way.
+    (values.record && [values.quiet, disturbedLanguage].some((one) => one !== undefined))
   )
     throw new Error(usage);
   return {
@@ -106,6 +108,7 @@ function options(argv: string[]) {
     offerRuns,
     answerRuns,
     disturbedRuns,
+    ...(disturbedLanguage ? { disturbedLanguage } : {}),
     ...(answerLanguage ? { answerLanguage } : {}),
     voices,
     ...(values.model ? { model: values.model } : {}),
@@ -152,6 +155,7 @@ async function recordings({
   answerRuns,
   answerLanguage,
   disturbedRuns,
+  disturbedLanguage,
   input,
   folder,
   replacement,
@@ -159,7 +163,7 @@ async function recordings({
   if (input === 'typed' || replacement) return () => new Int16Array();
   const languages = (['de', 'en'] as const).slice(0, offerRuns);
   const disturbed = disturbances.flatMap((flow) =>
-    (['de', 'en'] as const)
+    (disturbedLanguage ? [disturbedLanguage] : (['de', 'en'] as const))
       .slice(0, disturbedRuns[flow])
       .flatMap((language) => [
         monthTask(language),
@@ -212,6 +216,7 @@ async function main(): Promise<number> {
     answerLanguage,
     voices,
     disturbedRuns,
+    disturbedLanguage,
     ...suite
   } = options(process.argv.slice(2));
   const made = stamp();
@@ -220,6 +225,7 @@ async function main(): Promise<number> {
     recording: await recordings({
       ...suite,
       disturbedRuns,
+      ...(disturbedLanguage && { disturbedLanguage }),
       answerRuns,
       ...(answerLanguage && { answerLanguage }),
     }),
@@ -239,6 +245,7 @@ async function main(): Promise<number> {
       ? {
           disturbed: {
             ...disturbedRuns,
+            ...(disturbedLanguage && { language: disturbedLanguage }),
             connect: recordingClient,
             transcribe: openaiTranscribe(() => keys.get(transcriptionKey)),
             folder: `${report.replace(/\.json$/, '')}-disturbed`,
