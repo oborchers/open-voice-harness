@@ -24,7 +24,7 @@ const people = (row: number, from = 'two', to = 'three') => [
 async function until(check: () => boolean | Promise<boolean>) {
   const end = Date.now() + 5000;
   while (!(await check())) {
-    if (Date.now() > end) throw new Error(`Never true: ${check}`);
+    if (Date.now() > end) throw new Error(`Never true: ${check.toString()}`);
     await Bun.sleep(20);
   }
 }

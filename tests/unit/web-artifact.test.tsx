@@ -1,6 +1,6 @@
 import type { Artifact, CallId, TranscriptEntry } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
-import { afterAll, afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import { conversationId, entry, fakes, record, session, snapshot, spoken } from './web-fakes';
 import type { Fakes } from './web-fakes';
 import { threadItems } from '../../apps/web/state/thread';
@@ -449,11 +449,12 @@ test('after scrolling by hand a change waits behind Show change', async () => {
     left: 0,
     width: 100,
   });
-  const bounds = Element.prototype.getBoundingClientRect;
-  Element.prototype.getBoundingClientRect = function () {
+  const bounds = spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: Element,
+  ) {
     if (this === scrolled) return rect(0, 100) as DOMRect;
     return rect(300 - scrolled.scrollTop, 20) as DOMRect;
-  };
+  });
   try {
     await push(() => {
       scrolled.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
@@ -466,7 +467,7 @@ test('after scrolling by hand a change waits behind Show change', async () => {
     await push(() => app.env.tick());
     expect([glows(), reports(app), named('Show change')]).toEqual([true, 1, undefined]);
   } finally {
-    Element.prototype.getBoundingClientRect = bounds;
+    bounds.mockRestore();
   }
 });
 
