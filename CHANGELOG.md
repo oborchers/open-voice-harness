@@ -5,6 +5,7 @@
 ### Multi-select questions of an agent can be answered
 
 - A question of a Claude agent that allows several choices took only the own answer. Every picked choice was rejected. Voice and typed replies now answer it.
+- Such a question is now answered on screen as well: the choices show by their titles, one or several, with the own answer under them. It used to say "Answer by voice".
 - Selections are held to their choices (`enum`, `oneOf` and `anyOf` with `const`) and to `minItems` and `maxItems`. A single choice that the question does not list is now rejected.
 
 ### See where a task stopped

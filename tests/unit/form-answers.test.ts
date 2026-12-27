@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { PendingInputs, StateAttention } from '@ovh/core';
 import type { JsonValue, PendingInput, RequestAnswer } from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
+import { formContent, formFields } from '../../apps/web/state/forms';
 import { answer } from '../../packages/agents/src/answer';
 import forms from '../fixtures/elicitation-forms.json';
 import { timers } from './agent-helper';
@@ -88,7 +89,10 @@ test('a question of codex-acp takes a listed choice with its note', async () => 
   await accepts(forms.codexAsk, { database: 'None of the above', database_note: 'DuckDB' });
   await rejects(forms.codexAsk, { database: 'DuckDB' });
   await rejects(forms.codexAsk, { database_note: 'DuckDB' });
-  const named = { type: 'object', properties: { checks: { type: 'array', items: forms.codexNamedItems } } };
+  const named = {
+    type: 'object',
+    properties: { checks: { type: 'array', items: forms.codexNamedItems } },
+  };
   await accepts(named, { checks: ['lint', 'unit'] });
   await rejects(named, { checks: ['Lint'] });
 });
@@ -118,4 +122,42 @@ test('every selection shape of an MCP form is held to its choices and counts', a
     await rejects(schema, { pick: ['a', 'b', 'c'] });
     await rejects(schema, { pick: ['d'] });
   }
+});
+
+test('the screen offers the choices by title and sends only a complete answer', () => {
+  const form = formFields(forms.claudeTwo)!;
+  expect(form.map(({ kind, label }) => [kind, label])).toEqual([
+    ['one', 'Database'],
+    ['text', 'Other'],
+    ['many', 'Checks'],
+    ['text', 'Other'],
+  ]);
+  expect(formContent(form, {})).toBeUndefined();
+  expect(
+    formContent(form, {
+      question_0: { picked: [1], written: '' },
+      question_0_custom: { picked: [], written: '  ' },
+      question_1: { picked: [1, 0], written: '' },
+    }),
+  ).toEqual({ question_0: 'Postgres', question_1: ['Lint', 'Unit tests'] });
+  const note = { database_note: { picked: [], written: 'DuckDB' } };
+  expect(formContent(formFields(forms.codexAsk)!, note)).toBeUndefined();
+
+  const counted = formFields({
+    properties: {
+      pick: { type: 'array', minItems: 2, items: { type: 'string', enum: ['a', 'b'] } },
+      named: { type: 'string', enum: ['x'], enumNames: ['Ex'] },
+    },
+  })!;
+  expect(counted[1]!.options).toEqual([{ value: 'x', label: 'Ex', detail: '' }]);
+  expect(formContent(counted, { pick: { picked: [0], written: '' } })).toBeUndefined();
+  expect(formContent(counted, { pick: { picked: [0, 1], written: '' } })).toEqual({
+    pick: ['a', 'b'],
+  });
+
+  expect(formFields({ properties: { path: { type: 'string' } } })).toBeUndefined();
+  expect(
+    formFields({ properties: { flag: { type: 'boolean' }, pick: { enum: ['a'] } } }),
+  ).toBeUndefined();
+  expect(formFields(undefined)).toBeUndefined();
 });
