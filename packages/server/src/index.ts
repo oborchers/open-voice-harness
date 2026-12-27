@@ -9,6 +9,7 @@ export {
 } from './bootstrap';
 export type { LaunchOptions } from './bootstrap';
 export { report, formatReport, exportReportAudio } from './bootstrap/report';
+export { trace } from './bootstrap/trace';
 export { endCall } from './bootstrap/call-control';
 export { setSecret } from './bootstrap/secrets';
 export { launch } from './bootstrap/launch';
