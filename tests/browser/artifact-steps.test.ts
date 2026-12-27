@@ -219,8 +219,8 @@ async function enlarges(stage: Stage, engine: BrowserType, layout: Size) {
 
 /** A second screen follows a tap and keeps the place where it reads. */
 async function followsElsewhere(stage: Stage, layout: Size) {
-  const { browser, runtime, panel } = stage;
-  const other = await visit(browser, runtime.url, layout as Layout);
+  const { browser, panel, page } = stage;
+  const other = await visit(browser, page.url(), layout as Layout);
   const there = panelOf(other);
   await there.locator('.steps').waitFor();
   await until(async () => (await counter(there))!.startsWith('Step 5 of'));
