@@ -59,6 +59,10 @@ export const checksumFiles = {
     'apps/web/platform/microphones.ts',
     'apps/web/platform/audio-recovery.ts',
     'apps/web/platform/ducking-devices.ts',
+    // The call waits for the ready sound, and the worklet and the detector load from these paths.
+    'apps/web/platform/assets.ts',
+    'apps/web/platform/audio-clock.ts',
+    'apps/web/platform/earcons.ts',
     // Voice detection and the microphone's way to it, which gate the microphone and the output.
     'apps/web/platform/model.ts',
     'apps/web/worklet.ts',

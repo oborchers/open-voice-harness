@@ -9,9 +9,7 @@ const watched = /^(?:packages\/server\/src\/ingress|apps\/web\/platform)\//;
 
 /** Reached from a call, and no recorded result depends on them. */
 const leftOut = {
-  'sounds that the page plays by itself, none reaches the model': [
-    'apps/web/platform/audio-clock.ts',
-    'apps/web/platform/earcons.ts',
+  'only signals the working sound, which neither the model nor the call waits for': [
     'packages/server/src/ingress/work-signal.ts',
   ],
   'only records what happened': [
@@ -29,10 +27,7 @@ const leftOut = {
     'apps/web/platform/history-read.ts',
     'apps/web/platform/inbox-api.ts',
   ],
-  'addresses of pages and shipped files': [
-    'apps/web/platform/assets.ts',
-    'apps/web/platform/paths.ts',
-  ],
+  'addresses of pages': ['apps/web/platform/paths.ts'],
   'settings routes, agent jobs and the MCP protocol of other clients': [
     'packages/server/src/ingress/capabilities.ts',
     'packages/server/src/ingress/mcp-jobs.ts',
