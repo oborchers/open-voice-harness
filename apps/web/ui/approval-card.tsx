@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { UserRequestAnswer } from '@ovh/core/contracts';
 import { written } from '../state/approvals';
 import type { ApprovalChoice, ApprovalView } from '../state/approvals';
+import { ApprovalForm } from './approval-form';
 import { Button, IconButton } from './button';
 
 export type Answer = (answer: UserRequestAnswer) => Promise<void>;
@@ -126,6 +127,8 @@ export function ApprovalCard({ approval, answer }: { approval: ApprovalView; ans
             </p>
           )}
         </>
+      ) : answer && approval.form ? (
+        <ApprovalForm id={approval.id} form={approval.form} answer={answer} />
       ) : answer && approval.reply ? (
         <Reply approval={approval} answer={answer} />
       ) : (
