@@ -1,11 +1,15 @@
-import type { ForwardedAttachment, JsonValue, McpObservation } from '@ovh/core/contracts';
+import {
+  operationTraceId,
+  type ForwardedAttachment,
+  type JsonValue,
+  type McpObservation,
+} from '@ovh/core/contracts';
 
 export const operationIdKey = 'io.github.oborchers.open-voice-harness/operationId';
 export const conversationIdKey = 'io.github.oborchers.open-voice-harness/conversationId';
 export const attachmentsKey = 'io.github.oborchers.open-voice-harness/attachments';
 /** The protocol allows at most this many references. */
 export const attachmentLimit = 10;
-const operationLimit = 256;
 
 export interface DiagnosticAttempt {
   traceId: string;
@@ -28,24 +32,18 @@ function hex(bytes: number): string {
 }
 
 /**
- * One trace ID per operation while the process runs, one new span ID per request attempt.
- * A restart may begin a new trace. The operation ID stays the original call ID.
+ * One trace ID per operation, computed from its ID and so the same after a restart and in the
+ * OpenTelemetry export. One new span ID per request attempt.
  * Trace flags stay 00: nothing here samples or promises that the trace is recorded.
  */
 export class DiagnosticContext {
-  private readonly traces = new Map<string, string>();
   /** The conversation ID is the public conv_ ID of the conversation that owns the call. */
   attempt(
     operationId: string,
     conversationId?: string,
     attachments?: readonly ForwardedAttachment[],
   ): DiagnosticAttempt {
-    let traceId = this.traces.get(operationId);
-    if (!traceId) {
-      traceId = hex(16);
-      if (this.traces.size >= operationLimit) this.traces.delete(this.traces.keys().next().value!);
-      this.traces.set(operationId, traceId);
-    }
+    const traceId = operationTraceId(operationId) ?? hex(16);
     const spanId = hex(8);
     return {
       traceId,

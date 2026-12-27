@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The export follows a task to its late result
+
+- The optional [OpenTelemetry export](docs/telemetry.md) now follows a tool call or agent task to the end: the receipt of a server, the finished task, the notice, each delivery attempt, the handover to the voice model, its acknowledgment and a later read. Status polls are not exported.
+- **Renamed for your receiver:** a server that answers with a task handle is now `tool.accepted`. It was `tool.succeeded`, which looked like the end. The result is `task.completed`, `task.failed`, `task.cancelled`, `task.expired` or `task.unknown`.
+- One trace holds all of it, also after a restart. Its ID is computed from the `call_` ID, and an MCP server with diagnostic context gets the same ID in `traceparent`. New attributes: `ovh.stage`, `ovh.task.id`, `ovh.task.kind`, `ovh.message.id`, `ovh.attempt.id`, `ovh.mcp.delivery` and `ovh.fetch.operation.id`.
+- The export stays off unless you switch it on, and carries no texts.
+
 ### See why a call stayed silent
 
 - `ovh trace --calls` lists the newest 20 voice calls with the furthest proof, the first missing one and the times from the tap to the open microphone, the prepared audio and the ready provider. `ovh trace <call ID>` shows microphone, connections, model errors, sound on the device and the tool calls of one call, also without any tool call. A browser that gives up a start now tells the server why. See [trace of a voice call](docs/runtime-contract.md#trace-of-a-voice-call).

@@ -156,11 +156,11 @@ arguments or duplicate detection.
 For `tools/call`, `tasks/get` and `tasks/cancel` the request then carries
 three keys in `params._meta`:
 
-| Key                                                     | Value                                                                                                                                                 |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `traceparent`                                           | W3C Trace Context, version `00`, trace flags `00`. A new span ID for every request attempt.                                                           |
-| `io.github.oborchers.open-voice-harness/operationId`    | The original `call_` ID. It stays the same for every status check and for a cancel, also after a restart.                                             |
-| `io.github.oborchers.open-voice-harness/conversationId` | The public `conv_` ID of the conversation that owns the call. No title and no text. It is the same for `tools/call`, every status check and a cancel. |
+| Key                                                     | Value                                                                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `traceparent`                                           | W3C Trace Context, version `00`, trace flags `00`. The trace ID is computed from the `call_` ID, also in the [export](telemetry.md). New span ID per request. |
+| `io.github.oborchers.open-voice-harness/operationId`    | The original `call_` ID. It stays the same for every status check and for a cancel, also after a restart.                                                     |
+| `io.github.oborchers.open-voice-harness/conversationId` | The public `conv_` ID of the conversation that owns the call. No title and no text. It is the same for `tools/call`, every status check and a cancel.         |
 
 OVH sets the conversation ID itself; the model never supplies it. A call
 started from a conversation that is not the selected one carries that

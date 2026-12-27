@@ -62,7 +62,7 @@ export function toolObservation(event: Event): ToolObservation | undefined {
     operationId,
     phase: phase as ToolPhase,
     timeMs,
-    tool: builtins.has(name) ? 'builtin' : 'external',
+    tool: toolClass(name),
     mode: inputMode(scope),
     ...(typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
       ? { durationMs }
@@ -70,7 +70,11 @@ export function toolObservation(event: Event): ToolObservation | undefined {
   };
 }
 
-function inputMode(scope: unknown): ToolObservation['mode'] {
+export function toolClass(name: unknown): ToolObservation['tool'] {
+  return typeof name === 'string' && builtins.has(name) ? 'builtin' : 'external';
+}
+
+export function inputMode(scope: unknown): ToolObservation['mode'] {
   if (typeof scope !== 'string') return 'unknown';
   if (scope.startsWith('live:')) return 'voice';
   if (scope === 'typed') return 'text';

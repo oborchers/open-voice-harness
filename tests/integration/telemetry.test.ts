@@ -97,7 +97,7 @@ test('typed HTTP request exports its actual committed failed tool through the co
   }
 });
 
-for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
+for (const mode of ['absent', 'disabled', 'enabled', 'stalled', 'missing'] as const) {
   test(`compiled extracted program: ${mode}, ambient variables and usable agent tool`, async () => {
     const root = mkdtempSync(join(tmpdir(), 'ovh-telemetry-native-'));
     const bodies: ExportBody[] = [];
@@ -124,10 +124,11 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
       },
     });
     const model = syntheticModel(mode === 'stalled' ? 100 : 1);
+    // Nothing listens on port 9, which stands for a receiver that is not there.
     const home = syntheticConfig(
       root,
       model.url,
-      collector.url.origin,
+      mode === 'missing' ? 'http://127.0.0.1:9' : collector.url.origin,
       mode === 'absent' ? undefined : mode !== 'disabled',
     );
     const extract = Bun.spawnSync([
@@ -167,14 +168,34 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
       if (mode === 'enabled') {
         const spans = await until(
           () => spansOf(bodies),
-          (items) => items.some((item) => item.name === 'tool.failed'),
+          (items) => items.some((item) => item.name === 'task.completed'),
         );
-        expect(spans.map((span) => span.name)).toEqual([
+        const tools = spans.filter((span) => span.name.startsWith('tool.'));
+        expect(tools.map((span) => span.name)).toEqual([
           'tool.requested',
           'tool.running',
           'tool.failed',
         ]);
+        const task = spans.filter((span) => span.name.startsWith('task.'));
+        expect(task.map((span) => span.name)).toEqual([
+          'task.submitted',
+          'task.running',
+          'task.completed',
+        ]);
+        expect(new Set(task.map((span) => span.traceId)).size).toBe(1);
         expect(JSON.stringify(bodies)).not.toContain('canary');
+      } else if (mode === 'missing') {
+        await until(
+          () => {
+            try {
+              return readFileSync(join(home, 'state/server.log'), 'utf8');
+            } catch {
+              return '';
+            }
+          },
+          (value) => /OVH telemetry losses/.test(value),
+        );
+        expect((await fetch(new URL('/v1/session', url))).status).toBe(200);
       } else if (mode === 'stalled') {
         const log = await until(
           () => {

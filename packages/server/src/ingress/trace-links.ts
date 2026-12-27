@@ -56,7 +56,7 @@ export interface Subject {
 const kinds = ['call', 'task', 'msg', 'att', 'req', 'txt'] as const;
 
 /** The task that an `agent_submit` result names in its own field. */
-function submittedTask(call: Call): string | undefined {
+export function submittedTask(call: Call): string | undefined {
   const data = call.data as unknown as ToolCallData;
   if (data.name !== 'agent_submit' || !data.result) return;
   try {
