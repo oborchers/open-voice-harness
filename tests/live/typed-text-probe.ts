@@ -16,6 +16,7 @@ import type { JsonValue, LiveTool, ModelHttp, ModelTurn, SessionId } from '@ovh/
 import { modelPrice } from '../../packages/live/src/model-pricing';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, digest, identity } from '../../packages/server/src/platform/runtime';
+import { book } from './tool-choice/ledger';
 import { sendsToApp } from './typed-cancel-verdict';
 import { answersWithoutRecording } from './typed-recording-verdict';
 import { recapQuestion, recapResults, seedRecap } from './typed-recap';
@@ -424,6 +425,7 @@ try {
   );
   if (values.execute) {
     if (!process.env[selected.key]) throw new Error(`Set ${selected.key}`);
+    const settle = book('typed-text', live, maxUsd);
     const results: JsonValue[] = [];
     for (const scenario of scenarios) {
       const result = await run(scenario, store, sessionId).catch((error: unknown) => ({
@@ -434,6 +436,7 @@ try {
       results.push(result);
       console.log(JSON.stringify(result));
     }
+    settle(spentUsd);
     const summary = { model, requests, spentUsd, results };
     console.log(JSON.stringify({ requests, spentUsd }));
     if (values.report) writeFileSync(values.report, JSON.stringify(summary, null, 2));

@@ -13,13 +13,14 @@ The probes exist. This skill says which one to use and how to believe its answer
 
 - For a release, do every free check and the fresh installation first. The paid check is the last
   step before the tag, see "Before a version" in the release check.
-- Paid runs need the owner's approval, which can be standing. The limits are 5 USD per check and
-  20 USD per month. Always pass `--max-usd`. If approval or keys are missing, prepare the command
-  and stop.
+- Paid runs need the owner's approval, which can be standing. The limits are 5 USD per version and
+  20 USD per month, held by the [spend record](../../../docs/release-live-check.md#cost) that every
+  paid probe books into. Never switch a limit off without the owner. Pass `--max-usd` to every run
+  but `--release`. If approval or keys are missing, prepare the command and stop.
 - Keys go only into the environment of the probe. Never print, log or store them.
 - Rehearse for free where the probe can. Cases and offer runs take `--replacement faithful`, the
   waiting cases take a plain `--replacement`. The first answer, interruption, lost connection and
-  `--record` have no rehearsal.
+  `--release` have no rehearsal.
 - The probes for typed messages and for titles and summaries send nothing without `--execute`. Their
   dry run ends well and has measured nothing: look for `"executed":true` or the results.
 - Check the commit and the working tree of the checkout you measure, then build. Write the commit
@@ -52,9 +53,7 @@ Measure **both providers**. A sentence that helps one can hurt the other.
    count: "7 of 8", never "works".
 4. **German and English, spoken.** Add typed runs when typed input takes another path.
 5. **In parallel, one report each.** At most two processes at a time. Start long runs in the
-   background and put no `timeout` around them. It ends the probe without a report. Never use
-   `--record` in parallel, because the processes overwrite each other's results. Record all reports once at the
-   end with `--record-reports`.
+   background and put no `timeout` around them. It ends the probe without a report.
 6. **Control cases.** After a change to instructions or tools, also run the kinds that you did not
    mean to change.
 
@@ -97,8 +96,11 @@ Open the report and the recording before you change anything. A failed run has o
 - Put current findings into "What we know" in the probe document: date, commit, models, runs, result
   and what follows from it. Replace a finding that no longer holds. Git keeps the old one.
 - Put the numbers into the pull request, also when there was no gain, and name what was not measured.
-- Release results go into `tests/live/results/` with `--record` or `--record-reports`, from a clean
-  checkout only. Only an exception that the owner approved is written by hand, with the one version
-  that it is for.
+- Release results come from `--release` alone, which measures what is missing, from a clean
+  checkout only, and writes `tests/live/results/`. A check without a miss is 88 runs and counts
+  about 1.90 USD. Never edit a result: a miss stays until the code changes. Only an exception that the
+  owner approved is written by hand, with the one version that it is for.
+- A passed check says that no plain fault showed, not that a case hits reliably, see
+  [what the check does not show](../../../docs/release-live-check.md#what-the-check-does-not-show).
 - No keys, private names or real conversations in reports, fixtures or documents.
 - Say what a headless browser cannot show: a phone, a loudspeaker, a real loss of the radio.

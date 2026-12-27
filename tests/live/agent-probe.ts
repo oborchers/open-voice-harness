@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { start } from '@ovh/server';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue } from '@ovh/core/contracts';
+import { book } from './tool-choice/ledger';
 
 const root = resolve(process.argv[2] ?? '');
 const adapter = process.argv[3];
@@ -23,6 +24,8 @@ const home = join(root, 'probe-home'),
   evidence = join(root, 'mcp-evidence.jsonl');
 if (existsSync(join(home, 'config.toml')))
   throw new Error('Probe already ran here; no automatic paid retry');
+// The agent reports no cost and has no cap, so this estimate stays booked.
+book('agent', 'coding agent', 1);
 mkdirSync(home, { recursive: true });
 mkdirSync(skill, { recursive: true });
 if (spawnSync('git', ['init', root]).status !== 0) throw new Error('Disposable Git init failed');

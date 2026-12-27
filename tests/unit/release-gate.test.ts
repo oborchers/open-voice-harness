@@ -1,13 +1,13 @@
 /** The release check against stale, missing and failed results. Nothing is sent or paid. */
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { changedParts, checksum, checksums, type Checksum } from '../../scripts/release-checksum';
 import { adapterFiles, commonFiles, connectionFiles, flowFiles } from '../../scripts/release-files';
 import { liveAdapterDefinitions } from '@ovh/live';
 import { gate, liveProviders } from '../../scripts/release-gate';
-import { record, type Report, type SlotResult } from '../../scripts/release-results';
+import { readResults, writeResults, type SlotResult } from '../../scripts/release-results';
 import { coreFlows, coreSlots, flowRuns, type FlowRun } from '../live/tool-choice/flows';
 import type { OfferResult } from '../live/tool-choice/offer';
 import { newSetup } from '../live/tool-choice/new-setup';
@@ -61,12 +61,35 @@ const passing = (provider: FlowRun['provider'] = 'gpt-live'): FlowRun[] =>
       costComplete: true,
     })),
   );
-const report = (runs: FlowRun[], made = stamp): Report => ({
-  stamp: made,
-  replacement: null,
-  runs,
-});
-
+/** Writes the results that these runs give, as the release mode saves them. */
+function record(runs: FlowRun[], path: string, made = stamp, released = version): void {
+  const results = new Map<string, SlotResult>();
+  for (const run of runs) {
+    const { flow } = coreSlots().find((slot) => slot.case === run.case)!;
+    const key = `${run.case} ${run.input}`;
+    const known = results.get(key) ?? {
+      flow,
+      case: run.case,
+      input: run.input,
+      model: run.model,
+      version: released,
+      date: made.date,
+      commit: made.commit,
+      checksum: made.checksums[`${run.provider}/${flow}`]!,
+      runs: 0,
+      hits: 0,
+      unknown: 0,
+      costUsd: 0,
+      costComplete: true,
+    };
+    known.runs++;
+    known.hits += Number(run.hit);
+    results.set(key, known);
+  }
+  const file = readResults(runs[0]!.provider, path);
+  file.results = [...results.values()];
+  writeResults(file, path);
+}
 function folder<T>(use: (path: string) => T): T {
   const path = mkdtempSync(join(tmpdir(), 'ovh-release-'));
   try {
@@ -77,9 +100,6 @@ function folder<T>(use: (path: string) => T): T {
 }
 const check = (path: string, now = current, released = version) =>
   gate({ providers: ['gpt-live'], folder: path, checksum: now, version: released });
-const stored = (path: string) =>
-  JSON.parse(readFileSync(join(path, 'gpt-live.json'), 'utf8')) as { results: SlotResult[] };
-
 test('every live provider of the product has a probe and needs a result', () => {
   expect(liveProviders()).toEqual([...providerIds]);
   folder((path) => {
@@ -93,7 +113,7 @@ test('every live provider of the product has a probe and needs a result', () => 
 
 test('passes with every core flow, each of them probed', () => {
   folder((path) => {
-    record([report(passing())], path);
+    record(passing(), path);
     const outcome = check(path);
     expect(outcome.open).toEqual([]);
     expect(outcome.lines[1]).toStartWith(`gpt-live: ${coreSlots().length} of `);
@@ -107,7 +127,7 @@ test('passes with every core flow, each of them probed', () => {
 
 test('the media connection makes only the flows that check it stale', () => {
   folder((path) => {
-    record([report(passing())], path);
+    record(passing(), path);
     const { open, lines } = check(path, state({ connection: 'n2' }));
     expect(open).toEqual(['gpt-live']);
     expect(lines.filter((line) => line.includes('stale'))).toEqual(
@@ -127,14 +147,14 @@ test('stops on a stale, a missing, a short and a failed result and names each', 
       if (run.case === 'own-de') return [];
       return run.case === 'session-de' && run.input === 'typed' ? { ...run, hit: false } : run;
     });
-    const once = runs.findIndex((run) => run.case === 'none-en' && run.input === 'speech');
-    runs.splice(once, 1);
-    record([report(runs)], path);
+    const none = (run: FlowRun) => run.case === 'none-en' && run.input === 'speech';
+    record([...runs.filter((run) => !none(run)), runs.find(none)!], path);
     const lines = check(path).lines;
     expect(check(path).open).toEqual(['gpt-live']);
     expect(lines).toContain('  own-de speech: not checked, no result');
-    expect(lines).toContain('  session-de typed: failed this case, 0 of 3 runs hit, 2 needed');
-    expect(lines).toContain('  none-en speech: not checked, only 2 of 3 runs');
+    expect(lines).toContain('  session-de typed: failed, 0 of 3 runs hit');
+    expect(lines).toContain('  session, all cases and inputs: FAILED the flow, 9 of 12 runs hit');
+    expect(lines).toContain('  none-en speech: not checked, only 1 of 2 runs');
     const stale = check(path, state({ adapters: 'a2', tools: 't2' })).lines;
     expect(stale).toContain(
       '  catalog-de speech: stale, changed since the run of 2030-01-02: tools, adapters',
@@ -163,41 +183,33 @@ const missing = (flow: string, misses: number) =>
   );
 const judged = (runs: FlowRun[]) =>
   folder((path) => {
-    record([report(runs)], path);
+    record(runs, path);
     return check(path);
   });
 
-test('holds each flow to its total over all cases and inputs, above the floor of a case', () => {
+test('holds each flow to its total over all cases and inputs', () => {
   expect(judged(missing('session', 1)).open).toEqual([]);
   const two = judged(missing('session', 2));
   expect(two.open).toEqual(['gpt-live']);
   expect(two.lines).toContain(
-    '  session, all cases and inputs: failed the flow, 10 of 12 runs hit, 11 needed',
+    '  session, all cases and inputs: FAILED the flow, 10 of 12 runs hit',
   );
-  expect(two.lines.join('\n')).not.toContain('failed this case');
   expect(judged(missing('offer', 2)).open).toEqual([]);
   expect(judged(missing('offer', 3)).lines).toContain(
-    '  offer, all cases and inputs: failed the flow, 5 of 8 runs hit, 6 needed',
+    '  offer, all cases and inputs: FAILED the flow, 5 of 8 runs hit',
   );
 });
 
-test('leaves an excepted case out of the total and scales it with more runs', () => {
+test('leaves an excepted case out and shrinks the allowed misses with it', () => {
   folder((path) => {
     const exceptions = [{ case: 'session-de', input: 'typed', version, reason: 'Known open bug.' }];
     writeFileSync(join(path, 'gpt-live.json'), JSON.stringify({ exceptions }));
     const typed = coreSlots().filter((slot) => slot.flow === 'session' && slot.input === 'typed');
-    record([report(missed(passing(), ...typed))], path);
+    record(missed(passing(), ...typed), path);
     expect(check(path).lines).toContain(
-      '  session, all cases and inputs: failed the flow, 8 of 9 runs hit, 9 needed',
+      '  session, all cases and inputs: FAILED the flow, 8 of 9 runs hit',
     );
   });
-  // Twice the runs: 24 of each flow need 22 hits.
-  const twice = passing().flatMap((run) => (run.case.startsWith('own-') ? [run, run] : run));
-  const own = coreSlots().filter((slot) => slot.flow === 'own');
-  expect(judged(missed(twice, ...own.slice(0, 2))).open).toEqual([]);
-  expect(judged(missed(twice, ...own.slice(0, 3))).lines).toContain(
-    '  own, all cases and inputs: failed the flow, 21 of 24 runs hit, 22 needed',
-  );
 });
 
 test('an exception with a reason lets one case through and stays visible', () => {
@@ -205,13 +217,16 @@ test('an exception with a reason lets one case through and stays visible', () =>
     const file = join(path, 'gpt-live.json');
     const exceptions = [{ case: 'session-de', input: 'typed', version, reason: 'Known open bug.' }];
     writeFileSync(file, JSON.stringify({ provider: 'gpt-live', exceptions }));
-    record([report(passing().filter((run) => run.case !== 'session-de'))], path);
+    record(
+      passing().filter((run) => run.case !== 'session-de'),
+      path,
+    );
     let lines = check(path).lines;
     expect(lines).toContain(
       '  session-de typed: EXCEPTION, not counted as passed: Known open bug.',
     );
     expect(lines).toContain('  session-de speech: not checked, no result');
-    record([report(passing())], path);
+    record(passing(), path);
     lines = check(path).lines;
     expect(check(path).open).toEqual([]);
     expect(lines[1]).toContain('1 excepted');
@@ -230,15 +245,10 @@ test('an exception with a reason lets one case through and stays visible', () =>
 
 test('takes no result of another model than the one of a new setup', () => {
   folder((path) => {
-    const runs = passing();
-    record([report(runs)], path);
-    const file = join(path, 'gpt-live.json');
-    const before = readFileSync(file, 'utf8');
-    const other = runs.map((run) => ({ ...run, model: 'gpt-live-1.1' }));
-    expect(() => record([report(other)], path)).toThrow('Runs with gpt-live-1.1');
-    expect(readFileSync(file, 'utf8')).toBe(before);
-
-    writeFileSync(file, before.replaceAll(newSetup('gpt-live').model, 'gpt-live-1.1'));
+    record(
+      passing().map((run) => ({ ...run, model: 'gpt-live-1.1' })),
+      path,
+    );
     const { open, lines } = check(path);
     expect(open).toEqual(['gpt-live']);
     expect(lines).toContain(
@@ -247,39 +257,14 @@ test('takes no result of another model than the one of a new setup', () => {
   });
 });
 
-test('adds up parallel partial runs, replaces only what they hold and keeps no content', () => {
+test('keeps a failure of this version in sight after the code changed', () => {
   folder((path) => {
-    record([report(passing())], path);
-    const one = passing().find((run) => run.case === 'none-de' && run.input === 'typed')!;
-    record([report([{ ...one, hit: false }]), report([one, one, one])], path);
-    const results = stored(path).results;
-    expect(results).toHaveLength(coreSlots().length);
-    expect(results.find((entry) => entry.case === 'none-de' && entry.input === 'typed')).toEqual({
-      flow: 'none',
-      case: 'none-de',
-      input: 'typed',
-      model: newSetup('gpt-live').model,
-      date: stamp.date,
-      commit: stamp.commit,
-      checksum: current('gpt-live', 'none'),
-      runs: 4,
-      hits: 3,
-      threshold: 3,
-      costUsd: 0.04,
-      costComplete: true,
-    });
-    const other = stampOf(state({ flows: 'f2' }));
-    expect(() => record([report([one]), report([one], other)], path)).toThrow('different states');
-    expect(() => record([{ ...report([one]), replacement: 'faithful' }], path)).toThrow(
-      'no live result',
+    record(missing('session', 2), path);
+    const changed = state({ tools: 't2' });
+    expect(check(path, changed).lines).toContain(
+      '  session: failed before on abc (2030-01-02), 10 of 12 runs hit, the code changed since',
     );
-    expect(() => record([{ ...report([one]), quietMs: 20000 }], path)).toThrow('another time');
-    expect(() => record([{ replacement: null, runs: [one] } as unknown as Report], path)).toThrow(
-      'without a checksum',
-    );
-    expect(() => record([report([one], { ...stamp, clean: false })], path)).toThrow(
-      'uncommitted changes',
-    );
+    expect(check(path, changed, '1.2.4').lines.join('\n')).not.toContain('failed before');
   });
 });
 
@@ -331,7 +316,10 @@ test('an exception counts for its own version only', () => {
       { case: 'session-de', input: 'typed', version: '0.15.0', reason: 'Known open bug.' },
     ];
     writeFileSync(file, JSON.stringify({ exceptions }));
-    record([report(passing().filter((run) => run.case !== 'session-de'))], path);
+    record(
+      passing().filter((run) => run.case !== 'session-de'),
+      path,
+    );
     expect(check(path, current, '0.15.0').lines).toContain(
       '  session-de typed: EXCEPTION, not counted as passed: Known open bug.',
     );
@@ -419,7 +407,7 @@ function staleAfter(change: (put: (path: string, text: string) => void) => void)
     const root = join(path, 'tree');
     const { put } = tree(root);
     const now: Current = (provider, flow) => checksum(provider as FlowRun['provider'], flow, root);
-    for (const provider of providerIds) record([report(passing(provider), stampOf(now))], path);
+    for (const provider of providerIds) record(passing(provider), path, stampOf(now));
     expect(gate({ folder: path, checksum: now, version }).open).toEqual([]);
     change(put);
     return providerIds.flatMap((provider) =>

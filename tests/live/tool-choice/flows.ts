@@ -22,14 +22,16 @@ export interface CoreFlow {
    */
   connection?: true;
   /**
-   * The probe of the flow: its cases, its inputs where not both, the least runs of each case and
-   * input, and how many of them must hit, so that no case fails altogether. `total` is the
-   * stricter bar over all cases and inputs together. A flow without a probe is planned and counts
-   * as not checked.
+   * The probe of the flow: its cases, its inputs where not both, the runs of each case and input
+   * in the first stage and in both stages together, and how many of them must hit, so that no case
+   * fails altogether. `total` is the stricter bar over all cases and inputs together. A first stage
+   * without a miss passes, see `release-rule.ts`. A flow without a probe is planned and counts as
+   * not checked.
    */
   probe?: {
     cases: string[];
     inputs?: InputMode[];
+    first: number;
     runs: number;
     minHits: number;
     total: { runs: number; minHits: number };
@@ -38,6 +40,7 @@ export interface CoreFlow {
 
 const scored = (kind: string) => ({
   cases: probeCases.filter((probe) => probe.kind === kind).map(({ id }) => id),
+  first: 2,
   runs: 3,
   minHits: 2,
   total: { runs: 12, minHits: 11 },
@@ -47,6 +50,7 @@ const scored = (kind: string) => ({
 const disturbed = (flow: 'interrupt' | 'reconnect') => ({
   cases: [`${flow}-de`, `${flow}-en`],
   inputs: ['speech'] as InputMode[],
+  first: 1,
   runs: 2,
   minHits: 1,
   total: { runs: 4, minHits: 3 },
@@ -62,6 +66,7 @@ export const coreFlows: CoreFlow[] = [
     title: 'Use a tool that joins during a call',
     probe: {
       cases: ['offer-de', 'offer-en'],
+      first: 1,
       runs: 2,
       minHits: 1,
       total: { runs: 8, minHits: 6 },
@@ -87,6 +92,7 @@ export const coreFlows: CoreFlow[] = [
       cases: ['first-answer-de', 'first-answer-en'],
       // A typed request comes back over the same way, so it would prove nothing more.
       inputs: ['speech'],
+      first: 2,
       runs: 2,
       minHits: 2,
       total: { runs: 4, minHits: 4 },
@@ -99,6 +105,7 @@ export interface Slot {
   flow: string;
   case: string;
   input: InputMode;
+  first: number;
   runs: number;
   minHits: number;
 }
@@ -111,6 +118,7 @@ export const coreSlots = (flows: CoreFlow[] = coreFlows): Slot[] =>
             flow: id,
             case: name,
             input,
+            first: probe.first,
             runs: probe.runs,
             minHits: probe.minHits,
           })),

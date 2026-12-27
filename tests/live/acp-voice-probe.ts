@@ -7,6 +7,7 @@ import { start } from '@ovh/server';
 import { gptSignaling } from './transport';
 import { browserVoice, type BrowserVoice } from './browser-voice';
 import { observeProviderClose } from './provider-close';
+import { book } from './tool-choice/ledger';
 import { newSetup } from './tool-choice/new-setup';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 import type { AgentProcess, JsonValue, LiveSocketFactory } from '@ovh/core/contracts';
@@ -45,6 +46,8 @@ if (!inputPath || !reportPath)
 if (!process.env['OPENAI_API_KEY'])
   throw new Error('Run through the existing secret-provider wrapper');
 const input = await wave(inputPath);
+// The agent may spend 0.9 USD and the call costs a little. Neither is counted in full.
+book('acp-voice', 'gpt-live', 1);
 const root = mkdtempSync(join(tmpdir(), 'ovh-acp-voice-'));
 const cwd = join(root, 'work');
 const home = join(root, 'global');

@@ -97,6 +97,7 @@ const noFlow = {
     'packages/core/src/usage/evidence.ts',
     'tests/live/tool-choice/budget.ts',
     'tests/live/tool-choice/cost-bound.ts',
+    'tests/live/tool-choice/ledger.ts',
   ],
   'only holds the keys of the providers or reads them from the environment': [
     'packages/server/src/platform/runtime.ts',
@@ -106,7 +107,9 @@ const noFlow = {
   'the release check itself, which judges the runs and makes none': [
     'scripts/environment.ts',
     'scripts/release-checksum.ts',
+    'scripts/release-gate.ts',
     'scripts/release-results.ts',
+    'scripts/release-rule.ts',
   ],
 };
 
