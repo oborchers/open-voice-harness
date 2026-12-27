@@ -163,9 +163,17 @@ test('notify returns the stored notice at once, and a retry returns how it stand
   expect(inactive['taskId']).toBeUndefined();
 });
 
-test('the task of a notice from an older version is completed and stays so', async () => {
+test('the ID of a notice, as held by a client of an older version, reads as a completed task', async () => {
   const runtime = launch(setup());
-  const notice = runtime.messages.notify({ text: 'Ready', priority: 'pause', sender: 'local' });
+  const keyed = { priority: 'pause', sender: 'local', key: 'status' };
+  const earlier = runtime.messages.notify({ ...keyed, text: 'Old' });
+  const notice = runtime.messages.notify({ ...keyed, text: 'Ready' });
+  expect(
+    (await rpc(runtime.url, 'tasks/get', { taskId: earlier.message.id })).result,
+  ).toMatchObject({
+    status: 'completed',
+    result: { structuredContent: { validity: 'superseded' } },
+  });
   const taskId = notice.message.id;
   const get = async () => (await rpc(runtime.url, 'tasks/get', { taskId })).result;
   expect(await get()).toMatchObject({

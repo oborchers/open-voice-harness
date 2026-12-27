@@ -4,7 +4,7 @@
 
 ### A notice is no open task
 
-- `notify` over MCP now returns the finished result with the stored message and its `message_id`, also to a client with MCP Tasks. It no longer returns a task, so Claude Code does not keep "1 MCP task still running" without a call. Read the delivery state with `messages/get`. `ask` still returns a task.
+- `notify` over MCP now returns the finished result with the stored message view, also to a client with MCP Tasks. It no longer returns a task, so Claude Code does not keep "1 MCP task still running" without a call. Read the delivery state with `messages/get` and the ID in `message.id`. `ask` still returns a task.
 - A notice task from an earlier version is `completed` on the next `tasks/get`, with the current message view. An expired or replaced notice no longer makes its task `failed` or `cancelled`; the view says so.
 - The `server/discover` and `tools/list` results of revision `2026-07-28` carry `ttlMs: 0` and `cacheScope: "private"`, as the specification requires.
 

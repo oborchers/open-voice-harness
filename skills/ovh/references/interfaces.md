@@ -227,8 +227,8 @@ repeating an HTTP effect. The MCP bridge exposes HTTP tools only when configured
 Use returned identifiers, never fabricated ones. These two tools may return
 JSON inside `content[].text`; inspect the advertised result and error fields.
 
-Tasks-capable clients may negotiate the Tasks extension for `ask` and
-`agent_submit`. `notify` always returns the finished result. Use
+Tasks-capable clients may negotiate the Tasks extension for `ask` and for
+submitted agent work. `notify` always returns the finished result. Use
 `docs/backchannel.md` for exact capability metadata, `tasks/get` and cancellation.
 Claude Code 2.1.346 and Codex 0.174.0 list tools and call `notify` and `ask` in
 the repository's real-CLI proof with local fake models. Neither advertised or

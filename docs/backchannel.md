@@ -90,8 +90,10 @@ notification, so a client reads them again.
 The table is for questions. `notify` creates no task. A client of an older version
 may still hold one: it is `completed` whatever the delivery state.
 Voice questions stay `working`: `input_required` means a request for input from
-the MCP client, which this server does not issue. Cancelling a completed message
-leaves its result intact. Withdrawal cannot retract speech already played.
+the MCP client, which this server does not issue. Cancelling an answered question
+leaves its answer intact. Cancelling the old task of a notice withdraws the notice
+if it is still pending, and its view then says so. Withdrawal cannot retract speech
+already played.
 Task records have `ttlMs: null`, because messages remain retained. They suggest
 `pollIntervalMs: 1000`. The durable message timestamp supplies `lastUpdatedAt`.
 
