@@ -78,22 +78,33 @@ such a change.
 
    ```sh
    bun run build
-   bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.95 --report gpt-live-speech.json --record
-   bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --runs 24 --offer-runs 4 --max-usd 1.15 --report gpt-live-typed.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.25 --report gemini-live-speech.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.65 --report gemini-live-typed.json --record
+   bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.95 --report ../gpt-live-speech.json --record
+   bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --runs 24 --offer-runs 4 --max-usd 1.15 --report ../gpt-live-typed.json --record
+   bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.25 --report ../gemini-live-speech.json --record
+   bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.65 --report ../gemini-live-typed.json --record
    ```
 
 4. Commit the files in `tests/live/results/` with a pull request. Code that changes after the runs
    makes them stale again.
 5. Tag the version.
 
-Parallel processes must not write the result files at the same time. Run them with `--report` only
-and record all reports once. Runs of the same case add up. A recorded case replaces the earlier
+Write reports outside the checkout. In the check of 2026-12-27 the whole run took about 50 minutes.
+The exit code of a probe covers the scored cases only. A failed `interrupt`, `reconnect` or
+`first-answer` still exits with 0, so only the gate decides about a release.
+
+With a budget below 5 USD, lower each `--max-usd` so that the four add up to it. Commit your own
+changes before the runs, because a result names only the commit.
+
+The transcription can mishear a short spoken number, such as 42. Compare with what the model says it
+said and transcribe the recording once more before you call it a wrong answer.
+
+Parallel processes must not write the result files at the same time. So either run the
+commands above one after another, or run at most two at a time without `--record` and record all
+reports once. Runs of the same case add up. A recorded case replaces the earlier
 entry, so run a case with all its runs again.
 
 ```sh
-bun tests/live/tool-choice-probe.ts --record-reports first.json,second.json
+bun tests/live/tool-choice-probe.ts --record-reports ../first.json,../second.json
 ```
 
 Runs with `--replacement` are never recorded.
@@ -153,10 +164,16 @@ longer fit. A repeat names the cases that are short and runs each in full:
 
 ```sh
 bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --cases own-de,none-en \
-  --runs 6 --offer-runs 0 --max-usd 0.5 --report repeat.json --record
+  --runs 6 --offer-runs 0 --max-usd 0.5 --report ../repeat.json --record
 ```
 
-For the offer change alone, use `--runs 0 --offer-runs 4`. A flow that misses only its total is
+Do not repeat a failure of the product to get a pass: a recorded repeat replaces the failed entry.
+Fix it first, or let the owner decide about an exception. A miss that leaves its flow above the bar
+needs no repeat, name it in the pull request.
+
+For the offer change alone, use `--runs 0 --offer-runs 4`. For the lost connection alone, use
+`--runs 0 --offer-runs 0 --reconnect-runs 4`, without `--record`
+also `--disturbed-language de` to look into one language. A flow that misses only its total is
 repeated as a whole, spoken and typed, not only the case that missed.
 
 ## What only a device shows

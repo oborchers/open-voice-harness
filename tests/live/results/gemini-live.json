@@ -1,0 +1,552 @@
+{
+  "provider": "gemini-live",
+  "exceptions": [],
+  "results": [
+    {
+      "flow": "catalog",
+      "case": "catalog-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0655,
+      "costComplete": false
+    },
+    {
+      "flow": "catalog",
+      "case": "catalog-de",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 2,
+      "threshold": 2,
+      "costUsd": 0.0814,
+      "costComplete": false
+    },
+    {
+      "flow": "catalog",
+      "case": "catalog-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.065,
+      "costComplete": false
+    },
+    {
+      "flow": "catalog",
+      "case": "catalog-en",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.067,
+      "costComplete": false
+    },
+    {
+      "flow": "first-answer",
+      "case": "first-answer-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 2,
+      "costUsd": 0.014,
+      "costComplete": false
+    },
+    {
+      "flow": "first-answer",
+      "case": "first-answer-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 2,
+      "costUsd": 0.0126,
+      "costComplete": false
+    },
+    {
+      "flow": "interrupt",
+      "case": "interrupt-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.033,
+      "costComplete": false
+    },
+    {
+      "flow": "interrupt",
+      "case": "interrupt-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0259,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0312,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-de",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0272,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0265,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-en",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0333,
+      "costComplete": false
+    },
+    {
+      "flow": "offer",
+      "case": "offer-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0552,
+      "costComplete": false
+    },
+    {
+      "flow": "offer",
+      "case": "offer-de",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0541,
+      "costComplete": false
+    },
+    {
+      "flow": "offer",
+      "case": "offer-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0536,
+      "costComplete": false
+    },
+    {
+      "flow": "offer",
+      "case": "offer-en",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.054,
+      "costComplete": false
+    },
+    {
+      "flow": "own",
+      "case": "own-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0407,
+      "costComplete": false
+    },
+    {
+      "flow": "own",
+      "case": "own-de",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0349,
+      "costComplete": false
+    },
+    {
+      "flow": "own",
+      "case": "own-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0401,
+      "costComplete": false
+    },
+    {
+      "flow": "own",
+      "case": "own-en",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0385,
+      "costComplete": false
+    },
+    {
+      "flow": "reconnect",
+      "case": "reconnect-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0474,
+      "costComplete": false
+    },
+    {
+      "flow": "reconnect",
+      "case": "reconnect-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0413,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-de",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0443,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-de",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0487,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-en",
+      "input": "speech",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0403,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-en",
+      "input": "typed",
+      "model": "gemini-live-1",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0413,
+      "costComplete": false
+    }
+  ]
+}
