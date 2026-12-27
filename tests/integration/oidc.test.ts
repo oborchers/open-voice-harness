@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { post } from './mcp-helper';
 import { recoveryProcess } from './recovery-helper';
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -677,21 +677,37 @@ test('supports a new JWKS key after provider rotation', async () => {
 });
 
 test('idle expiry denies access and open audio renews idle only until its absolute deadline', async () => {
+  // Expiry reads a clock that only this test moves, so a slow runner cannot use up a session. The
+  // renewal of the open audio still runs on its own timer, every half of the idle time.
+  const start = Date.now();
+  const at = (ms: number) => setSystemTime(new Date(start + ms));
+  cleanup.push(() => setSystemTime());
+  at(0);
   const s = setup('session_seconds=1\nmax_session_seconds=2');
   const app = launch(s);
   const inactive = await login(app);
-  await new Promise((resolve) => setTimeout(resolve, 1100));
+  at(1100);
   expect((await app.request('/', { headers: { Cookie: inactive.cookie } })).status).toBe(401);
+  // Signed in at 1100: idle until 2100, absolute deadline at 3100.
   const { cookie } = await login(app);
   const client = socket(app, cookie);
   await client.opened;
   client.ws.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   await client.next();
-  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const db = new Database(join(s.options.home, 'state/runtime.sqlite'), { readonly: true });
+  cleanup.push(() => db.close());
+  const expires = () =>
+    (db.query('SELECT expires FROM browser_sessions').get() as { expires: number }).expires - start;
+  at(1800);
+  for (let i = 0; i < 300 && expires() !== 2800; i++) await Bun.sleep(10);
+  expect(expires()).toBe(2800);
+  // Past the idle time of the sign-in, only the renewal keeps it.
+  at(2300);
   expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(200);
+  at(3100);
   expect(await client.closed).toBe(4401);
   expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(401);
-}, 6000);
+});
 
 test('OIDC protocol rejects insecure issuers and missing environment secrets', () => {
   const settings: OidcConfig = {

@@ -4,7 +4,7 @@ import type {
   ExternalAgentResult,
   ExternalAgentSubmitInput,
 } from '@ovh/core/contracts';
-import { complete, McpError, supportsTasks } from './mcp-task';
+import { complete, McpError, supportsTasks, unknownOutcome } from './mcp-task';
 
 export class JobAccessError extends McpError {
   constructor(readonly status: 401 | 403 | 404) {
@@ -67,14 +67,13 @@ export function jobState(result: ExternalAgentResult): Record<string, unknown> {
     pollIntervalMs: 1000,
   };
   if (result.state === 'cancelled') return { ...base, status: 'cancelled' };
-  if (['failed', 'unknown'].includes(result.state))
+  if (result.state === 'failed')
+    return { ...base, status: 'failed', error: { code: -32000, message: 'Task failed' } };
+  if (result.state === 'unknown')
     return {
       ...base,
       status: 'failed',
-      error: {
-        code: -32000,
-        message: result.state === 'unknown' ? 'Task outcome unknown' : 'Task failed',
-      },
+      error: { code: -32000, message: 'Task outcome unknown', data: unknownOutcome },
     };
   if (result.state === 'completed')
     return { ...base, status: 'completed', result: jobResult(result) };

@@ -182,8 +182,13 @@ jobs:
         with:
           name: distribution
           path: dist
-      # WebKit needs system libraries that the runner image does not have.
-      - run: bun node_modules/.bin/playwright install-deps webkit
+      - id: image
+        run: echo "name=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/webkit-packages
+          key: webkit-packages-${{ steps.image.outputs.name }}-${{ hashFiles('bun.lock') }}
+      - run: bash scripts/ci-webkit-deps.sh "$HOME/webkit-packages"
       - run: bun run check browser ${{ matrix.shard }}
   coverage:
     needs: [unit, integration]

@@ -199,6 +199,7 @@ export function disturbedTable(results: DisturbedResult[]): string {
       const stopped = stoppedMs === undefined ? [] : [`stopped after ${stoppedMs ?? 'never'} ms`];
       return [
         [`${provider} ${flow}-${language}`, verdict, ...failures, ...stopped].join(' '),
+        ...(result.continuation ? [`    continuation: "${result.continuation}"`] : []),
         ...Object.entries(heard ?? {}).map(([part, text]) => `    ${part}: "${text ?? ''}"`),
         ...Object.entries(result.misheard ?? {}).map(
           ([part, text]) => `    first transcription, ${part}: "${text ?? ''}"`,

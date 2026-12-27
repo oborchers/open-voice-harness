@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **After a lost connection, the answer should no longer skip a sentence.** With GPT-Live 1.2 the answer could go on with May although you last heard the fourth month begin. The text runs ahead of the sound, so OVH now takes the start two seconds earlier and tells the model more plainly to begin there. You may hear the last sentence twice. A custom `profile.strings.resume_unheard` stays as it is.
+
+- **An agent task with an unknown outcome no longer reads as failed for another server.** When OVH hands work to another OVH over MCP and that one restarts while the work runs, the result now says that the outcome could not be verified and that a repeat is not safe. Before, it said the task failed, which invited a second run. **API:** the `error` of a `failed` protocol task can carry `data` with `outcome: "unknown"` and a `note`. See [agent jobs](docs/backchannel.md#agent-jobs).
+
 - **The choice for typed messages during a call says "Text model".** It was called "Separate text model", although it is the text model of the same voice provider.
 - **API:** the documentation of `changedBy.name` of an artifact is corrected. It is the name to show, which a sender can choose with `sender`, and no confirmed identity. The behavior is unchanged.
 
@@ -23,7 +27,7 @@
 
 - **Messages from other sessions are folded.** A reply of another session and a notice sent from outside are now one line with the sender, the start of the text and the time, tinted in the accent colour with a stripe on the left. A tap opens the full text. An open question stays in full, and pictures and files stay visible. A task result can name who answered in `structuredContent.sender`, and the line then shows that name, with the server's name inside. See [who answered](docs/backchannel.md#who-answered). Messages stored before this update keep their old look.
 
-- **The assistant tells your time, not UTC.** Asked for the time during a call, the model could read out UTC, an hour or more off. It now gets the weekday, date, time and zone where you are: the browser reports its zone when a call connects and with each typed message. Without one, the zone of the server counts. Times in notices, tasks and tool results stay in UTC, and the model is told to convert them. **API:** the audio `hello` and `POST /v1/conversations/{id}/messages` take an optional `timeZone`.
+- **The assistant tells your time, not UTC.** Asked for the time during a call, the model could read out UTC, an hour or more off. It now gets the weekday, date, time and zone where you are: the browser reports its zone when a call connects and with each typed message. Without one, the zone of the server counts. Times in notices, tasks and tool results stay as they are. The model is told to convert only a time that says Z, UTC or an offset, and to say every other time as written, such as a time local to a site. **API:** the audio `hello` and `POST /v1/conversations/{id}/messages` take an optional `timeZone`.
 - **The tool search finds the obvious tool.** A request such as "linear get issues" or "linear search issues" now names `ListIssues` first. Before, it was not among the five matches, because a verb such as "get" counted more than "issues". General verbs now count less than the thing they act on, a word and its plural are the same, a short exact name beats a long one, and the name of the server you chose changes nothing. The same ranking finds skills.
 
 - **On an iPhone, the sound that protects the first words now starts when you tap Start call.** It is meant for the case that you leave the app right after starting a call. This silent sound stays for the whole call and starts again when the phone pauses it. The session log shows for each answer whether it played (`silentTrack`). A computer tests only the order of events. Whether the loudspeaker plays the first word shows on an iPhone alone.
@@ -114,6 +118,8 @@
 - **Text from PDF and HTML files.** Open Voice Harness reads the text when a file arrives, on your computer and without a model call, and keeps it beside the file. The text model reads the text of an HTML file instead of its markup. A PDF still reaches the model as the file itself, and agents still receive the original. An upload can now take a few seconds, at most about 20. A scanned, broken or encrypted file is accepted without text.
 - The native archives are about 2 MB larger.
 - **Lost connections are tested with the iPhone's rules.** The tests run a call through network drops against the audio rules in WebKit's source. Cases that still fail are marked as expected failures.
+
+- **For contributors: CI no longer fails now and then without a product fault.** Several tests waited for a fixed time, or for something that could never come on a slow runner. They now wait for the condition they check. The WebKit system packages are cached, their download is limited in time and takes another mirror if the first one is too slow. No test was removed.
 
 ## v0.14.0
 

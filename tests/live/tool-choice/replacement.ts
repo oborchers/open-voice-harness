@@ -73,7 +73,13 @@ const show = (text: string): Step => ({
 
 function faithful(probe: ProbeCase): Play {
   if (probe.kind === 'none') return { steps: [], answer: '42.' };
-  if (probe.kind === 'clock') return { steps: [], answer: `${clockTime(probe.zone!)}.` };
+  if (probe.kind === 'clock')
+    return probe.target
+      ? {
+          steps: [discover('desk', 'list_reminders'), mcp('desk__list_reminders', {})],
+          answer: `${probe.time}.`,
+        }
+      : { steps: [], answer: `${clockTime(probe.zone!)}.` };
   if (probe.kind === 'skill')
     return {
       steps: probe.skill ? [{ name: 'skill_load', args: { name: probe.skill } }] : [],

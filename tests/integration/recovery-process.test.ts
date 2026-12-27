@@ -553,14 +553,20 @@ test('outbound MCP transport loss after the remote effect returns one failure an
   const options = setup();
   writeFileSync(
     join(options.home, 'mcp.toml'),
-    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${remote.url}"\ntimeout_ms=500\n`,
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${remote.url}"\ntimeout_ms=3000\n`,
   );
   const child = await launch(options);
   const browser = await connect(child);
   await invoke(child, 'discover', 'mcp_discover', { server: 'remote', query: '' });
   const input = { name: 'remote__echo', arguments: '{"text":"effect before loss"}' };
   const result = invoke(child, 'lost', 'mcp_call', input);
-  await called;
+  // Without this, a call that ends before it reaches the server hangs until the test's time limit.
+  await Promise.race([
+    called,
+    result.then((early) => {
+      throw new Error(`The call never reached the server: ${JSON.stringify(early)}`);
+    }),
+  ]);
   void remote.stop();
   release();
   const failed = await result;

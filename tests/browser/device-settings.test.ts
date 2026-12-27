@@ -211,6 +211,9 @@ async function choose(page: Page, field: string, option: string) {
   const picker = page.getByRole('combobox', { name: field, exact: true });
   await picker.press('Enter');
   await page.getByRole('option', { name: option, exact: true }).click();
+  // The closed list gives the focus back in a later task. Until then it would take it from the
+  // next button, whose Enter would then open the list again.
+  await picker.and(page.locator(':focus')).waitFor();
 }
 
 function testMicrophone(page: Page) {

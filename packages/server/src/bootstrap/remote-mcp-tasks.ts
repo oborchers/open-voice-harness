@@ -19,6 +19,7 @@ import type {
   TranscriptAttachment,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
+import { hasUnknownOutcome } from '../ingress/mcp-task';
 import { detailText, fields, noticeText, reportedSender } from './remote-mcp-text';
 import { nextTime, pollDelay, retryDelay, sameTask } from './remote-mcp-pace';
 import {
@@ -313,9 +314,10 @@ export class RemoteMcpTasks implements McpTaskPort {
   ): void {
     if (reply.status === 'completed')
       this.finish(callId, reply.status, client.redact(reply.result), task.account);
-    else if (reply.status === 'failed')
-      this.finish(callId, reply.status, client.redact(reply.error), task.account);
-    else if (reply.status === 'cancelled')
+    else if (reply.status === 'failed') {
+      const state = hasUnknownOutcome(reply.error) ? 'unknown' : 'failed';
+      this.finish(callId, state, client.redact(reply.error), task.account);
+    } else if (reply.status === 'cancelled')
       this.finish(
         callId,
         reply.status,

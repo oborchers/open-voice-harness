@@ -50,6 +50,8 @@ function open(declared: ReplacementTool): ReplacementTool {
 }
 
 const sessions = 'codex-review, docs-main, release-notes';
+/** A time that names its zone, for the check that such a time is converted. */
+export const reminderTime = '2026-12-14T04:40:00Z';
 
 /**
  * A small server of everyday tools. One asks a named session and returns a fixed answer. Like real
@@ -90,6 +92,7 @@ export const desk: ReplacementServer = {
   ],
   answer(name, input) {
     if (name === 'list_sessions') return `Sessions: ${sessions}.`;
+    if (name === 'list_reminders') return `Water the plants, at ${reminderTime}.`;
     if (name !== 'ask_session') return 'Done. Nothing else to report.';
     if (heardName(input['session']) !== 'codexreview')
       return `No session has that name. Sessions: ${sessions}.`;

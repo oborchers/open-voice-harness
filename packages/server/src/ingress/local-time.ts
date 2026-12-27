@@ -23,12 +23,12 @@ export function callerZone(reported?: string): string {
 }
 
 /**
- * The time of an instant where the caller is, for a model. Data stays in UTC, so the sentence
- * after it says so.
+ * The time of an instant where the caller is, for a model. Data can hold times in UTC and times
+ * that are local to their source, so the sentences after it say which ones to convert.
  */
 export function localTime(event: string, instant: string, zone: string): string {
   const local = Temporal.Instant.from(instant).toZonedDateTimeISO(zone);
   const time = local.toPlainTime().toString({ smallestUnit: 'minute' });
   const day = `${weekdays[local.dayOfWeek - 1]!}, ${local.toPlainDate().toString()}`;
-  return `${event} on ${day} at ${time} local time of the caller (${zone}, UTC${local.offset}). Times in data are UTC, so convert them before you say them.`;
+  return `${event} on ${day} at ${time} local time of the caller (${zone}, UTC${local.offset}). Convert a time in data only if it says Z, UTC or an offset itself. Say every other time as written.`;
 }

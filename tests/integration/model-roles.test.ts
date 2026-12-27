@@ -329,7 +329,13 @@ test('each provider types with its own model and starts without any additional o
 });
 
 test('calendar warnings follow live role changes and do not dispatch model work', async () => {
-  const voice = provider();
+  // It confirms a changed model like the provider, so saving settings waits for no timeout.
+  const voice = provider((frame, events) => {
+    if (frame['type'] === 'session.update')
+      events.message(
+        JSON.stringify({ type: 'session.updated', client_event_id: frame['event_id'] }),
+      );
+  });
   const text = responsesPeer();
   const models = providerModels(text);
   cleanup.push(() => text.close());

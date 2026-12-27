@@ -59,5 +59,9 @@ export function noticeText(
 function statusText(state: RemoteMcpTask['state'], data: Record<string, JsonValue>): string {
   const status = state === 'unknown' ? 'Task outcome could not be verified' : `Task ${state}`;
   const message = data['message'] ?? data['reason'];
-  return typeof message === 'string' && message.trim() ? `${status}: ${message}` : `${status}.`;
+  const text =
+    typeof message === 'string' && message.trim() ? `${status}: ${message}` : `${status}.`;
+  // The server's warning against a repeat, which only an unknown outcome carries.
+  const { note } = fields(data['data']);
+  return state === 'unknown' && typeof note === 'string' ? `${text}\n${note}` : text;
 }

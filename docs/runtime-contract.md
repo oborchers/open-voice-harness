@@ -571,7 +571,10 @@ one. Both support `{seconds}`, `{tasks}`, `{requests}` and `{messages}`.
 `{unheard}` becomes `resume_unheard` when an answer was cut off, and nothing otherwise. The
 restored history shows sentences as said that nobody heard: the transcript runs ahead of the
 audio, and the voice can go on until the loss is noticed. `{words}` names where to start
-again, with the first words of the sentence that was running when the page last reported.
+again, with the first words of the sentence that was running two seconds before the page last
+reported. The cut is put back that far because the text runs ahead of the sound, and saying a
+heard sentence again does less harm than skipping one. A loss before that starts at the
+beginning of the answer. The model can still pass over the request.
 It waits for the page's `audio_running` report, so a tap that the
 browser asks for comes first. It is sent once, also when the connection drops
 again on the way. New words or a typed message from the caller, Stop and the end
@@ -2787,6 +2790,13 @@ model turn and no call. The next typed message carries it to the text model as a
 external quote with its server, tool and call ID, and a completed turn marks that
 inbox result read. A running or later call treats it like the reply to a voice
 request, with the rules below.
+
+A `failed` task whose `error.data.outcome` is `"unknown"` is kept as `unknown`, not
+as `failed`: the server cannot say whether the work ran. The notice says that the
+outcome could not be verified and repeats the server's `error.data.note`. OVH
+sends this data for its own
+[agent jobs](backchannel.md#agent-jobs). A `failed` task without it stays
+`failed`.
 
 The tool journal records the task ID, server, account and original conversation.
 Hanging up leaves an acknowledged task open. On startup, a due poll checks
