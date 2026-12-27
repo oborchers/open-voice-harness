@@ -670,6 +670,10 @@
   font-size: 0.875rem;
   text-align: center;
 }
+/* Where the names stand on the arrows, the line below would only repeat them. */
+.steps .steps-map.is-named + .steps-legend {
+  display: none;
+}
 .steps.is-enlarged .steps-controls {
   top: 0;
   background: var(--bg);

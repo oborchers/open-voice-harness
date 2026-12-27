@@ -83,9 +83,9 @@ function placed(
   return { ...spot, ...(step !== undefined && { step }), time: asked };
 }
 
-/** A change moves passages, so only the step stays. */
+/** A copy to change. A change moves passages, so of the place only time and step stay. */
 function withoutRange(data: ArtifactData): ArtifactData {
-  if (!data.place) return data;
+  if (!data.place) return { ...data };
   const { time, step } = data.place;
   return { ...data, place: { ...(time && { time }), ...(step !== undefined && { step }) } };
 }

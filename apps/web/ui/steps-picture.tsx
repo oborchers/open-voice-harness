@@ -13,7 +13,7 @@ import {
 } from './steps-layout';
 
 /** From this width on three nodes stand side by side and arrows can carry their names. */
-export const wide = 480;
+const wide = 480;
 
 interface Measure {
   width: number;
@@ -178,11 +178,12 @@ export function StepsPicture({
   const { map, rows, gap, size, state, drawn, edged, several } = useDrawn(diagram, at, roomy);
   useShowLit(map, at);
   const label = new Map(diagram.nodes.map(({ id, name }) => [id, name]));
+  const named = names && size.width >= wide;
   return (
     <div
       ref={map}
       aria-hidden="true"
-      className={cn('steps-map', roomy && 'is-roomy', edged && 'is-edged')}
+      className={cn('steps-map', roomy && 'is-roomy', edged && 'is-edged', named && 'is-named')}
       style={{ '--steps-gap': `${gap}px` } as CSSProperties}
     >
       <Lines drawn={drawn} size={size} />
@@ -204,7 +205,7 @@ export function StepsPicture({
         </div>
       ))}
       <Dots drawn={drawn} play={play} />
-      <Marks drawn={drawn} several={several} names={names && size.width >= wide} />
+      <Marks drawn={drawn} several={several} names={named} />
     </div>
   );
 }
