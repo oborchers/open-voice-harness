@@ -1,14 +1,27 @@
-// TRANSITION CODE for the update from v0.14.0. Delete this test and its fixtures after the next
-// release, together with previous-release.ts in packages/core and packages/live.
+// The update from the previous release, v0.15.0. After the next release, take the fixtures from
+// that release. The from-v0.14.0 files are TRANSITION CODE: delete them and their cases then,
+// together with previous-release.ts in packages/core and packages/live.
+import { Database } from 'bun:sqlite';
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { geminiModels } from '../../packages/live/src/gemini-models';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
 import { doctor } from '../../packages/server/src/bootstrap/doctor';
+import { workspaceSettingsPath } from '../../packages/server/src/bootstrap/workspace-settings';
 import type { CapabilitySettings, ConversationPage, ConversationView } from '@ovh/core/contracts';
-import { createReleasedDatabase } from '../fixtures/runtime-database';
 import { startTestRuntime } from '../fixtures/runtime';
 
 const close: (() => unknown)[] = [];
@@ -16,16 +29,24 @@ afterEach(() => {
   for (const done of close.splice(0).reverse()) done();
 });
 
-/** A file that v0.14.0 wrote with its setup and settings, or accepted as written by hand. */
+/** A file that v0.15.0 wrote itself, or one of v0.14.0 that it started with and left as it was. */
 const released = (name: string) =>
-  readFileSync(new URL(`../fixtures/release-v0.14.0/${name}.toml`, import.meta.url), 'utf8');
+  readFileSync(new URL(`../fixtures/release-v0.15.0/${name}`, import.meta.url), 'utf8');
+
+/** The database that v0.15.0 created, with one conversation in the folder /tmp/ovh-example. */
+function releasedDatabase(path: string): Database {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path, { create: true, strict: true });
+  db.exec(released('database.sql'));
+  return db;
+}
 
 function put(path: string, text: string) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 }
 
-/** An installation of v0.14.0: its files, and its database with a conversation in this folder. */
+/** An installation of v0.15.0: its files, and its database with a conversation in this folder. */
 function installation(files: Record<string, string>) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-upgrade-')));
   close.push(() => rmSync(root, { recursive: true, force: true }));
@@ -38,7 +59,7 @@ function installation(files: Record<string, string>) {
         : join(options.home, path),
       text,
     );
-  const db = createReleasedDatabase(join(options.home, 'state/runtime.sqlite'));
+  const db = releasedDatabase(join(options.home, 'state/runtime.sqlite'));
   db.query("UPDATE sessions SET folder=?, value=json_set(value, '$.folder', ?)").run(
     options.cwd,
     options.cwd,
@@ -98,117 +119,205 @@ async function doctorWarnings(options: ReturnType<typeof installation>) {
 
 const providers = [
   {
-    name: 'gpt',
     adapter: 'gpt-live',
-    saved: { voice: 'marin', maxCostUsd: 2 },
-    setup: { model: 'gpt-live-1.2', responsesModel: 'gpt-6-luna' },
-    hints: [
-      'Ignoring transport = "websocket", audioFormat = "pcm16", interruptionSource = "local" in the saved settings of gpt-live. Voice now always runs over WebRTC. Saving a model or call setting removes them.',
-    ],
+    short: 'gpt',
+    settings: { model: 'gpt-live-1.2', responsesModel: 'gpt-6-luna', voice: 'marin' },
   },
   {
-    name: 'gemini',
     adapter: 'gemini-live',
-    saved: { model: 'gemini-live-1', voice: 'Puck', maxCostUsd: 2 },
-    setup: { startSensitivity: 'low', silenceDurationMs: 300 },
-    hints: [
-      'Ignoring transport = "websocket", interruptionSource = "provider" in [profile.live.adapters.gemini-live]. You can delete them.',
-      'Ignoring transport = "websocket", interruptionSource = "local" in the saved settings of gemini-live. Google now detects interruptions. Saving a model or call setting removes them.',
-      'Reading model = "gemini-4-live" in the saved settings of gemini-live as gemini-live-1. Saving a model or call setting removes them.',
-    ],
+    short: 'gemini',
+    settings: { model: 'gemini-live-1', voice: 'Puck', silenceDurationMs: 300 },
   },
 ];
+const origins = [
+  { name: 'set up with v0.15.0', folder: '', old: false },
+  { name: 'set up with v0.14.0', folder: 'from-v0.14.0/', old: true },
+];
+
+const filesOf = (folder: string, short: string) => {
+  const file = (name: string) => released(`${folder}${name}.${short}.toml`);
+  return {
+    'profiles/default/profile.toml': file('profile'),
+    'profiles/default/unlock.toml': file('unlock'),
+    saved: file('saved'),
+  };
+};
+
+/** Where an installation keeps each of these files. */
+const places = (options: ReturnType<typeof installation>) => [
+  join(options.home, 'profiles/default/profile.toml'),
+  join(options.home, 'profiles/default/unlock.toml'),
+  settingsPath(options.home, options.cwd, 'default'),
+];
+
+const contents = (paths: string[]) => paths.map((path) => readFileSync(path, 'utf8'));
+const copy = (path: string) => `${path}.v0.14.0.bak`;
+const rewroteHint = (path: string) =>
+  `Rewrote lines of v0.14.0 in ${path}. The old file is kept as ${copy(path)}.`;
+const oldHint = (path: string) =>
+  `${path} has lines of v0.14.0. OVH rewrites them at the next start and keeps a copy beside it.`;
 
 for (const provider of providers)
-  test(`a ${provider.adapter} installation of v0.14.0 starts with its settings and conversation`, async () => {
-    const options = installation({
-      'profiles/default/profile.toml': released(`profile.${provider.name}`),
-      'profiles/default/unlock.toml': released(`unlock.${provider.name}`),
-      saved: released(`saved.${provider.name}`),
+  for (const origin of origins)
+    test(`a ${provider.adapter} installation ${origin.name} starts with its settings and conversation`, async () => {
+      const options = installation(filesOf(origin.folder, provider.short));
+      const paths = places(options);
+      const before = contents(paths);
+      // Doctor reads old files as the start will, and changes none.
+      const warnings = await doctorWarnings(options);
+      if (origin.old) for (const path of paths) expect(warnings).toContain(oldHint(path));
+      expect(contents(paths)).toEqual(before);
+      const said = hints();
+      const app = start(options);
+      const { profile } = app.config.values;
+      expect(profile.live.adapter).toBe(provider.adapter);
+      // Saved settings win over the profile, so the lower cost limit stays.
+      expect(profile.live.adapters![provider.adapter]).toMatchObject({
+        ...provider.settings,
+        maxCostUsd: 2,
+      });
+      expect(profile.summary?.enabled).toBe(false);
+      expect(profile.conversation_titles).toBe(false);
+      expect(profile.tools?.enabled).toContain('agent_submit');
+      expect(profile.tools?.enabled).not.toContain('bash');
+      const capabilities = await read<CapabilitySettings>(app.url, '/v1/settings/capabilities');
+      expect(capabilities.agentTargets?.map(({ name }) => name)).toContain('claude');
+      await expectConversation(app.url);
+      const rewrote = origin.old ? paths.map(rewroteHint) : [];
+      expect([...said()].sort()).toEqual([...rewrote].sort());
+      // No value of a file reaches the log.
+      expect(said().join(' ')).not.toContain('websocket');
+      expect(paths.map((path) => existsSync(copy(path)))).toEqual(paths.map(() => origin.old));
+      if (origin.old) expect(contents(paths.map(copy))).toEqual(before);
+      else expect(contents(paths)).toEqual(before);
+      app.close();
+      // A second start changes nothing more.
+      const after = contents(paths);
+      start(options).close();
+      expect(contents(paths)).toEqual(after);
+      expect(said()).toHaveLength(rewrote.length);
+      expect(await doctorWarnings(options)).not.toContain(oldHint(paths[0]!));
     });
-    const said = hints();
-    const app = start(options);
-    const { profile } = app.config.values;
-    expect(profile.live.adapter).toBe(provider.adapter);
-    // Saved settings win over the profile, so the lower cost limit stays.
-    expect(profile.live.adapters![provider.adapter]).toMatchObject({
-      ...provider.setup,
-      ...provider.saved,
-    });
-    expect(profile.summary).toEqual({ enabled: false });
-    expect(profile.tools?.enabled).toContain('agent_submit');
-    expect(profile.tools?.enabled).not.toContain('bash');
-    expect(profile.agent_jobs?.agents).toEqual(['claude']);
-    const capabilities = await read<CapabilitySettings>(app.url, '/v1/settings/capabilities');
-    expect(capabilities.agentTargets?.map(({ name }) => name)).toContain('claude');
-    await expectConversation(app.url);
-    for (const hint of provider.hints) expect(said()).toContain(hint);
-    app.close();
-    const warnings = await doctorWarnings(options);
-    for (const hint of provider.hints) expect(warnings).toContain(hint);
+
+test('an imported working folder of v0.14.0 is rewritten and keeps its choices', () => {
+  const options = installation({});
+  const path = workspaceSettingsPath(options.home, options.cwd);
+  const before = released('from-v0.14.0/workspace.gemini.toml');
+  put(path, before);
+  const said = hints();
+  const app = start(options);
+  const { profile } = app.config.values;
+  expect(profile.live.adapters!['gemini-live']).toMatchObject({
+    model: 'gemini-live-1',
+    voice: 'Puck',
+    maxCostUsd: 2,
   });
-
-const everyLine = (adapter: string) =>
-  released('every-line').replace('adapter="gpt-live"\n', `adapter="${adapter}"\n`);
-const block = (id: string) => `[profile.live.adapters.${id}]. `;
-const everyHint = [
-  'Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.',
-  'Ignoring conversation_title_model. Titles now use the voice provider. You can delete the line.',
-  'Ignoring [profile.dispatcher]. The voice provider now answers typed messages. You can delete the block.',
-  'Ignoring inputBufferSeconds in [profile.idle]. You can delete them.',
-  'Ignoring bufferSeconds in [profile.recovery]. You can delete them.',
-  'Ignoring startupMs, minMs, maxMs, backlogMs, trimBacklogSilence in [profile.player]. You can delete them.',
-  'Ignoring backlogMs, sustainedBacklogSeconds in [profile.report]. You can delete them.',
-  'Ignoring transport = "websocket", audioFormat = "pcm16", interruptionSource = "local", typedResponseSpoken = true in ' +
-    'PLACE_GPT' +
-    'Voice now always runs over WebRTC. You can delete them.',
-  `Ignoring transport = "websocket", interruptionSource = "local" in ${block('gemini-live')}Google now detects interruptions. You can delete them.`,
-  `Reading model = "gemini-4-live" in [profile.live.adapters.gemini-live] as gemini-live-1. You can delete them.`,
-  `Ignoring transport = "websocket" in ${block('fake')}You can delete them.`,
-].map((hint) => hint.replace('PLACE_GPT', block('gpt-live')));
-
-for (const adapter of ['gpt-live', 'gemini-live', 'fake'])
-  test(`every line removed since v0.14.0 still starts, with ${adapter} selected`, async () => {
-    const options = installation({ 'config.toml': everyLine(adapter) });
-    const said = hints();
-    const app = start(options);
-    const { profile } = app.config.values;
-    expect(profile.live.adapter).toBe(adapter);
-    expect(profile.live.adapters!['gpt-live']).toEqual({
-      responsesModel: 'gpt-6-luna',
-      maxCostUsd: 3,
-    });
-    expect(profile.live.adapters!['gemini-live']).toEqual({
-      model: geminiModels[0],
-      maxCostUsd: 4,
-    });
-    expect(profile.summary).toEqual({ maxUsdPerHour: 1 });
-    expect(profile.player).not.toHaveProperty('startupMs');
-    await expectConversation(app.url);
-    for (const hint of everyHint) expect(said()).toContain(hint);
-    app.close();
-    const warnings = await doctorWarnings(options);
-    for (const hint of everyHint) expect(warnings).toContain(hint);
-  });
-
-test('a summary adapter that used no provider starts no paid summaries or titles', () => {
-  const config =
-    'config_version=1\n[profile]\nconversation_title_model="summary"\n' +
-    '[profile.summary]\nadapter="fake"\n[profile.live]\nadapter="gpt-live"\n' +
-    '[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\n';
-  hints();
-  const app = start(installation({ 'config.toml': config }));
-  expect(app.config.values.profile.summary).toEqual({ enabled: false });
-  expect(app.config.values.profile.conversation_titles).toBe(false);
+  expect([profile.summary?.enabled, profile.conversation_titles]).toEqual([false, false]);
+  expect(said()).toContain(rewroteHint(path));
+  expect(readFileSync(copy(path), 'utf8')).toBe(before);
+  expect(readFileSync(path, 'utf8')).not.toContain('websocket');
 });
 
-test('a typo is still a start error', () => {
-  const typo = (line: string) => () =>
-    start(installation({ 'config.toml': `config_version=1\n${line}\n` }));
-  expect(typo('[profile.player]\nstartupMz=1')).toThrow('unknown field profile.player.startupMz');
-  expect(
-    typo(
-      '[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\ntransprot="websocket"',
+test('the model that setup wrote before v0.14.0 is read as its successor', () => {
+  const files = filesOf('from-v0.14.0/', 'gemini');
+  const old = files['profiles/default/profile.toml'].replace('gemini-live-1', 'gemini-4-live');
+  const options = installation({ ...files, 'profiles/default/profile.toml': old });
+  start(options).close();
+  expect(readFileSync(places(options)[0]!, 'utf8')).toContain('model = "gemini-live-1"');
+});
+
+test('with client delegation nothing changes, and the start says what the line limited', () => {
+  const files = filesOf('from-v0.14.0/', 'gpt');
+  const limited = files['profiles/default/profile.toml'].replace(
+    'maxCostUsd = 3\n',
+    'maxCostUsd = 3\ndelegation = "client"\n',
+  );
+  const options = installation({ ...files, 'profiles/default/profile.toml': limited });
+  const paths = places(options);
+  const before = contents(paths);
+  expect(() => start(options)).toThrow(
+    'delegation = "client" under [profile.live.adapters.gpt-live] (profile:global:default) limited what a call could do',
+  );
+  expect(contents(paths)).toEqual(before);
+  expect(paths.filter((path) => existsSync(copy(path)))).toEqual([]);
+});
+
+test('a file that cannot be written stops the start and names its lines', () => {
+  const options = installation(filesOf('from-v0.14.0/', 'gemini'));
+  const paths = places(options);
+  const before = contents(paths);
+  chmodSync(paths[0]!, 0o400);
+  expect(() => start(options)).toThrow(
+    `${paths[0]} cannot be written. Make it writable, or change these lines yourself: line 13 (transport in [profile.live.adapters.gemini-live])`,
+  );
+  expect(contents(paths)).toEqual(before);
+  expect(statSync(paths[0]!).mode & 0o777).toBe(0o400);
+});
+
+test('a link stays a link, the rights stay and an earlier copy is kept', () => {
+  const options = installation(filesOf('from-v0.14.0/', 'gpt'));
+  const [profile] = places(options) as [string];
+  const managed = join(options.home, 'managed/profile.toml');
+  put(managed, readFileSync(profile, 'utf8'));
+  chmodSync(managed, 0o640);
+  rmSync(profile);
+  symlinkSync(managed, profile);
+  put(copy(profile), 'kept');
+  start(options).close();
+  expect(lstatSync(profile).isSymbolicLink()).toBe(true);
+  expect(readFileSync(managed, 'utf8')).toContain('enabled = false');
+  expect(statSync(managed).mode & 0o777).toBe(0o640);
+  expect(readFileSync(copy(profile), 'utf8')).toBe('kept');
+  expect(readFileSync(`${profile}.v0.14.0.2.bak`, 'utf8')).toContain('adapter = "none"');
+});
+
+test('doctor says what a client delegation line limited', async () => {
+  const lines =
+    '[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\ndelegation="client"\n';
+  const checks = await doctor(installation({ 'config.toml': `config_version=1\n${lines}` }));
+  expect(checks.map(({ message }) => message).join('\n')).toContain(
+    'Client delegation was removed',
+  );
+});
+
+test('files of another profile are rewritten too, and never stop this start', () => {
+  const files = filesOf('from-v0.14.0/', 'gpt');
+  const other = files['profiles/default/profile.toml'];
+  const options = installation({
+    ...files,
+    'profiles/open/profile.toml': other,
+    'profiles/locked/profile.toml': other,
+    'profiles/limited/profile.toml': other.replace(
+      'maxCostUsd = 3\n',
+      'maxCostUsd = 3\ndelegation = "client"\n',
     ),
-  ).toThrow('Invalid adapter setting: transprot');
+    'profiles/inline/unlock.toml': 'profile.voice_agent_targets = { claude = true }\n',
+    'profiles/unreadable/profile.toml': other,
+  });
+  const of = (name: string) => join(options.home, `profiles/${name}/profile.toml`);
+  chmodSync(of('locked'), 0o400);
+  chmodSync(of('unreadable'), 0o000);
+  const said = hints();
+  start(options).close();
+  expect(readFileSync(of('open'), 'utf8')).toContain('enabled = false');
+  expect(readFileSync(of('locked'), 'utf8')).toBe(other);
+  expect(readFileSync(of('limited'), 'utf8')).toContain('adapter = "none"');
+  expect(said().join('\n')).toContain(`${of('locked')} cannot be written`);
+  expect(said().join('\n')).toContain('in a form that OVH cannot change safely');
+  expect(said().join('\n')).toContain(`${of('unreadable')} cannot be read`);
+});
+
+/** Lines that only a hand wrote are no longer read, so they stop the start like any unknown line. */
+test.each([
+  ['[profile.player]\nstartupMs=1', 'unknown field profile.player.startupMs'],
+  ['[profile.dispatcher]\nadapter="openai"', 'unknown field profile.dispatcher'],
+  [
+    '[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\ndelegation="client"',
+    'Client delegation was removed',
+  ],
+  ['[profile.player]\nstartupMz=1', 'unknown field profile.player.startupMz'],
+])('%s is a start error', (lines, message) => {
+  expect(() => start(installation({ 'config.toml': `config_version=1\n${lines}\n` }))).toThrow(
+    message,
+  );
 });

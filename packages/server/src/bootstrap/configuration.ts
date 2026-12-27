@@ -1,10 +1,7 @@
 import type { logLevel } from '../platform/process-diagnostics';
-import {
-  validateSearchConfig,
-  withoutClientDelegation,
-  withoutRemovedAdapterSettings,
-} from '@ovh/live';
-import { keepClientDelegationLimit } from './client-delegation-limit';
+import { validateSearchConfig } from '@ovh/live';
+import { readOwnLayer, type OwnFile } from './previous-release-text';
+import { InputError } from '@ovh/core/contracts';
 import { validateSecretName } from '../platform/secrets';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
@@ -62,10 +59,10 @@ export function configurationFiles(options: LaunchOptions): ConfigFiles {
   const warn = (message: string) => {
     warnings.add(message);
   };
-  const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 }, warn);
+  const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 });
   const trusted = global.trusted_folders?.includes(cwd) ?? false;
   const project: ConfigLayer = trusted
-    ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 }, warn)
+    ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 })
     : { config_version: 1 };
   return { home, cwd, global, project, trusted, warn, warnings };
 }
@@ -76,14 +73,12 @@ export function configuredProfile(options: LaunchOptions, files: ConfigFiles): s
 
 export function readProfileLayers(files: ConfigFiles, name: string): ImportedLayers {
   const { home, cwd, trusted, warn } = files;
-  const read = (path: string) => {
-    const value = readLayer(path);
-    return value === undefined ? undefined : parseConfig(value, warn);
-  };
-  const global = read(profilePath(home, name));
-  const project = trusted ? read(profilePath(`${cwd}/.ovh`, name)) : undefined;
+  const parsed = (value: unknown) => (value === undefined ? undefined : parseConfig(value));
+  const own = (path: string, kind: OwnFile) => parsed(readOwnLayer(path, kind, warn));
+  const global = own(profilePath(home, name), 'profile');
+  const project = trusted ? parsed(readLayer(profilePath(`${cwd}/.ovh`, name))) : undefined;
   if (name !== 'default' && !global && !project) throw new Error('Profile not found');
-  const unlock = read(unlockPath(home, name));
+  const unlock = own(unlockPath(home, name), 'unlock');
   return { ...(global && { global }), ...(unlock && { unlock }), ...(project && { project }) };
 }
 
@@ -153,15 +148,15 @@ export function resolveConfiguration(
   files: ConfigFiles,
   selection: Selection,
 ) {
-  const { home, cwd, global, project, trusted, warn, warnings } = files;
+  const { home, cwd, global, project, trusted, warnings } = files;
   const { name, named, workspace } = selection;
   const layers = configurationLayers(options, files, selection);
-  const config = effectiveConfig(layers, trusted, warn);
-  migrateProfile(config.values.profile, warn);
+  const config = effectiveConfig(layers, trusted);
+  rejectClientDelegation(config);
   validateProfile(config.values.profile);
   return {
     config,
-    sharedSkillConfig: sharedSkillConfiguration(config, layers, Boolean(workspace), warn),
+    sharedSkillConfig: sharedSkillConfiguration(config, layers, Boolean(workspace)),
     warnings: [...warnings],
     cwd,
     home,
@@ -188,31 +183,28 @@ export function resolveConfiguration(
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
-/** TRANSITION CODE for the update from v0.14.0, see previous-release.ts in live. */
-function migrateProfile(
-  profile: EffectiveConfig['values']['profile'],
-  warn: (message: string) => void,
-): void {
-  const { live } = profile;
-  const blocks = withoutRemovedAdapterSettings(live.adapters ?? {}, warn);
-  const old = withoutClientDelegation(blocks, warn);
-  if (live.adapters) live.adapters = old.blocks;
-  keepClientDelegationLimit(profile, old.limit, warn);
+/**
+ * TRANSITION CODE for the update from v0.14.0, see previous-release-text.ts. Client delegation
+ * limited what a call could do, so its line must not simply fall away.
+ */
+function rejectClientDelegation({ values, origins }: EffectiveConfig): void {
+  for (const [adapter, block] of Object.entries(values.profile.live.adapters ?? {})) {
+    if (block['delegation'] !== 'client') continue;
+    const line = `profile.live.adapters.${adapter}.delegation`;
+    throw new InputError(
+      `Client delegation was removed, and delegation = "client" under [profile.live.adapters.${adapter}] (${origins[line]}) limited what a call could do. OVH does not start, so that no limit falls away unnoticed. Set profile.tools.enabled to the tools a call may use, then delete the line.`,
+    );
+  }
 }
 
-function sharedSkillConfiguration(
-  config: EffectiveConfig,
-  layers: Layer[],
-  imported: boolean,
-  warn: ConfigFiles['warn'],
-) {
+function sharedSkillConfiguration(config: EffectiveConfig, layers: Layer[], imported: boolean) {
   if (!config.projectTrusted && !imported) return config;
   const shared = layers.filter(
     ({ name }) =>
       name === 'global' ||
       (!imported && (name.startsWith('profile:global:') || name.startsWith('unlock:'))),
   );
-  return effectiveConfig(shared, false, warn);
+  return effectiveConfig(shared, false);
 }
 
 function canonicalTrustEntry(path: string, home: string): string {

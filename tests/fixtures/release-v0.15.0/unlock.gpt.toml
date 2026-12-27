@@ -15,9 +15,3 @@ args = [ "--yes", "@agentclientprotocol/claude-agent-acp@0.117.1" ]
 env_allow = []
 effect_guarantee = "opaque"
 startTimeoutMs = 120000
-
-[profile.agent_jobs]
-agents = [ "claude" ]
-
-[profile.voice_agent_targets]
-claude = true

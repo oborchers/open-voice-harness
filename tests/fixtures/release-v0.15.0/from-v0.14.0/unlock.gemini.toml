@@ -1,0 +1,20 @@
+# Written by Open Voice Harness from Settings.
+# This layer is applied on top of profile.toml in the same folder: its values win,
+# lists replace and tables merge. Edit it freely, or delete it to undo every choice.
+
+config_version = 1
+
+[profile.tools]
+enabled = [ "skills_list", "skill_load", "artifact", "agent_list", "agent_working_folder", "agent_start", "agent_submit", "agent_cancel", "answer", "status", "message_defer", "conversation_updates", "message_resume", "approval_mode", "call_control" ]
+
+[profile.agents.claude]
+backend = "acp"
+harness = "claude-code"
+command = "npx"
+args = [ "--yes", "@agentclientprotocol/claude-agent-acp@0.117.1" ]
+env_allow = []
+effect_guarantee = "opaque"
+startTimeoutMs = 120000
+
+[profile.voice_agent_targets]
+claude = true

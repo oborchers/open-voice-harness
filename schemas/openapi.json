@@ -12607,13 +12607,6 @@
               "approvals": {
                 "$ref": "#/components/schemas/ApprovalSettings"
               },
-              "voice_agent_targets": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "description": "Retired with client delegation. Read only to keep its limit after the update."
-              },
               "agent_jobs": {
                 "type": "object",
                 "additionalProperties": false,
@@ -13061,13 +13054,6 @@
               },
               "approvals": {
                 "$ref": "#/components/schemas/ApprovalSettings"
-              },
-              "voice_agent_targets": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "description": "Retired with client delegation. Read only to keep its limit after the update."
               },
               "agent_jobs": {
                 "type": "object",

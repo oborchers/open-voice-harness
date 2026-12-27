@@ -1,0 +1,10 @@
+[live.modelRoles]
+titles = false
+summaries = false
+
+[live.adapters.gemini-live]
+configVersion = 1
+
+[live.adapters.gemini-live.values]
+voice = "Puck"
+maxCostUsd = 2

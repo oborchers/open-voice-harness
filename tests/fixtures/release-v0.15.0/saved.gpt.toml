@@ -1,0 +1,10 @@
+[live.modelRoles]
+titles = false
+summaries = false
+
+[live.adapters.gpt-live]
+configVersion = 1
+
+[live.adapters.gpt-live.values]
+voice = "marin"
+maxCostUsd = 2
