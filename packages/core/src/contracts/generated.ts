@@ -3099,7 +3099,7 @@ export interface ToolResultRef {
    */
   callId: string;
   /**
-   * The ID of the result envelope: the call_ ID, or pending:<callId> for the placeholder of a call that still runs.
+   * The ID of the result envelope: the call_ ID, pending:<callId> for the placeholder of a call that still runs, or approval:<call_ ID> for the receipt of a call that waits for approval.
    */
   resultId: string;
   /**
@@ -3199,7 +3199,7 @@ export interface ToolResultRef1 {
    */
   callId: string;
   /**
-   * The ID of the result envelope: the call_ ID, or pending:<callId> for the placeholder of a call that still runs.
+   * The ID of the result envelope: the call_ ID, pending:<callId> for the placeholder of a call that still runs, or approval:<call_ ID> for the receipt of a call that waits for approval.
    */
   resultId: string;
   /**

@@ -4350,9 +4350,10 @@ interface.
 
 GPT-Live and Gemini Live record where each tool result went as
 `live.toolResultDelivery` in the event log. It has `callId` (the call ID of the
-provider), `resultId` (the ID of the result envelope: the `call_` ID, or
-`pending:<callId>` for the placeholder of a call that still runs), `providerGen`
-(the generation that asked for the result) and `outcome`. It never holds content,
+provider), `resultId` (the ID of the result envelope: the `call_` ID,
+`pending:<callId>` for the placeholder of a call that still runs, or
+`approval:<call_ ID>` for the receipt of a call that waits for approval),
+`providerGen` (the generation that asked for the result) and `outcome`. It never holds content,
 and it is recorded also for a replaced session and after the call has ended.
 
 | `outcome` | GPT-Live                                     | Gemini Live                                               |
