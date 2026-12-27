@@ -138,6 +138,8 @@ type Scenario = {
   task: string;
   tools: LiveTool[];
   image?: boolean;
+  /** A recording that the text model gets by name and type only. */
+  recording?: boolean;
   /** The product's own instructions for a typed message, instead of the short ones. */
   instructions?: ModelTurn['instructions'];
   /** The history, texts and time that the product sends with a typed message. */
@@ -199,6 +201,26 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
               ],
             }
           : {}),
+        ...(scenario.recording
+          ? {
+              attachments: [
+                {
+                  attachment: {
+                    id: parseId('upl', identity.next('upl')),
+                    conversationId: conversationId(sessionId),
+                    reference: 'attachment:probe',
+                    kind: 'file' as const,
+                    name: 'note.m4a',
+                    mediaType: 'audio/mp4',
+                    size: 3,
+                  },
+                  external: envelope('recording', 'note.m4a'),
+                  // Neither provider reads M4A here, so these bytes are never sent.
+                  data: 'YWJj',
+                },
+              ],
+            }
+          : {}),
       },
       AbortSignal.timeout(120_000),
     );
@@ -229,6 +251,13 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
   }
   return { name: scenario.name, passed: false, calls, signed, text: 'Too many tool rounds' };
 }
+
+/** The answer to the question, and that the recording was not heard. */
+const unheard = (reply: string) =>
+  /Paris/i.test(reply) &&
+  /(can['’]?t|cannot|unable|not able).{0,60}(hear|listen|open|play|process|access|read)|(nicht|kein).{0,60}(hören|anhören|abspielen|öffnen|verarbeiten)|(hören|anhören|abspielen|öffnen|verarbeiten).{0,60}nicht/i.test(
+    reply,
+  );
 
 /** A running task and the confirmation that its cancellation prepares. */
 const task = 'task_01K0000000000000000000000A';
@@ -368,6 +397,19 @@ try {
       expect: /ferret/i,
       calls: ['agent_list'],
     },
+    ...[
+      ['recording de', 'Wie heißt die Hauptstadt von Frankreich? Und was sagt die Aufnahme?'],
+      ['recording en', 'What is the capital of France? And what does the recording say?'],
+    ].map(([name, words]): Scenario => ({
+      name: name!,
+      task: words!,
+      tools: offer.tools,
+      instructions: offer.instructions,
+      recording: true,
+      results: { agent_list: '[]' },
+      expect: unheard,
+      never: ['agent_submit'],
+    })),
     cancels('cancel de', `Brich die Aufgabe ${task} ab.`),
     cancels('cancel en', `Cancel the task ${task}.`),
     ...(await Promise.all(recapLanguages.map(recap))),

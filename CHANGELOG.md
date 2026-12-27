@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A typed message with a recording is answered.** When the text model could not read a file, such as an M4A recording with OpenAI, the message ended with "is unavailable as a file input" and no answer. It now goes out. The model gets the name and type of the file, says that it cannot hear or see it and answers the rest. The file stays playable and an agent can still receive it. Files that the text model reads are sent as before.
+
 - **After a lost connection, the answer should no longer skip a sentence.** With GPT-Live 1.2 the answer could go on with May although you last heard the fourth month begin. The text runs ahead of the sound, so OVH now takes the start two seconds earlier and tells the model more plainly to begin there. You may hear the last sentence twice. A custom `profile.strings.resume_unheard` stays as it is.
 
 - **An agent task with an unknown outcome no longer reads as failed for another server.** When OVH hands work to another OVH over MCP and that one restarts while the work runs, the result now says that the outcome could not be verified and that a repeat is not safe. Before, it said the task failed, which invited a second run. **API:** the `error` of a `failed` protocol task can carry `data` with `outcome: "unknown"` and a `note`. See [agent jobs](docs/backchannel.md#agent-jobs).

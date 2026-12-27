@@ -195,22 +195,6 @@ for (const adapter of ['openai', 'openai-compatible']) {
   }
 }
 
-test('unavailable binary attachments fail before inference and keep their download reference', () => {
-  const pdf = attachments()[1]!;
-  const file = { ...pdf, attachment: { ...pdf.attachment, mediaType: 'application/octet-stream' } };
-  expect(() => modelMessages({ ...modelTurn(), attachments: [file] })).toThrow(
-    'memo.pdf (application/octet-stream) is unavailable as a file input for openai',
-  );
-  expect(
-    JSON.stringify(
-      modelMessages({
-        ...modelTurn(),
-        attachments: [{ ...file, historical: true }],
-      }),
-    ),
-  ).toContain(file.attachment.reference);
-});
-
 test('audio and video reach the supported text routes as file content', () => {
   const pdf = attachments()[1]!;
   for (const [adapter, mediaType, name] of [
