@@ -284,6 +284,12 @@ export function UsageActivity({
   );
 }
 
+/** "New conversation", as the side bar and the header offer it. */
+export const newConversation = (ws: Workspace, panels: Panels) => () => {
+  ws.home();
+  panels.close();
+};
+
 export function Navigation({
   ws,
   panels,
@@ -319,7 +325,7 @@ export function Navigation({
       settings={settings}
       settingsButton={settingsButton}
       open={(id) => then(() => ws.open(id))()}
-      home={then(ws.home)}
+      home={newConversation(ws, panels)}
       loadMore={ws.conversations.loadMore}
       retry={ws.conversations.retry}
       later={ports.env.later}

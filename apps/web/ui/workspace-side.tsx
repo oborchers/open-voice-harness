@@ -11,7 +11,13 @@ import { TasksPanel } from './tasks-panel';
 import { useInboxStatus } from './inbox-queries';
 import { useConversationFileList } from './conversation-files';
 import type { Workspace } from './workspace';
-import { FilesActivity, InboxActivity, UsageActivity, type Panels } from './workspace-panels';
+import {
+  FilesActivity,
+  InboxActivity,
+  newConversation,
+  UsageActivity,
+  type Panels,
+} from './workspace-panels';
 
 function Activity({ ws, panels, answer, every, trigger }: ActivityProps) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -144,6 +150,7 @@ export function WorkspaceHeader({
       autoApprove={ws.autoApprove}
       quiet={panels.tasksOpen || ws.board.waiting > 0}
       showConversations={panels.narrow || !panels.nav ? panels.showNav : undefined}
+      newConversation={ws.viewed && !ws.unavailable ? newConversation(ws, panels) : undefined}
       toggleTasks={panels.toggleTasks}
     />
   );
