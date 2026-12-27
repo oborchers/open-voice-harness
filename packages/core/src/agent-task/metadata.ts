@@ -126,7 +126,13 @@ function taskResult(task: Task) {
 export function storedTaskResult(task: Task, queuedNotice?: string) {
   return {
     ...taskResult(task),
-    ...(task.state === 'queued' ? { statusNotice: queuedNotice ?? '' } : {}),
+    ...(task.state === 'queued'
+      ? {
+          statusNotice: task.data.mailbox
+            ? asText(task.data['queuedNotice'])
+            : (queuedNotice ?? ''),
+        }
+      : {}),
     ...silence(task.data['silenceMs']),
     ...activityData({ activity: task.data['activity'] }),
   };

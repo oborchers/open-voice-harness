@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A running session can take tasks from OVH
+
+- A new agent kind, `backend = "pull"`, has no process. Its tasks wait in OVH until a session takes the oldest one with `agent_take` and answers it with `agent_report`, over MCP or `POST /v1/agents/take` and `/v1/agents/report`. Only the issued token whose name is the agent's sender may do so. See [tasks a session takes itself](docs/backchannel.md#tasks-a-session-takes-itself).
+- A waiting task survives a restart and new settings. It fails after 24 hours if nobody takes it (`waitTimeoutMs`, 0 switches this off). A taken task is never handed out again.
+- Two new profile texts: `agent_waits_for_session` and `agent_not_taken`.
+- Set it up in the profile and with `ovh token create`. Settings do not offer it yet.
+
 ### Code blocks and drawings can be copied and enlarged
 
 - A code block in an answer, message, text or inbox entry is a card with its language, "Copy code" and "Enlarge code". The enlarged block fills the screen and scrolls in both directions.

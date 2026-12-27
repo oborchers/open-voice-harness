@@ -318,6 +318,7 @@ function registration(
     executionRoute: instance.executionRoute ?? 'unknown',
     model: config.model?.model ?? config.acpSession?.model ?? config.harness_model,
     runsChoice: fixedModel(config),
+    mailbox: instance.mailbox,
   };
 }
 
@@ -383,6 +384,8 @@ function taskService(
     silenceNotice: ports.config.profile.strings['agent_silent'] ?? '',
     ...(ports.attachments ? { attachments: ports.attachments } : {}),
     queuedNotice: ports.config.profile.strings['agent_queued'] ?? '',
+    waitingNotice: ports.config.profile.strings['agent_waits_for_session'] ?? '',
+    notTaken: ports.config.profile.strings['agent_not_taken'] ?? '',
   });
 }
 

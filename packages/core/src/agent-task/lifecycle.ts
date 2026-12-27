@@ -251,7 +251,8 @@ export abstract class TaskLifecycle {
     return task;
   }
   protected observationTarget(task: Task): Target | undefined {
-    if (terminal(task.state)) return;
+    // Nothing runs a mailbox task, so its stored state is all there is, also without its agent.
+    if (terminal(task.state) || task.data.mailbox) return;
     const target = this.target(task.data.agent);
     if (!usesStoredResult(task.state, target.backend.capabilities.recovery)) return target;
   }

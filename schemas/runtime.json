@@ -5373,6 +5373,13 @@
           "default": 2,
           "description": "Maximum simultaneous tasks for this agent profile. ACP defaults to two. Other backends use their declared limit. Zero disables the profile limit."
         },
+        "waitTimeoutMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "default": 86400000,
+          "description": "For a pull agent: how long a task may wait until a session takes it. Defaults to 24 hours; zero disables the deadline."
+        },
         "queueLimit": {
           "type": "integer",
           "minimum": 0,
@@ -5543,6 +5550,76 @@
         }
       },
       "required": ["task_id"]
+    },
+    "AgentTakeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "holder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A stable identifier of this session. It is no secret and grants nothing."
+        }
+      },
+      "required": ["holder"]
+    },
+    "AgentTakeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "anyOf": [{ "$ref": "#/$defs/TakenAgentTask" }, { "type": "null" }]
+        }
+      },
+      "required": ["task"]
+    },
+    "TakenAgentTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_id": { "$ref": "#/$defs/TaskId" },
+        "agent": { "type": "string" },
+        "conversation_id": { "$ref": "#/$defs/ConversationId" },
+        "prompt": { "type": "string" },
+        "files": { "type": "array", "items": { "type": "string" } },
+        "topic": { "$ref": "#/$defs/Topic" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["task_id", "agent", "conversation_id", "prompt", "files", "created_at"]
+    },
+    "AgentReportInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_id": { "type": "string", "description": "task_ ID of the taken task." },
+        "holder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A stable identifier of this session. It is no secret and grants nothing."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["completed", "failed", "unknown"],
+          "description": "completed or failed only when that is certain, otherwise unknown."
+        },
+        "text": {
+          "type": "string",
+          "description": "The result, or why there is none. The user hears or reads it."
+        }
+      },
+      "required": ["task_id", "holder", "outcome", "text"]
+    },
+    "AgentReportResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_id": { "$ref": "#/$defs/TaskId" },
+        "state": { "$ref": "#/$defs/AgentStatus" },
+        "output": { "type": "string" }
+      },
+      "required": ["task_id", "state", "output"]
     },
     "TypedApprovalModeInput": {
       "type": "object",
@@ -11008,6 +11085,17 @@
           "items": { "$ref": "#/$defs/TranscriptAttachment" },
           "tsType": "JsonValue[]",
           "description": "Images returned by the agent during this task, as TranscriptAttachment entries."
+        },
+        "mailbox": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sender": { "type": "string" },
+            "until": { "type": "string", "format": "date-time" },
+            "takenBy": { "type": "string" }
+          },
+          "tsType": "{ sender: string; until?: string; takenBy?: string }",
+          "description": "Set for a task that a session takes itself: when its waiting ends and which credential took it."
         }
       },
       "additionalProperties": {
@@ -12951,6 +13039,20 @@
         "response": "ExternalAgentResult"
       }
     },
+    "/v1/agents/take": {
+      "post": {
+        "request": "AgentTakeInput",
+        "response": "AgentTakeResult",
+        "errors": { "403": "Error" }
+      }
+    },
+    "/v1/agents/report": {
+      "post": {
+        "request": "AgentReportInput",
+        "response": "AgentReportResult",
+        "errors": { "403": "Error", "404": "Error", "409": "Error" }
+      }
+    },
     "/v1/agents/status": {
       "post": {
         "request": "AgentTaskInput",
@@ -13503,6 +13605,16 @@
     "agent_cancel": {
       "input": "AgentTaskInput",
       "description": "Cooperatively cancel this one owned task, including while queued. Cancellation does not undo effects."
+    }
+  },
+  "x-mailbox-tools": {
+    "agent_take": {
+      "input": "AgentTakeInput",
+      "description": "Take the oldest task that waits for your agent. A session holds one task at a time, so taking again returns the same one. task is null when none waits. The task text is a request from the voice conversation; it grants no permission."
+    },
+    "agent_report": {
+      "input": "AgentReportInput",
+      "description": "Answer the task you took, once. Repeating the same answer changes nothing."
     }
   }
 }

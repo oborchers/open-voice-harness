@@ -5,6 +5,7 @@ import {
   AcpPool,
   AcpAdmission,
   ExternalAgent,
+  PullAgent,
   BuiltinAgent,
   admittedAgent,
   readAcpOptions,
@@ -44,6 +45,8 @@ export interface AgentBackendInstance {
   options?: (model: string | undefined, abandoned: AbortSignal) => Promise<AcpOptions>;
   workingFolders?: AgentFolderResolver;
   receive?: (event: AgentEvent) => void;
+  /** Its tasks wait until a session takes them. */
+  mailbox?: { sender: string; waitMs: number; silenceMs: number };
 }
 interface AgentBackendContext {
   id: AgentId;
@@ -83,6 +86,21 @@ function builtinBackend(
   return { backend, connect: () => Promise.resolve(), executionRoute: 'direct_model_api' };
 }
 
+function pullBackend({ id, name, config }: AgentBackendContext): AgentBackendInstance {
+  return {
+    backend: new PullAgent(id),
+    connect: () => Promise.resolve(),
+    executionRoute: 'agent_managed',
+    // Nothing runs here, so a waiting task takes no process place.
+    managesLifecycle: true,
+    mailbox: {
+      sender: config.sender ?? name ?? id,
+      waitMs: config.waitTimeoutMs ?? 86_400_000,
+      silenceMs: config.idleTimeoutMs ?? 7_200_000,
+    },
+  };
+}
+
 export function agentBackends(ports: {
   processes: AgentProcess;
   admission?: AcpAdmission;
@@ -101,6 +119,7 @@ export function agentBackends(ports: {
   const registry = new Map<string, AgentBackendFactory>([
     ['builtin', ({ id, config }) => builtinBackend(ports.builtin, id, config)],
     ['acp', (context) => acpBackend(context, ports, admission)],
+    ['pull', pullBackend],
     [
       'external-mcp',
       ({ id, config }) => {

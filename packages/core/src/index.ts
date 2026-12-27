@@ -108,6 +108,8 @@ export {
 } from './validation';
 
 export { parseExternalAgentSubmit, parseAgentTaskInput, parseAgentResultInput } from './validation';
+export { parseAgentTakeInput, parseAgentReportInput } from './validation';
+export type { MailboxTaker } from './agent-task';
 export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
 
 export { parseLiveSettingsInput, parseSetupInput, parseSkillSettingsInput } from './validation';

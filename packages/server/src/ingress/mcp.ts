@@ -6,6 +6,7 @@ import { McpDispatch, type SharedTools } from './mcp-dispatch';
 import { classicHandshake, parseMcpRequest, rpcError, type McpRequest } from './mcp-framing';
 import { McpError, object } from './mcp-task';
 import { JobAccessError, type McpAccess } from './mcp-jobs';
+import { mailboxCaller } from './mailbox-api';
 import { taskSubscription } from './mcp-subscriptions';
 
 interface McpTransport {
@@ -178,6 +179,15 @@ export class MessageMcp {
     return new Response(stream, { headers: response.headers });
   }
 
+  /** What the token of a pull agent may do in addition. */
+  access(identity: RequestIdentity): McpAccess | undefined {
+    if (identity.kind === 'local') return { owner: '', submit: false, loopback: true };
+    const credential = jobCredential(identity);
+    const caller = mailboxCaller(this.shared.mailbox, identity);
+    if (!credential || !caller || caller === 'shared-sender') return credential;
+    return { ...credential, mailbox: caller };
+  }
+
   close(): void {
     this.active.forEach((stop) => stop());
   }
@@ -193,9 +203,7 @@ export function handleMcp(mcp: MessageMcp, request: Request, identity: RequestId
   return mcp.handle(
     request,
     principal(identity),
-    identity.kind === 'local'
-      ? { owner: '', submit: false, loopback: true }
-      : jobCredential(identity),
+    mcp.access(identity),
     identity.sender,
     backendSender(identity),
   );
