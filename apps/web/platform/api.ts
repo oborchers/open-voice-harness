@@ -24,6 +24,12 @@ async function saveSetup(fetch: typeof globalThis.fetch, input: SetupInput): Pro
   return (await response.json()) as SetupResult;
 }
 
+/** The set flags as query parameters. */
+function withFlags(path: string, flags: Record<string, boolean | undefined>): string {
+  const set = Object.keys(flags).filter((name) => flags[name]);
+  return set.length ? `${path}?${set.map((name) => `${name}=true`).join('&')}` : path;
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -67,9 +73,11 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
-    create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
+    create: (reuseEmpty, unlessCallRunning) =>
+      json(withFlags(base, { reuseEmpty, unlessCallRunning }), 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
-    resume: (id) => json(`${base}/${id}/resume`, 'POST'),
+    resume: (id, unlessCallRunning) =>
+      json(withFlags(`${base}/${id}/resume`, { unlessCallRunning }), 'POST'),
     async remove(id) {
       const response = await request(`${base}/${id}`, 'DELETE');
       if (response.status === 409) {

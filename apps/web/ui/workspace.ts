@@ -273,15 +273,15 @@ function conversationActions({
     open: (id: string) => view.show(id),
     home: () => view.show(undefined),
     start: (exchanged?: () => void) =>
-      call.start(async (current) => {
-        const id = (await api.create(true)).conversation.id;
+      call.start(async (current, early) => {
+        const id = (await api.create(true, early)).conversation.id;
         await prepareText(id);
         if (current()) setPendingStart(id);
         refresh();
       }, exchanged),
     resume: (id: string) =>
-      call.start(async () => {
-        await api.resume(id);
+      call.start(async (_current, early) => {
+        await api.resume(id, early);
         refresh();
       }),
     askDelete: (conversation: Conversation) => setDeletion({ conversation }),

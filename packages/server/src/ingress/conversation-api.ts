@@ -25,6 +25,8 @@ import {
 
 export interface ConversationControl {
   current(): SessionId;
+  /** Whether a call runs in the folder, on any device and of any sender. */
+  callRunning(): boolean;
   select(id: SessionId): void;
   remove(id: SessionId): void;
   prepareDelete?(id: SessionId): (() => void) | undefined;
@@ -196,6 +198,11 @@ export function conversationApi(options: ConversationApiOptions) {
   };
 }
 
+/** Files live beside the database, so the stored records alone do not show them. */
+function reusable({ store, control, attachments }: ConversationApiOptions, id: SessionId): boolean {
+  return store.conversations.unused(id) && !control.callRunning() && !attachments?.holds(id);
+}
+
 function mutateConversation(
   options: ConversationApiOptions,
   request: Request,
@@ -209,6 +216,9 @@ function mutateConversation(
     options.liveReady();
     return voiceSelection(store, folder, id);
   };
+  // A client that has no microphone yet must not take a running call over. Nothing changes.
+  if (url.searchParams.get('unlessCallRunning') === 'true' && control.callRunning())
+    return Response.json({ error: 'A call is running', code: 'call_running' }, { status: 409 });
   let removed: SessionId | undefined, replacement: SessionId | undefined;
   let rollback: (() => void) | undefined;
   let result: unknown;
@@ -220,7 +230,7 @@ function mutateConversation(
       () => {
         if (operation === 'POST:collection') {
           const current = control.current();
-          if (reuse && store.conversations.unused(current)) return selection(current);
+          if (reuse && reusable(options, current)) return selection(current);
           const session = store.create(folder);
           control.select(session.id);
           listsChanged(store, session.id);

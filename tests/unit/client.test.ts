@@ -62,6 +62,8 @@ function fixture(
   let block = false;
   let fails = '';
   let prepare = Promise.resolve();
+  let selection: Promise<void> | undefined;
+  let failure = 'error';
   let configure = Promise.resolve();
   const sent: string[] = [];
   const states: string[] = [];
@@ -91,6 +93,7 @@ function fixture(
   let networkChanged: ((online: boolean, stale?: boolean) => void) | undefined;
   const client = new VoiceClient({
     scheduler: time.scheduler,
+    startFailure: () => failure,
     networkEvents(listener) {
       networkChanged = listener;
       listener(online);
@@ -119,6 +122,7 @@ function fixture(
       const own = ++creates;
       return {
         ...(phone ? { tapForCapture: true } : {}),
+        ...(selection ? { select: () => selection! } : {}),
         finalPosition: () => finalPosition,
         audioPaths: () => ({
           capture: 'running' as const,
@@ -284,6 +288,13 @@ function fixture(
     },
     deferPrepare(value: Promise<void>) {
       prepare = value;
+    },
+    /** The server may be spoken to while the microphone still opens. */
+    selectBeside() {
+      selection = Promise.resolve();
+    },
+    startFails(reason: string) {
+      failure = reason;
     },
     deferConfigure(value: Promise<void>) {
       configure = value;
@@ -867,6 +878,62 @@ test('explicit hangup after hello sends finish on its current link before welcom
   ]);
   expect(f.captureStops).toBe(1);
   expect(f.time.pending).toBe(0);
+});
+
+test('the hello leaves while the microphone still opens', async () => {
+  const f = fixture();
+  f.selectBeside();
+  let open!: () => void;
+  f.deferPrepare(new Promise((resolve) => (open = resolve)));
+  const started = f.client.start();
+  await settle();
+  f.network.open();
+  expect(f.sent.map((data) => (JSON.parse(data) as { type: string }).type)).toEqual(['hello']);
+  open();
+  await started;
+  await f.client.finish();
+});
+
+for (const reason of ['microphone_blocked', 'microphone_missing', 'audio_start_failed'])
+  test(`a start that fails with ${reason} before the welcome ends the call on the server`, async () => {
+    const f = fixture();
+    f.selectBeside();
+    f.startFails(reason);
+    let refuse!: (error: Error) => void;
+    f.deferPrepare(new Promise((_resolve, reject) => (refuse = reject)));
+    const started = f.client.start();
+    await settle();
+    f.network.open();
+    refuse(new Error('denied'));
+    await started;
+    await settle();
+    expect(f.sent.map((data) => (JSON.parse(data) as { type: string }).type)).toEqual([
+      'hello',
+      'finish',
+    ]);
+    expect(f.states.at(-1)).toBe(reason);
+    expect(f.counts).toMatchObject({ creates: 1, closes: 1 });
+    expect(f.time.pending).toBe(0);
+  });
+
+test('a hangup while the microphone opens ends the call and starts nothing later', async () => {
+  const f = fixture();
+  f.selectBeside();
+  let open!: () => void;
+  f.deferPrepare(new Promise((resolve) => (open = resolve)));
+  const started = f.client.start();
+  await settle();
+  f.network.open();
+  await f.client.finish();
+  open();
+  await started;
+  await settle();
+  expect(f.sent.map((data) => (JSON.parse(data) as { type: string }).type)).toEqual([
+    'hello',
+    'finish',
+  ]);
+  expect(f.states.at(-1)).toBe('ended');
+  expect(f.counts.creates).toBe(1);
 });
 
 test('client retries past the old ceiling until canceled; takeover stays terminal', async () => {

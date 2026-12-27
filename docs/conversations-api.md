@@ -51,9 +51,16 @@ A name can be changed again at any time.
 
 When starting from a blank workspace, the browser sends
 `POST /v1/conversations?reuseEmpty=true`. The server reuses the selected
-conversation only if it has no call, stored title, transcript, messages or
-tasks. A conversation with a folder, a pin or an archive flag is also kept.
-A conversation named `New conversation` can still contain history.
+conversation only if no call runs in it and it has no stored title, transcript,
+messages, questions, tasks, texts or files. A call that left none of these does
+not count, so hung-up starts leave at most one empty conversation. A
+conversation with a folder, a pin, an archive flag or its own text model is also
+kept. A conversation named `New conversation` can still contain history.
+
+Create and resume select the conversation, which ends a running call in another
+one. With `unlessCallRunning=true` both answer 409 with code `call_running`
+and change nothing while a call runs in the folder. A browser uses it when its
+microphone is not open yet. This refusal is expected and is no error to show.
 
 Create, resume and delete require `Idempotency-Key`. Retrying the same operation returns its
 original result without repeating selection or creation. Changing the operation

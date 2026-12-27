@@ -835,7 +835,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
             const select = claim();
             await value.gate;
             if (phase !== 'starting') return;
-            await select();
+            await select(Promise.resolve());
             if (value.fail.has('provider')) {
               phase = 'idle';
               status('provider_unavailable');
