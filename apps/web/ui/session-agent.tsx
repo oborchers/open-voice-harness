@@ -54,11 +54,11 @@ export function SessionAgent({
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        A resting session picks up a task only at its next input: ask it there to take the waiting
-        OVH task.
+        A session takes tasks after you type <code>/ovh-sessions:ovh-take</code> there, and a
+        resting one only at its next input.
       </p>
       <p className="text-sm text-muted">
-        A session without permission prompts carries out a task unasked.
+        A session that does not ask for permission, also in auto mode, carries out a task unasked.
       </p>
       {tokens.length === 0 ? (
         <Button
@@ -94,7 +94,13 @@ export function SessionAgent({
         {notice?.text}
       </p>
       {secret && (
-        <ClientTokenCommands token={secret} url={settings.mcpUrl} env={env} close={close} />
+        <ClientTokenCommands
+          token={secret}
+          url={settings.mcpUrl}
+          env={env}
+          close={close}
+          takesTasks
+        />
       )}
     </div>
   );

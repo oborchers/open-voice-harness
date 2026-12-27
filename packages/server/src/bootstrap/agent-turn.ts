@@ -95,8 +95,7 @@ function ended(ports: TurnPorts, memory: Memory, held: Task[], input: AgentTurnI
     }
     if (ports.store.mailbox.asking(task.sessionId, id) || startedWork(memory, id, input))
       return false;
-    if (input.text)
-      ports.agents(task, (agents) => agents.report(id, 'completed', input.text));
+    if (input.text) ports.agents(task, (agents) => agents.report(id, 'completed', input.text));
     else unanswered(ports, task);
     memory.background.delete(id);
   }

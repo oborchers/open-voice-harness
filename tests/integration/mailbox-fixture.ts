@@ -108,4 +108,3 @@ export function mailboxFixture(settings: Options = {}) {
     task: (id: TaskId) => app.store.record(id) as { state: string; data: Record<string, unknown> },
   };
 }
-

@@ -484,6 +484,23 @@ codex mcp add ovh --url http://127.0.0.1:7879/mcp \
   --bearer-token-env-var OVH_SENDER_TOKEN
 ```
 
+### Let a running session take tasks
+
+A second plugin, `ovh-sessions`, lets a session that already runs take work that
+you give by voice. It needs the `ovh` plugin above. Add **Running session** in
+**Settings > Agents** and use the token of its page for the `ovh` plugin. Then:
+
+```sh
+claude plugin install ovh-sessions@open-voice-harness
+codex plugin add ovh-sessions@open-voice-harness
+```
+
+Codex asks at its next start to review the new hooks; trust them. In the session
+that should take tasks, type `/ovh-sessions:ovh-take`, in Codex
+`$ovh-sessions:ovh-take`. A session that does not ask for permission carries out a
+task unasked. Read [what the hooks do and send](docs/backchannel.md#session-hooks)
+before you install them.
+
 ### Connect without the plugin
 
 With the token in `OVH_SENDER_TOKEN`, register the endpoint yourself. The single

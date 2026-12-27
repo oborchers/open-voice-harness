@@ -14,7 +14,8 @@
 - A new agent kind, `backend = "pull"`, has no process. Its tasks wait in OVH until a session takes the oldest one with `agent_take` and answers it with `agent_report`, over MCP or `POST /v1/agents/take` and `/v1/agents/report`. Only the issued token whose name is the agent's sender may do so. See [tasks a session takes itself](docs/backchannel.md#tasks-a-session-takes-itself).
 - A waiting task survives a restart and new settings. It fails after 24 hours if nobody takes it (`waitTimeoutMs`, 0 switches this off). A taken task is never handed out again.
 - Two new profile texts: `agent_waits_for_session` and `agent_not_taken`.
-- **Settings > Agents > Running session** adds it as `desk` without a file or an installed program, and creates its token on the same page. The profile and `ovh token create` work as before. A session does not take work on its own yet: ask it to take the waiting OVH task.
+- **Settings > Agents > Running session** adds it as `desk` without a file or an installed program, and creates its token on the same page. The profile and `ovh token create` work as before.
+- **A second plugin, `ovh-sessions`, for Claude Code and Codex:** after `/ovh-sessions:ovh-take` a running session takes waiting tasks at the end of a turn and returns its final reply by itself. It needs the `ovh` plugin with the agent's token. It sends every input and final reply of its sessions to OVH, which discards what belongs to no task. See [session hooks](docs/backchannel.md#session-hooks).
 - Tasks shows "Waits for your session" with the time, and says what an expired wait and an unknown outcome mean. `ovh trace` names the wait.
 - While a task of the session waits or runs, Settings do not remove the agent. They say why and how to end the task. Other settings still apply.
 

@@ -30,10 +30,7 @@ function session(f: ReturnType<typeof mailboxFixture>, holder: string, context =
   const start = (turn: string, text: string) =>
     call({ event: 'start', turn, text, take: 'ovh-take', automatic: '<task-notification>' });
   const end = (turn: string, text: string, more: Partial<AgentTurnInput> = {}, id?: number) =>
-    call(
-      { event: 'end', turn, text, ...(context ? { context_event: 'Stop' } : {}), ...more },
-      id,
-    );
+    call({ event: 'end', turn, text, ...(context ? { context_event: 'Stop' } : {}), ...more }, id);
   const listen = async (turn = 'take') => {
     await start(turn, TAKE);
     return end(turn, 'Listening for tasks.');
