@@ -104,7 +104,7 @@ export function VoiceProvider({ settings, current, changes, navigate }: Props) {
           .filter(({ selectable }) => !selectable)
           .map(({ descriptor, issues }) => (
             <p key={descriptor.id} className="text-xs break-words text-muted">
-              {descriptor.label}: {issues[0]}
+              {descriptor.label} is not available yet: {issues[0]}
             </p>
           ))}
         <a

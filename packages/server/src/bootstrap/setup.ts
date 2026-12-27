@@ -168,7 +168,7 @@ interface SetupOptions {
 
 type Credential = { kind: 'secret' | 'env'; name: string; key: string };
 
-function environmentVariable({ descriptor }: RegisteredLiveAdapter) {
+export function environmentVariable({ descriptor }: RegisteredLiveAdapter) {
   return descriptor.secrets.find(({ slot }) => slot === 'api_key')?.defaultEnv;
 }
 

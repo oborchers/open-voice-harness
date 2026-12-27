@@ -231,7 +231,9 @@ state stay in the original database.
 Run `ovh` to start the server. If it needs setup, an interactive terminal opens
 the local browser page. With `--no-open` or redirected input or output, OVH
 prints the setup address. Use `ovh setup` to choose a Live provider and enter the key without
-echoing it. It submits to the same local setup endpoint as the browser.
+echoing it. When `OPENAI_API_KEY` or `GEMINI_API_KEY` is set for the chosen provider, it asks
+to use it and saves a reference to the variable instead of its value. It submits to the same
+local setup endpoint as the browser.
 If a server already owns that home, stop it before running `ovh setup`.
 
 Run `ovh doctor` to check the selected profile, the key store, and the listener
