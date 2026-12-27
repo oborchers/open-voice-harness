@@ -15,7 +15,7 @@ import type {
 import { resolveAgentAttachments } from './attachments';
 import { requestCancellation } from './cancellation';
 import { assertChoice, choiceFields, taskChoice } from './model-choice';
-import { forwardFollowUp, steeringBackend } from './follow-up';
+import { forwardFollowUp, steeringBackend, unansweredFollowUps } from './follow-up';
 import {
   requestFingerprint,
   resumeAgentTask,
@@ -59,6 +59,7 @@ export class AgentTasks extends TaskLifecycle {
         data: {
           ...task.data,
           ...activityData({ activity: task.data['activity'] }, 'unknown'),
+          ...unansweredFollowUps(task.data),
           noticePending: true,
         },
       });
@@ -335,6 +336,8 @@ export class AgentTasks extends TaskLifecycle {
         status: (id) => this.status(id),
         target: (task) => (this.closed ? undefined : this.targets.get(task.data.agent)),
         store: this.ports.store,
+        now: () => this.ports.clock.now(),
+        closed: () => this.closed,
       },
       taskId,
       prompt,

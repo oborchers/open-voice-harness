@@ -191,6 +191,12 @@ export interface AgentBackend {
   startAgent(input: AgentLaunch): Promise<void>;
   attach(agentId: AgentId, reference: string): Promise<void>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
+  /** Whether this task takes added text, where only the running agent can tell. */
+  steerable?(taskId: TaskId): boolean;
+  /**
+   * Resolves when the agent took the text into the running task. An InputError means that it
+   * certainly did not. Any other failure leaves the outcome unknown.
+   */
   steer(taskId: TaskId, prompt: TaskText): Promise<void>;
   result(taskId: TaskId): AgentResult | Promise<AgentResult>;
   answerRequest(answer: RequestAnswer): Promise<void>;

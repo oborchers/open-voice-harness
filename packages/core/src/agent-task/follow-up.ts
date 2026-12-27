@@ -1,8 +1,19 @@
+import { InputError } from '../contracts';
 import type { AgentBackend, AgentId, AgentResult, Task, TaskId, TaskText } from '../contracts';
-import type { AgentTranscriptPort } from './ports';
+import { terminal } from './metadata';
+import type { AgentTaskStorePort } from './ports';
 import { agentCallTranscript } from './transcript';
 
 type SteerTarget = { id: AgentId; backend: AgentBackend };
+type Outcome = NonNullable<Task['data']['followUps']>[number]['outcome'];
+type FollowUpPorts = {
+  task(id: TaskId): Task;
+  status(id: TaskId): Promise<AgentResult>;
+  target(task: Task): SteerTarget | undefined;
+  store: Pick<AgentTaskStorePort, 'transcript' | 'putRecord'>;
+  now(): string;
+  closed(): boolean;
+};
 
 export function steeringBackend(
   task: Task,
@@ -12,35 +23,83 @@ export function steeringBackend(
   if (observed === 'unknown' || task.state === 'unknown') return 'Task status is unknown';
   const active = ['running', 'waiting_input'];
   if (!active.includes(observed) || !active.includes(task.state)) return 'Task is not running';
-  if (!target?.backend.capabilities.steer) return 'Steering unavailable for this agent';
+  const takes = target?.backend.steerable?.(task.id) ?? target?.backend.capabilities.steer;
+  if (!target || !takes) return 'Steering unavailable for this agent';
   if (task.data['agentId'] !== target.id || task.data['backendGen'] !== target.backend.backendGen)
     return 'Steering unavailable for this task connection';
   return target.backend;
 }
 
+/** A sent follow-up whose outcome nothing can establish any more, as after a restart. */
+export function unansweredFollowUps(data: Task['data']): Pick<Task['data'], 'followUps'> {
+  if (!data.followUps) return {};
+  return {
+    followUps: data.followUps.map((entry) =>
+      entry.outcome === 'sending' ? { ...entry, outcome: 'unknown' as const } : entry,
+    ),
+  };
+}
+
+/** Stored before anything is sent, so no follow-up is lost. The result records its outcome. */
+function record(ports: FollowUpPorts, taskId: TaskId, text: string) {
+  const put = (change: (entries: NonNullable<Task['data']['followUps']>) => void) => {
+    const task = ports.task(taskId);
+    const followUps = [...(task.data.followUps ?? [])];
+    change(followUps);
+    ports.store.putRecord({ ...task, data: { ...task.data, followUps } });
+    return followUps.length - 1;
+  };
+  const index = put((entries) => entries.push({ time: ports.now(), outcome: 'sending', text }));
+  return (outcome: Outcome) => {
+    if (ports.closed()) return;
+    put((entries) => (entries[index] = { ...entries[index]!, outcome }));
+  };
+}
+
+async function steerTarget(ports: FollowUpPorts, taskId: TaskId): Promise<AgentBackend> {
+  const before = ports.task(taskId);
+  const initial = steeringBackend(before, before.state, ports.target(before));
+  if (typeof initial === 'string') throw new InputError(initial);
+  const observed = await ports.status(taskId).catch(() => {
+    throw new InputError('Task status is unknown');
+  });
+  const task = ports.task(taskId);
+  const backend = steeringBackend(task, observed.state, ports.target(task));
+  if (typeof backend === 'string') throw new InputError(backend);
+  return backend;
+}
+
+function refusal(task: Task, cause: InputError): InputError {
+  const reason = terminal(task.state)
+    ? 'the task has already finished. The addition needs a new task; none was started'
+    : cause.message;
+  return new InputError(`Follow-up not accepted: ${reason}.`, { cause });
+}
+
 export async function forwardFollowUp(
-  ports: {
-    task(id: TaskId): Task;
-    status(id: TaskId): Promise<AgentResult>;
-    target(task: Task): SteerTarget | undefined;
-    store: AgentTranscriptPort;
-  },
+  ports: FollowUpPorts,
   taskId: TaskId,
   prompt: TaskText,
   voiceCallId?: string,
 ): Promise<void> {
-  const before = ports.task(taskId);
-  const initial = steeringBackend(before, before.state, ports.target(before));
-  if (typeof initial === 'string') throw new Error(initial);
-  const observed = await ports.status(taskId).catch(() => {
-    throw new Error('Task status is unknown');
-  });
-  const task = ports.task(taskId);
-  const backend = steeringBackend(task, observed.state, ports.target(task));
-  if (typeof backend === 'string') throw new Error(backend);
-  await backend.steer(taskId, prompt);
+  const settle = record(ports, taskId, prompt);
+  try {
+    const backend = await steerTarget(ports, taskId);
+    await backend.steer(taskId, prompt);
+  } catch (error) {
+    if (error instanceof InputError) {
+      settle('rejected');
+      throw refusal(ports.task(taskId), error);
+    }
+    settle('unknown');
+    throw new Error(
+      'Follow-up outcome unknown: it may or may not have reached the agent. Do not send it again.',
+      { cause: error },
+    );
+  }
+  settle('accepted');
   ports.store.transcript(
-    task.sessionId,
-    agentCallTranscript(task, 'agent_steer', prompt, voiceCallId),
+    ports.task(taskId).sessionId,
+    agentCallTranscript(ports.task(taskId), 'agent_steer', prompt, voiceCallId),
   );
 }

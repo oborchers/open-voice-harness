@@ -1479,7 +1479,10 @@ for (const [firstTool, remoteStatus, remoteResult, expected] of [
         ).catch((error: unknown) => error);
         expect(outcome).toBeInstanceOf(Error);
         expect(outcome).toMatchObject({
-          message: expected === 'unknown' ? 'Task status is unknown' : 'Task is not running',
+          message:
+            expected === 'unknown'
+              ? 'Follow-up not accepted: Task status is unknown.'
+              : 'Follow-up not accepted: the task has already finished. The addition needs a new task; none was started.',
         });
       }
       expect(await status()).toMatchObject({ taskId, state: expected, canSteer: false });
