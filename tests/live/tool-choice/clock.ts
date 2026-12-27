@@ -96,12 +96,32 @@ function names(match: RegExpMatchArray, wanted: number): boolean {
 /** A date in figures, such as "14.12." or "14.12.2026", which names no time. */
 const date = /(?<!\d)\d{1,2}\.(?:0?[1-9]|1[0-2])\.(?:\d{4}(?!\d))?/g;
 
-/** The answer in lower case with its number words as digits and without dates. */
+const months =
+  'january|february|march|april|may|june|july|august|september|october|november|december';
+/** A year in words after a month, as "December fourteenth, twenty twenty-six", names no time. */
+const year = new RegExp(
+  String.raw`(?<=(?:${months})(?: [\p{L}\d-]+)?,? )twenty[- ](?:twenty|thirty)(?:[- ](?:${english.slice(1, 10).join('|')}))?(?!\p{L})`,
+  'gu',
+);
+
+/** A hyphen between the hour and the minutes in words, as "one-forty". */
+const hyphen = new RegExp(
+  String.raw`(?<![\p{L}-])(${english.slice(1, 13).join('|')})-(?=(?:${[...english.slice(10), 'twenty', 'thirty', 'forty', 'fifty'].join('|')})(?!\p{L}))`,
+  'gu',
+);
+
+/** "halb elf" is half past ten. */
+const halfHour = /(?<!\p{L})halb (\d{1,2})(?!\d)/gu;
+
+/** The answer in lower case with its times as digits and without dates. */
 const digits = (answer: string) =>
   answer
     .toLowerCase()
     .replace(date, ' ')
-    .replace(word, (found) => String(words.get(found)));
+    .replace(year, ' ')
+    .replace(hyphen, '$1 ')
+    .replace(word, (found) => String(words.get(found)))
+    .replace(halfHour, (_, hour: string) => `${((Number(hour) + 10) % 12) + 1}:30`);
 
 /**
  * Numbers that only look like a time: the digits of a spelled out number, as "4 8 2 1", and "17 am

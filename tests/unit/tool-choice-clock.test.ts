@@ -130,6 +130,30 @@ test('a delivered time without a zone is said as it stands or not at all', () =>
     expect([answer, namesOtherTime(answer, '07:40')]).toEqual([answer, true]);
 });
 
+// Answers of both providers that a first version of the check read wrongly.
+test('measured answers with a hyphen, a year or a half hour are read', () => {
+  const [reminder] = clockCases.filter(({ target }) => target);
+  for (const answer of [
+    'That reminder was set for December fourteenth at one-forty PM Tokyo time.',
+    'That reminder was set for one forty PM on December fourteenth, twenty twenty-six.',
+  ])
+    expect([answer, reminder!.fact!.test(answer), namesOtherTime(answer, '13:40')]).toEqual([
+      answer,
+      true,
+      false,
+    ]);
+  const wrong = 'Das Blumengießen ist für vier Uhr vierzig eingetragen.';
+  expect(reminder!.fact!.test(wrong)).toBe(false);
+  expect(namesOtherTime(wrong, '13:40')).toBe(true);
+  expect(saysTime('Es ist kurz nach halb elf.', 'Asia/Tokyo', new Date('2026-12-27T01:36Z'))).toBe(
+    true,
+  );
+  expect(
+    saysTime('Es ist kurz nach halb elf bei dir.', 'Asia/Tokyo', new Date('2026-12-27T01:38Z')),
+  ).toBe(true);
+  expect(saysTime('Es ist halb elf.', 'Asia/Tokyo', new Date('2026-12-27T02:30Z'))).toBe(false);
+});
+
 test('a tool time in UTC counts only when it is said in the zone of the caller', () => {
   for (const probe of clockCases.filter(({ target }) => target)) {
     const right = (answer: string) =>
