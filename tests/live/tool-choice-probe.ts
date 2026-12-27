@@ -16,8 +16,8 @@ import { disturbedTable, firstAnswerTable, offerTable, table } from './tool-choi
 import { liveTiming, replacementTiming, type Timing } from './tool-choice/session';
 import { inputModes, prepareRecordings, type InputMode } from './tool-choice/speech';
 import { runSuite } from './tool-choice/suite';
-import { checksum } from '../../scripts/release-checksum';
-import { record, type Report, type Stamp } from '../../scripts/release-results';
+import { checksums } from '../../scripts/release-checksum';
+import { cleanTree, record, type Report, type Stamp } from '../../scripts/release-results';
 import { withoutGitEnvironment } from '../../scripts/environment';
 
 const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --report <file.json>
@@ -188,13 +188,18 @@ async function recordings({
 }
 
 /** Read before the first run, so an edit during a paid run cannot pass as checked. */
-function stamp(): Stamp {
+function stamp(keep: boolean): Stamp {
   const git = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { env: withoutGitEnvironment() });
   if (git.exitCode !== 0) throw new Error('Cannot read the commit of this checkout');
+  const clean = cleanTree();
+  // Before anything is paid: such a run could not be recorded.
+  if (keep && !clean)
+    throw new Error('--record needs a clean working tree. Commit your changes first.');
   return {
     date: new Date().toISOString().slice(0, 10),
     commit: git.stdout.toString().trim(),
-    checksum: checksum(),
+    clean,
+    checksums: checksums(),
   };
 }
 
@@ -219,7 +224,7 @@ async function main(): Promise<number> {
     disturbedLanguage,
     ...suite
   } = options(process.argv.slice(2));
-  const made = stamp();
+  const made = stamp(keep);
   const outcome = await runSuite({
     ...suite,
     recording: await recordings({

@@ -193,10 +193,11 @@ test('the command keeps the keys out of its output, its report and its child pro
     expect(output).toContain('gpt-live: 0/2 passed');
     // The report says what it ran on, and a replacement run never becomes a live result.
     const written = JSON.parse(readFileSync(report, 'utf8')) as Report;
-    expect(Object.keys(written.stamp.checksum)).toEqual([
+    expect(Object.keys(written.stamp.checksums['gpt-live/reconnect']!)).toEqual([
       'tools',
       'instructions',
       'adapters',
+      'defaults',
       'call',
       'flows',
       'connection',

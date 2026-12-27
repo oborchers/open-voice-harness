@@ -47,9 +47,17 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      # Every live provider needs a passed result for this state. It reads files only.
+      # Every live provider needs a passed result for this state. It reads files only. A manual
+      # run rehearses the release before the paid check, so it only warns.
       - name: Require the core flows with live models
-        run: bun scripts/release-gate.ts
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == push ]]; then
+            bun scripts/release-gate.ts
+          else
+            bun scripts/release-gate.ts --notice
+          fi
   build:
     needs: validate
     strategy:

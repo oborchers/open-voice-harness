@@ -1,6 +1,6 @@
 import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope, InjectionMode, Scheduler } from '@ovh/core/contracts';
-import type * as Tokenizer from 'gpt-tokenizer/encoding/o200k_base';
+import { countAppendTokens, preloadTokenizer, withinTokenLimit } from './append-tokens';
 import { quoted } from './protocol';
 
 // The provider limits the decoded content string, independent of the event frame.
@@ -11,27 +11,8 @@ export const startupInstructionEvent = 'startup_instruction_';
 /** Appends and session updates carry these identifiers. Errors that name one are about them. */
 export const ownCommandId = (id: string) =>
   /^(inject|steer|delegation_update|tool_catalog)_/.test(id);
-let tokenizer: typeof Tokenizer | undefined;
-
-export function preloadTokenizer(): void {
-  // Load the vocabulary before opening a provider connection.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  tokenizer ??= require('gpt-tokenizer/encoding/o200k_base') as typeof Tokenizer;
-}
-
-function encoding() {
-  if (!tokenizer) throw new Error('GPT append tokenizer has not been preloaded');
-  return tokenizer;
-}
-
-const encodingOptions = { disallowedSpecial: new Set<string>() };
-
 export function fitsAppend(payload: string): boolean {
-  return encoding().isWithinTokenLimit(payload, gptAppendTokens, encodingOptions) !== false;
-}
-
-export function countAppendTokens(payload: string): number {
-  return encoding().countTokens(payload, encodingOptions);
+  return withinTokenLimit(payload, gptAppendTokens);
 }
 
 export function splitForAppend(text: string, serialize: (text: string) => string): string[] {

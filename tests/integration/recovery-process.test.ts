@@ -1,4 +1,5 @@
-import { fitsAppend, preloadTokenizer } from '../../packages/live/src/gpt-injection';
+import { preloadTokenizer } from '../../packages/live/src/append-tokens';
+import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';

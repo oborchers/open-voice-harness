@@ -1,7 +1,7 @@
 import { LiveConnectionRejected, contextBridgeRatio } from '@ovh/core/contracts';
 import type { LiveTool, ResolvedLive } from '@ovh/core/contracts';
 import { gptConnectionOptions } from './adapter-settings';
-import { countAppendTokens, preloadTokenizer } from './gpt-injection';
+import { countAppendTokens, preloadTokenizer } from './append-tokens';
 import { geminiDeclarations } from './gemini-tools';
 import { geminiContextLimit, isGeminiModel } from './gemini-models';
 
