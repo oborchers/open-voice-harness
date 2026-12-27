@@ -1,9 +1,10 @@
-import { Check, Copy, FileText, Trash2, Undo2, X } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { FileText, Trash2, Undo2, X } from 'lucide-react';
+import { useId, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
 import { IconButton } from './button';
+import { CopyButton } from './copy-button';
 import { ConfirmDialog } from './delete-dialog';
 import { DownloadButton, FileBody } from './file-sheet';
 import type { Ports } from './hooks';
@@ -12,37 +13,6 @@ import { PagedBody } from './text-pager';
 import { Topic } from './topic';
 import type { ConversationTexts } from './use-conversation-texts';
 import { useFreshChange } from './use-fresh-change';
-
-function CopyText({ env, text }: { env: BrowserEnv; text: string }) {
-  const [state, setState] = useState<'copied' | 'failed'>();
-  useEffect(() => {
-    if (state) return env.later(() => setState(undefined), 2000);
-    return undefined;
-  }, [env, state]);
-  return (
-    <>
-      <span role="status" className="sr-only">
-        {state === 'copied' ? 'Copied' : ''}
-        {state === 'failed' ? 'Couldn’t copy' : ''}
-      </span>
-      <IconButton
-        label="Copy text"
-        onClick={() =>
-          void env.copy(text).then(
-            () => setState('copied'),
-            () => setState('failed'),
-          )
-        }
-      >
-        {state === 'copied' ? (
-          <Check className="size-4" aria-hidden="true" />
-        ) : (
-          <Copy className="size-4" aria-hidden="true" />
-        )}
-      </IconButton>
-    </>
-  );
-}
 
 /** Named only for a text that another sender wrote. */
 function Author({ changedBy, revision, updatedAt }: Artifact['data']) {
@@ -93,7 +63,6 @@ function useDeleteQuestion({ id, data }: Artifact, remove: (id: string) => void)
 /** Title, author and the keys of one shown text or file. */
 function Head({
   id,
-  env,
   artifact,
   marked,
   topic,
@@ -103,7 +72,6 @@ function Head({
 }: {
   topic: string | undefined;
   id: string;
-  env: BrowserEnv;
   artifact: Artifact;
   marked: boolean;
   undo: () => void;
@@ -133,7 +101,7 @@ function Head({
           <IconButton label="Undo last change" disabled={previous === undefined} onClick={undo}>
             <Undo2 className="size-4" aria-hidden="true" />
           </IconButton>
-          <CopyText key={artifact.id} env={env} text={text} />
+          <CopyButton key={artifact.id} label="Copy text" text={text} />
         </>
       )}
       <IconButton label={`Delete ${noun}`} onClick={remove}>
@@ -247,7 +215,6 @@ export function ArtifactView({
     >
       <Head
         id={heading}
-        env={env}
         artifact={artifact}
         marked={!!marks}
         // The list also knows the topic of a file that a task returned.

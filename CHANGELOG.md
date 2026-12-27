@@ -9,6 +9,12 @@
 - Two new profile texts: `agent_waits_for_session` and `agent_not_taken`.
 - Set it up in the profile and with `ovh token create`. Settings do not offer it yet.
 
+### Code blocks and drawings can be copied and enlarged
+
+- A code block in an answer, message, text or inbox entry is a card with its language, "Copy code" and "Enlarge code". The enlarged block fills the screen and scrolls in both directions.
+- Drawings made of characters keep their lines under each other and their frames connected.
+- Headings and list items have a little more room.
+
 ### The export follows a task to its late result
 
 - The optional [OpenTelemetry export](docs/telemetry.md) now follows a tool call or agent task to the end: the receipt of a server, the finished task, the notice, each delivery attempt, the handover to the voice model, its acknowledgment and a later read. Status polls are not exported.

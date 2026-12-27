@@ -10,7 +10,7 @@ import type { ReactNode, RefObject } from 'react';
 import { threadItemTarget, type ThreadItem } from '../state/thread';
 import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
-import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
+import { AssistantMessage, focusTranscriptItem, UserMessage } from './message';
 import { JumpToEnd } from './jump-to-end';
 import { EarlierMessages, NewerMessages } from './history-edges';
 import { useOlderMessages } from './older-messages';
@@ -219,39 +219,37 @@ export function Thread({
     onNew: refuse,
   });
   return (
-    <MessageEnv.Provider value={env}>
-      <AssistantRuntimeProvider runtime={runtime}>
-        <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col">
-          <ThreadPrimitive.Viewport
-            ref={viewport}
-            {...older.handlers}
-            className="fade-top min-h-0 flex-1 overflow-y-auto px-4 [overflow-anchor:none]"
-            scrollToBottomOnInitialize={!openingResult}
-            scrollToBottomOnThreadSwitch={!openingResult}
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col">
+        <ThreadPrimitive.Viewport
+          ref={viewport}
+          {...older.handlers}
+          className="fade-top min-h-0 flex-1 overflow-y-auto px-4 [overflow-anchor:none]"
+          scrollToBottomOnInitialize={!openingResult}
+          scrollToBottomOnThreadSwitch={!openingResult}
+        >
+          <FollowSentMessage sentCount={sentCount} />
+          {head && <div className="mx-auto w-full max-w-3xl pt-6">{head}</div>}
+          <div
+            ref={log}
+            tabIndex={-1}
+            role="log"
+            aria-label="Transcript"
+            // Messages added above are history, so they are not read out.
+            {...(older.inserting ? { 'aria-live': 'off' as const } : {})}
+            className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"
           >
-            <FollowSentMessage sentCount={sentCount} />
-            {head && <div className="mx-auto w-full max-w-3xl pt-6">{head}</div>}
-            <div
-              ref={log}
-              tabIndex={-1}
-              role="log"
-              aria-label="Transcript"
-              // Messages added above are history, so they are not read out.
-              {...(older.inserting ? { 'aria-live': 'off' as const } : {})}
-              className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"
-            >
-              {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}
-              <EarlierMessages edges={edges} load={older.load} />
-              <SeenRows access={ports.api.inbox}>
-                <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
-              </SeenRows>
-              <NewerMessages edges={edges} />
-              {footer}
-            </div>
-          </ThreadPrimitive.Viewport>
-          <JumpToEnd />
-        </ThreadPrimitive.Root>
-      </AssistantRuntimeProvider>
-    </MessageEnv.Provider>
+            {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}
+            <EarlierMessages edges={edges} load={older.load} />
+            <SeenRows access={ports.api.inbox}>
+              <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
+            </SeenRows>
+            <NewerMessages edges={edges} />
+            {footer}
+          </div>
+        </ThreadPrimitive.Viewport>
+        <JumpToEnd />
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
   );
 }
