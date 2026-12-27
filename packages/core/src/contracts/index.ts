@@ -13,6 +13,8 @@ export type * from './model';
 export type * from './http';
 
 export { textPage } from './text';
+export { firstStepsBlock, parseSteps, stepsLanguage } from './steps';
+export type { MarkdownTree, Step, StepFlow, Steps } from './steps';
 export { normalizeTopic, topicKey } from './topic';
 export {
   joinsVoiceContribution,

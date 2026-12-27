@@ -2,6 +2,7 @@ import {
   parseArtifactChange,
   parseArtifactCreate,
   parseArtifactLookup,
+  parseArtifactOpen,
   parseArtifactRead,
 } from '@ovh/core';
 import type { Artifact } from '@ovh/core/contracts';
@@ -61,6 +62,13 @@ function edit(artifacts: ClientArtifacts, args: Record<string, unknown>, sender:
   return reply({ artifact_id: id, revision: result.revision, state: result.artifact.state });
 }
 
+function open(artifacts: ClientArtifacts, args: Record<string, unknown>) {
+  const { artifact_id: named, ...wanted } = args;
+  const id = parseArtifactLookup({ artifact_id: named }).artifact_id;
+  const opened = artifacts.open(id, parseArtifactOpen(wanted));
+  return opened ? reply(opened) : missing();
+}
+
 export const artifactToolName = (name: unknown): boolean =>
   typeof name === 'string' && name.startsWith('artifact_');
 
@@ -78,6 +86,8 @@ export function callArtifactTool(
     }
     case 'artifact_read':
       return read(artifacts, args);
+    case 'artifact_open':
+      return open(artifacts, args);
     case 'artifact_edit':
       return edit(artifacts, withKey(args, context.key), context.sender);
     case 'artifact_delete': {

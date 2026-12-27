@@ -1,6 +1,7 @@
 export { Store, Conflict, CursorExpired } from './store';
 export type { EventScope } from './store';
-export type { FileKind } from './artifact';
+export type { FileKind, PlaceProblem, Spot } from './artifact';
+export { findSpot } from './artifact';
 export {
   effectiveConfig,
   idleDefaults,
@@ -137,6 +138,7 @@ export {
   parseArtifactCreate,
   parseArtifactChange,
   parseArtifactLookup,
+  parseArtifactOpen,
   parseArtifactRead,
 } from './validation';
 export { parseFileUpload, parseFileLookup } from './validation';

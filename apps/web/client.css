@@ -538,6 +538,180 @@
   padding: 0;
   font: inherit;
 }
+/* The diagram of a shown text: nodes laid out by the page, arrows drawn behind them. */
+.steps-controls {
+  position: sticky;
+  top: -0.75rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding-block: 0.25rem;
+  background: var(--side);
+}
+.steps-map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--steps-gap);
+  padding-block: 0.25rem;
+}
+.steps-map.is-edged {
+  padding-inline: 1.5rem;
+}
+.steps-row {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+}
+.steps-node {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  max-width: 11rem;
+  min-height: 3rem;
+  scroll-margin: 4rem 0;
+  border: 1.5px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  padding: 0.25rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.steps-map.is-roomy .steps-node {
+  max-width: 15rem;
+  min-height: 4rem;
+  font-size: 1.0625rem;
+}
+.steps-node[data-on] {
+  border: 2.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  color: var(--ink);
+  font-weight: 600;
+}
+.steps-node[data-off] {
+  border-style: dashed;
+  background: none;
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+.steps-node[data-hidden] {
+  visibility: hidden;
+}
+.steps-lines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.steps-line {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  opacity: 0.55;
+}
+.steps-line.is-lit {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  opacity: 1;
+}
+.steps-line.is-off {
+  stroke-dasharray: 4 5;
+}
+.steps-head.is-quiet {
+  fill: var(--muted);
+}
+.steps-head.is-lit {
+  fill: var(--accent);
+}
+.steps-mark {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  gap: 0.25rem;
+  min-width: 1.25rem;
+  justify-content: center;
+  translate: -50% -50%;
+  border: 1.5px solid var(--accent);
+  border-radius: 9999px;
+  background: var(--bg);
+  padding-inline: 0.3rem;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  white-space: nowrap;
+}
+.steps-dot {
+  display: none;
+}
+.steps-words {
+  margin-top: 0.75rem;
+}
+.steps-words > * + * {
+  margin-top: 0.35em;
+}
+/* Two classes, so these hold in the text and in the enlarged view alike. */
+.steps .steps-title {
+  font-weight: 600;
+}
+.steps .steps-flows {
+  margin-top: 0.6em;
+  border-top: 1px solid var(--line);
+  padding-top: 0.5em;
+  padding-left: 1.4em;
+  list-style: decimal;
+  font-size: 0.875rem;
+}
+.steps .steps-legend {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+/* Where the names stand on the arrows, the line below would only repeat them. */
+.steps .steps-map.is-named + .steps-legend {
+  display: none;
+}
+.steps.is-enlarged .steps-controls {
+  top: 0;
+  background: var(--bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .steps-node[data-fresh] {
+    animation: steps-in 0.5s ease;
+  }
+  .steps-dot {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: var(--accent);
+    offset-rotate: 0deg;
+    opacity: 0;
+    animation: steps-travel 1.1s linear;
+  }
+}
+@keyframes steps-in {
+  from {
+    opacity: 0;
+    translate: 0 0.375rem;
+  }
+}
+@keyframes steps-travel {
+  from {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 1;
+  }
+}
 .markdown li > .code-block {
   margin-block: 0.5em;
 }

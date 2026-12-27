@@ -32,7 +32,7 @@ function useConversationTexts(
 
 /** The open text of the conversation in view and the list of all of them. */
 export function useShownTexts(
-  ports: Pick<Ports, 'api'>,
+  ports: Pick<Ports, 'api' | 'env'>,
   session: SessionState,
   /** The conversation in view, with what its own history read returned. */
   held: ViewedText,

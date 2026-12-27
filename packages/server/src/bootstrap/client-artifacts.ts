@@ -1,5 +1,12 @@
+import { findSpot } from '@ovh/core';
 import { InputError, parseId, textPage } from '@ovh/core/contracts';
-import type { Artifact, ArtifactCreate, ArtifactRefusal } from '@ovh/core/contracts';
+import type {
+  Artifact,
+  ArtifactCreate,
+  ArtifactOpen,
+  ArtifactOpened,
+  ArtifactRefusal,
+} from '@ovh/core/contracts';
 import { identity } from '../platform/runtime';
 import { createClientArtifact, type ClientArtifactOptions } from './client-artifact-create';
 import type { ArtifactSender, ClientArtifacts } from '../ingress/artifact-client';
@@ -10,6 +17,29 @@ class Refused extends Error {
   constructor(readonly problem: Omit<ArtifactRefusal, 'artifact'>) {
     super(problem.error);
   }
+}
+
+/** A sender only shows the text. It confirms nothing as seen or read. */
+function show(
+  store: ClientArtifactOptions['store'],
+  found: Artifact | undefined,
+  wanted: ArtifactOpen,
+): ArtifactOpened | undefined {
+  const { at, step } = wanted;
+  if (at !== undefined && step !== undefined) throw new InputError('Give at or step, not both');
+  if (!found) return undefined;
+  const jumps = at !== undefined || step !== undefined;
+  const sought = jumps ? findSpot(found.data, wanted) : undefined;
+  const problem = sought && 'place' in sought ? sought : undefined;
+  const spot = sought && !('place' in sought) ? sought : undefined;
+  const { data, id } = store.artifacts.open(found, spot);
+  return {
+    artifact_id: id,
+    revision: data.revision,
+    state: 'open',
+    ...(step !== undefined && !problem && { step }),
+    ...problem,
+  };
 }
 
 /** Texts that other senders put on screen or change. The revision rule is the model's own. */
@@ -92,5 +122,6 @@ export function clientArtifacts(options: ClientArtifactOptions): ClientArtifacts
     return { text: page, nextOffset: end < source.length ? end : null };
   }
 
-  return { create, read, document, change, remove };
+  const open = (id: string, wanted: ArtifactOpen) => show(store, read(id), wanted);
+  return { create, read, document, change, open, remove };
 }

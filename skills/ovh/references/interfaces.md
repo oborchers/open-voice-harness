@@ -200,6 +200,9 @@ To show a text instead of speaking it, and to revise a shown one:
 `artifact_create` or from the request. `artifact_read` takes `artifact_id` and returns `text` and `revision`.
 `artifact_edit` takes `edits` or the whole `text`. A refusal sets `isError`,
 changes nothing and returns the current text and revision.
+`artifact_open` takes `artifact_id` and optionally `at` (words of a heading, or a passage that
+occurs once) or `step` (of the diagram). It opens the text there and changes nothing. `place`
+in the answer says why it did not jump.
 `artifact_delete` takes `artifact_id` and removes that text for good, only when the user asks
 for it. Files it shows stay.
 

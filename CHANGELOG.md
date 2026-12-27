@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### A text can walk you through a diagram
+
+- A fenced `ovh-steps` block in a shown text draws a diagram that you tap through step by step, with the text of each step hidden or shown and the picture enlarged. See [step diagrams](docs/conversations-api.md#step-diagrams).
+- Another agent can show an existing text at a heading, a passage or a step: the MCP tool `artifact_open` or `POST /v1/artifacts/{id}/open`.
+- The server keeps the step, so devices agree. A block that cannot be drawn is refused with the reason.
+- The live voice models do not step through a diagram by themselves yet.
+- **Going back:** an older OVH refuses a text that stands at a step or passage.
+
 ### A text shows what changed while you did not look
 
 - Opening a text leads to the last change that was never in sight and lets it glow. That also holds for changes made while the text was closed, hidden or covered.

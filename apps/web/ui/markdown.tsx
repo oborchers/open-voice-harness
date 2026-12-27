@@ -3,11 +3,11 @@ import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { localAttachmentId, type ArtifactRange } from '@ovh/core/contracts';
+import { firstStepsBlock, localAttachmentId, type ArtifactRange } from '@ovh/core/contracts';
 import { Picture } from './attachments';
 import { cn } from './cn';
-import { CodeBlock } from './code-block';
 import { markChanges } from './markdown-marks';
+import { DiagramOrCode } from './steps-view';
 
 /** One tilde stays literal, because "~5 minutes" means about five minutes. */
 const gfmOptions = { singleTilde: false };
@@ -43,7 +43,7 @@ function ScrollTable({ node: _node, ...props }: ComponentProps<'table'> & ExtraP
 export const markdownComponents = {
   a: SafeLink,
   img: NoImage,
-  pre: CodeBlock,
+  pre: DiagramOrCode,
   table: ScrollTable,
 };
 
@@ -130,6 +130,10 @@ export function MarkdownPreview({ text }: { text: string }) {
 }
 
 const parser = unified().use(remarkParse).use(remarkGfm, gfmOptions);
+/** Where the block that draws the diagram of this text starts. */
+export function diagramStart(text: string): number | undefined {
+  return firstStepsBlock(parser.parse(text))?.position?.start.offset;
+}
 /** Whether a preview of this text already shows everything the formatted text would. */
 export function isPlainText(text: string): boolean {
   const [first, ...rest] = parser.parse(text).children;

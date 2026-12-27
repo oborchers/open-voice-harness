@@ -1261,6 +1261,20 @@ export interface ArtifactData {
    */
   seenRevision?: number;
   /**
+   * Where the text stands. Without it, at its top and the first step.
+   */
+  place?: {
+    /**
+     * When a sender last asked to be taken here. Each screen goes there once for each time. A tap of the user keeps it.
+     */
+    time?: string;
+    /**
+     * The step of the diagram on screen. A diagram with fewer steps shows its last.
+     */
+    step?: number;
+    range?: ArtifactRange1;
+  };
+  /**
    * The last version that another sender wrote. The inbox shows it as unread until the user or the model has it. Changes by the user or the model keep it.
    */
   received?: {
@@ -1292,6 +1306,13 @@ export interface ArtifactAuthor {
  * via the `definition` "ArtifactRange".
  */
 export interface ArtifactRange {
+  start: number;
+  end: number;
+}
+/**
+ * A part of a text, counted in UTF-16 code units. The end is not included.
+ */
+export interface ArtifactRange1 {
   start: number;
   end: number;
 }
@@ -6668,6 +6689,24 @@ export interface McpArtifactLookup {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpArtifactOpen".
+ */
+export interface McpArtifactOpen {
+  /**
+   * art_ ID of the text to show.
+   */
+  artifact_id: ArtifactId;
+  /**
+   * Words of a heading, or a passage of the text that occurs exactly once. Omit to open without a jump, and with step.
+   */
+  at?: string;
+  /**
+   * Step of the diagram, counted from 1. Omit for a passage or for no jump.
+   */
+  step?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpArtifactRead".
  */
 export interface McpArtifactRead {
@@ -6714,6 +6753,41 @@ export interface McpArtifactChange {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactOpen".
+ */
+export interface ArtifactOpen {
+  /**
+   * Words of a heading, or a passage of the text that occurs exactly once. Omit to open without a jump, and with step.
+   */
+  at?: string;
+  /**
+   * Step of the diagram, counted from 1. Omit for a passage or for no jump.
+   */
+  step?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ArtifactOpened".
+ */
+export interface ArtifactOpened {
+  artifact_id: ArtifactId;
+  revision: number;
+  state: "open";
+  /**
+   * The step on screen.
+   */
+  step?: number;
+  /**
+   * Why the text opened without the jump that was asked for.
+   */
+  place?: "text_not_found" | "ambiguous_text" | "no_step" | "view_only";
+  /**
+   * For ambiguous_text how often the passage occurs, for no_step how many steps there are.
+   */
+  count?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ArtifactDeleted".
  */
 export interface ArtifactDeleted {
@@ -6729,6 +6803,10 @@ export interface ArtifactAction {
    * Required for undo, the revision whose last change to take back, and for seen, the revision that was in sight.
    */
   revision?: number;
+  /**
+   * For open: the step of the diagram to show. Omit to leave it.
+   */
+  step?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Artifact, ArtifactRange } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
+import { follow as followed, hasFollowed } from './asked-places';
 import { bringIntoView, changedBlock, lookAt } from './change-view';
 
 const markedFor = 4000;
@@ -16,6 +17,28 @@ interface Shown {
   glowing?: boolean;
   /** It waits outside the visible part of the text. */
   away?: boolean;
+  /** When a sender asked for this passage. Then it is no change. */
+  asked?: string;
+  /** A change outside that passage, still to be seen once the passage has glowed. */
+  pending?: ArtifactRange[];
+  /** The marked change waits where it is and takes the view nowhere. */
+  quiet?: boolean;
+}
+
+/** What stays once a mark has glowed. */
+function after({ id, revision, asked, pending }: Shown): Shown {
+  return { id, revision, ...(asked && { asked }), ...(pending && { marks: pending, quiet: true }) };
+}
+
+/** A passage that a sender asks for and this browser has not gone to. */
+function askedFor(env: BrowserEnv, { id, data }: Artifact): Shown | undefined {
+  const { time, range } = data.place ?? {};
+  if (!time || !range || hasFollowed(env, id, time)) return undefined;
+  const { revision, seenRevision = revision, lastEdits = [] } = data;
+  const unseen =
+    seenRevision < revision &&
+    !lastEdits.every(({ start, end }) => start >= range.start && end <= range.end);
+  return { id, revision, marks: [range], asked: time, ...(unseen && { pending: lastEdits }) };
 }
 
 /** A text opens with the last change that was never in sight. One never shown opens at its top. */
@@ -33,8 +56,9 @@ function useReader(id: string) {
   const reader = useRef({ id, touched: false, scrolled: false });
   // Another text starts at its top, untouched.
   if (reader.current.id !== id) reader.current = { id, touched: false, scrolled: false };
-  const touch = () => {
-    reader.current.touched = true;
+  const touch = ({ target }: { target: EventTarget }) => {
+    // The keys of a diagram are no reading on.
+    if (!(target as Element).closest('[data-controls]')) reader.current.touched = true;
   };
   return {
     reader,
@@ -68,9 +92,10 @@ function useLook({
 }) {
   const { id, revision, marks, glowing } = shown;
   const waiting = !!marks && !glowing;
-  const unconfirmed = !data.file && (data.seenRevision ?? 0) < revision;
+  const unconfirmed = !data.file && !shown.pending && (data.seenRevision ?? 0) < revision;
   const reported = useRef('');
   const tell = useRef(seen);
+  const { asked } = shown;
   useEffect(() => {
     tell.current = seen;
   });
@@ -84,6 +109,7 @@ function useLook({
       if (waiting) setShown((now) => (!!now.away === away ? now : { ...now, away }));
       if (found !== 'in sight') return;
       if (waiting) setShown((now) => ({ ...now, glowing: true, away: false }));
+      if (asked) followed(env, id, asked);
       if (unconfirmed && reported.current !== `${id}:${revision}`) {
         reported.current = `${id}:${revision}`;
         tell.current(id, revision);
@@ -91,7 +117,7 @@ function useLook({
     };
     look();
     return env.every(lookEvery, look);
-  }, [env, area, setShown, id, revision, marks, waiting, unconfirmed]);
+  }, [env, area, setShown, id, revision, marks, asked, waiting, unconfirmed]);
 }
 
 /**
@@ -105,10 +131,15 @@ export function useFreshChange(
 ) {
   const { id, data } = artifact;
   const { revision, lastEdits } = data;
-  const [shown, setShown] = useState(() => opened(artifact));
-  if (id !== shown.id) setShown(opened(artifact));
+  const asking = askedFor(env, artifact);
+  const [shown, setShown] = useState(() => asking ?? opened(artifact));
+  if (id !== shown.id) setShown(asking ?? opened(artifact));
+  else if (asking && asking.asked !== shown.asked) setShown(asking);
   else if (revision > shown.revision) setShown({ id, revision, marks: lastEdits ?? [] });
   const { marks, glowing, away } = shown;
+  // A passage that was asked for is gone to even while the user reads on by hand.
+  const { quiet } = shown;
+  const asked = marks && !quiet ? shown.asked : undefined;
   /** The scrolling area of the text. */
   const area = useRef<HTMLDivElement>(null);
   const { reader, handlers } = useReader(id);
@@ -123,14 +154,12 @@ export function useFreshChange(
     latest.current = jump;
   });
   useEffect(() => {
-    if (marks && !reader.current.scrolled) latest.current();
-  }, [marks, reader]);
+    if (asked) reader.current.scrolled = false;
+    if (marks && !quiet && !reader.current.scrolled) latest.current();
+  }, [marks, asked, quiet, reader]);
   useLook({ env, artifact, shown, setShown, area, seen });
   useEffect(
-    () =>
-      glowing
-        ? env.later(() => setShown(({ id, revision }) => ({ id, revision })), markedFor)
-        : undefined,
+    () => (glowing ? env.later(() => setShown(after), markedFor) : undefined),
     [env, glowing, marks],
   );
   /** The user asked to be taken to the change, so earlier reading by hand no longer counts. */
@@ -142,6 +171,7 @@ export function useFreshChange(
     handlers,
     marks,
     glowing,
+    asked: shown.asked,
     away: away && !glowing,
     follow,
     show: () => {
