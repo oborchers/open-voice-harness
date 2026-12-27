@@ -1,4 +1,9 @@
-/** The priced Gemini Live models, the default first. */
+/**
+ * The priced Gemini Live models, the default first. Only these are offered; any other ID can be
+ * entered by hand. Google also connects `gemini-live-duplex-1` over WebRTC, but documents no text
+ * input for it, so notices and agent results would not reach its calls, and OVH has no price for it.
+ * https://aistudio.google.com/docs/live-api/live-interactions#supported-models
+ */
 export const geminiModels = ['gemini-live-1'] as const;
 export const geminiContextLimit = 131072;
 /** Google lists it only for the old WebSocket API. */

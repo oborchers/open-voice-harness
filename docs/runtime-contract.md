@@ -310,8 +310,12 @@ enters as the Markdown read from it at upload, while `agent_submit` still
 receives the original bytes. Previous messages retain the original attachments. OpenAI Chat Completions sends images, PDFs and
 MP3 or WAV audio as file inputs when the selected model accepts them.
 Compatible endpoints also receive video file parts when selected. Anthropic
-Messages receives images and PDFs. An unsupported attachment stays available to
-download and receives an explanation before the model request. The supported
+Messages receives images and PDFs. A file that the text model cannot read, such
+as an M4A recording with OpenAI Responses, does not stop the message. The model
+gets its name and type instead of its bytes, says that it cannot read the file
+and answers the rest. The file stays available to download and to
+`agent_submit`. An image for a model without image input still ends with an
+error that asks for another model. The supported
 audio and video forms follow the [OpenAI Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
 the [Anthropic file formats](https://platform.claude.com/docs/en/build-with-claude/files)
 and the installed [OpenAI-compatible SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers),
@@ -4102,12 +4106,14 @@ do not establish support for in-call model updates.
   Terra and Luna, GPT-5.5, GPT-5.4, GPT-4.1, GPT-4.1 Mini and GPT-4o.
   Specialized or undocumented suffixes receive no inferred support.
   [OpenAI model cards](https://developers.openai.com/api/docs/models/all)
-- Gemini follows every `models.list` page and requires
-  `bidiGenerateContent`. Normal calling excludes specialized translation,
-  transcription and robotics models before grouping by numeric major, and
-  `gemini-4-live`, which Google offers only for the old WebSocket API. Gemini
-  Live 1 has no numbered generation and is recommended by its exact ID. It is
-  the default.
+- Gemini follows every `models.list` page. A row counts as available unless its
+  methods leave out `bidiGenerateContent`, because Google names none for
+  `gemini-live-1`. Specialized translation, transcription and robotics models
+  and `gemini-4-live` do not count. The model setting offers only
+  `gemini-live-1`, the default, when the list names it. Any other ID can be
+  entered by hand. See the [capability matrix](live-capabilities.md#gemini-live)
+  for why `gemini-live-duplex-1` is not offered.
+  [Live Interactions models](https://aistudio.google.com/docs/live-api/live-interactions#supported-models)
   [Gemini models](https://aistudio.google.com/api-reference/models/list-models)
   [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1)
   [Live translation](https://aistudio.google.com/api-reference/live#TranslationConfig)
