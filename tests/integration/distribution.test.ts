@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { distribution, nativeTarget } from '../../scripts/distribution';
+import { distribution, nativeTarget, writeArchive } from '../../scripts/distribution';
 import { smokeArchive, smokeExecutable } from '../../scripts/distribution-smoke';
 import { lookedToday } from '../fixtures/releases';
 import { runtimeSchemaVersion } from '@ovh/core';
@@ -42,6 +42,57 @@ async function releaseFixture(root: string) {
     OVH_TEST_REQUESTS: join(root, 'requests'),
   };
 }
+
+/** Member headers of a .tar.gz, read directly because tar hides extended headers in its listing. */
+function tarHeaders(bytes: Uint8Array<ArrayBuffer>) {
+  const data = Bun.gunzipSync(bytes);
+  const text = (from: number, length: number) =>
+    new TextDecoder().decode(data.subarray(from, from + length)).split('\0')[0]!;
+  const headers: { name: string; type: string; mode: number; body: string }[] = [];
+  for (let at = 0; at + 512 <= data.length && data[at] !== 0;) {
+    const size = parseInt(text(at + 124, 12), 8);
+    const type = text(at + 156, 1);
+    const extended = type === 'x' || type === 'g';
+    headers.push({
+      name: text(at, 100),
+      type,
+      mode: parseInt(text(at + 100, 8), 8),
+      body: extended ? text(at + 512, size) : '',
+    });
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return headers;
+}
+
+test('release archives carry no file attributes and keep permissions', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-archive-'));
+  try {
+    const program = join(root, 'ovh');
+    await Bun.write(program, 'program');
+    await Bun.write(join(root, 'notes'), 'text');
+    chmodSync(program, 0o755);
+    chmodSync(join(root, 'notes'), 0o644);
+    // macOS also adds com.apple.provenance to files on its own.
+    if (process.platform === 'darwin')
+      expect(Bun.spawnSync(['xattr', '-w', 'com.example.probe', 'value', program]).exitCode).toBe(
+        0,
+      );
+    const written = join(root, 'archive.tar.gz');
+    writeArchive(written, root, ['ovh', 'notes']);
+    const headers = tarHeaders(await Bun.file(written).bytes());
+    expect(headers.filter(({ body }) => body.includes('xattr'))).toEqual([]);
+    expect(headers.map(({ name, mode }) => [name, mode & 0o777])).toEqual([
+      ['ovh', 0o755],
+      ['notes', 0o644],
+    ]);
+    // The archive that was built for this run.
+    const built = tarHeaders(await Bun.file(archive).bytes());
+    expect(built.filter(({ body }) => body.includes('xattr'))).toEqual([]);
+    expect(built.find(({ name }) => name === 'ovh')!.mode & 0o111).toBe(0o111);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('update explains Homebrew and leaves unverified archive layouts alone', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ovh-update-origins-'));
