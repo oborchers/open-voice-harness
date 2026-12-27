@@ -9,6 +9,12 @@
 - One trace holds all of it, also after a restart. Its ID is computed from the `call_` ID, and an MCP server with diagnostic context gets the same ID in `traceparent`. New attributes: `ovh.stage`, `ovh.task.id`, `ovh.task.kind`, `ovh.message.id`, `ovh.attempt.id`, `ovh.mcp.delivery` and `ovh.fetch.operation.id`.
 - The export stays off unless you switch it on, and carries no texts.
 
+### A plugin for Claude Code and one for Codex
+
+- Claude Code and Codex can install OVH as the plugin `ovh` from this repository: the MCP connection and both skills. No checkout is needed and neither package holds a token. See [connect your coding agent](README.md#connect-your-coding-agent).
+- Claude Code asks for the token as a secret option and for the address, with `http://127.0.0.1:7878/mcp` preset. Without a token `/mcp` shows the server as failed with HTTP 401. Codex reads the token from `OVH_SENDER_TOKEN`.
+- **Settings > Agents** shows the plugin steps after creating a token. The commands without the plugin stay.
+
 ### Long tasks of other systems
 
 - **OVH asks less often.** The pause between `tasks/get` checks grows with the time without a change, from the server's `pollIntervalMs` up to five minutes. The first two minutes are as quick as before, and while a call runs in the conversation the pause stays at most a sixtieth of that time and 30 seconds. A start of a call and a status question ask right away, and a restart spreads the due checks.

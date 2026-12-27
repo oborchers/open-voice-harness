@@ -1,0 +1,16 @@
+{
+  "name": "ovh",
+  "version": "0.15.0",
+  "description": "Connect your coding agent to Open Voice Harness: its MCP server and the skills to set it up and diagnose it.",
+  "license": "MIT",
+  "skills": [
+    "./ovh",
+    "./ovh-debug"
+  ],
+  "mcpServers": {
+    "ovh": {
+      "url": "http://127.0.0.1:7878/mcp",
+      "bearer_token_env_var": "OVH_SENDER_TOKEN"
+    }
+  }
+}

@@ -421,20 +421,12 @@ voice. The [debug skill](skills/ovh-debug/SKILL.md) reads JSON session evidence.
 Both discover an installed `ovh` command or use `bun run ovh` from a local
 checkout. See the skill for command selection and prerequisites.
 
-From a local checkout, Claude Code can install both through the bundled plugin:
-
-```text
-/plugin marketplace add /absolute/path/to/open-voice-harness
-/plugin install ovh@open-voice-harness
-```
-
-Invoke `/ovh:ovh` or `/ovh:ovh-debug`. This registers a local marketplace;
-it does not publish the plugin to a marketplace service.
-
-For Codex, copy `skills/ovh` and `skills/ovh-debug` into your configured skills
-directory (normally `~/.codex/skills/`). Keep both folders together so the debug
-skill can find the shared reference. Invoke `$ovh` or `$ovh-debug`. Other agents
-can read the same `SKILL.md` entry points directly.
+The `ovh` plugin installs both skills together with the MCP connection, see
+[Connect your coding agent](#connect-your-coding-agent). In Claude Code invoke
+`/ovh:ovh` or `/ovh:ovh-debug`, in Codex `$ovh:ovh` or `$ovh:ovh-debug`. Without
+the plugin, copy `skills/ovh` and `skills/ovh-debug` into your agent's skills
+directory. Keep both folders together so the debug skill can find the shared
+reference. Other agents can read the same `SKILL.md` entry points directly.
 
 The skill uses the authenticated JSON back channel, without scraping screens.
 Its [interface reference](skills/ovh/references/interfaces.md) includes a free
@@ -446,80 +438,87 @@ client's environment, never printed or saved in configuration files.
 ## Connect your coding agent
 
 A running OVH server exposes its Model Context Protocol (MCP) endpoint at `/mcp`.
-On the computer that runs OVH, **Settings > Agents** creates the token and
-shows these commands. The steps below do the same from a terminal.
-Coding agents can list its tools, send a `notify` update, and queue an `ask`
-question. The [OVH skill](skills/ovh/SKILL.md) explains the tools and profile
-configuration. Installing a skill does not register an MCP connection.
+The `ovh` plugin for Claude Code or Codex brings that connection and the
+[skills](#agent-skill). Neither package holds a token. Both come from this
+repository as a marketplace, so no checkout is needed.
 
-Use the home directory and URL of your running server. A local agent token
-works with the default loopback setup, including when you use the browser on
-the same machine. Set `auth.mode = "token"` for a loopback service that only
-accepts authenticated agent traffic. Use OpenID Connect (OIDC) for a signed-in
-browser on a shared or remote installation.
+Create a sender token in **Settings > Agents** on the computer that runs OVH. It
+is shown once, with the steps below. From a terminal on macOS,
+`ovh token create coding-agent | pbcopy` puts a new one on the clipboard. Add
+`--home <dir>` if your server uses another home than `~/.ovh`. From a checkout
+without an installed `ovh`, write `bun run ovh`.
 
-In the shell where you will launch your coding agent, capture a sender token in
-memory. Do not enable shell tracing or print the variable:
+### Claude Code
 
 ```sh
-OVH_CONFIG_DIR="$HOME/.ovh"
-export OVH_SENDER_TOKEN="$(ovh token create coding-agent --home "$OVH_CONFIG_DIR")"
+claude plugin marketplace add oborchers/open-voice-harness
+claude plugin install ovh@open-voice-harness
+claude
 ```
 
-From a checkout without an installed `ovh`, replace `ovh token create` with
-`bun run ovh token create`. Keep using the same home as the server. The token
-identifies the caller and owns its messages. Two tokens with the same sender
-name have separate messages. Use `ovh token list` to find the ID of an issued
-token. `ovh token revoke <id>` disables it. `ovh token rotate <id>` replaces it
-and prints the new token once. Rotate credentials in the client before sending
-new work. Keep the token ID and the message or job IDs separately.
+In the session, run `/plugin configure ovh@open-voice-harness`, paste the token
+and restart Claude Code. It keeps the token in its secure storage. Change **OVH
+MCP address** there only if OVH does not run at `http://127.0.0.1:7878/mcp`.
+`/mcp` shows `plugin:ovh:ovh` as connected. Without a token it shows the server
+as failed with HTTP 401. Claude Code asks before the first use of a tool. Claude
+Code 2.1.358 runs `ask` as a background task, so a later answer reaches the
+session by itself.
+
+### Codex
+
+Set the token in each terminal that starts Codex, then install once:
+
+```sh
+read -rs OVH_SENDER_TOKEN && export OVH_SENDER_TOKEN
+codex plugin marketplace add oborchers/open-voice-harness
+codex plugin add ovh@open-voice-harness
+codex
+```
+
+Without the variable Codex warns at the start that `OVH_SENDER_TOKEN` is not set.
+If OVH runs at another address, add a server of the same name. It takes the place
+of the plugin's one until you remove it with `codex mcp remove ovh`:
+
+```sh
+codex mcp add ovh --url http://127.0.0.1:7879/mcp \
+  --bearer-token-env-var OVH_SENDER_TOKEN
+```
+
+### Connect without the plugin
+
+With the token in `OVH_SENDER_TOKEN`, register the endpoint yourself. The single
+quotes keep the variable reference in the configuration:
+
+```sh
+claude mcp add --scope local --transport http ovh http://127.0.0.1:7878/mcp \
+  --header 'Authorization: Bearer ${OVH_SENDER_TOKEN}'
+codex mcp add ovh --url http://127.0.0.1:7878/mcp \
+  --bearer-token-env-var OVH_SENDER_TOKEN
+```
+
+### Tokens and addresses
+
+The token identifies the caller and owns its messages. Two tokens with the same
+sender name have separate messages. Use `ovh token list` to find the ID of an
+issued token. `ovh token revoke <id>` disables it. `ovh token rotate <id>`
+replaces it and prints the new token once. Rotate credentials in the client before
+sending new work. Keep the token ID and the message or job IDs separately. Never
+save the token in a configuration file or print it where it is logged.
+
+A local agent token works with the default loopback setup, including when you use
+the browser on the same machine. Set `auth.mode = "token"` for a loopback service
+that only accepts authenticated agent traffic. Use OpenID Connect (OIDC) for a
+signed-in browser on a shared or remote installation.
 
 For `notify` or `ask`, send the ID of an open task owned by this token, or
 send without one. A [message without a task](docs/backchannel.md#messages-without-a-task)
 needs only a valid token.
 
-The loopback MCP examples below use the shared listener without
+The MCP addresses above are those of the shared listener without
 `server.public_url`. For a public browser, use the separate Local API address
 printed at startup. Set `server.api_port = 7879` to make that address stable,
 then use `http://127.0.0.1:7879/mcp`. Enable remote OAuth explicitly when agents
 need access from outside the host. See the [API listener configuration](docs/runtime-contract.md#separate-local-api-listener).
-
-### Claude Code
-
-Run this from the project where you use Claude Code. The single quotes keep the
-variable reference in configuration, so the token value is never saved:
-
-```sh
-claude mcp add --scope local --transport http ovh http://127.0.0.1:7878/mcp \
-  --header 'Authorization: Bearer ${OVH_SENDER_TOKEN}'
-claude mcp list
-claude
-```
-
-`claude mcp list` should show `ovh` as connected. Restart an existing Claude
-session after configuring the connection or changing its environment. In the
-session, inspect `/mcp` for the available tools.
-
-### Codex
-
-Register the endpoint with a reference to the token environment variable:
-
-```sh
-codex mcp add ovh --url http://127.0.0.1:7878/mcp \
-  --bearer-token-env-var OVH_SENDER_TOKEN
-codex mcp list
-codex
-```
-
-`codex mcp list` confirms configuration, rather than a live connection. Start a
-new Codex session and inspect `/mcp` to confirm connection and available tools.
-The saved entry in `~/.codex/config.toml` contains the variable name:
-
-```toml
-[mcp_servers.ovh]
-url = "http://127.0.0.1:7878/mcp"
-bearer_token_env_var = "OVH_SENDER_TOKEN"
-```
 
 In either client, ask the agent to call `notify` with `text: "Checks passed"`
 and `priority: "pause"`. Then ask it to call `ask` with
@@ -545,15 +544,16 @@ First configure a target agent using the [agent setup](#agents), for example
 agents = ["claude"]
 ```
 
-Restart OVH with that profile. Create a token with explicit submission permission
-in the shell where you launch Claude Code:
+Restart OVH with that profile. Create a token with explicit submission permission.
+The commands below are for the connection without the plugin. With the plugin,
+enter such a token as described above:
 
 ```sh
-export OVH_SENDER_TOKEN="$(ovh token create coding-agent --agent-submit --home "$OVH_CONFIG_DIR")"
+export OVH_SENDER_TOKEN="$(ovh token create coding-agent --agent-submit)"
 claude
 ```
 
-Use the MCP connection configured above. Ask Claude Code:
+Then ask Claude Code:
 
 Call OVH's agent_submit with agent "claude", prompt "Read probe.txt and summarize it. Do not change files.", and idempotency_key "read-probe-once". Keep the task ID. Use agent_status to check it, then agent_result to read its result.
 
