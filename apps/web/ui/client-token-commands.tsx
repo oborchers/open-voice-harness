@@ -52,7 +52,7 @@ function ClaudeSteps({ url, env, takesTasks }: StepsProps) {
     <section className="space-y-2">
       <h5 className="text-sm font-semibold">Claude Code</h5>
       <Snippet
-        label="1. In your terminal, install the plugin"
+        label={`1. In your terminal, install the plugin${takesTasks ? 's' : ''}`}
         text={`claude plugin marketplace add ${repository}
 claude plugin install ovh@open-voice-harness
 ${sessions}claude`}
@@ -97,7 +97,7 @@ function CodexSteps({ url, env, takesTasks }: StepsProps) {
         env={env}
       />
       <Snippet
-        label="2. Install the plugin and start Codex"
+        label={`2. Install the plugin${takesTasks ? 's' : ''} and start Codex`}
         text={`codex plugin marketplace add ${repository}
 codex plugin add ovh@open-voice-harness
 ${sessions}${address}codex`}

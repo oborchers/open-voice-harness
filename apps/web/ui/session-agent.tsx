@@ -54,8 +54,9 @@ export function SessionAgent({
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        A session takes tasks after you type <code>/ovh-sessions:ovh-take</code> there, and a
-        resting one only at its next input.
+        A session takes tasks after you type{' '}
+        <code className="whitespace-nowrap">/ovh-sessions:ovh-take</code> there, and a resting one
+        only at its next input.
       </p>
       <p className="text-sm text-muted">
         A session that does not ask for permission, also in auto mode, carries out a task unasked.
