@@ -63,6 +63,8 @@ export interface DisturbedResult extends CallRecord, Verdict {
   misheard?: HeardParts;
   /** How long the old answer went on after the caller began to speak. Null: it did not stop. */
   stoppedMs?: number | null;
+  /** The request to go on that was sent to the model, after a reconnect. */
+  continuation?: string;
   marks: Mark[];
   /** Paid beside the call for the recordings. */
   transcriptionUsd: number;
@@ -79,12 +81,24 @@ interface Times {
   askedAt: number;
 }
 
-function watch(runtime: Runtime, marks: Mark[]): void {
+/** Records when things happened, and the words of the last request to go on. */
+export function watch(runtime: Runtime, marks: Mark[], sent: { continuation?: string }): void {
+  const { live } = runtime;
+  const inject = live.inject.bind(live);
+  let spoken = '';
+  // The request is handed over right before the server records that it asked.
+  live.inject = (input, mode, admit) => {
+    if (mode === 'spoken') spoken = typeof input === 'string' ? input : input.text;
+    return inject(input, mode, admit);
+  };
   const mark = (what: Mark['what']) => marks.push({ at: Date.now(), what });
   runtime.store.subscribe((event) => {
     if (event.type === 'call.started') mark('call');
     if (event.type === 'playback.clear') mark('clear');
-    if (event.type === 'playback.continuation') mark('continuation');
+    if (event.type === 'playback.continuation') {
+      mark('continuation');
+      sent.continuation = spoken;
+    }
     if (event.type === 'playback.media_output')
       mark((event.data as { playing: boolean }).playing ? 'playing' : 'quiet');
   });
@@ -186,6 +200,7 @@ interface Recorded {
   marks: Mark[];
   times: Times;
   capture: Capture | undefined;
+  sent: { continuation?: string };
 }
 
 async function record(
@@ -198,6 +213,7 @@ async function record(
   ) => Promise<void>,
 ): Promise<Recorded> {
   const marks: Mark[] = [];
+  const sent: Recorded['sent'] = {};
   const times: Times = {
     reached: false,
     playing: false,
@@ -215,7 +231,7 @@ async function record(
     {
       servers: [],
       turns,
-      prepare: (runtime) => watch(runtime, marks),
+      prepare: (runtime) => watch(runtime, marks, sent),
       // The lost network cuts a running answer, and its session reports nothing after it.
       cutOff: () => times.droppedAt > 0,
       async talk(caller) {
@@ -227,7 +243,7 @@ async function record(
       },
     },
   );
-  return { call, marks, times, capture };
+  return { call, marks, times, capture, sent };
 }
 
 function result(
@@ -320,7 +336,7 @@ async function runReconnect(request: DisturbedRequest): Promise<DisturbedResult>
     }),
     judge,
   );
-  return { ...result('reconnect', request, recorded, ears, judged), ...kept };
+  return { ...result('reconnect', request, recorded, ears, judged), ...recorded.sent, ...kept };
 }
 
 export const runDisturbed = { interrupt: runInterrupt, reconnect: runReconnect };

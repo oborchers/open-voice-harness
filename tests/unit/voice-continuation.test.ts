@@ -48,7 +48,13 @@ function fixture() {
     continuation,
     control,
     say,
-    speaking: () => control({ type: 'media_output', playing: true, time: 0 }),
+    /** The sound of what has arrived by now plays on, further than the text runs ahead of it. */
+    speaking() {
+      time.advance(2000);
+      control({ type: 'media_output', playing: true, time: 0 });
+    },
+    /** The page reports that it plays, at once. */
+    playing: () => control({ type: 'media_output', playing: true, time: 0 }),
     /** What the provider says about its own answer. */
     report: (type: 'outputStarted' | 'outputEnded' | 'outputInterrupted') =>
       continuation.event({ type, providerGen: generation() } as LiveEvent),
@@ -294,3 +300,60 @@ test('a long answer keeps only its end', () => {
   f.heard();
   expect(f.lines[0]).toContain('starts with “Sentence 1999 is over”');
 });
+
+test('a loss before any of the text was heard starts at the beginning', () => {
+  const f = fixture();
+  f.say('assistant', 'One is red. Two is blue.');
+  f.playing();
+  f.drop();
+  f.heard();
+  expect(f.lines[0]).toContain('starts with “One is red Two is blue”');
+});
+
+/**
+ * When the text of each sentence arrived and when the network went, after the first sound. The
+ * ends of sentences and the loss are those of recorded GPT-Live 1.2 runs, in which the text of the
+ * fourth month had just arrived while its sound had barely begun (DR-2072).
+ */
+test.each([
+  {
+    pieces: [
+      [0, 'Der erste Monat ist der Januar.'],
+      [1400, ' Der zweite Monat ist der Februar.'],
+      [3900, ' Der dritte Monat ist der März.'],
+      // The sentences came without a space between them.
+      [8450, 'Der vierte Monat ist der April'],
+    ],
+    lostAt: 8500,
+    start: 'Der dritte Monat ist der März Der vierte',
+  },
+  {
+    pieces: [
+      [0, 'The first month is January.'],
+      [800, ' The second month is February.'],
+      [2600, ' The third month is March.'],
+      [5800, ' The fourth month is April.'],
+    ],
+    lostAt: 5860,
+    start: 'The third month is March The fourth month',
+  },
+] as const)(
+  'a loss right after the fourth month arrived starts again at the third: $start',
+  ({ pieces, lostAt, start }) => {
+    const f = fixture();
+    let now = 0;
+    const at = (ms: number) => {
+      f.time.advance(ms - now);
+      now = ms;
+    };
+    for (const [ms, text] of pieces) {
+      at(ms);
+      f.say('assistant', text);
+      f.playing();
+    }
+    at(lostAt);
+    f.drop();
+    f.heard();
+    expect(f.lines[0]).toContain(`your very next words are “${start}”`);
+  },
+);
