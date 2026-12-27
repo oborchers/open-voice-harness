@@ -66,11 +66,13 @@ function useSeen(api: Ports['api'], keep: (answer: Artifact) => void) {
  */
 function useShownForPassage(env: Ports['env'], shown: Artifact | undefined): boolean {
   const [asked, setAsked] = useState<string>();
-  const id = shown?.id;
+  // A further version of the text counts as read again.
+  const version = shown && `${shown.id}@${shown.data.revision}`;
   const { time, range } = shown?.data.place ?? {};
-  if (id && time && range && asked !== id && !hasFollowed(env, id, time)) setAsked(id);
-  else if (asked && asked !== id) setAsked(undefined);
-  return !!asked && asked === id;
+  const fresh = !!shown && !!time && !!range && !hasFollowed(env, shown.id, time);
+  if (fresh && asked !== version) setAsked(version);
+  else if (asked && asked !== version) setAsked(undefined);
+  return !!asked && asked === version;
 }
 
 /**

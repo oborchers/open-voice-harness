@@ -137,7 +137,7 @@ its first such block; further ones, and every block outside a shown text, stay c
 | `steps`         | yes      | 1 to 12                                                        |
 | `steps[].title` | yes      | 80 characters                                                  |
 | `steps[].text`  | no       | 300 characters                                                 |
-| `steps[].flows` | no       | 4 per step, `from>to` or `from>to: name` with a name of 40     |
+| `steps[].flows` | no       | 4 per step, one per pair and direction, `from>to: name` of 40  |
 | `steps[].focus` | no       | nodes to bring forward without an arrow                        |
 | `steps[].off`   | no       | nodes that drop out until a flow or `focus` names them again   |
 

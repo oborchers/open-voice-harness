@@ -60,6 +60,7 @@ test('names the first thing that is wrong and the step it is in', () => {
       /Step 3: flow "a>d" names no node "d"/,
     ],
     [{ nodes, steps: [step({ flows: ['a>a'] })] }, /to itself/],
+    [{ nodes, steps: [step({ flows: ['a>b: ask', 'a > b: confirm'] })] }, /two flows go "a>b"/],
     [{ nodes, steps: [step({ flows: [`a>b: ${'x'.repeat(41)}`] })] }, /longer than 40/],
     [{ nodes, steps: [step({ focus: ['d'] })] }, /"focus" names no node "d"/],
     [{ nodes, steps: [step({ off: 'a' })] }, /"off" is not a list/],

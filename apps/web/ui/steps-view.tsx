@@ -16,6 +16,7 @@ import { CodeBlock, source } from './code-block';
 import { usePreference } from './hooks';
 import { useLayer } from './layers';
 import { StepsContext } from './steps-context';
+import { stepState } from './steps-layout';
 import { StepsPicture } from './steps-picture';
 
 interface Shown {
@@ -25,6 +26,7 @@ interface Shown {
   text: boolean;
   setText: (text: boolean) => void;
   play: string;
+  follow: string;
   replay: () => void;
 }
 
@@ -64,13 +66,20 @@ function Controls({ shown, last }: { shown: Shown; last: ComponentProps<'div'>['
   );
 }
 
-/** The step in words. Each arrow reads as "from to to: name". */
-function Words({ diagram, step }: { diagram: Steps; step: Step }) {
+/**
+ * The step in words. Each arrow reads as "from to to: name". What only the picture shows, the
+ * lit and the dropped nodes, is there for a screen reader.
+ */
+function Words({ diagram, step, at }: { diagram: Steps; step: Step; at: number }) {
   const names = new Map(diagram.nodes.map(({ id, name }) => [id, name]));
+  const named = (ids: Iterable<string>) => [...ids].map((id) => names.get(id)).join(', ');
+  const { off } = stepState(diagram, at);
   return (
     <div className="steps-words">
       <p className="steps-title">{step.title}</p>
       {step.text && <p>{step.text}</p>}
+      {step.focus.length > 0 && <p className="sr-only">In focus: {named(step.focus)}</p>}
+      {off.size > 0 && <p className="sr-only">Left out: {named(off)}</p>}
       {step.flows.length > 0 && (
         <ol className="steps-flows">
           {step.flows.map(({ key, from, to, label }) => (
@@ -98,9 +107,16 @@ function Stage({ shown, roomy }: { shown: Shown; roomy?: boolean }) {
       <p role="status" className="sr-only">
         {`Step ${at + 1} of ${diagram.steps.length}: ${step.title}`}
       </p>
-      <StepsPicture diagram={diagram} at={at} play={play} names={!text} roomy={roomy ?? false} />
+      <StepsPicture
+        diagram={diagram}
+        at={at}
+        play={play}
+        follow={shown.follow}
+        names={!text}
+        roomy={roomy ?? false}
+      />
       {text ? (
-        <Words diagram={diagram} step={step} />
+        <Words diagram={diagram} step={step} at={at} />
       ) : (
         <>
           {named.length > 0 && (
@@ -113,7 +129,7 @@ function Stage({ shown, roomy }: { shown: Shown; roomy?: boolean }) {
             </p>
           )}
           <div className="sr-only">
-            <Words diagram={diagram} step={step} />
+            <Words diagram={diagram} step={step} at={at} />
           </div>
         </>
       )}
@@ -175,14 +191,19 @@ function StepsView({ diagram, changed }: { diagram: Steps; changed: boolean }) {
   const { env, step, asked, go } = useContext(StepsContext)!;
   const [text, setText] = usePreference({ env }, 'ovh.stepsText', true);
   const [replays, setReplays] = useState(0);
+  const [taps, setTaps] = useState(0);
   const at = Math.min(step, diagram.steps.length) - 1;
   const shown: Shown = {
     diagram,
     at,
-    go,
+    go: (next) => {
+      setTaps((count) => count + 1);
+      go(next);
+    },
     text,
     setText,
     play: `${at}:${replays}:${asked ?? ''}`,
+    follow: `${taps}:${asked ?? ''}`,
     replay: () => setReplays((count) => count + 1),
   };
   return (

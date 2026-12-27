@@ -19,13 +19,19 @@ interface Shown {
   away?: boolean;
   /** When a sender asked for this passage. Then it is no change. */
   asked?: string;
+  /** A change outside that passage was not in sight, so this showing confirms nothing. */
+  owes?: boolean;
 }
 
 /** A passage that a sender asks for and this browser has not gone to. */
 function askedFor(env: BrowserEnv, { id, data }: Artifact): Shown | undefined {
   const { time, range } = data.place ?? {};
   if (!time || !range || hasFollowed(env, id, time)) return undefined;
-  return { id, revision: data.revision, marks: [range], asked: time };
+  const { revision, seenRevision = revision, lastEdits = [] } = data;
+  const owes =
+    seenRevision < revision &&
+    !lastEdits.every(({ start, end }) => start >= range.start && end <= range.end);
+  return { id, revision, marks: [range], asked: time, ...(owes && { owes }) };
 }
 
 /** A text opens with the last change that was never in sight. One never shown opens at its top. */
@@ -79,7 +85,7 @@ function useLook({
 }) {
   const { id, revision, marks, glowing } = shown;
   const waiting = !!marks && !glowing;
-  const unconfirmed = !data.file && (data.seenRevision ?? 0) < revision;
+  const unconfirmed = !data.file && !shown.owes && (data.seenRevision ?? 0) < revision;
   const reported = useRef('');
   const tell = useRef(seen);
   const { asked } = shown;

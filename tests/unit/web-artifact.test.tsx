@@ -620,6 +620,138 @@ test('a passage that was asked for is gone to once and reported as no change', a
   expect(marked()).toEqual(['Way']);
 });
 
+test('a passage elsewhere leaves a change unseen, and the next version counts as read', async () => {
+  lookable();
+  const app = fakes();
+  const reported: number[] = [];
+  const seen = app.ports.api.inbox.seen.bind(app.ports.api.inbox);
+  app.ports.api.inbox.seen = (input) => {
+    reported.push(...input.items.map((item) => item.readRevision));
+    return seen(input);
+  };
+  await render(app);
+  const received = { revision: 2, sender: 'content-agent', time: '2026-12-27T09:00:00.000Z' };
+  const place = { time: '2026-12-27T10:00:00.000Z', range: { start: 0, end: 6 } };
+  const lastEdits = [{ start: walk.length - 3, end: walk.length }];
+  await report(app, walking({ revision: 2, seenRevision: 1, lastEdits, received, place }));
+  await push(() => app.env.tick());
+  expect([reports(app), reported]).toEqual([0, []]);
+  const next = { ...received, revision: 3 };
+  await changed(
+    app,
+    walking({ revision: 3, seenRevision: 1, received: next, place: { time: place.time } }),
+  );
+  await push(() => app.env.tick());
+  expect(reported).toEqual([3]);
+});
+
+test('a step tapped on another screen scrolls nothing here', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = walking();
+  const scrolls = spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  try {
+    await render(app);
+    await report(app, walking());
+    await changed(app, walking({ place: { step: 2 } }));
+    expect([counter(), scrolls.mock.calls.length]).toEqual(['Step 2 of 2: It is taken', 0]);
+    expect(document.querySelector('.steps-words')!.textContent).toContain('Left out: You');
+    await click('Previous step');
+    expect(scrolls.mock.calls.length).toBeGreaterThan(0);
+  } finally {
+    scrolls.mockRestore();
+  }
+});
+
+test('a step that the server refuses goes back and says so', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = walking();
+  app.fail = new Set(['artifact open']);
+  await render(app);
+  await report(app, walking());
+  await click('Next step');
+  expect(counter()).toBe('Step 1 of 2: You ask');
+  expect(panel()?.textContent).toContain('Couldn’t change the step.');
+});
+
+test('a browser whose record of followed passages is unreadable goes there again', async () => {
+  lookable();
+  const app = fakes();
+  app.env.values.set('ovh.places', '{');
+  await render(app);
+  const place = { time: '2026-12-27T10:00:00.000Z', range: { start: 0, end: 6 } };
+  await report(app, walking({ place }));
+  expect(marked()).toEqual(['Way']);
+  app.env.values.set('ovh.places', '"one"');
+  await changed(app, walking({ place: { ...place, time: '2026-12-27T10:01:00.000Z' } }));
+  expect(marked()).toEqual(['Way']);
+});
+
+/** A picture of this width, with every node at its row and column. */
+async function laidOut(width: number, work: () => Promise<void>) {
+  const size = (
+    name: 'clientWidth' | 'offsetLeft' | 'offsetTop',
+    value: (node: Element) => number,
+  ) =>
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: Element) {
+        return value(this);
+      },
+    });
+  const at = (node: Element) => [...node.parentElement!.children].indexOf(node);
+  size('clientWidth', () => width);
+  size('offsetLeft', (node) => at(node) * 160);
+  size('offsetTop', (node) => at(node.parentElement!) * 90);
+  const resized: (() => void)[] = [];
+  const Original = window.ResizeObserver;
+  window.ResizeObserver = class {
+    constructor(report: () => void) {
+      resized.push(report);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    await work();
+    await push(() => resized.forEach((report) => report()));
+  } finally {
+    window.ResizeObserver = Original;
+    for (const name of ['clientWidth', 'offsetLeft', 'offsetTop'])
+      Reflect.deleteProperty(HTMLElement.prototype, name);
+  }
+}
+
+test('a wide picture puts the names on the arrows while the words are hidden', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = walking();
+  app.env.values.set('ovh.stepsText', 'false');
+  const names = () => [...document.querySelectorAll('.steps-mark')].map((mark) => mark.textContent);
+  await laidOut(600, async () => {
+    await render(app);
+    await report(app, walking());
+    expect(names()).toEqual(['task']);
+    expect(document.querySelectorAll('.steps-line.is-lit')).toHaveLength(1);
+    await click('Next step');
+    expect(names()).toEqual(['1oldest', '2']);
+    expect(document.querySelector('.steps-line.is-off')).not.toBeNull();
+  });
+});
+
+test('a narrow picture numbers the arrows and leaves the names below', async () => {
+  const app = fakes();
+  app.env.values.set('ovh.stepsText', 'false');
+  await laidOut(360, async () => {
+    await render(app);
+    await report(app, walking({ place: { step: 2 } }));
+    expect([...document.querySelectorAll('.steps-mark')].map((mark) => mark.textContent)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(document.querySelector('.steps-map.is-named')).toBeNull();
+  });
+});
+
 test('a text that came up at a passage does not count as read', async () => {
   const app = fakes();
   const reported: string[] = [];

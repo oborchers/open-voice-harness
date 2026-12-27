@@ -120,15 +120,18 @@ function Dots({ drawn, play }: { drawn: Drawn[]; play: string }) {
     ));
 }
 
-/** Brings the lit nodes into view after a step, never when the text merely opens. */
-function useShowLit(map: RefObject<HTMLDivElement | null>, at: number) {
-  const last = useRef(at);
+/**
+ * Brings the lit nodes into view after a tap on this screen or a sender's request. A step that
+ * another screen tapped leaves the reading place, and so does a text that merely opens.
+ */
+function useShowLit(map: RefObject<HTMLDivElement | null>, follow: string) {
+  const last = useRef(follow);
   useEffect(() => {
-    if (last.current === at) return;
-    last.current = at;
+    if (last.current === follow) return;
+    last.current = follow;
     const lit = map.current?.querySelectorAll('[data-on]') ?? [];
     for (const node of [...lit].reverse()) node.scrollIntoView({ block: 'nearest' });
-  }, [map, at]);
+  }, [map, follow]);
 }
 
 function useDrawn(diagram: Steps, at: number, roomy: boolean) {
@@ -165,6 +168,7 @@ export function StepsPicture({
   diagram,
   at,
   play,
+  follow,
   names,
   roomy = false,
 }: {
@@ -172,11 +176,13 @@ export function StepsPicture({
   at: number;
   /** Changes when the step is to run again. */
   play: string;
+  /** Changes when the lit nodes are to come into view. */
+  follow: string;
   names: boolean;
   roomy?: boolean;
 }) {
   const { map, rows, gap, size, state, drawn, edged, several } = useDrawn(diagram, at, roomy);
-  useShowLit(map, at);
+  useShowLit(map, follow);
   const label = new Map(diagram.nodes.map(({ id, name }) => [id, name]));
   const named = names && size.width >= wide;
   return (

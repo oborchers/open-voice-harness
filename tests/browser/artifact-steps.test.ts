@@ -217,6 +217,28 @@ async function enlarges(stage: Stage, engine: BrowserType, layout: Size) {
   await tap(panel, 'Show text');
 }
 
+/** A second screen follows a tap and keeps the place where it reads. */
+async function followsElsewhere(stage: Stage, layout: Size) {
+  const { browser, runtime, panel } = stage;
+  const other = await visit(browser, runtime.url, layout as Layout);
+  const there = panelOf(other);
+  await there.locator('.steps').waitFor();
+  await until(async () => (await counter(there))!.startsWith('Step 5 of'));
+  const area = other.locator('section[aria-labelledby] div[tabindex="0"]').first();
+  const top = () => area.evaluate((node) => node.scrollTop);
+  await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  const before = await top();
+  await tap(panel, 'Previous step');
+  await until(async () => (await counter(there))!.startsWith('Step 4 of'));
+  await Bun.sleep(300);
+  // A shorter step can only pull the end of the text back, never up to the picture.
+  const height = await area.evaluate((node) => node.scrollHeight - node.clientHeight);
+  expect(await top()).toBeGreaterThanOrEqual(Math.min(before, height) - 1);
+  await tap(panel, 'Next step');
+  await until(async () => (await counter(there))!.startsWith('Step 5 of'));
+  await other.close();
+}
+
 /** The server holds the step, and another agent can move it. */
 async function keepsTheStep(stage: Stage) {
   const { page, panel, send, id } = stage;
@@ -268,6 +290,8 @@ for (const engine of [chromium, webkit])
         await walks(stage, engine, layout);
         await hidesWords(stage, engine, layout);
         await enlarges(stage, engine, layout);
+        await until(() => stage.data().place?.step === 5);
+        await followsElsewhere(stage, layout);
         await keepsTheStep(stage);
         await drawsACrowd(stage, engine, layout);
       } finally {

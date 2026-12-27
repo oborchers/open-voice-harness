@@ -93,10 +93,16 @@ function readStep(value: unknown, ids: Set<string>, where: string): Step {
     list(step[field], `${where}: "${field}"`, ids.size).map((id) =>
       known(id, ids, `${where}: "${field}"`),
     );
+  const flows = list(step['flows'], `${where}: "flows"`, 4).map((flow) =>
+    readFlow(flow, ids, where),
+  );
+  // One arrow is drawn for each pair of nodes and direction.
+  const twice = flows.find(({ key }, at) => flows.findIndex((flow) => flow.key === key) !== at);
+  check(!twice, `${where}: two flows go "${twice?.key}"; give them one name`);
   return {
     title: words(step['title'], `${where}: the title`, 80),
     ...(step['text'] !== undefined && { text: words(step['text'], `${where}: the text`, 300) }),
-    flows: list(step['flows'], `${where}: "flows"`, 4).map((flow) => readFlow(flow, ids, where)),
+    flows,
     focus: named('focus'),
     off: named('off'),
   };
