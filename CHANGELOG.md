@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Whether a tool result reached the voice model
+
+- The event log records for each tool result of a GPT-Live or Gemini Live call whether it was sent, held, dropped or, with Gemini, handed to the page, as `live.toolResultDelivery` without content. It is no proof that the model took the result. See [tool result delivery](docs/runtime-contract.md#tool-result-delivery).
+
 ### Tasks, texts and files with a topic
 
 - `agent_submit` and `artifact_create` take the optional `topic` over MCP and REST. The conversation, Tasks, the inbox and the shown text or file show it above the title. A result, and a file that a task returned, show the topic of their task. The model reads it as material. See [topic of a task, a text or a file](docs/backchannel.md#topic-of-a-task-a-text-or-a-file).

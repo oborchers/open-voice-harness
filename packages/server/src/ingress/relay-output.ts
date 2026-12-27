@@ -1,4 +1,4 @@
-import { diagnosticMessage, LiveConnectionRejected } from '@ovh/core/contracts';
+import { diagnosticMessage, LiveConnectionRejected, runtimeErrorClass } from '@ovh/core/contracts';
 import { idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { SessionId, LiveAdapter } from '@ovh/core/contracts';
@@ -166,6 +166,19 @@ export function recordInactiveProviderEvent(store: Store, id: SessionId, event: 
   if (event.type === 'error') recordLiveError(store, id, event);
   else if (['usage', 'closed', 'rtc.close_requested'].includes(event.type))
     store.recordEvent(id, `live.${event.type}`, reportedLiveEvent(event));
+}
+
+/** Evidence about a tool result. A failed write changes nothing about its delivery. */
+export function recordToolDelivery(
+  store: Store,
+  id: SessionId,
+  event: Extract<LiveEvent, { type: 'toolResultDelivery' }>,
+): void {
+  try {
+    store.recordEvent(id, 'live.toolResultDelivery', event);
+  } catch (error) {
+    console.warn('Tool result delivery was not recorded', runtimeErrorClass(error));
+  }
 }
 
 export function powerSignal(power: string, providerGen: number): string {

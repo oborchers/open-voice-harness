@@ -71,6 +71,45 @@ test('provider replacement retains subscriptions and forwards optional and requi
   live.close();
 });
 
+test('replacing the provider keeps the evidence of held results, and nothing else', () => {
+  const dropped: LiveEvent = {
+    type: 'toolResultDelivery',
+    providerGen: 1,
+    callId: 'call',
+    resultId: 'result',
+    outcome: 'dropped',
+  };
+  const first = new RelayLive();
+  const subscribe = first.subscribe.bind(first);
+  const listeners: ((event: LiveEvent) => void)[] = [];
+  first.subscribe = (listener) => {
+    listeners.push(listener);
+    const unsubscribe = subscribe(listener);
+    return () => {
+      listeners.splice(listeners.indexOf(listener), 1);
+      unsubscribe();
+    };
+  };
+  const close = (event: LiveEvent) => listeners.forEach((listener) => listener(event));
+  first.close = () => {
+    close({ type: 'closed', providerGen: 1, reason: 'close_requested' });
+    close(dropped);
+  };
+  const profile = fakeConfig().values.profile;
+  let count = 0;
+  const owned = replaceableLive(() => ({
+    adapter: count++ ? new RelayLive() : first,
+    adapterId: 'fixture',
+    resolved: resolvedLive(profile),
+    profile,
+  }));
+  const seen: LiveEvent[] = [];
+  owned.adapter.subscribe((event) => seen.push(event));
+  owned.refresh();
+  expect(seen).toEqual([dropped]);
+  expect(listeners).toEqual([]);
+});
+
 test.each([['new'], []])(
   'retries an unconfirmed replacement from an explicit reload (%j)',
   async (...names) => {

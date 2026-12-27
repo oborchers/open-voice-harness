@@ -1,5 +1,5 @@
 import { LiveConnectionRejected } from '@ovh/core/contracts';
-import type { LiveConnect, LiveEvent, Scheduler } from '@ovh/core/contracts';
+import type { LiveConnect, LiveEvent, Scheduler, ToolResultRef } from '@ovh/core/contracts';
 import { validateAudioOffer } from './audio-offer';
 import type { GeminiInteractions } from './gemini-webrtc-provider';
 import { geminiSetup } from './gemini-setup';
@@ -35,7 +35,7 @@ export class GeminiLink {
   private oversized = false;
   private cancelHeartbeat: (() => void) | undefined;
   private cancelDeadline: (() => void) | undefined;
-  private held: string[] = [];
+  private held: { data: string; toolResult?: ToolResultRef | undefined }[] = [];
   open = false;
 
   constructor(
@@ -197,7 +197,7 @@ export class GeminiLink {
     this.cancelDeadline?.();
     const held = this.held;
     this.held = [];
-    for (const data of held) this.command(data);
+    for (const { data, toolResult } of held) this.command(data, toolResult);
     this.hooks.connected();
   }
   /** Google drains this server and keeps the session: a new peer takes over the same one. */
@@ -207,17 +207,23 @@ export class GeminiLink {
     if (this.input) this.requestOffer();
   }
 
-  private command(data: string): void {
-    this.hooks.emit({ type: 'rtc.command', providerGen: this.generation, data });
+  private command(data: string, toolResult?: ToolResultRef): void {
+    const named = toolResult ? { toolResult } : {};
+    this.hooks.emit({ type: 'rtc.command', providerGen: this.generation, data, ...named });
   }
-  send(frame: object): boolean {
+  send(frame: object, toolResult?: ToolResultRef): boolean {
     if (!this.open) return false;
-    this.command(JSON.stringify(frame));
+    this.command(JSON.stringify(frame), toolResult);
     return true;
   }
   /** A tool result waits for the next peer instead of getting lost. */
-  deliver(frame: object): void {
-    if (!this.send(frame) && this.input) this.held.push(JSON.stringify(frame));
+  deliver(frame: object, toolResult?: ToolResultRef): void {
+    if (this.send(frame, toolResult) || !this.input) return;
+    this.held.push({ data: JSON.stringify(frame), toolResult });
+    if (toolResult) this.evidence(toolResult, 'held');
+  }
+  private evidence(toolResult: ToolResultRef, outcome: 'held' | 'dropped'): void {
+    this.hooks.emit({ type: 'toolResultDelivery', ...toolResult, outcome });
   }
 
   private end(id: string): void {
@@ -236,6 +242,7 @@ export class GeminiLink {
     const active = this.active;
     this.input = undefined;
     this.open = false;
+    for (const { toolResult } of this.held) if (toolResult) this.evidence(toolResult, 'dropped');
     this.held = [];
     this.parts = '';
     // The page says the farewell. Without a page only the control connection ends the session.

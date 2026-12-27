@@ -45,3 +45,39 @@ test('a call over the forwarded data channel logs each announcement and what the
   const announced = f.states.filter(({ reception }) => reception?.announcedMs !== undefined);
   expect(announced).toHaveLength(2);
 });
+
+test.each([
+  ['an open data channel', 'open', false, true],
+  ['a closed data channel', 'closed', false, false],
+  ['a refused message', 'open', true, false],
+] as const)('the page reports a tool result on %s', async (_, readyState, refuses, sent) => {
+  const f = rtcFixture();
+  f.rtc.configure({ ...rtcWelcome, detector: { implementation: 'silero' } });
+  await f.rtc.offer(f.stream, channelConfig);
+  const channel = f.peers[0]!.channel!;
+  channel.readyState = readyState;
+  if (refuses)
+    channel.send = () => {
+      throw new Error('message too large');
+    };
+  const toolResult = { callId: 'c1', resultId: 'call_1', providerGen: 1 };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    f.rtc.command('{}', toolResult);
+  } finally {
+    console.warn = warn;
+  }
+  // A sign of life without a tool result is not answered.
+  f.rtc.command();
+  expect(f.controls.filter((control) => control.type === 'tool_result_sent')).toMatchObject([
+    { toolResult, sent },
+  ]);
+  channel.readyState = 'closed';
+  f.rtc.closePeer();
+  // After the peer is gone nothing leaves the page.
+  f.rtc.command('{}', toolResult);
+  expect(f.controls.filter((control) => control.type === 'tool_result_sent').at(-1)).toMatchObject({
+    sent: false,
+  });
+});

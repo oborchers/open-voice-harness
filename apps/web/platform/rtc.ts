@@ -19,6 +19,7 @@ import type {
   PlaybackProgress,
   RtcEventChannel,
   SpeechStopEvidence,
+  ToolResultRef,
 } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
 import type { RtcContext, RtcEnvironment, RtcPage } from './rtc-context';
@@ -196,8 +197,8 @@ export class RtcMedia implements RtcContext {
     return this.gatherOffer(peer, offer);
   }
   /** A message of the server for the forwarded data channel, or only its sign of life. */
-  command(data?: string): void {
-    this.forwarded.command(data);
+  command(data?: string, toolResult?: ToolResultRef): void {
+    this.forwarded.command(data, toolResult);
   }
   /** The provider's output start, relayed by the server. */
   announced(): void {

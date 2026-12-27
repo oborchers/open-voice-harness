@@ -44,7 +44,8 @@ export class Responses {
     private readonly emit: (
       event:
         | Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>
-        | Omit<Extract<LiveEvent, { type: 'hostedToolResult' }>, 'providerGen'>,
+        | Omit<Extract<LiveEvent, { type: 'hostedToolResult' }>, 'providerGen'>
+        | Omit<Extract<LiveEvent, { type: 'toolResultDelivery' }>, 'providerGen'>,
     ) => void,
     private readonly send: (event: object) => boolean,
     private readonly continuation?: { scheduler: Scheduler; timeoutMs: number; expired(): void },
@@ -198,13 +199,17 @@ export class Responses {
   }
   result(callId: string, envelope: ExternalEnvelope): void {
     const call = this.calls.get(callId);
-    if (!call || call.delivered) return;
+    if (!call || call.delivered) return this.evidence(callId, envelope.id, 'dropped');
     call.output = envelope;
     this.push(callId);
     this.continue(call.responseId);
   }
+  private evidence(callId: string, resultId: string, outcome: 'sent' | 'held' | 'dropped'): void {
+    this.emit({ type: 'toolResultDelivery', callId, resultId, outcome });
+  }
   private push(callId: string): void {
     const call = this.calls.get(callId)!;
+    const resultId = call.output!.id;
     call.delivered = this.send({
       type: gptProviderEvents.createResponseItem,
       item: {
@@ -214,8 +219,13 @@ export class Responses {
       },
     });
     if (call.delivered) delete call.output;
+    // A refused send can end the connection at once, which has recorded the result as dropped.
+    if (this.calls.get(callId) === call)
+      this.evidence(callId, resultId, call.delivered ? 'sent' : 'held');
   }
   close(): void {
+    for (const [id, call] of this.calls)
+      if (call.output) this.evidence(id, call.output.id, 'dropped');
     this.stopAwaiting();
     this.typed = undefined;
     this.active.clear();
