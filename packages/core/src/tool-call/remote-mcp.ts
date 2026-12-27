@@ -24,7 +24,7 @@ export class RemoteMcpJournal {
   constructor(
     private readonly store: {
       record(id: string): StateRecord | undefined;
-      putRecord(record: StateRecord): void;
+      putRecord(record: Call): void;
     },
     private readonly db: DatabasePort,
   ) {}

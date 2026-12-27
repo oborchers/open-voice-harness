@@ -1,5 +1,5 @@
 import { InboxPreferences } from './preferences';
-import { ReadState, type ReadStateStorePort } from './read-state';
+import { ReadState, type AcceptRetrieved, type ReadStateStorePort } from './read-state';
 import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from '../contracts';
 import type {
   ArtifactId,
@@ -67,9 +67,15 @@ export class InboxRows {
   constructor(
     private readonly db: DatabasePort,
     store: ReadStateStorePort,
+    accept: AcceptRetrieved,
   ) {
     this.preferences = new InboxPreferences(db);
-    this.read = new ReadState(db, store, (session, id) => this.outcomeRevision(session, id));
+    this.read = new ReadState(
+      db,
+      store,
+      (session, id) => this.outcomeRevision(session, id),
+      accept,
+    );
   }
 
   lastSequence(id: SessionId): number {

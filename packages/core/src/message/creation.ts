@@ -29,7 +29,7 @@ export class MessageCreation {
   constructor(
     private readonly ports: Pick<
       MessageRuntimePorts<never>,
-      'store' | 'sessionId' | 'clock' | 'ids' | 'readVoiceStatus'
+      'store' | 'sessionId' | 'clock' | 'ids' | 'inputs' | 'readVoiceStatus'
     >,
   ) {}
   requireActive(input: NotifyInput | AskInput): void {
@@ -114,13 +114,7 @@ export class MessageCreation {
         ...(details.taskId ? { relatedTaskId: details.taskId } : {}),
         ...(details.expiresAt === undefined ? {} : { expiresAt: details.expiresAt }),
       };
-      store.putRecord({
-        id: input.requestId,
-        sessionId,
-        kind: 'input',
-        state: 'open',
-        data: jsonValue({ input, answer: null, forward_failed: false }),
-      });
+      this.ports.inputs.open(input);
     }
     return id;
   }

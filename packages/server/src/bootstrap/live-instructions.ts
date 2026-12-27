@@ -16,6 +16,7 @@ import {
 } from '@ovh/live';
 import { skillSearchHint, sourceMetadata } from '@ovh/tools';
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
+import { callRuleStrings, persona } from './conversation-rules';
 import { instructionReader } from './instruction-reader';
 
 type Workspace = {
@@ -73,23 +74,14 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
     setting(loaded, `profile.strings.${name}`, profile.strings[name] ?? '');
   const adapter = profile.live.adapter ?? '';
   const language = loaded.config.origins['profile.language'] !== 'defaults' && profile.language;
+  const { voice, backend } = persona(profile);
   return {
     adapter,
     agents: Object.keys(profile.agents ?? {}),
     renewalRatio: profile.recovery?.contextRenewalRatio,
     core: [
-      setting(loaded, 'profile.prompt', profile.prompt ?? ''),
-      line('backchannel_instructions'),
-      line('typed_reply_context'),
-      line('notice_context'),
-      line('session_reply_instructions'),
-      line('speaking_style_instructions'),
-      line('result_timing_instructions'),
-      line('decision_instructions'),
-      line('artifact_instructions'),
-      line('session_failure_instructions'),
-      line('agent_task_instructions'),
-      line('result_recall_instructions'),
+      setting(loaded, 'profile.prompt', voice),
+      ...callRuleStrings.map(line),
       ...(language
         ? [
             setting(
@@ -100,9 +92,7 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
           ]
         : []),
     ],
-    backend: profile.backend_prompt
-      ? setting(loaded, 'profile.backend_prompt', profile.backend_prompt)
-      : undefined,
+    backend: backend ? setting(loaded, 'profile.backend_prompt', backend) : undefined,
     timestamp: timestamp ? { source: 'call time', text: timestamp } : undefined,
     boundary: liveInstructionMeasurement(adapter).includesHistoryBoundary
       ? line('history_boundary')

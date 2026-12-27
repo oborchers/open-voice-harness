@@ -1,4 +1,4 @@
-import { AgentTasks as DomainAgentTasks } from './agent-task';
+import { AgentTasks as DomainAgentTasks, confirmTaskNotice, taskNoticeText } from './agent-task';
 import {
   Messages as DomainMessages,
   MessageDelivery as DomainMessageDelivery,
@@ -30,11 +30,15 @@ export class Messages extends DomainMessages {
 export class MessageDelivery extends DomainMessageDelivery {
   constructor(messages: Messages) {
     const { store } = messages.ports;
-    super(messages, {
-      modelMessageRead: (session, view) => {
-        const entry = store.inbox.deliveryRead(view);
-        if (entry) store.inbox.read.conveyed(session, [entry], 'announcement');
+    super(
+      messages,
+      {
+        modelMessageRead: (session, view) => {
+          const entry = store.inbox.deliveryRead(view);
+          if (entry) store.inbox.read.conveyed(session, [entry], 'announcement');
+        },
       },
-    });
+      { text: taskNoticeText, confirm: (id, text) => confirmTaskNotice(store, id, text) },
+    );
   }
 }

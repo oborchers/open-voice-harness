@@ -31,7 +31,7 @@ export interface AgentTaskStorePort extends AgentTranscriptPort {
   recordEvent(id: SessionId, type: string, data: unknown): void;
   snapshot(id: SessionId): Snapshot;
   record(id: string): StateRecord | undefined;
-  putRecord(record: StateRecord): void;
+  putRecord(record: Task): void;
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T;
   taskPage(id: SessionId, limit: number, offset: number): { tasks: Task[]; total: number };
   usage: Pick<UsageLedger, 'acceptAgent'>;
