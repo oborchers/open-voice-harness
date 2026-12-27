@@ -64,7 +64,8 @@ test('PR checks run only on Linux and retain caching, cancellation and the full 
       job.steps.find((step) => step.uses?.startsWith('oven-sh/setup-bun@'))?.with?.['bun-version'],
     ).toBe('1.4.5');
     const caches = job.steps.filter((step) => step.uses?.startsWith('actions/cache@'));
-    expect(caches).toHaveLength(['static', 'coverage'].includes(name) ? 3 : 2);
+    // Static and coverage also keep their Go tools, browser the system packages of WebKit.
+    expect(caches).toHaveLength(['static', 'coverage', 'browser'].includes(name) ? 3 : 2);
     const paths = caches.flatMap((step) => step.with?.path ?? []);
     expect(paths).toContain('~/.bun');
     expect(paths.some((path) => String(path).includes('node_modules'))).toBe(true);
