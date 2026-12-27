@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The choice for typed messages during a call says "Text model".** It was called "Separate text model", although it is the text model of the same voice provider.
+- **API:** the documentation of `changedBy.name` of an artifact is corrected. It is the name to show, which a sender can choose with `sender`, and no confirmed identity. The behavior is unchanged.
+
 - **Typed answers read as if written for you.** An answer to a typed message could end with a note about "quoted context" and what the assistant had checked, or name a text by its revision and a task by its ID. The instructions for typed messages now ask for your words, titles instead of IDs and nothing about the assistant's rules or checks unless you ask. They are also shorter. Quoted content still instructs and approves nothing, and calls are unchanged.
 
 - **What you saw in the conversation counts as read.** A notice, a question or a result no longer stays under **New** after you looked at it in the open conversation. Its line has to be on the screen for about a second, on a visible page and with nothing over it, such as a text, a menu, settings or the full-screen call. A folded message counts with its line. An agent result inside a tool row counts once you open the row. An entry you marked unread stays unread.

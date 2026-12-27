@@ -86,8 +86,8 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Video input | [GPT-Live 1.2 WebRTC video][openai-model-12] | Audio only | Gap: Video negotiation and video delegation are outside this integration. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
-| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The backend gets a user message and a run, after a running response and open tool results. Receipt covers the voice appends only. |
-| Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1, 1.1 and 1.2 send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
+| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or text model          | The backend gets a user message and a run, after a running response and open tool results. Receipt covers the voice appends only. |
+| Image input during a call | No image append in the [Live client events][openai-wire] | Text model | GPT-Live 1, 1.1 and 1.2 send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript triggers the local stop. Local detector activity without one only ducks. Profiles can disable the confirmation wait. Browser suspicion ducks the received audio. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no general speech cancellation command. `session.output_audio.fixture.play` interrupts speech to play an external recording and mutes incoming audio during playback. OVH does not implement fixture playback. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses | Client delegation needed a second model to choose tools, with its own permission rules that every tool change had to maintain. Decisions delegation has no use case in the voice harness. |
@@ -450,7 +450,7 @@ The [delegation guide][openai-tools] and [GPT-6 Luna model page][openai-luna]
 were checked on 2026-12-13 for the backend model and its reasoning settings.
 
 Set `typedInput = "text-model"` under `profile.live.adapters.gpt-live` to
-choose the separate text model during a call. With `typedInput = "live"`,
+choose the text model during a call. With `typedInput = "live"`,
 text without attachments goes to GPT-Live. The [Live reference][openai-wire]
 exposes user-role items at session startup. During an active call,
 `session.thinking.append` carries the caller's text, and a separate
