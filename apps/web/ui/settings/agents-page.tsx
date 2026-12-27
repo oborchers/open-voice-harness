@@ -1,4 +1,4 @@
-import type { AgentModelList } from '@ovh/core/contracts';
+import type { AgentModelList, CapabilitySettings } from '@ovh/core/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -88,6 +88,12 @@ export function AgentsPage({ api, env, signIn }: { api: Api; env: BrowserEnv; si
   const agent = (advanced?: ReactNode, session?: ReactNode) => (
     <AgentPage {...{ api, models, unread, back, advanced, session }} name={open!} />
   );
+  const sessionPage = (settings: CapabilitySettings) => {
+    const session = open === sessionAgent && settings.agents.find(({ name }) => name === open);
+    if (!session) return;
+    if (session.configured) return <SessionAgent api={api} env={env} settings={settings} />;
+    return <p className="text-sm text-muted">Not added. Add it under Advanced.</p>;
+  };
   return (
     <>
       {open === undefined && (
@@ -115,9 +121,7 @@ export function AgentsPage({ api, env, signIn }: { api: Api; env: BrowserEnv; si
           ) : (
             agent(
               <AgentAdvanced name={open} settings={settings} unlock={unlock} />,
-              open === sessionAgent && settings.agents.some(({ name }) => name === open) && (
-                <SessionAgent api={api} env={env} settings={settings} />
-              ),
+              sessionPage(settings),
             )
           )
         }

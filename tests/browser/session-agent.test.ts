@@ -69,7 +69,8 @@ for (const viewport of [
         await page.getByRole('button', { name: 'Close token details' }).click();
         await page.getByText('connects with the token “desk”').waitFor();
 
-        runtime.agents.submit('desk', taskText('Check whether the build is green'), 'build');
+        const work = taskText('Check whether the build is green');
+        const { taskId } = runtime.agents.submit('desk', work, 'build');
         await page.goto(new URL(path, runtime.url).href);
         if (viewport.width < 800) await page.getByRole('button', { name: /^More/ }).click();
         await page
@@ -88,6 +89,14 @@ for (const viewport of [
         expect(await remove.getAttribute('aria-disabled')).toBe('true');
         await page.getByText('You can’t remove this yet').scrollIntoViewIfNeeded();
         await shot('remove-blocked');
+
+        // The page stays open while the task ends.
+        await runtime.agents.cancel(taskId);
+        await page
+          .getByText('You can’t remove this yet')
+          .waitFor({ state: 'detached', timeout: 8000 });
+        await remove.click();
+        await page.getByText('Not added. Add it under Advanced.').waitFor();
       } finally {
         await browser.close();
         runtime.close();
