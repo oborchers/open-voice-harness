@@ -202,6 +202,18 @@ brew install oborchers/tap/ovh
 ovh
 ```
 
+To install by hand, download the archive for your platform and its `.sha256` file
+from the release page. This example is for macOS on Apple silicon:
+
+```sh
+shasum -a 256 -c ovh-darwin-arm64.tar.gz.sha256
+mkdir ovh && tar -xzf ovh-darwin-arm64.tar.gz -C ovh
+./ovh/ovh
+```
+
+Keep `ovh` and its `web` folder together. The macOS programs are not signed or
+notarized. macOS can block an archive that you downloaded with a browser.
+
 Open the printed local address and follow [your first voice test](#your-first-voice-test).
 
 ## Quickstart from source
@@ -220,7 +232,7 @@ bun run ovh --home "$(mktemp -d)"
 ### Your first voice test
 
 1. Open the printed local address. Choose **OpenAI GPT-Live** or **Google Gemini Live**, then select **Continue**.
-2. Provide an API key on **Connect to your voice provider**. Set a spending limit if you want one, then select **Check and save**.
+2. Provide an API key on **Connect to your voice provider**. If the server was started with `OPENAI_API_KEY` or `GEMINI_API_KEY` set, you can use that key instead of typing one. Set a spending limit if you want one, then select **Check and save**.
 3. Select **Test microphone** and allow access. Speak and check that the input level moves, then select **Continue**. This check stays on your device.
 4. Review the provider and billing information, then select **Start conversation**. After the tone, ask “Can you hear me?” Listen for a reply or read it in the conversation.
 
@@ -270,6 +282,15 @@ with the same home and working folder. The selected conversation database stays
 where it is. See [settings migration](docs/runtime-contract.md#settings-migration)
 for compatibility, restoring the previous start, and installations that use
 more than one working folder.
+
+### Remove OVH
+
+Stop the server first. With Homebrew, run `brew uninstall ovh`. After the
+installer, delete `~/.local/bin/ovh` and `~/.local/lib/ovh`.
+
+Your data stays until you delete it. `~/.ovh` holds the settings and all
+conversations. Keys that you saved in OVH are in the keychain of your system under
+the name `open-voice-harness`.
 
 ### After an update
 
@@ -659,6 +680,11 @@ or generate speech.
 
 The [HTTP tool example](examples/http-tools/) binds REST APIs directly from
 declarations, with secret references and paged results.
+
+To connect an MCP server with an HTTP address, open **Settings**, then **MCP
+servers**, and choose **Add connection**. Select the server for calls, then allow
+its tools under **Tool permissions**. A server that starts as a local command goes
+into the configuration files.
 
 Skills, hooks, MCP servers and global rules plug in through the profile and the
 configuration folders. The offline example shows each of them with fixed local
