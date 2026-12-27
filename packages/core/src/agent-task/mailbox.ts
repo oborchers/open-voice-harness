@@ -5,6 +5,8 @@ import type { AgentTaskPorts } from './ports';
 
 /** How one agent's tasks wait for a session. Zero switches a deadline off. */
 export interface MailboxOptions {
+  /** The token name that takes the tasks. A waiting task keeps it. */
+  sender: string;
   waitMs: number;
   silenceMs: number;
 }
@@ -32,14 +34,14 @@ export class TaskMailbox {
   ) {}
 
   /** Stores an accepted task as waiting and announces that it waits. */
-  accept(id: TaskId, { waitMs }: MailboxOptions): void {
+  accept(id: TaskId, { sender, waitMs }: MailboxOptions): void {
     const task = this.tasks.task(id);
     const until = waitMs
       ? new Date(Date.parse(this.ports.clock.now()) + waitMs).toISOString()
       : undefined;
     this.tasks.write(id, 'queued', {
       ...task.data,
-      mailbox: until ? { until } : {},
+      mailbox: { sender, ...(until ? { until } : {}) },
       queuedNotice: this.ports.waitingNotice ?? '',
       noticePending: true,
     });
@@ -73,6 +75,15 @@ export class TaskMailbox {
     });
     if (silenceMs) this.arm(id, silenceMs, () => this.silent(id, silenceMs));
     return true;
+  }
+
+  /** The holder wrote about its task, so the silence starts over. */
+  heard(id: TaskId, silenceMs: number): void {
+    const task = this.tasks.task(id);
+    if (task.state !== 'running' || !silenceMs) return;
+    if (task.data['silenceMs'])
+      this.tasks.write(id, task.state, { ...task.data, silenceMs: null, silenceNotice: '' });
+    this.arm(id, silenceMs, () => this.silent(id, silenceMs));
   }
 
   /** The same answer again changes nothing. A different one is refused. */

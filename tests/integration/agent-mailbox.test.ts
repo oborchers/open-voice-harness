@@ -20,7 +20,7 @@ interface Options {
   agent?: string;
   idle?: boolean;
 }
-function config({ agent = '', idle = false }: Options, desk = true) {
+function config({ agent = '', idle = false }: Options, desk = true, sender = 'desk') {
   return `config_version=1
 [auth]
 mode="none"
@@ -37,7 +37,7 @@ ${
   desk
     ? `[profile.agents.desk]
 backend="pull"
-sender="desk"
+sender="${sender}"
 ${agent}`
     : ''
 }
@@ -47,8 +47,8 @@ function fixture(settings: Options = {}) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-mailbox-'))),
     home = join(cwd, 'home');
   mkdirSync(home);
-  const configure = (desk = true) =>
-    writeFileSync(join(home, 'config.toml'), config(settings, desk));
+  const configure = (desk = true, sender?: string) =>
+    writeFileSync(join(home, 'config.toml'), config(settings, desk, sender));
   configure();
   cleanup.push(() => rmSync(cwd, { force: true, recursive: true }));
   const options = { cwd, home, port: 0 };
@@ -258,7 +258,7 @@ test('a task nobody takes in time fails, also when the time passed while OVH was
 test('the waiting time can be switched off', () => {
   const f = fixture({ agent: 'waitTimeoutMs=0' });
   const id = f.submit('patient');
-  expect(f.task(id).data['mailbox']).toEqual({});
+  expect(f.task(id).data['mailbox']).toEqual({ sender: 'desk' });
 });
 
 test('a silent holder is reported once and the task stays taken', async () => {
@@ -270,6 +270,23 @@ test('a silent holder is reported once and the task stays taken', async () => {
     state: 'running',
     data: { silenceMs: 100, silenceNotice: 'desk has been silent.' },
   });
+});
+
+test('a message of the holder about its task starts the silence over', async () => {
+  const f = fixture({ agent: 'idleTimeoutMs=400' });
+  const id = f.submit('talkative');
+  await f.take('one');
+  const tell = (text: string) =>
+    f.post('v1/messages/notify', { text, priority: 'silent', sender: 'desk', task_id: id });
+  for (const step of ['one', 'two', 'three']) {
+    await Bun.sleep(200);
+    expect((await tell(step)).status).toBe(200);
+  }
+  expect(f.task(id).data['silenceMs']).toBeFalsy();
+  await Bun.sleep(550);
+  expect(f.task(id).data['silenceMs']).toBe(400);
+  await tell('back again');
+  expect(f.task(id).data['silenceMs']).toBeNull();
 });
 
 test('waiting tasks do not make a sender ambiguous, and the holder writes about its task', async () => {
@@ -358,6 +375,10 @@ test('an agent with open tasks cannot be removed, and its task stays readable wi
   const refused = await f.post('v1/settings/capabilities/apply', {}, {});
   expect(refused.status).toBe(409);
   expect(String(refused.body['error'])).toContain('desk');
+  // Another sender would hand the waiting task to another token.
+  f.configure(true, 'somebody-else');
+  expect((await f.post('v1/settings/capabilities/apply', {}, {})).status).toBe(409);
+  f.configure(false);
   f.restart();
   expect(f.task(id).state).toBe('queued');
   expect(await f.app.agents.status(id)).toMatchObject({ state: 'queued' });
@@ -375,16 +396,16 @@ test('a result belongs to its own conversation, and a deleted one gets none', as
   expect((await f.report(kept, 'one', 'For the first one.')).status).toBe(200);
   expect(f.app.store.record(kept)!.sessionId).toBe(first);
   const gone = f.submit('gone');
-  const address = f.app.store.record(gone)!;
+  const { conversationId } = f.app.store.record(gone) as { conversationId: ConversationId };
+  await f.take('two');
+  expect((await f.report(gone, 'two', 'Done.')).status).toBe(200);
   await f.conversation('third');
-  const removed = await fetch(
-    f.app.url + 'v1/conversations/' + (address as { conversationId: string }).conversationId,
-    { method: 'DELETE', headers: { 'Idempotency-Key': 'delete' } },
-  );
-  if (removed.status === 200) {
-    expect(await f.take('one')).toBeNull();
-    expect((await f.report(gone, 'one', 'Too late')).status).toBe(404);
-  } else expect(removed.status).toBe(409);
+  const removed = await fetch(f.app.url + 'v1/conversations/' + conversationId, {
+    method: 'DELETE',
+    headers: { 'Idempotency-Key': 'delete' },
+  });
+  expect(removed.status).toBe(200);
+  expect((await f.report(gone, 'two', 'Done.')).status).toBe(404);
 });
 
 test('two pull agents may not share one sender', () => {

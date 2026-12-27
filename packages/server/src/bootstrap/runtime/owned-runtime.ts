@@ -37,7 +37,7 @@ export function createOwnedRuntime(
       voice.services.httpBridge(voice.gate),
       {
         jobs,
-        ...(mailbox ? { mailbox } : {}),
+        mailbox,
         artifacts,
         files,
         controlCall: (action) => voice.audio.controlCall(action),

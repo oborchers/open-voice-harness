@@ -48,7 +48,7 @@ export interface SharedTools {
   artifacts?: ClientArtifacts;
   files?: ClientFiles;
   controlCall?: ControlCall;
-  mailbox?: AgentMailbox;
+  mailbox?: AgentMailbox | undefined;
 }
 
 export class McpDispatch {

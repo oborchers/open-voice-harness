@@ -920,7 +920,7 @@ The holder may use `notify`, `ask` and `voice_status` with the `task_id`, also f
 a task that another program submitted. It cannot answer approvals or read the
 conversation. A waiting task does not count as running work, so it does not hold
 a call open or block new settings. New settings that remove or change the agent
-of a waiting or taken task are refused.
+of a waiting or taken task, or give it another sender, are refused.
 
 ## Agent jobs
 
