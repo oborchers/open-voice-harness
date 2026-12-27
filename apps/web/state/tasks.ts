@@ -15,6 +15,8 @@ export interface Step {
 export interface TaskView {
   id: string;
   title: string;
+  /** The sender's name for the subject. */
+  topic?: string;
   agent: string;
   executionRoute: AgentExecutionRoute;
   status: string;
@@ -101,6 +103,7 @@ function taskView(task: Task, approvals: ApprovalView[]): TaskView {
   return {
     id: task.id,
     title: task.data.title,
+    ...(task.data.topic ? { topic: task.data.topic } : {}),
     agent: task.data.agent,
     executionRoute: task.data.executionRoute ?? 'unknown',
     status,

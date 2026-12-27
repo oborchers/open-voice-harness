@@ -3,6 +3,7 @@ import { executionRouteLabel } from '../state/agent-execution';
 import type { ThreadItem } from '../state/thread';
 import { loadsSkill, toolDescription, toolStates } from '../state/tool-groups';
 import { cn } from './cn';
+import { Topic } from './topic';
 import { useSeenRow } from './seen-rows';
 
 type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
@@ -10,10 +11,12 @@ type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
 export function ToolDetails({
   id,
   event,
+  topic,
   detail,
   input,
   inbox,
 }: {
+  topic?: string | undefined;
   id: string;
   event: ToolEvent;
   detail: string;
@@ -39,6 +42,7 @@ export function ToolDetails({
           <BookOpen className="size-4 shrink-0 text-muted" aria-hidden="true" />
         )}
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          {topic && <Topic topic={topic} />}
           {toolDescription(event, input)}
         </span>
         <span className={cn('text-xs', event.state === 'failed' ? 'text-bad' : 'text-muted')}>

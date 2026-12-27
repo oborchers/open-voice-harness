@@ -1,10 +1,13 @@
 import { FileText, Trash2 } from 'lucide-react';
 import { createContext, useContext } from 'react';
+import { Topic } from './topic';
 
 export interface Sheets {
   open: (id: string) => void;
   /** The artifact of each PDF or HTML file of the conversation, by file ID. */
   files: ReadonlyMap<string, string>;
+  /** The topic of each artifact that has one. */
+  topics: ReadonlyMap<string, string>;
 }
 
 /** Opens an artifact again from its place in the transcript. */
@@ -41,6 +44,7 @@ export function ArtifactCard({
 }) {
   const sheets = useContext(ArtifactOpener);
   const file = [...(sheets?.files.values() ?? [])].includes(artifact);
+  const topic = sheets?.topics.get(artifact);
   return (
     <button
       type="button"
@@ -50,6 +54,7 @@ export function ArtifactCard({
     >
       <FileText className="size-5 shrink-0 text-accent" aria-hidden="true" />
       <span className="min-w-0 flex-1">
+        {topic && <Topic topic={topic} />}
         <span className="block truncate text-base">{title || (file ? 'File' : 'Text')}</span>
         <span className="block truncate text-xs text-muted">
           {[sender, time, file ? 'Open file' : 'Open text'].filter(Boolean).join(' · ')}

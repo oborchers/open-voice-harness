@@ -6,6 +6,7 @@ type OutcomeDetails = {
   sequence: number;
   source: string;
   title: string;
+  topic?: string;
   state: OutcomeState;
   time: string;
   period: Period;
@@ -32,7 +33,8 @@ const outcomes = `WITH outcomes AS (
     CASE record.kind WHEN 'task' THEN json_extract(record.value,'$.data.agent')
       ELSE json_extract(record.value,'$.data.remoteTask.server') END AS source,
     CASE record.kind WHEN 'task' THEN json_extract(record.value,'$.data.title')
-      ELSE json_extract(record.value,'$.data.remoteTask.tool') END AS title
+      ELSE json_extract(record.value,'$.data.remoteTask.tool') END AS title,
+    CASE record.kind WHEN 'task' THEN json_extract(record.value,'$.data.topic') END AS topic
   FROM outcomes JOIN records AS record ON record.id=outcomes.id AND record.session_id=?1
   JOIN transcript AS entry ON entry.session_id=?1 AND entry.sequence=outcomes.sequence
   WHERE record.kind='task' OR (
@@ -70,7 +72,7 @@ export class ConversationOutcomes {
     return this.db
       .query(
         `${outcomes} SELECT sequence,state,time,${period} AS period,
-        substr(source,1,160) AS source,substr(title,1,160) AS title,
+        substr(source,1,160) AS source,substr(title,1,160) AS title,topic,
         CASE kind WHEN 'task' THEN id END AS taskId,
         CASE kind WHEN 'call' THEN id END AS callId
         FROM resolved WHERE ${outcomeStates} AND (?3 OR sequence>?2)
@@ -78,10 +80,12 @@ export class ConversationOutcomes {
       )
       .all(session, input.boundary, Number(input.history), input.limit, input.offset)
       .map((row) => {
-        const { taskId, callId, ...outcome } = row as {
+        const { taskId, callId, topic, ...details } = row as {
           taskId: TaskId | null;
           callId: CallId | null;
-        } & OutcomeDetails;
+          topic: string | null;
+        } & Omit<OutcomeDetails, 'topic'>;
+        const outcome = { ...details, ...(topic && { topic }) };
         return taskId ? { ...outcome, taskId } : { ...outcome, callId: callId! };
       });
   }

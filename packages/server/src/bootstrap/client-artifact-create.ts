@@ -72,6 +72,7 @@ function newText(
     id: parseId('art', identity.next('art')),
     title: content.title,
     text: content.text,
+    ...(content.topic ? { topic: content.topic } : {}),
     changedBy: { kind: 'client', name: sender.name },
     closed: !inFront || !!store.artifacts.current(session),
   });
@@ -93,10 +94,11 @@ function fileArtifact(
     throw new InputError(
       `This conversation has no PDF, HTML, audio or video file ${named}. Store it there with file_upload first.`,
     );
-  const { title, text } = content;
+  const { title, text, topic } = content;
   const artifact = createFileArtifact({ store, files, session }, found, {
     title,
     ...(text === undefined ? {} : { text }),
+    ...(topic ? { topic } : {}),
     changedBy: { kind: 'client', name: sender.name },
   });
   return { artifact, fresh: true };

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Tasks, texts and files with a topic
+
+- `agent_submit` and `artifact_create` take the optional `topic` over MCP and REST. The conversation, Tasks, the inbox and the shown text or file show it above the title. A result, and a file that a task returned, show the topic of their task. The model reads it as material. See [topic of a task, a text or a file](docs/backchannel.md#topic-of-a-task-a-text-or-a-file).
+
 ### Messages with a topic
 
 - `notify` and `ask` take two optional fields over MCP and REST: `topic`, a short, stable name of the subject (80 characters), and `context`, one sentence on what it is about and what was decided last (300 characters). The conversation and the inbox show the topic above the message, also while it is folded, and the sentence before the text. The model receives both as material of the sender. See [topic and context](docs/backchannel.md#topic-and-context).

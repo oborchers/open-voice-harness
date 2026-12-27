@@ -190,6 +190,17 @@ export class AcpOutput {
       .get(id, session) as AcpFrame | null;
     return frame ?? undefined;
   }
+  /** The topic of the task that returned this file, if it has one. */
+  fileTopic(session: SessionId, id: AttachmentId): string | undefined {
+    const row = this.db
+      .query(
+        `SELECT json_extract(r.value,'$.data.topic') AS topic
+         FROM acp_result_files AS f JOIN records AS r ON r.id=f.task_id
+         WHERE f.id=? AND r.session_id=?`,
+      )
+      .get(id, session) as { topic: string | null } | null;
+    return row?.topic ?? undefined;
+  }
   download(session: SessionId, id: AttachmentId): ReturnedFile | undefined {
     return this.db.transaction(() => {
       const frame = this.frame(session, id);

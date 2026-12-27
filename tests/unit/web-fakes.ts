@@ -697,8 +697,13 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           .filter(({ sessionId }) => sessionId === id.replace('conv_', 'ses_'))
           .sort((a, b) => b.data.updatedAt.localeCompare(a.data.updatedAt))
           .map(
-            ({ id, state, data: { title, revision, changedBy, updatedAt, received, file } }) => ({
+            ({
+              id,
+              state,
+              data: { title, revision, changedBy, updatedAt, received, file, topic },
+            }) => ({
               ...{ id, title, revision, changedBy, updatedAt, state, ...(file && { file }) },
+              ...(topic && { topic }),
               unread: received !== undefined,
             }),
           ),

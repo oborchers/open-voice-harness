@@ -50,15 +50,22 @@ interface Creation {
 export function createFileArtifact(
   { store, files, session }: Creation,
   file: ArtifactFile,
-  given: { title?: string; text?: string; changedBy: ArtifactData['changedBy']; quiet?: boolean },
+  given: {
+    title?: string;
+    text?: string;
+    topic?: string;
+    changedBy: ArtifactData['changedBy'];
+    quiet?: boolean;
+  },
 ): Artifact {
   const { id, name, mediaType, size } = file;
-  const { title, text, changedBy, quiet } = given;
+  const { title, text, topic, changedBy, quiet } = given;
   return store.artifacts.create(session, {
     id: parseId('art', identity.next('art')),
     title: title ?? name,
     text: text?.trim() ? text : summary(files.text(session, id)),
     file: { id, name, mediaType, size },
+    ...(topic ? { topic } : {}),
     changedBy,
     closed: true,
     ...(quiet ? { quiet } : {}),

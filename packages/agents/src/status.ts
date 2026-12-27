@@ -219,6 +219,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     ...(result.agent !== undefined ? { agent: result.agent } : {}),
     executionRoute: result.executionRoute ?? 'unknown',
     ...(result.title !== undefined ? { title: result.title } : {}),
+    ...(result.topic ? { topic: result.topic } : {}),
     ...(result.workingFolder ? { workingFolder: result.workingFolder } : {}),
     ...(result.statusError ? { statusError: result.statusError } : {}),
     state: result.state,

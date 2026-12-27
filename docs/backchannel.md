@@ -165,6 +165,8 @@ MCP Tasks, poll `tasks/get` or subscribe to task updates.
 
 ## Topic and context
 
+Tasks, texts and files take a [topic of their own](#topic-of-a-task-a-text-or-a-file).
+
 `notify` and `ask` take two optional fields over MCP and REST, so that a reader who was
 busy with something else knows what a message is about:
 
@@ -195,6 +197,22 @@ the user and the assistant said, so it finds neither them nor the text of such a
 
 The assistant can filter the notices of the working folder inbox by topic, with or without a
 task. The filter ignores case and doubled spaces.
+
+### Topic of a task, a text or a file
+
+`agent_submit` and `artifact_create` take the optional `topic` over MCP and REST, with the
+same meaning, limit and spacing rule. They take no `context`. Each stores what it was given;
+OVH derives nothing, so a continued task or a text written about a task has a topic only if
+its sender gave one. A repeat under one idempotency key with another topic is a conflict.
+
+The topic of a task also shows with its result, and so does it with a PDF, HTML, audio or
+video file that the task returned. Both are read from the task and not copied. A text that the
+model made from a result has no stored link to its task and shows none. A file artifact that
+already exists keeps what it has, as it keeps its title.
+
+The transcript, the Tasks area, the inbox and the shown text or file and its card show the
+topic as the same small line. The model reads it as material with the task, its result and the
+text.
 
 ## Voice presence and conditional delivery
 
@@ -344,7 +362,7 @@ key is refused. `ask` and the webhook take no files.
 
 The same permission, a valid credential and an ID, lets a sender put a text on screen
 instead of having it spoken: `artifact_create` with `conversation_id`, `title` and
-`text`. `artifact_read` and `artifact_edit` take the `artifact_id` that the model passes
+`text`, and the optional [`topic`](#topic-of-a-task-a-text-or-a-file). `artifact_read` and `artifact_edit` take the `artifact_id` that the model passes
 along when it asks another session to revise a text. **Here a token reads content:** with
 the ID it reads and changes that one text of the working folder, including what the user
 or the model wrote into it, and deletes it. It lists and searches nothing, opens and closes nothing and
@@ -841,12 +859,12 @@ create a sender token with `ovh token create <sender> --agent-submit`. Existing
 tokens, the generic configured API token and unauthenticated local callers have
 no submission grant. The profile defaults to allowing no targets.
 
-| MCP tool       | REST endpoint (POST) | Input                                                                                                    |
-| -------------- | -------------------- | -------------------------------------------------------------------------------------------------------- |
-| `agent_submit` | `/v1/agents/submit`  | `agent`, `prompt`, `idempotency_key`, optional `conversation_id`, `resume_task_id`, `model` and `effort` |
-| `agent_status` | `/v1/agents/status`  | `task_id`                                                                                                |
-| `agent_result` | `/v1/agents/result`  | `task_id`, optional `offset`, `length` and `view`                                                        |
-| `agent_cancel` | `/v1/agents/cancel`  | `task_id`                                                                                                |
+| MCP tool       | REST endpoint (POST) | Input                                                                                                             |
+| -------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `agent_submit` | `/v1/agents/submit`  | `agent`, `prompt`, `idempotency_key`, optional `conversation_id`, `topic`, `resume_task_id`, `model` and `effort` |
+| `agent_status` | `/v1/agents/status`  | `task_id`                                                                                                         |
+| `agent_result` | `/v1/agents/result`  | `task_id`, optional `offset`, `length` and `view`                                                                 |
+| `agent_cancel` | `/v1/agents/cancel`  | `task_id`                                                                                                         |
 
 A local job belongs to the exact submitting token, regardless of its display
 name. An OAuth job belongs to the authenticated client and remains available
@@ -867,7 +885,7 @@ REST returns the result object directly. MCP returns it in text and
 `Idempotency-Key` header. If both are present they must agree. Retries with the
 same token, working folder and key return the same task across MCP, REST,
 conversation changes and server restarts. Changing the agent, prompt,
-continuation reference, model or effort causes a conflict. After deletion of the owning
+continuation reference, topic, model or effort causes a conflict. After deletion of the owning
 conversation, the used key returns the same deletion error as a message retry.
 With `resume_task_id`, the earlier task must have a confirmed ACP session and
 belong to the same token and agent.

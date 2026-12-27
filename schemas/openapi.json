@@ -17122,6 +17122,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The sender's name for the subject."
+          },
           "taskId": {
             "$ref": "#/components/schemas/TaskId"
           },
@@ -21300,6 +21304,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The topic of the task."
+          },
           "readState": {
             "$ref": "#/components/schemas/InboxReadState"
           },
@@ -21365,6 +21373,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The sender's name for the subject."
+          },
           "readState": {
             "$ref": "#/components/schemas/InboxReadState"
           },
@@ -22896,6 +22908,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the task and its result. Omit without one."
+          },
           "agent": {
             "type": "string",
             "minLength": 1,
@@ -23032,6 +23048,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the task and its result. Omit without one."
+          },
           "agent": {
             "type": "string",
             "minLength": 1,
@@ -23172,6 +23192,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The topic of the text, or of the task that returned the file."
+          },
           "id": {
             "$ref": "#/components/schemas/ArtifactId"
           },
@@ -23233,6 +23257,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The sender's name for the subject."
+          },
           "title": {
             "type": "string",
             "minLength": 1,
@@ -23342,6 +23370,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the text or file. Omit without one."
+          },
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId",
             "description": "Conversation to show it in, as named in the request."
@@ -24917,6 +24949,10 @@
       "TaskData": {
         "type": "object",
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The sender's name for the subject."
+          },
           "agent": {
             "type": "string",
             "minLength": 1

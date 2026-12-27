@@ -61,6 +61,7 @@ export function outcomesQuery(input: InboxLookup, keys = false) {
         substr(json_extract(t.value,'$.toolEvent.source'),1,160) AS source,
         substr(coalesce(json_extract(t.value,'$.toolEvent.title'),
           json_extract(t.value,'$.toolEvent.tool')),1,160) AS subject,
+        ${details('topic')} AS topic,
         json_extract(t.value,'$.toolEvent.state') AS state,
         CASE WHEN ${callEnd} IS NULL THEN 'unclassified'
              WHEN t.sequence>${callEnd} THEN 'sinceCallEnd' ELSE 'earlier' END AS period,
@@ -129,6 +130,7 @@ export function artifactsQuery(input: InboxLookup, keys = false) {
         ? `r.id,${received('revision')} AS revision,${received('time')} AS time`
         : `${origin},${received('revision')} AS revision,${received('time')} AS time,
       substr(${received('sender')},1,160) AS source,${details('title')} AS subject,
+      ${details('topic')} AS topic,
       ${quote(details('text'))} AS text`
     }
       FROM sessions s JOIN conversations c ON c.session_id=s.id
@@ -152,7 +154,7 @@ export function artifactsQuery(input: InboxLookup, keys = false) {
 export function unreadTextsQuery(session: SessionId, limit: number, offset: number) {
   return {
     sql: `SELECT r.id AS artifactId,${details('title')} AS title,
-        substr(${received('sender')},1,160) AS sender
+        substr(${received('sender')},1,160) AS sender,${details('topic')} AS topic
       FROM records r
       WHERE r.session_id=?1 AND r.kind='art' AND ${received('revision')} IS NOT NULL
         AND ${readPredicate('unread', 'r.id', received('revision'))}

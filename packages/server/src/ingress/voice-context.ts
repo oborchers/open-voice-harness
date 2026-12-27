@@ -1,5 +1,6 @@
 import {
   artifactRead,
+  artifactTopic,
   currentCallMessage,
   deliverySuppressed,
   externalEnvelope,
@@ -21,11 +22,14 @@ function openCalls(store: Store, id: SessionId): object[] {
 /** A longer text is only named. The model reads it in pages with artifact open. */
 const briefText = 16_000;
 
-export function artifactBrief({ id, data }: Artifact, withText: boolean) {
+export function artifactBrief(store: Store, artifact: Artifact, withText: boolean) {
+  const { id, data } = artifact;
   const { title, revision, changedBy, text, file } = data;
+  const topic = artifactTopic(store, artifact);
   return {
     id,
     title,
+    ...(topic && { topic }),
     revision,
     changedBy,
     ...(file && { file }),
@@ -46,7 +50,7 @@ export function briefRefs(artifact: Artifact | undefined): ReadRef[] {
 /** The text on screen. Refreshes name it only, so its wording is not sent again and again. */
 function shownArtifact(store: Store, id: SessionId) {
   const artifact = store.artifacts.current(id);
-  return artifact ? { artifact: artifactBrief(artifact, false) } : {};
+  return artifact ? { artifact: artifactBrief(store, artifact, false) } : {};
 }
 const namedClosedTexts = 10;
 /**
@@ -57,9 +61,9 @@ export function artifactContext(store: Store, id: SessionId): Carried<object> {
   const shown = store.artifacts.current(id);
   const closed = store.artifacts.closed(id);
   const content = {
-    ...(shown && { artifact: artifactBrief(shown, true) }),
+    ...(shown && { artifact: artifactBrief(store, shown, true) }),
     ...(closed.length && {
-      closedArtifacts: closed.slice(0, namedClosedTexts).map((a) => artifactBrief(a, false)),
+      closedArtifacts: closed.slice(0, namedClosedTexts).map((a) => artifactBrief(store, a, false)),
     }),
     ...(closed.length > namedClosedTexts && { closedArtifactsTotal: closed.length }),
   };

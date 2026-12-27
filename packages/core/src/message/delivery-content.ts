@@ -14,6 +14,7 @@ export function taskNotice(view: MessageView) {
     taskId: view.details.originId,
     agent: data.agent,
     title: data.title.slice(0, 80),
+    ...(data.topic ? { topic: data.topic } : {}),
     state: task.state,
     ...(typeof data['startError'] === 'string'
       ? { startError: data['startError'].slice(0, 120) }

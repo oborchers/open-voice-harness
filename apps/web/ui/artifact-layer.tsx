@@ -40,10 +40,15 @@ export function ArtifactLayer({
     () => new Map(ws.texts.list?.flatMap(({ id, file }) => (file ? [[file.id, id]] : []))),
     [ws.texts.list],
   );
+  const topics = useMemo(
+    () => new Map(ws.texts.list?.flatMap(({ id, topic }) => (topic ? [[id, topic]] : []))),
+    [ws.texts.list],
+  );
   return (
     <ArtifactOpener
       value={{
         files,
+        topics,
         open: (id) => {
           panels.showText();
           control.show(id);

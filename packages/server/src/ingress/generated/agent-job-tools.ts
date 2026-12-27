@@ -8,6 +8,13 @@ export const agentJobTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
+        topic: {
+          type: 'string',
+          maxLength: 80,
+          pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+          description:
+            "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the task and its result. Omit without one.",
+        },
         agent: {
           type: 'string',
           minLength: 1,

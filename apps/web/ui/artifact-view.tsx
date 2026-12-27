@@ -9,6 +9,7 @@ import { DownloadButton, FileBody } from './file-sheet';
 import type { Ports } from './hooks';
 import { Markdown } from './markdown';
 import { PagedBody } from './text-pager';
+import { Topic } from './topic';
 import type { ConversationTexts } from './use-conversation-texts';
 import { useFreshChange } from './use-fresh-change';
 
@@ -95,10 +96,12 @@ function Head({
   env,
   artifact,
   marked,
+  topic,
   undo,
   remove,
   close,
 }: {
+  topic: string | undefined;
   id: string;
   env: BrowserEnv;
   artifact: Artifact;
@@ -113,6 +116,7 @@ function Head({
     <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-1 pl-4">
       <FileText className="mr-1 size-5 shrink-0 text-accent" aria-hidden="true" />
       <div className="min-w-0 flex-1">
+        {topic && <Topic topic={topic} />}
         <h2 id={id} className="line-clamp-2 text-base leading-tight font-semibold wrap-anywhere">
           {title}
         </h2>
@@ -246,6 +250,8 @@ export function ArtifactView({
         env={env}
         artifact={artifact}
         marked={!!marks}
+        // The list also knows the topic of a file that a task returned.
+        topic={texts.list?.find(({ id }) => id === artifact.id)?.topic ?? artifact.data.topic}
         undo={() => control.undo(artifact)}
         remove={deletion.ask}
         close={close}

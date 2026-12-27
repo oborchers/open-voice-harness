@@ -132,7 +132,7 @@ export class VoiceArtifactChanges {
       kind: 'state',
       id: `${id}_${revision}`,
       time: new Date(store.voice.now()).toISOString(),
-      text: JSON.stringify({ artifact: { ...artifactBrief(artifact, true), ...closed } }),
+      text: JSON.stringify({ artifact: { ...artifactBrief(store, artifact, true), ...closed } }),
     });
     // Registered first: a provider can confirm while it takes the context.
     this.unconfirmed.set(context.id, briefRefs(artifact));

@@ -26,6 +26,8 @@ export interface ArtifactToolPorts {
   read(artifact: Artifact, from: number, to: number, length: number): void;
   /** The text read from the file of a file artifact, or undefined when it has none. */
   documentText(artifact: Artifact): string | undefined;
+  /** The sender's name for the subject, also the one of the task that returned a file. */
+  topic(artifact: Artifact): string | undefined;
   /** The complete text of a finished result, or undefined while there is none. */
   resultText(id: string): string | undefined;
 }
@@ -80,9 +82,11 @@ function page(ports: ArtifactToolPorts, artifact: Artifact, offset: number) {
   const source = file ? (ports.documentText(artifact) ?? '') : data.text;
   const { text, end } = textPage(source, offset, pageLength);
   ports.read(artifact, offset, end, source.length);
+  const topic = ports.topic(artifact);
   return {
     artifactId: id,
     title: data.title,
+    ...(topic && { topic }),
     ...fileFacts(artifact, source),
     text,
     state,

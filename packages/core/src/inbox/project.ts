@@ -24,7 +24,13 @@ function describe(item: Item) {
     origin: { conversationId: conversationId(sessionId), title, createdAt: originCreatedAt },
   };
   if ('period' in item)
-    return { ...fields, state: item.state, subject: item.subject, period: item.period };
+    return {
+      ...fields,
+      state: item.state,
+      subject: item.subject,
+      period: item.period,
+      ...subject({ topic: item.topic }),
+    };
   const message = {
     ...fields,
     sourceRef: item.sourceRef,

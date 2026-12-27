@@ -66,10 +66,11 @@ type Described = Omit<InboxResult, 'id' | 'kind' | 'state' | 'subject'>;
 
 /** An outcome or a text of another sender: both carry a title of their own. */
 function titled(item: Extract<Item, { subject: string }>, description: Described): InboxItem {
-  const { subject } = item;
-  if ('revision' in item) return { ...description, id: item.id, subject, kind: 'artifact' };
+  const { subject: title, topic } = item;
+  const titles = { subject: title, ...subject({ topic }) };
+  if ('revision' in item) return { ...description, ...titles, id: item.id, kind: 'artifact' };
   const origin = { ...description.origin, sequence: item.sequence };
-  return { ...description, id: item.id, origin, kind: 'result', state: item.state, subject };
+  return { ...description, ...titles, id: item.id, origin, kind: 'result', state: item.state };
 }
 
 /** The owner's optional view. Writes only owner preferences keyed by the original source and revision. */

@@ -11,6 +11,7 @@ export {
 export type { Layer } from './settings';
 export { Tokens, ownsResource, jobPrincipal } from './access';
 export { extractResultImages, imageNote } from './result-images';
+export { artifactTopic, withTaskTopic } from './topics';
 export {
   externalEnvelope,
   internalEnvelope,

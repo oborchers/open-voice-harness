@@ -131,7 +131,7 @@ export function UserMessage() {
 }
 
 function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
-  const { id, calls, toolEvent, time, inbox } = useMeta();
+  const { id, calls, toolEvent, topic, time, inbox } = useMeta();
   if (toolEvent!.artifactDeleted)
     return <Deleted anchor={id} time={clock(time)} file={!!toolEvent!.fileDeleted} />;
   if (toolEvent!.artifactId)
@@ -149,6 +149,7 @@ function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
       <ToolDetails
         id={id}
         event={toolEvent!}
+        topic={topic}
         detail={argsText}
         input={calls?.[0]?.toolStart?.detail ?? ''}
         inbox={inbox}
@@ -194,6 +195,7 @@ function ToolGroup() {
           <ToolDetails
             id={call.id}
             event={call.toolEvent!}
+            topic={call.topic}
             detail={part.argsText}
             input={call.toolStart!.detail}
             inbox={call.inbox}
@@ -221,6 +223,7 @@ function ToolReply() {
     <SessionMessage
       anchor={`result-${meta.id}`}
       sender={event.sender ?? event.source ?? event.tool}
+      topic={meta.topic}
       time={clock(meta.time)}
       text={meta.text}
       inbox={meta.inbox}

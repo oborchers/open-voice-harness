@@ -319,6 +319,13 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
+        topic: {
+          type: 'string',
+          maxLength: 80,
+          pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+          description:
+            "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the text or file. Omit without one.",
+        },
         conversation_id: {
           type: 'string',
           pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$',
