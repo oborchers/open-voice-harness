@@ -71,7 +71,7 @@ function question(w: World) {
 function sharedNotice(w: World) {
   const { messages, principal } = w.other();
   const input = { sender: 'worker', priority: 'silent', text: 'At home.' } as const;
-  return messages.notify({ ...input, shared_topic: 'location' }, principal).message.id;
+  return messages.notify({ ...input, topic: 'location' }, principal).message.id;
 }
 
 function otherQuestion(w: World) {

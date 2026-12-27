@@ -158,6 +158,8 @@ add the per-request `_meta` above and wrap them in `method: "tools/call"`.
   "name": "ask",
   "arguments": {
     "question": "Which task should run next?",
+    "topic": "Release preparation",
+    "context": "The build is ready; we decided to verify it before writing notes.",
     "idempotency_key": "next-task",
     "wait_seconds": 0,
     "options": [

@@ -34,6 +34,8 @@ export interface MessageMeta {
   attachments?: Attachment[];
   /** A message from outside the runtime. */
   sender?: string;
+  topic?: string;
+  context?: string;
   error?: string;
   outputLimited?: true;
   toolEvent?: ThreadItem['toolEvent'];
@@ -272,6 +274,8 @@ function OutsideMessage() {
       <SessionMessage
         anchor={`transcript-${meta.id}`}
         sender={meta.sender!}
+        topic={meta.topic}
+        context={meta.context}
         time={clock(meta.time)}
         text={meta.text}
         open={meta.open}

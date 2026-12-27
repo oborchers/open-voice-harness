@@ -4,6 +4,7 @@ import type { InboxReadInput, ToolExecutionContext } from '../contracts';
 import { inboxPageSize, type InboxRows } from './rows';
 import type { InboxDetailPort, ProjectInboxMessagesPort } from './ports';
 import { readMessageData } from '../validation';
+import { subject } from '../message';
 
 type Question = ReturnType<InboxRows['questions']>[number];
 type Outcome = ReturnType<InboxRows['outcomes']>[number];
@@ -24,10 +25,15 @@ function describe(item: Item) {
   };
   if ('period' in item)
     return { ...fields, state: item.state, subject: item.subject, period: item.period };
-  const message = { ...fields, sourceRef: item.sourceRef, expiresAt: item.expiresAt };
+  const message = {
+    ...fields,
+    sourceRef: item.sourceRef,
+    expiresAt: item.expiresAt,
+    ...subject(item),
+  };
   return 'kind' in item
     ? { ...message, kind: item.kind, taskId: item.taskId }
-    : { ...message, taskId: item.taskId, topic: item.topic, validity: item.validity };
+    : { ...message, taskId: item.taskId, validity: item.validity };
 }
 
 export function inboxDetailText(

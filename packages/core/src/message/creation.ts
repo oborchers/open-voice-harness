@@ -1,4 +1,4 @@
-import { parseId } from '../contracts';
+import { normalizeTopic, parseId } from '../contracts';
 import type {
   AskInput,
   JsonValue,
@@ -15,6 +15,13 @@ import { messageScope } from './identity';
 import { fileAttachments } from './files';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
+/** What the sender says the message is about. Never derived or completed here. */
+export function subject({ topic, context }: { topic?: string | null; context?: string | null }) {
+  return {
+    ...(topic && { topic: normalizeTopic(topic) }),
+    ...(context && { context: context.trim() }),
+  };
+}
 export class VoiceInactive extends Error {
   constructor() {
     super('No active voice session in the destination conversation');
@@ -53,6 +60,7 @@ export class MessageCreation {
             sender: input.sender,
             principal,
             ...(taskId ? { taskId } : {}),
+            ...subject(input),
             priority: 'pause',
             text: input.question,
             idempotency_key: input.idempotency_key,
@@ -97,6 +105,7 @@ export class MessageCreation {
       hearing: 'uncertain',
       ...(details.requestId ? { requestId: details.requestId } : {}),
       ...(details.taskId ? { taskId: details.taskId } : {}),
+      ...subject(details),
       ...transcript,
       ...(details.principal !== 'runtime' && { sender: details.sender }),
       ...(details.files && { attachments: fileAttachments(sessionId, details.files) }),

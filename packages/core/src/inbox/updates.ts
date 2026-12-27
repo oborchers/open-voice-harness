@@ -1,6 +1,6 @@
 import { InputError, textPage } from '../contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from '../contracts';
-import { askMessageForRequest } from '../message';
+import { askMessageForRequest, subject } from '../message';
 import type { ConversationUpdatesMessagesPort } from './ports';
 import type { PendingInputs } from '../request';
 import { noticeValidity } from '../message';
@@ -123,6 +123,7 @@ function questionTarget(messages: ConversationUpdatesMessagesPort, input: Pendin
     sourceRef: details?.sourceRef ?? null,
     taskId: input.taskId ?? input.relatedTaskId ?? null,
     kind: input.kind,
+    ...subject(details ?? {}),
   };
 }
 
@@ -150,6 +151,7 @@ function notices(
       reference: {
         id: message.id,
         source: details.sender,
+        ...subject(details),
         sourceRef: details.sourceRef ?? null,
         taskId: details.taskId ?? null,
         createdAt: details.createdAt,

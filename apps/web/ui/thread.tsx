@@ -29,11 +29,13 @@ interface Now {
 }
 /** Without the list of open questions, a question counts as open, so none gets folded unseen. */
 function extras(item: ThreadItem, openQuestions: Now['openQuestions']) {
-  const { attachments, sender, error, requestId } = item;
+  const { attachments, sender, topic, context, error, requestId } = item;
   const waits = !!requestId && (openQuestions?.has(requestId) ?? true);
   return {
     ...(attachments ? { attachments } : {}),
     ...(sender ? { sender } : {}),
+    ...(topic ? { topic } : {}),
+    ...(context ? { context } : {}),
     ...(waits ? { open: true } : {}),
     ...(error ? { error } : {}),
   };

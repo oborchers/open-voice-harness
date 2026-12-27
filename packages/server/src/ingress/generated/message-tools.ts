@@ -43,6 +43,20 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
+        topic: {
+          type: 'string',
+          maxLength: 80,
+          pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+          description:
+            "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.",
+        },
+        context: {
+          type: 'string',
+          maxLength: 300,
+          pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+          description:
+            "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one.",
+        },
         text: {
           type: 'string',
           minLength: 1,
@@ -78,13 +92,6 @@ export const messageTools = [
           exclusiveMinimum: 0,
           maximum: 2592000,
           description: 'Notice validity in seconds from first acceptance. Omit for no time limit.',
-        },
-        shared_topic: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 160,
-          description:
-            'Topic tag for filtering notices in the working folder inbox, such as location. Only for a notice without a task ID. Omit for no tag.',
         },
         only_if_active: {
           type: 'boolean',
@@ -123,6 +130,20 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
+        topic: {
+          type: 'string',
+          maxLength: 80,
+          pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+          description:
+            "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.",
+        },
+        context: {
+          type: 'string',
+          maxLength: 300,
+          pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
+          description:
+            "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one.",
+        },
         question: {
           type: 'string',
           minLength: 1,

@@ -33,6 +33,7 @@ const callEnd = "json_extract(v.value,'$.lastCallEnd.sequence')";
 const details = (field: string) => `json_extract(r.value,'$.data.${field}')`;
 const messages = `${origin},r.state,${details('taskId')} AS taskId,substr(${details('sender')},1,160) AS source,
   ${details('sourceRef')} AS sourceRef,${details('createdAt')} AS time,
+  ${details('topic')} AS topic,${details('context')} AS context,
   ${details('expiresAt')} AS expiresAt,${quote(details('text'))} AS text`;
 const readQuestions = `FROM sessions s JOIN conversations c ON c.session_id=s.id
   JOIN records r INDEXED BY records_inbox_questions ON r.session_id=s.id
@@ -162,12 +163,11 @@ export function unreadTextsQuery(session: SessionId, limit: number, offset: numb
 
 export function noticesQuery(
   input: InboxLookup & { reader: 'model' | 'operator' },
-  topic?: string,
+  topics?: string[],
   keys = false,
 ) {
-  // Reader authority is independent of the optional topic filter.
-  const indexed =
-    topic === undefined ? 'INDEXED BY records_inbox_time' : 'INDEXED BY records_inbox_notices';
+  // Reader authority is independent of the optional topic filter. The index records_inbox_notices
+  // covers a removed tag: it stays unused and goes with the next schema change.
   const match = input.id === null ? '?3 IS NULL' : 'r.id=?3';
   const visible =
     input.reader === 'model'
@@ -176,12 +176,11 @@ export function noticesQuery(
         ? '1'
         : visibleNotice;
   const filter =
-    topic === undefined
+    topics === undefined
       ? '?9 IS NULL'
-      : `json_type(r.value,'$.data.sharedTopic')='text'
-      AND lower(${details('sharedTopic')})=lower(?9)`;
+      : `${details('topic')} IN (SELECT value FROM json_each(?9))`;
   return {
-    sql: `SELECT ${keys ? `r.id,0 AS revision,${details('createdAt')} AS time` : messages},${details('sharedTopic')} AS topic,
+    sql: `SELECT ${keys ? `r.id,0 AS revision,${details('createdAt')} AS time` : messages},
         CASE WHEN ${details('noticeInvalidation.reason')} IS NOT NULL THEN ${details('noticeInvalidation.reason')}
           WHEN r.state IN ('expired','withdrawn','superseded') THEN r.state
           WHEN ${details('callEnded')}=1 OR ${details('expiresAt')}<=?4 THEN 'expired'
@@ -189,7 +188,7 @@ export function noticesQuery(
             AND task.session_id=r.session_id AND task.kind='task'
             AND task.state IN ('completed','failed','cancelled')) THEN 'superseded'
           ELSE 'current' END AS validity
-      FROM records r ${indexed}
+      FROM records r INDEXED BY records_inbox_time
       CROSS JOIN sessions s ON s.id=r.session_id
       CROSS JOIN conversations c ON c.session_id=s.id
       WHERE ${scope} AND ${match} AND r.kind='msg'
@@ -205,7 +204,7 @@ export function noticesQuery(
       keys ? 0 : input.offset,
       keys ? -1 : inboxPageSize + 1,
       ...messageBefore(input),
-      topic ?? null,
+      topics ? JSON.stringify(topics) : null,
       Number(input.history),
     ] satisfies (string | number | null)[],
   };

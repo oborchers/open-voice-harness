@@ -5,6 +5,7 @@ import { useInboxDetail } from './inbox-queries';
 import { InboxReadPreference } from './inbox-read-preference';
 import { inboxTime } from './inbox-time';
 import { isPlainText, Markdown } from './markdown';
+import { MessageContext } from './session-message';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
 
@@ -137,9 +138,12 @@ function DetailStatus({
 
 function DetailBody({ detail, item }: { detail: InboxDetail; item: InboxItem }) {
   const { text, optionLabels: labels, files } = detail;
+  const context = 'context' in detail.item ? detail.item.context : undefined;
   return (
     <>
-      {(text !== item.preview || !isPlainText(text)) && (
+      {context && <MessageContext context={context} />}
+      {/* After the sentence, the message follows in full, also when its row already shows it. */}
+      {(context || text !== item.preview || !isPlainText(text)) && (
         <Markdown text={text} className="text-sm wrap-anywhere" />
       )}
       {files && (

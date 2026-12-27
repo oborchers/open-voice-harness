@@ -2,6 +2,7 @@ import { ChevronRight, MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { InboxVersion } from '@ovh/core/contracts';
 import { useSeenRow } from './seen-rows';
+import { Topic } from './topic';
 
 const card = 'w-full min-w-0 rounded-lg border-l-4 border-accent bg-accent/10';
 const row = 'flex min-h-11 items-center gap-x-3 px-3 py-1.5';
@@ -18,7 +19,24 @@ function preview(text: string): string {
   return Array.from(plain).slice(0, previewLength).join('');
 }
 
-function Sender({ sender, children }: { sender: string; children?: ReactNode }) {
+/** The sender's sentence about the subject, read before the message itself. */
+export function MessageContext({ context }: { context: string }) {
+  return (
+    <p data-context className="mb-2 text-sm wrap-anywhere text-muted">
+      {context}
+    </p>
+  );
+}
+
+function Sender({
+  sender,
+  topic,
+  children,
+}: {
+  sender: string;
+  topic?: string | undefined;
+  children?: ReactNode;
+}) {
   return (
     <>
       <MessageSquare className="size-5 shrink-0 text-accent" aria-hidden="true" />
@@ -26,6 +44,7 @@ function Sender({ sender, children }: { sender: string; children?: ReactNode }) 
         <span className="block text-sm font-semibold [overflow-wrap:anywhere] text-accent">
           Message from {sender}
         </span>
+        {topic && <Topic topic={topic} />}
         {children}
       </span>
     </>
@@ -39,6 +58,8 @@ function Sender({ sender, children }: { sender: string; children?: ReactNode }) 
 export function SessionMessage({
   anchor,
   sender,
+  topic,
+  context,
   time,
   text,
   open,
@@ -48,6 +69,8 @@ export function SessionMessage({
   /** The element ID that a jump to this message looks for. */
   anchor: string;
   sender: string;
+  topic?: string | undefined;
+  context?: string | undefined;
   time: string;
   text: string;
   /** Still waits for the user, so it cannot be folded. */
@@ -67,10 +90,13 @@ export function SessionMessage({
         className={`${card} scroll-mt-6 focus:outline-2 focus:outline-accent`}
       >
         <div ref={line} className={row}>
-          <Sender sender={sender} />
+          <Sender sender={sender} topic={topic} />
           {clock}
         </div>
-        <div className="px-3 pb-3">{children}</div>
+        <div className="px-3 pb-3">
+          {context && <MessageContext context={context} />}
+          {children}
+        </div>
       </div>
     );
   return (
@@ -86,7 +112,7 @@ export function SessionMessage({
         ref={line}
         className={`${row} cursor-pointer list-none rounded-lg [&::-webkit-details-marker]:hidden`}
       >
-        <Sender sender={sender}>
+        <Sender sender={sender} topic={topic}>
           <span className="block truncate text-xs text-muted group-open/message:hidden">
             {preview(text)}
           </span>
@@ -97,7 +123,10 @@ export function SessionMessage({
           aria-hidden="true"
         />
       </summary>
-      <div className="px-3 pb-3">{children}</div>
+      <div className="px-3 pb-3">
+        {context && <MessageContext context={context} />}
+        {children}
+      </div>
     </details>
   );
 }

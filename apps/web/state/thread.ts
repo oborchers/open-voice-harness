@@ -28,6 +28,9 @@ export interface ThreadItem {
   attachments?: NonNullable<TranscriptEntry['attachments']>;
   /** Set with a message from outside the runtime. */
   sender?: string;
+  /** What the sender says the message is about, and where that stands. */
+  topic?: string;
+  context?: string;
   /** The text model stopped at its output limit. */
   outputLimited?: true;
   /** Why a typed message got no answer. */
@@ -69,12 +72,16 @@ function inboxVersion({
   }
   return messageId && sender ? { id: messageId, readRevision: 0 } : undefined;
 }
+function about({ topic, context }: TranscriptEntry) {
+  return { ...(topic ? { topic } : {}), ...(context ? { context } : {}) };
+}
 function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
   const message = typed[entry.typedMessageId ?? ''];
   const failed = message?.state === 'failed' || message?.state === 'interrupted';
   return {
     ...(entry.attachments?.length ? { attachments: entry.attachments } : {}),
     ...(entry.sender ? { sender: entry.sender } : {}),
+    ...about(entry),
     ...(entry.role === 'assistant' && message?.finish === 'limit'
       ? { outputLimited: true as const }
       : {}),
