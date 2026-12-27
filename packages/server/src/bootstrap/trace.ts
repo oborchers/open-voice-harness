@@ -119,9 +119,8 @@ function formatTrace(result: Trace, now: number): string {
 function pollNote({ polls }: Trace, now: number): string[] {
   if (!polls) return [];
   const { count, first, last } = polls;
-  return [
-    `${count} status poll${count === 1 ? '' : 's'} answered, from ${moment(first, now)} to ${moment(last, now)}.`,
-  ];
+  const since = first ? `from ${moment(first, now)} to` : 'last at';
+  return [`${count} status poll${count === 1 ? '' : 's'} answered, ${since} ${moment(last, now)}.`];
 }
 
 function formatList(results: Trace[], now: number): string {

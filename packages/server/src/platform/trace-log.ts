@@ -99,7 +99,8 @@ function events(db: Database) {
             WHERE json_extract(value,'$.type') IN (SELECT value FROM json_each(?1)) AND seq>=?2
               AND (json_extract(value,'$.type') IN ('tool.requested','live.injectSent')
                 OR json_extract(value,'$.data.id') IN (SELECT value FROM json_each(?3))
-                OR json_extract(value,'$.data.callId') IN (SELECT value FROM json_each(?3)))
+                OR json_extract(value,'$.data.callId') IN (SELECT value FROM json_each(?3))
+                OR json_extract(value,'$.data.resultId') IN (SELECT value FROM json_each(?3)))
             ORDER BY seq`,
           )
           .all(JSON.stringify(types), from, JSON.stringify(ids)),

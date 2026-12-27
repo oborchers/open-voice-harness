@@ -327,12 +327,25 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     envelope: ExternalEnvelope,
     providerGen = this.generation,
   ): void {
-    if (providerGen !== this.generation) return;
-    if (!this.ready || !this.active) throw new Error('Provider is disconnected');
+    if (providerGen !== this.generation)
+      return this.toolEvidence(callId, envelope, 'dropped', providerGen);
+    if (!this.ready || !this.active) {
+      this.toolEvidence(callId, envelope, 'dropped');
+      throw new Error('Provider is disconnected');
+    }
     // Before the result, which lets the backend continue and hand its answer to the voice model.
     const note = this.responses && settledNote(envelope);
     if (note) this.textInput.settle(note);
     this.responses?.result(callId, envelope);
+  }
+  protected toolEvidence(
+    callId: string,
+    envelope: ExternalEnvelope,
+    outcome: 'held' | 'dropped',
+    providerGen = this.generation,
+  ): void {
+    const resultId = envelope.id;
+    this.emit({ type: 'toolResultDelivery', providerGen, callId, resultId, outcome });
   }
   cancelResponse(): void {
     // Unsupported. Local stop sends no provider command and leaves input flowing.

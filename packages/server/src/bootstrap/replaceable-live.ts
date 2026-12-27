@@ -92,6 +92,15 @@ function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
   else delete adapter.steer;
 }
 
+/** Closing still says what became of the tool results that the adapter holds, and nothing else. */
+function closeWithEvidence(adapter: LiveAdapter, forward: (event: LiveEvent) => void): void {
+  const unsubscribe = adapter.subscribe((event) => {
+    if (event.type === 'toolResultDelivery') forward(event);
+  });
+  adapter.close();
+  unsubscribe();
+}
+
 /** Keeps tool and transcript subscriptions while replacing the provider between calls. */
 export function replaceableLive(
   create: () => {
@@ -164,7 +173,7 @@ export function replaceableLive(
     refresh() {
       const next = create();
       unsubscribe();
-      current.adapter.close();
+      closeWithEvidence(current.adapter, forward);
       current = next;
       offer.set();
       offer.forgetRefusals();

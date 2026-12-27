@@ -25,7 +25,10 @@ import { FakeLive } from '@ovh/live';
 import { definition, Tools } from '@ovh/tools';
 import { RemoteMcpTasks } from '../../packages/server/src/bootstrap/remote-mcp-tasks';
 import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
-import { recordLiveEvent } from '../../packages/server/src/ingress/relay-output';
+import {
+  recordLiveEvent,
+  recordToolDelivery,
+} from '../../packages/server/src/ingress/relay-output';
 import { VoiceTaskResults } from '../../packages/server/src/ingress/voice-task-results';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { digest } from './helpers';
@@ -258,6 +261,20 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
       else await world.tick(10);
       stop();
       return { id, result };
+    },
+    /** What a live adapter records about a tool result, under its own call ID. */
+    deliver(
+      call: string,
+      outcome: 'sent' | 'held' | 'offered' | 'dropped' = 'sent',
+      resultId = call,
+    ) {
+      recordToolDelivery(store, sessionId, {
+        type: 'toolResultDelivery',
+        providerGen: providerGen(),
+        callId: `provider-${call}`,
+        resultId,
+        outcome,
+      });
     },
     /** The server finishes a remote task, and the poller learns it. */
     async complete(call: string, text = 'CANARY result') {

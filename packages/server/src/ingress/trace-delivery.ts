@@ -32,6 +32,38 @@ export function acceptance(
   return [stage(key, `${what} accepted by the model`, pending ? 'open' : 'no evidence', note)];
 }
 
+/**
+ * Where the real result of a call went, from the adapter's own record. Placeholders and
+ * approval receipts carry other result IDs. No outcome says that the model took it.
+ */
+export function resultSent(
+  call: NonNullable<Subject['call']>,
+  evidence: Evidence,
+  otherWay: boolean,
+): Stage[] {
+  const records = evidence.all('live.toolResultDelivery', 'resultId', call.id);
+  const label = 'tool result sent to the model';
+  const sent = records.find((event) => fields(event.data)['outcome'] === 'sent');
+  if (sent) return [stage('resultSent', label, 'confirmed', { time: sent.time })];
+  const last = records.at(-1);
+  // A late result goes as a message, which has its own stages.
+  if (!last) return otherWay ? [] : [stage('resultSent', label, unsent(call))];
+  const outcome = fields(last.data)['outcome'];
+  if (outcome === 'dropped')
+    return [
+      stage('resultSent', label, 'failed', {
+        time: last.time,
+        detail: 'dropped',
+        settled: otherWay,
+      }),
+    ];
+  const detail = outcome === 'offered' ? 'offered to the page' : String(outcome);
+  return [stage('resultSent', label, 'open', { time: last.time, detail, settled: otherWay })];
+}
+
+const unsent = (call: NonNullable<Subject['call']>): 'open' | 'no evidence' =>
+  ['requested', 'running', 'waiting_input'].includes(call.state) ? 'open' : 'no evidence';
+
 /** The silent context of a finished remote task, which a running call gets at once. */
 export function contextStages(
   call: NonNullable<Subject['call']>,

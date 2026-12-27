@@ -6,6 +6,7 @@ import {
   contextStages,
   fetchStages,
   messageStages,
+  resultSent,
   type Providers,
 } from './trace-delivery';
 import { findSubject, type Subject, type TraceSource } from './trace-links';
@@ -25,7 +26,7 @@ export interface Trace {
   firstMissing: Stage | null;
   stages: Stage[];
   notes: string[];
-  polls?: { count: number; first: string; last: string };
+  polls?: { count: number; first?: string; last: string };
 }
 
 const eventTypes = [
@@ -40,6 +41,7 @@ const eventTypes = [
   'live.injectAck',
   'live.injectSent',
   'live.task_result_context',
+  'live.toolResultDelivery',
   'conversation.message',
 ];
 
@@ -181,8 +183,12 @@ function handover(
     return typed ? [replyStage(typed.message)] : [];
   }
   if (!call.data.scope.startsWith('live:') || call.data.remoteTask) return [];
-  if (!subject.task && subject.deliveries.length) return [];
+  // A late result goes as a message. Its direct delivery then only shows what was recorded.
+  const otherWay = !subject.task && subject.deliveries.length > 0;
+  const sent = resultSent(call, evidence, otherWay);
+  if (otherWay) return sent;
   return [
+    ...sent,
     ...acceptance(['resultAccepted', 'tool result'], [call.id], evidence, {
       unobservable: providers.withoutReceipts(call.sessionId, call.data.providerGen),
       pending: ['requested', 'running', 'waiting_input'].includes(call.state),
@@ -308,6 +314,6 @@ function notes(subject: Subject, evidence: Evidence, read: boolean): string[] {
 }
 
 function pollsOf({ call }: Subject, evidence: Evidence): Pick<Trace, 'polls'> {
-  const polls = call && taskPolls(call.id, evidence);
+  const polls = call && taskPolls(call, evidence);
   return polls ? { polls } : {};
 }

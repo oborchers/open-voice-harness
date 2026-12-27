@@ -4,17 +4,17 @@ import {
   recordLiveEvent,
   rememberTranscript,
   providerFailure,
+  recordToolDelivery,
 } from '../relay-output';
 import { closeProvider, openProvider } from './provider-session';
 import type { CallRuntime } from './state';
 
 export function event(call: CallRuntime, event: LiveEvent): void {
+  // Also of a replaced session and after the call, and nothing else of the call reacts to it.
+  if (event.type === 'toolResultDelivery')
+    return recordToolDelivery(call.options.store, call.state.session.id, event);
+  if (event.type === 'rtc.command') return forwardCommand(call, event);
   if (event.providerGen !== call.state.session.providerGen) return;
-  // Traffic of the forwarded data channel is transport, not something that happened in the call.
-  if (event.type === 'rtc.command') {
-    call.channel.send(JSON.stringify(event));
-    return;
-  }
   if (!call.state.active) {
     if (event.type === 'rtc.close_requested') call.channel.send(JSON.stringify(event));
     recordInactiveProviderEvent(call.options.store, call.state.session.id, event);
@@ -28,6 +28,22 @@ export function event(call: CallRuntime, event: LiveEvent): void {
   )
     return;
   relayEvent(call, event);
+}
+
+/** Traffic of the forwarded data channel is transport, not something that happened in the call. */
+function forwardCommand(
+  call: CallRuntime,
+  command: Extract<LiveEvent, { type: 'rtc.command' }>,
+): void {
+  const offered =
+    command.providerGen === call.state.session.providerGen &&
+    call.channel.send(JSON.stringify(command));
+  if (!command.toolResult) return;
+  recordToolDelivery(call.options.store, call.state.session.id, {
+    type: 'toolResultDelivery',
+    ...command.toolResult,
+    outcome: offered ? 'offered' : 'dropped',
+  });
 }
 
 function relayEvent(call: CallRuntime, event: LiveEvent): void {

@@ -80,6 +80,7 @@ test('Gemini shows the handoff to the page and no acceptance', async () => {
   try {
     await w.call();
     const direct = await w.request('answer');
+    w.deliver(direct.id);
     expect(missing(read(w, direct.id))).toBe('not observable: tool result accepted by the model');
     const { id } = await w.request('later');
     await w.complete(id);
@@ -213,6 +214,24 @@ test('an open wait says since when, and when the server last answered', async ()
   }
 });
 
+test('poll facts on the record count before the recorded observations', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const { id } = await w.request('later');
+    const record = w.store.record(id)!;
+    const data = record.data as { remoteTask: object };
+    const at = w.time.clock.now();
+    const remoteTask = { ...data.remoteTask, polls: 12, lastAnsweredAt: at, changedAt: at };
+    w.store.putRecord({ ...record, data: { ...data, remoteTask } } as never);
+    const output = trace(options(w), id, false, w.time.clock.now());
+    expect(output).toContain(`last answered ${at.slice(11, 16)}`);
+    expect(output).toContain(`12 status polls answered, last at ${at.slice(11, 16)}.`);
+  } finally {
+    w.close();
+  }
+});
+
 test('a model that went on after a direct result is a weaker proof than acceptance', async () => {
   const w = traceWorld();
   try {
@@ -228,7 +247,9 @@ test('a model that went on after a direct result is a weaker proof than acceptan
     const request = async (response: string) => {
       provider(response, `delegation-${response}`);
       const round = JSON.stringify([0, 'provider', response]);
-      return (await w.request('answer', 'notes__ask', { text: 'x' }, round)).id;
+      const { id } = await w.request('answer', 'notes__ask', { text: 'x' }, round);
+      w.deliver(id);
+      return id;
     };
     const stopped = await request('r1');
     const wentOn = await request('r2');
@@ -241,6 +262,42 @@ test('a model that went on after a direct result is a weaker proof than acceptan
     expect(result.lastProof?.label).toBe('model continued afterwards');
     expect(result.firstMissing).toBeNull();
     expect(words(result)).toContain('no evidence: tool result accepted by the model');
+  } finally {
+    w.close();
+  }
+});
+
+test('a tool result is sent, waits or is dropped, apart from the model taking it', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const sent = async (
+      outcomes: Parameters<World['deliver']>[1][],
+      result?: (id: string) => string,
+    ) => {
+      const { id } = await w.request('answer');
+      for (const outcome of outcomes) w.deliver(id, outcome, result?.(id) ?? id);
+      return read(w, id).stages.find(({ key }) => key === 'resultSent');
+    };
+    expect(await sent([])).toMatchObject({ status: 'no evidence' });
+    expect(await sent(['held', 'sent'])).toMatchObject({ status: 'confirmed' });
+    expect(await sent(['sent', 'dropped'])).toMatchObject({ status: 'confirmed' });
+    expect(await sent(['held'])).toMatchObject({ status: 'open', detail: 'held' });
+    expect(await sent(['held', 'offered'])).toMatchObject({
+      status: 'open',
+      detail: 'offered to the page',
+    });
+    expect(await sent(['dropped'])).toMatchObject({ status: 'failed' });
+    // A placeholder or an approval receipt is not the result of the call.
+    expect(await sent(['sent'], (id) => `pending:provider-${id}`)).toMatchObject({
+      status: 'no evidence',
+    });
+    expect(await sent(['sent'], (id) => `approval:${id}`)).toMatchObject({ status: 'no evidence' });
+    const { id } = await w.request('answer');
+    w.deliver(id);
+    const result = read(w, id);
+    expect(result.lastProof?.label).toBe('tool result sent to the model');
+    expect(missing(result)).toBe('no evidence: tool result accepted by the model');
   } finally {
     w.close();
   }
@@ -363,6 +420,7 @@ test('an agent task and the call that submitted it are one path', async () => {
   try {
     await w.call();
     const call = await w.request('answer', 'agent_submit', {});
+    w.deliver(call.id);
     const task = submittedBy(read(w, call.id));
     const stage = (key: string) => read(w, task).stages.find((entry) => entry.key === key);
     expect(missing(read(w, task))).toBe('open: agent started');
@@ -387,6 +445,7 @@ test('an agent task and the call that submitted it are one path', async () => {
       'confirmed: requested',
       'confirmed: started',
       'confirmed: submission answered',
+      'confirmed: tool result sent to the model',
       'no evidence: tool result accepted by the model',
       'confirmed: task submitted',
       'confirmed: agent started',
@@ -532,6 +591,7 @@ test('the CLI prints one path, the list and JSON, and rejects other input', asyn
   try {
     await w.call();
     const { id } = await w.request('answer');
+    w.deliver(id);
     void main(['trace', id, '--home', w.home]);
     void main(['trace', '--home', w.home]);
     void main(['trace', '--json', id, '--home', w.home]);

@@ -3560,7 +3560,9 @@ GPT-Live sends for added context and Gemini Live does not send. A direct tool re
 leaves no receipt. The weaker stage `model continued afterwards` shows that the model began
 another response in the delegation that asked for the tool, not that it used the result. A later tool call that names an ID proves the attempt, not that the
 content reached a model. Reading in the inbox proves neither. Audio playback is recorded
-per call and belongs to no single piece of work.
+per call and belongs to no single piece of work. The stage `tool result sent to the model`
+comes from [tool result delivery](#tool-result-delivery) of the real result, apart from
+acceptance. Calls without such a record, also older ones, read `no evidence`.
 
 The output holds IDs, tool names, states and times, and no inputs, results, titles or
 conversation text. Events are deleted after 30 days. An older piece of work shows its
@@ -4380,6 +4382,27 @@ Gemini sends no acknowledgement, so this send accepts the delivery attempt for t
 model. Open approvals remain available through the task status tools and the web
 interface.
 
+### Tool result delivery
+
+GPT-Live and Gemini Live record where each tool result went as
+`live.toolResultDelivery` in the event log. It has `callId` (the call ID of the
+provider), `resultId` (the ID of the result envelope: the `call_` ID,
+`pending:<callId>` for the placeholder of a call that still runs, or
+`approval:<call_ ID>` for the receipt of a call that waits for approval),
+`providerGen` (the generation that asked for the result) and `outcome`. It never holds content,
+and it is recorded also for a replaced session and after the call has ended.
+
+| `outcome` | GPT-Live                                     | Gemini Live                                               |
+| --------- | -------------------------------------------- | --------------------------------------------------------- |
+| `held`    | Waits for the control connection             | Waits for the next peer                                   |
+| `offered` | Not used                                     | The server handed it to the page                          |
+| `sent`    | The server sent it on the control connection | The page sent it on the data channel                      |
+| `dropped` | It will not be sent                          | It will not be sent, or the page reported that it did not |
+
+No outcome says that the model took the result. A missing record proves nothing:
+for Gemini Live, a page that does not report leaves `offered` as the last one. A
+record that cannot be written changes nothing about the delivery.
+
 ### Forwarded data channel
 
 The server creates the Gemini interaction with its API key and exchanges the SDP
@@ -4404,6 +4427,8 @@ stays in the receive buffer. The estimate is the mean delay of the sound given o
 since the last statistics sample; without it the sound returns at once.
 
 The server answers with `rtc.command`, whose `data` the page sends unchanged.
+When `data` carries a tool result, the command also has `toolResult`, and the page
+answers with `tool_result_sent` (see [tool result delivery](#tool-result-delivery)).
 Without `data` it only shows that the server is there, every three seconds. A
 page that hears nothing for ten seconds sends the farewell and closes its peer.
 The count starts again after a script pause, such as a locked screen. The page

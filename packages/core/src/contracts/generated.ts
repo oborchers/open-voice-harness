@@ -231,6 +231,14 @@ export type AudioControl =
       more?: boolean;
     }
   | {
+      type: "tool_result_sent";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      toolResult: ToolResultRef;
+      sent: boolean;
+    }
+  | {
       type: "call_start";
       clientGen: number;
       providerGen: number;
@@ -691,6 +699,14 @@ export type LiveEvent =
       type: "rtc.command";
       providerGen: number;
       data?: string;
+      toolResult?: ToolResultRef1;
+    }
+  | {
+      type: "toolResultDelivery";
+      providerGen: number;
+      callId: string;
+      resultId: string;
+      outcome: "sent" | "held" | "offered" | "dropped";
     }
   | {
       type: "rtc.close_requested" | "rtc.disconnected";
@@ -3072,6 +3088,26 @@ export interface IceCandidateSummary {
   relayProtocol?: "udp" | "tcp" | "tls";
 }
 /**
+ * Names a tool result without its content.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ToolResultRef".
+ */
+export interface ToolResultRef {
+  /**
+   * The call ID of the provider.
+   */
+  callId: string;
+  /**
+   * The ID of the result envelope: the call_ ID, pending:<callId> for the placeholder of a call that still runs, or approval:<call_ ID> for the receipt of a call that waits for approval.
+   */
+  resultId: string;
+  /**
+   * The provider generation that asked for the result.
+   */
+  providerGen: number;
+}
+/**
  * A data channel whose messages the page passes to the server and back, unchanged.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3153,6 +3189,23 @@ export interface ContextReading {
   source: "provider-measured" | "prompt-estimate";
   ratio: number;
   limit: number;
+}
+/**
+ * Names a tool result without its content.
+ */
+export interface ToolResultRef1 {
+  /**
+   * The call ID of the provider.
+   */
+  callId: string;
+  /**
+   * The ID of the result envelope: the call_ ID, pending:<callId> for the placeholder of a call that still runs, or approval:<call_ ID> for the receipt of a call that waits for approval.
+   */
+  resultId: string;
+  /**
+   * The provider generation that asked for the result.
+   */
+  providerGen: number;
 }
 /**
  * Whether the caller is waiting for the model right now: delegated thinking or a tool call of this voice call runs. Background tasks, detached calls and waits for the caller do not count, and nothing counts while the working sound is off.

@@ -84,18 +84,19 @@ function remoteTask(call: Call, evidence: Evidence): Stage[] {
   const task = call.data.remoteTask!;
   const at = (match: (remote: { [key: string]: unknown }) => boolean) =>
     evidence.since(call.id, (record) => match(fields(fields(record.data)['remoteTask'])));
-  const accepted = at((remote) => typeof remote['taskId'] === 'string');
+  const kept = keptPolls(call);
+  const accepted = at((remote) => typeof remote['taskId'] === 'string') ?? kept.changedAt;
   const stages = [
     task.taskId
       ? stage('accepted', 'server accepted a task', 'confirmed', { time: accepted })
       : stage('accepted', 'server accepted a task', 'open'),
   ];
-  const time = at((remote) => remote['state'] === task.state);
+  const time = at((remote) => remote['state'] === task.state) ?? kept.changedAt;
   const status = remoteStatus[task.state];
   stages.push(
     stage('finished', 'server finished the task', status, {
       ...(status === 'open'
-        ? { since: accepted, answered: taskPolls(call.id, evidence)?.last }
+        ? { since: accepted, answered: taskPolls(call, evidence)?.last }
         : { time }),
       ...(task.state === 'completed' ? {} : { detail: task.state.replace('_', ' ') }),
     }),
@@ -109,9 +110,24 @@ function remoteTask(call: Call, evidence: Evidence): Stage[] {
   return stages;
 }
 
-/** Answered status polls of a remote task. The client records them with diagnostic context. */
-export function taskPolls(call: string, evidence: Evidence) {
-  const answered = evidence.all('mcp.observation', 'callId', call).filter((event) => {
+/** Poll facts that a task keeps on its record, where unchanged polls leave no event. */
+function keptPolls(call: Call): { polls?: number; lastAnsweredAt?: string; changedAt?: string } {
+  const { polls, lastAnsweredAt, changedAt } = fields(call.data.remoteTask);
+  return {
+    ...(typeof polls === 'number' ? { polls } : {}),
+    ...(typeof lastAnsweredAt === 'string' ? { lastAnsweredAt } : {}),
+    ...(typeof changedAt === 'string' ? { changedAt } : {}),
+  };
+}
+
+/**
+ * Answered status polls of a remote task: from its record, or else from the observations that
+ * the client records with diagnostic context.
+ */
+export function taskPolls(call: Call, evidence: Evidence) {
+  const { polls, lastAnsweredAt } = keptPolls(call);
+  if (polls && lastAnsweredAt) return { count: polls, last: lastAnsweredAt };
+  const answered = evidence.all('mcp.observation', 'callId', call.id).filter((event) => {
     const { phase, reason } = fields(event.data);
     return phase === 'task' && reason === 'response_received';
   });

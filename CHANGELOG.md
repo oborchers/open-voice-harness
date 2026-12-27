@@ -4,7 +4,11 @@
 
 ### See where a task stopped
 
-- `ovh trace` lists the newest 20 tool calls with the last stored proof and the first missing one. `ovh trace <id>` shows the whole path of a call, task, message, attempt, request or typed message, also after hangup and restart. It only reads, covers the last 30 days and shows no texts. A missing receipt is shown as missing, not as success. See [trace of a piece of work](docs/runtime-contract.md#trace-of-a-piece-of-work).
+- `ovh trace` lists the newest 20 tool calls with the furthest stored proof and the first missing one. `ovh trace <id>` shows the whole path of a call, task, message, attempt, request or typed message, also after hangup and restart. It shows whether a tool result was sent to the voice model, and for how long a server or agent has not answered. It only reads, covers the last 30 days and shows no texts. A missing receipt is shown as missing, not as success. See [trace of a piece of work](docs/runtime-contract.md#trace-of-a-piece-of-work).
+
+### Whether a tool result reached the voice model
+
+- The event log records for each tool result of a GPT-Live or Gemini Live call whether it was sent, held, dropped or, with Gemini, handed to the page, as `live.toolResultDelivery` without content. It is no proof that the model took the result. See [tool result delivery](docs/runtime-contract.md#tool-result-delivery).
 
 ### Tasks, texts and files with a topic
 
