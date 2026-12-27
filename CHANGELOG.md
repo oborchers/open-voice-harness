@@ -10,6 +10,7 @@
 ### API
 
 - The configuration field `profile.voice_agent_targets`, which only kept the limit of client delegation, is gone. Use `profile.tools.enabled` and `profile.agent_jobs.agents`.
+
 ### Release checks
 
 - A recorded result of the live core flows goes stale only with code or default values of its own provider and flow. All results recorded before are stale.
