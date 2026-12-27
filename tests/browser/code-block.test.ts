@@ -1,7 +1,14 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium, webkit, type Browser, type BrowserType, type Locator, type Page } from 'playwright';
+import {
+  chromium,
+  webkit,
+  type Browser,
+  type BrowserType,
+  type Locator,
+  type Page,
+} from 'playwright';
 import { conversationId } from '@ovh/core';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, provider } from '../integration/live-tool-helper';
@@ -36,7 +43,9 @@ const answer = [
   'The desk starts a courier by itself. A round that is **already out** cannot be reached, so the desk leaves the order ready and the courier picks it up.',
   '```\n' + drawing + '\n```',
   '### How it works',
-  '1. **In the depot:** a new kind of courier that collects instead of being sent.\n2. **On the road:** the courier asks for the next order.\n3. A block inside a list:\n\n   ```ts\n   ' + wide + '\n   ```',
+  '1. **In the depot:** a new kind of courier that collects instead of being sent.\n2. **On the road:** the courier asks for the next order.\n3. A block inside a list:\n\n   ```ts\n   ' +
+    wide +
+    '\n   ```',
   '| Stop | State |\n| --- | --- |\n| Depot | open |',
   '```text\n' + long + '\n```',
 ].join('\n\n');
@@ -105,8 +114,7 @@ async function ask({ app, id }: Fixture) {
 }
 
 const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
-const copied = (page: Page) =>
-  page.evaluate(() => (window as Window & { copied?: string }).copied);
+const copied = (page: Page) => page.evaluate(() => (window as Window & { copied?: string }).copied);
 const sizes = (node: Element) => ({
   width: node.clientWidth,
   fullWidth: node.scrollWidth,

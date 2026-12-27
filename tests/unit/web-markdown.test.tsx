@@ -217,7 +217,8 @@ test('running task output is formatted like the transcript', async () => {
   expectFormatted(found('aside[aria-label=Tasks]'));
 });
 
-const blocks = '```ts\nconst depot = 1;\n\n```\n\n- Item\n\n  ```\n  Desk ──► Depot\n  ```\n\n```\n```';
+const blocks =
+  '```ts\nconst depot = 1;\n\n```\n\n- Item\n\n  ```\n  Desk ──► Depot\n  ```\n\n```\n```';
 
 test('a code block is a card that names its language, copies and enlarges', async () => {
   const app = fakes();
