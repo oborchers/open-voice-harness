@@ -76,6 +76,12 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - **Words:** "Loading skill <name>", "Loaded skill <name>", "Couldn’t load skill <name>", else "Load skill <name>", with the state at the end of the row.
 - **Opened:** the short description of the skill, as it was when it was loaded, then the details of the call.
 
+### Questions of an agent
+
+- A question with a selection shows its choices in the card, by their titles: radio buttons for one, checkboxes for several. A written field of the same form sits under them. An optional single choice can be taken back with "Clear choice". One button "Send answer" sends all of them, and it is inactive while nothing is filled in or a required field or a count is missing.
+- A count limit is one short line ("Choose up to 2"). The raw form is not shown.
+- A question with one field of text, with or without choices, can also be answered in the input row. A form with a field that the screen cannot show says "Answer by voice".
+
 ### Messages from other sessions
 
 A reply of another session and a notice sent from outside read as messages of someone else, never as the assistant's own answer.

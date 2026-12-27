@@ -1,0 +1,145 @@
+{
+  "claudeOne": {
+    "type": "object",
+    "properties": {
+      "question_0": {
+        "type": "array",
+        "title": "Checks",
+        "items": {
+          "anyOf": [
+            {
+              "const": "Lint",
+              "title": "Lint",
+              "description": "Lint option"
+            },
+            {
+              "const": "Unit tests",
+              "title": "Unit tests",
+              "description": "Unit tests option"
+            },
+            {
+              "const": "Build",
+              "title": "Build",
+              "description": "Build option"
+            }
+          ]
+        }
+      },
+      "question_0_custom": {
+        "type": "string",
+        "title": "Other",
+        "description": "Type your own answer to add to your selection above (optional)."
+      }
+    }
+  },
+  "claudeTwo": {
+    "type": "object",
+    "properties": {
+      "question_0": {
+        "type": "string",
+        "title": "Database",
+        "description": "Which database?",
+        "oneOf": [
+          {
+            "const": "SQLite",
+            "title": "SQLite",
+            "description": "SQLite option"
+          },
+          {
+            "const": "Postgres",
+            "title": "Postgres",
+            "description": "Postgres option"
+          }
+        ]
+      },
+      "question_0_custom": {
+        "type": "string",
+        "title": "Other",
+        "description": "Type your own answer, or add a note to the option you chose above (optional)."
+      },
+      "question_1": {
+        "type": "array",
+        "title": "Checks",
+        "description": "Which checks should run?",
+        "items": {
+          "anyOf": [
+            {
+              "const": "Lint",
+              "title": "Lint",
+              "description": "Lint option"
+            },
+            {
+              "const": "Unit tests",
+              "title": "Unit tests",
+              "description": "Unit tests option"
+            }
+          ]
+        }
+      },
+      "question_1_custom": {
+        "type": "string",
+        "title": "Other",
+        "description": "Type your own answer to add to your selection above (optional)."
+      }
+    }
+  },
+  "codexAsk": {
+    "type": "object",
+    "properties": {
+      "database": {
+        "title": "Which database?",
+        "description": "Database",
+        "_meta": {
+          "codex": {
+            "isOther": true,
+            "isSecret": false
+          }
+        },
+        "type": "string",
+        "oneOf": [
+          {
+            "const": "SQLite",
+            "title": "SQLite",
+            "description": "SQLite option"
+          },
+          {
+            "const": "Postgres",
+            "title": "Postgres",
+            "description": "Postgres option"
+          },
+          {
+            "const": "None of the above",
+            "title": "None of the above",
+            "description": "Provide a different answer in the note field."
+          }
+        ]
+      },
+      "database_note": {
+        "type": "string",
+        "title": "Additional answer or note",
+        "_meta": {
+          "codex": {
+            "questionId": "database",
+            "role": "user_note",
+            "isSecret": false
+          }
+        }
+      }
+    },
+    "required": [
+      "database"
+    ]
+  },
+  "codexNamedItems": {
+    "anyOf": [
+      {
+        "const": "lint",
+        "title": "Lint"
+      },
+      {
+        "const": "unit",
+        "title": "Unit tests"
+      }
+    ]
+  }
+}

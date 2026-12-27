@@ -79,30 +79,96 @@ function validateForm(schema: unknown, content: unknown): void {
   const spec = asObject(schema),
     value = asObject(content),
     props = asObject(spec['properties']);
+  const fields = Object.keys(props);
   if (!content || typeof content !== 'object' || Array.isArray(content))
-    throw new InputError('Form object required');
-  const required = Array.isArray(spec['required']) ? spec['required'] : [];
-  if (required.some((key) => typeof key === 'string' && value[key] === undefined))
-    throw new InputError('Required form field missing');
+    throw new InputError(`Form object required. Fields: ${listed(fields)}.`);
+  const required: unknown[] = Array.isArray(spec['required']) ? spec['required'] : [];
+  const missing = required.find((key) => typeof key === 'string' && value[key] === undefined);
+  if (typeof missing === 'string')
+    throw new InputError(`Required form field ${shown(missing)} missing. ${help(spec, missing)}`);
   for (const [key, field] of Object.entries(value)) {
+    if (!props[key])
+      throw new InputError(`Unknown form field ${shown(key)}. Fields: ${listed(fields)}.`);
     const rule = asObject(props[key]);
-    if (!props[key]) throw new InputError('Unknown form field');
-    if (rule['type'] === 'array') {
-      const items = asObject(rule['items']);
-      if (!Array.isArray(field) || field.some((item) => !matches(items, item)))
-        throw new InputError('Invalid form array');
-    } else if (!matches(rule, field)) throw new InputError('Invalid form field');
+    if (!fits(rule, field)) {
+      const kind = rule['type'] === 'array' ? 'array' : 'field';
+      throw new InputError(`Invalid form ${kind} ${shown(key)}. ${help(spec, key)}`);
+    }
   }
+}
+function fits(rule: { [key: string]: unknown }, field: unknown): boolean {
+  if (rule['type'] !== 'array') return matches(rule, field);
+  const items = asObject(rule['items']);
+  return (
+    Array.isArray(field) &&
+    field.length >= Number(rule['minItems'] ?? 0) &&
+    field.length <= Number(rule['maxItems'] ?? Infinity) &&
+    field.every((item) => matches(items, item))
+  );
+}
+/** Names and values of a form are the asker's material. They are quoted as data and cut. */
+function shown(value: unknown): string {
+  const text = JSON.stringify(value);
+  return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+}
+function listed(values: unknown[]): string {
+  const first = values.slice(0, 10).map(shown).join(', ');
+  return values.length > 10 ? `${first} and ${values.length - 10} more` : first;
+}
+/** What a field takes, so that a model or a user can correct an answer. */
+function help(spec: { [key: string]: unknown }, key: string): string {
+  const rule = asObject(asObject(spec['properties'])[key]);
+  const many = rule['type'] === 'array';
+  const choices = choiceLists(many ? asObject(rule['items']) : rule)[0];
+  if (!choices) return `It takes a value of type ${shown(rule['type'])}.`;
+  const takes = many ? `Give a list${counts(rule)} from` : 'Allowed values';
+  return `${takes}: ${listed(choices)}.${ownAnswer(spec, key)}`;
+}
+function counts({ minItems, maxItems }: { [key: string]: unknown }): string {
+  const bounds = [
+    typeof minItems === 'number' ? `at least ${minItems}` : '',
+    typeof maxItems === 'number' ? `at most ${maxItems}` : '',
+  ].filter(Boolean);
+  return bounds.length ? ` of ${bounds.join(' and ')}` : '';
+}
+/** The written field beside a selection, named after it by the agents that offer one. */
+function ownAnswer(spec: { [key: string]: unknown }, key: string): string {
+  const written = Object.entries(asObject(spec['properties']))
+    .filter(
+      ([, rule]) => asObject(rule)['type'] === 'string' && !choiceLists(asObject(rule)).length,
+    )
+    .map(([name]) => name);
+  const beside = written.filter((name) => name.startsWith(`${key}_`));
+  const names = beside.length ? beside : written;
+  if (!names.length) return '';
+  const kept =
+    Array.isArray(spec['required']) && spec['required'].includes(key)
+      ? ` ${shown(key)} still needs one of its values.`
+      : '';
+  return ` Put an own answer in the free text field ${listed(names)}, not here.${kept}`;
 }
 export function asObject(value: unknown): { [key: string]: unknown } {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as { [key: string]: unknown })
     : {};
 }
+/** The value lists of a selection: `enum`, and `oneOf` or `anyOf` entries that each fix a value. */
+function choiceLists(rule: { [key: string]: unknown }): unknown[][] {
+  const lists: unknown[][] = Array.isArray(rule['enum']) ? [rule['enum']] : [];
+  for (const union of [rule['oneOf'], rule['anyOf']])
+    if (Array.isArray(union) && union.every((entry) => 'const' in asObject(entry)))
+      lists.push(union.map((entry) => asObject(entry)['const']));
+  return lists;
+}
 function matches(rule: { [key: string]: unknown }, value: unknown): boolean {
-  if (rule['type'] === 'integer' ? !Number.isInteger(value) : typeof value !== rule['type'])
-    return false;
-  return !Array.isArray(rule['enum']) || rule['enum'].includes(value);
+  const type = rule['type'];
+  const lists = choiceLists(rule);
+  // The items of a titled multi-select name no type, only their choices.
+  if (type === undefined ? !lists.length : !ofType(type, value)) return false;
+  return lists.every((list) => list.includes(value));
+}
+function ofType(type: unknown, value: unknown): boolean {
+  return type === 'integer' ? Number.isInteger(value) : typeof value === type;
 }
 
 export function needsVoiceConfirmation(input: PendingInput, value: RequestAnswer): boolean {

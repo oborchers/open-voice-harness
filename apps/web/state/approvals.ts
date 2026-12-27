@@ -1,4 +1,6 @@
 import type { Request, UserRequestAnswer } from '@ovh/core/contracts';
+import { formFields } from './forms';
+import type { FormField } from './forms';
 import { fields, list, text } from './json';
 
 /** A written answer, as free text or as the one field the question's form asks for. */
@@ -28,6 +30,8 @@ export interface ApprovalView {
   choices: ApprovalChoice[];
   /** An open question that can be answered in writing, as text or as its one form field. */
   reply?: { field?: string };
+  /** An open question with a selection, answered in its own fields. */
+  form?: FormField[];
 }
 /** Scoped grants need an exact approval target; other requests are single-use. */
 function ownWording(input: Record<string, unknown>): boolean {
@@ -77,9 +81,10 @@ function action(input: Record<string, unknown>): string {
   const shown = JSON.stringify(fields(input['details']));
   return shown === '{}' || /^\{"messageId":"[^"]*"\}$/.test(shown) ? '' : shown;
 }
-function detail(input: Record<string, unknown>): string {
+function detail(input: Record<string, unknown>, shown: boolean): string {
   const folder = text(input['workingFolder']);
-  const operation = action(input);
+  // A form that is on screen is not repeated as its raw schema.
+  const operation = shown ? '' : action(input);
   return folder ? [`Working folder: ${folder}`, operation].filter(Boolean).join('\n') : operation;
 }
 export function approvalView(request: Request): ApprovalView | undefined {
@@ -88,15 +93,19 @@ export function approvalView(request: Request): ApprovalView | undefined {
   const taskId = text(input['taskId']);
   const source = text(input['source']);
   const choices = request.kind === 'permission' ? permissionChoices(input) : inputChoices(input);
-  const written = request.kind === 'input' && !choices.length ? reply(input) : undefined;
+  const open = request.kind === 'input' && !choices.length;
+  const form = open ? formFields(fields(input['details'])['requestedSchema']) : undefined;
+  // One field stays answerable in the input row, also when the card shows its choices.
+  const written = open ? reply(input) : undefined;
   return {
     ...(written ? { reply: written } : {}),
+    ...(form ? { form } : {}),
     id: request.id,
     ...(source ? { source } : {}),
     ...(taskId ? { taskId } : {}),
     kind: request.kind,
     question: text(input['question']) || 'Input needed',
-    detail: detail(input),
+    detail: detail(input, !!form),
     ...grant(input, choices),
     choices,
   };

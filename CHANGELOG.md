@@ -9,6 +9,13 @@
 - **You can end a task of another system.** Tasks has "End task", and `POST /v1/conversations/{id}/remote-tasks/{call}/cancel` does the same. A task is cancelled only when the server says so, else unknown. A task without a change for an hour shows since when it runs and when it last answered. See [end a task of another system](docs/runtime-contract.md#end-a-task-of-another-system).
 - `mcp_task_cancel` no longer reports `cancelled` on the acknowledgement alone. It asks for the status and answers `unknown` when the server does not confirm.
 
+### Multi-select questions of an agent can be answered
+
+- A question of a Claude agent that allows several choices took only the own answer. Every picked choice was rejected. The voice now answers it.
+- Such a question is now answered on screen as well: the choices show by their titles, one or several, with the own answer under them. It used to say "Answer by voice".
+- A rejected form answer names the field, the allowed values, the counts of a list and the free text field for an own answer, so that the model can correct itself.
+- Selections are held to their choices (`enum`, `oneOf` and `anyOf` with `const`) and to `minItems` and `maxItems`. A single choice that the question does not list is now rejected.
+
 ### Add something to a running task
 
 - “Tell it to skip the tests” now reaches a running Claude Code, Codex or Pi task, by voice or typed. It works when the agent's adapter offers the steering extension. The answer says whether the agent accepted the text, refused it or whether that is unknown. An unknown one is never sent again. A finished task takes nothing, and OVH starts no new one. Tasks shows each follow-up with its state, and `ovh trace` its time and outcome without the text. See [follow-ups to a running task](docs/protocol-capabilities.md#follow-ups-to-a-running-task).
