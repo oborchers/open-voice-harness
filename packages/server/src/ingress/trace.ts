@@ -75,6 +75,7 @@ function traces(source: TraceSource, ids: readonly string[], receiptless: Receip
 
 function providersOf(source: TraceSource, receiptless: Receiptless): Providers {
   const opened = new Map<SessionId, Event[]>();
+  const leads = new Map<string, string>();
   return {
     withoutReceipts(session, providerGen) {
       const events = opened.get(session) ?? source.providerOpened(session);
@@ -87,7 +88,11 @@ function providersOf(source: TraceSource, receiptless: Receiptless): Providers {
       });
     },
     envelope(attempt, message) {
-      return message.originId?.startsWith('task_') ? source.batchLead(attempt.id) : attempt.id;
+      if (!message.originId?.startsWith('task_')) return attempt.id;
+      const from = source.seqAt(attempt.data.createdAt) ?? 0;
+      const lead = leads.get(attempt.id) ?? source.batchLead(attempt.id, from);
+      leads.set(attempt.id, lead);
+      return lead;
     },
   };
 }
@@ -272,10 +277,12 @@ function summary(stages: Stage[]): Pick<Trace, 'lastProof' | 'firstMissing'> {
   const accepted = lastWhere(({ key }) => key.endsWith('Accepted'));
   const proof = accepted < 0 ? lastWhere(() => true) : accepted;
   const gap = ({ settled, status }: Stage) => !settled && status !== 'confirmed';
-  // A message about work can arrive while the work itself has no outcome.
-  const missing =
-    stages.slice(proof + 1).find(gap) ??
-    stages.find((entry) => gap(entry) && (entry.status === 'failed' || outcomes.has(entry.key)));
+  // A failure or a missing outcome of the work itself stays the first gap, whatever was
+  // delivered about it afterwards.
+  const missing = stages.find(
+    (entry, index) =>
+      gap(entry) && (index > proof || entry.status === 'failed' || outcomes.has(entry.key)),
+  );
   return { lastProof: stages[proof] ?? null, firstMissing: missing ?? null };
 }
 

@@ -27,7 +27,14 @@ test('a million events of other work do not hide one call or the newest twenty',
   try {
     await w.call();
     const ids: string[] = [];
-    for (let i = 0; i < 20; i++) ids.push((await w.request('answer')).id);
+    for (let i = 0; i < 18; i++) ids.push((await w.request('answer')).id);
+    // Two task notices of one batch, whose first attempt the model's receipt names.
+    for (let i = 0; i < 2; i++) ids.push((await w.request('answer', 'agent_submit', {})).id);
+    for (const record of w.store.records(w.sessionId))
+      if (record.id.startsWith('task_'))
+        w.task(record.id, 'completed', { noticePending: true, backendSessionId: 'backend' });
+    w.announce();
+    w.acknowledge();
     fill(w.path, w.sessionId, 1_000_000);
     const options = { home: w.home, cwd: w.root };
     const timed = (id?: string) => {
@@ -41,6 +48,7 @@ test('a million events of other work do not hide one call or the newest twenty',
     const one = timed(ids[0]);
     const list = timed();
     expect(one.output).toContain('result stored');
+    expect(list.output).toContain('notice accepted by the model');
     expect(list.output.split('\n')).toHaveLength(21);
     expect(one.seconds).toBeLessThan(15);
     expect(list.seconds).toBeLessThan(30);

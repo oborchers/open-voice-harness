@@ -165,12 +165,12 @@ export function taskStages(task: Task, evidence: Evidence): Stage[] {
   const time = typeof created === 'string' ? created : undefined;
   return [
     stage('submitted', 'task submitted', 'confirmed', { time, detail: task.id }),
-    agentStarted(task, evidence),
+    agentStarted(task, evidence, time),
     agentFinished(task, time),
   ];
 }
 
-function agentStarted(task: Task, evidence: Evidence): Stage {
+function agentStarted(task: Task, evidence: Evidence, since: string | undefined): Stage {
   const label = 'agent started';
   const time = evidence.since(
     task.id,
@@ -180,7 +180,7 @@ function agentStarted(task: Task, evidence: Evidence): Stage {
     return stage('agentStarted', label, 'confirmed', { time });
   if (task.data['startError']) return stage('agentStarted', label, 'failed');
   if (task.state === 'starting' || task.state === 'queued')
-    return stage('agentStarted', label, 'open', { detail: task.state });
+    return stage('agentStarted', label, 'open', { since, detail: task.state });
   return stage('agentStarted', label, 'no evidence', { detail: 'the agent did not confirm' });
 }
 

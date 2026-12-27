@@ -25,7 +25,7 @@ export interface TraceSource {
   createdAt(call: string): number | undefined;
   seqAt(time: string): number | undefined;
   providerOpened(session: SessionId): Event[];
-  batchLead(attempt: string): string;
+  batchLead(attempt: string, from: number): string;
   recentCalls(limit: number): string[];
   continuedAfter(
     session: SessionId,

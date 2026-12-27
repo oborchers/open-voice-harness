@@ -144,13 +144,13 @@ function events(db: Database) {
      * The first attempt of the batch that was claimed together with this one. A batch writes its
      * attempts in one transaction, and the model receives it under the first attempt's ID.
      */
-    batchLead: (attempt: string): string => {
+    batchLead: (attempt: string, from: number): string => {
       const created = db
         .query(
-          `SELECT seq FROM events WHERE json_extract(value,'$.type')='record.changed'
+          `SELECT seq FROM events WHERE json_extract(value,'$.type')='record.changed' AND seq>=?
           AND json_extract(value,'$.data.id')=? ORDER BY seq LIMIT 1`,
         )
-        .get(attempt) as { seq: number } | null;
+        .get(from, attempt) as { seq: number } | null;
       let lead = attempt;
       const before = db.query('SELECT value FROM events WHERE seq=?');
       for (let seq = (created?.seq ?? 0) - 1; seq > 0; seq--) {

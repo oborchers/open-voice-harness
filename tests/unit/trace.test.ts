@@ -214,6 +214,22 @@ test('an open wait says since when, and when the server last answered', async ()
   }
 });
 
+test('an unknown outcome stays the gap behind a notice that cannot be observed', async () => {
+  const w = traceWorld('gemini-live');
+  try {
+    await w.call();
+    const call = await w.request('answer', 'agent_submit', {});
+    w.deliver(call.id);
+    const task = submittedBy(read(w, call.id));
+    w.task(task, 'unknown', { ...running, noticePending: true });
+    w.announce();
+    w.acknowledge();
+    expect(missing(read(w, task))).toBe('no evidence: agent finished');
+  } finally {
+    w.close();
+  }
+});
+
 test('poll facts on the record count before the recorded observations', async () => {
   const w = traceWorld();
   try {
@@ -522,6 +538,10 @@ test('an agent task without a call is traced', () => {
     const result = read(w, id);
     expect(result).toMatchObject({ id, name: 'agent task' });
     expect(missing(result)).toBe('open: agent started');
+    w.time.advance(2 * 60 * 60 * 1000);
+    expect(trace(options(w), id, false, w.time.clock.now())).toContain(
+      'agent started (open for 2 h)',
+    );
   } finally {
     w.close();
   }
