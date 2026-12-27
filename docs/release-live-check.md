@@ -191,7 +191,8 @@ books into one file outside the repository, `$XDG_STATE_HOME/ovh-probe/spend.sql
 - `OVH_PROBE_RELEASE_USD` and `OVH_PROBE_MONTH_USD` change a limit, and `off` switches it off. The
   spend is booked all the same.
 - The voice, reasoning, ACP voice, web search and billing probes count no cost. They book their cap.
-- The coding agent probe (`test:agent-live`) books 1 USD, since the agent reports no cost.
+- The coding agent probe (`test:agent-live`) books 1 USD as an estimate. The agent reports no cost
+  and has no cap, so its real cost can pass a limit.
 - Runs against a replacement are not booked. Spend on another computer is not seen.
 
 The limit counts an upper bound for each run, told by the cause of what the provider left open:
