@@ -156,7 +156,9 @@ for (const enabled of [false, true]) {
       expect(f.runtime.store.deliveryAttempts(f.session, view.message.id)).toHaveLength(0);
     expect(f.received().some(({ text }) => text.includes('Internal result'))).toBe(false);
     await f.finish(call);
-  });
+    // Long by design: a second until the notice expires, 850 ms in which nothing may arrive, two
+    // call starts and two deliveries at a pause. That took up to 4.4 s on a loaded runner.
+  }, 10_000);
 }
 
 for (const kind of ['notify', 'ask'] as const) {

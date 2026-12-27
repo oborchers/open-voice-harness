@@ -677,7 +677,8 @@ test('supports a new JWKS key after provider rotation', async () => {
 });
 
 test('idle expiry denies access and open audio renews idle only until its absolute deadline', async () => {
-  const s = setup('session_seconds=1\nmax_session_seconds=2');
+  // The sign-in and the connection have to fit before the deadline, on a slow runner too.
+  const s = setup('session_seconds=1\nmax_session_seconds=3');
   const app = launch(s);
   const inactive = await login(app);
   await new Promise((resolve) => setTimeout(resolve, 1100));
