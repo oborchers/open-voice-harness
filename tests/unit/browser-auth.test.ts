@@ -251,6 +251,7 @@ test('conversation reads and mutations require browser authentication and same O
     openapi: {},
     conversations: {
       current: () => selected,
+      callRunning: () => false,
       select: (id) => {
         selected = id;
         f.store.conversations.select('/project', id);

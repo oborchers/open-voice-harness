@@ -499,13 +499,7 @@ export function recoveryFixture(provider = providers[0]!) {
             environment,
             mobile.tapForCapture,
           );
-          const prepare = device.prepare.bind(device);
-          const select = claim();
-          device.prepare = async () => {
-            await prepare();
-            await select();
-          };
-          return device;
+          return Object.assign(device, { select: claim() });
         },
       });
       return client;

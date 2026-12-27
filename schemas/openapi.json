@@ -5752,6 +5752,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "unlessCallRunning",
+            "description": "Refuse with status 409 and code call_running, changing nothing, while a call runs in the folder. For a client whose microphone is not open yet, so that it takes no call over.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -7521,6 +7530,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/ConversationId"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unlessCallRunning",
+            "description": "Refuse with status 409 and code call_running, changing nothing, while a call runs in the folder. For a client whose microphone is not open yet, so that it takes no call over.",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           },
           {

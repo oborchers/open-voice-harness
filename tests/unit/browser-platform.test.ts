@@ -553,6 +553,53 @@ test('the offer leaves before the device list, which still decides the ducking l
   await device.close();
 });
 
+test('the offer and the dialing sound wait for the microphone, which reports nothing until open', async () => {
+  const f = fixture();
+  f.environment.rtc = rtcFixture(f.stream).environment;
+  let loops = 0;
+  const createSource = f.context.createBufferSource.bind(f.context);
+  f.context.createBufferSource = () => {
+    loops++;
+    return Object.assign(createSource(), { stop() {} });
+  };
+  const microphone = held<MediaStream>();
+  f.waitMic(microphone.promise);
+  const device = new BrowserDevice(f.events, f.environment);
+  device.setDialing(true);
+  const preparing = device.prepare();
+  // The welcome is here first: the server is spoken to beside the microphone.
+  await device.configure({ ...welcome, earconAssets: { dialing: '/earcons/dialing.wav' } });
+  const offers: (string | undefined)[] = [];
+  void device.offer().then((offer) => offers.push(offer));
+  await settle();
+  expect(offers).toEqual([]);
+  expect(loops).toBe(0);
+  expect(f.states.flatMap(({ microphoneState }) => microphoneState ?? [])).toEqual([]);
+  microphone.resolve(f.stream);
+  await preparing;
+  await settle();
+  expect(offers).toEqual(['offer']);
+  expect(loops).toBe(1);
+  expect(f.states.at(-1)?.microphoneState).toBeDefined();
+  await device.close();
+});
+
+test('a hangup while the microphone opens leaves no open track, also before the device closes', async () => {
+  const f = fixture();
+  const microphone = held<MediaStream>();
+  f.waitMic(microphone.promise);
+  const device = new BrowserDevice(f.events, f.environment);
+  const preparing = device.prepare();
+  await settle();
+  // The last sound of the call still plays, so the device is not closed yet.
+  device.pauseCapture();
+  microphone.resolve(f.stream);
+  await preparing;
+  expect(f.counts.stopped).toBe(1);
+  expect(f.counts.connected).toBe(0);
+  await device.close();
+});
+
 test('ending during microphone, module or model loading cannot leave a track or late model alive', async () => {
   const early = fixture();
   const earlyDevice = new BrowserDevice(early.events, early.environment);

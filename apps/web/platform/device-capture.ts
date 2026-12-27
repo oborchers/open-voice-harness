@@ -4,8 +4,11 @@ import type { DeviceContext } from './device-context';
 import { updateDucking } from './device-detector';
 
 export async function openMicrophone(c: DeviceContext): Promise<void> {
+  const generation = c.captureGeneration;
   const stream = await c.environment.microphone();
-  if (c.closed) return stream.getTracks().forEach((track) => track.stop());
+  // A hangup that came first wants no microphone, also while its last sound still plays.
+  if (c.closed || generation !== c.captureGeneration)
+    return stream.getTracks().forEach((track) => track.stop());
   c.stream = stream;
   c.events.startup?.('microphone_opened');
 }

@@ -18,8 +18,7 @@ test('a call selects its conversation once, only from idle, after the client pre
       phase = 'starting';
       log.push('start');
       const select = claim();
-      await microphone;
-      await select();
+      await select(microphone);
       status('ready');
     },
     stopPlayback: () => void log.push('stop'),
@@ -123,7 +122,7 @@ test('a reload leaves the call recoverable and the next page resumes it once', (
     start(_exchanged, token) {
       phase = 'starting';
       log.push(token ? `resume ${token}` : 'start');
-      void claim()();
+      void claim()(Promise.resolve());
       return Promise.resolve();
     },
     leave() {

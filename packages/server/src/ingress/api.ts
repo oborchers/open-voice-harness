@@ -132,6 +132,7 @@ function apiState(options: ApiOptions) {
   const current = () => options.conversations?.current() ?? session;
   const control = options.conversations ?? {
     current,
+    callRunning: () => false,
     select: (id: SessionId) => {
       session = id;
       options.store.conversations.select(folder, id);

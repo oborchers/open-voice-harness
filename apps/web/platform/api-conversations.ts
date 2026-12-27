@@ -29,6 +29,21 @@ export function callControlApi(
   };
 }
 
+/** The set flags as query parameters. */
+function withFlags(path: string, flags: Record<string, boolean | undefined>): string {
+  const set = Object.keys(flags).filter((name) => flags[name]);
+  return set.length ? `${path}?${set.map((name) => `${name}=true`).join('&')}` : path;
+}
+
+export function conversationSelectionApi(json: Json): Pick<Api, 'create' | 'resume'> {
+  return {
+    create: (reuseEmpty, unlessCallRunning) =>
+      json(withFlags(base, { reuseEmpty, unlessCallRunning }), 'POST'),
+    resume: (id, unlessCallRunning) =>
+      json(withFlags(`${base}/${id}/resume`, { unlessCallRunning }), 'POST'),
+  };
+}
+
 export function conversationReads(
   fetch: typeof globalThis.fetch,
   json: Json,

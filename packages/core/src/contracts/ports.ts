@@ -288,6 +288,8 @@ export interface ConversationAttachments {
     | { attachment: import('./generated').ConversationAttachment; bytes: Uint8Array }
     | { status: 'missing' | 'forbidden' };
   availability(session: SessionId, id: import('./generated').AttachmentId): AttachmentAvailability;
+  /** Whether the conversation has any file. */
+  holds(session: SessionId): boolean;
   /** Reads the text of a PDF or HTML upload once. It never rejects the upload. */
   extract(session: SessionId, id: import('./generated').AttachmentId): Promise<void>;
   text(session: SessionId, id: import('./generated').AttachmentId): string | undefined;

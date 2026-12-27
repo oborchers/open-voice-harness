@@ -19,6 +19,7 @@ export class ConversationDeletion {
     >,
     private readonly conversations: Pick<Conversations, 'discardRecording'>,
   ) {}
+  /** Nothing to keep yet. A call that left nothing behind does not count. */
   unused(id: SessionId): boolean {
     return Boolean(
       this.db
@@ -28,7 +29,6 @@ export class ConversationDeletion {
       AND NOT EXISTS (SELECT 1 FROM conversation_text_models WHERE session_id=?1 UNION ALL SELECT 1 FROM conversation_text_efforts WHERE session_id=?1)
       AND conversation_folder_id IS NULL
       AND pinned=0 AND archived=0
-      AND (SELECT json_extract(value,'$.clientGen') FROM sessions WHERE id=?1)=0
       AND NOT EXISTS (SELECT 1 FROM transcript WHERE session_id=?1)
       AND NOT EXISTS (SELECT 1 FROM records WHERE session_id=?1)
       AND NOT EXISTS (SELECT 1 FROM typed_inputs WHERE session_id=?1)`,

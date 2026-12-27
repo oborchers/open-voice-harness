@@ -30,6 +30,10 @@
 
 - A call starts a little sooner. The audio processor loads while the microphone opens, and the connection to the voice provider no longer waits for the list of audio devices.
 - The diagnostics of a call show when the microphone was open (`microphone_opened`).
+- Once a browser had the microphone, the next call chooses its conversation and reaches the server while the microphone opens. A running call is still replaced only once the new microphone is open. The dialing sound starts with the open microphone.
+- A call whose microphone is refused or fails ends on the server at once.
+- An empty conversation is used again after a call that left nothing in it, so hung-up calls no longer leave several "New conversation" entries.
+- API: `POST /v1/conversations` and `POST /v1/conversations/{id}/resume` take `unlessCallRunning`.
 
 ### Release checks
 

@@ -67,6 +67,7 @@ export function runtimeApi(
       runtimes.use(runtimes.id(), (runtime) => handleMcp(runtime.mcp, request, identity)),
     conversations: {
       current: runtimes.id,
+      callRunning: () => runtimes.current().audio.callActive,
       select: runtimes.select,
       prepareDelete: runtimes.prepareDelete,
       remove: (id: import('@ovh/core/contracts').SessionId) => {

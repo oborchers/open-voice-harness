@@ -12503,6 +12503,12 @@
             "name": "reuseEmpty",
             "description": "Reuse the selected conversation if it is still unused.",
             "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "in": "query",
+            "name": "unlessCallRunning",
+            "description": "Refuse with status 409 and code call_running, changing nothing, while a call runs in the folder. For a client whose microphone is not open yet, so that it takes no call over.",
+            "schema": { "type": "boolean", "default": false }
           }
         ]
       }
@@ -12777,6 +12783,12 @@
             "schema": {
               "$ref": "#/$defs/ConversationId"
             }
+          },
+          {
+            "in": "query",
+            "name": "unlessCallRunning",
+            "description": "Refuse with status 409 and code call_running, changing nothing, while a call runs in the folder. For a client whose microphone is not open yet, so that it takes no call over.",
+            "schema": { "type": "boolean", "default": false }
           }
         ]
       }

@@ -51,6 +51,8 @@ export const connectionFiles = [
   'apps/web/platform/call.ts',
   'apps/web/platform/call-keys.ts',
   'apps/web/platform/call-resume.ts',
+  'apps/web/platform/microphone-memory.ts',
+  'apps/web/platform/start-selection.ts',
   'apps/web/platform/microphones.ts',
   'apps/web/platform/audio-recovery.ts',
   'apps/web/platform/ducking-devices.ts',
