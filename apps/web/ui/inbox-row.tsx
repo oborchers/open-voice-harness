@@ -6,6 +6,7 @@ import { sideOf } from './inbox-queries';
 import { inboxTime, type OriginPrecision } from './inbox-time';
 import { InboxOriginLabel } from './inbox-origin';
 import { MarkdownPreview } from './markdown';
+import { Topic } from './topic';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxReadFilter } from '@ovh/core/contracts';
 
@@ -71,6 +72,7 @@ export function InboxRow({
         className="group relative block w-full min-w-0 cursor-pointer rounded-lg py-3 pr-6 text-left hover:bg-soft focus-visible:bg-soft"
       >
         <ReadStatus item={item} view={view} />
+        {'topic' in item && item.topic && <Topic topic={item.topic} />}
         <span className="block text-sm font-medium wrap-anywhere">
           {item.kind === 'artifact' ? (
             item.subject
@@ -86,7 +88,7 @@ export function InboxRow({
           <span className="font-semibold text-ink">{itemState(item)}</span>
           <DeliverySummary item={item} />
           {showEntry && item.origin.sequence !== undefined && ` · Entry ${item.origin.sequence}`}
-          {item.kind === 'notice' && item.topic && ` · ${item.topic}`}
+          {item.kind === 'notice' && item.sharedTopic && ` · ${item.sharedTopic}`}
         </span>
         <span className="mt-1.5 block text-xs wrap-anywhere text-muted">
           From {item.source}

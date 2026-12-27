@@ -28,6 +28,9 @@ export interface ThreadItem {
   attachments?: NonNullable<TranscriptEntry['attachments']>;
   /** Set with a message from outside the runtime. */
   sender?: string;
+  /** What the sender says the message is about, and where that stands. */
+  topic?: string;
+  context?: string;
   /** The text model stopped at its output limit. */
   outputLimited?: true;
   /** Why a typed message got no answer. */
@@ -75,6 +78,8 @@ function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
   return {
     ...(entry.attachments?.length ? { attachments: entry.attachments } : {}),
     ...(entry.sender ? { sender: entry.sender } : {}),
+    ...(entry.topic ? { topic: entry.topic } : {}),
+    ...(entry.context ? { context: entry.context } : {}),
     ...(entry.role === 'assistant' && message?.finish === 'limit'
       ? { outputLimited: true as const }
       : {}),

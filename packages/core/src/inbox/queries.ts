@@ -33,6 +33,7 @@ const callEnd = "json_extract(v.value,'$.lastCallEnd.sequence')";
 const details = (field: string) => `json_extract(r.value,'$.data.${field}')`;
 const messages = `${origin},r.state,${details('taskId')} AS taskId,substr(${details('sender')},1,160) AS source,
   ${details('sourceRef')} AS sourceRef,${details('createdAt')} AS time,
+  ${details('topic')} AS topic,${details('context')} AS context,
   ${details('expiresAt')} AS expiresAt,${quote(details('text'))} AS text`;
 const readQuestions = `FROM sessions s JOIN conversations c ON c.session_id=s.id
   JOIN records r INDEXED BY records_inbox_questions ON r.session_id=s.id
@@ -181,7 +182,7 @@ export function noticesQuery(
       : `json_type(r.value,'$.data.sharedTopic')='text'
       AND lower(${details('sharedTopic')})=lower(?9)`;
   return {
-    sql: `SELECT ${keys ? `r.id,0 AS revision,${details('createdAt')} AS time` : messages},${details('sharedTopic')} AS topic,
+    sql: `SELECT ${keys ? `r.id,0 AS revision,${details('createdAt')} AS time` : messages},${details('sharedTopic')} AS sharedTopic,
         CASE WHEN ${details('noticeInvalidation.reason')} IS NOT NULL THEN ${details('noticeInvalidation.reason')}
           WHEN r.state IN ('expired','withdrawn','superseded') THEN r.state
           WHEN ${details('callEnded')}=1 OR ${details('expiresAt')}<=?4 THEN 'expired'

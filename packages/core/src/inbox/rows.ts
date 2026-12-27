@@ -47,6 +47,8 @@ type MessageRow = Origin & {
   taskId: TaskId | null;
   sourceRef: string | null;
   expiresAt: string | null;
+  topic: string | null;
+  context: string | null;
 };
 type QuestionRow = MessageRow & { kind: 'question' };
 type ArtifactRow = Origin & {
@@ -55,7 +57,7 @@ type ArtifactRow = Origin & {
   subject: string;
 };
 type NoticeRow = MessageRow & {
-  topic: string | null;
+  sharedTopic: string | null;
   validity: NoticeValidity;
 };
 

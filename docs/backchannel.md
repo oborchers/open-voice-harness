@@ -127,12 +127,12 @@ A notice or question you send with `notify` or `ask` shows its `sender` in the s
 
 Send JSON to these routes on the running harness:
 
-| Route                      | Request                                                                                   | Result                                                   |
-| -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `expires_in`, `files`    | `MessageView`                                            |
-| `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
-| `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
-| `POST /v1/messages/cancel` | `message_id`                                                                              | The current `MessageView` after withdrawal               |
+| Route                      | Request                                                                                                       | Result                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `topic`, `context`, `key`, `idempotency_key`, `expires_in`, `files`    | `MessageView`                                            |
+| `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `topic`, `context`, `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
+| `POST /v1/messages/get`    | `message_id`                                                                                                  | The current `MessageView`, including attempts and answer |
+| `POST /v1/messages/cancel` | `message_id`                                                                                                  | The current `MessageView` after withdrawal               |
 
 A view contains `message` (durable ID and state), `details` (sender, content,
 priority, expiry and answer), and `attempts`. The same ID survives caller
@@ -162,6 +162,39 @@ to `POST /v1/messages/get`. On the shared loopback listener, a local agent
 token can read its own `record.changed` updates via `GET /v1/events`. Match
 `data.id` to the message ID and read the answer in `data.data.answer`. With
 MCP Tasks, poll `tasks/get` or subscribe to task updates.
+
+## Topic and context
+
+`notify` and `ask` take two optional fields over MCP and REST, so that a reader who was
+busy with something else knows what a message is about:
+
+| Field     | Content                                                                       | Limit                    |
+| --------- | ----------------------------------------------------------------------------- | ------------------------ |
+| `topic`   | A short, stable name of the subject, the same words in every message about it | One line, 80 characters  |
+| `context` | One sentence that says what this is about and what was decided last           | One line, 300 characters |
+
+```json
+{
+  "question": "Which wall tiles should I order?",
+  "topic": "Kitchen renovation",
+  "context": "We are picking the tiles; the grey floor tiles are already ordered.",
+  "idempotency_key": "walls"
+}
+```
+
+The sender writes both. OVH never adds or derives them, and they assure nothing. They are
+stored with the message. Surrounding spaces are removed, and runs of spaces in a topic become
+one. A blank, longer or multiline value is rejected. Both count for the comparison under an
+idempotency key.
+
+The conversation shows the topic as a small line above the message, also while it is folded,
+and the context sentence before the text. The inbox does the same, and `messages/get`, the
+inbox reads and the export return both. The model receives them as material of the sender,
+in the same quote as the text. They are not instructions. Conversation search covers what
+the user and the assistant said, so it finds neither them nor the text of such a message.
+
+The topic is a label of one message. It is not the `shared_topic` of a notice, which is a
+filter tag of the working folder inbox.
 
 ## Voice presence and conditional delivery
 
@@ -412,6 +445,7 @@ can now send without one. `ovh message-access` no longer exists.
 | -------------------------------------- | ------------------------------------------------------------------------------------ |
 | Text or question                       | 1 to 32000 characters                                                                |
 | Sender, replace key or idempotency key | 1 to 200 characters                                                                  |
+| Topic, context sentence                | One line each, 80 and 300 characters                                                 |
 | Options                                | At most 20, each with an exact ID and label, optional open-string kind               |
 | `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
 | `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive             |

@@ -109,7 +109,7 @@ enforced checks and the remaining limits of record-kind ownership checks.
   conversation even if another conversation is now selected. Report progress,
   cancellation or continuation only when the integration supports it.
 - **Message** means a stored Notice or Question. A Typed message and a transcript entry are
-  no Message.
+  no Message. Its topic and context sentence come from the sender and assure nothing.
 - **Notice** (`notify`) conveys information. **Question** (`ask`) requests an
   answer. A question may stand alone. Hearing it leaves it open until answered,
   withdrawn or expired. Deferring it postpones delivery. **Approval** is a

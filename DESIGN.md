@@ -76,6 +76,7 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 A reply of another session and a notice sent from outside read as messages of someone else, never as the assistant's own answer.
 
 - **Folded:** one line with an icon, "Message from" and the sender, the start of the text on one line and the time. It is folded the same way whether or not the model has passed it on. A tap opens the full text and, for a reply, the server, "View … call" and "Result details". Keyboard and screen reader work as for a tool call, and the line is at least 44 px high.
+- **Topic:** the sender's short name for the subject is a small line under the sender and above the message, folded or open. The sender's context sentence comes before the text, muted, only in the open message. An inbox row shows the topic above its text, the details show the sentence before the message. A message without them looks as before. OVH never writes either.
 - **Open question:** a question that still waits for the user is shown in full and cannot be folded. Once it is answered or gone, it folds like the others. In a conversation that is not selected, a question stays in full, because its state is not known there.
 - **Colour:** the accent colour of the brand, as a tint with a stripe on the left edge and on the sender. No further colour. Text keeps a contrast of at least 4.5:1 in both themes, and the icon, the words "Message from" and the stripe tell it apart without colour.
 - **Outside the fold:** pictures, files and cards of texts stay visible.

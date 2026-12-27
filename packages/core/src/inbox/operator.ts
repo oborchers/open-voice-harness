@@ -23,7 +23,7 @@ import type { OperatorInboxStorePort } from './ports';
 import { readMessageData } from '../validation';
 import { inboxPageSize, type InboxRows } from './rows';
 import { inboxDetailText } from './project';
-import { fileAttachments } from '../message';
+import { fileAttachments, subject } from '../message';
 
 type Lookup = Parameters<InboxRows['notices']>[0];
 type Item = ReturnType<InboxRows['notices' | 'questions' | 'outcomes' | 'artifacts']>[number];
@@ -235,6 +235,7 @@ export class OperatorInbox {
       ...delivery(item, this.rows.deliveryAttempt(sessionId, item.id)),
       ...(item.sourceRef && { sourceRef: item.sourceRef }),
       ...(item.expiresAt && { expiresAt: item.expiresAt }),
+      ...subject(item),
       ...(item.taskId && { taskId: item.taskId }),
       ...(task?.sessionId === sessionId && { taskTitle: textPage(task.data.title, 0, 160).text }),
     };
@@ -244,7 +245,7 @@ export class OperatorInbox {
           ...message,
           kind: 'notice',
           validity: item.validity,
-          ...(item.topic && { topic: item.topic }),
+          ...(item.sharedTopic && { sharedTopic: item.sharedTopic }),
         };
   }
 }

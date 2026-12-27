@@ -765,6 +765,13 @@ export type MessagePriority = "now" | "pause" | "silent";
  */
 export type MessageConflict = Error | VoiceInactiveError;
 /**
+ * A sender's short, stable name for a subject, on one line.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Topic".
+ */
+export type Topic = string;
+/**
  * Whether an external notice is current at the time of this read, independent of delivery evidence.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3998,6 +4005,14 @@ export interface WebhookNoticeReceipt {
  * via the `definition` "NotifyInput".
  */
 export interface NotifyInput {
+  /**
+   * A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.
+   */
+  topic?: Topic;
+  /**
+   * One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one.
+   */
+  context?: string;
   text: string;
   priority: MessagePriority;
   sender: string;
@@ -4061,6 +4076,14 @@ export interface NotifyInput {
  * via the `definition` "AskInput".
  */
 export interface AskInput {
+  /**
+   * A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.
+   */
+  topic?: Topic;
+  /**
+   * One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one.
+   */
+  context?: string;
   question: string;
   sender: string;
   idempotency_key: string;
@@ -4289,6 +4312,14 @@ export interface AskInput {
  * via the `definition` "MessageData".
  */
 export interface MessageData {
+  /**
+   * The sender's name for the subject.
+   */
+  topic?: Topic;
+  /**
+   * The sender's sentence about where the subject stands.
+   */
+  context?: string;
   type: "notify" | "ask";
   sharedTopic?: string;
   /**
@@ -5053,6 +5084,14 @@ export interface TranscriptToolEvent {
  * via the `definition` "TranscriptInput".
  */
 export interface TranscriptInput {
+  /**
+   * The sender's name for the subject of a message from outside.
+   */
+  topic?: Topic;
+  /**
+   * The sender's sentence about where that subject stands.
+   */
+  context?: string;
   kind?: "input_request" | "task_notice";
   toolEvent?: TranscriptToolEvent;
   toolDelivery?: true;
@@ -5079,6 +5118,14 @@ export interface TranscriptInput {
  * via the `definition` "TranscriptEntry".
  */
 export interface TranscriptEntry {
+  /**
+   * The sender's name for the subject of a message from outside.
+   */
+  topic?: Topic;
+  /**
+   * The sender's sentence about where that subject stands.
+   */
+  context?: string;
   sequence: number;
   conversationId: ConversationId;
   time: string;
@@ -5231,6 +5278,8 @@ export interface InboxOrigin {
  * via the `definition` "InboxNotice".
  */
 export interface InboxNotice {
+  topic?: Topic;
+  context?: string;
   readState?: InboxReadState;
   readRevision?: number;
   kind: "notice";
@@ -5245,13 +5294,15 @@ export interface InboxNotice {
   taskTitle?: string;
   delivery: "queued" | "handed_off" | "accepted";
   validity: NoticeValidity;
-  topic?: string;
+  sharedTopic?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxQuestion".
  */
 export interface InboxQuestion {
+  topic?: Topic;
+  context?: string;
   readState?: InboxReadState;
   readRevision?: number;
   kind: "question";
@@ -5619,6 +5670,14 @@ export interface ConversationBusy {
  */
 export interface McpNotifyInput {
   /**
+   * A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.
+   */
+  topic?: Topic;
+  /**
+   * One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one.
+   */
+  context?: string;
+  /**
    * The notice in plain words. It may be read aloud.
    */
   text: string;
@@ -5702,6 +5761,14 @@ export interface McpNotifyInput {
  * via the `definition` "McpAskInput".
  */
 export interface McpAskInput {
+  /**
+   * A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.
+   */
+  topic?: Topic;
+  /**
+   * One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one.
+   */
+  context?: string;
   /**
    * The question in plain words. It may be read aloud.
    */

@@ -5759,10 +5759,26 @@
       },
       "required": ["message_id"]
     },
+    "Topic": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+      "description": "A sender's short, stable name for a subject, on one line."
+    },
     "NotifyInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+        },
         "text": {
           "type": "string",
           "minLength": 1
@@ -5822,6 +5838,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+        },
         "question": {
           "type": "string",
           "minLength": 1
@@ -5874,6 +5900,13 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic", "description": "The sender's name for the subject." },
+        "context": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "The sender's sentence about where the subject stands."
+        },
         "type": {
           "enum": ["notify", "ask"]
         },
@@ -7922,6 +7955,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "The sender's name for the subject of a message from outside."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "The sender's sentence about where that subject stands."
+        },
         "kind": {
           "enum": ["input_request", "task_notice"]
         },
@@ -7981,6 +8024,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "The sender's name for the subject of a message from outside."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "The sender's sentence about where that subject stands."
+        },
         "sequence": {
           "type": "integer",
           "minimum": 0,
@@ -8152,6 +8205,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic" },
+        "context": { "type": "string", "maxLength": 300 },
         "readState": { "$ref": "#/$defs/InboxReadState" },
         "readRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "kind": {
@@ -8195,7 +8250,7 @@
         "validity": {
           "$ref": "#/$defs/NoticeValidity"
         },
-        "topic": {
+        "sharedTopic": {
           "type": "string",
           "maxLength": 160
         }
@@ -8206,6 +8261,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic" },
+        "context": { "type": "string", "maxLength": 300 },
         "readState": { "$ref": "#/$defs/InboxReadState" },
         "readRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "kind": {
@@ -8753,6 +8810,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+        },
         "text": {
           "type": "string",
           "minLength": 1,
@@ -8819,6 +8886,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+        },
         "question": {
           "type": "string",
           "minLength": 1,

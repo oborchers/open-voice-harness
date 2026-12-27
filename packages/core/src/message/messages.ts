@@ -28,7 +28,7 @@ import {
 import { jsonObject } from '../json';
 import { noticeValidity } from './validity';
 import { noticeFiles } from './files';
-import { MessageCreation } from './creation';
+import { MessageCreation, subject } from './creation';
 import { currentAttempts, liveCallNotice } from './relevance';
 import { messageScope } from './identity';
 
@@ -155,6 +155,7 @@ export class Messages {
               }),
           ...(standalone ? { standalone } : {}),
           ...(sharedTopic ? { sharedTopic } : {}),
+          ...subject(input),
           ...(input.only_if_active ? { only_if_active: true } : {}),
           ...(input.key ? { key: input.key } : {}),
         });
