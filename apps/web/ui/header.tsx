@@ -10,6 +10,7 @@ import {
   Maximize2,
   LoaderCircle,
   PanelLeft,
+  Plus,
   Timer,
   Zap,
 } from 'lucide-react';
@@ -56,6 +57,8 @@ export interface HeaderProps {
   quiet: boolean;
   /** Absent while the desktop side bar is already open. */
   showConversations: (() => void) | undefined;
+  /** Absent unless an existing conversation is viewed. */
+  newConversation: (() => void) | undefined;
   toggleTasks: () => void;
 }
 
@@ -201,6 +204,38 @@ function AutoApprove() {
   );
 }
 
+/** The side bar button and, next to it, the call time or without a call "New conversation". */
+function HeaderStart({
+  showConversations,
+  conversationsButton,
+  clock,
+  newConversation,
+}: HeaderProps) {
+  if (!showConversations && !clock) return null;
+  return (
+    <div className="flex min-w-0 items-center justify-self-start">
+      {showConversations && (
+        <IconButton
+          ref={conversationsButton}
+          label="Show conversations"
+          onClick={showConversations}
+        >
+          <PanelLeft className="size-4" />
+        </IconButton>
+      )}
+      {/* One width for the plus and the call time, so that the logo beside them stays. */}
+      <span className={cn('flex items-center', showConversations && 'md:min-w-28')}>
+        {clock ||
+          (showConversations && newConversation && (
+            <IconButton label="New conversation" onClick={newConversation}>
+              <Plus className="size-4" aria-hidden="true" />
+            </IconButton>
+          ))}
+      </span>
+    </div>
+  );
+}
+
 function HeaderControls(props: HeaderProps) {
   return (
     <div className="col-start-3 flex max-w-[48vw] flex-wrap items-center justify-end gap-x-1 md:max-w-none md:flex-nowrap">
@@ -236,20 +271,7 @@ export function Header(props: HeaderProps) {
   return (
     <header className="shrink-0">
       <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2 py-1.5 md:flex md:gap-x-2 md:px-4">
-        {(props.showConversations || props.clock) && (
-          <div className="flex min-w-0 items-center justify-self-start">
-            {props.showConversations && (
-              <IconButton
-                ref={props.conversationsButton}
-                label="Show conversations"
-                onClick={props.showConversations}
-              >
-                <PanelLeft className="size-4" />
-              </IconButton>
-            )}
-            {props.clock}
-          </div>
-        )}
+        <HeaderStart {...props} />
         {props.showConversations && <Brand className="col-start-2 justify-self-center" />}
         <span className="hidden flex-1 md:block" />
         {summary && !props.quiet && (

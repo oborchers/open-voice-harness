@@ -44,7 +44,7 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 ### Call bar
 
 - Keys never change position: Mute, Sound, Interrupt, End. Interrupt is always there and is inactive while nothing plays. Resume audio is the only key that appears for a fault.
-- The bar has no status line. The call time sits in the header next to the sidebar button and reads "Connecting…" while the call connects. A note appears only when it changes a decision: a warning or a call on another device.
+- The bar has no status line. The call time sits in the header next to the sidebar button and reads "Connecting…" while the call connects. Without a call, an existing conversation has "New conversation" (a plus) in that place while the sidebar is closed. It does what the sidebar entry does and starts no call. A note appears only when it changes a decision: a warning or a call on another device.
 - A muted microphone and sound off show on their keys alone, with no line, so nothing moves. A screen reader hears "Microphone muted" and "Sound off".
 - While the system holds the audio back, the microphone key is inactive unless the user muted it, so it never looks live. "Resume" is the way back.
 - No price in the call bar. Cost is in Usage.
