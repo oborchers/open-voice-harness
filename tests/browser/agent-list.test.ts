@@ -92,7 +92,9 @@ for (const viewport of viewports)
         expect(
           await page.getByRole('link', { name: 'Get Goose (opens in a new tab)' }).isVisible(),
         ).toBe(true);
-        expect(await page.getByRole('button', { name: /^Add agent/ }).count()).toBe(0);
+        // A running session needs no program, so it is the one agent that can be added.
+        expect(await page.getByRole('button', { name: /^Add agent/ }).count()).toBe(1);
+        expect(await add(page, 'Running session').count()).toBe(1);
         await shot(page, 'missing-open');
         await page
           .getByRole('link', { name: 'Get Goose (opens in a new tab)' })
