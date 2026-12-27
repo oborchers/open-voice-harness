@@ -53,7 +53,7 @@ export function RemoteTaskControls({
                 action: 'End task',
                 confirm: () => {
                   setAsking(false);
-                  remote.end(task.callId);
+                  remote.end(task);
                 },
               }
             : undefined

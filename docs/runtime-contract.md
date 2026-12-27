@@ -2819,11 +2819,11 @@ Hanging up leaves an acknowledged task open. On startup, a due poll checks
 `tasks/get` on the original endpoint, including for an unselected conversation.
 The pause between status checks grows with the time without a change of state.
 `pollIntervalMs` of the server is the lower bound, with a minimum of 250 ms. A
-reply without it keeps the last one. For two minutes after a change the pause is
-a sixtieth of that time, at most two seconds. After that it is a tenth, at most
-five minutes. A result within the first two minutes therefore arrives as fast as
-the server's interval allows, and a later one waits at most a tenth of the time
-the task has not changed. A task that stays `working` for four hours takes about
+reply without it keeps the last one. While a call runs in the conversation, the
+pause is a sixtieth of that time, at most 30 seconds, so an answer after five
+minutes waits about five seconds. The same holds for two minutes after a change
+without a call. After that and without a call it is a tenth, at most five
+minutes. A task that stays `working` for four hours without a call takes about
 95 checks at an interval of five seconds. When a call starts in the conversation,
 or the model asks for the status, OVH asks once right away. After a restart, due
 checks of acknowledged tasks are

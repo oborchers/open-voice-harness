@@ -17,7 +17,7 @@ const longPollInterval = 15 * 60 * 1000;
 const restartSpread = 2000;
 
 /** When the next request is due. Without a handle, never after the recovery window. */
-export function nextTime(
+function nextTime(
   task: Pick<RemoteMcpTask, 'createdAt' | 'taskId'>,
   delay: number,
   now: number,
@@ -29,10 +29,7 @@ export function nextTime(
 }
 
 /** How long the task has not changed. Older records only know when they began. */
-export function quietTime(
-  task: Pick<RemoteMcpTask, 'changedAt' | 'createdAt'>,
-  now: number,
-): number {
+function quietTime(task: Pick<RemoteMcpTask, 'changedAt' | 'createdAt'>, now: number): number {
   return Math.max(0, now - Date.parse(task.changedAt ?? task.createdAt));
 }
 
@@ -40,7 +37,7 @@ export function quietTime(
  * Pause before the next status request. The interval of the server is the lower bound.
  * `quiet` comes from the local clock, never from the server.
  */
-export function pollDelay(interval: number | undefined, quiet: number, inCall: boolean): number {
+function pollDelay(interval: number | undefined, quiet: number, inCall: boolean): number {
   const share =
     inCall || quiet < quickPhase
       ? Math.min(maxQuickPoll, Math.floor(quiet / quickShare))
@@ -49,8 +46,31 @@ export function pollDelay(interval: number | undefined, quiet: number, inCall: b
 }
 
 /** Pause after a failed request, doubled with every failure. */
-export function retryDelay(failures: number): number {
+function retryDelay(failures: number): number {
   return Math.min(maxRetryPoll, retryPoll * 2 ** failures);
+}
+
+/** The task after a failed request, with the time of the next attempt. */
+export function nextRetry(
+  task: RemoteMcpTask,
+  waitingForAuth: boolean,
+  at: string,
+  inCall: boolean,
+): RemoteMcpTask {
+  const now = Date.parse(at);
+  const count = task.retries ?? 0;
+  const data = { ...task };
+  delete data.waitingForAuth;
+  // A server that stays away is asked no more often than one that reports no change.
+  const delay = task.taskId
+    ? Math.max(retryDelay(count), pollDelay(task.pollIntervalMs, quietTime(task, now), inCall))
+    : retryDelay(count);
+  return {
+    ...data,
+    retries: count + 1,
+    nextPollAt: nextTime(task, delay, now),
+    ...(waitingForAuth ? { waitingForAuth: true } : {}),
+  };
 }
 
 /** The time of the next check and what the reply says about the task's retention. */

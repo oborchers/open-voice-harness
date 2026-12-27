@@ -201,10 +201,13 @@ function ActivityLink({ row, visit }: { row: RecordedActivity; visit: Visit }) {
   );
 }
 
-/** The history rows, with every open task of another system, also one outside the loaded history. */
+/** The history rows, with every open or just ended task that the loaded history does not show. */
 function withRemote(rows: RecordedActivity[], remote: RemoteTasks): RecordedActivity[] {
-  const missing = remote.tasks
-    .filter((task) => !rows.some((row) => row.id === task.callId))
+  const known = new Map(rows.map((row) => [row.id, row]));
+  const ended = [...remote.ended.values()].map(({ task }) => task);
+  const missing = [...new Map([...ended, ...remote.tasks].map((task) => [task.callId, task]))]
+    .map(([, task]) => task)
+    .filter((task) => !known.has(task.callId))
     .map((task) => ({
       id: task.callId,
       title: task.tool.replace(/_+/g, ' '),
@@ -217,7 +220,7 @@ function withRemote(rows: RecordedActivity[], remote: RemoteTasks): RecordedActi
 
 /** An unselected conversation gets no events, so the answer to "End task" names the outcome. */
 function withEnd(row: RecordedActivity, remote: RemoteTasks): RecordedActivity {
-  const status = remote.ended.get(row.id);
+  const status = remote.ended.get(row.id)?.status;
   return status && status !== 'unavailable' ? { ...row, status: endLabels[status] } : row;
 }
 

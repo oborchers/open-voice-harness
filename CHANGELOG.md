@@ -4,7 +4,7 @@
 
 ### Long tasks of other systems
 
-- **OVH asks less often.** The pause between `tasks/get` checks grows with the time without a change, from the server's `pollIntervalMs` up to five minutes. The first two minutes are as quick as before. A start of a call and a status question ask right away, and a restart spreads the due checks.
+- **OVH asks less often.** The pause between `tasks/get` checks grows with the time without a change, from the server's `pollIntervalMs` up to five minutes. The first two minutes are as quick as before, and while a call runs in the conversation the pause stays at most a sixtieth of that time and 30 seconds. A start of a call and a status question ask right away, and a restart spreads the due checks.
 - **Only changes are recorded.** A check that reports nothing new adds no event and no `mcp.observation`. The call record counts the checks and holds the time of the last answer.
 - **You can end a task of another system.** Tasks has "End task", and `POST /v1/conversations/{id}/remote-tasks/{call}/cancel` does the same. A task is cancelled only when the server says so, else unknown. A task without a change for an hour shows since when it runs and when it last answered. See [end a task of another system](docs/runtime-contract.md#end-a-task-of-another-system).
 - `mcp_task_cancel` no longer reports `cancelled` on the acknowledgement alone. It asks for the status and answers `unknown` when the server does not confirm.

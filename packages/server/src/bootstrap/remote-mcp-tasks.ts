@@ -24,15 +24,7 @@ import {
   type TaskPollResponse,
 } from './remote-mcp-end';
 import { remoteNotice, type NoticeState } from './remote-mcp-notice';
-import {
-  nextPoll,
-  nextTime,
-  pollDelay,
-  quietTime,
-  restartDelay,
-  retryDelay,
-  sameTask,
-} from './remote-mcp-pace';
+import { nextPoll, nextRetry, restartDelay, sameTask } from './remote-mcp-pace';
 import {
   confirmed,
   conveyResult,
@@ -224,25 +216,9 @@ export class RemoteMcpTasks implements McpTaskPort {
     const open = this.open(callId);
     if (!open) return;
     const { call, task } = open;
-    const count = task.retries ?? 0;
-    const data = { ...task };
-    delete data.waitingForAuth;
-    const now = Date.parse(this.options.clock.now());
-    // A server that stays away is asked no more often than one that reports no change.
-    const delay = task.taskId
-      ? Math.max(
-          retryDelay(count),
-          pollDelay(task.pollIntervalMs, quietTime(task, now), this.inCall()),
-        )
-      : retryDelay(count);
-    const next: RemoteMcpTask = {
-      ...data,
-      retries: count + 1,
-      nextPollAt: nextTime(task, delay, now),
-      ...(waitingForAuth ? { waitingForAuth: true } : {}),
-    };
+    const next = nextRetry(task, waitingForAuth, this.options.clock.now(), this.inCall());
     // Only the first failure and another kind of failure are a change.
-    if (count && !!task.waitingForAuth === waitingForAuth) this.journal.note(call, next);
+    if (task.retries && !!task.waitingForAuth === waitingForAuth) this.journal.note(call, next);
     else this.journal.save(call, next);
     this.schedule(callId);
   }

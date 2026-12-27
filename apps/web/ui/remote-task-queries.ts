@@ -6,7 +6,14 @@ import type { RecordedActivity } from '../state/recorded-activity';
 const root = 'remote-tasks';
 // Outside the prefix above: the outcomes are known here only and are never read again.
 const endedKey = ['ended-remote-tasks'];
-const none: RemoteTasks['ended'] = new Map();
+const none: ReadonlyMap<string, Ended> = new Map();
+
+/** A task that the user ended here, kept so that its row can still say how. */
+interface Ended {
+  conversation: string;
+  task: RemoteTaskStatus;
+  status: RemoteTaskEnd['status'];
+}
 // Status checks leave no event, so the time of the last answer is read again while tasks are open.
 const refreshAfter = 30000;
 
@@ -14,11 +21,11 @@ export interface RemoteTasks {
   tasks: RemoteTaskStatus[];
   /** When the list was read, the reference for how long a task has not changed. */
   readAt: number;
-  end(call: string): void;
+  end(task: RemoteTaskStatus): void;
   ending: string | undefined;
   failed: string | undefined;
-  /** How the tasks ended that the user ended here. */
-  ended: ReadonlyMap<string, RemoteTaskEnd['status']>;
+  /** The tasks of this conversation that the user ended here, by call ID. */
+  ended: ReadonlyMap<string, Ended>;
 }
 
 /** The open tasks of other systems, read while the Tasks area is on screen. */
@@ -47,21 +54,22 @@ export function useRemoteTasks(
     gcTime: Infinity,
   });
   const ending = useMutation({
-    mutationFn: ({ id, call }: { id: string; call: string }) => api.endRemoteTask(id, call),
-    onSuccess: ({ status }, { call }) =>
-      client.setQueryData<RemoteTasks['ended']>(endedKey, (known) =>
-        new Map(known).set(call, status),
+    mutationFn: ({ id, task }: { id: string; task: RemoteTaskStatus }) =>
+      api.endRemoteTask(id, task.callId),
+    onSuccess: ({ status }, { id, task }) =>
+      client.setQueryData<ReadonlyMap<string, Ended>>(endedKey, (known) =>
+        new Map(known).set(task.callId, { conversation: id, task, status }),
       ),
     onSettled: () => client.invalidateQueries({ queryKey: [root] }),
   });
   const { variables } = ending;
-  const current = variables?.id === conversation ? variables?.call : undefined;
+  const current = variables?.id === conversation ? variables?.task.callId : undefined;
   return {
     tasks: (conversation && query.data?.tasks) || [],
     readAt: query.dataUpdatedAt,
-    end: (call) => ending.mutate({ id: conversation!, call }),
+    end: (task) => ending.mutate({ id: conversation!, task }),
     ending: ending.isPending ? current : undefined,
     failed: ending.isError ? current : undefined,
-    ended,
+    ended: new Map([...ended].filter(([, entry]) => entry.conversation === conversation)),
   };
 }

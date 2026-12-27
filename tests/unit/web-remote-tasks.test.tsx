@@ -112,6 +112,18 @@ test('ending a task asks first and shows how it ended', async () => {
   expect(button('End task', row('measure_rooms'))).toBeUndefined();
 });
 
+test('a task outside the loaded history still says how it ended', async () => {
+  const { app, tasks } = await open();
+  app.ports.api.endRemoteTask = () => {
+    tasks.splice(1, 1);
+    return Promise.resolve({ status: 'cancelled' });
+  };
+  await click(button('End task', row('order boxes')));
+  await click(button('End task', document.querySelector('[role=alertdialog]')!));
+  expect(row('order boxes').textContent).toContain('Cancelled');
+  expect(button('End task', row('order boxes'))).toBeUndefined();
+});
+
 test('a request that fails says so and can be repeated', async () => {
   const { app } = await open();
   app.ports.api.endRemoteTask = () => Promise.reject(new Error('offline'));
