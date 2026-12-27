@@ -23,6 +23,7 @@ import { closeOnTermination } from '../../packages/server/src/platform/listener'
 import { runningServer } from '../../packages/server/src/platform/server-lock';
 import { secretStore } from '../../packages/server/src/platform/secrets';
 import { lookedToday } from '../fixtures/releases';
+import geminiModelList from '../fixtures/gemini-model-list.json';
 
 const cleanup: Array<() => void> = [];
 const cli = resolve('apps/cli/index.ts');
@@ -281,11 +282,7 @@ test('terminal setup sends both providers through the local setup API and writes
     }
     expect(url).toBe(geminiCatalog);
     expect(headers.get('x-goog-api-key')).toBe(key);
-    return Response.json({
-      models: [
-        { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
-      ],
-    });
+    return Response.json(geminiModelList);
   });
   for (const [choice, provider] of [
     ['', 'gpt-live'],
@@ -462,7 +459,7 @@ api_key="secret:fixture"
   const options = { cwd: path, home: path, port: 0 };
   const text = async () =>
     (await doctor(options)).filter(({ message }) => message.includes('text model'));
-  const live = () => models('gemini-live-1');
+  const live = () => Response.json(geminiModelList);
 
   config('');
   answers = [live, () => models('gemini-live-1', 'gemini-helium')];
@@ -638,16 +635,7 @@ test('setup reports private file fallback and requires a local terminal for new 
 
 for (const [choice, variable, provider, reply] of [
   ['', 'OPENAI_API_KEY', 'gpt-live', listed],
-  [
-    '2',
-    'GEMINI_API_KEY',
-    'gemini-live',
-    {
-      models: [
-        { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
-      ],
-    },
-  ],
+  ['2', 'GEMINI_API_KEY', 'gemini-live', geminiModelList],
 ] as const) {
   test(`setup offers ${variable} and saves its reference without the value`, async () => {
     const path = home();

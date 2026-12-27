@@ -4108,12 +4108,14 @@ do not establish support for in-call model updates.
   Terra and Luna, GPT-5.5, GPT-5.4, GPT-4.1, GPT-4.1 Mini and GPT-4o.
   Specialized or undocumented suffixes receive no inferred support.
   [OpenAI model cards](https://developers.openai.com/api/docs/models/all)
-- Gemini follows every `models.list` page and requires
-  `bidiGenerateContent`. Normal calling excludes specialized translation,
-  transcription and robotics models before grouping by numeric major, and
-  `gemini-4-live`, which Google offers only for the old WebSocket API. Gemini
-  Live 1 has no numbered generation and is recommended by its exact ID. It is
-  the default.
+- Gemini follows every `models.list` page. A row counts as available unless its
+  methods leave out `bidiGenerateContent`, because Google names none for
+  `gemini-live-1`. Specialized translation, transcription and robotics models
+  and `gemini-4-live` do not count. The model setting offers only
+  `gemini-live-1`, the default, when the list names it. Any other ID can be
+  entered by hand. See the [capability matrix](live-capabilities.md#gemini-live)
+  for why `gemini-live-duplex-1` is not offered.
+  [Live Interactions models](https://aistudio.google.com/docs/live-api/live-interactions#supported-models)
   [Gemini models](https://aistudio.google.com/api-reference/models/list-models)
   [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1)
   [Live translation](https://aistudio.google.com/api-reference/live#TranslationConfig)

@@ -1,4 +1,5 @@
 import { statusArgs } from '../fixtures/tool-args';
+import geminiModelList from '../fixtures/gemini-model-list.json';
 import { afterEach, expect, test, spyOn } from 'bun:test';
 import {
   existsSync,
@@ -73,11 +74,7 @@ function fixture(options = home(), overrides: NonNullable<Parameters<typeof star
         return { data: [{ id: 'gpt-live-1.2' }] };
       }
       expect(auth).toMatchObject({ header: 'x-goog-api-key' });
-      return {
-        models: [
-          { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
-        ],
-      };
+      return geminiModelList;
     },
     secrets: { native, service: 'ovh-test-setup' },
     ...overrides,

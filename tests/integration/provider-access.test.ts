@@ -6,6 +6,7 @@ import type {
   SecretSlotList,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import geminiModelList from '../fixtures/gemini-model-list.json';
 import { cleanup, put, workspace } from './mcp-helpers';
 import { join } from 'node:path';
 import { configuration } from '../../packages/server/src/bootstrap/configuration';
@@ -70,13 +71,7 @@ function fixture(geminiReference: string) {
       if (verdict === 'reject')
         throw new LiveCatalogError(host === 'api.openai.com' ? 401 : 400, true);
       if (verdict === 'forbidden') throw new LiveCatalogError(403);
-      return host === 'api.openai.com'
-        ? { data: [{ id: 'gpt-live-1.1' }] }
-        : {
-            models: [
-              { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
-            ],
-          };
+      return host === 'api.openai.com' ? { data: [{ id: 'gpt-live-1.1' }] } : geminiModelList;
     },
   };
   let runtime = start(options, ports);
@@ -260,10 +255,12 @@ test('only an explicit catalog check contacts the correct adapter and keeps evid
   const openai = row(list, gpt);
   const google = row(list, gemini);
   expect(await (await f.check(openai)).json()).toEqual({ status: 'verified' });
+  expect(await (await f.check(google)).json()).toEqual({ status: 'verified' });
   f.verdict('reject');
   expect(await (await f.check(google)).json()).toEqual({ status: 'rejected' });
   expect(f.calls).toEqual([
     { host: 'api.openai.com', key: sentinel, header: 'Authorization' },
+    { host: 'generativelanguage.googleapis.com', key: other, header: 'x-goog-api-key' },
     { host: 'generativelanguage.googleapis.com', key: other, header: 'x-goog-api-key' },
   ]);
   f.restart();

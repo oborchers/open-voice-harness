@@ -3,7 +3,7 @@ import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
 import { responsesModel } from './responses-models';
-import { geminiModels, geminiTextModels, removedGeminiModel } from './gemini-models';
+import { geminiModels, geminiTextModels, isGeminiModel, removedGeminiModel } from './gemini-models';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
@@ -43,11 +43,9 @@ export function adapterModelCatalog(definition: RegisteredLiveAdapter):
         responsesModel: (models: string[]) => models.filter(supportedResponsesModel),
       },
     };
-  return {
-    endpoint: id === 'gemini-live' ? geminiModelsUrl : id,
-    list,
-    fields: { model: passthrough },
-  };
+  if (id === 'gemini-live')
+    return { endpoint: geminiModelsUrl, list, fields: { model: geminiLiveCatalog } };
+  return { endpoint: id, list, fields: { model: passthrough } };
 }
 
 /** The text model list of an adapter whose settings name no text model. */
@@ -84,6 +82,11 @@ export async function listGptLiveModels(ports: LiveModelCatalogPorts): Promise<s
   return gptLiveCatalog(await listOpenAiModels(ports));
 }
 
+/** The list also names models of Google's other Live API, which this adapter cannot connect to. */
+function geminiLiveCatalog(models: readonly string[]): string[] {
+  return models.filter(isGeminiModel);
+}
+
 export function latestModelGeneration(models: readonly string[]): string[] {
   const generation = (id: string) => Number(/^(?:gpt(?:-live)?|gemini)-(\d+)/.exec(id)?.[1] ?? 0);
   const highest = models.reduce((current, id) => Math.max(current, generation(id)), 0);
@@ -114,9 +117,9 @@ async function listGeminiModels(ports: LiveModelCatalogPorts, method: string): P
       const row = object(item);
       const methods = row['supportedGenerationMethods'];
       const name = row['name'];
+      // Google names no methods for gemini-live-1, so only a list without this one rules a model out.
       if (
-        Array.isArray(methods) &&
-        methods.includes(method) &&
+        (!Array.isArray(methods) || methods.includes(method)) &&
         typeof name === 'string' &&
         name !== `models/${removedGeminiModel}` &&
         /^models\/[a-zA-Z0-9._-]+$/.test(name) &&
