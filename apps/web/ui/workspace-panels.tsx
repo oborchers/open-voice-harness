@@ -64,6 +64,8 @@ export function usePanels(ports: Ports, artifact?: string, page = false) {
   const [drawer, setDrawer] = useState<'nav' | 'tasks'>();
   // A text that appears takes the place of an area that was open before it. A phone page stays.
   const { covered, cover, uncover } = useCovered(artifact, () => !narrow && setArea(undefined));
+  // Tasks open as a drawer over a text that covers the screen, also on a phone lying on its side.
+  const layered = narrow || (sheet && artifact !== undefined);
   /** On a desktop a shown text stands in front of a Tasks panel that was open before it. */
   const textInFront = !sheet && artifact !== undefined && !covered && !area;
   const toggleArea = (next: Area) => {
@@ -75,13 +77,15 @@ export function usePanels(ports: Ports, artifact?: string, page = false) {
   const showTasks = () => {
     setArea(undefined);
     cover();
-    if (narrow) setDrawer('tasks');
+    if (layered) setDrawer('tasks');
     else setTasks(true);
   };
   return {
     narrow,
-    /** A shown text lies over the history, not beside the conversation. */
+    /** A shown text covers the conversation, not beside it. */
     sheet,
+    /** Tasks are a drawer, not a panel beside the conversation. */
+    layered,
     nav,
     tasks,
     drawer,
@@ -94,7 +98,7 @@ export function usePanels(ports: Ports, artifact?: string, page = false) {
       setDrawer(undefined);
     },
     inbox: area === 'inbox',
-    tasksOpen: !area && !textInFront && (narrow ? drawer === 'tasks' : tasks),
+    tasksOpen: !area && !textInFront && (layered ? drawer === 'tasks' : tasks),
     toggleInbox: () => toggleArea('inbox'),
     toggleFiles: () => toggleArea('files'),
     toggleUsage: () => toggleArea('usage'),
@@ -110,14 +114,14 @@ export function usePanels(ports: Ports, artifact?: string, page = false) {
     showNav: () => (narrow ? setDrawer('nav') : setNav(true)),
     hideNav: () => setNav(false),
     toggleTasks: () => {
-      if (narrow || area !== undefined || textInFront || !tasks) return showTasks();
+      if (layered || area !== undefined || textInFront || !tasks) return showTasks();
       uncover();
       setTasks(false);
     },
     showTasks,
     hideTasks: () => {
       uncover();
-      if (narrow) setDrawer(undefined);
+      if (layered) setDrawer(undefined);
       else setTasks(false);
     },
   };

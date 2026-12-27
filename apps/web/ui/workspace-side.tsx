@@ -21,7 +21,7 @@ import {
 } from './workspace-panels';
 
 function Activity({ api, ws, panels, answer, every, trigger }: ActivityProps) {
-  const shown = panels.narrow ? panels.drawer === 'tasks' : panels.tasks;
+  const shown = panels.layered ? panels.drawer === 'tasks' : panels.tasks;
   const remote = useRemoteTasks(api, shown ? ws.viewed : undefined, ws.recorded);
   const heading = useRef<HTMLHeadingElement>(null);
   const destination = useRef<HTMLElement | null>(null);
@@ -36,7 +36,7 @@ function Activity({ api, ws, panels, answer, every, trigger }: ActivityProps) {
     const target = link.ownerDocument.getElementById(link.hash.slice(1));
     if (!target) return;
     event.preventDefault();
-    if (panels.narrow) {
+    if (panels.layered) {
       destination.current = target;
       panels.close();
     } else focusTranscriptItem(target);
@@ -54,10 +54,10 @@ function Activity({ api, ws, panels, answer, every, trigger }: ActivityProps) {
       remote={remote}
       heading={heading}
       visit={visit}
-      narrow={panels.narrow}
+      narrow={panels.layered}
       close={() => {
         panels.hideTasks();
-        if (!panels.narrow) restoreFocus();
+        if (!panels.layered) restoreFocus();
       }}
       other={
         other && {
@@ -70,7 +70,7 @@ function Activity({ api, ws, panels, answer, every, trigger }: ActivityProps) {
       }
     />
   );
-  if (panels.narrow)
+  if (panels.layered)
     return (
       <Drawer
         open={panels.drawer === 'tasks'}

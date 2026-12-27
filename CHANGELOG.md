@@ -4,7 +4,7 @@
 
 ### On a phone an open text or file fills the screen
 
-- The open text or file now covers the header and the input line as well. Its head is one low row. Undo and Delete are in "More actions" beside Copy and Close.
+- The open text or file now covers the header and the input line as well. Its head is one low row. Undo and Delete are in a menu beside Copy and Close, under the whole title.
 - During a call a narrow bar stays with the microphone, the call time and End call. It says when the connection is lost, audio is paused or sound is off.
 - A waiting question or approval shows on the text and leads to it.
 - Close, the browser's Back and the end of a call bring everything back, with the unsent message. Desktop and full screen call are unchanged.

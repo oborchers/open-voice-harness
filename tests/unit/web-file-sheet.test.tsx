@@ -231,7 +231,7 @@ test('a PDF is drawn near the view, counts as read once drawn and is freed on cl
 
   // On a phone delete is in the menu, which opens from the keyboard in a DOM without pointer events.
   await push(() =>
-    named('More actions')!.dispatchEvent(
+    named('File options')!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
     ),
   );

@@ -80,11 +80,11 @@ export async function visit(
   return page;
 }
 
-/** A key of the head, or on a phone the same action under "More actions". */
+/** A key of the head, or on a phone the same action in the menu of the text or file. */
 export async function headKey(page: Page, panel: Locator, name: string) {
   const key = panel.getByRole('button', { name, exact: true });
   if (await key.count()) return key;
-  await panel.getByRole('button', { name: 'More actions' }).click();
+  await panel.getByRole('button', { name: /^(Text|File) options$/ }).click();
   return page.getByRole('menuitem', { name, exact: true });
 }
 

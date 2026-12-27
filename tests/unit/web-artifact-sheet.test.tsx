@@ -70,7 +70,7 @@ const covered = (selector: string) => !!document.querySelector(selector)!.closes
 /** Radix menus open from the keyboard in a DOM without pointer events. */
 const openMenu = () =>
   push(() =>
-    named('More actions')!.dispatchEvent(
+    named('Text options')!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
     ),
   );
@@ -200,7 +200,31 @@ test('a waiting approval shows on the text and leads to it', async () => {
   expect(document.body.textContent).toContain('Run a command?');
 });
 
-test('the head is one row, with the whole title, undo and delete behind More actions', async () => {
+test('on a phone lying on its side the tasks of a covering page open over it', async () => {
+  // Wider than a phone held upright, but low: a page keeps its sheet.
+  const app = fakes(['(max-height: 500px)']);
+  const made = text();
+  const file = {
+    id: 'upl_00000000000000000000000001',
+    mediaType: 'text/html',
+    name: 'page.html',
+    size: 9,
+  } as NonNullable<Artifact['data']['file']>;
+  app.ports.api.downloadAttachment = () => Promise.resolve(new Blob(['<p>Hi</p>']));
+  await render(app, `/c/${conversationId(1)}`);
+  await report(app, { ...made, data: { ...made.data, text: '', file } });
+  expect(covered('main > header')).toBe(true);
+  await push(() => {
+    app.events().event(record(task()));
+    app.events().event(record(permission()));
+  });
+  await click('Waiting for approval');
+  const tasks = document.querySelector('[role=dialog]')!;
+  expect(tasks.textContent).toContain('Run a command?');
+  expect(tasks.closest('[inert]')).toBeNull();
+});
+
+test('the head is one row, with the whole title, undo and delete in its menu', async () => {
   const app = await reading();
   const from = text({ changedBy: { kind: 'client', name: 'content-agent' }, previous: 'Before' });
   await report(app, from);

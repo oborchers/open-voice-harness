@@ -59,7 +59,11 @@ function RareKeys({ artifact, topic, undo, remove }: HeadProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   return (
-    <ConversationOptions label="More actions" trigger={trigger} openingDialog={openingDialog}>
+    <ConversationOptions
+      label={file ? 'File options' : 'Text options'}
+      trigger={trigger}
+      openingDialog={openingDialog}
+    >
       <DropdownMenu.Label className="max-w-[80vw] px-3 py-2">
         <p className="text-sm font-semibold wrap-anywhere">{title}</p>
         <Author data={artifact.data} topic={topic} />
