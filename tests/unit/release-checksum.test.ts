@@ -30,7 +30,6 @@ const leftOut = {
   'addresses of pages': ['apps/web/platform/paths.ts'],
   'settings routes, agent jobs and the MCP protocol of other clients': [
     'packages/server/src/ingress/capabilities.ts',
-    'packages/server/src/ingress/mcp-jobs.ts',
     'packages/server/src/ingress/mcp-task.ts',
     'packages/server/src/ingress/request-json.ts',
   ],
