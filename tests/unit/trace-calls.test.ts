@@ -192,6 +192,133 @@ test('two calls of one conversation keep their own events', () => {
   }
 });
 
+test('a greeting without a sign of the caller is no answer', () => {
+  const w = world();
+  try {
+    w.start();
+    w.mark('microphone_opened', 400);
+    w.mark('device_prepared', 900);
+    w.ready();
+    w.answers();
+    w.finish();
+    const [call] = w.list();
+    expect(missing(call!)).toBe('no evidence: caller speech observed');
+    expect(happened(call!)).toContain('first model sound on the device');
+  } finally {
+    w.close();
+  }
+});
+
+test('work of an agent in the background and typed calls are no work of the call', () => {
+  const w = world();
+  try {
+    healthy(w);
+    const sessionId = w.f.state().id;
+    for (const [number, scope] of [
+      ['1', 'live:provider'],
+      ['2', 'builtin'],
+      ['3', 'typed'],
+    ] as const) {
+      const id = `call_0000000000000000000000000${number}` as const;
+      w.f.store.putRecord({
+        id: id as never,
+        sessionId,
+        state: 'succeeded',
+        data: { scope, providerCallId: number, providerGen: 1, name: 'notes__ask', input: {} },
+      });
+      w.f.store.recordEvent(sessionId, 'tool.requested', { id, name: 'notes__ask', input: {} });
+    }
+    expect(w.list()[0]!.work.map(({ id }) => id)).toEqual(['call_00000000000000000000000001']);
+  } finally {
+    w.close();
+  }
+});
+
+test('a call that a restart cut off does not run on', () => {
+  const w = world();
+  try {
+    healthy(w);
+    const id = w.list()[0]!.id;
+    expect(w.read(id).running).toBeTrue();
+    w.f.time.advance(60_000);
+    w.f.store.recordEvent(w.f.state().id, 'server.started', {});
+    expect(w.read(id).running).toBeFalse();
+    expect(w.read(id).notes.join(' ')).toContain('The end of this call is not recorded');
+  } finally {
+    w.close();
+  }
+});
+
+test('device changes and submitted tasks of a call read as fixed words', () => {
+  const w = world();
+  try {
+    expect(trace(w.options, { calls: true })).toBe('No voice calls.');
+    healthy(w);
+    const sessionId = w.f.state().id;
+    const record = (type: string, data: unknown) => w.f.store.recordEvent(sessionId, type, data);
+    record('microphone.state', { state: 'paused', reason: 'track_state' });
+    record('microphone.state', { state: 'on', reason: 'track_state' });
+    record('browser.microphone', { trackState: 'live', muted: false });
+    record('browser.microphone', { trackState: 'live', muted: true });
+    record('browser.microphone', { trackState: 'ended', muted: false });
+    const task = 'task_00000000000000000000000009';
+    const stored = [JSON.stringify({ result: { taskId: task } }), 'CANARY not JSON', '{}'];
+    stored.forEach((text, index) => {
+      const id = `call_0000000000000000000000001${index}` as const;
+      w.f.store.putRecord({
+        id: id as never,
+        sessionId,
+        state: 'succeeded',
+        data: {
+          scope: 'live:provider',
+          providerCallId: String(index),
+          providerGen: 1,
+          name: 'agent_submit',
+          input: {},
+          result: { text },
+        },
+      });
+      record('tool.requested', { id, name: 'agent_submit', input: {} });
+    });
+    w.f.time.advance(90_000);
+    expect(trace(w.options, { calls: true })).toContain('running');
+    const [call] = w.list();
+    expect(call!.work.map(({ taskId }) => taskId)).toEqual([task, undefined, undefined]);
+    const output = trace(w.options, { id: call!.id });
+    expect(output).toContain('microphone off or paused  [track_state]');
+    expect(output).toContain('microphone on');
+    expect(output).toContain('microphone muted by device');
+    expect(output).toContain('microphone track ended');
+    expect(output).toContain('Work of this call');
+    expect(output).toContain(`agent_submit  succeeded  ${task}`);
+    expect(output).not.toContain('CANARY');
+    w.finish();
+    expect(trace(w.options, { calls: true })).toContain('1 min');
+    expect(trace(w.options, { id: call!.id })).toContain('lasted 1 min');
+  } finally {
+    w.close();
+  }
+});
+
+test('a call whose events are gone says so', () => {
+  const w = world();
+  try {
+    healthy(w);
+    w.finish();
+    const writer = new Database(w.path);
+    writer.query('DELETE FROM events').run();
+    writer.close();
+    const [call] = w.list();
+    expect(call!.provider).toBeNull();
+    expect(call!.startup).toEqual({});
+    const output = trace(w.options, { id: call!.id });
+    expect(output).toContain('provider not recorded');
+    expect(output).toContain('No events are stored for this call.');
+  } finally {
+    w.close();
+  }
+});
+
 test('a call stored before the events named it is still listed, and reading changes nothing', () => {
   const w = world();
   try {

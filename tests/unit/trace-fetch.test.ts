@@ -111,3 +111,47 @@ test('a read from another conversation says so', async () => {
     w.close();
   }
 });
+
+test('a typed read shows how the typed reply ended, and a background read no delivery', async () => {
+  const w = traceWorld();
+  try {
+    const id = await lateResult(w);
+    const typed = await w.typed('running');
+    const items = [{ id, revision: 1, path: 'mcp_result' }];
+    const fetched = (callId: string) =>
+      w.store.recordEvent(w.sessionId, 'content.fetched', { callId, items });
+    fetched(typed.call);
+    expect(words(read(w, id))).toEqual([
+      'confirmed: returned by a notes__ask call',
+      'open: text reply after that read completed',
+    ]);
+    w.store.recordEvent(w.sessionId, 'conversation.reply_failed', {
+      id: typed.id,
+      errorClass: 'exception',
+      step: 'model',
+    });
+    w.store.typed.put(w.sessionId, { ...w.store.typed.get(typed.id)!, state: 'failed' });
+    const failed = read(w, id).stages.find(({ key }) => key === 'fetchedReply');
+    expect(failed!.detail).toContain('exception in the model step');
+    // The typed call's own trace names the same cause.
+    expect(read(w, typed.call).stages.find(({ key }) => key === 'reply')!.detail).toContain(
+      'exception in the model step',
+    );
+    const background = w.id('call');
+    w.store.putRecord({
+      id: background,
+      sessionId: w.sessionId,
+      state: 'succeeded',
+      data: { scope: 'builtin', providerCallId: 'b', providerGen: 0, name: 'status', input: {} },
+    });
+    fetched(background);
+    const result = read(w, id);
+    expect(words(result)).toEqual(['confirmed: returned by a status call']);
+    expect(result.stages.find(({ key }) => key === 'fetched')!.detail).toContain('2 reads');
+    // A record of a read whose call is gone still says that it was returned.
+    fetched('call_00000000000000000000009998');
+    expect(words(read(w, id))).toEqual(['confirmed: returned by a later call']);
+  } finally {
+    w.close();
+  }
+});

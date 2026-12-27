@@ -11,6 +11,7 @@ interface CallRow {
   seenMs: number;
   durationMs: number;
   open: boolean;
+  endMissing?: boolean;
   nextStartedMs?: number;
 }
 
@@ -109,9 +110,14 @@ function assemble(source: CallSource, row: CallRow): CallTrace {
   const stages = callStages(row, events, marks);
   const opened = events.find(({ type }) => type === 'provider.opened');
   const { adapter, model } = fields(opened?.data);
-  const notes = events.length
-    ? []
-    : ['No events are stored for this call. Events are deleted after 30 days.'];
+  const notes = [
+    ...(events.length
+      ? []
+      : ['No events are stored for this call. Events are deleted after 30 days.']),
+    ...(row.endMissing
+      ? ['The end of this call is not recorded, so its length is a minimum.']
+      : []),
+  ];
   return {
     id: row.id,
     conversationId: conversationId(row.sessionId),
@@ -178,7 +184,8 @@ function callStages(row: CallRow, events: Event[], marks: Marks): Stage[] {
       ? stage(key, label, 'confirmed', { time })
       : stage(key, label, failed ? 'failed' : missing, failed ? { detail: failed } : {});
   const speech = firstSpeech(events);
-  const after = speech ? events.filter((event) => event.seq > speech.seq) : events;
+  // Without a sign of the caller, a greeting is no answer.
+  const after = speech ? events.filter((event) => event.seq > speech.seq) : [];
   const sinceTap = (phase: CallStartMark['phase']) => {
     const mark = marks.get(phase);
     return mark ? `${seconds(mark.sinceClickMs)} after the tap` : undefined;
@@ -265,9 +272,11 @@ const described: { [type: string]: (data: Fields) => Told | undefined } = {
 /** What happened to the call, in order. Only fixed words and codes, never a message. */
 function occurrences(events: readonly Event[]): Occurrence[] {
   const found: Occurrence[] = [];
+  const firstSound = events.find(isSound);
   for (const event of events) {
     const data = fields(event.data);
-    const told = described[event.type]?.(data);
+    const told: Told | undefined =
+      event === firstSound ? ['first model sound on the device'] : described[event.type]?.(data);
     if (!told) continue;
     const [what, ...keys] = told;
     const detail = keys
@@ -281,14 +290,17 @@ function occurrences(events: readonly Event[]): Occurrence[] {
   return found;
 }
 
-/** The tool calls that the call asked for, without the ones that only look up. */
+/**
+ * The tool calls that the voice model asked for, without the ones that only look up. Typed
+ * messages and agents that work on in the background have their own scope.
+ */
 function work(source: CallSource, events: readonly Event[]): CallWork[] {
   return events.filter(is('tool.requested')).flatMap((event) => {
     const { id, name } = fields(event.data);
     if (name === 'status' || name === 'conversation_updates') return [];
     const record = source.record(String(id));
     const data = fields(record?.data);
-    if (!record || data['typedMessageId']) return [];
+    if (!record || !String(data['scope']).startsWith('live:')) return [];
     const task = submitted(data);
     return [
       {

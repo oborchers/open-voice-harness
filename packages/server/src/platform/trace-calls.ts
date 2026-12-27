@@ -9,6 +9,8 @@ export interface StoredCall {
   seenMs: number;
   durationMs: number;
   open: boolean;
+  /** Nothing stored says when it ended. */
+  endMissing?: boolean;
   /** The next call of the same conversation, which ends the events of this one. */
   nextStartedMs?: number;
 }
@@ -32,9 +34,16 @@ export function calls(db: Database) {
     `SELECT min(started_ms) AS at FROM conversation_calls
     WHERE session_id=? AND call_id<>? AND started_ms>=?`,
   );
+  // A server that stopped or started since can no longer hold the call.
+  const restarted = db.query(
+    `SELECT 1 FROM events WHERE json_extract(value,'$.type') IN ('server.started','server.stopped')
+    AND time>? LIMIT 1`,
+  );
   const stored = ({ openParts, ...row }: Row): StoredCall => {
     const { at } = next.get(row.sessionId, row.id, row.startedMs) as { at: number | null };
-    return { ...row, open: openParts > 0 && at === null, ...(at ? { nextStartedMs: at } : {}) };
+    const open = openParts > 0 && at === null && !restarted.get(new Date(row.seenMs).toISOString());
+    const endMissing = openParts > 0 && !open;
+    return { ...row, open, endMissing, ...(at ? { nextStartedMs: at } : {}) };
   };
   return {
     recentVoiceCalls: (limit: number): StoredCall[] =>

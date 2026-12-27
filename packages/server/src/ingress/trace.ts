@@ -77,6 +77,11 @@ function traces(source: TraceSource, ids: readonly string[], receiptless: Receip
     new Set(wanted.map(String)),
   );
   wanted.push(...reads.map(({ callId }) => callId));
+  // A typed reply records its failure under the message's own ID.
+  for (const id of [...subjects.map((subject) => subject.call?.id), ...wanted.map(String)]) {
+    const typed = id && fields(source.record(String(id))?.data)['typedMessageId'];
+    if (typeof typed === 'string') wanted.push(typed);
+  }
   const evidence = new Evidence(source.events(eventTypes, wanted, from));
   return subjects.map((subject) => assemble(source, subject, evidence, providers));
 }

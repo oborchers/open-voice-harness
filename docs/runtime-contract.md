@@ -3586,10 +3586,10 @@ owner, and resuming it needs a separate token.
 
 The stages are call started, microphone opened, audio device prepared, provider ready,
 caller speech observed, model answered and model sound played on the device. An answer or a
-sound counts after the first sign of caller speech. While a call runs, a missing stage is
-`open`. Below the stages the command lists lost and restored connections, provider changes,
+sound counts after the first sign of caller speech, so a greeting alone completes neither.
+While a call runs, a missing stage is `open`. Below the stages the command lists lost and restored connections, provider changes,
 model errors, microphone changes, failed typed replies and the end, then the tool calls of
-the call. The three start times are measured on the clock of the device alone and are not
+the call that the voice model asked for. The three start times are measured on the clock of the device alone and are not
 compared with server times.
 
 A call that stored no events with its ID is assigned by conversation and time: its events
