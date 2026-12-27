@@ -258,8 +258,11 @@ export class GptWebRtc extends GptLive {
       }),
     );
     for (const data of pending) this.receiveSideband(data);
-    for (const [id, envelope] of this.results) super.submitToolResult(id, envelope);
-    this.results.clear();
+    for (const [id, envelope] of this.results) {
+      // The backend conversation has its evidence from here on, also if this send ends the call.
+      this.results.delete(id);
+      super.submitToolResult(id, envelope);
+    }
   }
   private receiveSideband(data: string): void {
     let event: { [key: string]: unknown };
@@ -348,10 +351,11 @@ export class GptWebRtc extends GptLive {
     envelope: ExternalEnvelope,
     providerGen = this.input?.providerGen,
   ): void {
-    if (!this.input || providerGen !== this.input.providerGen) return;
+    if (!this.input || providerGen !== this.input.providerGen)
+      return this.toolEvidence(callId, envelope, 'dropped', providerGen);
     if (!this.attachment) {
       this.results.set(callId, envelope);
-      return;
+      return this.toolEvidence(callId, envelope, 'held');
     }
     super.submitToolResult(callId, envelope, providerGen);
   }
@@ -369,6 +373,8 @@ export class GptWebRtc extends GptLive {
     const recording = this.recording;
     const late = this.lateAccounting();
     const input = this.input;
+    for (const [id, envelope] of this.results) this.toolEvidence(id, envelope, 'dropped');
+    this.results.clear();
     this.input = undefined;
     this.session = undefined;
     this.revision++;
@@ -379,7 +385,6 @@ export class GptWebRtc extends GptLive {
     this.callbacks = undefined;
     this.negotiating = false;
     this.reconnectAttempts = 0;
-    this.results.clear();
     if (unattached)
       void unattached
         .close((data) => {

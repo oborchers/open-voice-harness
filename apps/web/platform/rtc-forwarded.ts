@@ -1,4 +1,4 @@
-import type { AudioControl, RtcEventChannel, Scheduler } from '@ovh/core/contracts';
+import type { AudioControl, RtcEventChannel, Scheduler, ToolResultRef } from '@ovh/core/contracts';
 import { RtcCut } from './rtc-cut';
 import { RtcFirstSound } from './rtc-first-sound';
 import { RtcProviderChannel } from './rtc-provider-channel';
@@ -79,8 +79,16 @@ export class RtcForwarded {
     this.first = first;
     this.provider = provider;
   }
-  command(data?: string): void {
-    this.provider?.command(data);
+  /** A command that names a tool result is answered with whether it left the page. */
+  command(data?: string, toolResult?: ToolResultRef): void {
+    const sent = this.provider?.command(data) ?? false;
+    if (toolResult)
+      this.ports.send({
+        type: 'tool_result_sent',
+        ...this.ports.generations(),
+        toolResult,
+        sent,
+      });
   }
   /** What the page's own speech detection hears. */
   heard(speaking: boolean): void {

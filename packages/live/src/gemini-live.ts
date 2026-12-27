@@ -12,7 +12,7 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import type { GeminiToolUpdate } from './generated/provider-contracts';
+import type { GeminiFunctionResult, GeminiToolUpdate } from './generated/provider-contracts';
 import { object, text } from './protocol';
 import { geminiClosed, geminiConnectLimit, geminiSteerResult } from './gemini-events';
 import { GeminiLink } from './gemini-link';
@@ -155,7 +155,7 @@ export class GeminiLive implements LiveAdapter {
       this.link.generation,
       this.output.responseId,
     );
-    if (reply) this.link.deliver(reply);
+    if (reply) this.deliverResult(reply);
     if (!requested) return;
     this.context.tools(true);
     this.step.push(requested);
@@ -208,12 +208,22 @@ export class GeminiLive implements LiveAdapter {
     envelope: ExternalEnvelope,
     providerGen = this.link.generation,
   ): void {
-    if (!this.link.active || providerGen !== this.link.generation) return;
-    const frames = this.tools.result(text(id), envelope);
-    if (!frames.length) return;
+    const current = this.link.active && providerGen === this.link.generation;
+    const frames = current ? this.tools.result(text(id), envelope) : [];
+    if (!frames.length) {
+      const resultId = envelope.id;
+      const dropped = { callId: id, resultId, providerGen, outcome: 'dropped' as const };
+      return this.emit({ type: 'toolResultDelivery', ...dropped });
+    }
     this.context.busy();
     this.context.tools(this.tools.hasPending);
-    for (const frame of frames) this.link.deliver(object(frame));
+    for (const frame of frames) this.deliverResult(frame);
+  }
+  /** A refusal of an invalid call names no result, so it leaves no evidence. */
+  private deliverResult(frame: GeminiFunctionResult): void {
+    const resultId = text(object(frame.result)['id']);
+    const ref = { callId: frame.call_id, resultId, providerGen: this.link.generation };
+    this.link.deliver(frame, resultId ? ref : undefined);
   }
   updateTools(tools: LiveTool[]): LiveToolUpdate {
     if (!this.link.open || !isGeminiModel(this.link.model)) return 'next-call';

@@ -12,7 +12,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 
-import { reportedLiveEvent, connectionSignal } from './relay-output';
+import { reportedLiveEvent, connectionSignal, recordToolDelivery } from './relay-output';
 
 export class AudioFrameError extends Error {
   /** The kind of a rejected control message. Its content is never kept. */
@@ -56,6 +56,7 @@ const controlKinds: { [kind in AudioControl['type']]: true } = {
   media_output: true,
   power: true,
   provider_event: true,
+  tool_result_sent: true,
   receipt: true,
   sound: true,
   webrtc_failed: true,
@@ -212,6 +213,7 @@ export class AudioChannel {
         return this.reject(link, this.terminalRecovery);
       if (control.type !== 'hello') this.confirmWelcome(link);
       if (control.type === 'sound') return this.sound(link, control.off);
+      if (control.type === 'tool_result_sent') return this.toolResultSent(link, control);
       this.relay.control(control, link);
     } catch (error) {
       if (error instanceof AudioFrameError) this.discard(link, path, error);
@@ -231,6 +233,17 @@ export class AudioChannel {
     const { store, sessionId, lease } = this.options;
     if (link !== lease.current) throw new AudioFrameError('Control before hello');
     store.recordEvent(sessionId, 'playback.sound', { type: 'sound', off });
+  }
+
+  /** Also of a generation that has been replaced meanwhile, so no generation gates it. */
+  private toolResultSent(
+    link: ClientLink,
+    { toolResult, sent }: Extract<AudioControl, { type: 'tool_result_sent' }>,
+  ): void {
+    const { store, sessionId, lease } = this.options;
+    if (link !== lease.current) throw new AudioFrameError('Control before hello');
+    const outcome = sent ? 'sent' : 'dropped';
+    recordToolDelivery(store, sessionId, { type: 'toolResultDelivery', ...toolResult, outcome });
   }
 
   private discard(link: ClientLink, path: string, error: AudioFrameError): void {

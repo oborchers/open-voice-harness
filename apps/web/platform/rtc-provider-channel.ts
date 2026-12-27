@@ -54,16 +54,19 @@ export class RtcProviderChannel {
     for (let start = 0; start < data.length; start += PART_CHARS)
       this.ports.forward(data.slice(start, start + PART_CHARS), start + PART_CHARS < data.length);
   }
-  command(data?: string): void {
+  /** Whether the message left on the data channel. */
+  command(data?: string): boolean {
     this.heard = this.ports.now();
-    if (data !== undefined && this.own.readyState === 'open') this.send(data);
+    return data !== undefined && this.own.readyState === 'open' && this.send(data);
   }
   /** A refused message, such as one above the negotiated size, must not end the call. */
-  private send(data: string): void {
+  private send(data: string): boolean {
     try {
       this.own.send(data);
+      return true;
     } catch (error) {
       console.warn('Data channel message refused', error);
+      return false;
     }
   }
   private watch(): void {

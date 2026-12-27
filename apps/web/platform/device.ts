@@ -1,4 +1,9 @@
-import type { AudioWelcome, PlaybackProgress, RtcEventChannel } from '@ovh/core/contracts';
+import type {
+  AudioWelcome,
+  PlaybackProgress,
+  RtcEventChannel,
+  ToolResultRef,
+} from '@ovh/core/contracts';
 import type { BargeInDetector } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
 import type { AudioPaths, DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
@@ -235,8 +240,8 @@ export class BrowserDevice implements VoiceDevice {
     void updateDucking(this);
     return offer;
   }
-  command(data?: string): void {
-    this.rtc?.command(data);
+  command(data?: string, toolResult?: ToolResultRef): void {
+    this.rtc?.command(data, toolResult);
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();

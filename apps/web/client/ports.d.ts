@@ -9,6 +9,7 @@ import type {
   Scheduler,
   PlaybackProgress,
   RtcEventChannel,
+  ToolResultRef,
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 
@@ -49,7 +50,7 @@ export interface VoiceDevice {
   resumeAudio?(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
   offer?(events?: RtcEventChannel): Promise<string | undefined>;
-  command?(data?: string): void;
+  command?(data?: string, toolResult?: ToolResultRef): void;
   answer?(sdp: string): Promise<void>;
   rtcConnected?(): boolean;
   rtcProviderReady?(ready: boolean): void;

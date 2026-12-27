@@ -45,7 +45,7 @@ async function liveEvent(
   token: number,
 ): Promise<void> {
   if (event.providerGen !== c.welcome?.providerGen) return;
-  if (event.type === 'rtc.command') return c.device?.command?.(event.data);
+  if (event.type === 'rtc.command') return c.device?.command?.(event.data, event.toolResult);
   observeLiveActivity(c, event);
   if (event.type === 'rtc.offer_requested') await offer(c, token, event.channel);
   else if (event.type === 'rtc.disconnected' || event.type === 'rtc.close_requested')
