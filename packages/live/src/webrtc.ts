@@ -259,9 +259,9 @@ export class GptWebRtc extends GptLive {
     );
     for (const data of pending) this.receiveSideband(data);
     for (const [id, envelope] of this.results) {
-      super.submitToolResult(id, envelope);
-      // Its evidence is with the backend conversation from now on.
+      // The backend conversation has its evidence from here on, also if this send ends the call.
       this.results.delete(id);
+      super.submitToolResult(id, envelope);
     }
   }
   private receiveSideband(data: string): void {

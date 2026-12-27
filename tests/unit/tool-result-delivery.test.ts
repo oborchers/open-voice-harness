@@ -116,7 +116,7 @@ function call(
 async function gptCall() {
   const sideband: LiveSocketEvents[] = [];
   const commands: Record<string, unknown>[] = [];
-  let refused = false;
+  let refused: (type: unknown) => boolean = () => false;
   const webRtc: WebRtcProvider = {
     create: () =>
       Promise.resolve({
@@ -125,8 +125,9 @@ async function gptCall() {
           sideband.push(events);
           return Promise.resolve({
             send(data) {
-              if (refused) return false;
-              commands.push(JSON.parse(data) as Record<string, unknown>);
+              const command = JSON.parse(data) as Record<string, unknown>;
+              if (refused(command['type'])) return false;
+              commands.push(command);
               return true;
             },
             close() {},
@@ -163,8 +164,8 @@ async function gptCall() {
     callId,
     sent: () => commands.filter((command) => command['type'] === 'response.item.create'),
     continued: () => commands.filter((command) => command['type'] === 'response.create').length,
-    refuse(value: boolean) {
-      refused = value;
+    refuse(type?: string) {
+      refused = (sent) => type === undefined || sent === type;
     },
     loseSideband: () => sideband.at(-1)!.closed(),
     async reattach() {
@@ -215,11 +216,23 @@ test('GPT-Live: hang-up drops a held result, and a result of the old session sta
 
 test('GPT-Live: a refused send holds the result in the backend conversation until hang-up', async () => {
   const f = await gptCall();
-  f.refuse(true);
+  f.refuse();
   f.result(f.callId);
   // The refused send ends the connection at once. The record ends with what became of the result.
   expect(f.outcomes().at(-1)).toBe('dropped');
   expect(f.outcomes()).not.toContain('sent');
+  f.done();
+});
+
+test('GPT-Live: a held result that was sent is not recorded as dropped afterwards', async () => {
+  const f = await gptCall();
+  f.loseSideband();
+  f.result(f.callId);
+  // On the return the result goes out and the request to go on is refused, which ends the session.
+  f.refuse('response.create');
+  await f.reattach();
+  expect(f.sent()).toHaveLength(1);
+  expect(f.outcomes()).toEqual(['held', 'sent']);
   f.done();
 });
 
