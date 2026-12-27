@@ -301,6 +301,16 @@ test('a long answer keeps only its end', () => {
   expect(f.lines[0]).toContain('starts with “Sentence 1999 is over”');
 });
 
+test('two sentences that arrive without a space between them count as two', () => {
+  const f = fixture();
+  f.say('assistant', 'One is red.');
+  f.say('assistant', 'Two is blue.');
+  f.speaking();
+  f.drop();
+  f.heard();
+  expect(f.lines[0]).toContain('your very next words are “Two is blue”');
+});
+
 test('a loss before any of the text was heard starts at the beginning', () => {
   const f = fixture();
   f.say('assistant', 'One is red. Two is blue.');

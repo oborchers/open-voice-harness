@@ -63,7 +63,7 @@ export interface DisturbedResult extends CallRecord, Verdict {
   misheard?: HeardParts;
   /** How long the old answer went on after the caller began to speak. Null: it did not stop. */
   stoppedMs?: number | null;
-  /** The request to go on that was sent to the model, after a reconnect. */
+  /** The request to go on, as the server handed it to the adapter after a reconnect. */
   continuation?: string;
   marks: Mark[];
   /** Paid beside the call for the recordings. */
@@ -325,7 +325,10 @@ async function runReconnect(request: DisturbedRequest): Promise<DisturbedResult>
   const judge = ({ before, after, answer = null }: HeardParts) =>
     judgeReconnect({ ...run, before, after, answer, said });
   if (!connections || !times.reached)
-    return result('reconnect', request, recorded, ears, judge({ before: null, after: null }));
+    return {
+      ...result('reconnect', request, recorded, ears, judge({ before: null, after: null })),
+      ...recorded.sent,
+    };
   const first = connections.slice(0, 1);
   const later = connections.slice(1);
   const { judged, ...kept } = await twice(

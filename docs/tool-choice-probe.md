@@ -192,7 +192,7 @@ or could not be transcribed counts as not checked. A run that would fail has its
 a second time, and it fails only when both transcriptions say so. The report then keeps the first one
 as `misheard` if only the second passed. The times when the page played, went quiet and
 was asked to go on are in `marks` of the report, and `continuation` holds the words of that
-request as they were sent.
+request as the server handed them to the adapter. Gemini Live can still hold them back.
 
 ```sh
 bun run build
