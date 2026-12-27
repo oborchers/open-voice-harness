@@ -297,8 +297,9 @@ the name `open-voice-harness`.
 ### After an update
 
 Update one release after the other. An update is tested only from the release
-before it. A line of that release that is gone does not stop the start: OVH says
-at startup and in `ovh doctor` what you can delete. If you skip releases and the
+before it. OVH rewrites the lines that it wrote itself and that are gone, and
+keeps a copy of each file. A line that you wrote yourself and that the release
+before announced as going away stops the start. If you skip releases and the
 database is too old, OVH leaves it unchanged and prints the command for the step
 in between. See [update from the previous release](docs/runtime-contract.md#update-from-the-previous-release).
 

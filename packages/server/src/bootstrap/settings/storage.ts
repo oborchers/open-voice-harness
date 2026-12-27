@@ -1,8 +1,8 @@
 import { InputError } from '@ovh/core/contracts';
 import type { AdapterSettingsBlock, LiveSettingsInput } from '@ovh/core/contracts';
 import { parseLiveSettingsInput } from '@ovh/core';
-import { withoutSavedPreviousRelease } from '@ovh/live';
-import { digest, readLayer, writeLayer } from '../../platform/runtime';
+import { digest, writeLayer } from '../../platform/runtime';
+import { readOwnLayer } from '../previous-release-text';
 import type { configuration } from '../configuration';
 import { mergedProfile, type Profile } from '../live-settings-profile';
 import type { LiveRegistry } from '../live-registry';
@@ -21,12 +21,12 @@ export type SettingsLocation = Pick<ReturnType<typeof configuration>, 'home' | '
 };
 
 export function browserSettingsStorage(
-  { home, cwd, workspace }: SettingsLocation,
+  { home, cwd, workspace, warnings }: SettingsLocation,
   profile: string,
 ) {
   const path = settingsPath(home, cwd, profile);
   return {
-    stored: workspace?.settings.browser ?? readBrowserGroups(path),
+    stored: workspace?.settings.browser ?? readBrowserGroups(path, (hint) => warnings?.push(hint)),
     save(this: void, groups: BrowserGroups) {
       if (workspace)
         updateWorkspaceSettings(workspace.path, (settings) => {
@@ -75,21 +75,9 @@ export function loadLive(
   return normalized;
 }
 
-/**
- * TRANSITION CODE for the update from v0.14.0, see previous-release.ts in live.
- *
- * The saved choices for calls as this release reads them. The hints also reach `ovh doctor`.
- */
-export function currentLive(value: unknown, warnings: string[] | undefined): unknown {
-  return withoutSavedPreviousRelease(value, (message) => {
-    console.warn(message);
-    warnings?.push(message);
-  });
-}
-
-export function readBrowserGroups(path: string): BrowserGroups {
+export function readBrowserGroups(path: string, warn?: (message: string) => void): BrowserGroups {
   try {
-    const value = (readLayer(path) ?? {}) as { [key: string]: unknown };
+    const value = (readOwnLayer(path, 'saved', warn) ?? {}) as { [key: string]: unknown };
     if (Object.keys(value).some((key) => !['live', 'earcons', 'callLimits'].includes(key)))
       console.warn('Ignoring unknown saved browser settings fields.');
     return {

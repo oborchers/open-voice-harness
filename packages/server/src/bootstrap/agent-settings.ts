@@ -34,10 +34,7 @@ function voiceAccess({ profile, catalog }: Route) {
   const has = (operation: string) => offered.some((tool) => tool.name === operation);
   return {
     has,
-    canSubmit: (name: string) =>
-      Object.hasOwn(profile.agents ?? {}, name) &&
-      has('agent_submit') &&
-      profile.voice_agent_targets?.[name] !== false,
+    canSubmit: (name: string) => Object.hasOwn(profile.agents ?? {}, name) && has('agent_submit'),
   };
 }
 

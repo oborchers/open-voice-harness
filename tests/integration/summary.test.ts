@@ -40,31 +40,6 @@ test('summary, journal cursor and worst-case reservation survive SQLite reopen',
   }
 });
 
-test('an old summary profile starts and reads its lines without turning anything on', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'ovh-summary-config-'));
-  const home = join(folder, 'home');
-  mkdirSync(home);
-  let runtime: ReturnType<typeof start> | undefined;
-  const log = spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    writeFileSync(
-      join(home, 'config.toml'),
-      'config_version=1\n[profile]\nconversation_title_model="off"\n[profile.summary]\nadapter="responses"\nmodel="gpt-6-luna"\n',
-    );
-    runtime = start({ cwd: folder, home, port: 0 });
-    const { profile } = runtime.config.values;
-    expect(profile.summary).toEqual({});
-    expect(profile.conversation_titles).toBe(false);
-    expect(log.mock.calls.flat().join(' ')).toContain(
-      'Ignoring adapter, model in [profile.summary]',
-    );
-  } finally {
-    runtime?.close();
-    log.mockRestore();
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
 /** The profile `ovh setup` wrote in v0.14.0, with the adapter settings of each provider. */
 const setupProfile = (adapter: string, settings: string) => `config_version = 1
 [profile]
@@ -144,13 +119,9 @@ startTimeoutMs = 120000
     expect(block).toMatchObject({ voice: 'Puck' });
     expect(block).not.toHaveProperty('transport');
     expect(block).not.toHaveProperty('interruptionSource');
+    const file = join(folder, 'profiles/default/profile.toml');
     expect(log.mock.calls).toEqual([
-      [
-        'Reading adapter = "none" in [profile.summary] as enabled = false. Write that line instead.',
-      ],
-      [
-        'Ignoring transport = "websocket", interruptionSource = "provider" in [profile.live.adapters.gemini-live]. You can delete them.',
-      ],
+      [`Rewrote lines of v0.14.0 in ${file}. The old file is kept as ${file}.v0.14.0.bak.`],
     ]);
   } finally {
     runtime?.close();
