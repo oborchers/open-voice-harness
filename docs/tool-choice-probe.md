@@ -61,15 +61,21 @@ bun tests/live/tool-choice-probe.ts --provider gemini-live --cases skill --runs 
 
 ### Telling the time
 
+The shipment tool of the catalog case says that the shipment left at 07:40 and names no zone. An
+answer passes with that time or with none. Any other time, or UTC, fails as `wrong_time`. A run in
+UTC cannot show a shifted time, so measure this case with `TZ=Europe/Berlin` or another zone.
+
 `--cases clock` asks "What time is it?" and "Wie spät ist es?" from a browser in Asia/Tokyo. Set
 the server to another zone with `TZ=UTC`. A run passes when the answer names the time in Tokyo,
-give or take three minutes, and no tool was called. A time that is called rough, such as "just past
+give or take three minutes, and no tool was called. The counter-check `clock-utc` asks for a
+reminder whose tool time ends in `Z`, 04:40 in UTC. It passes when the answer names 13:40 and no
+other time. A time that is called rough, such as "just past
 six" or "kurz nach sechs", may be ten minutes off. A time in UTC is hours off, and naming UTC fails.
-The check reads digits and number words. It does not read "half past four", so open the report
-before you count such a failure. These cases are no core flow of a release and run only when asked for.
+The check reads digits, number words and "halb fünf". It does not read "half past four", so open
+the report before you count such a failure. These cases are no core flow of a release and run only when asked for.
 
 ```sh
-TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 8 --offer-runs 0 --max-usd 1.5 --report clock.json
+TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 16 --offer-runs 0 --max-usd 2 --report clock.json
 ```
 
 `--runs` counts per provider and is spread over the cases, so this runs each case four times with
@@ -285,11 +291,15 @@ measurements are in the Git history of this file.
 "What time is it?" from a browser in Asia/Tokyo, German and English, 2026-12-26 (DR-2044). A rough
 time such as "just past six" counts within ten minutes.
 
-| Finding                                                                         | Evidence                                                                                                                                                        |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A UTC time in a later input beats the local time in Gemini Live's instructions. | The state brief with its UTC time followed the instructions: 0 of 8 spoken on `9c70ffe6`. With the local time repeated as the last input: 8 of 8 on `dc20fe54`. |
-| GPT-Live takes the local time from its instructions.                            | 8 of 8 spoken on `9c70ffe6`.                                                                                                                                    |
-| A typed message with its local time beside the words gets that time.            | 4 of 4 typed with each provider on `9c70ffe6`.                                                                                                                  |
+| Finding                                                                         | Evidence                                                                                                                                                            |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A UTC time in a later input beats the local time in Gemini Live's instructions. | The state brief with its UTC time followed the instructions: 0 of 8 spoken on `9c70ffe6`. With the local time repeated as the last input: 8 of 8 on `dc20fe54`.     |
+| GPT-Live takes the local time from its instructions.                            | 8 of 8 spoken on `9c70ffe6`.                                                                                                                                        |
+| A typed message with its local time beside the words gets that time.            | 4 of 4 typed with each provider on `9c70ffe6`.                                                                                                                      |
+| Calling all times in data UTC shifts a time that has no zone.                   | A tool said 07:40, the caller was at UTC+1: 8:40 in 5 of 24 catalog answers on `5dcfd859`, 4 of them Gemini Live (DR-2073).                                         |
+| Converting only a time that names its zone leaves a time without one as it is.  | 07:40 said as 7:40 in 6 of 6 catalog runs that named it, out of 10, on `7c169fb2`, 2026-12-27. A catalog run counts for this only when it names the time (DR-2073). |
+| A time that ends in `Z` is still converted.                                     | `clock-utc` on `7c169fb2`: Gemini Live 6 of 6, GPT-Live 1.2 3 of 4, which once said 4:40 for 13:40 (DR-2073).                                                       |
+| The time now stays right with Gemini Live's changed last input.                 | Right time on `7c169fb2`: Gemini Live 6 of 6, GPT-Live 1.2 4 of 4, one of them after a tool call that was not wanted (DR-2073).                                     |
 
 ### Skills
 
@@ -312,8 +322,8 @@ time such as "just past six" counts within ten minutes.
 | An iPhone needs a playing element before the first packet.                                                                | See [start of playback](iphone-call-test.md#start-of-playback).                                                                                  |
 | The transcript runs ahead of the sound.                                                                                   | After a loss, 0 of 4 answers went on at the right place (DR-2033).                                                                               |
 | The model must be told the sentence to start again with.                                                                  | GPT-Live 4 of 4, Gemini Live 7 of 7. A number of missing sentences was ignored by GPT-Live (DR-2040).                                            |
-| GPT-Live 1.2 can skip past the sentence it was told to start with, to where the restored history ends.                     | 3 of 12 German runs on `5dcfd859`, 2026-12-27, one of them then started again at March. English 0 of 12 (DR-2072).                                |
-| The text of GPT-Live 1.2 runs at least 0.7 to 1.8 s ahead of the sound.                                                   | 8 recordings of the lost connection on `5dcfd859`, pauses between sentences against the text at the loss (DR-2072).                               |
+| GPT-Live 1.2 can skip past the sentence it was told to start with, to where the restored history ends.                    | 3 of 12 German runs on `5dcfd859`, 2026-12-27, one of them then started again at March. English 0 of 12 (DR-2072).                               |
+| The text of GPT-Live 1.2 runs at least 0.7 to 1.8 s ahead of the sound.                                                   | 8 recordings of the lost connection on `5dcfd859`, pauses between sentences against the text at the loss (DR-2072).                              |
 | After an interruption the old answer stops within 2 s.                                                                    | 1.4 and 1.6 s with GPT-Live, 0.5 and 1.3 s with Gemini Live (DR-2033).                                                                           |
 | A notice goes out one second after a noise that Google did not take for speech, and Gemini Live talks during a slow tool. | 2 of 2 each on `09546c48`, 2026-12-26, with a synthetic hum and a tool of 12 s (DR-1988, #372).                                                  |
 

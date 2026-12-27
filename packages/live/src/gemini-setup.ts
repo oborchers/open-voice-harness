@@ -34,7 +34,7 @@ function generation(input: LiveConnect): Generation {
  * follows them. So the caller's time comes once more, after everything else.
  */
 function clock(callTime: NonNullable<LiveConnect['callTime']>) {
-  const text = `${callTime} That is the time now where the caller is. Say times in this zone, never as UTC, and count on from here.`;
+  const text = `${callTime} That is the time now where the caller is. Give the time now in this zone, never as UTC, and count on from here.`;
   return { type: 'user_input', content: [{ type: 'text', text }] };
 }
 
