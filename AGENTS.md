@@ -197,15 +197,22 @@ or when it is spoken require an explicit contract change and routing tests.
 ## Updates
 
 OVH updates from the previous release directly: it starts, keeps the conversations and keeps the
-valid settings. Older releases need not update directly. A line that the previous release accepted
-never stops the start. Translate it or ignore it with a hint, in `previous-release.ts` of
-`packages/core`, or of `packages/live` where the line names a provider. Reading it never allows or
-switches on anything that was off and drops no cost limit. A line that no release knew still stops
-the start.
+valid settings. Older releases need not update directly. What happens to a line that a release no
+longer knows depends on who wrote it.
 
-Transition code serves that one step only. After the next release, delete everything marked
-`TRANSITION CODE`, and list only the lines that the following release removes. The update test
-`tests/integration/previous-release-upgrade.test.ts` then takes its files from that release.
+- **OVH wrote it** (`ovh setup`, Settings, `ovh migrate`): the update rewrites it. At the start,
+  OVH changes exactly that line, leaves every other character, keeps a copy beside the file and
+  names both in the log. A second start changes nothing. A file that it cannot write stops the
+  start and names the line. Rewriting never switches on anything that was off and drops no cost
+  limit.
+- **A person wrote it:** one release announces that the line goes away and still reads it, with a
+  hint. The next release no longer reads it, so it stops the start like any line that no release
+  knew. A line that limited something never falls away silently: the start stops and says what it
+  limited.
+
+The rewriting and the hints serve that one step only. Mark them `TRANSITION CODE` and delete them
+after the next release. The update test `tests/integration/previous-release-upgrade.test.ts` then
+takes its files from that release.
 
 ## Design
 
