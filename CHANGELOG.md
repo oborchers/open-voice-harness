@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Internal
+
+- The rules for calls and for typed messages are listed in one place, each with the paths that read it. No instruction changed.
+
 ### Release checks
 
 - A recorded result of the live core flows goes stale only with code or default values of its own provider and flow. All results recorded before are stale.
