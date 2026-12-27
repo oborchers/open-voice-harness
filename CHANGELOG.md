@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **A plus button starts a new conversation.** It sits next to the sidebar button, where the call time shows during a call, in every conversation while the sidebar is closed, as on a phone.
+
 ### Internal
 
 - The rules for calls and for typed messages are listed in one place, each with the paths that read it. No instruction changed.

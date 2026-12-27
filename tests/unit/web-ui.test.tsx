@@ -2081,13 +2081,17 @@ test('narrow screens use drawers that close after a choice', async () => {
   expect(named('New conversation')).toBeUndefined();
   await click('Show conversations');
   await click('Release notes');
-  expect(named('New conversation')).toBeUndefined();
+  expect(named('Close conversations')).toBeUndefined();
   expect(page()).toContain('Write the notes');
   await openMenu(get('More'));
   await click('Tasks');
   expect(page()).toContain('No tasks yet');
   await click('Back');
   expect(page()).not.toContain('No tasks yet');
+  // The header offers what the closed drawer offered, and the start page has no need for it.
+  await click('New conversation');
+  expect(page()).not.toContain('Write the notes');
+  expect(named('New conversation')).toBeUndefined();
   await push(() => {
     app.env.queries.delete(narrowQuery);
     app.env.change();
