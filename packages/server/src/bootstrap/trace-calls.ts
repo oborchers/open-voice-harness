@@ -12,7 +12,7 @@ export function formatCallList(results: CallTrace[], now: number): string {
   const rows = results.map((result) => [
     result.id,
     moment(result.startedAt, now),
-    result.running ? 'running' : length(result.durationMs),
+    result.running ? 'running' : lasted(result),
     result.provider ?? '',
     result.lastProof?.label ?? 'none',
     result.firstMissing?.label ?? 'nothing',
@@ -29,8 +29,10 @@ export function formatCallList(results: CallTrace[], now: number): string {
 const tap = (startup: Startup, key: keyof Startup) =>
   startup[key] === undefined ? '' : seconds(startup[key]);
 
-const length = (milliseconds: number) =>
-  milliseconds < 60_000 ? seconds(milliseconds) : duration(milliseconds);
+function lasted({ durationMs, durationIsMinimum }: CallTrace): string {
+  const length = durationMs < 60_000 ? seconds(durationMs) : duration(durationMs);
+  return durationIsMinimum ? `at least ${length}` : length;
+}
 
 export function formatCall(result: CallTrace, now: number): string {
   const started = local(result.startedAt);
@@ -39,7 +41,7 @@ export function formatCall(result: CallTrace, now: number): string {
     headline(result, now),
     '',
     `Conversation ${result.conversationId}, started ${started.day} ${started.clock}, ` +
-      `${result.running ? 'running' : `lasted ${length(result.durationMs)}`}, ` +
+      `${result.running ? 'running' : `lasted ${lasted(result)}`}, ` +
       `provider ${result.provider ?? 'not recorded'}`,
     ...result.stages.map((entry) => stageLine(entry, now)),
   ];

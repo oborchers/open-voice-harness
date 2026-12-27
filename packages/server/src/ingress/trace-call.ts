@@ -55,6 +55,8 @@ export interface CallTrace {
   conversationId: string;
   startedAt: string;
   durationMs: number;
+  /** Nothing stored says when a part of the call ended. */
+  durationIsMinimum: boolean;
   provider: string | null;
   running: boolean;
   startup: Startup;
@@ -115,7 +117,7 @@ function assemble(source: CallSource, row: CallRow): CallTrace {
       ? []
       : ['No events are stored for this call. Events are deleted after 30 days.']),
     ...(row.endMissing
-      ? ['The end of this call is not recorded, so its length is a minimum.']
+      ? ['An end of this call was not observed, so its length is a minimum.']
       : []),
   ];
   return {
@@ -123,6 +125,7 @@ function assemble(source: CallSource, row: CallRow): CallTrace {
     conversationId: conversationId(row.sessionId),
     startedAt: new Date(row.startedMs).toISOString(),
     durationMs: row.durationMs,
+    durationIsMinimum: row.endMissing === true,
     provider: typeof (adapter ?? model) === 'string' ? String(adapter ?? model) : null,
     running: row.open,
     startup: startup(marks),
@@ -218,7 +221,12 @@ function callStages(row: CallRow, events: Event[], marks: Marks): Stage[] {
       sinceTap('provider_ready'),
     ),
     proven(['speech', 'caller speech observed'], speech?.time),
-    proven(['answer', 'model answered'], after.find(isAnswer)?.time, speech && code),
+    // Nothing ties output to what the caller said, so this claims only the order.
+    proven(
+      ['answer', 'model output after caller speech'],
+      after.find(isAnswer)?.time,
+      speech && code,
+    ),
     proven(['sound', 'model sound played on the device'], after.find(isSound)?.time),
   ];
 }

@@ -3585,9 +3585,11 @@ events. It names the call and grants nothing: ending a call needs the credential
 owner, and resuming it needs a separate token.
 
 The stages are call started, microphone opened, audio device prepared, provider ready,
-caller speech observed, model answered and model sound played on the device. An answer or a
-sound counts after the first sign of caller speech, so a greeting alone completes neither.
-While a call runs, a missing stage is `open`. Below the stages the command lists lost and restored connections, provider changes,
+caller speech observed, model output after caller speech and model sound played on the
+device. Output and sound count after the first sign of caller speech, so a greeting alone
+completes neither. Nothing ties output to what the caller said: the stage claims only the
+order. A length reads `at least` where an end of the call was not observed. While a call
+runs, a missing stage is `open`. Below the stages the command lists lost and restored connections, provider changes,
 model errors, microphone changes, failed typed replies and the end, then the tool calls of
 the call that the voice model asked for. The three start times are measured on the clock of the device alone and are not
 compared with server times.
@@ -3602,7 +3604,8 @@ trace. That is so for the first start in a browser and after a refused one.
 A successful `status`, `conversation_updates` or inbox read of a model records
 `content.fetched` with `callId` (the tool call) and `items`: per result, question or
 notice its `id`, `revision` and `path` (`agent_result`, `mcp_result`,
-`conversation_updates` or `inbox_tool`). It holds no text. It says what the result of that
+`conversation_updates`, `inbox_tool` or `task_request`, the open questions of a task). It
+holds no text. It says what the result of that
 call contained, not that the model took it. Reading in the app records nothing. A record
 that cannot be written changes nothing about the call.
 

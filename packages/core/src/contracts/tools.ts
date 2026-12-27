@@ -33,7 +33,8 @@ export type ResultImageKeeper = (data: string) => TranscriptAttachment;
 /** One stored result or message and its version. Never its text. */
 export type ContentRef = { id: string; revision: number };
 /** The reads with which a model fetches results and messages through a tool. */
-export type FetchPath = 'agent_result' | 'mcp_result' | 'conversation_updates' | 'inbox_tool';
+export type FetchPath =
+  'agent_result' | 'mcp_result' | 'conversation_updates' | 'inbox_tool' | 'task_request';
 /** One fetched item and the read that fetched it. */
 export type FetchedContent = ContentRef & { path: FetchPath };
 /** A read names what it put into the result of the current tool call. */

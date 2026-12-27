@@ -163,7 +163,7 @@ async function taskDetail(
   return {
     ...resultData(result),
     canSteer: ports.agents.canSteer(result),
-    ...taskRequests(ports.pending?.() ?? [], id),
+    ...taskRequests(ports.pending?.() ?? [], id, fetched),
     ...resultPage(result, offset, pageLength),
   };
 }
@@ -198,7 +198,7 @@ async function listTasks(ports: StatusPorts, offset: number, fetched?: Fetched) 
     tasks: page.tasks.map((result) => ({
       ...resultData(result, 240),
       canSteer: ports.agents.canSteer(result),
-      ...taskRequests(pending, result.taskId),
+      ...taskRequests(pending, result.taskId, fetched),
     })),
   };
 }
@@ -242,7 +242,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     ...(activity ? { activity: compactActivity(activity) } : {}),
   };
 }
-function taskRequests(pending: PendingInput[], id: TaskId) {
+function taskRequests(pending: PendingInput[], id: TaskId, fetched?: Fetched) {
   const requests = pending
     .filter((request) => request.taskId === id || request.relatedTaskId === id)
     .map((request) => ({
@@ -256,7 +256,12 @@ function taskRequests(pending: PendingInput[], id: TaskId) {
       ...(request.workingFolder ? { workingFolder: request.workingFolder } : {}),
       ...(request.approval ? { approval: { ...request.approval } } : {}),
     }));
-  return requests.length ? { requests } : {};
+  if (!requests.length) return {};
+  fetched?.(
+    'task_request',
+    requests.map(({ requestId }) => ({ id: requestId, revision: 0 })),
+  );
+  return { requests };
 }
 function compactActivity(activity: NonNullable<AgentResult['activity']>) {
   const toolCalls = [...activity.toolCalls].sort(

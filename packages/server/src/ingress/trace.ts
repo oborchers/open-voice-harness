@@ -186,8 +186,8 @@ function readMarks(source: TraceSource, { sessionId, call, task, deliveries }: S
 const modelAccepted = (stages: Stage[]) =>
   stages.some(({ key, status }) => key.endsWith('Accepted') && status === 'confirmed');
 
-function fetchable({ call, task, deliveries }: Subject): Set<string> {
-  const ids = [call?.id, task?.id, ...deliveries.map(({ message }) => message.id)];
+function fetchable({ call, task, request, deliveries }: Subject): Set<string> {
+  const ids = [call?.id, task?.id, request?.id, ...deliveries.map(({ message }) => message.id)];
   return new Set(ids.filter((id): id is NonNullable<typeof id> => id !== undefined));
 }
 

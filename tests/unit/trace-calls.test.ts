@@ -115,9 +115,9 @@ test('a model that does not answer is the first gap, open and then without evide
     w.ready();
     w.speaks();
     const id = w.list()[0]!.id;
-    expect(missing(w.read(id))).toBe('open: model answered');
+    expect(missing(w.read(id))).toBe('open: model output after caller speech');
     w.finish();
-    expect(missing(w.read(id))).toBe('no evidence: model answered');
+    expect(missing(w.read(id))).toBe('no evidence: model output after caller speech');
     expect(w.read(id).lastProof?.label).toBe('caller speech observed');
   } finally {
     w.close();
@@ -243,7 +243,8 @@ test('a call that a restart cut off does not run on', () => {
     w.f.time.advance(60_000);
     w.f.store.recordEvent(w.f.state().id, 'server.started', {});
     expect(w.read(id).running).toBeFalse();
-    expect(w.read(id).notes.join(' ')).toContain('The end of this call is not recorded');
+    expect(w.read(id).notes.join(' ')).toContain('its length is a minimum');
+    expect(trace(w.options, { calls: true })).toContain('at least ');
   } finally {
     w.close();
   }

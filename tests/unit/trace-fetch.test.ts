@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { conversationId } from '@ovh/core';
+import { parseId, type ContentRef } from '@ovh/core/contracts';
+import { status, type StatusPorts } from '../../packages/agents/src/status';
 import { trace } from '@ovh/server';
 import type { Trace } from '../../packages/server/src/ingress/trace';
 import { traceWorld } from './trace-fixture';
@@ -154,4 +156,25 @@ test('a typed read shows how the typed reply ended, and a background read no del
   } finally {
     w.close();
   }
+});
+
+test('the open questions that a task read hands over are named', async () => {
+  const task = parseId('task', 'task_00000000000000000000000001');
+  const request = { requestId: 'req_00000000000000000000000002', taskId: task, options: [] };
+  const ports = {
+    agents: {
+      status: () => Promise.resolve({ taskId: task, state: 'waiting_input', output: '' }),
+      canSteer: () => false,
+    },
+    pending: () => [request],
+  } as unknown as StatusPorts;
+  const named: [string, readonly ContentRef[]][] = [];
+  await status(
+    ports,
+    { id: task },
+    {
+      fetched: (path, items) => named.push([path, items]),
+    },
+  );
+  expect(named).toEqual([['task_request', [{ id: request.requestId, revision: 0 }]]]);
 });
