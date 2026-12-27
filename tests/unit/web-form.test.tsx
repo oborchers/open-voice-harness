@@ -11,6 +11,7 @@ const library: string = '../../apps/web/node_modules/react-dom/client';
 const { createRoot } = (await import(library)) as typeof import('react-dom/client');
 const { ApprovalCard } = await import('../../apps/web/ui/approval-card');
 const { approvalView } = await import('../../apps/web/state/approvals');
+const { formContent } = await import('../../apps/web/state/forms');
 
 const step = (work: () => void) =>
   act(async () => {
@@ -59,6 +60,13 @@ test('a question with a selection shows its titles and sends what is picked and 
   await step(() => inputs()[3]!.click());
   await step(() => inputs()[2]!.click());
   await write(document.querySelectorAll('textarea')[1]!, 'Docs too');
+  // An optional single choice can be taken back.
+  const clear = [...document.querySelectorAll('button')].find(
+    (node) => node.textContent === 'Clear choice',
+  )!;
+  await step(() => clear.click());
+  expect(clear.disabled).toBe(true);
+  await step(() => inputs()[1]!.click());
 
   // Closing the task list keeps what is filled in.
   await step(() => root.unmount());
@@ -98,4 +106,18 @@ test('a count limit is one short line', async () => {
   expect(await lines({ maxItems: 2 })).toEqual(['Choose up to 2']);
   expect(await lines({ minItems: 2 })).toEqual(['Choose at least 2']);
   expect(await lines({ minItems: 2, maxItems: 3 })).toEqual(['Choose 2 to 3']);
+});
+
+test('one field with choices is also answered in the input row, and a required list may be empty', () => {
+  const view = (schema: object) => {
+    const details = { requestedSchema: schema };
+    const data = { input: { question: 'Which?', options: [], details } };
+    return approvalView({ ...permission(), kind: 'input', data } as never)!;
+  };
+  const one = view({ properties: { database: { type: 'string', enum: ['SQLite'] } } });
+  expect(one.reply).toEqual({ field: 'database' });
+  expect(one.form).toHaveLength(1);
+  const list = { type: 'array', items: { type: 'string', enum: ['a'] } };
+  const required = view({ properties: { pick: list }, required: ['pick'] });
+  expect(formContent(required.form!, {})).toEqual({ pick: [] });
 });

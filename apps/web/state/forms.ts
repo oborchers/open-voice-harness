@@ -68,7 +68,9 @@ function filled(field: FormField, draft: FormDraft[string] | undefined): JsonVal
   if (field.kind === 'text') return draft?.written.trim() || undefined;
   const picked = field.options.filter((_, index) => draft?.picked.includes(index));
   if (field.kind === 'one') return picked[0]?.value;
-  return picked.length ? picked.map((option) => option.value) : undefined;
+  // A required list without a minimum may be answered with nothing picked.
+  const empty = field.required && !field.min;
+  return picked.length || empty ? picked.map((option) => option.value) : undefined;
 }
 /** The answer to send, or nothing while it is empty, incomplete or outside the counts. */
 export function formContent(

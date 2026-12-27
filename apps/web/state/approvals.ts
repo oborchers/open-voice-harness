@@ -95,7 +95,8 @@ export function approvalView(request: Request): ApprovalView | undefined {
   const choices = request.kind === 'permission' ? permissionChoices(input) : inputChoices(input);
   const open = request.kind === 'input' && !choices.length;
   const form = open ? formFields(fields(input['details'])['requestedSchema']) : undefined;
-  const written = open && !form ? reply(input) : undefined;
+  // One field stays answerable in the input row, also when the card shows its choices.
+  const written = open ? reply(input) : undefined;
   return {
     ...(written ? { reply: written } : {}),
     ...(form ? { form } : {}),

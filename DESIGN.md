@@ -73,9 +73,9 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 
 ### Questions of an agent
 
-- A question with a selection shows its choices in the card, by their titles: radio buttons for one, checkboxes for several. A written field of the same form sits under them. One button "Send answer" sends all of them, and it is inactive while nothing is filled in or a required field or a count is missing.
+- A question with a selection shows its choices in the card, by their titles: radio buttons for one, checkboxes for several. A written field of the same form sits under them. An optional single choice can be taken back with "Clear choice". One button "Send answer" sends all of them, and it is inactive while nothing is filled in or a required field or a count is missing.
 - A count limit is one short line ("Choose up to 2"). The raw form is not shown.
-- A question with one written field is answered in the card or in the input row. A form with a field that the screen cannot show says "Answer by voice".
+- A question with one field of text, with or without choices, can also be answered in the input row. A form with a field that the screen cannot show says "Answer by voice".
 
 ### Messages from other sessions
 

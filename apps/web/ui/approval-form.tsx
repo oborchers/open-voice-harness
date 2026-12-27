@@ -57,6 +57,15 @@ function Choice({
           </span>
         </label>
       ))}
+      {field.kind === 'one' && !field.required && (
+        <Button
+          variant="ghost"
+          disabled={!entry.picked.length}
+          onClick={() => change({ ...entry, picked: [] })}
+        >
+          Clear choice
+        </Button>
+      )}
     </fieldset>
   );
 }
