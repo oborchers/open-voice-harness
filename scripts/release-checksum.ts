@@ -28,8 +28,10 @@ export const checksumFiles = {
     'packages/server/src/ingress/attention-playback.ts',
     'packages/server/src/ingress/audio.ts',
     'packages/server/src/ingress/call/*.ts',
+    'packages/server/src/ingress/local-time.ts',
     'packages/server/src/ingress/rtc-relay.ts',
     'packages/server/src/ingress/typed-*.ts',
+    'packages/server/src/ingress/unheard-answer.ts',
     'packages/server/src/ingress/voice-*.ts',
   ],
   flows: [
