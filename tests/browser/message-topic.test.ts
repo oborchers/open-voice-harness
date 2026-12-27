@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit, type Page } from 'playwright';
-import type { ConversationSelection } from '@ovh/core/contracts';
+import type { ConversationSelection, InboxStatus } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 
@@ -105,8 +105,17 @@ for (const [name, engine] of [
         expect((await sentence.boundingBox())!.y).toBeLessThan((await text.boundingBox())!.y);
         await shot(page, 'open');
 
+        // What the conversation showed counts as read. Wait for that, so that the inbox does not
+        // move rows between its two sides under the reader.
+        const unread = async () => {
+          const response = await fetch(new URL('v1/inbox/status', runtime.url));
+          return ((await response.json()) as InboxStatus).unreadCount;
+        };
+        for (let tries = 0; (await unread()) && tries < 150; tries++) await Bun.sleep(50);
+        expect(await unread()).toBe(0);
         await page.getByRole('button', { name: /^More/ }).tap();
         await page.getByRole('menuitem', { name: /^Inbox/ }).tap();
+        await page.getByRole('tab', { name: /^Read/ }).tap();
         await page.getByRole('tab', { name: /^Notices/ }).tap();
         const list = page.getByRole('list', { name: 'Inbox items' });
         const row = list.getByRole('button', { name: /tiler comes/ });
