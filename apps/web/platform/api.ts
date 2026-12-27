@@ -7,7 +7,7 @@ import type {
 } from '@ovh/core/contracts';
 import { ApiError, base, base64, failure, jsonResponse } from './api-http';
 import { capabilityApi, mcpSettingsApi, secretApi, voiceSettingsApi } from './api-settings';
-import { callControlApi, conversationReads } from './api-conversations';
+import { callControlApi, conversationReads, conversationSelectionApi } from './api-conversations';
 import type { Api } from './api-types';
 
 export { ApiError } from './api-http';
@@ -22,12 +22,6 @@ async function saveSetup(fetch: typeof globalThis.fetch, input: SetupInput): Pro
   });
   if (!response.ok) throw await failure(response);
   return (await response.json()) as SetupResult;
-}
-
-/** The set flags as query parameters. */
-function withFlags(path: string, flags: Record<string, boolean | undefined>): string {
-  const set = Object.keys(flags).filter((name) => flags[name]);
-  return set.length ? `${path}?${set.map((name) => `${name}=true`).join('&')}` : path;
 }
 
 export function httpApi(
@@ -73,11 +67,8 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
-    create: (reuseEmpty, unlessCallRunning) =>
-      json(withFlags(base, { reuseEmpty, unlessCallRunning }), 'POST'),
+    ...conversationSelectionApi(json),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
-    resume: (id, unlessCallRunning) =>
-      json(withFlags(`${base}/${id}/resume`, { unlessCallRunning }), 'POST'),
     async remove(id) {
       const response = await request(`${base}/${id}`, 'DELETE');
       if (response.status === 409) {

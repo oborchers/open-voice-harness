@@ -936,6 +936,29 @@ test('a hangup while the microphone opens ends the call and starts nothing later
   expect(f.counts.creates).toBe(1);
 });
 
+test('the offer of an ended start that fails late does not end the next call', async () => {
+  const f = fixture();
+  f.selectBeside();
+  let refuse!: (error: Error) => void;
+  f.deferOffer(new Promise((_resolve, reject) => (refuse = reject)));
+  f.deferPrepare(new Promise(() => {}));
+  void f.client.start();
+  await settle();
+  f.network.open();
+  f.network.data(JSON.stringify(welcome));
+  f.network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 1 }));
+  await settle();
+  await f.client.finish();
+  void f.client.start();
+  await settle();
+  f.network.open();
+  refuse(new Error('denied'));
+  await settle();
+  expect(f.states.at(-1)).toBe('starting');
+  expect(f.counts).toMatchObject({ creates: 2, closes: 1 });
+  await f.client.finish();
+});
+
 test('client retries past the old ceiling until canceled; takeover stays terminal', async () => {
   const f = fixture();
   await f.start();

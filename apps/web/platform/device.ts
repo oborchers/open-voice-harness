@@ -115,14 +115,15 @@ export class BrowserDevice implements VoiceDevice {
     // The dialing sound waits, so a phone switches its audio over to the microphone first.
     if (this.dialing) this.dial();
     await Promise.all([processor, this.environment.audioOutput ? this.routeContext() : undefined]);
-    if (this.closed) return;
+    // A hangup releases the microphone while its last sound still plays.
+    if (this.closed || !this.stream) return;
     this.processor = this.environment.node(this.context);
     this.processor.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => {
       if (!this.closed && data.type === 'vad') this.detector?.process(data.frame);
     };
     this.processor.connect(this.context.destination);
     this.capturing = true;
-    attach(this, this.stream!);
+    attach(this, this.stream);
     this.unwatch = this.environment.watchDevices?.(() => changeDevice(this, 'devicechange'));
     this.events.startup?.('device_prepared');
     // The welcome can be here first, and it reported no microphone yet.

@@ -31,6 +31,8 @@ export interface ConversationControl {
   remove(id: SessionId): void;
   prepareDelete?(id: SessionId): (() => void) | undefined;
 }
+/** The expected refusal of a selection that would take a running call over. */
+class CallRunning extends Conflict {}
 export class ConversationBusy extends Conflict {
   constructor(readonly tasks: Task[]) {
     super('Conversation has unfinished agent tasks');
@@ -203,6 +205,36 @@ function reusable({ store, control, attachments }: ConversationApiOptions, id: S
   return store.conversations.unused(id) && !control.callRunning() && !attachments?.holds(id);
 }
 
+/** Creates or resumes a conversation and selects it. */
+function selectConversation(
+  options: ConversationApiOptions,
+  url: URL,
+  operation: string,
+  id: ConversationId | undefined,
+) {
+  const { store, folder, control } = options;
+  const selection = (session: SessionId) => {
+    options.liveReady();
+    return voiceSelection(store, folder, session);
+  };
+  // A client without a microphone must not take a running call over. Asked inside the mutation, so
+  // that a retry of a request that was accepted still gets its answer.
+  if (url.searchParams.get('unlessCallRunning') === 'true' && control.callRunning())
+    throw new CallRunning('A call is running');
+  if (operation === 'POST:resume') {
+    const { sessionId } = store.conversations.get(folder, id!);
+    control.select(sessionId);
+    return selection(sessionId);
+  }
+  const current = control.current();
+  if (url.searchParams.get('reuseEmpty') === 'true' && reusable(options, current))
+    return selection(current);
+  const session = store.create(folder);
+  control.select(session.id);
+  listsChanged(store, session.id);
+  return selection(session.id);
+}
+
 function mutateConversation(
   options: ConversationApiOptions,
   request: Request,
@@ -212,13 +244,6 @@ function mutateConversation(
 ) {
   const { store, folder, control } = options;
   const reuse = operation === 'POST:collection' && url.searchParams.get('reuseEmpty') === 'true';
-  const selection = (id: SessionId) => {
-    options.liveReady();
-    return voiceSelection(store, folder, id);
-  };
-  // A client that has no microphone yet must not take a running call over. Nothing changes.
-  if (url.searchParams.get('unlessCallRunning') === 'true' && control.callRunning())
-    return Response.json({ error: 'A call is running', code: 'call_running' }, { status: 409 });
   let removed: SessionId | undefined, replacement: SessionId | undefined;
   let rollback: (() => void) | undefined;
   let result: unknown;
@@ -228,19 +253,8 @@ function mutateConversation(
       request.headers.get('idempotency-key') ?? '',
       reuse ? 'POST:reuseEmpty' : request.method,
       () => {
-        if (operation === 'POST:collection') {
-          const current = control.current();
-          if (reuse && reusable(options, current)) return selection(current);
-          const session = store.create(folder);
-          control.select(session.id);
-          listsChanged(store, session.id);
-          return selection(session.id);
-        }
+        if (operation !== 'DELETE:item') return selectConversation(options, url, operation, id);
         const conversation = store.conversations.get(folder, id!);
-        if (operation === 'POST:resume') {
-          control.select(conversation.sessionId);
-          return selection(conversation.sessionId);
-        }
         const tasks = store.snapshot(conversation.sessionId).tasks;
         if (tasks.length) throw new ConversationBusy(tasks);
         if (store.typed.pending(conversation.sessionId))
@@ -259,6 +273,8 @@ function mutateConversation(
     );
   } catch (error) {
     rollback?.();
+    if (error instanceof CallRunning)
+      return Response.json({ error: error.message, code: 'call_running' }, { status: 409 });
     throw error;
   }
   if (replacement) control.select(replacement);

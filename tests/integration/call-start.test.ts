@@ -77,6 +77,20 @@ test('a running call is neither selected away nor replaced for a client without 
   await call.closed;
 });
 
+test('a retry of an accepted selection keeps its answer while a call runs', async () => {
+  const f = start();
+  const accepted = () =>
+    fetch(f.app.url + base + '?reuseEmpty=true&unlessCallRunning=true', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'tap' },
+    });
+  const first = (await (await accepted()).json()) as ConversationSelection;
+  await client(f.app.url, cleanup);
+  const retry = await accepted();
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toEqual(first);
+});
+
 test('two starts hung up before the microphone leave one empty conversation', async () => {
   const f = start();
   const first = await f.create('&unlessCallRunning=true');

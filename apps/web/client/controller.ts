@@ -85,8 +85,11 @@ export class VoiceClient implements ClientContext {
       this.link = new Reconnect(this.ports, {
         open: () => this.opened(token),
         data: (value) => {
-          if (token === this.token)
-            void receive(this, value, token).catch(() => this.finish('error'));
+          if (token !== this.token) return;
+          // An ended call that fails late must not end the one that followed it.
+          void receive(this, value, token).catch(() =>
+            token === this.token ? this.finish('error') : undefined,
+          );
         },
         lost: () => {
           if (token !== this.token) return;
