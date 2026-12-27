@@ -258,7 +258,7 @@ export function createCall(
   options: Omit<CallEffects, 'health' | 'running' | 'key' | 'output' | 'context'> = {},
 ): Call {
   const { mobile, record, memory = microphoneMemory } = options;
-  const selections = startSelections(memory);
+  const selections = startSelections(memory, options.scheduler);
   let pending: Selection = (microphone) => microphone;
   let attempt = 0;
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };

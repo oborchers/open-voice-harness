@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { ApiError } from '../../apps/web/platform/api';
 import { startSelections } from '../../apps/web/platform/start-selection';
+import { virtualTime } from './time';
 
 const settle = () => Bun.sleep(0);
 const callRunning = new ApiError(409, 'A call is running', 'call_running');
@@ -127,4 +128,30 @@ test('the late selection of an ended start never follows the one of a newer star
   attempt = 4;
   await begin(3, Promise.resolve());
   expect(log).toHaveLength(4);
+});
+
+test('a selection that never ends holds a newer start back only briefly', async () => {
+  const time = virtualTime();
+  const start = startSelections({ allowed: () => true, write() {} }, time.scheduler);
+  const log: string[] = [];
+  const begin = (name: string, answer: Promise<void>) =>
+    start(
+      () => {
+        log.push(name);
+        return answer;
+      },
+      () => true,
+      false,
+    )(Promise.resolve());
+  void begin('hung', new Promise(() => {}));
+  await settle();
+  const next = begin('next', Promise.resolve());
+  await settle();
+  expect(log).toEqual(['hung']);
+  time.advance(2000);
+  await next;
+  expect(log).toEqual(['hung', 'next']);
+  // Nothing hangs before this one, so it leaves no timer behind.
+  await begin('third', Promise.resolve());
+  expect(time.pending).toBe(0);
 });

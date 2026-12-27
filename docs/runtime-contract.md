@@ -3144,7 +3144,8 @@ creates no conversation. These rules hold either way:
   `unlessCallRunning=true`. The server answers 409 with code `call_running` and changes nothing
   while a call runs in the folder, and the browser then continues after the microphone.
 - The selections of one page run one after another, and an ended start sends none, so a late answer
-  never selects over a newer start.
+  never selects over a newer start. A newer start waits at most 2 seconds for the previous one, so a
+  request that hangs on a changing network does not hold the next call back.
 - A start that fails at the microphone or the device sends `finish` after its hello, also before
   the welcome. A lost network and a reloaded page keep the call as before.
 
