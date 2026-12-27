@@ -348,6 +348,9 @@ export class AgentTasks extends TaskLifecycle {
     const silenceMs = this.targets.get(this.task(taskId).data.agent)?.mailbox?.silenceMs;
     if (silenceMs) this.mailbox.heard(taskId, silenceMs);
   }
+  turn(taskId: TaskId, turn: string): void {
+    this.mailbox.turn(taskId, turn);
+  }
   report(taskId: TaskId, outcome: 'completed' | 'failed' | 'unknown', text: string) {
     this.mailbox.report(taskId, outcome, text);
     return this.result(taskId);

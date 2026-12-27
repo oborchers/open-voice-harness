@@ -125,6 +125,7 @@ export class MessageMcp {
             key: request.headers.get('idempotency-key') ?? '',
             signal: lifetime.signal,
             correlation: crypto.randomUUID(),
+            request: String(call.id),
           });
           await send({ jsonrpc: '2.0', id: call.id, result });
         } catch (error) {

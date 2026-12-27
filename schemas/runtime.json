@@ -5564,6 +5564,56 @@
       },
       "required": ["holder"]
     },
+    "AgentTurnInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "type": "string",
+          "enum": ["start", "end"],
+          "description": "start when the session received input, end when its turn ends."
+        },
+        "holder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A stable identifier of this session. It is no secret and grants nothing."
+        },
+        "turn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Identifier of the current turn. A continued turn keeps it."
+        },
+        "text": {
+          "type": "string",
+          "description": "At start the input, at end the last reply of the session. Text that belongs to no task is discarded."
+        },
+        "take": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Command that lets this session take tasks. Omit it except at start."
+        },
+        "automatic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "How input begins that the program writes itself. Omit it when the program writes none."
+        },
+        "background": {
+          "type": "string",
+          "description": "JSON list of the background work that still runs, each with an id. Omit it when the program reports none."
+        },
+        "context_event": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Hand a task over as additional context of this hook event. Omit it to block the stop with the task as reason."
+        }
+      },
+      "required": ["event", "holder", "turn", "text"]
+    },
     "AgentTakeResult": {
       "type": "object",
       "additionalProperties": false,
@@ -11111,9 +11161,10 @@
           "properties": {
             "sender": { "type": "string" },
             "until": { "type": "string", "format": "date-time" },
-            "takenBy": { "type": "string" }
+            "takenBy": { "type": "string" },
+            "turn": { "type": "string" }
           },
-          "tsType": "{ sender: string; until?: string; takenBy?: string }",
+          "tsType": "{ sender: string; until?: string; takenBy?: string; turn?: string }",
           "description": "Set for a task that a session takes itself: when its waiting ends and which credential took it."
         }
       },
@@ -13634,6 +13685,12 @@
     "agent_report": {
       "input": "AgentReportInput",
       "description": "Answer the task you took, once. Repeating the same answer changes nothing."
+    }
+  },
+  "x-hook-tools": {
+    "agent_turn": {
+      "input": "AgentTurnInput",
+      "description": "Called by the session hooks of the OVH package, never by a model. The result is the hook reply."
     }
   }
 }

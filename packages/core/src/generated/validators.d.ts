@@ -107,6 +107,7 @@ export function AgentWorkingFolderInput(data: unknown): data is import('../contr
 export function AgentWorkingFolder(data: unknown): data is import('../contracts/generated').AgentWorkingFolder;
 export function AgentTaskInput(data: unknown): data is import('../contracts/generated').AgentTaskInput;
 export function AgentTakeInput(data: unknown): data is import('../contracts/generated').AgentTakeInput;
+export function AgentTurnInput(data: unknown): data is import('../contracts/generated').AgentTurnInput;
 export function AgentTakeResult(data: unknown): data is import('../contracts/generated').AgentTakeResult;
 export function TakenAgentTask(data: unknown): data is import('../contracts/generated').TakenAgentTask;
 export function AgentReportInput(data: unknown): data is import('../contracts/generated').AgentReportInput;

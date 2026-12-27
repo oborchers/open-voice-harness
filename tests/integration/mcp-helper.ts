@@ -6,6 +6,7 @@ export function post(
   params: Record<string, unknown> = {},
   tasks = true,
   headers: Record<string, string> = {},
+  id = 1,
 ) {
   const name = params['name'] ?? params['taskId'];
   return fetch(url + 'mcp', {
@@ -20,7 +21,7 @@ export function post(
     },
     body: JSON.stringify({
       jsonrpc: '2.0',
-      id: 1,
+      id,
       method,
       params: {
         ...params,

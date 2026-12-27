@@ -1,6 +1,12 @@
 import { parseAgentReportInput, parseAgentTakeInput, jobPrincipal } from '@ovh/core';
 import type { MailboxTaker } from '@ovh/core';
-import type { AgentReportInput, AgentReportResult, AgentTakeResult } from '@ovh/core/contracts';
+import type {
+  AgentReportInput,
+  AgentReportResult,
+  AgentTakeResult,
+  AgentTurnInput,
+  TakenAgentTask,
+} from '@ovh/core/contracts';
 import { validIdentity, type RequestIdentity } from './credentials';
 import { revoked } from './api-errors';
 import type { MailboxCaller } from './mcp-jobs';
@@ -12,6 +18,13 @@ export interface AgentMailbox {
   agentFor(sender: string): string | undefined;
   take(agent: string, by: MailboxTaker, holder: string): AgentTakeResult;
   report(agent: string, input: AgentReportInput): AgentReportResult;
+  /** One moment of a hooked session's turn. Returns the task that is handed to it now. */
+  turn(
+    agent: string,
+    by: MailboxTaker,
+    input: AgentTurnInput,
+    request: string,
+  ): TakenAgentTask | undefined;
 }
 
 export const mailboxToolName = (name: unknown): boolean =>

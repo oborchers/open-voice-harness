@@ -68,6 +68,7 @@ export function deferredServices(services: () => SharedServices): SharedServices
       agentFor: (sender) => services().mailbox.agentFor(sender),
       take: (...args) => services().mailbox.take(...args),
       report: (...args) => services().mailbox.report(...args),
+      turn: (...args) => services().mailbox.turn(...args),
     },
   };
 }

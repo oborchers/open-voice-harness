@@ -1,4 +1,5 @@
 import type { AgentTasks, MailboxTaker, Store } from '@ovh/core';
+import { agentTurn } from './agent-turn';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AgentReportInput,
@@ -24,6 +25,21 @@ interface MailboxPorts {
 
 /** Hands the waiting tasks of a folder to the sessions of their agent. */
 export function agentMailbox(ports: MailboxPorts): AgentMailbox {
+  const mailbox = takeAndReport(ports);
+  return {
+    ...mailbox,
+    turn: agentTurn({
+      store: ports.store,
+      folder: ports.folder,
+      noAnswer: ports.profile.strings['agent_no_answer'] ?? '',
+      take: (...args) => mailbox.take(...args).task,
+      agents: (task, operation) =>
+        ports.use(task.sessionId, (runtime) => operation(runtime.agentControl.agents)),
+    }),
+  };
+}
+
+function takeAndReport(ports: MailboxPorts): Omit<AgentMailbox, 'turn'> {
   const { store, folder } = ports;
   const id = (task: Task) => parseId('task', task.id);
   return {
