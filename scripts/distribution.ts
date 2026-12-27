@@ -15,6 +15,13 @@ export function nativeTarget(): DistributionTarget {
   return target as DistributionTarget;
 }
 
+/** Leave out macOS file attributes. GNU tar on Linux warns about each one while unpacking. */
+export function writeArchive(archive: string, directory: string, files: string[]): void {
+  run(['tar', '--no-xattrs', '-czf', archive, '-C', directory, ...files], {
+    env: { COPYFILE_DISABLE: '1' },
+  });
+}
+
 export async function distribution(
   target: DistributionTarget,
   { output = resolve('dist/distribution'), tag = Bun.env.OVH_RELEASE_TAG } = {},
@@ -75,7 +82,7 @@ export async function distribution(
   for (const pattern of ['web/vad/*', 'web/ort/*', 'web/pdf/**', 'web/earcons/*', 'web/cmaps/*'])
     files.push(...new Bun.Glob(pattern).scanSync(directory));
   const archive = resolve(output, `ovh-${target}.tar.gz`);
-  run(['tar', '-czf', archive, '-C', directory, ...files]);
+  writeArchive(archive, directory, files);
   const hash = createHash('sha256')
     .update(await Bun.file(archive).bytes())
     .digest('hex');

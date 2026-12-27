@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import { Database } from 'bun:sqlite';
 import {
@@ -30,6 +30,12 @@ const key = 'fixture-command-key';
 const catalog = 'https://api.openai.com/v1/models';
 const geminiCatalog = 'https://generativelanguage.googleapis.com/v1beta/models';
 const listed = { data: [{ id: 'gpt-live-1.2' }, { id: 'gpt-6-luna' }] };
+
+// A key in the developer's shell would add the question about it.
+beforeEach(() => {
+  env('OPENAI_API_KEY', undefined);
+  env('GEMINI_API_KEY', undefined);
+});
 
 afterEach(() => {
   cleanup.reverse().forEach((close) => close());
@@ -67,7 +73,7 @@ function browserStub(root: string) {
   return marker;
 }
 
-function ttyChoice(choice: string, secret: string) {
+function ttyChoice(choice: string, secret: string, useVariable = '') {
   const original = Object.getOwnPropertyDescriptor(process, 'stdin')!;
   const input = Object.assign(new EventEmitter(), {
     isTTY: true,
@@ -82,6 +88,8 @@ function ttyChoice(choice: string, secret: string) {
   const output = spyOn(process.stderr, 'write').mockImplementation((chunk) => {
     if (String(chunk).includes('Choose the service for voice, text, titles and summaries'))
       queueMicrotask(() => input.emit('data', Buffer.from(choice + '\r')));
+    if (String(chunk).endsWith('from this environment? [Y/n]: '))
+      queueMicrotask(() => input.emit('data', Buffer.from(useVariable + '\r')));
     if (String(chunk) === 'Secret: ')
       queueMicrotask(() => input.emit('data', Buffer.from(secret + '\r')));
     return true;
@@ -626,6 +634,59 @@ test('setup reports private file fallback and requires a local terminal for new 
   expect(readFileSync(join(path, 'profiles/default/profile.toml'), 'utf8')).toContain(
     'secret_store = "file"',
   );
+});
+
+for (const [choice, variable, provider, reply] of [
+  ['', 'OPENAI_API_KEY', 'gpt-live', listed],
+  [
+    '2',
+    'GEMINI_API_KEY',
+    'gemini-live',
+    {
+      models: [
+        { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
+      ],
+    },
+  ],
+] as const) {
+  test(`setup offers ${variable} and saves its reference without the value`, async () => {
+    const path = home();
+    const { output: prompts } = ttyChoice(choice, '');
+    env(variable, key);
+    const output = logs();
+    catalogMock(() => Response.json(reply));
+    await main(['setup', '--home', path]);
+    const profile = readFileSync(join(path, 'profiles/default/profile.toml'), 'utf8');
+    expect(profile).toContain(`adapter = "${provider}"`);
+    expect(profile).toContain(`api_key = "env:${variable}"`);
+    expect(output()).toContain(`OVH reads the API key from ${variable}.`);
+    const shown = prompts.mock.calls.flat().join('') + output();
+    expect(shown).not.toContain('Secret: ');
+    expect(shown + profile).not.toContain(key);
+  });
+}
+
+test('setup asks for another key when the environment one is declined', async () => {
+  const path = home();
+  ttyChoice('', key, 'n');
+  env('OPENAI_API_KEY', 'fixture-environment-key');
+  const bodies: unknown[] = [];
+  const send = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      (_url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+        bodies.push(JSON.parse(init!.body as string));
+        return Promise.reject(new Error('offline'));
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  );
+  cleanup.push(() => send.mockRestore());
+  await setupFails(path, 'Could not complete local setup');
+  expect(bodies).toEqual([{ provider: 'gpt-live', key }]);
+  ttyChoice('', key, 'maybe');
+  env('OPENAI_API_KEY', 'fixture-environment-key');
+  await setupFails(path, 'Invalid choice');
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 test('setup sends its key directly to loopback and reports a transport failure safely', async () => {
