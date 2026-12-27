@@ -3,7 +3,7 @@ import type { Call, Record as StateRecord, SessionId, ToolCallData } from '../co
 export interface ToolCallStorePort {
   transaction<T>(work: () => T): T;
   record(id: string): StateRecord | undefined;
-  putRecord(record: StateRecord): void;
+  putRecord(record: Call): void;
   callByKey(
     id: SessionId,
     input: Pick<ToolCallData, 'taskId' | 'scope' | 'providerCallId'>,
@@ -13,7 +13,7 @@ export interface ToolCallStorePort {
 
 export interface OrphanCallStorePort {
   remoteMcp: { orphans(folder: string, loaded: readonly SessionId[]): Call[] };
-  putRecord(record: StateRecord): void;
+  putRecord(record: Call): void;
 }
 
 export interface TaskToolResultsPort {

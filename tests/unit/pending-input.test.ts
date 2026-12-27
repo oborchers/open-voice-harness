@@ -341,3 +341,17 @@ test('REST repeats the accepted answer with 200 and returns 409 for a different 
     s.store.close();
   }
 });
+
+test('an opened request is only stored: nothing waits for it or announces it', () => {
+  const s = setup();
+  const requestId = parseId('req', s.ids.next('req'));
+  const signals = s.signals.length;
+  s.inputs.open({ ...s.input, requestId });
+  expect(s.store.record(requestId)).toMatchObject({
+    state: 'open',
+    data: { answer: null, forward_failed: false },
+  });
+  expect(s.inputs.list()).toEqual([s.input]);
+  expect(s.signals).toHaveLength(signals);
+  s.inputs.close();
+});

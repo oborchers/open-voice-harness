@@ -15,6 +15,7 @@ type DeliveredInbox = ProjectInboxStorePort['inbox'] &
 
 export type ComposedMessagePorts<Owner> = MessageRuntimePorts<Owner> & {
   store: MessageStorePort &
+    Pick<AgentTaskStorePort, 'putRecord'> &
     ProjectInboxStorePort &
     ConversationUpdatesStorePort & {
       inbox: DeliveredInbox;

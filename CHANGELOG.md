@@ -10,13 +10,17 @@
 ### API
 
 - The configuration field `profile.voice_agent_targets`, which only kept the limit of client delegation, is gone. Use `profile.tools.enabled` and `profile.agent_jobs.agents`.
-
 ### Release checks
 
 - A recorded result of the live core flows goes stale only with code or default values of its own provider and flow. All results recorded before are stale.
 - An exception of the release check names its version and counts for no other one.
 - Results are recorded only from a clean checkout.
 - A manual run of the release workflow only warns about open checks, so the release can be rehearsed and installed before the paid check. A tag still stops.
+
+### Internal
+
+- The rules for calls and for typed messages are listed in one place, each with the paths that read it. No instruction changed.
+- Requests and agent tasks are written by their owners only, no longer by the message code. Each domain's write port takes its own records, and the type check fails for any other. No change in behaviour.
 
 ## v0.15.0
 

@@ -14,7 +14,7 @@ import { imageFiles } from './images';
 interface ArtifactStorePort {
   record(id: string): StateRecord | undefined;
   matchRecords<T extends StateRecord>(id: SessionId, predicate: string): T[];
-  putRecord(record: StateRecord): void;
+  putRecord(record: Artifact): void;
   transaction<T>(work: () => T): T;
 }
 
