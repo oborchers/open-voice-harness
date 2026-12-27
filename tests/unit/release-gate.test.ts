@@ -3,14 +3,9 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import {
-  changedParts,
-  checksum,
-  checksums,
-  setupDefaults,
-  type Checksum,
-} from '../../scripts/release-checksum';
+import { changedParts, checksum, checksums, type Checksum } from '../../scripts/release-checksum';
 import { adapterFiles, commonFiles, connectionFiles, flowFiles } from '../../scripts/release-files';
+import { liveAdapterDefinitions } from '@ovh/live';
 import { gate, liveProviders } from '../../scripts/release-gate';
 import { record, type Report, type SlotResult } from '../../scripts/release-results';
 import { coreFlows, coreSlots, flowRuns, type FlowRun } from '../live/tool-choice/flows';
@@ -353,7 +348,7 @@ function tree(root: string) {
     writeFileSync(join(root, path), text);
   };
   const patterns = [commonFiles, adapterFiles, flowFiles].flatMap((lists) =>
-    (Object.values(lists) as string[][]).flat(),
+    Object.values<string[]>(lists).flat(),
   );
   for (const pattern of [...patterns, ...connectionFiles])
     put(pattern.replace('{ts,js}', 'ts').replace('**/', '').replaceAll('*', 'x'), pattern);
@@ -458,17 +453,39 @@ test('a change of a model list leaves every result valid', () => {
   expect(stale).toEqual([]);
 });
 
-test('another default model or setting makes the results of that provider stale', () => {
+/** Changed in place, as an edit of the product would, so the checksum reads it by itself. */
+function geminiProduct() {
+  const definition = liveAdapterDefinitions().find(
+    ({ descriptor }) => descriptor.id === 'gemini-live',
+  )!;
+  const model = definition.descriptor.settings.find(({ key }) => key === 'model')!;
+  return {
+    model: model as { default?: string; options?: readonly { value: string; label: string }[] },
+    settings: definition.setup!.settings as Record<string, unknown>,
+  };
+}
+
+test('another default of the product makes that provider stale, a longer model list does not', () => {
   folder((root) => {
     tree(root);
-    const defaults = setupDefaults('gemini-live');
-    const before = checksum('gemini-live', 'own', root, defaults);
-    for (const changed of [
-      { ...defaults, resolved: { ...defaults.resolved, connection: { model: 'gemini-next' } } },
-      { ...defaults, settings: { ...defaults.settings, silenceDurationMs: 500 } },
-    ])
-      expect(changedParts(before, checksum('gemini-live', 'own', root, changed))).toEqual([
-        'defaults',
-      ]);
+    const of = () => providerIds.map((provider) => checksum(provider, 'own', root));
+    const before = of();
+    const changed = () => of().map((now, i) => changedParts(before[i]!, now));
+    const { model, settings } = geminiProduct();
+    const was = { ...model };
+    const silence = settings['silenceDurationMs'];
+    try {
+      model.options = [...was.options!, { value: 'gemini-next', label: 'Next' }];
+      expect(changed()).toEqual([[], []]);
+      settings['silenceDurationMs'] = 500;
+      expect(changed()).toEqual([[], ['defaults']]);
+      settings['silenceDurationMs'] = silence;
+      model.default = 'gemini-next';
+      expect(changed()).toEqual([[], ['defaults']]);
+    } finally {
+      Object.assign(model, was);
+      settings['silenceDurationMs'] = silence;
+    }
+    expect(changed()).toEqual([[], []]);
   });
 });
