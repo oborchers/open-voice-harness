@@ -511,6 +511,131 @@ test('Undo takes back the shown revision and says when it could not', async () =
   expect(panel()?.textContent).toContain('Couldn’t undo the change.');
 });
 
+const diagram = JSON.stringify({
+  nodes: { you: 'You', ovh: 'OVH', session: 'Session' },
+  steps: [
+    { title: 'You ask', text: 'You say it aloud.', flows: ['you>ovh: task'] },
+    { title: 'It is taken', flows: ['ovh>session: oldest', 'session>ovh'], off: ['you'] },
+  ],
+});
+const fence = (source: string) => `\`\`\`ovh-steps\n${source}\n\`\`\``;
+const walk = `## Way\n\n${fence(diagram)}\n\n${fence(diagram)}`;
+function walking(data: Partial<Artifact['data']> = {}): Artifact {
+  const base = artifact(1);
+  return { ...base, data: { ...base.data, text: walk, ...data } };
+}
+const counter = () => document.querySelector('.steps [role="status"]')?.textContent;
+const boxes = (state: string) =>
+  [...document.querySelectorAll(`.steps-node[data-${state}]`)].map((node) => node.textContent);
+
+test('a shown text draws its first diagram and a tap moves at once on every button', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = walking();
+  await render(app);
+  await report(app, walking());
+  expect(document.querySelectorAll('.steps')).toHaveLength(1);
+  // The second block stays code.
+  expect(panel()!.querySelectorAll('.code-block')).toHaveLength(1);
+  expect(counter()).toBe('Step 1 of 2: You ask');
+  expect(boxes('on')).toEqual(['You', 'OVH']);
+  expect(boxes('hidden')).toEqual(['Session']);
+  expect(named('Previous step')?.getAttribute('aria-disabled')).toBe('true');
+
+  await click('Next step');
+  expect(app.log).toContain('artifact open');
+  expect(counter()).toBe('Step 2 of 2: It is taken');
+  expect(boxes('off')).toEqual(['You']);
+  expect(named('Next step')?.getAttribute('aria-disabled')).toBe('true');
+  await click('Replay step');
+  expect(counter()).toBe('Step 2 of 2: It is taken');
+  await click('Previous step');
+  expect(counter()).toBe('Step 1 of 2: You ask');
+});
+
+test('the words of a step can be hidden and a screen reader keeps them', async () => {
+  const app = fakes();
+  await render(app);
+  await report(app, walking({ place: { step: 9 } }));
+  // A diagram with fewer steps shows its last.
+  expect(counter()).toBe('Step 2 of 2: It is taken');
+  const words = () => document.querySelector('.steps-words')!;
+  expect(words().closest('.sr-only')).toBeNull();
+  expect(words().textContent).toContain('OVH →  to Session: oldest');
+  await click('Hide text');
+  expect(app.env.values.get('ovh.stepsText')).toBe('false');
+  expect(words().closest('.sr-only')).not.toBeNull();
+  expect(document.querySelector('.steps-legend')?.textContent).toBe('1 oldest');
+  await click('Show text');
+  expect(document.querySelector('.steps-legend')).toBeNull();
+});
+
+test('the enlarged diagram has the same keys', async () => {
+  const app = fakes();
+  app.artifacts[id(1)] = walking();
+  await render(app);
+  await report(app, walking());
+  await click('Enlarge diagram');
+  const dialog = () => document.querySelector('[role="dialog"]');
+  expect(dialog()?.querySelectorAll('.steps-node')).toHaveLength(3);
+  await push(() => dialog()!.querySelector<HTMLButtonElement>('[aria-label="Next step"]')!.click());
+  expect(dialog()?.textContent).toContain('It is taken');
+  await push(() => dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+  expect(dialog()).toBeNull();
+  expect(counter()).toBe('Step 2 of 2: It is taken');
+});
+
+test('a stored block that cannot be drawn stays code, and so does one in the conversation', async () => {
+  const app = fakes();
+  app.histories[conversationId(1)] = [entry(1, 1, 'agent', fence(diagram))];
+  await render(app);
+  await report(app, walking({ text: fence('{"nodes":{}}') }));
+  expect(document.querySelector('.steps')).toBeNull();
+  expect(panel()!.querySelector('.code-block')).not.toBeNull();
+  expect(log().querySelector('.code-block')).not.toBeNull();
+});
+
+test('a passage that was asked for is gone to once and reported as no change', async () => {
+  lookable();
+  const app = fakes();
+  await render(app);
+  const timed: (() => void)[] = [];
+  const later = app.env.later;
+  app.env.later = (work, ms) => {
+    if (!ms) return later(work);
+    timed.push(work);
+    return () => {};
+  };
+  const at = (time: string) =>
+    walking({ seenRevision: 1, place: { time, range: { start: 0, end: 6 } } });
+  await report(app, at('2026-12-27T10:00:00.000Z'));
+  expect(marked()).toEqual(['Way']);
+  expect(glows()).toBe(true);
+  expect(panel()?.textContent).not.toContain('Text updated');
+  await push(() => timed.splice(0).forEach((work) => work()));
+  expect(marked()).toEqual([]);
+  await report(app, at('2026-12-27T10:00:00.000Z'));
+  expect(marked()).toEqual([]);
+  // Asked again, it is gone to again.
+  await changed(app, at('2026-12-27T10:01:00.000Z'));
+  expect(marked()).toEqual(['Way']);
+});
+
+test('a text that came up at a passage does not count as read', async () => {
+  const app = fakes();
+  const reported: string[] = [];
+  const seen = app.ports.api.inbox.seen;
+  app.ports.api.inbox.seen = (input) => {
+    reported.push(...input.items.map((item) => item.id));
+    return seen(input);
+  };
+  await render(app);
+  const received = { revision: 1, sender: 'content-agent', time: '2026-12-27T09:00:00.000Z' };
+  const place = { time: '2026-12-27T10:00:00.000Z', range: { start: 0, end: 6 } };
+  await report(app, walking({ received, place }));
+  await push(() => app.env.tick());
+  expect(reported).toEqual([]);
+});
+
 test('a call that opened a text is a row of its own, not part of a group of calls', () => {
   const call = (sequence: number, tool: string): TranscriptEntry => ({
     ...entry(1, sequence, 'agent', ''),

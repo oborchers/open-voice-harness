@@ -758,11 +758,16 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           return held
             ? { ...held, data: { ...held.data, seenRevision: input.revision! } }
             : ({ id: '' } as Artifact);
-        if (input.action !== 'undo')
+        if (input.action !== 'undo') {
+          const stepped = input.step && {
+            data: { ...held!.data, place: { ...held!.data.place, step: input.step } },
+          };
           return {
             ...held,
             state: input.action === 'open' ? ('open' as const) : ('closed' as const),
+            ...stepped,
           };
+        }
         const { previous, ...data } = held.data;
         return { ...held, data: { ...data, text: previous!, revision: input.revision! + 1 } };
       }),
