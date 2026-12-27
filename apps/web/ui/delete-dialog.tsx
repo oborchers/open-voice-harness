@@ -56,11 +56,13 @@ export interface Question {
   title: string;
   explanation: ReactNode;
   dismiss?: string;
+  /** The word of the confirming button, "Delete" if unset. */
+  action?: string;
   /** Absent while there is nothing to confirm. */
   confirm: (() => void) | undefined;
 }
 
-/** Asks before something is removed for good. */
+/** Asks before something is removed or ended for good. */
 export function ConfirmDialog({
   question,
   close,
@@ -87,7 +89,7 @@ export function ConfirmDialog({
               </AlertDialog.Cancel>
               {question.confirm && (
                 <Button variant="danger" onClick={question.confirm}>
-                  Delete
+                  {question.action ?? 'Delete'}
                 </Button>
               )}
             </div>

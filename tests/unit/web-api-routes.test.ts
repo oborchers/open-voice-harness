@@ -123,6 +123,8 @@ test('call and conversation routes encode ids, filters and cancellation signals'
   await api.searchConversations('words', 'next', signal);
   await api.conversationUsage('a/b');
   await api.conversationUsage('a/b', signal);
+  await api.remoteTasks('a/b', signal);
+  await api.endRemoteTask('a/b', 'call/1');
   await api.organizeConversation('c1', {});
   await api.conversationTextModel('c1');
   await api.saveConversationTextModel('c1', 'model');
@@ -143,6 +145,8 @@ test('call and conversation routes encode ids, filters and cancellation signals'
     'GET /v1/conversations/search?q=words&cursor=next',
     'GET /v1/conversations/a%2Fb/usage',
     'GET /v1/conversations/a%2Fb/usage',
+    'GET /v1/conversations/a%2Fb/remote-tasks',
+    'POST /v1/conversations/a%2Fb/remote-tasks/call%2F1/cancel',
     'PATCH /v1/conversations/c1/organization',
     'GET /v1/conversations/c1/text-model',
     'PUT /v1/conversations/c1/text-model',
@@ -154,7 +158,7 @@ test('call and conversation routes encode ids, filters and cancellation signals'
     'DELETE /v1/conversations/folders/1',
     'PUT /v1/conversations/c1/folder',
   ]);
-  expect(calls.filter((call) => call.signal)).toHaveLength(3);
+  expect(calls.filter((call) => call.signal)).toHaveLength(4);
 });
 
 test('an attachment download returns the blob and a failure carries the server reason', async () => {

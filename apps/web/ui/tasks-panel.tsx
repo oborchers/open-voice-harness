@@ -22,6 +22,8 @@ import { ApprovalCard } from './approval-card';
 import type { Answer } from './approval-card';
 import { Button } from './button';
 import { Markdown } from './markdown';
+import { RemoteTaskControls } from './remote-task';
+import type { RemoteTasks } from './remote-task-queries';
 import { SideHead } from './side-area';
 import { Topic } from './topic';
 import { cn } from './cn';
@@ -199,24 +201,71 @@ function ActivityLink({ row, visit }: { row: RecordedActivity; visit: Visit }) {
   );
 }
 
-function RecordedRows({ rows, visit }: { rows: RecordedActivity[]; visit: Visit }) {
+/** The history rows, with every open or just ended task that the loaded history does not show. */
+function withRemote(rows: RecordedActivity[], remote: RemoteTasks): RecordedActivity[] {
+  const known = new Map(rows.map((row) => [row.id, row]));
+  const ended = [...remote.ended.values()].map(({ task }) => task);
+  const missing = [...new Map([...ended, ...remote.tasks].map((task) => [task.callId, task]))]
+    .map(([, task]) => task)
+    .filter((task) => !known.has(task.callId))
+    .map((task) => ({
+      id: task.callId,
+      title: task.tool.replace(/_+/g, ' '),
+      source: task.server,
+      status: task.state === 'input_required' ? 'Needs input' : 'Waiting for reply',
+      result: false,
+    }));
+  return [...missing, ...rows];
+}
+
+/** An unselected conversation gets no events, so the answer to "End task" names the outcome. */
+function withEnd(row: RecordedActivity, remote: RemoteTasks): RecordedActivity {
+  const status = remote.ended.get(row.id)?.status;
+  return status && status !== 'unavailable' ? { ...row, status: endLabels[status] } : row;
+}
+
+const endLabels = {
+  cancelled: 'Cancelled',
+  completed: 'Done',
+  failed: 'Failed',
+  expired: 'Expired',
+  unknown: 'Unknown',
+};
+
+function RecordedRows({
+  rows,
+  visit,
+  remote,
+}: {
+  rows: RecordedActivity[];
+  visit: Visit;
+  remote: RemoteTasks;
+}) {
   return (
     <ul>
-      {rows.map((row) => (
-        <li key={row.id} className="border-b border-line pt-3">
-          {row.topic && <Topic topic={row.topic} />}
-          <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.title}</p>
-          <p className="text-xs text-muted [overflow-wrap:anywhere]">
-            {[row.source, row.status].filter(Boolean).join(' · ')}
-          </p>
-          {row.executionRoute && (
-            <p className="text-xs text-muted">{executionRouteLabel[row.executionRoute]}</p>
-          )}
-          <ActivityLink row={row} visit={visit} />
-        </li>
-      ))}
+      {withRemote(rows, remote)
+        .map((row) => withEnd(row, remote))
+        .map((row) => (
+          <li key={row.id} className="border-b border-line pt-3">
+            {row.topic && <Topic topic={row.topic} />}
+            <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.title}</p>
+            <p className="text-xs text-muted [overflow-wrap:anywhere]">
+              {[row.source, row.status].filter(Boolean).join(' · ')}
+            </p>
+            {row.executionRoute && (
+              <p className="text-xs text-muted">{executionRouteLabel[row.executionRoute]}</p>
+            )}
+            {row.target && <ActivityLink row={row} visit={visit} />}
+            <RemoteControls row={row} remote={remote} />
+          </li>
+        ))}
     </ul>
   );
+}
+
+function RemoteControls({ row, remote }: { row: RecordedActivity; remote: RemoteTasks }) {
+  const task = remote.tasks.find(({ callId }) => callId === row.id);
+  return task ? <RemoteTaskControls task={task} remote={remote} /> : null;
 }
 
 interface OtherActivity {
@@ -250,6 +299,7 @@ export function TasksPanel({
   loading,
   historyFailed,
   recorded,
+  remote,
   other,
   heading,
   visit,
@@ -264,6 +314,7 @@ export function TasksPanel({
   loading: boolean;
   historyFailed: boolean;
   recorded: RecordedActivity[];
+  remote: RemoteTasks;
   other: OtherActivity | undefined;
   heading: Ref<HTMLHeadingElement>;
   visit: Visit;
@@ -300,11 +351,13 @@ export function TasksPanel({
         <RecordedRows
           rows={recorded.filter((row) => !board.tasks.some((task) => task.id === row.id))}
           visit={visit}
+          remote={remote}
         />
         {!board.tasks.length &&
           !board.loose.length &&
           !board.voiceTools.length &&
-          !recorded.length && (
+          !recorded.length &&
+          !remote.tasks.length && (
             <p className="text-sm text-muted">{emptyActivity({ title, loading, historyFailed })}</p>
           )}
       </div>

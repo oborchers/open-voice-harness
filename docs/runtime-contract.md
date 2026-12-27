@@ -2817,14 +2817,33 @@ sends this data for its own
 The tool journal records the task ID, server, account and original conversation.
 Hanging up leaves an acknowledged task open. On startup, a due poll checks
 `tasks/get` on the original endpoint, including for an unselected conversation.
-Background polling honors `pollIntervalMs` with a 250 ms minimum during the
-first 24 hours. The longer the server has followed an open task, the longer the
-pause: a sixtieth of that time, up to 30 seconds. A reply that changes nothing leaves the journal as it
-is, and a restart polls such a task at once. Transport failures and missing credentials use a retry delay
-that starts at five seconds and doubles up to one minute. After 24 hours,
+The pause between status checks grows with the time without a change of state.
+`pollIntervalMs` of the server is the lower bound, with a minimum of 250 ms. A
+reply without it keeps the last one. While a call runs in the conversation, the
+pause is a sixtieth of that time, at most 30 seconds, so an answer after five
+minutes waits about five seconds. The same holds for two minutes after a change
+without a call. After that and without a call it is a tenth, at most five
+minutes. A task that stays `working` for four hours without a call takes about
+95 checks at an interval of five seconds. When a call starts in the conversation,
+or the model asks for the status, OVH asks once right away. After a restart, due
+checks of acknowledged tasks are
+spread over two seconds. Transport failures and missing credentials
+use a retry delay that starts at five seconds and doubles up to one minute, and
+is never shorter than the pause for an unchanged task. After 24 hours,
 successful polls and retries use a minimum delay of 15 minutes, for up to
 96 poll attempts per task in a day. Each confirmed task status check has
-a one-minute deadline. Missing credentials pause requests and appear as
+a one-minute deadline.
+
+Only a change of state, the first failure, another kind of failure and the
+recovery become events. Every other check updates the call record without one:
+`data.remoteTask.polls` counts the answered checks, `lastAnsweredAt` is the time
+of the last answer, `changedAt` of the last change of state and `nextPollAt` of
+the next check. With `diagnostic_context`, a status check records its
+`mcp.observation` entries only when its outcome differs from the one before.
+
+The extension also lets a server push changes: `subscriptions/listen` with
+`taskIds`, then `notifications/tasks`. OVH offers this as a server and does not
+use it as a client. It polls. Missing credentials pause requests and appear as
 `waitingForAuth`. A known handle can resume after sign-in when the original
 server confirms access. A changed endpoint receives no request.
 
@@ -2832,8 +2851,27 @@ An acknowledged task stays open through a network or authentication failure.
 The server controls retention. Its reported retention time can pass while the
 result is still available. A server response reporting a missing or expired
 handle closes the task as expired. Deleting its conversation ends local polling.
-A successful `tasks/cancel` closes it as cancelled. Ask first requires explicit
-approval for cancellation. The final state and back-channel message commit together.
+
+### End a task of another system
+
+The model ends a task with `mcp_task_cancel`, after approval under Ask first. The
+user ends one in Tasks or with
+`POST /v1/conversations/{id}/remote-tasks/{call}/cancel`.
+`GET /v1/conversations/{id}/remote-tasks` lists the open ones with `startedAt`,
+`changedAt` and `lastAnsweredAt`. Both routes need the operator.
+
+OVH sends `tasks/cancel` and asks for the status up to three times, with pauses
+of one and four seconds between them. Each request has a limit of ten seconds.
+When the server does not take the cancel request, OVH asks only once. The task is `cancelled` only when the server reports that. A task that
+had already ended keeps its own outcome and result. Everything else is
+`unknown`, and OVH stops asking. A result that arrives later is not fetched.
+When the server does not take the request, the user's request still ends the task
+as `unknown`, and the model's request leaves it open and answers `failed`. The
+user can also end a `dispatching` call, which stops the repeats. OVH never
+declares a long running task failed on its own. Tasks shows since when a task
+without a change for an hour runs and when it last answered.
+
+The final state and back-channel message commit together.
 The message arrives once as external content from the server. Completed tasks
 deliver their text blocks in order, or compact structured content when no text
 is present. Other final states deliver a short status with the server message

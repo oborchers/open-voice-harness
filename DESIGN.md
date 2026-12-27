@@ -41,6 +41,11 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - The saved choice stays visible while the list loads and when it fails. "Agent default" can always be chosen.
 - Under the model is "Key": one row per variable with its name and "Set", "Not set" or "Missing", then "Set key" or "Change key" and "Remove key", which is inactive while nothing is stored. A value is never shown again. Removing asks first. One line says when a stored sign-in of the agent wins, and one when a missing key stops its tasks. "Other variable" appears only at the server.
 
+### Tasks of other systems
+
+- An open task of another system is a row in Tasks with "End task", also when its line is outside the loaded history. Ending asks first ("Keep task", "End task").
+- "Running since … · last answer …" shows only after an hour without a change. OVH never calls such a task failed.
+
 ### Call bar
 
 - Keys never change position: Mute, Sound, Interrupt, End. Interrupt is always there and is inactive while nothing plays. Resume audio is the only key that appears for a fault.

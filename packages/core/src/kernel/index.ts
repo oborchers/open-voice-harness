@@ -227,6 +227,16 @@ export class Kernel {
       .query('UPDATE sessions SET value=? WHERE id=?')
       .run(JSON.stringify(session), session.id);
   }
+  /**
+   * Keeps bookkeeping that no reader of the event log needs, such as the time of the next status
+   * check. It writes an existing record and appends no event.
+   */
+  noteRecord(record: StateRecord): void {
+    const value = parseRecord(record);
+    this.db
+      .query('UPDATE records SET value=? WHERE id=? AND session_id=?')
+      .run(JSON.stringify(value), value.id, value.sessionId);
+  }
   putRecord(record: StateRecord) {
     const value = parseRecord(record);
     const prior = this.db

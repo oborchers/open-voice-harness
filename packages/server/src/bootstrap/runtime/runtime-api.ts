@@ -76,6 +76,12 @@ export function runtimeApi(
       },
     },
     conversationInputs: conversationInputs(runtimes.load, attachments, digest),
+    remoteTasks: {
+      end: (
+        id: import('@ovh/core/contracts').SessionId,
+        call: import('@ovh/core/contracts').CallId,
+      ) => runtimes.use(id, (runtime) => runtime.endRemoteTask(call)),
+    },
     jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),

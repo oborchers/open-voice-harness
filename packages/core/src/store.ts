@@ -205,6 +205,9 @@ export class Store {
   ): boolean {
     return this.connections.accepts(id, generations);
   }
+  noteRecord(record: StateRecord): void {
+    this.transaction(() => this.kernel.noteRecord(record));
+  }
   putRecord(record: StateRecord): void {
     this.transaction(() => {
       const { value, prior, session } = this.kernel.putRecord(record);

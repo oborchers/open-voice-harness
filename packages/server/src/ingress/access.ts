@@ -168,6 +168,8 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^PUT \/v1\/conversations\/[^/]+\/folder$/, 'operator'],
   [/^PATCH \/v1\/conversations\/[^/]+\/organization$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
+  [/^GET \/v1\/conversations\/[^/]+\/remote-tasks$/, 'operator'],
+  [/^POST \/v1\/conversations\/[^/]+\/remote-tasks\/[^/]+\/cancel$/, 'operator'],
   [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
   [/^GET \/manifest\.webmanifest$/, 'assets'],
   [

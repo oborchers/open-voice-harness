@@ -40,6 +40,14 @@ test('a task card lists the follow-ups with their text, time and state', async (
           loading={false}
           historyFailed={false}
           recorded={[]}
+          remote={{
+            tasks: [],
+            readAt: 0,
+            end: () => {},
+            ending: undefined,
+            failed: undefined,
+            ended: new Map(),
+          }}
           other={undefined}
           heading={null}
           visit={() => {}}
