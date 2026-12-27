@@ -23060,7 +23060,8 @@
           "codex",
           "pi",
           "opencode",
-          "goose"
+          "goose",
+          "desk"
         ]
       },
       "CapabilitySearchChoice": {
@@ -23196,6 +23197,9 @@
               },
               "goose": {
                 "type": "boolean"
+              },
+              "desk": {
+                "type": "boolean"
               }
             }
           },
@@ -23216,6 +23220,9 @@
                 "type": "boolean"
               },
               "goose": {
+                "type": "boolean"
+              },
+              "desk": {
                 "type": "boolean"
               }
             }
@@ -23246,6 +23253,14 @@
           },
           "handWork": {
             "type": "boolean"
+          },
+          "sender": {
+            "type": "string",
+            "description": "Only for a running session: the name of the token that takes its tasks."
+          },
+          "removalBlocked": {
+            "type": "string",
+            "description": "Why this agent cannot be removed now and how to get there, such as a task that still waits."
           }
         },
         "required": [

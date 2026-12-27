@@ -194,10 +194,23 @@ function agentStarted(task: Task, evidence: Evidence, since: string | undefined)
   );
   if (time || task.data['backendSessionId'])
     return stage('agentStarted', label, 'confirmed', { time });
+  if (task.data.mailbox) return sessionStart(task, since);
   if (task.data['startError']) return stage('agentStarted', label, 'failed');
   if (task.state === 'starting' || task.state === 'queued')
     return stage('agentStarted', label, 'open', { since, detail: task.state });
   return stage('agentStarted', label, 'no evidence', { detail: 'the agent did not confirm' });
+}
+
+/** A task that no session took yet has no start to miss: it waits, or its wait ended. */
+function sessionStart(task: Task, since: string | undefined): Stage {
+  const label = 'agent started';
+  if (task.state === 'queued')
+    return stage('agentStarted', label, 'open', { since, detail: 'waits for a session' });
+  const detail =
+    task.state === 'cancelled'
+      ? 'cancelled before a session took it'
+      : 'no session took it in time';
+  return stage('agentStarted', label, 'failed', { detail });
 }
 
 function agentFinished(task: Task, since: string | undefined): Stage {

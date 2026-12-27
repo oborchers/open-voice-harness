@@ -10,7 +10,8 @@ import { Button } from '../button';
 import { useLayer } from '../layers';
 import { settingsQueries } from '../settings-queries';
 import { UnlockPanel } from '../unlock';
-import { AgentAdvanced, AgentRows, agentLabel, UnlockAgents } from '../unlock-agents';
+import { SessionAgent } from '../session-agent';
+import { AgentAdvanced, AgentRows, agentLabel, sessionAgent, UnlockAgents } from '../unlock-agents';
 import { pathOf } from './pages';
 import { ReadOnlyCapabilities } from './read-only-capabilities';
 
@@ -22,6 +23,7 @@ function AgentPage({
   unread,
   back,
   advanced,
+  session,
 }: {
   api: Api;
   name: string;
@@ -30,6 +32,8 @@ function AgentPage({
   unread: ReactNode;
   back: () => void;
   advanced?: ReactNode;
+  /** Replaces the model choice for a running session, which OVH does not start. */
+  session?: ReactNode;
 }) {
   const entry = models?.find((agent) => agent.name === name);
   return (
@@ -39,7 +43,9 @@ function AgentPage({
         All agents
       </Button>
       <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{agentLabel(name)}</h3>
-      {entry ? (
+      {session ? (
+        session
+      ) : entry ? (
         <AgentModelFields key={name} api={api} entry={entry} />
       ) : models ? (
         <p role="status" className="text-sm text-muted">
@@ -79,8 +85,8 @@ export function AgentsPage({ api, env, signIn }: { api: Api; env: BrowserEnv; si
       Loading…
     </p>
   );
-  const agent = (advanced?: ReactNode) => (
-    <AgentPage {...{ api, models, unread, back, advanced }} name={open!} />
+  const agent = (advanced?: ReactNode, session?: ReactNode) => (
+    <AgentPage {...{ api, models, unread, back, advanced, session }} name={open!} />
   );
   return (
     <>
@@ -107,7 +113,12 @@ export function AgentsPage({ api, env, signIn }: { api: Api; env: BrowserEnv; si
           open === undefined ? (
             <UnlockAgents settings={settings} unlock={unlock} models={models} open={setOpen} />
           ) : (
-            agent(<AgentAdvanced name={open} settings={settings} unlock={unlock} />)
+            agent(
+              <AgentAdvanced name={open} settings={settings} unlock={unlock} />,
+              open === sessionAgent && settings.agents.some(({ name }) => name === open) && (
+                <SessionAgent api={api} env={env} settings={settings} />
+              ),
+            )
           )
         }
       </UnlockPanel>

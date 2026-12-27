@@ -595,3 +595,80 @@ test('hosted capability pages show active rows and a profile path without edit c
   expect(editControls()).toBe(0);
   expect(changes(app)).toEqual([]);
 });
+
+test('a running session is added, gets its token on its page and says when it takes work', async () => {
+  const app = fakes();
+  const entry = { name: 'desk', detected: true, runner: true, handWork: false } as const;
+  const claude = { name: 'claude', detected: true, runner: true, handWork: false } as const;
+  app.capabilities.agents = [claude, { ...entry, sender: 'desk' }];
+  await render(app, 'Agents');
+  expect(page()).toContain('Hand tasks to a session that is already running.');
+  await click('Add agent Running session');
+  expect(changes(app)).toEqual([{ agents: { desk: true } }]);
+
+  app.capabilities = {
+    ...app.capabilities,
+    agents: [claude, { ...entry, sender: 'desk', configured: 'unlock' }],
+  };
+  // Any saved change reads the settings again.
+  await click('Add agent Claude Code');
+  expect(page()).toContain('A running session takes its tasks');
+  await openAgent('Running session');
+  expect(page()).toContain('picks up a task only at its next input');
+  expect(page()).not.toContain('Apply the saved settings to choose a model.');
+  await click('Create token');
+  expect(app.log).toContain('token {"action":"create","sender":"desk","submit":false}');
+  expect(page()).toContain('fixture-token');
+  expect(page()).toContain('claude plugin install ovh@open-voice-harness');
+  await click('Close token details');
+  expect(page()).not.toContain('fixture-token');
+});
+
+test('the token of a running session is replaced or revoked, and a refusal is shown', async () => {
+  const app = fakes();
+  app.capabilities.agents = [
+    { name: 'desk', detected: true, runner: true, handWork: false, configured: 'profile' },
+  ];
+  app.capabilities.tokens = [{ id: 'tok_one', sender: 'desk', submit: false }];
+  await render(app, 'Agents');
+  await openAgent('Running session');
+  expect(page()).toContain('connects with the token “desk”');
+  await click('Replace token for desk (tok_one)');
+  await click('Confirm replace token for desk (tok_one)');
+  expect(app.log).toContain('token {"action":"rotate","id":"tok_one"}');
+  expect(page()).toContain('fixture-token');
+  app.fail.add('token {"action":"revoke","id":"tok_one"}');
+  await click('Revoke token for desk (tok_one)');
+  await click('Confirm revocation for desk (tok_one)');
+  expect(page()).toContain('Could not save the token. Try again.');
+
+  app.capabilities = {
+    ...app.capabilities,
+    tokens: [...app.capabilities.tokens, { id: 'tok_two', sender: 'desk', submit: false }],
+  };
+  app.fail.clear();
+  await click('Revoke token for desk (tok_one)');
+  await click('Confirm revocation for desk (tok_one)');
+  expect(page()).toContain('2 tokens are named “desk”. Revoke all but one.');
+});
+
+test('a running session with an open task says why it stays and how to end it', async () => {
+  const app = fakes();
+  const reason = 'You can’t remove this yet: the task “Check the build” still waits or runs here.';
+  app.capabilities.agents = [
+    {
+      name: 'desk',
+      detected: true,
+      runner: true,
+      handWork: false,
+      configured: 'unlock',
+      removalBlocked: reason,
+    },
+  ];
+  await render(app, 'Agents');
+  await openAgent('Running session');
+  expect(page()).toContain(reason);
+  expect(control('Remove agent Running session').getAttribute('aria-disabled')).toBe('true');
+  await click('Remove agent Running session');
+  expect(changes(app)).toEqual([]);
+});
