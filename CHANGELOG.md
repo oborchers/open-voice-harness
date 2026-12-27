@@ -13,7 +13,7 @@
 
 ### Calls
 
-- A call starts a little sooner. The audio processor loads while the microphone opens, and the call no longer waits for the list of audio devices.
+- A call starts a little sooner. The audio processor loads while the microphone opens, and the connection to the voice provider no longer waits for the list of audio devices.
 - The diagnostics of a call show when the microphone was open (`microphone_opened`).
 
 ### Release checks
