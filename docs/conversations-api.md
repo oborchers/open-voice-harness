@@ -711,5 +711,6 @@ Text documents, including JSON, enter the model as quoted external text. PDF
 and images use native content parts. For HTML the model reads the extracted
 text described below instead of the markup. Other binary formats enter as external
 resource metadata with an `agentAttachmentId`, allowing the backend to delegate
-the actual bytes through `agent_submit`. Inspecting such files requires a
+the actual bytes through `agent_submit`. The model is told that it cannot hear,
+see or open such a file, and the message still goes out. Inspecting such files requires a
 suitable configured agent. Provider limits and file-format support still apply.

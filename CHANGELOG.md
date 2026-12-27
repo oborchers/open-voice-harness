@@ -8,6 +8,8 @@
 
 - **Unpacking a locally built archive on Linux no longer prints tar warnings.** An archive built on a Mac carried macOS file attributes.
 
+- **A typed message with a recording is answered.** When the text model could not read a file, such as an M4A recording with OpenAI, the message ended with "is unavailable as a file input" and no answer. It now goes out. The model gets the name and type of the file, says that it cannot hear or see it and answers the rest. The file stays playable and an agent can still receive it. Files that the text model reads are sent as before.
+
 - **The release check watches more of a call.** A change to how transcripts and provider failures of a call are handled, how a call is restored or ends, or how the page loads audio, plays the ready sound, recovers audio and mutes the microphone now makes the recorded results stale. Before, such a change left them valid. See [release check](docs/release-live-check.md).
 
 - **After a lost connection, the answer should no longer skip a sentence.** With GPT-Live 1.2 the answer could go on with May although you last heard the fourth month begin. The text runs ahead of the sound, so OVH now takes the start two seconds earlier and tells the model more plainly to begin there. You may hear the last sentence twice. A custom `profile.strings.resume_unheard` stays as it is.
