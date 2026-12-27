@@ -25,7 +25,6 @@ export class AcpSteering {
     this.offered = object(object(initialized['_meta'])['steering'])['supported'] === true;
   }
 
-
   /**
    * Resolves when the agent took the text into its running turn. An InputError means that it
    * certainly did not. Any other failure leaves that open.

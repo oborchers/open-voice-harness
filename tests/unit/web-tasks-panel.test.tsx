@@ -9,6 +9,13 @@ const { act } = await import('react');
 const library: string = '../../apps/web/node_modules/react-dom/client';
 const { createRoot } = (await import(library)) as typeof import('react-dom/client');
 const { TasksPanel } = await import('../../apps/web/ui/tasks-panel');
+// The same module instance that the components of the web app load.
+const tooltips: string = Bun.resolveSync('radix-ui', import.meta.dir + '/../../apps/web/ui');
+const { Tooltip } = (await import(tooltips)) as {
+  Tooltip: {
+    Provider: (props: { children: import('react').ReactNode }) => import('react').ReactNode;
+  };
+};
 afterAll(unregisterDom);
 
 test('a task card lists the follow-ups with their text, time and state', async () => {
@@ -22,20 +29,22 @@ test('a task card lists the follow-ups with their text, time and state', async (
   const root = createRoot(node);
   await act(async () => {
     root.render(
-      <TasksPanel
-        narrow={false}
-        board={taskBoard({ [running.id]: running }, {})}
-        every={() => () => {}}
-        answer={undefined}
-        close={() => {}}
-        title="Release"
-        loading={false}
-        historyFailed={false}
-        recorded={[]}
-        other={undefined}
-        heading={null}
-        visit={() => {}}
-      />,
+      <Tooltip.Provider>
+        <TasksPanel
+          narrow={false}
+          board={taskBoard({ [running.id]: running }, {})}
+          every={() => () => {}}
+          answer={undefined}
+          close={() => {}}
+          title="Release"
+          loading={false}
+          historyFailed={false}
+          recorded={[]}
+          other={undefined}
+          heading={null}
+          visit={() => {}}
+        />
+      </Tooltip.Provider>,
     );
     await Promise.resolve();
   });
