@@ -13,7 +13,7 @@ import { Evidence, fields, stage, type Stage } from './trace-stage';
 import { callStages, replyStage, taskStages } from './trace-work';
 
 export type { TraceSource } from './trace-links';
-export type { Stage, StageStatus } from './trace-stage';
+export type { Stage } from './trace-stage';
 
 /** The stages of one piece of work, without any of its texts. */
 export interface Trace {
@@ -42,34 +42,44 @@ const eventTypes = [
   'conversation.message',
 ];
 
-export function traceWork(source: TraceSource, id: string): Trace {
-  const subject = findSubject(source, id);
-  const providers = providersOf(source);
-  const ids = subjectIds(subject);
-  const attempts = subject.deliveries.flatMap((entry) =>
-    entry.attempts.map((attempt) => providers.envelope(attempt, entry.message.data as never)),
-  );
-  const evidence = new Evidence(
-    source.events(eventTypes, [...ids, ...attempts], firstSeq(source, subject)),
-  );
-  return assemble(source, subject, evidence, providers);
+/** Whether an adapter reports no acceptance of context, as its capabilities declare. */
+export type Receiptless = (adapter: string) => boolean;
+
+export function traceWork(source: TraceSource, id: string, receiptless: Receiptless): Trace {
+  return traces(source, [id], receiptless)[0]!;
 }
 
 /** The newest tool calls, each with its trace. */
-export function recentTraces(source: TraceSource, limit = 20): Trace[] {
-  return source.recentCalls(limit).map((id) => traceWork(source, id));
+export function recentTraces(source: TraceSource, receiptless: Receiptless, limit = 20): Trace[] {
+  return traces(source, source.recentCalls(limit), receiptless);
 }
 
-function providersOf(source: TraceSource): Providers {
+/** Reads the events of all subjects at once, so a long history is passed over only once. */
+function traces(source: TraceSource, ids: readonly string[], receiptless: Receiptless): Trace[] {
+  if (!ids.length) return [];
+  const subjects = ids.map((id) => findSubject(source, id));
+  const providers = providersOf(source, receiptless);
+  const wanted = subjects.flatMap((subject) => [
+    ...subjectIds(subject),
+    ...subject.deliveries.flatMap((entry) =>
+      entry.attempts.map((attempt) => providers.envelope(attempt, entry.message.data as never)),
+    ),
+  ]);
+  const from = Math.min(...subjects.map((subject) => firstSeq(source, subject)));
+  const evidence = new Evidence(source.events(eventTypes, wanted, from));
+  return subjects.map((subject) => assemble(source, subject, evidence, providers));
+}
+
+function providersOf(source: TraceSource, receiptless: Receiptless): Providers {
   const opened = new Map<SessionId, Event[]>();
   return {
-    isGemini(session, providerGen) {
+    withoutReceipts(session, providerGen) {
       const events = opened.get(session) ?? source.providerOpened(session);
       opened.set(session, events);
       return events.some((event) => {
-        const { adapter, model } = fields(event.data);
+        const { adapter } = fields(event.data);
         return (
-          event.providerGen === providerGen && /gemini/.test(`${String(adapter)} ${String(model)}`)
+          event.providerGen === providerGen && typeof adapter === 'string' && receiptless(adapter)
         );
       });
     },
@@ -158,7 +168,7 @@ function handover(
   if (!call.data.scope.startsWith('live:') || call.data.remoteTask) return [];
   if (!subject.task && subject.deliveries.length) return [];
   return acceptance(['resultAccepted', 'tool result'], [call.id], evidence, {
-    gemini: providers.isGemini(call.sessionId, call.data.providerGen),
+    unobservable: providers.withoutReceipts(call.sessionId, call.data.providerGen),
     pending: ['requested', 'running', 'waiting_input'].includes(call.state),
   });
 }

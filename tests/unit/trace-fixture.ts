@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  conversationId,
   EffectGate,
   externalEnvelope,
   MessageDelivery,
@@ -16,7 +17,9 @@ import type {
   JsonValue,
   LiveEvent,
   ProfileText,
+  Task,
   ToolBoundary,
+  TypedMessage,
 } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
 import { definition, Tools } from '@ovh/tools';
@@ -27,6 +30,8 @@ import { VoiceTaskResults } from '../../packages/server/src/ingress/voice-task-r
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { digest } from './helpers';
 import { virtualTime } from './time';
+
+type McpResult = Record<string, JsonValue>;
 
 /** How the fixture's one tool behaves for a call. */
 export type Behavior = 'later' | 'answer' | 'lost' | 'denied' | 'slow';
@@ -82,7 +87,7 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
             task:
               result === undefined
                 ? { ...base, ...at, status: 'working' as const }
-                : { ...base, ...at, status: 'completed' as const, result },
+                : { ...base, ...at, status: 'completed' as const, result: result as McpResult },
           });
         },
         repeatTask: () => Promise.resolve({ status: 'unavailable' as const }),
@@ -133,6 +138,11 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
         return { text: 'CANARY answer' };
       },
     );
+    registry.register(definition('agent_submit', 'Submit', {}), () => {
+      const taskId = parseId('task', ids.next('task'));
+      world.task(taskId, 'starting');
+      return Promise.resolve({ state: 'accepted', taskId });
+    });
     registry.register(definition('status', 'Read', { id: { type: 'string' } }), () =>
       Promise.resolve({ text: 'CANARY status' }),
     );
@@ -257,7 +267,50 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
     messageOf(call: string) {
       return runtime.messages.list().find((view) => view.details.originId === call)!.message.id;
     },
-    taskId: () => parseId('task', ids.next('task')),
+    id: <K extends 'task' | 'call'>(prefix: K) => parseId(prefix, ids.next(prefix)),
+    /** An agent task as the agent domain stores it. */
+    task(taskId: string, state: Task['state'], data: Record<string, JsonValue> = {}) {
+      const id = parseId('task', taskId);
+      const at = time.clock.now();
+      store.putRecord({
+        id,
+        sessionId,
+        conversationId: conversationId(sessionId),
+        state,
+        data: {
+          agent: 'worker',
+          title: 'CANARY title',
+          createdAt: at,
+          updatedAt: at,
+          output: 'CANARY output',
+          noticePending: false,
+          ...(state === 'completed' || state === 'failed' ? { finishedAt: at } : {}),
+          ...data,
+        },
+      });
+    },
+    /** A typed message and the tool call that its text model made. */
+    async typed(state: TypedMessage['state']) {
+      const id = parseId('txt', ids.next('txt'));
+      const message = {
+        id,
+        conversationId: conversationId(sessionId),
+        input: { text: 'CANARY typed' },
+        state,
+      } as TypedMessage;
+      store.typed.put(sessionId, message);
+      store.recordEvent(sessionId, 'conversation.message', message);
+      await runtime.gate.run({
+        scope: 'typed',
+        providerCallId: `typed-${++provided}`,
+        providerGen: providerGen(),
+        name: 'notes__ask',
+        input: { text: 'CANARY input' },
+        typedMessageId: id,
+      });
+      const calls = store.records(sessionId).filter((record) => record.id.startsWith('call_'));
+      return { id, call: calls.at(-1)!.id };
+    },
     close() {
       runtime.close();
       store.close();

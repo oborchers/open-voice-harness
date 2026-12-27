@@ -4,8 +4,8 @@ import type { Delivery, Subject } from './trace-links';
 
 /** What is known about the provider connections of a conversation. */
 export interface Providers {
-  /** Gemini receives context through the page, and the server learns no acceptance. */
-  isGemini(session: SessionId, providerGen: number | undefined): boolean;
+  /** This connection's adapter reports no acceptance, so the server cannot learn it. */
+  withoutReceipts(session: SessionId, providerGen: number | undefined): boolean;
   /** The ID under which the model received this attempt. */
   envelope(attempt: Attempt, message: MessageData): string;
 }
@@ -15,7 +15,7 @@ export function acceptance(
   [key, what]: readonly [string, string],
   ids: readonly string[],
   evidence: Evidence,
-  { gemini, pending, detail }: { gemini: boolean; pending: boolean; detail?: string },
+  { unobservable, pending, detail }: { unobservable: boolean; pending: boolean; detail?: string },
 ): Stage[] {
   const note = detail ? { detail } : {};
   const acknowledged = ids.map((id) => evidence.acknowledged(id)).find(Boolean);
@@ -27,7 +27,7 @@ export function acceptance(
   const handed = sent
     ? [stage(`${key}Page`, `${what} handed to the browser page`, 'confirmed', { time: sent })]
     : [];
-  if (sent || gemini)
+  if (sent || unobservable)
     return [...handed, stage(key, `${what} accepted by the model`, 'not observable', note)];
   return [stage(key, `${what} accepted by the model`, pending ? 'open' : 'no evidence', note)];
 }
@@ -47,7 +47,7 @@ export function contextStages(
   return [
     stage('context', label, 'confirmed', { time: handed.time, detail: 'local handoff only' }),
     ...acceptance(['contextAccepted', 'result'], [call.id], evidence, {
-      gemini: providers.isGemini(call.sessionId, providerGen),
+      unobservable: providers.withoutReceipts(call.sessionId, providerGen),
       pending: false,
     }),
   ];
@@ -80,7 +80,7 @@ export function messageStages(
         attempts.map((entry) => providers.envelope(entry, data)),
         evidence,
         {
-          gemini: providers.isGemini(message.sessionId, attempt.providerGen),
+          unobservable: providers.withoutReceipts(message.sessionId, attempt.providerGen),
           pending: last.state === 'pending',
           ...(attempt.interruptionReason
             ? { detail: `interrupted: ${attempt.interruptionReason}` }

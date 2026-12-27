@@ -58,7 +58,7 @@ export class Evidence {
   acknowledged(id: string): string | undefined {
     return this.all('live.injectAck', 'id', id)[0]?.time;
   }
-  /** The server handed this context to the browser page of a Gemini call. */
+  /** The server handed this context to the browser page, which sends it on. */
   sent(id: string): string | undefined {
     return this.events.find((event) => {
       const ids = fields(event.data)['ids'];

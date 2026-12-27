@@ -1,23 +1,54 @@
+import type { RuntimeConfig } from '@ovh/core/contracts';
 import { configuration, type LaunchOptions } from './configuration';
+import { liveRegistry } from './live-registry';
 import { openTraceLog } from '../platform/trace-log';
-import { recentTraces, traceWork, type Stage, type Trace } from '../ingress/trace';
+import {
+  recentTraces,
+  traceWork,
+  type Receiptless,
+  type Stage,
+  type Trace,
+} from '../ingress/trace';
 
-function read<T>(options: LaunchOptions, work: (log: ReturnType<typeof openTraceLog>) => T): T {
-  const log = openTraceLog(configuration(options).statePath);
+function read<T>(
+  options: LaunchOptions,
+  work: (log: ReturnType<typeof openTraceLog>, receiptless: Receiptless) => T,
+): T {
+  const { statePath, config } = configuration(options);
+  const log = openTraceLog(statePath);
+  const registry = liveRegistry();
   try {
-    return work(log);
+    return work(log, receiptlessAdapters(config.values.profile, registry));
   } finally {
+    registry.close();
     log.close();
   }
+}
+
+/** Asks each adapter's declared capabilities, so no provider is named here. */
+function receiptlessAdapters(
+  profile: RuntimeConfig['profile'],
+  registry: ReturnType<typeof liveRegistry>,
+): Receiptless {
+  return (adapter) => {
+    try {
+      const live = { ...profile.live, adapter };
+      const { capabilities } = registry.resolveLive({ ...profile, live }).resolved;
+      return capabilities.contextInjection === 'unacknowledged';
+    } catch {
+      // An adapter that this profile cannot select declares nothing.
+      return false;
+    }
+  };
 }
 
 /** The text of `ovh trace`: one piece of work, or the newest ones when no ID is given. */
 export function trace(options: LaunchOptions, id?: string, json = false): string {
   if (id) {
-    const result = read(options, (log) => traceWork(log, id));
+    const result = read(options, (log, receiptless) => traceWork(log, id, receiptless));
     return json ? JSON.stringify(result) : formatTrace(result);
   }
-  const results = read(options, (log) => recentTraces(log));
+  const results = read(options, (log, receiptless) => recentTraces(log, receiptless));
   return json ? JSON.stringify(results) : formatList(results);
 }
 

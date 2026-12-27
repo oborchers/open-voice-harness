@@ -103,7 +103,7 @@ test('twenty calls of the same tool keep their own paths', async () => {
     const messages = calls.map((id) => w.messageOf(id));
     calls.forEach((id, index) => {
       const json = trace(options(w), id, true);
-      expect(JSON.parse(json).related).toEqual([messages[index]]);
+      expect((JSON.parse(json) as Trace).related).toEqual([messages[index]!]);
       for (const other of [...calls, ...messages])
         if (other !== id && other !== messages[index]) expect(json).not.toContain(other);
     });
@@ -274,6 +274,120 @@ test('a question and a notice on their own show their delivery and their answer'
       'open: notice handed to the voice session',
     ]);
     expect(trace(options(w), notice)).not.toContain('CANARY');
+  } finally {
+    w.close();
+  }
+});
+
+const running = { startState: 'confirmed', backendSessionId: 'backend' };
+const submittedBy = (result: Trace) => result.related.find((id) => id.startsWith('task_'))!;
+
+test('an agent task and the call that submitted it are one path', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const call = await w.request('answer', 'agent_submit', {});
+    const task = submittedBy(read(w, call.id));
+    const stage = (key: string) => read(w, task).stages.find((entry) => entry.key === key);
+    expect(missing(read(w, task))).toBe('open: agent started');
+    w.task(task, 'accepted');
+    expect(stage('agentStarted')).toMatchObject({ status: 'no evidence' });
+    w.task(task, 'running', running);
+    expect(missing(read(w, task))).toBe('open: agent finished');
+    w.task(task, 'waiting_input', running);
+    expect(stage('agentFinished')).toMatchObject({ detail: 'waiting input' });
+    w.task(task, 'unknown', running);
+    expect(stage('agentFinished')).toMatchObject({ status: 'no evidence' });
+    const refused = w.id('task');
+    w.task(refused, 'failed', { startError: 'CANARY error' });
+    expect(missing(read(w, refused))).toBe('failed: agent started');
+    w.task(task, 'completed', { ...running, noticePending: true });
+    w.announce();
+    w.acknowledge();
+    const result = read(w, task);
+    expect(result).toMatchObject({ id: task, name: 'agent_submit', firstMissing: null });
+    expect(result.related[0]).toBe(call.id);
+    expect(words(result)).toEqual([
+      'confirmed: requested',
+      'confirmed: started',
+      'confirmed: submission answered',
+      'no evidence: tool result accepted by the model',
+      'confirmed: task submitted',
+      'confirmed: agent started',
+      'confirmed: agent finished',
+      'confirmed: notice queued',
+      'confirmed: notice handed to the voice session',
+      'confirmed: notice accepted by the model',
+    ]);
+    expect(trace(options(w), task)).not.toContain('CANARY');
+  } finally {
+    w.close();
+  }
+});
+
+test('notices that one receipt covers are accepted together', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const tasks: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const call = await w.request('answer', 'agent_submit', {});
+      tasks.push(submittedBy(read(w, call.id)));
+    }
+    for (const task of tasks) w.task(task, 'completed', { ...running, noticePending: true });
+    w.announce();
+    expect(w.runtime.injected).toHaveLength(1);
+    w.acknowledge();
+    for (const task of tasks)
+      expect(words(read(w, task)).at(-1)).toBe('confirmed: notice accepted by the model');
+  } finally {
+    w.close();
+  }
+});
+
+test('an approval that waits, and a task without a call, are traced', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const id = w.id('task');
+    w.task(id, 'queued', { requester: 'token' });
+    const result = read(w, id);
+    expect(result).toMatchObject({ id, name: 'agent task' });
+    expect(missing(result)).toBe('open: agent started');
+    const call = w.id('call');
+    const data = { scope: 'live:provider', providerCallId: 'p', providerGen: 0, input: {} };
+    const record = { id: call, sessionId: w.sessionId, data: { ...data, name: 'write' } };
+    w.store.putRecord({ ...record, state: 'waiting_input' } as never);
+    expect(missing(read(w, call))).toBe('open: approval');
+    w.store.putRecord({ ...record, state: 'denied' } as never);
+    expect(read(w, call).stages.find(({ key }) => key === 'approval')?.status).toBe('failed');
+    w.store.putRecord({ ...record, state: 'succeeded' } as never);
+    expect(words(read(w, call))).toContain('confirmed: approval');
+  } finally {
+    w.close();
+  }
+});
+
+test('a typed message shows its calls and its reply', async () => {
+  const w = traceWorld();
+  try {
+    const done = await w.typed('completed');
+    const result = read(w, done.id);
+    expect(words(result)).toEqual([
+      'confirmed: typed message accepted',
+      'confirmed: called notes__ask',
+      'confirmed: text reply completed',
+    ]);
+    expect(words(read(w, done.call))).toContain('confirmed: text reply completed');
+    for (const [state, word] of [
+      ['failed', 'failed: text reply completed'],
+      ['running', 'open: text reply completed'],
+      ['delivered', 'confirmed: typed words accepted by the call'],
+    ] as const) {
+      const typed = await w.typed(state);
+      expect(words(read(w, typed.id)).at(-1)).toBe(word);
+    }
+    expect(trace(options(w), done.id)).not.toContain('CANARY');
   } finally {
     w.close();
   }
