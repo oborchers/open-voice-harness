@@ -4,7 +4,6 @@ import type {
   CapabilityChange,
   CapabilitySearch,
   CapabilitySettings,
-  CodingAgentKind,
   CodingAgentTokenChange,
   EffectiveConfig,
   McpToolPermissions,
@@ -14,7 +13,7 @@ import type {
 import { hostedSearch, searchChoices } from '@ovh/live';
 import type { McpTools } from '@ovh/tools';
 import { requireEffectGuarantee } from '@ovh/core';
-import { codingAgents } from './coding-agents';
+import { listedAgents, requireRemovable, type OpenWork } from './addable-agents';
 import { forgetRemoved, requireIdleForKeys, type AgentKeys } from './agent-keys';
 import { RuntimeLost } from './active-runtime';
 import { CapabilityConflict, type CapabilityControl } from '../ingress/capabilities';
@@ -51,6 +50,8 @@ export interface CapabilityOptions {
   hasProgram?: ((name: string) => boolean) | undefined;
   /** The keys that the settings stored per agent, to delete those of a removed one. */
   keys(): Pick<AgentKeys, 'added' | 'forget'>;
+  /** The waiting and taken tasks of running sessions in this folder. */
+  openWork(): OpenWork;
 }
 
 function higher(config: EffectiveConfig, prefix: string): boolean {
@@ -116,23 +117,6 @@ function search(profile: Profile, registry: LiveRegistry): CapabilitySearch {
   };
 }
 
-function agents(config: EffectiveConfig, has: (name: string) => boolean): CapabilityAgent[] {
-  const { profile } = config.values;
-  return (Object.keys(codingAgents) as CodingAgentKind[]).map((name) => {
-    const origin = config.origins[`profile.agents.${name}.backend`];
-    return {
-      name,
-      detected: has(name),
-      // Only an agent that npx starts needs it.
-      runner: codingAgents[name].command !== 'npx' || has('npx'),
-      ...(profile.agents?.[name]
-        ? { configured: origin?.startsWith('unlock:') ? 'unlock' : 'profile' }
-        : {}),
-      handWork: profile.agent_jobs?.agents?.includes(name) ?? false,
-    };
-  });
-}
-
 function capabilitySections({ values }: EffectiveConfig): string {
   const { tools, agents: configured, agent_jobs: jobs } = values.profile;
   return JSON.stringify([tools, configured, jobs]);
@@ -149,6 +133,7 @@ function current(options: CapabilityOptions): CapabilitySettings {
   const enabled = profile.tools?.enabled;
   const busy = options.busy();
   const has = options.hasProgram ?? findProgram;
+  const agents = listedAgents(config, has, options.openWork());
   return {
     file: unlock.path,
     pending: capabilitySections(config) !== capabilitySections(options.active()),
@@ -156,11 +141,11 @@ function current(options: CapabilityOptions): CapabilitySettings {
     tools: capabilityTools(profile, toggleTools),
     skillTools: capabilityTools(profile, skillToggleTools),
     allTools: !enabled,
-    agents: agents(config, has),
+    agents,
     agentTargets: options.agentTargets(),
     preferredAgent: options.agentRuntime()?.preferredAgent() ?? null,
     otherAgents: Object.keys(profile.agents ?? {}).filter(
-      (name) => !Object.hasOwn(codingAgents, name),
+      (name) => !agents.some((agent) => agent.name === name),
     ),
     search: search(profile, options.registry),
     locked: locked(config),
@@ -293,7 +278,9 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
       return get();
     },
     set(change) {
-      requireAddable(change, get().agents);
+      const { agents } = get();
+      requireAddable(change, agents);
+      requireRemovable(change, agents);
       requireIdleForKeys(options, change);
       save(options, change);
       return applyWhenIdle();
@@ -352,7 +339,14 @@ export function runtimeCapabilities(
   holder: CapabilityHolder,
   options: Pick<
     CapabilityOptions,
-    'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram' | 'preferredAgent' | 'keys'
+    | 'launch'
+    | 'registry'
+    | 'tokens'
+    | 'mcpUrl'
+    | 'hasProgram'
+    | 'preferredAgent'
+    | 'keys'
+    | 'openWork'
   > & {
     audit?: (before: EffectiveConfig['values'], after: EffectiveConfig['values']) => void;
   },

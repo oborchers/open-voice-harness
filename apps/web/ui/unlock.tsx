@@ -15,7 +15,16 @@ function reasonOf(error: unknown): string {
 function useUnlock(api: Api) {
   const client = useQueryClient();
   const query = settingsQueries.capabilities(api);
-  const { data: settings, error, refetch } = useQuery(query);
+  const {
+    data: settings,
+    error,
+    refetch,
+  } = useQuery({
+    ...query,
+    // A task ends without an event for this page, so a kept agent is read again until it is free.
+    refetchInterval: ({ state }) =>
+      state.data?.agents.some(({ removalBlocked }) => removalBlocked) ? 3000 : false,
+  });
   const remote = error instanceof ApiError && error.status === 403;
   const loadError: 'remote' | 'failed' | undefined = remote
     ? 'remote'

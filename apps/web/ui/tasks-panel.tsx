@@ -116,6 +116,23 @@ function progress(task: TaskView): string {
   return `${task.agent} · ${done} of ${task.plan.length} steps`;
 }
 
+/** The time of day, with the date once it is not today. */
+function Since({ time }: { time: string }) {
+  const date = new Date(time);
+  const clock = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const today = date.toDateString() === new Date().toDateString();
+  return (
+    <span className="block text-xs text-muted">
+      Since{' '}
+      <time dateTime={time}>
+        {today
+          ? clock
+          : `${date.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${clock}`}
+      </time>
+    </span>
+  );
+}
+
 function TaskCard({
   task,
   answer,
@@ -140,6 +157,8 @@ function TaskCard({
           {task.ran && (
             <span className="block text-xs text-muted [overflow-wrap:anywhere]">{task.ran}</span>
           )}
+          {task.waitingSince && <Since time={task.waitingSince} />}
+          {task.note && <span className="block text-xs text-muted">{task.note}</span>}
         </span>
         <State tone={task.tone} label={task.status} />
         <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted group-open:rotate-0" />

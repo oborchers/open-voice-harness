@@ -15,6 +15,7 @@ import { agentModelStore } from '../agent-model-store';
 import { workspaceSecrets } from '../secrets';
 import { settingsEvents } from '../config-audit';
 import { runtimeCapabilities } from '../capabilities';
+import { openSessionWork } from '../addable-agents';
 import { setupControl } from '../setup';
 import { mcpSettings } from '../mcp-settings';
 import { releaseSettings } from '../../platform/release-settings';
@@ -58,6 +59,7 @@ export function serverApi(
     audit: events.applied,
     hasProgram: ports.hasProgram,
     preferredAgent: ports.preferredAgent,
+    openWork: () => openSessionWork(state.store, holder.current().cwd),
     keys: () => {
       const current = holder.current();
       const secrets = workspaceSecrets(current, ports.secrets);

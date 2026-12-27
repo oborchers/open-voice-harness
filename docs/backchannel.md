@@ -868,6 +868,15 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
 An agent with `backend = "pull"` has no process. A session that already runs
 takes its tasks from OVH and answers them. Each one stays an ordinary Agent task.
 
+In **Settings > Agents**, add **Running session**. That creates the agent `desk`
+without a file or an installed program. Its page creates the token and shows the
+steps to install the plugin. A session does not take work on its own yet: ask it
+there to take the waiting OVH task, so a resting session picks it up only at its
+next input. Settings keep the agent while a task waits or runs. Ask to cancel the
+task first, in its conversation or in a call.
+
+The profile does the same and can name more such agents:
+
 ```toml
 [profile.agents.desk]
 backend = "pull"
