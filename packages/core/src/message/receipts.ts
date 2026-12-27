@@ -1,6 +1,6 @@
 import { parseId } from '../contracts';
 import type { Attempt, AttemptData, DeliveryReceipt, MessageView } from '../contracts';
-import type { MessageStatePort, MessageModelReadPort } from './ports';
+import type { MessageStatePort, MessageModelReadPort, MessageTaskNoticePort } from './ports';
 import { currentAttempts } from './relevance';
 
 /**
@@ -11,6 +11,7 @@ export class DeliveryReceipts {
   constructor(
     private readonly messages: MessageStatePort,
     private readonly modelRead: MessageModelReadPort,
+    private readonly taskNotices: MessageTaskNoticePort,
   ) {}
   settle(id: string, receipt: DeliveryReceipt): void {
     const { store, sessionId } = this.messages.ports;
@@ -100,14 +101,8 @@ export class DeliveryReceipts {
       const keep = state === 'interrupted' && accepted;
       if (!resumed && !keep && !this.messages.terminal(view.message) && !view.details.deferred)
         this.messages.save(view, state === 'accepted' ? 'accepted' : 'queued');
-      if (state === 'accepted' && !resumed && view.details.originId?.startsWith('task_')) {
-        const origin = store.record(view.details.originId);
-        if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
-          store.putRecord({
-            ...origin,
-            data: { ...origin.data, noticePending: false },
-          });
-      }
+      if (state === 'accepted' && !resumed && view.details.originId?.startsWith('task_'))
+        this.taskNotices.confirm(view.details.originId, view.details.text);
     });
     attention.ready('pause');
   }

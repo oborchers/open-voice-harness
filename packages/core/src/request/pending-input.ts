@@ -13,15 +13,17 @@ import type {
   ApprovalMode,
   AttentionSignal,
   Clock,
-  JsonValue,
   PendingInput,
   PendingInputPort,
   RequestAnswer,
   RequestId,
   Scheduler,
   SessionId,
+  Snapshot,
 } from '../contracts';
-import type { RequestStorePort, Entry } from './ports';
+import type { RequestStorePort, RequestMessageQueryPort, Entry } from './ports';
+import { expireUnlinkedRequests } from './recovery';
+import { openRecord } from './records';
 import { parsePendingInput, parseRequestAnswer } from '../validation';
 
 class AnswerForwardUnknown extends Error {}
@@ -50,6 +52,13 @@ export class PendingInputs implements PendingInputPort {
       if (typeof correlation === 'string' && correlation.startsWith('builtin-tool:'))
         this.expireRequest(parsePendingInput(input).requestId);
     }
+  }
+  /** Stores the request of a new question. Nothing runs for it until it is added or restored. */
+  open(input: PendingInput): void {
+    this.ports.store.putRecord(openRecord(this.ports.sessionId, input));
+  }
+  expireUnlinked(requests: Snapshot['requests'], messages: RequestMessageQueryPort): void {
+    expireUnlinkedRequests(this.ports.store, requests, messages);
   }
   addAgent(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
     this.add(input, callback, true);
@@ -135,7 +144,7 @@ export class PendingInputs implements PendingInputPort {
       store.putRecord({
         ...record,
         state: 'expired',
-        data: { ...data, answer } as JsonValue,
+        data: { ...data, answer },
       });
       return answer;
     }

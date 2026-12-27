@@ -12,7 +12,6 @@ import type {
   Task,
   TaskId,
 } from '../contracts';
-import { expireUnlinkedRequests } from '../request';
 import { resolveAgentAttachments } from './attachments';
 import { requestCancellation } from './cancellation';
 import { assertChoice, choiceFields, taskChoice } from './model-choice';
@@ -64,7 +63,7 @@ export class AgentTasks extends TaskLifecycle {
         },
       });
     }
-    expireUnlinkedRequests(ports.store, snapshot.requests, collaboration);
+    ports.inputs.expireUnlinked(snapshot.requests, collaboration);
   }
   register(
     name: string,

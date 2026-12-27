@@ -9,6 +9,10 @@
 - Results are recorded only from a clean checkout.
 - A manual run of the release workflow only warns about open checks, so the release can be rehearsed and installed before the paid check. A tag still stops.
 
+### Internal
+
+- Requests and agent tasks are written by their owners only, no longer by the message code. Each domain's write port takes its own records, and the type check fails for any other. No change in behaviour.
+
 ## v0.15.0
 
 This release makes calls steadier, needs only one provider and one key, and puts PDFs, HTML pages, audio and video into the conversation.

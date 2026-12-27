@@ -1,5 +1,5 @@
 import { requestId, taskNotice } from './delivery-content';
-import type { MessageModelReadPort } from './ports';
+import type { MessageModelReadPort, MessageTaskNoticePort } from './ports';
 import { InputError, parseId } from '../contracts';
 import type {
   AttentionDelivery,
@@ -32,8 +32,9 @@ export class MessageDelivery implements AttentionDelivery {
   constructor(
     private readonly messages: Messages,
     modelRead: MessageModelReadPort,
+    private readonly taskNotices: MessageTaskNoticePort,
   ) {
-    this.receipts = new DeliveryReceipts(messages, modelRead);
+    this.receipts = new DeliveryReceipts(messages, modelRead, taskNotices);
     this.close();
   }
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
@@ -267,7 +268,7 @@ export class MessageDelivery implements AttentionDelivery {
         (typeof updatedAt !== 'string' || updatedAt <= started.time)
       )
         continue;
-      this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
+      this.messages.announcement(record.id, 'agent', this.taskNotices.text(record), {
         kind: 'task_notice',
         text: `Agent task (${record.data.title}): ${record.state.replaceAll('_', ' ')}.`,
         taskId: parseId('task', record.id),

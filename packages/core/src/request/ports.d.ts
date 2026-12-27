@@ -2,6 +2,7 @@ import type {
   PendingInput,
   RequestAnswer,
   Record as StateRecord,
+  Request as ApprovalRequest,
   RuntimeFailure,
   SessionId,
   Snapshot,
@@ -14,7 +15,7 @@ export interface RequestStorePort {
   watermark(): number;
   openRequests(id: SessionId): Snapshot['requests'];
   record(id: string): StateRecord | undefined;
-  putRecord(record: StateRecord): void;
+  putRecord(record: ApprovalRequest): void;
   transaction<T>(work: () => T): T;
   recordEvent(id: SessionId, type: string, data: unknown): void;
   runtimeFailure(id: SessionId, failure: RuntimeFailure): void;

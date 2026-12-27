@@ -98,8 +98,9 @@ or outbox. Server `bootstrap` remains the process composition root.
 
 `runtime-composition.ts` assembles `AgentTasks`, `Messages` and `MessageDelivery`.
 Agent-task consumes ports for linked-message validity and inbox result handoff.
-Message consumes a port for model acceptance of deliveries. Request owns request
-expiration. Composition connects those operations without upward imports.
+Message consumes a port for model acceptance of deliveries and one for the wording
+and confirmation of task notices. Request owns request expiration. Composition
+connects those operations without upward imports.
 `runtime-composition-ports.d.ts` holds the public message/inbox port intersection.
 
 `store-views.ts` preserves the old conversation and voice query paths through
@@ -116,10 +117,11 @@ transaction. `store.conversations` retains the public `unused()` and `remove()`.
 record, its wording in tool calls, notices, transcript entries, events and
 receipts, and a saved provider recording.
 
-Record-kind owner commands remain distinct from physical table ownership.
-`message/creation.ts` creates a request record. `message/receipts.ts` clears a
-task's `noticePending` flag. These generic record writes still need owner
-commands. The physical SQL check does not certify these operations.
+Record-kind ownership is distinct from physical table ownership. The write port of
+each domain takes its own record kinds only, and `tests/owner-writes.types.ts`
+fails the type check otherwise. `message` leaves the request of a question to
+`request` and the confirmation of a task notice to `agent-task`. The physical SQL
+check does not certify record kinds. Composition may write every kind.
 
 ## Enforced checks
 

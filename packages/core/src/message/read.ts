@@ -6,7 +6,7 @@ import { readMessageData } from '../validation';
 export function acceptRetrievedMessages(
   store: {
     record(id: string): StateRecord | undefined;
-    putRecord(record: StateRecord): void;
+    putRecord(record: Message): void;
   },
   ids: readonly string[],
   time: string,

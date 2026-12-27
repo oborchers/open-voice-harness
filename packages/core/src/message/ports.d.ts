@@ -37,7 +37,7 @@ export interface MessageStorePort extends MessageRelevancePort {
   session(id: SessionId): Session;
   transaction<T>(work: () => T): T;
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T;
-  putRecord(record: StateRecord): void;
+  putRecord(record: Message | Attempt): void;
   recordEvent(id: SessionId, type: string, data: unknown): void;
   external(id: SessionId, data: unknown): void;
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined;
@@ -89,6 +89,12 @@ export interface MessageRuntimePorts<Owner> {
 /** Message handoff reports only the exact view accepted by the model. */
 export interface MessageModelReadPort {
   modelMessageRead(session: SessionId, view: MessageView): void;
+}
+
+/** Task notices belong to the agent task. Message carries their wording and hands it back. */
+export interface MessageTaskNoticePort {
+  text(task: Snapshot['tasks'][number]): string;
+  confirm(id: string, text: string): void;
 }
 
 /** State changes used by receipt processing, without depending on the message facade. */
