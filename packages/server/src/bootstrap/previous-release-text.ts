@@ -7,6 +7,7 @@
 // written is not read any more.
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'smol-toml';
+import { removedSavedKeys, removedSetupValues, renamedModels } from '@ovh/live';
 import { readText } from '../platform/previous-release-files';
 import { tomlLines, type TomlLine } from './previous-release-lines';
 
@@ -26,28 +27,34 @@ const table = (value: unknown): Table | undefined =>
 const at = (root: unknown, path: string[]) =>
   path.reduce<Table | undefined>((node, key) => table(node?.[key]), table(root));
 
-const newGemini = { key: 'model', value: 'gemini-live-1' };
+/** Writes the successor of a model that a release renamed, in the block of its adapter. */
+function renamed(root: unknown, adapterPath: (adapter: string) => string[]): Change[] {
+  return renamedModels.flatMap(({ adapter, from, to }) => {
+    const path = adapterPath(adapter);
+    if (at(root, path)?.['model'] !== from) return [];
+    return [{ table: path, key: 'model', to: { key: 'model', value: to } }];
+  });
+}
+
+function summaryChanges(root: unknown, prefix: string[]): Change[] {
+  const summary = at(root, [...prefix, 'profile', 'summary']);
+  if (summary?.['adapter'] !== 'none') return [];
+  const place = { table: [...prefix, 'profile', 'summary'], key: 'adapter' };
+  if (summary['enabled'] === undefined) return [{ ...place, to: { key: 'enabled', value: false } }];
+  // Next to enabled = true the line stays: the setup wrote no such pair, and without the
+  // adapter line summaries would start.
+  return summary['enabled'] === false ? [place] : [];
+}
 
 /** `ovh setup` wrote these, in every release up to v0.14.0. */
 function setupChanges(root: unknown, prefix: string[]): Change[] {
-  const changes: Change[] = [];
-  const summary = at(root, [...prefix, 'profile', 'summary']);
-  if (summary?.['adapter'] === 'none') {
-    const place = { table: [...prefix, 'profile', 'summary'], key: 'adapter' };
-    if (summary['enabled'] === undefined)
-      changes.push({ ...place, to: { key: 'enabled', value: false } });
-    // Next to enabled = true the line stays: the setup wrote no such pair, and without the
-    // adapter line summaries would start.
-    else if (summary['enabled'] === false) changes.push(place);
-  }
-  const path = [...prefix, 'profile', 'live', 'adapters', 'gemini-live'];
-  const gemini = at(root, path);
-  if (gemini?.['transport'] === 'websocket') changes.push({ table: path, key: 'transport' });
-  if (gemini?.['interruptionSource'] === 'provider')
-    changes.push({ table: path, key: 'interruptionSource' });
-  if (gemini?.['model'] === 'gemini-4-live')
-    changes.push({ table: path, key: 'model', to: newGemini });
-  return changes;
+  const block = (adapter: string) => [...prefix, 'profile', 'live', 'adapters', adapter];
+  const removed = removedSetupValues.flatMap(({ adapter, values }) =>
+    Object.entries(values)
+      .filter(([key, value]) => at(root, block(adapter))?.[key] === value)
+      .map(([key]) => ({ table: block(adapter), key })),
+  );
+  return [...summaryChanges(root, prefix), ...removed, ...renamed(root, block)];
 }
 
 /** Settings, Agents wrote this table for client delegation. */
@@ -57,12 +64,6 @@ function agentChanges(root: unknown, prefix: string[]): Change[] {
   const written = targets && Object.values(targets).every((value) => typeof value === 'boolean');
   return written ? [{ table: path }] : [];
 }
-
-const removedValues: Record<string, string[]> = {
-  'gpt-live': ['transport', 'audioFormat', 'interruptionSource'],
-  'gemini-live': ['transport', 'interruptionSource'],
-  fake: ['transport'],
-};
 
 function savedModelChanges(root: unknown, prefix: string[]): Change[] {
   const path = [...prefix, 'live', 'modelRoles'];
@@ -79,15 +80,13 @@ function savedModelChanges(root: unknown, prefix: string[]): Change[] {
 
 /** Settings, Voice and Settings, Models wrote these, and only OVH writes where they stand. */
 function savedChanges(root: unknown, prefix: string[]): Change[] {
-  const changes = savedModelChanges(root, prefix);
-  for (const [adapter, keys] of Object.entries(removedValues)) {
-    const path = [...prefix, 'live', 'adapters', adapter, 'values'];
-    const values = at(root, path);
-    for (const key of keys) if (values?.[key] !== undefined) changes.push({ table: path, key });
-    if (adapter === 'gemini-live' && values?.['model'] === 'gemini-4-live')
-      changes.push({ table: path, key: 'model', to: newGemini });
-  }
-  return changes;
+  const block = (adapter: string) => [...prefix, 'live', 'adapters', adapter, 'values'];
+  const removed = removedSavedKeys.flatMap(({ adapter, keys }) =>
+    keys
+      .filter((key) => at(root, block(adapter))?.[key] !== undefined)
+      .map((key) => ({ table: block(adapter), key })),
+  );
+  return [...savedModelChanges(root, prefix), ...removed, ...renamed(root, block)];
 }
 
 /** An imported working folder keeps copies of all layers and of the saved settings. */

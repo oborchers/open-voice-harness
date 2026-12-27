@@ -74,6 +74,8 @@ const noAdapter = {
   ],
   'no probed flow runs a web search or a coding agent': live('agent-launch', 'web-search'),
   'only names the parts of the package': live('index'),
+  'only names lines of earlier releases for the rewrite, which a new setup has none of':
+    live('previous-release'),
   'only words failure reports and hides secrets in them': [
     'packages/core/src/contracts/diagnostic-text.ts',
     'packages/server/src/platform/diagnostic-secrets.ts',
