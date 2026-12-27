@@ -25,6 +25,7 @@ export function peer() {
     requests: [] as { id: string; at: number }[],
     held: undefined as (() => void) | undefined,
     hold: false,
+    inCall: false,
   };
   return state;
 }

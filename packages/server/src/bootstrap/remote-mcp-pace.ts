@@ -3,10 +3,12 @@ import { deadline } from './remote-mcp-views';
 
 const defaultPoll = 1000;
 const minPoll = 250;
-// Shortly after a change an answer is expected, so it waits at most two seconds.
+// A caller waits for the answer, and shortly after a change one is expected. It then waits at most
+// a sixtieth of the time without a change, and thirty seconds.
 const quickPhase = 2 * 60 * 1000;
 const quickShare = 60;
-// After that an answer waits at most a tenth of the time without a change, and five minutes.
+const maxQuickPoll = 30000;
+// Without a call an older task waits at most a tenth of that time, and five minutes.
 const quietShare = 10;
 const maxQuietPoll = 5 * 60 * 1000;
 const retryPoll = 5000;
@@ -38,10 +40,10 @@ export function quietTime(
  * Pause before the next status request. The interval of the server is the lower bound.
  * `quiet` comes from the local clock, never from the server.
  */
-export function pollDelay(interval: number | undefined, quiet: number): number {
+export function pollDelay(interval: number | undefined, quiet: number, inCall: boolean): number {
   const share =
-    quiet < quickPhase
-      ? Math.floor(quiet / quickShare)
+    inCall || quiet < quickPhase
+      ? Math.min(maxQuickPoll, Math.floor(quiet / quickShare))
       : Math.min(maxQuietPoll, Math.floor(quiet / quietShare));
   return Math.max(minPoll, interval ?? defaultPoll, share);
 }
@@ -56,6 +58,7 @@ export function nextPoll(
   receipt: McpTaskReceipt,
   task: Pick<RemoteMcpTask, 'createdAt' | 'changedAt'>,
   at: string,
+  inCall: boolean,
 ) {
   const now = Date.parse(at);
   const { pollIntervalMs } = receipt;
@@ -64,7 +67,7 @@ export function nextPoll(
   return {
     nextPollAt: nextTime(
       { createdAt: task.createdAt, taskId: receipt.taskId },
-      pollDelay(pollIntervalMs, quietTime(task, now)),
+      pollDelay(pollIntervalMs, quietTime(task, now), inCall),
       now,
     ),
     expiresAt: expiry === null ? null : new Date(expiry).toISOString(),

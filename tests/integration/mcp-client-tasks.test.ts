@@ -792,6 +792,31 @@ test('a saved address change under the same name never sends the old handle to t
   expect(replacement.calls).toEqual([]);
 });
 
+test('a running call keeps the status checks quick, and a hang-up slows them', async () => {
+  const time = virtualTime();
+  const app = setup(undefined, 'http', time);
+  const {
+    connection: { ws, closed },
+    receipt,
+  } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  const callId = receiptId(receipt);
+  const task = () => app.runtime.store.remoteMcp.read(id, callId)?.data.remoteTask;
+  const pause = () => Date.parse(task()!.nextPollAt!) - Date.parse(task()!.lastAnsweredAt!);
+  const nextAnswer = async (ms: number) => {
+    const before = task()?.lastAnsweredAt;
+    time.advance(ms);
+    // An unchanged answer is no event, so the record is read until it shows the next one.
+    while (task()?.lastAnsweredAt === before) await Bun.sleep(5);
+  };
+  await nextAnswer(5 * 60 * 1000);
+  expect(pause()).toBe(5000);
+  ws.send(JSON.stringify({ type: 'finish' }));
+  await closed;
+  await nextAnswer(5000);
+  expect(pause()).toBe(30_500);
+});
+
 test('deleting the original conversation stops watching a confirmed task', async () => {
   const time = virtualTime();
   const app = setup(undefined, 'http', time);

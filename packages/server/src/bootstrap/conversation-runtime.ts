@@ -112,7 +112,7 @@ function assembleVoice(
   });
   cleanup.unshift(() => agentControl.close());
   services.approval.bind(agentControl.inputs);
-  services.remoteTasks.start(agentControl.messages, keepImage);
+  services.remoteTasks.start(agentControl.messages, keepImage, () => owned.audio.callActive);
   const dispatcher = voiceDispatcher(store, sessionId, provider, services, {
     gate,
     messages: agentControl.messages,

@@ -69,6 +69,8 @@ export class RemoteMcpTasks implements McpTaskPort {
   private readonly asking = new Set<string>();
   private messages!: Messages;
   private keepImage!: ResultImageKeeper;
+  /** Whether a call runs in the conversation, so that a caller waits for answers. */
+  private inCall = () => false;
   constructor(private readonly options: RemoteTaskOptions) {}
   private conversation(): string {
     return conversationId(this.options.sessionId);
@@ -79,9 +81,10 @@ export class RemoteMcpTasks implements McpTaskPort {
   private get journal() {
     return this.options.store.remoteMcp;
   }
-  start(messages: Messages, keepImage: ResultImageKeeper): void {
+  start(messages: Messages, keepImage: ResultImageKeeper, inCall?: () => boolean): void {
     this.messages = messages;
     this.keepImage = keepImage;
+    if (inCall) this.inCall = inCall;
     for (const call of this.journal.pending(this.options.sessionId))
       // A request without a receipt is repeated at once, as the other system may still wait for it.
       this.schedule(call.id, undefined, call.data.remoteTask!.taskId ? restartDelay(call.id) : 0);
@@ -140,7 +143,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         taskId: receipt.taskId,
         createdAt: receipt.createdAt,
         changedAt: now,
-        ...nextPoll(receipt, { createdAt: receipt.createdAt, changedAt: now }, now),
+        ...nextPoll(receipt, { createdAt: receipt.createdAt, changedAt: now }, now, this.inCall()),
       };
       const known = this.journal.known(call.sessionId, task);
       if (known && known !== callId) {
@@ -229,7 +232,10 @@ export class RemoteMcpTasks implements McpTaskPort {
     const now = Date.parse(this.options.clock.now());
     // A server that stays away is asked no more often than one that reports no change.
     const delay = task.taskId
-      ? Math.max(retryDelay(count), pollDelay(task.pollIntervalMs, quietTime(task, now)))
+      ? Math.max(
+          retryDelay(count),
+          pollDelay(task.pollIntervalMs, quietTime(task, now), this.inCall()),
+        )
       : retryDelay(count);
     const next: RemoteMcpTask = {
       ...data,
@@ -366,6 +372,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         { ...reply, pollIntervalMs: reply.pollIntervalMs ?? task.pollIntervalMs },
         { createdAt: task.createdAt, changedAt },
         now,
+        this.inCall(),
       ),
       state,
       changedAt,

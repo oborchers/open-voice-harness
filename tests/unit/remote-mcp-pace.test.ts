@@ -3,7 +3,11 @@ import { hour, minute, peer, remoteFixture } from './remote-mcp-fixture';
 
 function setup() {
   const f = remoteFixture();
-  f.tasks.start(f.messages, () => ({ kind: 'image', reference: 'none', mediaType: 'image/png' }));
+  f.tasks.start(
+    f.messages,
+    () => ({ kind: 'image', reference: 'none', mediaType: 'image/png' }),
+    () => f.remote.inCall,
+  );
   return f;
 }
 const gaps = (times: number[]) => times.slice(1).map((time, index) => time - times[index]!);
@@ -128,6 +132,59 @@ test('a restart asks the due tasks spread over a few seconds', async () => {
     await f.run(10_000, 100);
     expect(remote.requests).toHaveLength(8);
     expect(new Set(remote.requests.map(({ at }) => at)).size).toBeGreaterThan(4);
+  } finally {
+    done(f);
+  }
+});
+
+test('in a running call an answer after five minutes waits about five seconds', async () => {
+  const f = setup();
+  try {
+    f.remote.inCall = true;
+    f.add(1, 1000);
+    await f.run(5 * minute);
+    f.remote.status = 'completed';
+    await f.run(5000);
+    expect(f.state()?.state).toBe('completed');
+  } finally {
+    done(f);
+  }
+});
+
+test('in a long call the pause stays at thirty seconds and only changes are stored', async () => {
+  const f = setup();
+  try {
+    f.remote.inCall = true;
+    f.add(1);
+    const before = f.events();
+    await f.run(hour);
+    // The fake clock moves in steps of a second, so a gap can be a step longer than the pause.
+    const longest = Math.max(...gaps(f.remote.requests.map(({ at }) => at)));
+    expect(longest).toBeGreaterThanOrEqual(30_000);
+    expect(longest).toBeLessThanOrEqual(31_000);
+    expect(f.events()).toBe(before);
+  } finally {
+    done(f);
+  }
+});
+
+test('a hang-up slows the checks and the next call makes them quick again', async () => {
+  const f = setup();
+  try {
+    const lastGap = () => gaps(f.remote.requests.map(({ at }) => at)).at(-1)!;
+    f.remote.inCall = true;
+    f.add(1);
+    await f.run(hour);
+    expect(lastGap()).toBeLessThanOrEqual(31_000);
+    f.remote.inCall = false;
+    await f.run(hour);
+    expect(lastGap()).toBeGreaterThanOrEqual(5 * minute);
+    f.remote.inCall = true;
+    const asked = f.remote.requests.length;
+    f.tasks.check();
+    await f.run(2 * minute);
+    expect(f.remote.requests.length - asked).toBeGreaterThanOrEqual(4);
+    expect(lastGap()).toBeLessThanOrEqual(31_000);
   } finally {
     done(f);
   }
