@@ -11,10 +11,10 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const monthLimitUsd = 20;
-export const releaseLimitUsd = 5;
+const monthLimitUsd = 20;
+const releaseLimitUsd = 5;
 
-export const stateFolder = () =>
+const stateFolder = () =>
   join(process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state'), 'ovh-probe');
 
 /** Null: switched off. */
