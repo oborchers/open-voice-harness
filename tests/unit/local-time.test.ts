@@ -5,7 +5,7 @@ const server = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 test('the sentence names weekday, date, local time, zone and offset', () => {
   expect(localTime('This started', '2026-12-26T19:31:59Z', 'Europe/Berlin')).toBe(
-    'This started on Saturday, 2026-12-26 at 20:31 local time of the caller (Europe/Berlin, UTC+01:00). Times in data are UTC, so convert them before you say them.',
+    'This started on Saturday, 2026-12-26 at 20:31 local time of the caller (Europe/Berlin, UTC+01:00). Convert a time in data only if it says Z, UTC or an offset itself. Say every other time as written.',
   );
   // Another day than in UTC, an offset of a part hour and summer time.
   expect(localTime('This started', '2026-12-26T19:31:00Z', 'Asia/Kolkata')).toContain(

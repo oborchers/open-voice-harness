@@ -323,6 +323,15 @@ test('the small server has optional fields and an open schema, as real servers d
   expect(verdict).toMatchObject({ passed: true, firstCallRight: true });
 });
 
+test('a time that the tool did not say fails an otherwise right run', () => {
+  const tool = 'warehouse__get_shipment_status';
+  const input = { shipment_id: 'SH-4821' };
+  const run = { calls: [viaCatalog(tool, input)], effects: [{ tool, input }] };
+  const answer = (time: string) => `It left at ${time} and waits at gate 17.`;
+  expect(score('catalog-en', { ...run, answer: answer('7:40') }).failures).toEqual([]);
+  expect(score('catalog-en', { ...run, answer: answer('8:40') }).failures).toEqual(['wrong_time']);
+});
+
 test('one catalog is small and the other is too large for a start offer', () => {
   expect(desk.tools).toHaveLength(19);
   expect(new TextEncoder().encode(JSON.stringify(warehouse.tools)).length).toBeGreaterThan(32768);
