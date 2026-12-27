@@ -54,7 +54,7 @@ export class AcpAgent implements AgentBackend {
   private activity: AcpActivity | undefined;
   private settings: AcpSettings | undefined;
   private loading = false;
-  private steering = new AcpSteering();
+  private steering = new AcpSteering(undefined);
   constructor(
     private readonly ports: {
       approvalTarget?: ApprovalTargetResolver;
@@ -117,7 +117,7 @@ export class AcpAgent implements AgentBackend {
     this.requestTimeout = input.requestTimeoutMs ?? 0;
     this.idleTimeout = input.idleTimeoutMs ?? 7_200_000;
     this.backendGen++;
-    this.steering = new AcpSteering();
+    this.steering = new AcpSteering(input.operationTimeoutMs);
     const token = ++this.connectionToken;
     const channel = await this.ports.process.open(input, {
       abandoned: () => token !== this.connectionToken,
@@ -197,7 +197,7 @@ export class AcpAgent implements AgentBackend {
   steer(taskId: TaskId, prompt: TaskText): Promise<void> {
     if (!this.steerable(taskId)) return Promise.reject(new InputError('Steering unavailable'));
     this.touch();
-    return this.steering.send(this.rpc, this.session, prompt, this.operationTimeout);
+    return this.steering.send(this.rpc, this.session, prompt);
   }
   submit(input: AgentSubmission): AgentAcceptance {
     if (input.agentId !== this.ports.agentId || !this.session) throw new Error('Agent unavailable');
@@ -392,7 +392,7 @@ export class AcpAgent implements AgentBackend {
   /** Closes a finished task's agent without losing the answer to text sent just before. */
   closeWhenAnswered(): void {
     if (this.active) this.close();
-    else this.steering.whenAnswered(() => this.close());
+    else this.steering.whenAnswered(this.ports.scheduler, () => this.close());
   }
   close(): void {
     if (this.active && this.session) {

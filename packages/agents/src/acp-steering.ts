@@ -1,5 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
-import type { JsonValue, TaskText } from '@ovh/core/contracts';
+import type { JsonValue, Scheduler, TaskText } from '@ovh/core/contracts';
 import { AcpRemoteError, object, type AgentRpc } from './rpc';
 
 /**
@@ -18,15 +18,19 @@ export class AcpSteering {
   private pending = 0;
   private drained: (() => void)[] = [];
 
+  /** The operation deadline of the agent. Unset takes the default, zero means none. */
+  constructor(private readonly timeoutMs: number | undefined) {}
+
   observe(initialized: { [key: string]: JsonValue }): void {
     this.offered = object(object(initialized['_meta'])['steering'])['supported'] === true;
   }
+
 
   /**
    * Resolves when the agent took the text into its running turn. An InputError means that it
    * certainly did not. Any other failure leaves that open.
    */
-  async send(rpc: AgentRpc, sessionId: string, prompt: TaskText, timeoutMs: number): Promise<void> {
+  async send(rpc: AgentRpc, sessionId: string, prompt: TaskText): Promise<void> {
     this.pending++;
     try {
       const answer = await rpc.request(
@@ -37,7 +41,7 @@ export class AcpSteering {
           // Without this an agent may start a turn of its own, which no task follows.
           _meta: { steering: { idleBehavior: 'promptRequired' } },
         },
-        timeoutMs || answerDeadlineMs,
+        this.timeoutMs ?? answerDeadlineMs,
       );
       const outcome = object(answer)['outcome'];
       if (outcome === 'promptRequired') throw new InputError(notTaken);
@@ -51,9 +55,16 @@ export class AcpSteering {
     }
   }
 
-  /** The turn can end before the agent answers. Its process stays until that answer is read. */
-  whenAnswered(run: () => void): void {
-    if (this.pending === 0) run();
-    else this.drained.push(run);
+  /**
+   * The turn can end before the agent answers. Its process stays until that answer is read, but no
+   * longer than the default deadline: it holds a process slot and has nothing left to do.
+   */
+  whenAnswered(scheduler: Scheduler, run: () => void): void {
+    if (this.pending === 0) return run();
+    const stop = scheduler.after(answerDeadlineMs, run);
+    this.drained.push(() => {
+      stop();
+      run();
+    });
   }
 }

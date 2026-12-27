@@ -69,11 +69,11 @@ messages through a real child process and the task tools, REST, and MCP.
 OVH sends `_session/steering` with `_meta.steering.idleBehavior: "promptRequired"`, so that an agent
 never starts a turn that no task follows. Each follow-up is stored on the task before it is sent.
 
-| Outcome  | Evidence                                                                                                          |
-| -------- | ----------------------------------------------------------------------------------------------------------------- |
-| accepted | The agent answers `injected`. It took the text, which does not prove that it acted on it.                         |
-| rejected | `promptRequired`, or a JSON-RPC error that refuses the request. A finished task needs a new task.                 |
-| unknown  | Any other answer or error, a lost connection or no answer within `operationTimeoutMs`, else 30 s. Never repeated. |
+| Outcome  | Evidence                                                                                                                                  |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| accepted | The agent answers `injected`. It took the text, which does not prove that it acted on it.                                                 |
+| rejected | `promptRequired`, or a JSON-RPC error that refuses the request. A finished task needs a new task.                                         |
+| unknown  | Any other answer or error, a lost connection or no answer within `operationTimeoutMs`: 30 s when unset, no deadline at 0. Never repeated. |
 
 A follow-up answers no question and grants no permission. An open request stays open. The offer was
 read in the code of `claude-agent-acp` 0.117.1, `codex-acp` 2.14.0 and `pi-acp` 0.0.36, and tested

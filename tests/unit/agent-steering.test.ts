@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { AgentTasks, PendingInputs, StateAttention, taskText } from '@ovh/core';
 import type { JsonValue, Task, TaskId } from '@ovh/core/contracts';
 import { poolPeer } from './acp-pool-helper';
-import { agentId, launch } from './agent-helper';
+import { agentId } from './agent-helper';
 import { clock, harness } from './helpers';
 import { status } from '../../packages/agents/src/status';
 import { statusArgs } from '../fixtures/tool-args';
@@ -14,7 +14,9 @@ const finished =
 const unknown =
   'Follow-up outcome unknown: it may or may not have reached the agent. Do not send it again.';
 
-async function running(options: { steering?: boolean } = { steering: true }) {
+async function running(
+  options: { steering?: boolean; operationTimeoutMs?: number } = { steering: true },
+) {
   const h = harness();
   const session = h.store.resume('/steering-test');
   const peer = poolPeer(options);
@@ -38,7 +40,7 @@ async function running(options: { steering?: boolean } = { steering: true }) {
       startFailure: 'The start could not be confirmed.',
     });
   const agents = build();
-  agents.register('worker', agentId, peer.backend, () => peer.backend.startAgent(launch));
+  agents.register('worker', agentId, peer.backend, () => peer.connect());
   const { taskId } = agents.submit('worker', taskText('Run tests'), 'one');
   await peer.settle();
   const sent = (method: string) =>
@@ -214,9 +216,48 @@ test('status lists the start of each text, the task holds it whole, the trace sh
   expect(JSON.stringify(stages)).not.toContain('Secret');
 });
 
-test('a follow-up without an answer at a restart is unknown', async () => {
+for (const [name, end] of [
+  ['a running task', () => Promise.resolve()],
+  ['an ended task', (s) => s.peer.finish(0)],
+  ['a closed service', (s) => Promise.resolve(s.agents.close())],
+] as [string, (s: Awaited<ReturnType<typeof running>>) => Promise<void>][])
+  test(`a follow-up without an answer at a restart is unknown: ${name}`, async () => {
+    const s = await running();
+    await s.steer('Skip the tests');
+    await end(s);
+    const state = s.stored().state;
+    s.build();
+    expect(s.followUps()).toEqual([['Skip the tests', 'unknown']]);
+    expect(s.stored().state).toBe(state === 'running' ? 'unknown' : state);
+  });
+
+test('a cancellation that fails later keeps what the follow-up recorded', async () => {
   const s = await running();
-  await s.steer('Skip the tests');
-  s.build();
-  expect(s.followUps()).toEqual([['Skip the tests', 'unknown']]);
+  let fail!: () => void;
+  s.peer.backend.cancel = () =>
+    new Promise((_, reject) => {
+      fail = () => reject(new Error('Offline'));
+    }) as unknown as 'requested';
+  const { done } = await s.steer('Skip the tests');
+  const cancelled = s.agents.cancel(s.taskId);
+  await s.reply(0, injected);
+  await done;
+  fail();
+  await cancelled;
+  expect(s.stored().state).toBe('unknown');
+  expect(s.followUps()).toEqual([['Skip the tests', 'accepted']]);
+});
+
+test('a zero operation deadline waits for the answer, an ended turn still frees its process', async () => {
+  const s = await running({ steering: true, operationTimeoutMs: 0 });
+  const { done } = await s.steer('Skip the tests');
+  s.peer.timer.fireAfter(30_000);
+  await s.peer.settle();
+  expect(s.followUps()).toEqual([['Skip the tests', 'sending']]);
+  await s.peer.finish(0);
+  expect(s.peer.channels[0]!.closed).toBe(false);
+  s.peer.timer.fireAfter(30_000);
+  await s.peer.settle();
+  expect(s.peer.channels[0]!.closed).toBe(true);
+  expect(await done).toBe(unknown);
 });

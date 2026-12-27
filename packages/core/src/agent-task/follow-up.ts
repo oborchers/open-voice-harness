@@ -1,5 +1,13 @@
 import { InputError } from '../contracts';
-import type { AgentBackend, AgentId, AgentResult, Task, TaskId, TaskText } from '../contracts';
+import type {
+  AgentBackend,
+  AgentId,
+  AgentResult,
+  SessionId,
+  Task,
+  TaskId,
+  TaskText,
+} from '../contracts';
 import { terminal } from './metadata';
 import type { AgentTaskStorePort } from './ports';
 import { agentCallTranscript } from './transcript';
@@ -30,14 +38,22 @@ export function steeringBackend(
   return target.backend;
 }
 
-/** A sent follow-up whose outcome nothing can establish any more, as after a restart. */
-export function unansweredFollowUps(data: Task['data']): Pick<Task['data'], 'followUps'> {
-  if (!data.followUps) return {};
-  return {
-    followUps: data.followUps.map((entry) =>
+/**
+ * After a restart nothing answers a sent follow-up any more. A task can end before its follow-up is
+ * answered, so this reads every task, also the ended ones.
+ */
+export function settleUnanswered(
+  store: Pick<AgentTaskStorePort, 'taskPage' | 'putRecord'>,
+  sessionId: SessionId,
+): void {
+  for (const task of store.taskPage(sessionId, Number.MAX_SAFE_INTEGER, 0).tasks) {
+    const sent = task.data.followUps;
+    if (!sent?.some(({ outcome }) => outcome === 'sending')) continue;
+    const followUps = sent.map((entry) =>
       entry.outcome === 'sending' ? { ...entry, outcome: 'unknown' as const } : entry,
-    ),
-  };
+    );
+    store.putRecord({ ...task, data: { ...task.data, followUps } });
+  }
 }
 
 /** Stored before anything is sent, so no follow-up is lost. The result records its outcome. */

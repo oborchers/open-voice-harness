@@ -17,6 +17,7 @@ export function poolPeer(
     process?: AgentProcess;
     /** Offers the steering extension in its initialize answer. */
     steering?: boolean;
+    operationTimeoutMs?: number;
   } = {},
 ) {
   const timer = timers();
@@ -131,6 +132,9 @@ export function poolPeer(
     backend.startAgent({
       ...launch,
       ...(options.startTimeoutMs === undefined ? {} : { startTimeoutMs: options.startTimeoutMs }),
+      ...(options.operationTimeoutMs === undefined
+        ? {}
+        : { operationTimeoutMs: options.operationTimeoutMs }),
     });
   return {
     backend,
