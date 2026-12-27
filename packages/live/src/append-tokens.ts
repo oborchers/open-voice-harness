@@ -3,25 +3,28 @@
  */
 import type * as Tokenizer from 'gpt-tokenizer/encoding/o200k_base';
 
-let tokenizer: typeof Tokenizer | undefined;
-
-export function preloadTokenizer(): void {
-  // Load the vocabulary before opening a provider connection.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  tokenizer ??= require('gpt-tokenizer/encoding/o200k_base') as typeof Tokenizer;
-}
-
-function encoding() {
-  if (!tokenizer) throw new Error('GPT append tokenizer has not been preloaded');
-  return tokenizer;
-}
-
 const encodingOptions = { disallowedSpecial: new Set<string>() };
 
-export function withinTokenLimit(payload: string, limit: number): boolean {
-  return encoding().isWithinTokenLimit(payload, limit, encodingOptions) !== false;
+/** A counter that loads its vocabulary on `preload`, before a provider connection opens. */
+export function appendTokenizer() {
+  let tokenizer: typeof Tokenizer | undefined;
+  const loaded = () => {
+    if (!tokenizer) throw new Error('GPT append tokenizer has not been preloaded');
+    return tokenizer;
+  };
+  return {
+    preload: (): void => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      tokenizer ??= require('gpt-tokenizer/encoding/o200k_base') as typeof Tokenizer;
+    },
+    count: (payload: string): number => loaded().countTokens(payload, encodingOptions),
+    within: (payload: string, limit: number): boolean =>
+      loaded().isWithinTokenLimit(payload, limit, encodingOptions) !== false,
+  };
 }
 
-export function countAppendTokens(payload: string): number {
-  return encoding().countTokens(payload, encodingOptions);
-}
+export const {
+  preload: preloadTokenizer,
+  count: countAppendTokens,
+  within: withinTokenLimit,
+} = appendTokenizer();
