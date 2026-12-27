@@ -12,7 +12,6 @@ export const toolResult = (view: MessageView | VoiceStatus | VoiceInactiveError,
 /** Voice-owned questions are working, not client-side elicitation (input_required). */
 export function taskState(view: MessageView): Record<string, unknown> {
   const state = view.message.state;
-  const delivered = view.details.type === 'notify' && state === 'accepted';
   const base = {
     taskId: view.message.id,
     createdAt: view.details.createdAt,
@@ -20,7 +19,9 @@ export function taskState(view: MessageView): Record<string, unknown> {
     ttlMs: null,
     pollIntervalMs: 1000,
   };
-  if (state === 'answered' || delivered)
+  // Only a client of an older version still holds the task of a notice. A final status must not
+  // change, so it is always completed and the view says how the notice stands.
+  if (state === 'answered' || view.details.type === 'notify')
     return { ...base, status: 'completed', result: toolResult(view) };
   const stopped = stoppedDelivery(view);
   if (stopped) return { ...base, ...stopped };
@@ -37,15 +38,10 @@ export function taskState(view: MessageView): Record<string, unknown> {
         : {}),
   };
 }
-function stoppedDelivery({ attempts, details, message: { state }, validity }: MessageView) {
-  if (state === 'expired')
-    return failure(details.type === 'ask' ? 'Question expired' : 'Message expired');
+function stoppedDelivery({ details, message: { state } }: MessageView) {
+  if (state === 'expired') return failure('Question expired');
   if (details.callEnded) return failure('Voice delivery uncertain');
   if (state === 'withdrawn' || state === 'superseded') return { status: 'cancelled' };
-  if (attempts.some((attempt) => attempt.state === 'pending')) return;
-  if (validity === 'expired')
-    return { ...failure('Message expired'), lastUpdatedAt: details.expiresAt ?? details.createdAt };
-  if (validity === 'withdrawn' || validity === 'superseded') return { status: 'cancelled' };
 }
 function failure(message: string) {
   return { status: 'failed', error: { code: -32000, message } };

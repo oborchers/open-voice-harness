@@ -419,7 +419,10 @@ test('periodic state refreshes active calls, agents, notify and Tasks asks witho
   expect(refreshed.tasks.map((t) => t.id)).toEqual([task.taskId]);
   expect(refreshed.requests).toHaveLength(2);
   expect(refreshed.messages.map((m) => m.id).sort()).toEqual(
-    [String(notify.result['taskId']), String(ask.result['taskId'])].sort(),
+    [
+      (notify.result['structuredContent'] as MessageView).message.id,
+      String(ask.result['taskId']),
+    ].sort(),
   );
   expect(refreshed.calls.map((c) => c.id)).toEqual(before.calls.map((c) => c.id));
   expect(after.records).toEqual(before.records);

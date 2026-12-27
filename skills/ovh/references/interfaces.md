@@ -211,7 +211,7 @@ already stored. `file_download` takes `conversation_id` and `file_id` and return
 `download_url`. Both addresses expire after 10 minutes and need no token, so do not repeat
 them in messages. Uploading shows nothing to the user.
 
-Plain results of `notify` and `ask` return `result.structuredContent` with `message`, `details` and
+`notify` results, and plain `ask` results, return `result.structuredContent` with `message`, `details` and
 `attempts`. Save `message.id` and poll `messages/get` with `message_id`.
 `messages/cancel` withdraws a pending message with that same argument.
 `ask` may wait up to 25 seconds. Disconnecting leaves the question open.
@@ -227,7 +227,8 @@ repeating an HTTP effect. The MCP bridge exposes HTTP tools only when configured
 Use returned identifiers, never fabricated ones. These two tools may return
 JSON inside `content[].text`; inspect the advertised result and error fields.
 
-Tasks-capable clients may negotiate the Tasks extension instead. Use
+Tasks-capable clients may negotiate the Tasks extension for `ask` and for
+submitted agent work. `notify` always returns the finished result. Use
 `docs/backchannel.md` for exact capability metadata, `tasks/get` and cancellation.
 Claude Code 2.1.346 and Codex 0.174.0 list tools and call `notify` and `ask` in
 the repository's real-CLI proof with local fake models. Neither advertised or
