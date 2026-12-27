@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { reportPdf } from '../fixtures/documents';
+import { headKey, liveKey } from './artifact-fixture';
 import { fileFixture, reachable } from './file-fixture';
 import { localMediaPeer } from './rtc-peer';
 
@@ -81,7 +82,7 @@ async function readsThePdf(page: Page, panel: Locator, shot: (name: string) => P
   for (const pixels of await canvases(panel)) expect(pixels).toBeLessThanOrEqual(4_000_000);
   await panel.getByRole('button', { name: 'Fit width' }).click();
   for (const name of ['Mute microphone', 'End call'])
-    expect(await reachable(page.getByRole('button', { name }))).toBe(true);
+    expect(await reachable(liveKey(page, name))).toBe(true);
 }
 
 for (const layout of layouts) {
@@ -135,7 +136,7 @@ for (const layout of layouts) {
       // Download is in the head alone.
       expect(await plan.getByRole('link').count()).toBe(1);
       await shot('html');
-      await plan.getByRole('button', { name: 'Delete file' }).click();
+      await (await headKey(page, plan, 'Delete file')).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
       await plan.waitFor({ state: 'detached' });
       await page.getByText(/^File deleted/).waitFor();

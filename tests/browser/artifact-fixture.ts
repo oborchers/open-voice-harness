@@ -60,7 +60,7 @@ enabled = false
 export async function visit(
   browser: Browser,
   url: string,
-  { width, height }: Layout,
+  { width, height }: { width: number; height: number },
   colorScheme: 'light' | 'dark' = 'light',
 ) {
   const phone = width < 600;
@@ -79,6 +79,18 @@ export async function visit(
   await page.goto(url);
   return page;
 }
+
+/** A key of the head, or on a phone the same action under "More actions". */
+export async function headKey(page: Page, panel: Locator, name: string) {
+  const key = panel.getByRole('button', { name, exact: true });
+  if (await key.count()) return key;
+  await panel.getByRole('button', { name: 'More actions' }).click();
+  return page.getByRole('menuitem', { name, exact: true });
+}
+
+/** The call key that takes a tap: what a text covers on a phone is inert, with its keys. */
+export const liveKey = (page: Page, name: string) =>
+  page.locator(`button[aria-label="${name}"]:not([inert] *)`);
 
 export const panelOf = (page: Page) => page.getByRole('region', { name: 'Park trees' });
 export const gone = (panel: Locator) => panel.waitFor({ state: 'detached' });

@@ -30,7 +30,9 @@ function words(model: DockModel): string | undefined {
 
 /** The time, what is wrong, and what the call asks for. */
 function BarState({ model, status, ws, env }: BarProps) {
-  const warning = model.local ? (ws.state.idleWarning ?? ws.state.providerWarning) : undefined;
+  // Only the browser that holds the call hears from its provider.
+  const { local: held } = model;
+  const warning = held ? (ws.state.idleWarning ?? ws.state.providerWarning) : undefined;
   const text = warning ?? words(model);
   const warn = model.warn || warning !== undefined;
   return (
@@ -42,7 +44,7 @@ function BarState({ model, status, ws, env }: BarProps) {
       <span role="status" className={cn('line-clamp-2 min-w-0 leading-tight', warn && 'text-warn')}>
         {text}
       </span>
-      {model.local && ws.state.idleWarning && (
+      {held && ws.state.idleWarning && (
         <Button size="sm" onClick={ws.call.keepCall}>
           Continue
         </Button>

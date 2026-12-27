@@ -769,7 +769,7 @@ reading or tidying the inbox leaves the selected conversation and call as they
 were and starts no work or model request.
 
 A text entry has no details of its own. A tap goes to its conversation and opens the
-text, on a phone over the history where the browser's Back closes it. **Mark as
+text, on a phone over the whole screen where the browser's Back closes it. **Mark as
 unread** and **Mark as read** sit on the entry itself.
 
 The operator routes are `GET /v1/inbox?kind=notice|question|result|artifact`

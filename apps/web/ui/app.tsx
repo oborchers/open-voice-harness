@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { playableMedia } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
-import { ArtifactSheet } from './artifact-sheet';
+import { ArtifactSheet, coveringArtifact } from './artifact-sheet';
 import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
@@ -209,7 +209,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const side = useAreas({ ports, ws, panels, auth, activeConversation });
   const setupPanel = finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />;
   // On a phone the shown text covers the whole conversation, which waits underneath.
-  const covering = panels.sheet && ws.viewed && !setupPanel ? open : undefined;
+  const covering = coveringArtifact(ws, panels, !!setupPanel);
 
   return (
     <Tooltip.Provider delayDuration={300}>
@@ -252,9 +252,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
             side={side}
           />
         </div>
-        {covering && (
-          <ArtifactSheet {...{ ports, ws, panels }} artifact={covering} {...callView.sheet} />
-        )}
+        <ArtifactSheet {...{ ports, ws, panels }} artifact={covering} {...callView.sheet} />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
       {!inSettings && fullscreenView}

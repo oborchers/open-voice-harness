@@ -21,6 +21,11 @@ function requestInView(ws: Workspace, panels: Panels): Waiting | undefined {
   };
 }
 
+/** The text or file that covers a phone, over a conversation that can be read. */
+export function coveringArtifact(ws: Workspace, panels: Panels, setup: boolean) {
+  return panels.sheet && ws.viewed && !setup ? ws.artifact.open : undefined;
+}
+
 /**
  * The text or file over the whole phone screen: header, history and input line wait underneath.
  * What must not wait stays on it, the call and an open request.
@@ -36,11 +41,13 @@ export function ArtifactSheet({
   ports: Ports;
   ws: Workspace;
   panels: Panels;
-  artifact: Artifact;
+  /** Absent while nothing covers the conversation. */
+  artifact: Artifact | undefined;
   callBar: ReactNode;
   /** A request of the call, where the call is in another conversation. */
   callRequest: Waiting | undefined;
 }) {
+  if (!artifact) return null;
   const waiting = requestInView(ws, panels) ?? callRequest;
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-side pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">

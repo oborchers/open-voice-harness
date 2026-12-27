@@ -10,7 +10,6 @@ afterAll(unregisterDom);
 registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
-const { narrowQuery } = await import('../../apps/web/platform/browser');
 const { liveEntries } = await import('../../apps/web/ui/viewed-history');
 
 let unmount = () => {};
@@ -255,40 +254,6 @@ test('a text that appears takes the place of an area opened before it', async ()
   await click('Inbox, 0 unread');
   await changed(app, artifact(1));
   expect(panel()?.textContent).toContain('Draft 1');
-});
-
-test('on a phone the text covers only the history and Back closes it', async () => {
-  const app = fakes([narrowQuery]);
-  app.artifacts[id(1)] = artifact(1);
-  await render(app);
-  await report(app, artifact(1));
-  expect(panel()?.textContent).toContain('Wording of draft 1');
-  expect(log().closest('[inert]')).not.toBeNull();
-  const field = document.querySelector('textarea')!;
-  expect(field.closest('[inert]')).toBeNull();
-  await push(() => app.env.route.dismiss());
-  expect(app.log).toContain('artifact close');
-  expect(panel()).toBeNull();
-  expect(log().closest('[inert]')).toBeNull();
-});
-
-test('during a call on a phone the empty field makes room for the text', async () => {
-  const app = fakes([narrowQuery]);
-  app.artifacts[id(1)] = artifact(1);
-  await render(app, '/');
-  await click('Start conversation');
-  await report(app);
-  const field = () => document.querySelector('textarea');
-  const keys = () => document.querySelector('.dock-stack')!.className;
-  expect(field()).not.toBeNull();
-  expect(keys()).toBe('dock-stack');
-  await report(app, artifact(1));
-  expect(panel()?.textContent).toContain('Wording of draft 1');
-  expect(field()).toBeNull();
-  expect(keys()).toContain('is-reading');
-  expect(named('End call')).toBeDefined();
-  await report(app);
-  expect(field()).not.toBeNull();
 });
 
 test('a viewed conversation shows its own text, never the one of the selected conversation', async () => {
