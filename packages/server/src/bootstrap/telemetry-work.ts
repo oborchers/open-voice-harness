@@ -1,4 +1,4 @@
-import { operationTraceId, type Event } from '@ovh/core/contracts';
+import { operationTraceId, type Call, type Event } from '@ovh/core/contracts';
 import { telemetryIdentity } from '../platform/telemetry-identity';
 import type { telemetryExporter } from '../platform/telemetry';
 import { linkOf, Operations, type Link, type WorkStore } from './telemetry-links';
@@ -9,7 +9,14 @@ import {
   type ToolObservation,
 } from './telemetry-projection';
 import { telemetrySpan } from './telemetry-spans';
-import { dispatchAttempt, object, receipt, stageFacts, type Fact } from './telemetry-stages';
+import {
+  dispatchAttempt,
+  isRemoteWork,
+  object,
+  receipt,
+  stageFacts,
+  type Fact,
+} from './telemetry-stages';
 
 type Exporter = ReturnType<typeof telemetryExporter>;
 type Operation = {
@@ -69,6 +76,7 @@ export class TelemetryWork {
   }
   observe(event: Event): void {
     this.batched(event);
+    this.submitted(event);
     const tool = toolObservation(event);
     if (tool) this.tool(event, tool);
     const attempt = dispatchAttempt(event);
@@ -87,13 +95,14 @@ export class TelemetryWork {
     this.operations.clear();
   }
   private remote(callId: string): boolean {
-    const task = object(object(this.store.record(callId)?.data)['remoteTask']);
-    return typeof task['taskId'] === 'string';
+    return isRemoteWork(this.store.record(callId));
   }
   private tool(event: Event, value: ToolObservation): void {
     // A server that took a task answers at once. That answer is its receipt, not the end.
     if (value.phase === 'succeeded' && this.remote(value.operationId)) {
-      if (event.type === 'tool.succeeded') this.stage(receipt(value.operationId, value.timeMs));
+      const task = object(object(this.store.record(value.operationId)?.data)['remoteTask']);
+      if (event.type === 'tool.succeeded' && typeof task['taskId'] === 'string')
+        this.stage(receipt(value.operationId, value.timeMs));
       return;
     }
     const operation = this.operation(value);
@@ -145,6 +154,12 @@ export class TelemetryWork {
     this.operations.set(value.operationId, operation);
     return operation;
   }
+  /** The stored submission names its task, so no search through the calls is needed. */
+  private submitted(event: Event): void {
+    const data = object(event.data);
+    if (event.type !== 'record.changed' || object(data['data'])['name'] !== 'agent_submit') return;
+    this.links.learn(data as unknown as Call);
+  }
   /** Attempts of one batch are written in one transaction, one record after the other. */
   private batched(event: Event): void {
     if (event.type !== 'record.changed') {
@@ -152,7 +167,9 @@ export class TelemetryWork {
       return;
     }
     const { id, state } = object(event.data);
-    if (typeof id !== 'string' || !id.startsWith('att_') || state !== 'pending') {
+    // A later update of an attempt, such as a receipt, says nothing about its batch.
+    const created = typeof id === 'string' && id.startsWith('att_') && state === 'pending';
+    if (!created || this.exported.has(`${id}|delivery.attempted`)) {
       this.batch = undefined;
       return;
     }

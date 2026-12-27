@@ -8,6 +8,7 @@ import type { HomeAuth } from './home';
 import type { Ports } from './hooks';
 import { focusTranscriptItem } from './message';
 import { TasksPanel } from './tasks-panel';
+import { useRemoteTasks } from './remote-task-queries';
 import { useInboxStatus } from './inbox-queries';
 import { useConversationFileList } from './conversation-files';
 import type { Workspace } from './workspace';
@@ -19,7 +20,9 @@ import {
   type Panels,
 } from './workspace-panels';
 
-function Activity({ ws, panels, answer, every, trigger }: ActivityProps) {
+function Activity({ api, ws, panels, answer, every, trigger }: ActivityProps) {
+  const shown = panels.narrow ? panels.drawer === 'tasks' : panels.tasks;
+  const remote = useRemoteTasks(api, shown ? ws.viewed : undefined, ws.recorded);
   const heading = useRef<HTMLHeadingElement>(null);
   const destination = useRef<HTMLElement | null>(null);
   const restoreFocus = () => {
@@ -48,6 +51,7 @@ function Activity({ ws, panels, answer, every, trigger }: ActivityProps) {
       loading={ws.loading}
       historyFailed={ws.historyFailed}
       recorded={ws.recorded}
+      remote={remote}
       heading={heading}
       visit={visit}
       narrow={panels.narrow}
@@ -85,6 +89,7 @@ function Activity({ ws, panels, answer, every, trigger }: ActivityProps) {
 }
 
 interface ActivityProps {
+  api: Ports['api'];
   every: Ports['env']['every'];
   ws: Workspace;
   panels: Panels;
@@ -290,6 +295,11 @@ export function SideAreas({
       />
     );
   return (
-    <Activity {...{ ws, panels, answer }} every={ports.env.every} trigger={opener(tasksButton)} />
+    <Activity
+      {...{ ws, panels, answer }}
+      api={ports.api}
+      every={ports.env.every}
+      trigger={opener(tasksButton)}
+    />
   );
 }

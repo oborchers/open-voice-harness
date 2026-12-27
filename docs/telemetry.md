@@ -101,8 +101,9 @@ Store or export queue. Failed credential resolution can be attempted for a
 new batch after a one-second cooldown. Failed batches are never retried. A
 hanging resolution remains single-flight, even after an export deadline.
 Losses are possible even when the receiver succeeds. A process crash loses
-queued records and in-memory counters. A step that was stored before a restart
-is not exported again. Calls, audio, production metrics and structured error
+queued records and in-memory counters. A later update of a record does not
+export a step that it reached before. After a restart, a still running agent
+task can name `task.running` again. Calls, audio, production metrics and structured error
 logs are not exported.
 
 ## Adapter decision

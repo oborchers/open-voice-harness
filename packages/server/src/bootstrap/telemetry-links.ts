@@ -41,15 +41,23 @@ export class Operations {
   settled(root: string): boolean {
     return !root.startsWith('task_') || this.tasks.has(root);
   }
+  learn(call: Call): void {
+    const task = submittedTask(call);
+    if (task) this.remember(task, call.id);
+  }
   of(root: string): string {
     if (!root.startsWith('task_')) return root;
     const remembered = this.tasks.get(root);
     if (remembered) return remembered;
+    // Only a task from before this process, or one without a tool call, is searched once.
     const task = this.store.record(root) as Task | undefined;
-    const call = task && this.submitter(task);
+    const call = (task && this.submitter(task)) ?? root;
+    this.remember(root, call);
+    return call;
+  }
+  private remember(task: string, operation: string): void {
     if (this.tasks.size >= rememberedTasks) this.tasks.delete(this.tasks.keys().next().value!);
-    this.tasks.set(root, call ?? root);
-    return call ?? root;
+    this.tasks.set(task, operation);
   }
   private submitter(task: Task): string | undefined {
     return this.store.calls(task.sessionId).find((call: Call) => submittedTask(call) === task.id)

@@ -11,6 +11,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { BrowserAuth } from './browser-auth';
 import type { ConversationInputControl } from './conversation-input-api';
+import type { RemoteTaskControl } from './remote-task-api';
 import type { ConversationControl } from './conversation-api';
 import type { AgentJobs } from './mcp-jobs';
 import type { ClientArtifacts } from './artifact-client';
@@ -41,6 +42,7 @@ export interface ApiOptions extends BrowserPreferences {
   /** Times the ping of an idle event stream. */
   eventScheduler?: Scheduler;
   conversationInputs?: ConversationInputControl;
+  remoteTasks?: RemoteTaskControl;
   endCall?: (owner?: string) => boolean;
   displayedCall?: DisplayedCallControl;
   controlCall?: ControlCall;

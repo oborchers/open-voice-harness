@@ -12,7 +12,12 @@ import { correlation, jsonObject, withMeta } from './mcp-diagnostic-context';
 import { JulyClient } from './mcp-july';
 import type { McpCall } from './mcp-call';
 
+type Note = Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass'> &
+  ReturnType<typeof correlation>;
+
 export class McpTaskClient {
+  /** What the last status check of a task reported. A check that repeats it is not recorded. */
+  private readonly checked = new Map<string, string>();
   constructor(
     private readonly port: McpTaskPort,
     private readonly calls: McpCall,
@@ -42,11 +47,14 @@ export class McpTaskClient {
     params: Record<string, JsonValue>,
     signal: AbortSignal,
     scope?: CallScope,
+    held?: Note[],
   ) {
     const attempt = this.calls.attempt(scope);
     const evidence = correlation(method as 'tasks/get', scope?.callId, attempt);
     const note = (fields: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass'>) => {
-      if (attempt) this.port.observation('task', { ...fields, ...evidence });
+      if (!attempt) return;
+      if (held) held.push({ ...fields, ...evidence });
+      else this.port.observation('task', { ...fields, ...evidence });
     };
     let dispatched = false;
     let used: Client | undefined;
@@ -106,11 +114,30 @@ export class McpTaskClient {
       : response;
   }
   async getTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
-    const response = await this.taskRequest('tasks/get', { taskId }, signal, scope);
+    const held: Note[] = [];
+    let found = 'aborted';
+    try {
+      const response = await this.status(taskId, signal, scope, held);
+      found = response.status === 'ok' ? response.task.status : response.status;
+      return response;
+    } finally {
+      this.record(taskId, found, held);
+    }
+  }
+  private async status(taskId: string, signal: AbortSignal, scope?: CallScope, held?: Note[]) {
+    const response = await this.taskRequest('tasks/get', { taskId }, signal, scope, held);
     if (response.status !== 'ok') return response;
     const parsed = GetTaskResultV2Schema.safeParse(response.reply);
     if (!parsed.success || parsed.data.taskId !== taskId) return { status: 'invalid' as const };
     return { status: 'ok' as const, task: parsed.data };
+  }
+  private record(taskId: string, found: string, held: readonly Note[]): void {
+    const last = held.at(-1);
+    const key = [found, last?.reason, last?.code].join(':');
+    if (this.checked.get(taskId) === key) return;
+    if (['completed', 'failed', 'cancelled'].includes(found)) this.checked.delete(taskId);
+    else this.checked.set(taskId, key);
+    for (const fields of held) this.port.observation('task', fields);
   }
   async cancelTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
     const response = await this.taskRequest('tasks/cancel', { taskId }, signal, scope);

@@ -4641,6 +4641,18 @@
             "createdAt": { "type": "string", "format": "date-time" },
             "retries": { "type": "integer", "minimum": 0 },
             "waitingForAuth": { "const": true },
+            "changedAt": {
+              "type": "string",
+              "format": "date-time",
+              "description": "When the state last changed. The pause between status checks grows from here."
+            },
+            "polls": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Status checks the server answered."
+            },
+            "lastAnsweredAt": { "type": "string", "format": "date-time" },
+            "pollIntervalMs": { "type": "integer", "minimum": 0 },
             "nextPollAt": {
               "type": "string",
               "format": "date-time"
@@ -8740,6 +8752,60 @@
         "pricedSamples",
         "missing"
       ]
+    },
+    "RemoteTaskStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "callId": { "$ref": "#/$defs/CallId" },
+        "server": { "type": "string" },
+        "tool": { "type": "string" },
+        "state": {
+          "type": "string",
+          "enum": ["dispatching", "working", "input_required"],
+          "x-extensible-enum": ["dispatching", "working", "input_required"]
+        },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "changedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the state last changed."
+        },
+        "lastAnsweredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the server last answered a status check. Absent before the first answer."
+        }
+      },
+      "required": ["callId", "server", "tool", "state", "startedAt", "changedAt"]
+    },
+    "RemoteTaskList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tasks": { "type": "array", "items": { "$ref": "#/$defs/RemoteTaskStatus" } }
+      },
+      "required": ["tasks"]
+    },
+    "RemoteTaskEnd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "cancelled only when the server reported it. unavailable when no task was open.",
+          "enum": ["cancelled", "completed", "failed", "expired", "unknown", "unavailable"],
+          "x-extensible-enum": [
+            "cancelled",
+            "completed",
+            "failed",
+            "expired",
+            "unknown",
+            "unavailable"
+          ]
+        }
+      },
+      "required": ["status"]
     },
     "ConversationUsage": {
       "type": "object",
@@ -12915,6 +12981,44 @@
             "required": true,
             "schema": {
               "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/remote-tasks": {
+      "get": {
+        "response": "RemoteTaskList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/remote-tasks/{call}/cancel": {
+      "post": {
+        "response": "RemoteTaskEnd",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          },
+          {
+            "in": "path",
+            "name": "call",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/CallId"
             }
           }
         ]

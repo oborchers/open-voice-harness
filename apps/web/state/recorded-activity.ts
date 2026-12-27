@@ -9,7 +9,8 @@ export interface RecordedActivity {
   source: string | undefined;
   executionRoute?: AgentExecutionRoute;
   status: string;
-  target: string;
+  /** The line in the transcript. A task outside the loaded history has none. */
+  target?: string;
   result: boolean;
 }
 

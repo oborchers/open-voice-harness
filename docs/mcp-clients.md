@@ -119,7 +119,13 @@ that asked the question. The reply is delivered as readable text from the server
 with compact structured content as a fallback. Use `status` in that conversation to see outstanding
 requests. Supply a call ID to `status` to look up its state, the bounded result
 text and the saved result, or to `mcp_task_cancel` to request cancellation. Ask first
-requires approval for cancellation.
+requires approval for cancellation. The task counts as cancelled only when the
+server reports it. You can also end an open task in Tasks, see
+[end a task of another system](runtime-contract.md#end-a-task-of-another-system).
+
+How often OVH asks, and what it records, is described in the
+[runtime contract](runtime-contract.md). A server that knows how long its work
+takes can set `pollIntervalMs`; OVH never asks more often.
 
 The voice model does not poll. When the task was started in the call that is still
 running, the final outcome enters the model's context as soon as it is known, in the
@@ -216,9 +222,8 @@ side holds the last evidence. A server that does not read the keys can ignore
 them. OVH exports its own tool spans (`docs/telemetry.md`) under a separate
 trace ID; join them by operation ID, not by trace ID.
 
-Status checks run at the interval the server asks for, so a long task on an
-enabled server records two observations for each check. Leave the switch off
-when that volume matters.
+A status check records its observations only when its outcome differs from the
+one before, so an unchanged long task adds none.
 
 ## Declare safe recovery after a lost task receipt
 

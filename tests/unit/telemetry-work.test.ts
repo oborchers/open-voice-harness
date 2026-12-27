@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { operationTraceId } from '@ovh/core/contracts';
+import { operationTraceId, type Call } from '@ovh/core/contracts';
+import { recordLiveEvent } from '../../packages/server/src/ingress/relay-output';
 import { startTelemetry } from '../../packages/server/src/bootstrap/telemetry';
 import { telemetryExporter } from '../../packages/server/src/platform/telemetry';
 import type { TelemetrySpan } from '../../packages/server/src/platform/telemetry-wire';
@@ -160,26 +161,15 @@ test('fifty tasks with two hundred polls each lose nothing to the polls', async 
       calls.push((await w.request('later')).id);
       await settle();
     }
+    for (let round = 0; round < 200; round++) await w.tick(5 * 60_000);
+    await settle();
     for (const id of calls) {
-      const call = w.store.record(id)!;
-      for (let poll = 1; poll <= 200; poll++) {
-        w.store.recordEvent(w.sessionId, 'mcp.observation', {
-          callId: id,
-          phase: 'task',
-          reason: 'response_received',
-          delivery: 'responded',
-        });
-        const data = call.data as { remoteTask: Record<string, never> };
-        w.store.putRecord({
-          ...call,
-          data: { ...data, remoteTask: { ...data.remoteTask, polls: poll } },
-        } as typeof call);
-      }
-      await settle();
+      const call = w.store.record(id) as unknown as { data: { remoteTask: { polls: number } } };
+      expect(call.data.remoteTask.polls).toBeGreaterThanOrEqual(150);
     }
-    for (let i = 0; i < 20; i++) await settle();
     const exported = bodies.join('');
     expect(exported.match(/"tool\.accepted"/g)).toHaveLength(50);
+    expect(exported.match(/"mcp\.dispatch"/g)).toHaveLength(50);
     expect(telemetry.exporter().snapshot()).toMatchObject({
       dropped: 0,
       failed: 0,
@@ -190,6 +180,66 @@ test('fifty tasks with two hundred polls each lose nothing to the polls', async 
     w.close();
   }
 }, 30_000);
+
+test('an outcome without a task handle is exported, and a later update repeats no stage', async () => {
+  const w = traceWorld();
+  const telemetry = collect(w);
+  try {
+    await w.call();
+    const { id } = await w.request('later');
+    const stored = w.store.record(id) as Call;
+    const task = (stored.data as { remoteTask: Record<string, never> }).remoteTask;
+    telemetry.spans.length = 0;
+    await w.tick(60_000);
+    // A retry long after the handle: the same state, saved again.
+    w.store.putRecord({
+      ...stored,
+      data: { ...(stored.data as object), remoteTask: { ...task, retries: 1 } },
+    });
+    expect(names(telemetry.spans)).toEqual([]);
+    const lost = (await w.request('answer')).id;
+    const call = w.store.record(lost) as Call;
+    const unknown = { ...task, taskId: undefined, state: 'unknown' };
+    w.store.putRecord({
+      ...call,
+      data: { ...(call.data as object), remoteTask: JSON.parse(JSON.stringify(unknown)) as never },
+    });
+    expect(names(of(telemetry.spans, lost))).toContain('task.unknown');
+  } finally {
+    telemetry.close();
+    w.close();
+  }
+});
+
+test('one receipt covers every notice of a batch, after the attempts were settled', async () => {
+  const w = traceWorld();
+  const telemetry = collect(w);
+  try {
+    await w.call();
+    for (let i = 0; i < 3; i++) await w.request('answer', 'agent_submit', {});
+    for (const record of w.store.records(w.sessionId))
+      if (record.id.startsWith('task_'))
+        w.task(record.id, 'completed', { noticePending: true, backendSessionId: 'backend' });
+    expect(w.announce()).toBe(true);
+    const lead = w.runtime.injected[0]!;
+    // The server settles the attempts before it records the receipt.
+    const receipt = { type: 'injectAck', providerGen: 0, id: lead, mode: 'spoken' } as const;
+    w.runtime.playback.event(receipt);
+    recordLiveEvent(w.store, w.sessionId, receipt);
+    await settle();
+    const attempted = telemetry.spans.filter((span) => span.name === 'delivery.attempted');
+    const accepted = telemetry.spans.filter(
+      (span) => value(span, 'ovh.stage') === 'announcementAccepted',
+    );
+    expect(attempted).toHaveLength(3);
+    expect(accepted.map((span) => value(span, 'ovh.attempt.id')).sort()).toEqual(
+      attempted.map((span) => value(span, 'ovh.attempt.id')).sort(),
+    );
+  } finally {
+    telemetry.close();
+    w.close();
+  }
+});
 
 test.each([
   [

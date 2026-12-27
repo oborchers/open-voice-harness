@@ -765,6 +765,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       run('artifact delete', () => {
         delete value.artifacts[id];
       }),
+    remoteTasks: () => Promise.resolve({ tasks: [] }),
+    endRemoteTask: (id, call) =>
+      run(`end task ${id.at(-1)} ${call}`, () => ({ status: 'cancelled' as const })),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),
     send: (id, input, key) =>

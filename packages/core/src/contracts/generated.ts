@@ -3335,6 +3335,16 @@ export interface ToolCallData {
     createdAt: string;
     retries?: number;
     waitingForAuth?: true;
+    /**
+     * When the state last changed. The pause between status checks grows from here.
+     */
+    changedAt?: string;
+    /**
+     * Status checks the server answered.
+     */
+    polls?: number;
+    lastAnsweredAt?: string;
+    pollIntervalMs?: number;
     nextPollAt?: string;
     expiresAt?: string | null;
     result?: JsonValue;
@@ -5631,6 +5641,42 @@ export interface ConversationUsageGroup {
   missing: {
     [k: string]: number;
   };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RemoteTaskStatus".
+ */
+export interface RemoteTaskStatus {
+  callId: CallId;
+  server: string;
+  tool: string;
+  state: "dispatching" | "working" | "input_required";
+  startedAt: string;
+  /**
+   * When the state last changed.
+   */
+  changedAt: string;
+  /**
+   * When the server last answered a status check. Absent before the first answer.
+   */
+  lastAnsweredAt?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RemoteTaskList".
+ */
+export interface RemoteTaskList {
+  tasks: RemoteTaskStatus[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RemoteTaskEnd".
+ */
+export interface RemoteTaskEnd {
+  /**
+   * cancelled only when the server reported it. unavailable when no task was open.
+   */
+  status: "cancelled" | "completed" | "failed" | "expired" | "unknown" | "unavailable";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

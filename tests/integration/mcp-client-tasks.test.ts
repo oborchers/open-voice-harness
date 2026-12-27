@@ -271,7 +271,8 @@ test.each([
   expect(monday.runtime.messages.ports.sessionId).toBe(other);
   const otherCall = await client(monday.runtime.url, cleanup);
   const done = delivered(monday.runtime, original);
-  time.advance(0);
+  // Due checks leave spread over the first seconds after a start.
+  time.advance(10000);
   await done;
   expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
   // The other conversation is selected. The call and its status check still name the first one.
@@ -358,8 +359,10 @@ test.each([
   app.server.set('lost');
   time.advance(24 * hour - 5000);
   await waitFor(runtime, () => task()?.retries === 1);
-  time.advance(5000);
-  await waitFor(runtime, () => task()?.retries === 2 || task()?.state === 'expired');
+  // A task without a change for a day is asked every five minutes.
+  time.advance(5 * 60 * 1000);
+  // A repeated failure is no event, so the record is read until it shows the second one.
+  while (task()?.retries !== 2 && task()?.state !== 'expired') await Bun.sleep(5);
   expect(task()?.state).toBe('working');
   expect(pollCount()).toBe(2);
   expect(notices(runtime, id)).toHaveLength(0);
@@ -425,7 +428,7 @@ test.each([
 });
 
 for (const [state, text] of [
-  ['cancelled', 'Task cancelled.'],
+  ['cancelled', 'Task cancelled: The other session stopped the task.'],
   ['expired', 'Task expired: Task not found'],
 ] as const) {
   test(`reports an MCP task as ${state}`, async () => {
@@ -776,7 +779,7 @@ test('a saved address change under the same name never sends the old handle to t
   replacement.set('completed');
   const { runtime } = app.launch();
   const done = delivered(runtime, id);
-  time.advance(0);
+  time.advance(10000);
   await done;
   expect(runtime.store.remoteMcp.read(id, callId)?.data.remoteTask?.state).toBe('unknown');
   expect(time.pending).toBe(0);
@@ -789,6 +792,31 @@ test('a saved address change under the same name never sends the old handle to t
   expect(replacement.requests.map(({ method }) => method)).toContain('tools/list');
   expect(replacement.requests.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);
   expect(replacement.calls).toEqual([]);
+});
+
+test('a running call keeps the status checks quick, and a hang-up slows them', async () => {
+  const time = virtualTime();
+  const app = setup(undefined, 'http', time);
+  const {
+    connection: { ws, closed },
+    receipt,
+  } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  const callId = receiptId(receipt);
+  const task = () => app.runtime.store.remoteMcp.read(id, callId)?.data.remoteTask;
+  const pause = () => Date.parse(task()!.nextPollAt!) - Date.parse(task()!.lastAnsweredAt!);
+  const nextAnswer = async (ms: number) => {
+    const before = task()?.lastAnsweredAt;
+    time.advance(ms);
+    // An unchanged answer is no event, so the record is read until it shows the next one.
+    while (task()?.lastAnsweredAt === before) await Bun.sleep(5);
+  };
+  await nextAnswer(5 * 60 * 1000);
+  expect(pause()).toBe(5000);
+  ws.send(JSON.stringify({ type: 'finish' }));
+  await closed;
+  await nextAnswer(5000);
+  expect(pause()).toBe(30_500);
 });
 
 test('deleting the original conversation stops watching a confirmed task', async () => {

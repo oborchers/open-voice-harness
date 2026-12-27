@@ -29,6 +29,9 @@ const endedRemote = new Set(['completed', 'failed', 'cancelled', 'expired', 'unk
 const endedTask = new Set(['completed', 'failed', 'cancelled', 'unknown']);
 const failedEnd = new Set(['failed', 'expired']);
 const deliveries = new Set(['sent', 'held', 'dropped', 'offered']);
+/** A record is written right after the time it names, so a later update names an older one. */
+const freshMs = 1000;
+const fresh = (at: unknown, time: number) => time - Date.parse(String(at)) < freshMs;
 
 function fact(
   ref: string,
@@ -40,6 +43,12 @@ function fact(
   return { ref, name, stage, timeMs, key: name, ...extra };
 }
 
+/** Whether a server has, or had, the work of this call as a task of its own. */
+export function isRemoteWork(record: unknown): boolean {
+  const task = object(object(object(record)['data'])['remoteTask']);
+  return typeof task['taskId'] === 'string' || endedRemote.has(String(task['state']));
+}
+
 /** A server answered a call with a task handle. That is the receipt, not the end. */
 export const receipt = (callId: string, timeMs: number) =>
   fact(callId, 'tool.accepted', 'accepted', timeMs);
@@ -47,11 +56,19 @@ export const receipt = (callId: string, timeMs: number) =>
 function remoteTask(id: string, data: Data, time: number): Fact[] {
   const task = object(data['remoteTask']);
   const state = task['state'];
-  if (typeof state !== 'string' || typeof task['taskId'] !== 'string') return [];
+  if (typeof state !== 'string') return [];
   const external = { attributes: { 'ovh.task.kind': 'external' } };
-  if (state === 'working') return [receipt(id, time)];
+  const handle = typeof task['taskId'] === 'string';
+  // Only the record that took the handle has neither a status check nor a retry yet.
+  if (state === 'working')
+    return handle && task['polls'] === undefined && task['retries'] === undefined
+      ? [receipt(id, time)]
+      : [];
   if (state === 'input_required')
-    return [receipt(id, time), fact(id, 'task.input_required', 'waiting', time, external)];
+    return handle && fresh(task['changedAt'], time)
+      ? [fact(id, 'task.input_required', 'waiting', time, external)]
+      : [];
+  // An outcome can be known without a handle, when a lost receipt could not be recovered.
   if (!endedRemote.has(state)) return [];
   const failed = failedEnd.has(state) ? { failed: true as const } : {};
   return [fact(id, `task.${state}`, 'finished', time, { ...external, ...failed })];
@@ -74,7 +91,7 @@ function agentTask(id: string, state: unknown, data: Data, time: number): Fact[]
 }
 
 function message(id: string, state: unknown, data: Data, time: number): Fact[] {
-  if (state !== 'queued') return [];
+  if (state !== 'queued' || !fresh(data['createdAt'], time)) return [];
   const kind = data['type'] === 'ask' || data['requestId'] ? 'question' : 'notice';
   return [fact(id, 'message.queued', 'queued', time, { attributes: { 'ovh.message.kind': kind } })];
 }
