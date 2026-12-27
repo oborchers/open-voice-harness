@@ -34,6 +34,95 @@ function Snippet({ label, text, env }: { label: string; text: string; env: Brows
   );
 }
 
+/** The address the plugins connect to unless told otherwise. */
+const defaultUrl = 'http://127.0.0.1:7878/mcp';
+const repository = 'oborchers/open-voice-harness';
+const keepToken = 'read -rs OVH_SENDER_TOKEN && export OVH_SENDER_TOKEN';
+
+interface StepsProps {
+  url: string;
+  env: BrowserEnv;
+}
+
+function ClaudeSteps({ url, env }: StepsProps) {
+  return (
+    <section className="space-y-2">
+      <h5 className="text-sm font-semibold">Claude Code</h5>
+      <Snippet
+        label="1. In your terminal, install the plugin"
+        text={`claude plugin marketplace add ${repository}
+claude plugin install ovh@open-voice-harness
+claude`}
+        env={env}
+      />
+      <Snippet
+        label="2. In Claude Code, enter the token"
+        text="/plugin configure ovh@open-voice-harness"
+        env={env}
+      />
+      {url !== defaultUrl && (
+        <p className="text-sm">
+          There, also set <b>OVH MCP address</b> to <code className="break-all">{url}</code>.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function CodexSteps({ url, env }: StepsProps) {
+  const address =
+    url === defaultUrl
+      ? ''
+      : `codex mcp add ovh --url ${url} \\
+  --bearer-token-env-var OVH_SENDER_TOKEN
+`;
+  return (
+    <section className="space-y-2">
+      <h5 className="text-sm font-semibold">Codex</h5>
+      <Snippet
+        label="1. In your terminal, run this and paste the token"
+        text={keepToken}
+        env={env}
+      />
+      <Snippet
+        label="2. Install the plugin and start Codex"
+        text={`codex plugin marketplace add ${repository}
+codex plugin add ovh@open-voice-harness
+${address}codex`}
+        env={env}
+      />
+      <p className="text-sm text-muted">
+        Codex stores the variable name, never the token. Run step 1 again in each new terminal.
+      </p>
+    </section>
+  );
+}
+
+function ByHand({ url, env }: StepsProps) {
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer py-2 font-medium">Connect without the plugin</summary>
+      <div className="space-y-4">
+        <Snippet label="In your terminal, keep the token" text={keepToken} env={env} />
+        <Snippet
+          label="Claude Code: connect, then start it"
+          text={`claude mcp add --scope local --transport http ovh ${url} \\
+  --header 'Authorization: Bearer ${'$'}{OVH_SENDER_TOKEN}'
+claude`}
+          env={env}
+        />
+        <Snippet
+          label="Codex: connect, then start it"
+          text={`codex mcp add ovh --url ${url} \\
+  --bearer-token-env-var OVH_SENDER_TOKEN
+codex`}
+          env={env}
+        />
+      </div>
+    </details>
+  );
+}
+
 export function ClientTokenCommands({
   token,
   url,
@@ -54,29 +143,9 @@ export function ClientTokenCommands({
       </h4>
       <p className="text-sm">Copy this token before closing these details or leaving the page.</p>
       <Snippet label="Token" text={token} env={env} />
-      <Snippet
-        label="1. In your terminal, run this and paste the token"
-        text="read -rs OVH_SENDER_TOKEN && export OVH_SENDER_TOKEN"
-        env={env}
-      />
-      <Snippet
-        label="2. Claude Code: connect, then start it"
-        text={`claude mcp add --scope local --transport http ovh ${url} \\
-  --header 'Authorization: Bearer ${'$'}{OVH_SENDER_TOKEN}'
-claude`}
-        env={env}
-      />
-      <Snippet
-        label="2. Or Codex: connect, then start it"
-        text={`codex mcp add ovh --url ${url} \\
-  --bearer-token-env-var OVH_SENDER_TOKEN
-codex`}
-        env={env}
-      />
-      <p className="text-sm text-muted">
-        The configuration stores the variable name, never the token. Set the variable again in each
-        new terminal.
-      </p>
+      <ClaudeSteps url={url} env={env} />
+      <CodexSteps url={url} env={env} />
+      <ByHand url={url} env={env} />
       <Button onClick={close}>Close token details</Button>
     </div>
   );
