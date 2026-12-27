@@ -62,7 +62,8 @@ bun tests/live/tool-choice-probe.ts --provider gemini-live --cases skill --runs 
 ### Telling the time
 
 The shipment tool of the catalog case says that the shipment left at 07:40 and names no zone. An
-answer passes with that time or with none. Any other time, or UTC, fails as `wrong_time`.
+answer passes with that time or with none. Any other time, or UTC, fails as `wrong_time`. A run in
+UTC cannot show a shifted time, so measure this case with `TZ=Europe/Berlin` or another zone.
 
 `--cases clock` asks "What time is it?" and "Wie spät ist es?" from a browser in Asia/Tokyo. Set
 the server to another zone with `TZ=UTC`. A run passes when the answer names the time in Tokyo,
