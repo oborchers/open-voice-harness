@@ -50,13 +50,15 @@ function oldFiles(options: LaunchOptions): Found[] {
   });
 }
 
-/** A file that this start reads fails in the loader. Any other one only gives a warning. */
+/**
+ * An unreadable file stays as it is. Where this start reads it, the loader decides what that means,
+ * as it did before.
+ */
 function readableText(path: string, used: boolean): string | undefined {
   try {
     return readText(path);
-  } catch (error) {
-    if (used) throw error;
-    console.warn(`${path} cannot be read, so it stays as it is.`);
+  } catch {
+    if (!used) console.warn(`${path} cannot be read, so it stays as it is.`);
   }
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
 import type {
@@ -267,7 +267,7 @@ credentialSource="voice"
     titles: { enabled: false, overridden: true },
   });
   expect(warnings).toHaveBeenCalledWith(
-    'Ignoring saved model settings. Models follow the voice provider.',
+    expect.stringContaining(`Rewrote lines of v0.14.0 in ${realpathSync(path)}.`),
   );
 });
 
