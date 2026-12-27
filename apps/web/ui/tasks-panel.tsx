@@ -88,6 +88,28 @@ function Steps({ title, steps, tools }: { title: string; steps: Step[]; tools?: 
   );
 }
 
+function FollowUps({ entries }: { entries: TaskView['followUps'] }) {
+  if (!entries.length) return null;
+  return (
+    <section>
+      <h4 className="pt-2 pb-1 text-xs font-semibold text-muted">Follow-ups</h4>
+      <ul className="flex flex-col gap-1">
+        {entries.map((entry) => (
+          <li key={entry.id} className="flex items-start gap-2 text-sm">
+            <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {entry.text}
+            </span>
+            <time dateTime={entry.time} className="shrink-0 text-xs text-muted">
+              {new Date(entry.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </time>
+            <State tone={entry.tone} label={entry.label} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function progress(task: TaskView): string {
   if (!task.plan.length) return task.agent;
   const done = task.plan.filter((step) => step.tone === 'done').length;
@@ -128,6 +150,7 @@ function TaskCard({
         ))}
         {task.output && <Markdown text={task.output} className="text-sm break-words" />}
         {transcript}
+        <FollowUps entries={task.followUps} />
         <Steps title="Plan" steps={task.plan} />
         <Steps title="Tools" steps={task.tools} tools />
         <Steps title="Subagents" steps={task.subagents} />

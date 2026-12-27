@@ -1071,6 +1071,10 @@ export interface TaskData {
    * The sender's name for the subject.
    */
   topic?: Topic;
+  /**
+   * Text added to the task while it ran, oldest first, with what became of it.
+   */
+  followUps?: {time: string; outcome: "sending" | "accepted" | "rejected" | "unknown"; text: string}[];
   agent: string;
   title: string;
   /**
@@ -1098,6 +1102,7 @@ export interface TaskData {
   [k: string]:
     | JsonValue
     | Topic
+    | {time: string; outcome: "sending" | "accepted" | "rejected" | "unknown"; text: string}[]
     | string
     | AgentExecutionRoute
     | AgentModelChoice
@@ -3525,6 +3530,7 @@ export interface AgentResult {
    * The sender's name for the subject.
    */
   topic?: Topic;
+  followUps?: AgentFollowUp[];
   taskId: TaskId;
   state: AgentStatus;
   output: string;
@@ -3552,6 +3558,18 @@ export interface AgentResult {
   rejectionMessage?: string;
   statusNotice?: string;
   usage?: BuiltinUsage;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentFollowUp".
+ */
+export interface AgentFollowUp {
+  time: string;
+  /**
+   * accepted means that the agent took the text into its running work, not that it acted on it.
+   */
+  outcome: "sending" | "accepted" | "rejected" | "unknown";
+  text: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

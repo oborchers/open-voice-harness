@@ -322,6 +322,7 @@ export function EarconSettingsInput(data: unknown): data is import('../contracts
 export function EarconSettings(data: unknown): data is import('../contracts/generated').EarconSettings;
 export function BrowserSettingsInput(data: unknown): data is import('../contracts/generated').BrowserSettingsInput;
 export function EarconChoice(data: unknown): data is import('../contracts/generated').EarconChoice;
+export function AgentFollowUp(data: unknown): data is import('../contracts/generated').AgentFollowUp;
 export function TaskData(data: unknown): data is import('../contracts/generated').TaskData;
 export function AdapterName(data: unknown): data is import('../contracts/generated').AdapterName;
 export function AdapterSettingValue(data: unknown): data is import('../contracts/generated').AdapterSettingValue;

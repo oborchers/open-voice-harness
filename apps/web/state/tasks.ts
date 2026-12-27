@@ -12,6 +12,13 @@ export interface Step {
   tone: Tone;
   kind?: string;
 }
+interface FollowUpView {
+  id: string;
+  text: string;
+  time: string;
+  label: string;
+  tone: Tone;
+}
 export interface TaskView {
   id: string;
   title: string;
@@ -19,6 +26,8 @@ export interface TaskView {
   topic?: string;
   agent: string;
   executionRoute: AgentExecutionRoute;
+  /** Text added while the task ran, oldest first. */
+  followUps: FollowUpView[];
   status: string;
   tone: Tone;
   plan: Step[];
@@ -86,6 +95,18 @@ function observed(activity: Record<string, unknown>) {
     truncated: activity['truncated'] === true,
   };
 }
+const followUpStates: Record<string, [string, Tone]> = {
+  sending: ['Sending', 'running'],
+  accepted: ['Sent', 'done'],
+  rejected: ['Not accepted', 'failed'],
+  unknown: ['Unknown', 'idle'],
+};
+function followUpViews(task: Task): FollowUpView[] {
+  return (task.data.followUps ?? []).map(({ time, outcome, text }, index) => {
+    const [label, tone] = followUpStates[outcome]!;
+    return { id: String(index), text, time, label, tone };
+  });
+}
 function ranLabel(value: unknown): string {
   const ran = fields(value);
   const model = text(ran['modelName']) || text(ran['model']);
@@ -108,6 +129,7 @@ function taskView(task: Task, approvals: ApprovalView[]): TaskView {
     executionRoute: task.data.executionRoute ?? 'unknown',
     status,
     tone,
+    followUps: followUpViews(task),
     ...observed(fields(task.data['activity'])),
     ...(output ? { output } : {}),
     ...(ran ? { ran } : {}),
