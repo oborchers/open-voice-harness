@@ -45,7 +45,7 @@
 **Conversation**
 
 - Talk and interrupt at any time, as in a phone call. Type, or send images and files, with or without a running call.
-- A lost connection picks up again by itself, and the model finishes the sentence that was cut off.
+- A lost connection picks up again by itself, and the model goes on from the sentence that was cut off, sometimes from the one before.
 - Hang up, mute the microphone or silence the voice by saying so.
 - Every conversation is kept with its transcript. Search it, come back days later and go on.
 
