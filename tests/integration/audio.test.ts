@@ -155,13 +155,8 @@ test('real socket enforces origin, authentication and subprotocol before attachi
 test('adapter registry rejects unknown implementations before opening a listener', () => {
   const opts = options();
   const path = join(opts.home, 'config.toml');
-  for (const fields of [
-    '[profile.live]\nadapter="unknown"',
-    '[profile.live]\nadapter="gpt-live"',
-  ]) {
-    writeFileSync(path, `config_version=1\n${fields}\n`);
-    expect(() => start(opts)).toThrow();
-  }
+  writeFileSync(path, 'config_version=1\n[profile.live]\nadapter="unknown"\n');
+  expect(() => start(opts)).toThrow();
   expect(() =>
     gptSockets('OVH_TEST_LIVE_CREDENTIAL').open({
       open() {},

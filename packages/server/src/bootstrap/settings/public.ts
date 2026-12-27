@@ -76,7 +76,9 @@ function publicAdapters(
   return Promise.all(
     registry.definitions.map(async (definition) => {
       const id = definition.descriptor.id;
-      const available = selectionIssue(registry, snapshot.values.profile, id);
+      const available =
+        selectionIssue(registry, snapshot.values.profile, id) ??
+        (await listModels.missingKey?.(snapshot.values.profile, definition.descriptor));
       return publicAdapter(definition, {
         base,
         config: snapshot,

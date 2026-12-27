@@ -13,11 +13,13 @@
 
 ### Added
 
+- **You can change the voice provider in Settings.** After a setup with Gemini Live, choose OpenAI GPT-Live under Settings > Models, or the other way round. No profile edit is needed: without `responsesModel`, GPT-Live uses GPT-6 Luna, the value `ovh setup` writes. While a provider's API key is missing or cannot be read, Settings names the key and what to do.
 - **A plus button starts a new conversation.** It sits next to the sidebar button, where the call time shows during a call, in every conversation while the sidebar is closed, as on a phone.
 
 ### API
 
 - `shared_topic` of `notify` and `sharedTopic` of messages are gone. Use `topic`, which also works with a task ID. The `topic` filter of the inbox now matches it, ignoring case and doubled spaces, and `topic` in the inbox is the sender's topic. Notices tagged before the update stay readable, but the filter no longer finds them.
+- `GET /v1/settings/live` reports a voice provider without a readable API key as `selectable: false` and names the key in `issues`. `PUT` answers a switch to it with HTTP 400.
 - The configuration field `profile.voice_agent_targets`, which only kept the limit of client delegation, is gone. Use `profile.tools.enabled` and `profile.agent_jobs.agents`.
 
 ### Calls
