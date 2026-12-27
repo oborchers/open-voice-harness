@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **An agent task with an unknown outcome no longer reads as failed for another server.** When OVH hands work to another OVH over MCP and that one restarts while the work runs, the result now says that the outcome could not be verified and that a repeat is not safe. Before, it said the task failed, which invited a second run. **API:** the `error` of a `failed` protocol task can carry `data` with `outcome: "unknown"` and a `note`. See [agent jobs](docs/backchannel.md#agent-jobs).
+
 - **The choice for typed messages during a call says "Text model".** It was called "Separate text model", although it is the text model of the same voice provider.
 - **API:** the documentation of `changedBy.name` of an artifact is corrected. It is the name to show, which a sender can choose with `sender`, and no confirmed identity. The behavior is unchanged.
 

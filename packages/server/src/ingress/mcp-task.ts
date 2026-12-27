@@ -63,6 +63,17 @@ export function supportsTasks(params: Record<string, unknown>): boolean {
   const value = extensions['io.modelcontextprotocol/tasks'];
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
+/**
+ * The `error.data` of a failed task whose outcome is unknown. Protocol tasks have no unknown
+ * status, so the status stays `failed` and this data tells the two apart.
+ */
+export const unknownOutcome = {
+  outcome: 'unknown',
+  note: 'The task may have run in part or in full. Repeating it is not safe.',
+} as const;
+export function hasUnknownOutcome(error: unknown): boolean {
+  return object(object(error)['data'])['outcome'] === unknownOutcome.outcome;
+}
 export class McpError extends Error {
   constructor(
     readonly code: number,
