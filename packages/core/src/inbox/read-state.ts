@@ -1,21 +1,13 @@
-import { acceptRetrievedMessages } from '../message';
-import type {
-  Artifact,
-  CallId,
-  DatabasePort,
-  Message,
-  Record as StateRecord,
-  SessionId,
-  TaskId,
-} from '../contracts';
+import type { Artifact, CallId, DatabasePort, SessionId, TaskId } from '../contracts';
 
 /** What the owner needs from the store: one transaction for a mark, its acceptance and its event. */
 export interface ReadStateStorePort {
   transaction<T>(work: () => T): T;
   recordEvent(id: SessionId, type: string, data: unknown): void;
-  record(id: string): StateRecord | undefined;
-  putRecord(record: Message): void;
 }
+
+/** Message accepts what a model fetched. The inbox writes no records itself. */
+export type AcceptRetrieved = (ids: readonly string[], time: string) => void;
 
 /** One inbox entry at one version of its content. Messages have revision zero. */
 export type ReadRef = { id: string; revision: number };
@@ -57,6 +49,7 @@ export class ReadState {
     private readonly db: DatabasePort,
     private readonly store: ReadStateStorePort,
     private readonly outcome: (session: SessionId, id: TaskId | CallId) => ReadRef | undefined,
+    private readonly accept: AcceptRetrieved,
   ) {}
 
   /** The model got the content that stands for these versions. */
@@ -76,8 +69,7 @@ export class ReadState {
    */
   retrieved(session: SessionId, refs: readonly ReadRef[], time: string, path: ReadPath): void {
     this.store.transaction(() => {
-      acceptRetrievedMessages(
-        this.store,
+      this.accept(
         refs.map(({ id }) => id),
         time,
       );

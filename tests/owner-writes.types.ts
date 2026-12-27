@@ -43,10 +43,9 @@ retrieval.putRecord(attempt);
 // @ts-expect-error Retrieval does not write requests.
 retrieval.putRecord(request);
 
-declare const readState: ReadStateStorePort;
-readState.putRecord(message);
-// @ts-expect-error The read state does not write tasks.
-readState.putRecord(task);
+// The inbox has no record write at all. Message accepts what a model fetched.
+const inboxWrites: 'putRecord' extends keyof ReadStateStorePort ? true : false = false;
+void inboxWrites;
 
 declare const requests: RequestStorePort;
 requests.putRecord(request);
