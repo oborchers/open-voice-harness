@@ -255,10 +255,12 @@ test('only an explicit catalog check contacts the correct adapter and keeps evid
   const openai = row(list, gpt);
   const google = row(list, gemini);
   expect(await (await f.check(openai)).json()).toEqual({ status: 'verified' });
+  expect(await (await f.check(google)).json()).toEqual({ status: 'verified' });
   f.verdict('reject');
   expect(await (await f.check(google)).json()).toEqual({ status: 'rejected' });
   expect(f.calls).toEqual([
     { host: 'api.openai.com', key: sentinel, header: 'Authorization' },
+    { host: 'generativelanguage.googleapis.com', key: other, header: 'x-goog-api-key' },
     { host: 'generativelanguage.googleapis.com', key: other, header: 'x-goog-api-key' },
   ]);
   f.restart();
