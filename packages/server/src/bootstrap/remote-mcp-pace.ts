@@ -3,12 +3,16 @@ import { deadline } from './remote-mcp-views';
 
 const defaultPoll = 1000;
 const minPoll = 250;
-// An open task is asked again after a sixtieth of its age, so a late answer waits at most 30 seconds.
-const ageShare = 60;
-const maxAgePoll = 30000;
+// Shortly after a change an answer is expected, so it waits at most two seconds.
+const quickPhase = 2 * 60 * 1000;
+const quickShare = 60;
+// After that an answer waits at most a tenth of the time without a change, and five minutes.
+const quietShare = 10;
+const maxQuietPoll = 5 * 60 * 1000;
 const retryPoll = 5000;
 const maxRetryPoll = 60000;
 const longPollInterval = 15 * 60 * 1000;
+const restartSpread = 10000;
 
 /** When the next request is due. Without a handle, never after the recovery window. */
 export function nextTime(
@@ -22,13 +26,24 @@ export function nextTime(
   return new Date(now + interval).toISOString();
 }
 
-/** Pause before the next status request. `age` comes from the local clock, never from the server. */
-export function pollDelay(interval: number | undefined, age: number): number {
-  return Math.max(
-    minPoll,
-    interval ?? defaultPoll,
-    Math.min(maxAgePoll, Math.floor(age / ageShare)),
-  );
+/** How long the task has not changed. Older records only know when they began. */
+export function quietTime(
+  task: Pick<RemoteMcpTask, 'changedAt' | 'createdAt'>,
+  now: number,
+): number {
+  return Math.max(0, now - Date.parse(task.changedAt ?? task.createdAt));
+}
+
+/**
+ * Pause before the next status request. The interval of the server is the lower bound.
+ * `quiet` comes from the local clock, never from the server.
+ */
+export function pollDelay(interval: number | undefined, quiet: number): number {
+  const share =
+    quiet < quickPhase
+      ? Math.floor(quiet / quickShare)
+      : Math.min(maxQuietPoll, Math.floor(quiet / quietShare));
+  return Math.max(minPoll, interval ?? defaultPoll, share);
 }
 
 /** Pause after a failed request, doubled with every failure. */
@@ -36,7 +51,14 @@ export function retryDelay(failures: number): number {
   return Math.min(maxRetryPoll, retryPoll * 2 ** failures);
 }
 
-/** Whether a status reply leaves the saved task as it is, apart from the time of the next poll. */
+/** Spreads the checks that are due at a start, so that they do not all leave at once. */
+export function restartDelay(callId: string): number {
+  let hash = 0;
+  for (const letter of callId) hash = (hash * 31 + letter.charCodeAt(0)) % 1_000_003;
+  return hash % restartSpread;
+}
+
+/** Whether a status reply leaves the task as it is, apart from the bookkeeping of the checks. */
 export function sameTask(
   saved: RemoteMcpTask,
   reply: Pick<RemoteMcpTask, 'state' | 'account' | 'expiresAt'>,

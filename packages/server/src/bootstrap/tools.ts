@@ -226,7 +226,15 @@ export function toolServices(
     ruleState,
     runtime,
     hostedTools,
-    voiceTools: { ...offeredTools(tools, mcp), hostedTools, ...ruleState.voice },
+    voiceTools: {
+      ...offeredTools(tools, mcp),
+      hostedTools,
+      ...ruleState.voice,
+      startCall() {
+        ruleState.voice.startCall();
+        remoteTasks.check();
+      },
+    },
   };
 }
 

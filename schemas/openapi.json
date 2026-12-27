@@ -16785,6 +16785,24 @@
               "waitingForAuth": {
                 "const": true
               },
+              "changedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the state last changed. The pause between status checks grows from here."
+              },
+              "polls": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Status checks the server answered."
+              },
+              "lastAnsweredAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "pollIntervalMs": {
+                "type": "integer",
+                "minimum": 0
+              },
               "nextPollAt": {
                 "type": "string",
                 "format": "date-time"

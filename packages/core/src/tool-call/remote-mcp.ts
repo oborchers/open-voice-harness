@@ -25,6 +25,7 @@ export class RemoteMcpJournal {
     private readonly store: {
       record(id: string): StateRecord | undefined;
       putRecord(record: Call): void;
+      noteRecord(record: Call): void;
     },
     private readonly db: DatabasePort,
   ) {}
@@ -34,16 +35,23 @@ export class RemoteMcpJournal {
     if (call?.sessionId === sessionId) return decode(call);
   }
   save(call: JournaledCall, task?: RemoteMcpTask): void {
+    this.store.putRecord(this.record(call, task));
+  }
+  /** Saves what changes with every status check, without an event. */
+  note(call: JournaledCall, task: RemoteMcpTask): void {
+    this.store.noteRecord(this.record(call, task));
+  }
+  private record(call: JournaledCall, task: RemoteMcpTask | undefined): Call {
     const { result, ...data } = call.data;
     delete data.remoteTask;
-    this.store.putRecord({
+    return {
       ...call,
       data: {
         ...data,
         ...(result ? { result: { ...result } } : {}),
         ...(task ? { remoteTask: task } : {}),
       },
-    });
+    };
   }
   owners(folder: string): SessionId[] {
     const rows = this.db

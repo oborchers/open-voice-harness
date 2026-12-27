@@ -3326,6 +3326,16 @@ export interface ToolCallData {
     createdAt: string;
     retries?: number;
     waitingForAuth?: true;
+    /**
+     * When the state last changed. The pause between status checks grows from here.
+     */
+    changedAt?: string;
+    /**
+     * Status checks the server answered.
+     */
+    polls?: number;
+    lastAnsweredAt?: string;
+    pollIntervalMs?: number;
     nextPollAt?: string;
     expiresAt?: string | null;
     result?: JsonValue;
