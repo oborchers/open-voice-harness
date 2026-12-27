@@ -37,7 +37,8 @@ export function endPlan(reason: string, socketReady: boolean, reconnecting: bool
   const leaving = reason === 'leaving';
   return {
     leaving,
-    finishLink: !leaving && (socketReady || reason === 'ended' || failedStart(reason) !== undefined),
+    finishLink:
+      !leaving && (socketReady || reason === 'ended' || failedStart(reason) !== undefined),
     cancelReconnect: reason === 'ended' && reconnecting,
   };
 }

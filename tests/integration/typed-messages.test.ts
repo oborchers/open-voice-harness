@@ -1003,6 +1003,18 @@ for (const failure of ['empty', 'error', 'closed-gate']) {
           'closed-gate': 'interrupted',
         }[failure],
       );
+      // The class and the step stay, never the error's text.
+      const recorded = f.runtime.store
+        .events(0)
+        .filter(({ type }) => type === 'conversation.reply_failed')
+        .map(({ data }) => data);
+      expect(recorded).toEqual([
+        {
+          id: message.id,
+          errorClass: 'exception',
+          step: failure === 'closed-gate' ? 'tool' : 'model',
+        },
+      ]);
     } finally {
       f.close();
     }

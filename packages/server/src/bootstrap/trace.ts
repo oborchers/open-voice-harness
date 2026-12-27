@@ -3,13 +3,10 @@ import { configuration, type LaunchOptions } from './configuration';
 import { liveRegistry } from './live-registry';
 import { clock } from '../platform/runtime';
 import { openTraceLog } from '../platform/trace-log';
-import {
-  recentTraces,
-  traceWork,
-  type Receiptless,
-  type Stage,
-  type Trace,
-} from '../ingress/trace';
+import { recentTraces, traceWork, type Receiptless, type Trace } from '../ingress/trace';
+import { recentCallTraces, traceCall } from '../ingress/trace-call';
+import { formatCall, formatCallList } from './trace-calls';
+import { headline, local, moment, stageLine, table, word } from './trace-text';
 
 function read<T>(
   options: LaunchOptions,
@@ -43,56 +40,28 @@ function receiptlessAdapters(
   };
 }
 
-/** The text of `ovh trace`: one piece of work, or the newest ones when no ID is given. */
-export function trace(options: LaunchOptions, id?: string, json = false, asOf?: string): string {
+export interface TraceRequest {
+  /** A call_, task_, msg_, att_, req_ or txt_ ID, or the ID of a voice call. */
+  id?: string | undefined;
+  /** List the newest voice calls. */
+  calls?: boolean;
+  json?: boolean;
+  asOf?: string;
+}
+
+/** The text of `ovh trace`: one piece of work, one voice call, or the newest of either. */
+export function trace(options: LaunchOptions, request: TraceRequest = {}): string {
+  const { id, calls, json, asOf } = request;
   const now = Date.parse(asOf ?? clock.now());
-  if (id) {
-    const result = read(options, (log, receiptless) => traceWork(log, id, receiptless));
-    return json ? JSON.stringify(result) : formatTrace(result, now);
-  }
-  const results = read(options, (log, receiptless) => recentTraces(log, receiptless));
-  return json ? JSON.stringify(results) : formatList(results, now);
-}
-
-const pad = (value: number) => String(value).padStart(2, '0');
-function local(time: string): { day: string; clock: string } {
-  const date = new Date(time);
-  return {
-    day: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-    clock: `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`,
-  };
-}
-
-function moment(time: string, now: number): string {
-  const { day, clock: at } = local(time);
-  const today = local(new Date(now).toISOString()).day;
-  return day === today ? at.slice(0, 5) : `${day.slice(5)} ${at.slice(0, 5)}`;
-}
-
-function duration(milliseconds: number): string {
-  const minutes = Math.floor(Math.max(0, milliseconds) / 60_000);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
-}
-
-/** An open stage says for how long, which tells work that hangs from work that runs. */
-function waiting({ since, answered }: Stage, now: number): string | undefined {
-  if (!since) return;
-  const last = answered ? `, last answered ${moment(answered, now)}` : '';
-  return `open for ${duration(now - Date.parse(since))}${last}`;
-}
-
-function word(entry: Stage, now: number): string {
-  if (entry.status === 'confirmed') return entry.label;
-  return `${entry.label} (${waiting(entry, now) ?? entry.status})`;
-}
-
-function headline({ lastProof, firstMissing }: Trace, now: number): string {
-  const at = lastProof?.time ? `, ${local(lastProof.time).clock}` : '';
-  const proof = lastProof ? `Last proof: ${lastProof.label}${at}.` : 'No proof.';
-  const gap = firstMissing ? `First missing: ${word(firstMissing, now)}.` : 'Nothing missing.';
-  return `${proof} ${gap}`;
+  return read(options, (log, receiptless) => {
+    const shown = <T>(value: T, format: (value: T, now: number) => string) =>
+      json ? JSON.stringify(value) : format(value, now);
+    if (calls) return shown(recentCallTraces(log), formatCallList);
+    if (!id) return shown(recentTraces(log, receiptless), formatList);
+    const call = traceCall(log, id);
+    if (call) return shown(call, formatCall);
+    return shown(traceWork(log, id, receiptless), formatTrace);
+  });
 }
 
 function formatTrace(result: Trace, now: number): string {
@@ -106,10 +75,7 @@ function formatTrace(result: Trace, now: number): string {
   for (const entry of result.stages) {
     const time = entry.time ? local(entry.time) : undefined;
     if (time && time.day !== day) lines.push(`  ${(day = time.day)}`);
-    const facts = [entry.detail, waiting(entry, now)].filter(Boolean).join(', ');
-    lines.push(
-      `  ${(time?.clock ?? '').padEnd(10)}${entry.status.padEnd(16)}${entry.label}${facts ? `  [${facts}]` : ''}`,
-    );
+    lines.push(stageLine(entry, now));
   }
   const notes = [...pollNote(result, now), ...result.notes];
   if (notes.length) lines.push('', ...notes);
@@ -137,15 +103,5 @@ function formatList(results: Trace[], now: number): string {
     ];
   });
   const head = ['ID', 'TIME', 'TOOL', 'LAST PROOF', 'FIRST MISSING'];
-  const widths = head.map((title, column) =>
-    Math.max(title.length, ...rows.map((row) => row[column]!.length)),
-  );
-  return [head, ...rows]
-    .map((row) =>
-      row
-        .map((cell, column) => cell.padEnd(widths[column]!))
-        .join('  ')
-        .trimEnd(),
-    )
-    .join('\n');
+  return table(head, rows);
 }

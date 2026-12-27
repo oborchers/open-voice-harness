@@ -17,12 +17,12 @@ export type ReplyStep = 'model' | 'tool' | 'call';
 /** The class of a failed reply, without its text. A failed write changes nothing about it. */
 export function recordReplyFailure(
   { store, session }: { store: Store; session: SessionId },
-  typedMessageId: string,
+  id: string,
   { error, step }: { error: unknown; step: ReplyStep },
 ): void {
   try {
     const errorClass = runtimeErrorClass(error);
-    store.recordEvent(session, 'conversation.reply_failed', { typedMessageId, errorClass, step });
+    store.recordEvent(session, 'conversation.reply_failed', { id, errorClass, step });
   } catch (failure) {
     console.warn('Reply failure was not recorded', runtimeErrorClass(failure));
   }

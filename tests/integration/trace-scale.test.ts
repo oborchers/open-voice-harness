@@ -39,7 +39,7 @@ test('a million events of other work do not hide one call or the newest twenty',
     const options = { home: w.home, cwd: w.root };
     const timed = (id?: string) => {
       const start = performance.now();
-      const output = trace(options, id);
+      const output = trace(options, { id });
       const seconds = (performance.now() - start) / 1000;
       console.log(`trace ${id ? 'of one call' : 'list'}: ${seconds.toFixed(2)} s`);
       return { output, seconds };

@@ -3536,8 +3536,8 @@ after reporting.
 ## Trace of a piece of work
 
 `ovh trace [id] [--json] [--home <path>] [--profile <name>]` shows where work stopped. It
-takes a `call_`, `task_`, `msg_`, `att_`, `req_` or `txt_` ID. Without an ID it lists the
-newest 20 tool calls, without `status` and `conversation_updates`, also calls that wait for
+takes a `call_`, `task_`, `msg_`, `att_`, `req_` or `txt_` ID, or the ID of a
+[voice call](#trace-of-a-voice-call). Without an ID it lists the newest 20 tool calls, without `status` and `conversation_updates`, also calls that wait for
 approval. It only reads the
 runtime database, also while the server runs. It never migrates it: start the server once
 after an update.
@@ -3558,9 +3558,15 @@ Only exact IDs in known fields connect events. A handoff to the voice session is
 The model accepted a result or a notice only where its acknowledgment is stored, which
 GPT-Live sends for added context and Gemini Live does not send. A direct tool result
 leaves no receipt. The weaker stage `model continued afterwards` shows that the model began
-another response in the delegation that asked for the tool, not that it used the result. A later tool call that names an ID proves the attempt, not that the
-content reached a model. Reading in the inbox proves neither. Audio playback is recorded
-per call and belongs to no single piece of work. The stage `tool result sent to the model`
+another response in the delegation that asked for the tool, not that it used the result.
+
+A later read appears as `returned by a <tool> call` when
+[fetched content](#fetched-content) names the work, followed by how far the result of that
+call came. Without such a record, also for older reads, a tool call that names an ID proves
+the attempt, not that the content reached a model. Reading in the app proves neither. A
+failed typed reply shows its class and whether the text model, one of its tools or the
+running call failed. Audio playback is recorded per call and belongs to no single piece of
+work. The stage `tool result sent to the model`
 comes from [tool result delivery](#tool-result-delivery) of the real result, apart from
 acceptance. Calls without such a record, also older ones, read `no evidence`.
 
@@ -3568,6 +3574,41 @@ The output holds IDs, tool names, states and times, and no inputs, results, titl
 conversation text. Events are deleted after 30 days. An older piece of work shows its
 stored end state and says so. The `--json` form carries the same stages with a stable
 `key` for each.
+
+### Trace of a voice call
+
+`ovh trace --calls` lists the newest 20 voice calls with start, length, provider, the
+furthest proof, the first missing one and the times from the tap to `microphone opened`,
+`audio device prepared` and `provider ready`. `ovh trace <call ID>` shows one call, also
+one without any tool call. The call ID is `callId` of the `call.started` and `call.client`
+events. It names the call and grants nothing: ending a call needs the credential of its
+owner, and resuming it needs a separate token.
+
+The stages are call started, microphone opened, audio device prepared, provider ready,
+caller speech observed, model answered and model sound played on the device. An answer or a
+sound counts after the first sign of caller speech. While a call runs, a missing stage is
+`open`. Below the stages the command lists lost and restored connections, provider changes,
+model errors, microphone changes, failed typed replies and the end, then the tool calls of
+the call. The three start times are measured on the clock of the device alone and are not
+compared with server times.
+
+A call that stored no events with its ID is assigned by conversation and time: its events
+run until the next call of that conversation, or until one minute after it ended. A browser
+that refuses the microphone before it reaches the server leaves no call, and nothing to
+trace. That is so for the first start in a browser and after a refused one.
+
+### Fetched content
+
+A successful `status`, `conversation_updates` or inbox read of a model records
+`content.fetched` with `callId` (the tool call) and `items`: per result, question or
+notice its `id`, `revision` and `path` (`agent_result`, `mcp_result`,
+`conversation_updates` or `inbox_tool`). It holds no text. It says what the result of that
+call contained, not that the model took it. Reading in the app records nothing. A record
+that cannot be written changes nothing about the call.
+
+A failed typed reply records `conversation.reply_failed` with the message `id`, the
+`errorClass` and the `step` (`model`, `tool` or `call`). A browser that gives up a start
+sends the reason with its hang-up, which records `call.start_failed`.
 
 ## Additive backend contracts
 

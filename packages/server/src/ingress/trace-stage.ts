@@ -79,6 +79,9 @@ export class Evidence {
     })?.time;
   }
   requests(): Event[] {
-    return this.events.filter((event) => event.type === 'tool.requested');
+    return this.type('tool.requested');
+  }
+  type(type: string): Event[] {
+    return this.events.filter((event) => event.type === type);
   }
 }

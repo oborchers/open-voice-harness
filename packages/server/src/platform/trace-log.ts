@@ -1,4 +1,5 @@
 import { Database } from 'bun:sqlite';
+import { calls } from './trace-calls';
 import type { Event, Record as StateRecord, SessionId, TypedMessage } from '@ovh/core/contracts';
 
 /** The only schema this command reads. It never migrates: a server start does. */
@@ -23,7 +24,13 @@ export function openTraceLog(path: string) {
     db.close();
     throw error;
   }
-  return { ...records(db), ...events(db), ...responses(db), close: () => db.close() };
+  return {
+    ...records(db),
+    ...events(db),
+    ...responses(db),
+    ...calls(db),
+    close: () => db.close(),
+  };
 }
 
 function records(db: Database) {
@@ -97,7 +104,7 @@ function events(db: Database) {
           .query(
             `SELECT value FROM events
             WHERE json_extract(value,'$.type') IN (SELECT value FROM json_each(?1)) AND seq>=?2
-              AND (json_extract(value,'$.type') IN ('tool.requested','live.injectSent')
+              AND (json_extract(value,'$.type') IN ('tool.requested','live.injectSent','content.fetched')
                 OR json_extract(value,'$.data.id') IN (SELECT value FROM json_each(?3))
                 OR json_extract(value,'$.data.callId') IN (SELECT value FROM json_each(?3))
                 OR json_extract(value,'$.data.resultId') IN (SELECT value FROM json_each(?3)))

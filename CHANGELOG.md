@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### See why a call stayed silent
+
+- `ovh trace --calls` lists the newest 20 voice calls with the furthest proof, the first missing one and the times from the tap to the open microphone, the prepared audio and the ready provider. `ovh trace <call ID>` shows microphone, connections, model errors, sound on the device and the tool calls of one call, also without any tool call. A browser that gives up a start now tells the server why. See [trace of a voice call](docs/runtime-contract.md#trace-of-a-voice-call).
+- The event log records which results and messages a model got with a later read, without their text, and the class of a failed typed reply. `ovh trace` shows both. See [fetched content](docs/runtime-contract.md#fetched-content).
+
 ### See where a task stopped
 
 - `ovh trace` lists the newest 20 tool calls with the furthest stored proof and the first missing one. `ovh trace <id>` shows the whole path of a call, task, message, attempt, request or typed message, also after hangup and restart. It shows whether a tool result was sent to the voice model, and for how long a server or agent has not answered. It only reads, covers the last 30 days and shows no texts. A missing receipt is shown as missing, not as success. See [trace of a piece of work](docs/runtime-contract.md#trace-of-a-piece-of-work).

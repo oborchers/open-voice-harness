@@ -146,34 +146,3 @@ export function answered(outcome: string | undefined, state: string): Stage {
     return stage('answered', label, 'failed', { detail: outcome ?? state });
   return stage('answered', label, 'open');
 }
-
-/** Later tool calls that named this work as an argument. Naming it proves only the attempt. */
-export function fetchStages(
-  subject: Subject,
-  ids: ReadonlySet<string>,
-  evidence: Evidence,
-  accepted: boolean,
-): Stage[] {
-  const asked = evidence.requests().filter((event) => {
-    const data = fields(event.data);
-    return data['id'] !== subject.call?.id && names(data['input'], ids);
-  });
-  const last = asked.at(-1);
-  if (!last) return [];
-  const data = fields(last.data);
-  const elsewhere = last.sessionId === subject.sessionId ? '' : ' in another conversation';
-  const count = asked.length > 1 ? `, ${asked.length} calls` : '';
-  return [
-    stage('asked', `named by a later ${String(data['name'])} call`, 'confirmed', {
-      time: last.time,
-      detail: `${String(data['id'])}${elsewhere}${count}`,
-    }),
-    stage('fetched', 'what it returned reached the model', 'no evidence', { settled: accepted }),
-  ];
-}
-
-function names(value: unknown, ids: ReadonlySet<string>): boolean {
-  if (typeof value === 'string') return ids.has(value);
-  if (value === null || typeof value !== 'object') return false;
-  return Object.values(value).some((entry) => names(entry, ids));
-}

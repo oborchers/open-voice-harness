@@ -22,7 +22,8 @@ description: Diagnose a reported Open Voice Harness failure from its session rep
 5. For one piece of work that did not arrive, run `ovh trace`. It lists the newest
    tool calls; run it again with an ID as its argument to see that path. It reads
    only, shows no texts, and names the last stored proof and the first missing one.
-   `no evidence` and `not observable` are no success.
+   `no evidence` and `not observable` are no success. For a call that stayed silent or
+   did not start, run `ovh trace --calls` and then `ovh trace` with the call ID.
 6. Match events by time, sequence, session, and task or call identifier. Start
    with `server.started`, `config.changed`, `provider.opened`, and the earliest
    related error. For a preview marked `truncated`, join the `diagnostic.text`

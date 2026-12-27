@@ -109,7 +109,7 @@ export class EffectGate {
         options.onFinished?.(result.envelope);
         return result.envelope;
       });
-      if (envelope && result.state === 'succeeded') this.recordFetched(call.id, result.fetched);
+      if (envelope) this.recordFetched(call.id, result);
       return envelope;
     } catch (error) {
       cancel();
@@ -119,8 +119,11 @@ export class EffectGate {
     }
   }
   /** IDs and versions only. A failed write changes nothing about the call. */
-  private recordFetched(callId: string, items: readonly FetchedContent[]): void {
-    if (!items.length) return;
+  private recordFetched(
+    callId: string,
+    { state, fetched: items }: { state: Call['state']; fetched: readonly FetchedContent[] },
+  ): void {
+    if (state !== 'succeeded' || !items.length) return;
     try {
       const { store, sessionId } = this.options;
       store.recordEvent(sessionId, 'content.fetched', { callId, items });
