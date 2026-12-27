@@ -115,6 +115,8 @@
 - The native archives are about 2 MB larger.
 - **Lost connections are tested with the iPhone's rules.** The tests run a call through network drops against the audio rules in WebKit's source. Cases that still fail are marked as expected failures.
 
+- **For contributors: CI no longer fails now and then without a product fault.** Several tests waited for a fixed time, or for something that could never come on a slow runner. They now wait for the condition they check. The WebKit system packages are cached, their download is limited in time and takes another mirror if the first one is too slow. No test was removed.
+
 ## v0.14.0
 
 This release puts texts, pictures and files into the conversation. You can read a draft during a call, change it by voice and pass it on word for word. You can also end the call by voice, and choosing Google Gemini now gives you Gemini Live 1.
