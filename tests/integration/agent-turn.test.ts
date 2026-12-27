@@ -166,7 +166,7 @@ test('an open question about the task holds the reply back', async () => {
   expect(f.task(id).state).not.toBe('completed');
   expect(f.task(next).state).toBe('queued');
   const { id: question } = asked.body['message'] as { id: string };
-  await f.app.messages.answer(question as never, 'main');
+  await f.app.messages.answer(question, 'main');
   await desk.end('take', 'Used main.');
   expect(f.task(id)).toMatchObject({ state: 'completed', data: { output: 'Used main.' } });
 });

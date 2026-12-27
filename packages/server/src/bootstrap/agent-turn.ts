@@ -77,7 +77,9 @@ function started(ports: TurnPorts, held: Task[], input: AgentTurnInput): void {
     const turn = task.data.mailbox?.turn;
     // Without a turn, no hook handed the task over. A continuation keeps its turn.
     if (!turn || turn === input.turn) continue;
-    ports.agents(task, (agents) => agents.turn(parseId('task', task.id), own ? input.turn : ''));
+    ports.agents(task, (agents) =>
+      agents.mailbox.turn(parseId('task', task.id), own ? input.turn : ''),
+    );
     if (!own) unanswered(ports, task);
   }
 }
@@ -117,7 +119,7 @@ function handedOver(
 ): void {
   const id = parseId('task', taken.task_id);
   const task = ports.store.record(id) as Task;
-  ports.agents(task, (agents) => agents.turn(id, input.turn));
+  ports.agents(task, (agents) => agents.mailbox.turn(id, input.turn));
   memory.background.set(id, new Set(running(input.background)));
 }
 
