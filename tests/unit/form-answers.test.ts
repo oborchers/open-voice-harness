@@ -8,7 +8,7 @@ import forms from '../fixtures/elicitation-forms.json';
 import { timers } from './agent-helper';
 import { clock, harness } from './helpers';
 
-/** Asks one form question and answers it the way the voice and the typed reply do. */
+/** Asks one form question and answers it by the voice tool or as the card on screen does. */
 function ask(schema: JsonValue) {
   const h = harness();
   const session = h.store.resume('/test');
@@ -165,7 +165,7 @@ test('the screen offers the choices by title and sends only a complete answer', 
   expect(formFields(undefined)).toBeUndefined();
 });
 
-test('an own answer in a choice field is told the way and then goes through', async () => {
+test('an own answer in a choice field is told the way and then goes through, by both paths', async () => {
   const cases = [
     {
       schema: forms.claudeTwo,
