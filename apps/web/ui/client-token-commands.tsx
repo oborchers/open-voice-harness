@@ -60,6 +60,7 @@ claude`}
         text="/plugin configure ovh@open-voice-harness"
         env={env}
       />
+      <p className="text-sm text-muted">Then restart Claude Code.</p>
       {url !== defaultUrl && (
         <p className="text-sm">
           There, also set <b>OVH MCP address</b> to <code className="break-all">{url}</code>.

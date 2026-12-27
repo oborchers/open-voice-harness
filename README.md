@@ -460,8 +460,9 @@ In the session, run `/plugin configure ovh@open-voice-harness`, paste the token
 and restart Claude Code. It keeps the token in its secure storage. Change **OVH
 MCP address** there only if OVH does not run at `http://127.0.0.1:7878/mcp`.
 `/mcp` shows `plugin:ovh:ovh` as connected. Without a token it shows the server
-as failed with HTTP 401. Claude Code asks before the first use of a tool. An
-answer to `ask` that arrives later reaches the session by itself.
+as failed with HTTP 401. Claude Code asks before the first use of a tool. Claude
+Code 2.1.358 runs `ask` as a background task, so a later answer reaches the
+session by itself.
 
 ### Codex
 
