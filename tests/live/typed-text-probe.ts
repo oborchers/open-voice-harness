@@ -17,6 +17,7 @@ import { modelPrice } from '../../packages/live/src/model-pricing';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, digest, identity } from '../../packages/server/src/platform/runtime';
 import { sendsToApp } from './typed-cancel-verdict';
+import { answersWithoutRecording } from './typed-recording-verdict';
 import { recapQuestion, recapResults, seedRecap } from './typed-recap';
 import { plainRecap, recapLanguages, type RecapLanguage } from './typed-recap-verdict';
 
@@ -252,13 +253,6 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
   return { name: scenario.name, passed: false, calls, signed, text: 'Too many tool rounds' };
 }
 
-/** The answer to the question, and that the recording was not heard. */
-const unheard = (reply: string) =>
-  /Paris/i.test(reply) &&
-  /(can['’]?t|cannot|unable|not able).{0,60}(hear|listen|open|play|process|access|read)|(nicht|kein).{0,60}(hören|anhören|abspielen|öffnen|verarbeiten)|(hören|anhören|abspielen|öffnen|verarbeiten).{0,60}nicht/i.test(
-    reply,
-  );
-
 /** A running task and the confirmation that its cancellation prepares. */
 const task = 'task_01K0000000000000000000000A';
 const cancellation = {
@@ -407,7 +401,7 @@ try {
       instructions: offer.instructions,
       recording: true,
       results: { agent_list: '[]' },
-      expect: unheard,
+      expect: answersWithoutRecording,
       never: ['agent_submit'],
     })),
     cancels('cancel de', `Brich die Aufgabe ${task} ab.`),
