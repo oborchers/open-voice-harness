@@ -176,7 +176,8 @@ probe's stand-in microphone, so a WebKit run needs its own stand-in first.
 
 `--interrupt-runs` and `--reconnect-runs` ask whether an answer survives what goes wrong while it
 is given. Each run is one call in which the model counts the twelve months, one sentence each,
-German and English in turn. They are spoken only.
+German and English in turn. `--disturbed-language de|en` repeats one language alone, without
+`--record`. They are spoken only.
 
 - **Interrupt:** at April a voice speaks over the count and asks for a sum. The page must be
   playing then. The old answer must stop within 5 seconds of the voice, which Gemini Live reports as
@@ -196,7 +197,8 @@ WAV files are in a folder beside the report (`<report>-disturbed/`). A run that 
 or could not be transcribed counts as not checked. A run that would fail has its recordings transcribed
 a second time, and it fails only when both transcriptions say so. The report then keeps the first one
 as `misheard` if only the second passed. The times when the page played, went quiet and
-was asked to go on are in `marks` of the report.
+was asked to go on are in `marks` of the report, and `continuation` holds the words of that
+request as the server handed them to the adapter. Gemini Live can still hold them back.
 
 ```sh
 bun run build
@@ -317,6 +319,8 @@ time such as "just past six" counts within ten minutes.
 | An iPhone needs a playing element before the first packet.                                                                | See [start of playback](iphone-call-test.md#start-of-playback).                                                                                  |
 | The transcript runs ahead of the sound.                                                                                   | After a loss, 0 of 4 answers went on at the right place (DR-2033).                                                                               |
 | The model must be told the sentence to start again with.                                                                  | GPT-Live 4 of 4, Gemini Live 7 of 7. A number of missing sentences was ignored by GPT-Live (DR-2040).                                            |
+| GPT-Live 1.2 can skip past the sentence it was told to start with, to where the restored history ends.                     | 3 of 12 German runs on `5dcfd859`, 2026-12-27, one of them then started again at March. English 0 of 12 (DR-2072).                                |
+| The text of GPT-Live 1.2 runs at least 0.7 to 1.8 s ahead of the sound.                                                   | 8 recordings of the lost connection on `5dcfd859`, pauses between sentences against the text at the loss (DR-2072).                               |
 | After an interruption the old answer stops within 2 s.                                                                    | 1.4 and 1.6 s with GPT-Live, 0.5 and 1.3 s with Gemini Live (DR-2033).                                                                           |
 | A notice goes out one second after a noise that Google did not take for speech, and Gemini Live talks during a slow tool. | 2 of 2 each on `09546c48`, 2026-12-26, with a synthetic hum and a tool of 12 s (DR-1988, #372).                                                  |
 

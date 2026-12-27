@@ -10,7 +10,8 @@ import {
 } from '../live/tool-choice/disturbed-judge';
 import { monthsIn, monthSentence } from '../live/tool-choice/months';
 import { flowRuns } from '../live/tool-choice/flows';
-import { twice, type DisturbedResult } from '../live/tool-choice/disturbed';
+import { twice, watch, type DisturbedResult } from '../live/tool-choice/disturbed';
+import type { Runtime } from '../live/tool-choice/turn';
 
 const count = (from: number, to: number, language: 'de' | 'en' = 'de') =>
   Array.from({ length: to - from }, (_, i) => monthSentence(language, from + i)).join(' ');
@@ -189,4 +190,26 @@ test('counts a disturbed run only when it reached its disturbance', () => {
     { case: 'interrupt-en', hit: false },
   ]);
   expect(counted).toHaveLength(2);
+});
+
+test('a report holds the words of the request to go on, as they were sent', () => {
+  let recorded = (_event: { type: string }) => {};
+  const taken: unknown[] = [];
+  const runtime = {
+    store: { subscribe: (listener: typeof recorded) => (recorded = listener) },
+    live: {
+      subscribe: () => {},
+      inject: (input: unknown) => taken.push(input) > 0,
+    },
+  } as unknown as Runtime;
+  const marks: Mark[] = [];
+  const sent: { continuation?: string } = {};
+  watch(runtime, marks, sent);
+  // What the server says silently is no request.
+  runtime.live.inject('Go on with “Two”.' as never, 'spoken');
+  runtime.live.inject('A note.' as never, 'silent');
+  recorded({ type: 'playback.continuation' });
+  expect(sent.continuation).toBe('Go on with “Two”.');
+  expect(marks.map(({ what }) => what)).toEqual(['continuation']);
+  expect(taken).toHaveLength(2);
 });
