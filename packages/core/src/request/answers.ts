@@ -79,29 +79,73 @@ function validateForm(schema: unknown, content: unknown): void {
   const spec = asObject(schema),
     value = asObject(content),
     props = asObject(spec['properties']);
+  const fields = Object.keys(props);
   if (!content || typeof content !== 'object' || Array.isArray(content))
-    throw new InputError('Form object required');
-  const required = Array.isArray(spec['required']) ? spec['required'] : [];
-  if (required.some((key) => typeof key === 'string' && value[key] === undefined))
-    throw new InputError('Required form field missing');
+    throw new InputError(`Form object required. Fields: ${listed(fields)}.`);
+  const required: unknown[] = Array.isArray(spec['required']) ? spec['required'] : [];
+  const missing = required.find((key) => typeof key === 'string' && value[key] === undefined);
+  if (typeof missing === 'string')
+    throw new InputError(`Required form field ${shown(missing)} missing. ${help(spec, missing)}`);
   for (const [key, field] of Object.entries(value)) {
-    if (!props[key]) throw new InputError('Unknown form field');
-    validateField(asObject(props[key]), field);
+    if (!props[key])
+      throw new InputError(`Unknown form field ${shown(key)}. Fields: ${listed(fields)}.`);
+    const rule = asObject(props[key]);
+    if (!fits(rule, field)) {
+      const kind = rule['type'] === 'array' ? 'array' : 'field';
+      throw new InputError(`Invalid form ${kind} ${shown(key)}. ${help(spec, key)}`);
+    }
   }
 }
-function validateField(rule: { [key: string]: unknown }, field: unknown): void {
-  if (rule['type'] !== 'array') {
-    if (!matches(rule, field)) throw new InputError('Invalid form field');
-    return;
-  }
+function fits(rule: { [key: string]: unknown }, field: unknown): boolean {
+  if (rule['type'] !== 'array') return matches(rule, field);
   const items = asObject(rule['items']);
-  if (
-    !Array.isArray(field) ||
-    field.length < Number(rule['minItems'] ?? 0) ||
-    field.length > Number(rule['maxItems'] ?? Infinity) ||
-    field.some((item) => !matches(items, item))
-  )
-    throw new InputError('Invalid form array');
+  return (
+    Array.isArray(field) &&
+    field.length >= Number(rule['minItems'] ?? 0) &&
+    field.length <= Number(rule['maxItems'] ?? Infinity) &&
+    field.every((item) => matches(items, item))
+  );
+}
+/** Names and values of a form are the asker's material. They are quoted as data and cut. */
+function shown(value: unknown): string {
+  const text = JSON.stringify(value);
+  return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+}
+function listed(values: unknown[]): string {
+  const first = values.slice(0, 10).map(shown).join(', ');
+  return values.length > 10 ? `${first} and ${values.length - 10} more` : first;
+}
+/** What a field takes, so that a model or a user can correct an answer. */
+function help(spec: { [key: string]: unknown }, key: string): string {
+  const rule = asObject(asObject(spec['properties'])[key]);
+  const many = rule['type'] === 'array';
+  const choices = choiceLists(many ? asObject(rule['items']) : rule)[0];
+  if (!choices) return `It takes a value of type ${shown(rule['type'])}.`;
+  const takes = many ? `Give a list${counts(rule)} from` : 'Allowed values';
+  return `${takes}: ${listed(choices)}.${ownAnswer(spec, key)}`;
+}
+function counts({ minItems, maxItems }: { [key: string]: unknown }): string {
+  const bounds = [
+    typeof minItems === 'number' ? `at least ${minItems}` : '',
+    typeof maxItems === 'number' ? `at most ${maxItems}` : '',
+  ].filter(Boolean);
+  return bounds.length ? ` of ${bounds.join(' and ')}` : '';
+}
+/** The written field beside a selection, named after it by the agents that offer one. */
+function ownAnswer(spec: { [key: string]: unknown }, key: string): string {
+  const written = Object.entries(asObject(spec['properties']))
+    .filter(
+      ([, rule]) => asObject(rule)['type'] === 'string' && !choiceLists(asObject(rule)).length,
+    )
+    .map(([name]) => name);
+  const beside = written.filter((name) => name.startsWith(`${key}_`));
+  const names = beside.length ? beside : written;
+  if (!names.length) return '';
+  const kept =
+    Array.isArray(spec['required']) && spec['required'].includes(key)
+      ? ` ${shown(key)} still needs one of its values.`
+      : '';
+  return ` Put an own answer in the free text field ${listed(names)}, not here.${kept}`;
 }
 export function asObject(value: unknown): { [key: string]: unknown } {
   return value && typeof value === 'object' && !Array.isArray(value)

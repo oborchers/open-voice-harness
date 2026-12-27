@@ -45,7 +45,10 @@ function ask(schema: JsonValue) {
       { id: input.requestId, content_json: JSON.stringify(content) },
     );
   const stored = () => h.store.record(input.requestId);
-  return { reply, forwarded, stored, close: () => (inputs.close(), h.store.close()) };
+  /** The card on screen sends its content without a tool in between. */
+  const send = (content: JsonValue) =>
+    inputs.answer({ requestId: input.requestId, outcome: 'answered', content });
+  return { reply, send, forwarded, stored, close: () => (inputs.close(), h.store.close()) };
 }
 
 async function accepts(schema: JsonValue, content: JsonValue) {
@@ -160,4 +163,63 @@ test('the screen offers the choices by title and sends only a complete answer', 
     formFields({ properties: { flag: { type: 'boolean' }, pick: { enum: ['a'] } } }),
   ).toBeUndefined();
   expect(formFields(undefined)).toBeUndefined();
+});
+
+test('an own answer in a choice field is told the way and then goes through', async () => {
+  const cases = [
+    {
+      schema: forms.claudeTwo,
+      wrong: { question_0: 'DuckDB' },
+      says: 'Invalid form field "question_0". Allowed values: "SQLite", "Postgres". Put an own answer in the free text field "question_0_custom", not here.',
+      right: { question_0_custom: 'DuckDB' },
+    },
+    {
+      schema: forms.claudeOne,
+      wrong: { question_0: ['Only the smoke test'] },
+      says: 'Invalid form array "question_0". Give a list from: "Lint", "Unit tests", "Build". Put an own answer in the free text field "question_0_custom", not here.',
+      right: { question_0_custom: 'Only the smoke test' },
+    },
+    {
+      schema: forms.codexAsk,
+      wrong: { database_note: 'DuckDB' },
+      says: 'Required form field "database" missing. Allowed values: "SQLite", "Postgres", "None of the above". Put an own answer in the free text field "database_note", not here. "database" still needs one of its values.',
+      right: { database: 'None of the above', database_note: 'DuckDB' },
+    },
+  ];
+  for (const { schema, wrong, says, right } of cases)
+    for (const path of ['reply', 'send'] as const) {
+      const asked = ask(schema);
+      // eslint-disable-next-line @typescript-eslint/await-thenable
+      await expect(asked[path](wrong)).rejects.toThrow(says);
+      await asked[path](right);
+      expect(asked.forwarded.map(({ content }) => content)).toEqual([right]);
+      asked.close();
+    }
+});
+
+test('a rejection names counts and fields and cuts long material', async () => {
+  const values = Array.from({ length: 12 }, (_, index) => `v${index}`);
+  const long = 'x'.repeat(200);
+  const schema = {
+    type: 'object',
+    properties: {
+      pick: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', enum: values } },
+      long: { type: 'string', enum: [long] },
+      count: { type: 'integer' },
+    },
+  };
+  const asked = ask(schema);
+  const says = async (content: JsonValue, message: string) => {
+    // eslint-disable-next-line @typescript-eslint/await-thenable
+    await expect(asked.reply(content)).rejects.toThrow(message);
+  };
+  await says(
+    { pick: [] },
+    'Give a list of at least 1 and at most 2 from: "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9" and 2 more.',
+  );
+  await says({ long: 'no' }, `Allowed values: "${'x'.repeat(79)}….`);
+  await says({ count: 'two' }, 'Invalid form field "count". It takes a value of type "integer".');
+  await says({ other: 1 }, 'Unknown form field "other". Fields: "pick", "long", "count".');
+  await says('text', 'Form object required. Fields: "pick", "long", "count".');
+  asked.close();
 });
