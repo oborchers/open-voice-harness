@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Setup accepts a valid Gemini key again.** Google's model list names no methods for `gemini-live-1`, so OVH took it as not listed: setup, `ovh setup` and `ovh doctor` rejected a working key. Settings also offered models that a call could not connect to. It now offers only the listed models that Google documents for this connection, `gemini-live-1` and `gemini-live-duplex-1`. You can still enter another ID by hand. Duplex 1 is new in the list and not measured with OVH: by Google's documentation it takes no text during a call.
+- **Setup accepts a valid Gemini key again.** Google's model list names no methods for `gemini-live-1`, so OVH took it as not listed: setup, `ovh setup` and `ovh doctor` rejected a working key. Settings also offered models that a call could not connect to. It now offers only `gemini-live-1`, when your key lists it. You can still enter another ID by hand.
 
 - **After a lost connection, the answer should no longer skip a sentence.** With GPT-Live 1.2 the answer could go on with May although you last heard the fourth month begin. The text runs ahead of the sound, so OVH now takes the start two seconds earlier and tells the model more plainly to begin there. You may hear the last sentence twice. A custom `profile.strings.resume_unheard` stays as it is.
 

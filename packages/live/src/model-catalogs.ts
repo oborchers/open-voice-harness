@@ -3,12 +3,7 @@ import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
 import { responsesModel } from './responses-models';
-import {
-  geminiInteractionModels,
-  geminiModels,
-  geminiTextModels,
-  removedGeminiModel,
-} from './gemini-models';
+import { geminiModels, geminiTextModels, isGeminiModel, removedGeminiModel } from './gemini-models';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
@@ -89,7 +84,7 @@ export async function listGptLiveModels(ports: LiveModelCatalogPorts): Promise<s
 
 /** The list also names models of Google's other Live API, which this adapter cannot connect to. */
 function geminiLiveCatalog(models: readonly string[]): string[] {
-  return models.filter((id) => geminiInteractionModels.includes(id));
+  return models.filter(isGeminiModel);
 }
 
 export function latestModelGeneration(models: readonly string[]): string[] {

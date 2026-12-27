@@ -4105,10 +4105,10 @@ do not establish support for in-call model updates.
 - Gemini follows every `models.list` page. A row counts as available unless its
   methods leave out `bidiGenerateContent`, because Google names none for
   `gemini-live-1`. Specialized translation, transcription and robotics models
-  and `gemini-4-live` do not count. The model setting offers only the listed
-  models that Google documents for the Live Interactions API: `gemini-live-1`,
-  the default, and `gemini-live-duplex-1`. Another listed ID can be entered by
-  hand.
+  and `gemini-4-live` do not count. The model setting offers only
+  `gemini-live-1`, the default, when the list names it. Any other ID can be
+  entered by hand. See the [capability matrix](live-capabilities.md#gemini-live)
+  for why `gemini-live-duplex-1` is not offered.
   [Live Interactions models](https://aistudio.google.com/docs/live-api/live-interactions#supported-models)
   [Gemini models](https://aistudio.google.com/api-reference/models/list-models)
   [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1)

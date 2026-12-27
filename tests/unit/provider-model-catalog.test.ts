@@ -139,7 +139,7 @@ test('Gemini follows pages before grouping and removes purpose-incompatible mode
   ).rejects.toThrow('Invalid');
 });
 
-test('Gemini Live offers the listed models documented for WebRTC, with or without methods', async () => {
+test('Gemini Live offers only the listed priced model, with or without methods', async () => {
   const get = () => Promise.resolve(geminiModelList);
   const listed = await listGeminiLiveModels({ secret: () => () => 'fixture', get });
   // A model entered by hand stays usable when Google lists it for a Live API.
@@ -147,7 +147,7 @@ test('Gemini Live offers the listed models documented for WebRTC, with or withou
   expect(listed).not.toContain('gemini-4-live');
   const { models } = catalogFixture(get);
   expect(await models.forAdapter(gemini, true)).toEqual({
-    model: { status: 'ready', models: ['gemini-live-1', 'gemini-live-duplex-1'] },
+    model: { status: 'ready', models: ['gemini-live-1'] },
   });
 });
 
