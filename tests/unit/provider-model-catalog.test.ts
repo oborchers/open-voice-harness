@@ -10,6 +10,7 @@ import {
   supportedResponsesModel,
 } from '../../packages/live/src/model-catalogs';
 import { responsesModel } from '../../packages/live/src/responses-models';
+import geminiModelList from '../fixtures/gemini-model-list.json';
 import { liveModels } from '../../packages/server/src/bootstrap/live-models';
 
 const definitions = liveAdapterDefinitions();
@@ -136,6 +137,18 @@ test('Gemini follows pages before grouping and removes purpose-incompatible mode
   expect(
     listGeminiLiveModels({ ...ports, get: () => Promise.resolve({ models: 'invalid' }) }),
   ).rejects.toThrow('Invalid');
+});
+
+test('Gemini Live offers only the listed priced model, with or without methods', async () => {
+  const get = () => Promise.resolve(geminiModelList);
+  const listed = await listGeminiLiveModels({ secret: () => () => 'fixture', get });
+  // A model entered by hand stays usable when Google lists it for a Live API.
+  expect(listed).toContain('gemini-3.8-live');
+  expect(listed).not.toContain('gemini-4-live');
+  const { models } = catalogFixture(get);
+  expect(await models.forAdapter(gemini, true)).toEqual({
+    model: { status: 'ready', models: ['gemini-live-1'] },
+  });
 });
 
 test('catalogs share an endpoint only with its actual credential and cache successful empty lists', async () => {
