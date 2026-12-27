@@ -11,6 +11,10 @@
 - **OVH rewrites old lines that it wrote itself.** At the first start it changes exactly these lines in your profiles, saved settings and imported working folders, keeps a copy of each file beside it as `<file>.v0.14.0.bak` and names both in the log. Cost limits and switched-off titles and summaries stay. A file that cannot be written stops the start and names the lines.
 - **Lines that you wrote and that v0.15.0 ignored now stop the start**, for example `[profile.dispatcher]` or the old buffer settings. `delegation = "client"` stops it with a hint about the limit it set. The list is in [update from the previous release](docs/runtime-contract.md#update-from-the-previous-release).
 
+### Added
+
+- **A plus button starts a new conversation.** It sits next to the sidebar button, where the call time shows during a call, in every conversation while the sidebar is closed, as on a phone.
+
 ### API
 
 - Inbox notices name their `shared_topic` tag `sharedTopic`. `topic` in the inbox is now the sender's topic of a notice or question.
