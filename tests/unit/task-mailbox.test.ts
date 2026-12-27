@@ -124,8 +124,8 @@ test('a pull agent runs, steers and answers nothing itself', async () => {
   backend.subscribe(() => {})();
   expect(backend.listAgents()).toEqual([agent]);
   expect(() => backend.submit()).toThrow('takes these tasks itself');
-  await expect(backend.steer()).rejects.toThrow('Steering unavailable');
-  await expect(backend.answerRequest({} as never)).rejects.toThrow('No request');
+  expect(backend.steer()).rejects.toThrow('Steering unavailable');
+  expect(backend.answerRequest({} as never)).rejects.toThrow('No request');
   expect(backend.status(id)).toBe('unknown');
   expect(backend.result(id)).toEqual({ taskId: id, state: 'unknown', output: '' });
   expect(backend.cancel()).toBe('requested');
