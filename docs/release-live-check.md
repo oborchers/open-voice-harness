@@ -55,46 +55,86 @@ Each provider has one file, `tests/live/results/<provider>.json`. Per case and i
 date, commit, model, runs, hits, threshold, cost and a checksum. It holds no transcript, answer or
 key.
 
-The checksum covers what a result depends on, in parts that the gate names when they differ:
-`tools` (tool schemas and descriptions), `instructions` (what the model is told), `adapters` (the
-live provider code), `call` (what passes speech, typed text and results through a call), `flows`
-(the probe itself) and `connection` (how the page and the server set up, play and recover the media
-connection, with the microphone gate, voice detection and the browser's audio device). The first
-five make every
-result stale. `connection` makes only the results of `first-answer`, `interrupt` and `reconnect`
-stale. The rest of the web app, the documentation and the HTTP routes are not
-part of the checksum. The files are listed in
-[`release-checksum.ts`](../scripts/release-checksum.ts). Every change of a listed file counts, also
-of a comment or a settings label in it. The list is explicit: records of the core store that fill a
-state brief, other server wiring and updated dependencies are not covered. Run the check again after
-such a change. A test follows the run-time imports of the `call` and `connection` files. It fails for
-a server ingress or web platform file that is neither listed nor left out with a reason.
+The checksum is made for one provider and one flow, in parts that the gate names when they differ.
+A result goes stale only with a part of its own.
+
+| Part           | What it holds                                                                       | Makes stale                              |
+| -------------- | ----------------------------------------------------------------------------------- | ---------------------------------------- |
+| `tools`        | tool schemas, descriptions and tool code                                            | every result                             |
+| `instructions` | what the model is told                                                              | every result                             |
+| `adapters`     | the live adapter code of the provider, with its helpers from the contracts          | that provider                            |
+| `defaults`     | the values that a new setup resolves to: model, settings, detection, capabilities   | that provider                            |
+| `call`         | what passes speech, typed text and results through a call                           | every result                             |
+| `flows`        | the probe code of the flow                                                          | that flow, or all for shared probe code  |
+| `connection`   | how the page and the server hold the media connection, with microphone gate and VAD | `interrupt`, `reconnect`, `first-answer` |
+
+The files are written out in [`release-files.ts`](../scripts/release-files.ts), per provider and per
+flow. Every change of a listed file counts, also of a comment or a settings label in it. Model lists,
+setup texts and the adapter registry are not listed: what they give a call counts as a value in
+`defaults`. Prices are in neither. The rest of the web app, the documentation and the HTTP routes are
+not part of the checksum.
+
+A test follows the run-time imports of the call, the connection, both adapters and every flow. It
+fails for a file that is neither listed nor left out with a reason. It does not follow imports across
+packages, apart from what an adapter takes from the contracts. So records of the core store that fill
+a state brief, other server wiring and updated dependencies are not covered. Run the check again
+after such a change.
+
+Results are recorded only from a checkout without uncommitted or untracked files. The result files
+themselves do not count. `--record` stops before the first run otherwise, so write reports outside
+the checkout.
 
 ## Before a version
 
-1. Merge everything that belongs to the version into `main` and start from a clean checkout.
-2. Run `bun scripts/release-gate.ts`. It names what has to run.
-3. Run the probe for each provider, spoken and typed. Set the keys as described in the
-   [paid run](tool-choice-probe.md#paid-run).
+Everything that costs nothing comes first. The paid check is the last step before the tag, so that
+no later finding makes it stale.
+
+1. Merge everything that belongs to the version into `main`, with the version number and the
+   changelog, and start from a clean checkout.
+2. Wait for the full CI. Run `bun scripts/release-gate.ts`. It names what has to run.
+3. Rehearse the release workflow. A manual run builds and tests every archive, publishes nothing
+   and only warns about the open checks.
+
+   ```sh
+   gh workflow run platform-builds.yml -f tag=v<version>
+   ```
+
+4. Install the built archive as a new user would, into empty folders, and set up both providers. A
+   short call with each costs a few cents. Take the archive of your platform.
+
+   ```sh
+   fresh=$(mktemp -d)
+   gh run download <run-id> -n ovh-darwin-arm64 -D "$fresh"
+   sh install/ovh-installer.sh --archive "$fresh/ovh-darwin-arm64.tar.gz" --prefix "$fresh/prefix"
+   "$fresh/prefix/bin/ovh" --home "$fresh/home" --port 7979
+   ```
+
+5. Rehearse the probe against the replacement provider. It sends nothing and needs no key.
 
    ```sh
    bun run build
+   bun tests/live/tool-choice-probe.ts --replacement faithful --runs 8 --offer-runs 2 --max-usd 1 --report ../rehearsal.json
+   ```
+
+6. Run the paid check for each provider, spoken and typed. Set the keys as described in the
+   [paid run](tool-choice-probe.md#paid-run).
+
+   ```sh
    bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.95 --report ../gpt-live-speech.json --record
    bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --runs 24 --offer-runs 4 --max-usd 1.15 --report ../gpt-live-typed.json --record
    bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.25 --report ../gemini-live-speech.json --record
    bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.65 --report ../gemini-live-typed.json --record
    ```
 
-4. Commit the files in `tests/live/results/` with a pull request. Code that changes after the runs
-   makes them stale again.
-5. Tag the version.
+7. Commit the files in `tests/live/results/` with a pull request and merge it. Code that changes
+   after the runs makes them stale again.
+8. Tag the version. The release workflow stops on any open check.
 
-Write reports outside the checkout. In the check of 2026-12-27 the whole run took about 50 minutes.
+In the check of 2026-12-27 the whole paid run took about 50 minutes.
 The exit code of a probe covers the scored cases only. A failed `interrupt`, `reconnect` or
 `first-answer` still exits with 0, so only the gate decides about a release.
 
-With a budget below 5 USD, lower each `--max-usd` so that the four add up to it. Commit your own
-changes before the runs, because a result names only the commit.
+With a budget below 5 USD, lower each `--max-usd` so that the four add up to it.
 
 The transcription can mishear a short spoken number, such as 42. Compare with what the model says it
 said and transcribe the recording once more before you call it a wrong answer.
@@ -113,17 +153,21 @@ Runs with `--replacement` are never recorded.
 ## Exceptions
 
 A release can go out without one case of one provider, for example for a known open bug. Add it by
-hand to the result file of the provider. Leave `input` out for spoken and typed.
+hand to the result file of the provider. Leave `input` out for spoken and typed. `version` is the
+`version` of `package.json` that the owner accepted it for. With any other version it counts no
+longer, and the gate names it as expired.
 
 ```json
 {
   "provider": "gpt-live",
-  "exceptions": [{ "case": "session-de", "input": "typed", "reason": "Known open bug." }],
+  "exceptions": [
+    { "case": "session-de", "input": "typed", "version": "0.16.0", "reason": "Known open bug." }
+  ],
   "results": []
 }
 ```
 
-Every output of the gate shows the exception with its reason until it is removed.
+Every output of the gate shows the exception until it is removed.
 
 ## Cost
 

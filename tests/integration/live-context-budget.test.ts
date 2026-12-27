@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { JsonValue } from '@ovh/core/contracts';
-import { countAppendTokens, preloadTokenizer } from '../../packages/live/src/gpt-injection';
+import { countAppendTokens, preloadTokenizer } from '../../packages/live/src/append-tokens';
 import { statusArgs } from '../fixtures/tool-args';
 import { cleanup, httpPeer, launch, outcome, put, workspace, loaded } from './mcp-helpers';
 

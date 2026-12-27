@@ -1,6 +1,6 @@
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveConnect, LiveEvent, Scheduler } from '@ovh/core/contracts';
-import { validateAudioOffer } from './gpt-webrtc-provider';
+import { validateAudioOffer } from './audio-offer';
 import type { GeminiInteractions } from './gemini-webrtc-provider';
 import { geminiSetup } from './gemini-setup';
 import { geminiCallVoice, refusedVoice } from './gemini-voices';

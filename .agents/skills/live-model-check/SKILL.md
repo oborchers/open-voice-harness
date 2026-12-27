@@ -11,6 +11,8 @@ The probes exist. This skill says which one to use and how to believe its answer
 
 ## Before you spend money
 
+- For a release, do every free check and the fresh installation first. The paid check is the last
+  step before the tag, see "Before a version" in the release check.
 - Paid runs need the owner's approval, which can be standing. The limits are 5 USD per check and
   20 USD per month. Always pass `--max-usd`. If approval or keys are missing, prepare the command
   and stop.
@@ -25,18 +27,18 @@ The probes exist. This skill says which one to use and how to believe its answer
 
 ## Choose the probe
 
-| Change or symptom                                    | Probe                                                      |
-| ---------------------------------------------------- | ---------------------------------------------------------- |
-| Tools, descriptions, offer, instructions, delegation | `tool-choice-probe.ts`, cases `session,own,catalog,none`   |
-| Skills, their overview or search                     | the same with `--cases skill`                              |
-| Tools that join or leave during a call               | `--offer-runs`                                             |
-| Missing first words, playback, mute, microphone gate | `--first-answer-runs`                                      |
-| Interruption, lost connection, continuing an answer  | `--interrupt-runs`, `--reconnect-runs`                     |
-| Notices after a noise, a slow tool with Gemini Live  | `bun run test:wait-live`                                   |
-| The model on the microphone after the caller's press | `bun run test:microphone-live`                             |
-| Typed messages outside a call                        | `bun run test:typed-text-live`                             |
-| Titles and summaries                                 | `bun run test:titles-summaries-live`                       |
-| Release                                              | the commands under "Before a version" in the release check |
+| Change or symptom                                    | Probe                                                    |
+| ---------------------------------------------------- | -------------------------------------------------------- |
+| Tools, descriptions, offer, instructions, delegation | `tool-choice-probe.ts`, cases `session,own,catalog,none` |
+| Skills, their overview or search                     | the same with `--cases skill`                            |
+| Tools that join or leave during a call               | `--offer-runs`                                           |
+| Missing first words, playback, mute, microphone gate | `--first-answer-runs`                                    |
+| Interruption, lost connection, continuing an answer  | `--interrupt-runs`, `--reconnect-runs`                   |
+| Notices after a noise, a slow tool with Gemini Live  | `bun run test:wait-live`                                 |
+| The model on the microphone after the caller's press | `bun run test:microphone-live`                           |
+| Typed messages outside a call                        | `bun run test:typed-text-live`                           |
+| Titles and summaries                                 | `bun run test:titles-summaries-live`                     |
+| Release                                              | the steps under "Before a version" in the release check  |
 
 Measure **both providers**. A sentence that helps one can hurt the other.
 
@@ -95,7 +97,8 @@ Open the report and the recording before you change anything. A failed run has o
 - Put current findings into "What we know" in the probe document: date, commit, models, runs, result
   and what follows from it. Replace a finding that no longer holds. Git keeps the old one.
 - Put the numbers into the pull request, also when there was no gain, and name what was not measured.
-- Release results go into `tests/live/results/` with `--record` or `--record-reports`. Only an
-  exception that the owner approved is written by hand.
+- Release results go into `tests/live/results/` with `--record` or `--record-reports`, from a clean
+  checkout only. Only an exception that the owner approved is written by hand, with the one version
+  that it is for.
 - No keys, private names or real conversations in reports, fixtures or documents.
 - Say what a headless browser cannot show: a phone, a loudspeaker, a real loss of the radio.

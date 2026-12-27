@@ -105,15 +105,11 @@ test('counts the start of the first answer as the hit of a run and prints both s
 
 test('a failed or missing first answer holds the version back, and is checked spoken only', () => {
   const folder = mkdtempSync(join(tmpdir(), 'ovh-first-gate-'));
-  const checksum = {
-    tools: 't',
-    instructions: 'i',
-    adapters: 'a',
-    call: 'c',
-    flows: 'f',
-    connection: 'n',
-  };
-  const check = () => gate({ providers: ['gemini-live'], folder, checksum });
+  const sums = { tools: 't', adapters: 'a', flows: 'f' };
+  const checksums = Object.fromEntries(
+    coreSlots().map(({ flow }) => [`gemini-live/${flow}`, sums]),
+  );
+  const check = () => gate({ providers: ['gemini-live'], folder, checksum: () => sums });
   const runs = coreSlots().flatMap((slot) =>
     slot.case === 'first-answer-en'
       ? []
@@ -129,7 +125,13 @@ test('a failed or missing first answer holds the version back, and is checked sp
   );
   try {
     record(
-      [{ stamp: { date: '2030-01-02', commit: 'abc', checksum }, replacement: null, runs }],
+      [
+        {
+          stamp: { date: '2030-01-02', commit: 'abc', clean: true, checksums },
+          replacement: null,
+          runs,
+        },
+      ],
       folder,
     );
     const { open, lines } = check();

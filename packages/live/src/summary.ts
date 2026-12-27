@@ -11,7 +11,7 @@ import type {
   SummaryUsage,
   TaskText,
 } from '@ovh/core/contracts';
-import { countAppendTokens, preloadTokenizer } from './gpt-injection';
+import { countAppendTokens, preloadTokenizer } from './append-tokens';
 import { modelPrice } from './model-pricing';
 
 export const summaryInstructions =

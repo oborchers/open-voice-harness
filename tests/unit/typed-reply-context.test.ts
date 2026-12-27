@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { externalEnvelope, profileText } from '@ovh/core';
 import type { LiveEvent } from '@ovh/core/contracts';
 import { GptInput } from '../../packages/live/src/gpt-input';
-import { fitsAppend, preloadTokenizer } from '../../packages/live/src/gpt-injection';
+import { preloadTokenizer } from '../../packages/live/src/append-tokens';
+import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { harness } from './helpers';
 
 for (const spoken of [false, true]) {

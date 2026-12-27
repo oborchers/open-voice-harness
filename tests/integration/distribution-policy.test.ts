@@ -104,6 +104,10 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
   expect(preflight).toContain('package.json');
   expect(preflight).toContain('.claude-plugin/marketplace.json');
   expect(preflight).toContain('release-notes.py');
+  // A manual run rehearses before the paid check, so only a tag is held back.
+  const gate = validation.steps.find((step) => step.run?.includes('release-gate.ts'))?.run;
+  expect(gate).toContain('== push ]]; then\n  bun scripts/release-gate.ts\nelse');
+  expect(gate).toContain('release-gate.ts --notice');
   const job = builds.jobs.build!;
   expect(job.needs).toBe('validate');
   expect(job.strategy?.matrix.include?.map((item) => item.target).sort()).toEqual([
