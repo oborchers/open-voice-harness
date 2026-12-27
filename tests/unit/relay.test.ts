@@ -38,7 +38,10 @@ test('relay negotiates generations once and keeps resume tokens out of the event
   f.hello(c);
   expect(c.controls()).toMatchObject([{ type: 'welcome' }, { type: 'ready' }]);
   expect(f.state().providerGen).toBe(1);
-  expect(JSON.stringify(f.store.events(0))).not.toContain('resume-');
+  // The fixture's call ID comes from the same generator, so only the token itself is looked for.
+  const { resumeToken } = c.controls()[0]!;
+  expect(resumeToken).toBeDefined();
+  expect(JSON.stringify(f.store.events(0))).not.toContain(`"${resumeToken}"`);
   f.done();
 });
 test('clear accepts one epoch, rejects stale receipts and sends no cancel to provider', () => {
