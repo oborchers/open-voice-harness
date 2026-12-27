@@ -13,7 +13,7 @@ import { replacementTiming } from '../live/tool-choice/session';
 import { openaiTranscribe } from '../live/tool-choice/transcribe';
 import { pcmWave, waveOf } from '../live/pcm-wave';
 import { gate } from '../../scripts/release-gate';
-import { record } from '../../scripts/release-results';
+import { writeResults } from '../../scripts/release-results';
 
 const sentence = 'Vor langer Zeit lebte in einem Bergdorf ein alter Uhrmacher.';
 
@@ -106,9 +106,6 @@ test('counts the start of the first answer as the hit of a run and prints both s
 test('a failed or missing first answer holds the version back, and is checked spoken only', () => {
   const folder = mkdtempSync(join(tmpdir(), 'ovh-first-gate-'));
   const sums = { tools: 't', adapters: 'a', flows: 'f' };
-  const checksums = Object.fromEntries(
-    coreSlots().map(({ flow }) => [`gemini-live/${flow}`, sums]),
-  );
   const check = () => gate({ providers: ['gemini-live'], folder, checksum: () => sums });
   const runs = coreSlots().flatMap((slot) =>
     slot.case === 'first-answer-en'
@@ -124,22 +121,21 @@ test('a failed or missing first answer holds the version back, and is checked sp
         })),
   );
   try {
-    record(
-      [
-        {
-          stamp: { date: '2030-01-02', commit: 'abc', clean: true, checksums },
-          replacement: null,
-          runs,
-        },
-      ],
-      folder,
-    );
+    const results = coreSlots().flatMap((slot) => {
+      const own = runs.filter((run) => run.case === slot.case && run.input === slot.input);
+      if (!own.length) return [];
+      const { flow, input } = slot;
+      return {
+        ...{ flow, case: slot.case, input, model: newSetup('gemini-live').model, checksum: sums },
+        ...{ version: '1.2.3', date: '2030-01-02', commit: 'abc', costUsd: 0, costComplete: true },
+        ...{ runs: own.length, hits: own.filter((run) => run.hit).length, unknown: 0 },
+      };
+    });
+    writeResults({ provider: 'gemini-live', exceptions: [], results }, folder);
     const { open, lines } = check();
     expect(open).toEqual(['gemini-live']);
     expect(lines).toContain('  first-answer-en speech: not checked, no result');
-    expect(lines).toContain(
-      '  first-answer-de speech: failed this case, 0 of 2 runs hit, 2 needed',
-    );
+    expect(lines).toContain('  first-answer-de speech: failed, 0 of 2 runs hit');
     expect(lines.join()).not.toContain('first-answer-de typed');
   } finally {
     rmSync(folder, { recursive: true, force: true });

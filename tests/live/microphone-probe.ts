@@ -10,6 +10,7 @@ import { dataPeer } from '../browser/data-peer';
 import { withoutGitEnvironment } from '../../scripts/environment';
 import { runMicrophone } from './microphone-flow';
 import { ProbeBudget } from './tool-choice/budget';
+import { SpendLedger } from './tool-choice/ledger';
 import { microphoneUtterance } from './tool-choice/cases';
 import { redactConsole, takeKeys } from './tool-choice/keys';
 import { probeProviders, providerIds, type ProviderId } from './tool-choice/providers';
@@ -65,7 +66,8 @@ async function main(): Promise<number> {
   const recording = replacement
     ? () => new Int16Array()
     : await prepareRecordings(utterances, recordings ? { folder: recordings } : {});
-  const budget = new ProbeBudget(Number(values['max-usd'] ?? 0));
+  const ledger = replacement ? undefined : new SpendLedger({ probe: 'microphone' });
+  const budget = new ProbeBudget(Number(values['max-usd'] ?? 0), ledger);
   const jobs = providers.flatMap((provider) =>
     Array.from({ length: runs }, (_, index) => ({
       provider,
@@ -94,8 +96,8 @@ async function main(): Promise<number> {
         : liveTiming,
       input: 'speech',
       recording,
-      // The adapter ends a call that would pass what is left of the limit.
-      maxCostUsd: replacement ? 0.1 : budget.limitUsd - budget.spentUsd,
+      // The adapter ends a call that would pass what the book holds for it.
+      maxCostUsd: replacement ? 0.1 : Math.min(reserveUsd, budget.limitUsd - budget.spentUsd),
     });
     if (!replacement) budget.charge(provider, result, reserved);
     results.push(result);
@@ -107,6 +109,8 @@ async function main(): Promise<number> {
     if (!result.muted) console.log(`  first request: ${JSON.stringify(result.request)}`);
     for (const error of result.errors) console.log(`  ${error}`);
   }
+  if (ledger?.stopped) console.log(`Cost limit: ${ledger.stopped}`);
+  ledger?.close();
   const full = { commit: commit.stdout.toString().trim(), results };
   await Bun.write(report, keys.redact(JSON.stringify(full, null, 2)) + '\n');
   console.log(`charged ${budget.spentUsd.toFixed(4)} USD`);

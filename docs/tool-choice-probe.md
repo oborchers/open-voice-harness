@@ -177,7 +177,7 @@ probe's stand-in microphone, so a WebKit run needs its own stand-in first.
 `--interrupt-runs` and `--reconnect-runs` ask whether an answer survives what goes wrong while it
 is given. Each run is one call in which the model counts the twelve months, one sentence each,
 German and English in turn. `--disturbed-language de|en` repeats one language alone, without
-`--record`. They are spoken only.
+`--release`. They are spoken only.
 
 - **Interrupt:** at April a voice speaks over the count and asks for a sum. The page must be
   playing then. The old answer must stop within 5 seconds of the voice, which Gemini Live reports as
@@ -206,8 +206,8 @@ bun tests/live/tool-choice-probe.ts --runs 0 --offer-runs 0 --interrupt-runs 2 -
   --max-usd 1 --report disturbed.json
 ```
 
-This makes one run of each flow per provider and language, 8 runs. A release check takes two, see
-[release check](release-live-check.md). A real loss of the network can
+This makes one run of each flow per provider and language, 8 runs. See the
+[release check](release-live-check.md) for what a release needs. A real loss of the network can
 differ from this one, so it does not replace the check on a device.
 
 ## Paid run
@@ -244,8 +244,8 @@ provider offers a hard spending cap, so a run that costs more than it set aside 
 by that difference.
 
 `--quiet 20` waits 20 seconds of silence instead of 6 before a turn ends, to tell a late handoff
-from a missing one. A turn may then take that much longer and costs more. Such a report is for
-diagnosis and cannot be recorded as a release result.
+from a missing one. A turn may then take that much longer and costs more. Such a run is for
+diagnosis only.
 
 Per run the report says when the first words came (`spokeMs`) and when the first handoff began
 (`handoffMs`), both from the end of the request. The `handoff` column shows the time between the
@@ -254,6 +254,11 @@ one. Internal errors of OVH have none there.
 
 The report holds, per run, the calls, their outcomes, what reached the MCP servers, the answer, the
 time, the cost and every tool name that was offered.
+
+Every paid run is also booked into the spend of this computer, which stops it at 20 USD a month, and
+at 5 USD for the version that `--target` names, see [cost](release-live-check.md#cost). These runs
+never count for a release. `--release` makes those, and takes only `--provider`, `--target`,
+`--report`, `--max-usd` and `--recordings`, see [before a version](release-live-check.md#before-a-version).
 
 ## Without a provider
 

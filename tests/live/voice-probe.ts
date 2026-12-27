@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { browserVoice, type BrowserVoice } from './browser-voice';
 import { pcmWave } from './pcm-wave';
+import { book } from './tool-choice/ledger';
 import { newSetup } from './tool-choice/new-setup';
 
 const [inputPath, reportPath, questionPath] = process.argv.slice(2);
@@ -17,6 +18,8 @@ if (!inputPath || !reportPath)
 if (!process.env['OPENAI_API_KEY'])
   throw new Error('Run through the existing secret-provider wrapper');
 const input = await pcmWave(inputPath);
+// The cost of this one short call is not counted, so its cap stays booked.
+book('voice', 'gpt-live', 0.15);
 const root = mkdtempSync(join(tmpdir(), 'ovh-live-probe-'));
 const home = join(root, 'global');
 mkdirSync(join(home, 'profiles/german'), { recursive: true });

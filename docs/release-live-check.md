@@ -10,7 +10,7 @@ bun scripts/release-gate.ts
 
 The command reads files only. It needs no network and costs nothing. It names every check that is
 missing, failed or out of date, and exits with 1. A result counts only when it was made with the live
-model that a new setup of that provider gets. `--model` compares another one and is never recorded.
+model that a new setup of that provider gets. `--model` compares another one and never counts.
 
 ## Core flows
 
@@ -18,28 +18,32 @@ The list is data in [`flows.ts`](../tests/live/tool-choice/flows.ts) and is the 
 provider. Each probed flow runs in German and English, spoken and typed where the table names no
 input of its own.
 
-| Flow         | Probe                               | Input        | Each case and input | The whole flow |
-| ------------ | ----------------------------------- | ------------ | ------------------- | -------------- |
-| session      | ask a named session                 | spoken/typed | 2 hits of 3 runs    | 11 hits of 12  |
-| own          | use an own tool                     | spoken/typed | 2 hits of 3 runs    | 11 hits of 12  |
-| catalog      | use a tool of a large catalog       | spoken/typed | 2 hits of 3 runs    | 11 hits of 12  |
-| none         | answer without a tool               | spoken/typed | 2 hits of 3 runs    | 11 hits of 12  |
-| offer        | use a tool that joins during a call | spoken/typed | 1 hit of 2 runs     | 6 hits of 8    |
-| interrupt    | interrupt and go on                 | spoken       | 1 hit of 2 runs     | 3 hits of 4    |
-| reconnect    | lose the connection                 | spoken       | 1 hit of 2 runs     | 3 hits of 4    |
-| first-answer | complete start of the first answer  | spoken       | 2 hits of 2 runs    | 4 hits of 4    |
+| Flow         | Probe                               | Input        | First stage | Both stages | Each case and input | The whole flow |
+| ------------ | ----------------------------------- | ------------ | ----------- | ----------- | ------------------- | -------------- |
+| session      | ask a named session                 | spoken/typed | 8 runs      | 12 runs     | 2 hits of 3 runs    | 11 hits of 12  |
+| own          | use an own tool                     | spoken/typed | 8 runs      | 12 runs     | 2 hits of 3 runs    | 11 hits of 12  |
+| catalog      | use a tool of a large catalog       | spoken/typed | 8 runs      | 12 runs     | 2 hits of 3 runs    | 11 hits of 12  |
+| none         | answer without a tool               | spoken/typed | 8 runs      | 12 runs     | 2 hits of 3 runs    | 11 hits of 12  |
+| offer        | use a tool that joins during a call | spoken/typed | 4 runs      | 8 runs      | 1 hit of 2 runs     | 6 hits of 8    |
+| interrupt    | interrupt and go on                 | spoken       | 2 runs      | 4 runs      | 1 hit of 2 runs     | 3 hits of 4    |
+| reconnect    | lose the connection                 | spoken       | 2 runs      | 4 runs      | 1 hit of 2 runs     | 3 hits of 4    |
+| first-answer | complete start of the first answer  | spoken       | 4 runs      | 4 runs      | 2 hits of 2 runs    | 4 hits of 4    |
 
-A provider must pass both, and the gate names each on its own. The whole flow counts all its cases
-and inputs together, so a model that often fails does not pass. The bar of a case and input keeps one
-case from failing altogether. With more runs both scale with them, rounded up. An excepted case does
-not count in the sum.
+A flow is measured in stages:
 
-`first-answer` runs with `--first-answer-runs` and needs `OPENAI_API_KEY` for both providers, see
-[start of the first answer](tool-choice-probe.md#start-of-the-first-answer). A typed request comes
-back over the same way, so it is checked spoken only.
+- A first stage without a miss passes the flow.
+- A miss within the bars adds the second stage. Then the flow has to meet both bars over all runs:
+  its total, and the bar of each case and input, so that no case fails altogether.
+- As soon as a bar can no longer be met, the flow has failed and no further run of it is made.
+- After a failed flow the other flows still finish their first stage, so that one check shows every
+  plain fault. No second stage starts, since no release can go out then anyway.
 
-`interrupt` and `reconnect` run with `--interrupt-runs` and `--reconnect-runs`, are judged by what
-the caller could hear and are spoken only, see
+An excepted case is not run and does not count. The allowed misses of its flow shrink with it, rounded
+down.
+
+`first-answer`, `interrupt` and `reconnect` are judged by what the caller could hear and are spoken
+only, since a typed request comes back over the same way. They need `OPENAI_API_KEY` for both
+providers, see [start of the first answer](tool-choice-probe.md#start-of-the-first-answer) and
 [interrupting and losing the connection](tool-choice-probe.md#interrupting-and-losing-the-connection).
 
 A flow without a probe is listed as not checked in every output. It never counts as passed, and it
@@ -52,8 +56,22 @@ values and leaves the removed tool alone.
 ## Results and checksum
 
 Each provider has one file, `tests/live/results/<provider>.json`. Per case and input it holds the
-date, commit, model, runs, hits, threshold, cost and a checksum. It holds no transcript, answer or
-key.
+date, commit, version, model, runs, hits, unknown attempts, cost and a checksum. It holds no
+transcript, answer or key.
+
+`--release` saves every run at once:
+
+- Each attempt is saved as unknown before the provider is called, and counted when it told its
+  outcome. A crash, an abort or a lost network leaves it unknown.
+- An unknown attempt is made up for once. After the second one the case stays unchecked until the
+  code changes.
+- On the same checksum runs are only added. A miss is never replaced and a failed flow is not
+  started again.
+- After a change of the checksum the flow is measured anew. A failure of the older state stays in the
+  file, and the gate names it as long as `package.json` has its version. Going back to that state
+  brings the failure back.
+
+Other runs of the probe never count, whatever they show.
 
 The checksum is made for one provider and one flow, in parts that the gate names when they differ.
 A result goes stale only with a part of its own.
@@ -80,9 +98,8 @@ packages, apart from what an adapter takes from the contracts. So records of the
 a state brief, other server wiring and updated dependencies are not covered. Run the check again
 after such a change.
 
-Results are recorded only from a checkout without uncommitted or untracked files. The result files
-themselves do not count. `--record` stops before the first run otherwise, so write reports outside
-the checkout.
+`--release` runs only from a checkout without uncommitted or untracked files. The result files
+themselves do not count, so write reports outside the checkout.
 
 ## Before a version
 
@@ -116,39 +133,26 @@ no later finding makes it stale.
    bun tests/live/tool-choice-probe.ts --replacement faithful --runs 8 --offer-runs 2 --max-usd 1 --report ../rehearsal.json
    ```
 
-6. Run the paid check for each provider, spoken and typed. Set the keys as described in the
-   [paid run](tool-choice-probe.md#paid-run).
+6. Run the paid check, one command for each provider. Both may run at the same time. Set the keys as
+   described in the [paid run](tool-choice-probe.md#paid-run). `--target` is the version of
+   `package.json`.
 
    ```sh
-   bun tests/live/tool-choice-probe.ts --provider gpt-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.95 --report ../gpt-live-speech.json --record
-   bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --runs 24 --offer-runs 4 --max-usd 1.15 --report ../gpt-live-typed.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input speech --runs 24 --offer-runs 4 --first-answer-runs 4 --interrupt-runs 4 --reconnect-runs 4 --max-usd 1.25 --report ../gemini-live-speech.json --record
-   bun tests/live/tool-choice-probe.ts --provider gemini-live --input typed --runs 24 --offer-runs 4 --max-usd 0.65 --report ../gemini-live-typed.json --record
+   bun tests/live/tool-choice-probe.ts --release --provider gpt-live --target <version> --report ../gpt-live.json
+   bun tests/live/tool-choice-probe.ts --release --provider gemini-live --target <version> --report ../gemini-live.json
    ```
 
-7. Commit the files in `tests/live/results/` with a pull request and merge it. Code that changes
-   after the runs makes them stale again.
+7. Commit the files in `tests/live/results/` with a pull request and merge it, also after a failed
+   check. Code that changes after the runs makes them stale again.
 8. Tag the version. The release workflow stops on any open check.
 
-In the check of 2026-12-27 the whole paid run took about 50 minutes.
-The exit code of a probe covers the scored cases only. A failed `interrupt`, `reconnect` or
-`first-answer` still exits with 0, so only the gate decides about a release.
-
-With a budget below 5 USD, lower each `--max-usd` so that the four add up to it.
+The command measures what is missing for the provider and nothing else, saves each run and ends with
+the lines of the gate for it. It exits with 1 while a check is open. Stopped or broken off, the same
+command goes on with the rest. Only one release check of a provider runs at a time on one computer,
+in whatever checkout.
 
 The transcription can mishear a short spoken number, such as 42. Compare with what the model says it
-said and transcribe the recording once more before you call it a wrong answer.
-
-Parallel processes must not write the result files at the same time. So either run the
-commands above one after another, or run at most two at a time without `--record` and record all
-reports once. Runs of the same case add up. A recorded case replaces the earlier
-entry, so run a case with all its runs again.
-
-```sh
-bun tests/live/tool-choice-probe.ts --record-reports ../first.json,../second.json
-```
-
-Runs with `--replacement` are never recorded.
+said before you blame the model.
 
 ## Exceptions
 
@@ -171,9 +175,22 @@ Every output of the gate shows the exception until it is removed.
 
 ## Cost
 
-One full check is 136 runs. The agreed limit is 5 USD per check and 20 USD per month. The limits of
-the four commands above add up to 5 USD, apart from what one last run costs above its reservation.
-The monthly limit is not enforced.
+A check without a miss is 88 runs, 44 per provider, and counts about 1.90 USD. It is a forecast from
+the checks of 2026-12-27 and not a measurement. A miss in a tool flow adds 4 runs.
+
+The limits are 5 USD for each version and 20 USD for each calendar month (UTC). Every paid probe
+books into one file outside the repository, `$XDG_STATE_HOME/ovh-probe/spend.sqlite` or
+`~/.local/state/ovh-probe/spend.sqlite`, which every checkout of this computer shares:
+
+- Before a call its cap is set aside, with the transcriptions of its recordings. A run that does not
+  fit is not started. After the run the counted amount replaces it. After a crash it counts in full.
+- The month limits every paid run. The version limits the runs that name one: `--target` of the tool
+  choice probe, or `OVH_PROBE_TARGET` for the other probes.
+- `OVH_PROBE_RELEASE_USD` and `OVH_PROBE_MONTH_USD` change a limit, and `off` switches it off. The
+  spend is booked all the same.
+- The voice, reasoning, ACP voice, web search and billing probes count no cost. They book their cap.
+- Probes of coding agents (`test:agent-live`) are not booked, and neither are runs against a
+  replacement. Spend on another computer is not seen.
 
 The limit counts an upper bound for each run, told by the cause of what the provider left open:
 
@@ -189,37 +206,22 @@ turns all finished within their time limit and without an error. After a turn th
 step can be unreported, and the run counts as its reservation. A Gemini Live `reconnect` run cuts
 an answer off on purpose, so it always counts so.
 
-The counted amount of a full check, worked out from the reports of 2026-12-25 and 2026-12-26. The
-older ones have no call duration, so GPT-Live counts the longest calls seen with a final time, plus
-a margin. The disturbed flows count the mean of their calibration runs, except the reservation for a
-`reconnect` run of Gemini Live. It is a forecast and not a measurement:
-
-| Command            | Runs | Counted about | `--max-usd` |
-| ------------------ | ---- | ------------- | ----------- |
-| GPT-Live, spoken   | 40   | 1.66 USD      | 1.95        |
-| GPT-Live, typed    | 28   | 0.92 USD      | 1.15        |
-| Gemini Live spoken | 40   | 1.08 USD      | 1.25        |
-| Gemini Live typed  | 28   | 0.51 USD      | 0.65        |
-| Together           | 136  | 4.17 USD      | 5.00        |
-
 The gate prints the known cost of the recorded results, which is less than what the limit counted.
-Each new command has its own limit and knows nothing about earlier ones. Add up the `charged` lines,
-give a repeat only what is left of 5 USD as its `--max-usd`, and stop when the missing runs no
-longer fit. A repeat names the cases that are short and runs each in full:
 
-```sh
-bun tests/live/tool-choice-probe.ts --provider gpt-live --input typed --cases own-de,none-en \
-  --runs 6 --offer-runs 0 --max-usd 0.5 --report ../repeat.json --record
-```
+## What the check does not show
 
-Do not repeat a failure of the product to get a pass: a recorded repeat replaces the failed entry.
-Fix it first, or let the owner decide about an exception. A miss that leaves its flow above the bar
-needs no repeat, name it in the pull request.
+The check finds plain faults. It is no reliable proof of a hit rate:
 
-For the offer change alone, use `--runs 0 --offer-runs 4`. For the lost connection alone, use
-`--runs 0 --offer-runs 0 --reconnect-runs 4`, without `--record`
-also `--disturbed-language de` to look into one language. A flow that misses only its total is
-repeated as a whole, spoken and typed, not only the case that missed.
+| True hit rate of every case      | 0.98  | 0.95 | 0.90 | 0.80 | 0.60 |
+| -------------------------------- | ----- | ---- | ---- | ---- | ---- |
+| session, own, catalog, none pass | 98 %  | 89 % | 68 % | 31 % | 3 %  |
+| offer passes                     | 100 % | 99 % | 94 % | 77 % | 31 % |
+| interrupt, reconnect pass        | 100 % | 99 % | 96 % | 84 % | 53 % |
+| first-answer passes              | 92 %  | 81 % | 66 % | 41 % | 13 % |
+
+A fault of one input alone often goes unseen: with typed at 0.78 and spoken at 1.00 a tool flow
+passes in about 6 of 10 checks. Measure an improvement with more runs of its case, outside the
+release check.
 
 ## What only a device shows
 

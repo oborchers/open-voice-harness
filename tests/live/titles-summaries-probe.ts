@@ -15,6 +15,7 @@ import {
 } from '@ovh/live';
 import { titleInstructions } from '../../packages/server/src/ingress/conversation-titles';
 import { titleTurn } from '../../packages/server/src/ingress/title-request';
+import { book } from './tool-choice/ledger';
 
 const { values } = parseArgs({
   options: {
@@ -198,6 +199,7 @@ console.log(
 );
 if (values.execute) {
   for (const { key } of providers) if (!process.env[key]) throw new Error(`Set ${key}`);
+  const settle = book('titles-summaries', providers.map(({ name }) => name).join(), maxUsd);
   const results: Record<string, unknown>[] = [];
   const started = performance.now();
   for (const { provider, run, conversation } of plan) {
@@ -219,6 +221,7 @@ if (values.execute) {
     results.push(result);
     console.log(JSON.stringify(result));
   }
+  settle(spentUsd);
   const total = { requests, spentUsd, ms: Math.round(performance.now() - started) };
   console.log(JSON.stringify(total));
   if (values.report) writeFileSync(values.report, JSON.stringify({ ...total, results }, null, 2));

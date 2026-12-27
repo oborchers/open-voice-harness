@@ -9,26 +9,27 @@
  */
 import { readFileSync } from 'node:fs';
 import { liveAdapterDefinitions } from '@ovh/live';
-import { coreFlows, coreSlots, type Slot } from '../tests/live/tool-choice/flows';
+import { coreFlows, coreSlots } from '../tests/live/tool-choice/flows';
 import { newSetup } from '../tests/live/tool-choice/new-setup';
 import type { ProviderId } from '../tests/live/tool-choice/providers';
 import { changedParts, checksum, type Checksum } from './release-checksum';
-import { needed, readResults, resultsFolder, type ProviderResults } from './release-results';
+import {
+  failures,
+  readResults,
+  resultsFolder,
+  standing,
+  type FlowStanding,
+  type ProviderResults,
+  type SlotStanding,
+  type State,
+} from './release-results';
+import { misses, unknownLimit } from './release-rule';
 
 /** The offline test adapter is no speech provider. */
 export const liveProviders = () =>
   liveAdapterDefinitions()
     .map(({ descriptor }) => descriptor.id)
     .filter((id) => id !== 'fake');
-
-type State = 'passed' | 'excepted' | 'blocked';
-interface Verdict {
-  state: State;
-  reason: string;
-  /** The hits of a complete and current result, which alone count in the total of its flow. */
-  measured?: { runs: number; hits: number };
-}
-const blocked = (reason: string): Verdict => ({ state: 'blocked', reason });
 
 type Current = (provider: string, flow: string) => Checksum;
 /** The state that a release would be made from. */
@@ -37,62 +38,66 @@ interface Release {
   version: string;
 }
 
-function judge(
-  slot: Slot,
+/** Why a case and input has no result that counts. */
+function unchecked(
+  { slot, tally, result }: SlotStanding,
+  wanted: number,
   file: ProviderResults,
-  { checksum: current, version }: Release,
-): Verdict {
-  const exception = file.exceptions.find(
-    (entry) =>
-      entry.version === version &&
-      entry.case === slot.case &&
-      (entry.input ?? slot.input) === slot.input,
-  );
-  if (exception)
-    return { state: 'excepted', reason: `EXCEPTION, not counted as passed: ${exception.reason}` };
-  const result = file.results.find(
-    (entry) => entry.case === slot.case && entry.input === slot.input,
-  );
-  if (!result) return blocked('not checked, no result');
-  const { model } = newSetup(file.provider);
-  if (result.model !== model)
-    return blocked(`made with ${result.model}, not the default model ${model}`);
-  const changed = changedParts(result.checksum, current(file.provider, slot.flow));
-  if (changed.length)
-    return blocked(`stale, changed since the run of ${result.date}: ${changed.join(', ')}`);
-  if (result.runs < slot.runs)
-    return blocked(`not checked, only ${result.runs} of ${slot.runs} runs`);
-  const measured = { runs: result.runs, hits: result.hits };
-  const hits = needed(result.runs, slot);
-  if (result.hits < hits) {
-    const reason = `failed this case, ${result.hits} of ${result.runs} runs hit, ${hits} needed`;
-    return { ...blocked(reason), measured };
-  }
-  return { state: 'passed', reason: 'passed', measured };
+  state: State,
+): string {
+  if (tally.unknown >= unknownLimit)
+    return `not checked, ${tally.unknown} attempts told no outcome`;
+  if (result) return `not checked, only ${tally.runs} of ${wanted} runs`;
+  // The file is sorted by date within a case and input, so the last one is the newest.
+  const older = file.results
+    .filter((entry) => entry.case === slot.case && entry.input === slot.input)
+    .at(-1);
+  if (!older) return 'not checked, no result';
+  if (older.model !== state.model)
+    return `made with ${older.model}, not the default model ${state.model}`;
+  const changed = changedParts(older.checksum, state.checksum(slot.flow));
+  return `stale, changed since the run of ${older.date}: ${changed.join(', ')}`;
 }
 
-/**
- * The flows that miss their total over all cases and inputs. An excepted case does not count, and
- * a flow with a missing or old result is not summed, since that case blocks by itself.
- */
-function missedTotals(judged: { slot: Slot; verdict: Verdict }[]): string[] {
-  return coreFlows.flatMap(({ id, probe }) => {
-    const counted = judged.filter(
-      ({ slot, verdict }) => slot.flow === id && verdict.state !== 'excepted',
-    );
-    if (!probe || !counted.length || counted.some(({ verdict }) => !verdict.measured)) return [];
+/** The lines of one flow and how many of its cases and inputs passed. */
+function judge(flow: FlowStanding, file: ProviderResults, state: State) {
+  const lines = flow.excepted.map(
+    ({ slot, reason }) =>
+      `  ${slot.case} ${slot.input}: EXCEPTION, not counted as passed: ${reason}`,
+  );
+  let passed = 0;
+  for (const entry of flow.slots) {
+    const { slot, tally } = entry;
+    const wanted = flow.state === 'second' ? slot.runs : slot.first;
+    const name = `  ${slot.case} ${slot.input}`;
+    if (flow.state === 'failed' && misses(tally))
+      lines.push(`${name}: failed, ${tally.hits} of ${tally.runs} runs hit`);
+    else if (tally.runs < wanted) lines.push(`${name}: ${unchecked(entry, wanted, file, state)}`);
+    else passed++;
+  }
+  if (flow.state === 'failed') {
     const sum = (key: 'runs' | 'hits') =>
-      counted.reduce((all, { verdict }) => all + verdict.measured![key], 0);
-    const [runs, hits] = [sum('runs'), sum('hits')];
-    const wanted = needed(runs, probe.total);
-    return hits < wanted
-      ? [
-          `  ${id}, all cases and inputs: failed the flow, ${hits} of ${runs} runs hit, ` +
-            `${wanted} needed`,
-        ]
-      : [];
-  });
+      flow.slots.reduce((all, { tally }) => all + tally[key], 0);
+    lines.push(
+      `  ${flow.flow}, all cases and inputs: FAILED the flow, ` +
+        `${sum('hits')} of ${sum('runs')} runs hit`,
+    );
+  }
+  return { lines, passed, blocked: flow.state !== 'passed' };
 }
+
+/** A failure of this version stays in sight after the code changed. */
+const earlier = (file: ProviderResults, state: State, version: string) =>
+  failures(file, state)
+    .filter((results) => results.some((result) => result.version === version))
+    .map((results) => {
+      const sum = (key: 'runs' | 'hits') => results.reduce((all, result) => all + result[key], 0);
+      const { flow, commit, date } = results[0]!;
+      return (
+        `  ${flow}: failed before on ${commit.slice(0, 8)} (${date}), ` +
+        `${sum('hits')} of ${sum('runs')} runs hit, the code changed since`
+      );
+    });
 
 function expired({ exceptions }: ProviderResults, version: string): string[] {
   return exceptions
@@ -103,26 +108,28 @@ function expired({ exceptions }: ProviderResults, version: string): string[] {
     );
 }
 
-function providerReport(provider: string, slots: Slot[], file: ProviderResults, now: Release) {
+function providerReport(provider: string, file: ProviderResults, now: Release) {
+  const slots = coreSlots().length;
   if (!file.results.length && !file.exceptions.length)
     return {
       blocked: true,
-      lines: [`${provider}: NOT CHECKED, no result recorded for any of ${slots.length} checks`],
+      lines: [`${provider}: NOT CHECKED, no result recorded for any of ${slots} checks`],
     };
-  const judged = slots.map((slot) => ({ slot, verdict: judge(slot, file, now) }));
-  const count = (state: State) => judged.filter(({ verdict }) => verdict.state === state).length;
-  const totals = missedTotals(judged);
+  const state: State = {
+    model: newSetup(file.provider).model,
+    checksum: (flow) => now.checksum(file.provider, flow),
+  };
+  const flows = standing(file, state, now.version).map((flow) => judge(flow, file, state));
+  const passed = flows.reduce((sum, flow) => sum + flow.passed, 0);
+  const excepted = standing(file, state, now.version).flatMap((flow) => flow.excepted).length;
   const cost = file.results.reduce((sum, result) => sum + result.costUsd, 0);
-  const excepted = count('excepted');
   return {
-    blocked: judged.some(({ verdict }) => verdict.state === 'blocked') || totals.length > 0,
+    blocked: flows.some((flow) => flow.blocked),
     lines: [
-      `${provider}: ${count('passed')} of ${slots.length} checks passed` +
+      `${provider}: ${passed} of ${slots} checks passed` +
         `${excepted ? `, ${excepted} excepted` : ''}, recorded cost ${cost.toFixed(2)} USD`,
-      ...judged
-        .filter(({ verdict }) => verdict.state !== 'passed')
-        .map(({ slot, verdict }) => `  ${slot.case} ${slot.input}: ${verdict.reason}`),
-      ...totals,
+      ...flows.flatMap((flow) => flow.lines),
+      ...earlier(file, state, now.version),
       ...expired(file, now.version),
     ],
   };
@@ -155,13 +162,9 @@ export function gate({
   checksum: current = currentChecksums(),
   version = packageVersion(),
 }: Gate = {}) {
-  const slots = coreSlots();
   const reports = providers.map((provider) => ({
     provider,
-    ...providerReport(provider, slots, readResults(provider, folder), {
-      checksum: current,
-      version,
-    }),
+    ...providerReport(provider, readResults(provider, folder), { checksum: current, version }),
   }));
   const open = reports.filter(({ blocked }) => blocked).map(({ provider }) => provider);
   const planned = coreFlows.filter(({ probe }) => !probe).map(({ title }) => title);

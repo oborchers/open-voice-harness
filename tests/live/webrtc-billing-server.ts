@@ -7,6 +7,7 @@ import { webRtcSession } from '@ovh/live';
 import type { WebRtcProvider } from '@ovh/core/contracts';
 import { gptSignaling } from './transport';
 import { singleAttachment, activeUsageCost } from './webrtc-billing-observation';
+import { book } from './tool-choice/ledger';
 import { newSetup } from './tool-choice/new-setup';
 
 const bundle = await Bun.build({
@@ -102,6 +103,8 @@ async function offer(request: Request): Promise<Response> {
   if (used) return new Response('One probe only', { status: 409 });
   used = true;
   started = Date.now();
+  // A transport closure is not priced, so this cap stays booked.
+  book('webrtc-billing', 'gpt-live', 0.2);
   setTimeout(() => {
     void finish();
   }, 25000);

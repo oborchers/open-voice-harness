@@ -7,25 +7,51 @@ export interface Charge {
   transcriptionUsd?: number;
 }
 
+/** Where amounts are kept beyond this process, see `SpendLedger`. */
+export interface Book {
+  reserve(spender: string, usd: number): number | undefined;
+  settle(booking: number, usd: number): void;
+}
+
 /** Stops before a run could pass the limit. A run without an upper bound counts as its reservation. */
 export class ProbeBudget {
   spentUsd = 0;
   private readonly observed = new Map<string, number>();
-  constructor(readonly limitUsd: number) {
+  private booking: number | undefined;
+  constructor(
+    readonly limitUsd: number,
+    private readonly book?: Book,
+  ) {
     if (!Number.isFinite(limitUsd) || limitUsd < 0 || limitUsd > 5)
       throw new Error('The cost limit must be between 0 and 5 USD');
   }
-  /** The amount set aside for the next run, or undefined when it no longer fits. */
-  reserve(provider: string, floorUsd: number): number | undefined {
-    const amount = Math.max(floorUsd, this.observed.get(provider) ?? 0);
+  /**
+   * The amount set aside for the next run, or undefined when it no longer fits. `heldUsd` is the
+   * most that the run can spend before its call ends, and the book holds it until the run is told.
+   */
+  reserve(spender: string, floorUsd: number, heldUsd = 0): number | undefined {
+    const amount = Math.max(floorUsd, this.observed.get(spender) ?? 0);
     // The tolerance keeps a limit that divides evenly from losing its last run to rounding.
-    return this.spentUsd + amount > this.limitUsd + 1e-9 ? undefined : amount;
+    if (this.spentUsd + amount > this.limitUsd + 1e-9) return undefined;
+    if (this.book) {
+      this.booking = this.book.reserve(spender, Math.max(amount, heldUsd));
+      if (this.booking === undefined) return undefined;
+    }
+    return amount;
   }
-  charge(provider: string, run: Charge, reservedUsd: number): number {
+  charge(spender: string, run: Charge, reservedUsd: number): number {
     const call = run.boundUsd ?? Math.max(run.knownUsd, reservedUsd);
     const amount = call + (run.transcriptionUsd ?? 0);
     this.spentUsd += amount;
-    this.observed.set(provider, Math.max(amount, this.observed.get(provider) ?? 0));
+    // The transcription comes on top of each run, so it is no part of the next reservation.
+    this.observed.set(spender, Math.max(call, this.observed.get(spender) ?? 0));
+    if (this.booking !== undefined) this.book!.settle(this.booking, amount);
+    this.booking = undefined;
     return amount;
+  }
+  /** A run that broke off: what it cost is unknown, so the book keeps all that it held. */
+  lose(reservedUsd: number): void {
+    this.spentUsd += reservedUsd;
+    this.booking = undefined;
   }
 }
