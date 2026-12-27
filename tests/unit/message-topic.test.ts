@@ -30,6 +30,26 @@ test('topic and context are stored with the message and reach transcript and mod
   }
 });
 
+test('restored calls and the text model get both as quoted material of the sender', () => {
+  const f = messagesFixture();
+  try {
+    const { message } = f.messages.notify({ ...notice, ...subject });
+    const history = f.store.modelHistory;
+    const item = f.delivery.take('pause')!;
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    expect(history.historyMessage(f.sessionId, message.id, notice.text, 'restored')).toMatchObject({
+      ...subject,
+      quote: notice.text,
+    });
+    const typed = [...history.before(f.sessionId, 0, Number.MAX_SAFE_INTEGER, Date.now())].join();
+    expect(JSON.parse(`[${typed}]`)).toMatchObject([
+      { role: 'agent', external: { ...subject, quote: notice.text } },
+    ]);
+  } finally {
+    f.close();
+  }
+});
+
 test('a message without them carries neither field anywhere', () => {
   const f = messagesFixture();
   try {
