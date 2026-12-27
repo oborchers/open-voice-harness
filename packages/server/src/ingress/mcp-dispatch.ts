@@ -34,6 +34,12 @@ interface ToolContext {
   host?: string;
 }
 
+/**
+ * The 2026-07-28 revision requires these on the discovery and tool list results. Both depend on
+ * the credential and the settings, and OVH announces no change, so neither stays fresh.
+ */
+const cacheHints = { ttlMs: 0, cacheScope: 'private' };
+
 /** What the runtime shares between conversations. */
 export interface SharedTools {
   jobs?: AgentJobs;
@@ -61,6 +67,7 @@ export class McpDispatch {
     switch (method) {
       case 'server/discover':
         return complete({
+          ...cacheHints,
           supportedVersions: ['2026-07-28'],
           _meta: {
             'io.modelcontextprotocol/serverInfo': {
@@ -73,7 +80,7 @@ export class McpDispatch {
       case 'ping':
         return complete();
       case 'tools/list':
-        return complete({ tools: this.tools(context.access) });
+        return complete({ ...cacheHints, tools: this.tools(context.access) });
       case 'tools/call':
         return this.callTool(params, context);
       case 'tasks/get':

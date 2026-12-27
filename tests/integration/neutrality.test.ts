@@ -18,6 +18,7 @@ import type {
   Snapshot,
   Call,
   HistoryItem,
+  MessageView,
 } from '@ovh/core/contracts';
 import { recoveryProcess, recoveryBrowser, invoke } from './recovery-helper';
 import type { RecoveryProcess } from './recovery-helper';
@@ -111,8 +112,15 @@ async function backchannel(
       idempotency_key: 'portable-notice',
     },
   });
-  const noticeId = String(notice.result['taskId']);
+  const noticeId = (notice.result['structuredContent'] as MessageView).message.id;
   expect(noticeId).toStartWith('msg_');
+  const noticeState = async () => {
+    const fetched = await request('tools/call', {
+      name: 'messages/get',
+      arguments: { message_id: noticeId },
+    });
+    return (fetched.result['structuredContent'] as MessageView).message.state;
+  };
   await Bun.sleep(650);
   expect(
     (await state(child)).injected.filter(
@@ -163,13 +171,12 @@ async function backchannel(
   expect(parts.map((part) => part.text).join('')).toContain('Portable notification');
   for (const part of parts)
     await child.command('event', { type: 'injectAck', id: part.id, mode: 'spoken' });
-  const notification = await request('tasks/get', { taskId: noticeId });
   // Acceptance alone leaves the output running.
-  expect(notification.result['status']).toBe('working');
+  expect(await noticeState()).not.toBe('accepted');
   // Acceptance completes the notice once the device output has ended; no playback proof is needed.
   for (const playing of [true, false]) output(playing);
   await child.command('flush');
-  expect((await request('tasks/get', { taskId: noticeId })).result['status']).toBe('completed');
+  expect(await noticeState()).toBe('accepted');
   const ask = await request('tools/call', {
     name: 'ask',
     arguments: {

@@ -59,25 +59,36 @@ The message tools are `voice_status`, `notify`, `ask`, `messages/get` and
 The same tool list also exposes `call_control`, which hangs up the call or
 presses its microphone and sound keys ([call control](runtime-contract.md#call-control)),
 and the agent job operations described below.
-A request advertising `io.modelcontextprotocol/tasks` may receive
+`notify` always returns `resultType: "complete"` and the stored `MessageView`
+in both text and `structuredContent`, also to a client with Tasks. The notice is
+accepted at that point. Read how far its delivery got with `messages/get`.
+
+An `ask` request advertising `io.modelcontextprotocol/tasks` receives
 `resultType: "task"`, with `taskId` equal to the durable `msg_` identifier.
 The server checks capabilities on every request. It never uses an earlier
-request's capability declaration for a later request. Without Tasks, tools
-return `resultType: "complete"` and the ordinary `MessageView` in both text
-and `structuredContent`. Plain clients poll `messages/get` with `message_id`
-and withdraw using `messages/cancel`. Plain `ask` also supports bounded waiting.
+request's capability declaration for a later request. Without Tasks, `ask`
+returns the ordinary `MessageView` in the same way as `notify`. Plain clients
+poll `messages/get` with `message_id` and withdraw using `messages/cancel`.
+Plain `ask` also supports bounded waiting.
+
+The `server/discover` and `tools/list` results carry `ttlMs: 0` and
+`cacheScope: "private"`, as the
+[caching rules](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)
+require. Both depend on the credential and the settings, and OVH sends no change
+notification, so a client reads them again.
 
 | Method or state             | Behavior                                                                  |
 | --------------------------- | ------------------------------------------------------------------------- |
 | `tasks/get`                 | Returns `resultType: "complete"` with the full task state                 |
 | `answered`                  | `completed`, with the answer in `result.structuredContent.details.answer` |
-| Notification `accepted`     | `completed`, with the final message view                                  |
 | `expired`                   | `failed`, with a JSON-RPC expiration error                                |
 | `withdrawn` or `superseded` | `cancelled`                                                               |
 | Other message states        | `working`, including voice-owned questions                                |
 | `tasks/cancel`              | Empty complete acknowledgement, cooperatively withdraws pending work      |
 | `tasks/update`              | Empty complete acknowledgement; ignores unknown input response keys       |
 
+The table is for questions. `notify` creates no task. A client of an older version
+may still hold one: it is `completed` whatever the delivery state.
 Voice questions stay `working`: `input_required` means a request for input from
 the MCP client, which this server does not issue. Cancelling a completed message
 leaves its result intact. Withdrawal cannot retract speech already played.
@@ -152,10 +163,9 @@ task association. A correction or withdrawal stops the old notice being
 current even after delivery. `MessageView.validity` reports `current`,
 `superseded`, `withdrawn` or `expired`. Delivery attempts and the original
 transcript remain accessible. Time expiry alone does not write a delivery
-event, make a summary, start a model request or reconnect voice. Polling an
-expired notice with `tasks/get` reports failure if delivery is still waiting
-to start. An attempt already in progress can still settle. A confirmed
-delivery keeps its completion status and reports the separate notice validity.
+event, make a summary, start a model request or reconnect voice. An attempt
+already in progress can still settle. `messages/get` reports the delivery state
+and the validity separately.
 
 To receive the answer, set `wait_seconds` on `ask` or pass the returned ID
 to `POST /v1/messages/get`. On the shared loopback listener, a local agent
@@ -240,7 +250,7 @@ client in the message's destination conversation. The harness checks presence
 inside the transaction that accepts the message. An inactive destination
 returns HTTP 409 with `code: "voice_inactive"` in REST, or an MCP tool result
 with `isError: true` and that code in `structuredContent`. The rejection
-creates no message, pending question, idempotency entry or task handle.
+creates no message, pending question or idempotency entry.
 
 A retry with the same idempotency key and content returns the existing result
 even after the call ends. Changing the option under the same key is an

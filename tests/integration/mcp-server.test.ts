@@ -132,21 +132,55 @@ test('tokens own tasks and idempotency, invalid token and foreign Origin are rej
   ).not.toBe(task['taskId']);
 });
 
-test('notify tasks complete only on delivery, expiry fails, cancellation cannot undo an answer', async () => {
+test('notify returns the stored notice at once, and a retry returns how it stands now', async () => {
   const runtime = launch(setup());
-  const notice = { text: 'Ready', priority: 'silent', idempotency_key: 'notice' };
-  const created = (await rpc(runtime.url, 'tools/call', { name: 'notify', arguments: notice }))
-    .result;
-  const id = created['taskId'] as string;
-  expect(created['status']).toBe('working');
-  expect(runtime.messages.get(id).details.sender).toBe('local');
-  await runtime.tools.invoke('message_resume', {});
-  const attempt = runtime.attention.take('silent')!;
-  runtime.attention.settle(attempt.attemptId, { outcome: 'accepted' });
-  expect((await rpc(runtime.url, 'tasks/get', { taskId: id })).result).toMatchObject({
+  for (const tasks of [true, false]) {
+    const notice = { text: 'Ready', priority: 'silent', idempotency_key: `notice-${tasks}` };
+    const params = { name: 'notify', arguments: notice };
+    const created = (await rpc(runtime.url, 'tools/call', params, tasks)).result;
+    expect(created).toMatchObject({
+      resultType: 'complete',
+      isError: false,
+      structuredContent: { message: { state: 'queued' } },
+    });
+    expect(created['taskId']).toBeUndefined();
+    const id = (created['structuredContent'] as { message: { id: string } }).message.id;
+    await runtime.tools.invoke('message_resume', {});
+    const attempt = runtime.attention.take('silent')!;
+    runtime.attention.settle(attempt.attemptId, { outcome: 'accepted' });
+    expect((await rpc(runtime.url, 'tools/call', params, tasks)).result).toMatchObject({
+      resultType: 'complete',
+      structuredContent: { message: { id, state: 'accepted' } },
+    });
+  }
+  const inactive = (
+    await rpc(runtime.url, 'tools/call', {
+      name: 'notify',
+      arguments: { text: 'Ready', priority: 'pause', only_if_active: true },
+    })
+  ).result;
+  expect(inactive).toMatchObject({ resultType: 'complete', isError: true });
+  expect(inactive['taskId']).toBeUndefined();
+});
+
+test('the task of a notice from an older version is completed and stays so', async () => {
+  const runtime = launch(setup());
+  const notice = runtime.messages.notify({ text: 'Ready', priority: 'pause', sender: 'local' });
+  const taskId = notice.message.id;
+  const get = async () => (await rpc(runtime.url, 'tasks/get', { taskId })).result;
+  expect(await get()).toMatchObject({
     status: 'completed',
-    result: { structuredContent: { message: { state: 'accepted' } } },
+    result: { structuredContent: { message: { state: 'queued' } } },
   });
+  await rpc(runtime.url, 'tasks/cancel', { taskId });
+  expect(await get()).toMatchObject({
+    status: 'completed',
+    result: { structuredContent: { message: { state: 'withdrawn' } } },
+  });
+});
+
+test('question expiry fails its task, cancellation cannot undo an answer', async () => {
+  const runtime = launch(setup());
   const expired = runtime.messages.ask({
     ...question,
     idempotency_key: 'expired',
@@ -179,6 +213,7 @@ async function nextEvent(reader: ReadableStreamDefaultReader<Uint8Array>) {
     params: Record<string, unknown>;
   };
 }
+
 test('opt-in subscription acknowledges selected tasks then sends terminal output, polling stays available', async () => {
   const runtime = launch(setup());
   const created = runtime.messages.ask(question);
@@ -268,21 +303,13 @@ test('plain tools share REST idempotency, fallback waiting and withdrawal', asyn
       })
     ).error,
   ).toMatchObject({ code: -32602 });
-  const earlier = runtime.messages.notify({
-    text: 'old',
-    priority: 'pause',
-    sender: 'local',
-    key: 'replacement',
-  });
-  runtime.messages.notify({ text: 'new', priority: 'pause', sender: 'local', key: 'replacement' });
-  expect(
-    (await rpc(runtime.url, 'tasks/get', { taskId: earlier.message.id })).result['status'],
-  ).toBe('cancelled');
 });
 
 test('routing and extension failures produce protocol errors without creating messages', async () => {
   const runtime = launch(setup());
-  expect((await rpc(runtime.url, 'tools/list')).result['tools']).toBeArray();
+  const cacheHints = { resultType: 'complete', ttlMs: 0, cacheScope: 'private' };
+  expect((await rpc(runtime.url, 'tools/list')).result).toMatchObject(cacheHints);
+  expect((await rpc(runtime.url, 'server/discover')).result).toMatchObject(cacheHints);
   expect((await rpc(runtime.url, 'ping')).result).toEqual({ resultType: 'complete' });
   expect((await post(runtime.url, 'unknown')).status).toBe(404);
   expect((await rpc(runtime.url, 'tools/call', { name: 'unknown' })).error).toMatchObject({
