@@ -21,6 +21,7 @@ import type {
   CodingAgentTokenResult,
   JsonValue,
   LiveAuthorization,
+  LiveSettings,
   McpResultPage,
   McpSettings,
   SetupInput,
@@ -1043,4 +1044,93 @@ test('setup rejects an account listing neither supported default and saves no pr
   expect((await f.post()).status).toBe(422);
   expect(existsSync(f.profile)).toBe(false);
   expect(f.keys.size).toBe(0);
+});
+
+const providers = {
+  'gpt-live': { label: 'OpenAI API key', variable: 'OPENAI_API_KEY' },
+  'gemini-live': { label: 'Gemini API key', variable: 'GEMINI_API_KEY' },
+} as const;
+
+for (const [first, next] of [
+  ['gemini-live', 'gpt-live'],
+  ['gpt-live', 'gemini-live'],
+] as const) {
+  test(`after a ${first} setup, settings switch to ${next} once its key is there`, async () => {
+    const environment = new Map<string, string>();
+    const f = fixture(home(), {
+      secrets: {
+        native: {
+          get: () => Promise.resolve(key),
+          set: () => Promise.resolve(),
+          remove: () => Promise.resolve(),
+        },
+        service: 'ovh-test-setup',
+        registry: new Map([
+          [
+            'env',
+            {
+              get: (name: string) => Promise.resolve(environment.get(name)),
+              set: () => Promise.resolve(),
+            },
+          ],
+        ]),
+      },
+    });
+    expect((await f.post(first)).status).toBe(200);
+    let runtime = f.runtime;
+    const request = (adapter?: string) =>
+      fetch(new URL('/v1/settings/live?catalog=false', runtime.url), {
+        method: adapter ? 'PUT' : 'GET',
+        headers: { Origin: new URL(runtime.url).origin },
+        ...(adapter ? { body: JSON.stringify({ adapter }) } : {}),
+      });
+    const read = async () => (await (await request()).json()) as LiveSettings;
+    const entry = (settings: LiveSettings, id: string) =>
+      settings.adapters.find(({ descriptor }) => descriptor.id === id)!;
+    const { label, variable } = providers[next];
+    const missing =
+      `Save the missing ${label} under API keys at the server’s local address, ` +
+      `or set ${variable} on the server and restart.`;
+
+    const without = await read();
+    expect(entry(without, first)).toMatchObject({ selectable: true, issues: [] });
+    expect(entry(without, next)).toMatchObject({ selectable: false, issues: [missing] });
+    const refused = await request(next);
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain(variable);
+    expect((await read()).selected).toBe(first);
+
+    environment.set(variable, 'fixture-second-provider-key');
+    expect(entry(await read(), next)).toMatchObject({ selectable: true, issues: [] });
+    const switched = await request(next);
+    expect(switched.status).toBe(200);
+    const body = await switched.text();
+    expect(body).not.toContain('fixture-second-provider-key');
+    expect((JSON.parse(body) as LiveSettings).selected).toBe(next);
+    runtime = f.restart();
+    const restarted = await read();
+    expect(restarted.selected).toBe(next);
+    if (next === 'gpt-live') {
+      expect(entry(restarted, next).values['responsesModel']).toBe('gpt-6-luna');
+      expect(restarted.modelRoles?.callControl).toEqual({
+        source: 'live-reasoning',
+        model: 'gpt-6-luna',
+      });
+    }
+  });
+}
+
+test('a GPT-Live reasoning model set in the profile stays in effect', async () => {
+  const options = home();
+  writeFileSync(
+    join(options.home, 'config.toml'),
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6.1-terra"\n',
+  );
+  const f = fixture(options);
+  const response = await fetch(new URL('/v1/settings/live?catalog=false', f.runtime.url));
+  const settings = (await response.json()) as LiveSettings;
+  expect(settings.modelRoles?.callControl).toEqual({
+    source: 'live-reasoning',
+    model: 'gpt-6.1-terra',
+  });
 });

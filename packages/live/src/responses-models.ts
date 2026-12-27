@@ -16,9 +16,12 @@ interface ResponsesModel {
   checked: string;
 }
 
+/** What a profile without `responsesModel` uses, and what `ovh setup` writes. */
+export const defaultResponsesModel = 'gpt-6-luna';
+
 export const responsesModels: readonly [ResponsesModel, ...ResponsesModel[]] = [
   {
-    id: 'gpt-6-luna',
+    id: defaultResponsesModel,
     label: 'GPT-6 Luna',
     efforts: responsesEfforts,
     default: 'medium',

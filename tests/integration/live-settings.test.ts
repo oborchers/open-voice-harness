@@ -300,11 +300,14 @@ test('settings support an explicitly selected offline test profile', async () =>
     expect(state(initial).values).toEqual({
       betweenCallMessagesSpoken: true,
     });
-    expect(state(initial, 'gpt-live').selectable).toBe(false);
+    // The offline voice provider needs no key, so GPT-Live is offered with its default model.
+    expect(state(initial, 'gpt-live')).toMatchObject({
+      selectable: true,
+      values: { responsesModel: 'gpt-6-luna' },
+    });
     expect((await f.request(patch({ transport: 'websocket' }, 'fake'))).status).toBe(400);
     expect((await f.request(patch({ betweenCallMessagesSpoken: false }, 'fake'))).status).toBe(200);
     expect(state(await f.read()).origins.betweenCallMessagesSpoken).toBe('browser-settings');
-    expect((await f.request({ adapter: 'gpt-live' })).status).toBe(400);
     expect((await f.request(patch({}, 'fake'))).status).toBe(200);
     expect(state(await f.read()).values).toEqual(state(initial).values);
   } finally {
@@ -495,9 +498,8 @@ for (const fixture of invalidSavedSettings) {
   });
 }
 
-test('removing the adapter block invalidates saved Live settings without discarding sound settings', async () => {
+test('saved GPT-Live choices and sound settings stay without an adapter block', async () => {
   const f = fixtureRuntime();
-  const warning = spyOn(console, 'warn').mockImplementation(() => {});
   try {
     expect((await f.request(patch({ voice: 'juni' }))).status).toBe(200);
     expect((await f.request({ adapter: 'gpt-live' })).status).toBe(200);
@@ -505,14 +507,12 @@ test('removing the adapter block invalidates saved Live settings without discard
     writeFileSync(join(f.home, 'config.toml'), 'config_version=1\n');
     f.restart();
     expect((await f.read()).selected).toBe('fake');
-    expect(state(await f.read(), 'gpt-live').overrides).toEqual({});
+    expect(state(await f.read(), 'gpt-live').overrides).toEqual({ voice: 'juni' });
     expect(
       ((await (await f.sound()).json()) as import('@ovh/core/contracts').EarconSettings).values
         .enabled,
     ).toBe(false);
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining('saved Live settings'));
   } finally {
-    warning.mockRestore();
     f.close();
   }
 });

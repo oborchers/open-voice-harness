@@ -6,8 +6,14 @@ import type { Profile } from '../live-settings-profile';
 import type { liveModels } from '../live-models';
 import type { BackgroundAccess } from '../background-roles';
 
+export type MissingKey = (
+  profile: Profile,
+  descriptor: RegisteredLiveAdapter['descriptor'],
+) => Promise<string | undefined>;
+
 export type ModelList = ReturnType<typeof liveModels> & {
   backgroundAccess?: BackgroundAccess;
+  missingKey?: MissingKey;
 };
 export type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
@@ -34,6 +40,19 @@ export function validateSelections(
     const issue = selectionIssue(registry, target, id);
     if (issue) throw new InputError(`Unavailable Live adapter: ${id}. ${issue}`);
   }
+}
+
+/** Switching to a provider needs its key; other changes can be saved without it. */
+export async function validateSwitch(
+  adapter: string | undefined,
+  definitions: DefinitionMap,
+  listModels: ModelList,
+  profile: Profile,
+) {
+  if (!adapter || adapter === profile.live.adapter) return;
+  const { descriptor } = lookup(definitions, adapter);
+  const issue = await listModels.missingKey?.(profile, descriptor);
+  if (issue) throw new InputError(`Unavailable Live adapter: ${adapter}. ${issue}`);
 }
 
 async function validateChange(
