@@ -211,7 +211,8 @@ mkdir ovh && tar -xzf ovh-darwin-arm64.tar.gz -C ovh
 ./ovh/ovh
 ```
 
-Keep `ovh` and its `web` folder together. The macOS programs are not signed or
+Keep `ovh` and its `web` folder together, and use `./ovh/ovh` where these pages say
+`ovh`. The macOS programs are not signed or
 notarized. macOS can block an archive that you downloaded with a browser.
 
 Open the printed local address and follow [your first voice test](#your-first-voice-test).
@@ -286,7 +287,8 @@ more than one working folder.
 ### Remove OVH
 
 Stop the server first. With Homebrew, run `brew uninstall ovh`. After the
-installer, delete `~/.local/bin/ovh` and `~/.local/lib/ovh`.
+installer, delete `~/.local/bin/ovh` and `~/.local/lib/ovh`. After an installation
+by hand, delete the unpacked `ovh` folder.
 
 Your data stays until you delete it. `~/.ovh` holds the settings and all
 conversations. Keys that you saved in OVH are in the keychain of your system under
