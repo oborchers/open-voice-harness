@@ -3,6 +3,8 @@ import { artifactTopic, conversationId, ProjectInbox, withTaskTopic } from '@ovh
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, TranscriptEntry } from '@ovh/core/contracts';
 import { artifactTool } from '../../packages/agents/src/artifact';
+import { status } from '../../packages/agents/src/status';
+import { taskNotice } from '../../packages/core/src/message/delivery-content';
 import { recordedActivity } from '../../apps/web/state/recorded-activity';
 import { taskBoard } from '../../apps/web/state/tasks';
 import { threadItems } from '../../apps/web/state/thread';
@@ -71,10 +73,27 @@ test('a result and a file of a task read with the topic of the task, which only 
   }
 });
 
-test('the model gets the topic as material wherever it reads the task, its result or a text', () => {
+test('the model gets the topic as material wherever it reads the task, its result or a text', async () => {
   const f = setup();
   try {
     expect(storedTaskResult(f.store.record(f.task) as never)).toMatchObject({ topic });
+    const agents = {
+      tasks: () =>
+        Promise.resolve({
+          tasks: [storedTaskResult(f.store.record(f.task) as never)],
+          total: 1,
+          offset: 0,
+          nextOffset: null,
+        }),
+      canSteer: () => false,
+      status: () => Promise.resolve(storedTaskResult(f.store.record(f.task) as never)),
+    };
+    const ask = (args: Record<string, JsonValue>) => status({ agents } as never, args);
+    // What the model really gets: the overview and one task, after the tool's own projection.
+    expect(await ask({})).toMatchObject({ tasks: [{ topic }] });
+    expect(await ask({ id: f.task })).toMatchObject({ topic });
+    const view = { details: { originId: f.task, text: JSON.stringify(f.store.record(f.task)) } };
+    expect(taskNotice(view as never)).toMatchObject({ topic });
     const read = (id: string) =>
       artifactTool(artifactPorts(f.store, f.sessionId), {
         action: 'open',
@@ -111,6 +130,40 @@ test('without a topic no read carries one', () => {
     ];
     expect(artifactTopic(f.store, f.artifact)).toBeUndefined();
     expect(JSON.stringify(reads)).not.toContain('"topic"');
+  } finally {
+    f.close();
+  }
+});
+
+test('a result row that a deleted file changes is sent again with its topic', () => {
+  const f = setup();
+  try {
+    f.store.transcript(f.sessionId, {
+      role: 'agent',
+      origin: 'agent',
+      hearing: 'received',
+      text: 'Plan attached.',
+      taskId: f.task,
+      toolEvent: {
+        kind: 'agent_result',
+        tool: 'agent_submit',
+        source: 'worker',
+        state: 'completed',
+      },
+      attachments: [
+        {
+          kind: 'file',
+          name: 'plan.pdf',
+          mediaType: 'application/pdf',
+          reference: `/v1/conversations/${conversationId(f.sessionId)}/attachments/${f.file}`,
+        },
+      ],
+    });
+    const after = f.store.watermark();
+    f.store.deleteArtifact(f.artifact, 'user');
+    const sent = f.store.events(after).filter(({ type }) => type === 'conversation.transcript');
+    expect(sent.map(({ data }) => data)).toMatchObject([{ topic }]);
+    expect(f.store.conversations.history(f.sessionId).at(-1)).not.toHaveProperty('topic');
   } finally {
     f.close();
   }

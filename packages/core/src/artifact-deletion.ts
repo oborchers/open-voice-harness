@@ -14,6 +14,7 @@ import type {
 import type { Conversations } from './conversation';
 import type { Kernel } from './kernel';
 import { removeFileTraces, type FilePorts, type FileTraces } from './file-deletion';
+import { withTaskTopic } from './topics';
 import { jsonObject } from './json';
 
 const deletedNote = 'A text of this conversation was deleted.';
@@ -29,7 +30,7 @@ const line: TranscriptInput = {
 
 interface Ports {
   db: DatabasePort;
-  kernel: Pick<Kernel, 'append' | 'session' | 'matchRecords'>;
+  kernel: Pick<Kernel, 'append' | 'session' | 'record' | 'matchRecords'>;
   conversations: Pick<Conversations, 'history' | 'rewrite' | 'discardRecording'> &
     FilePorts['conversations'];
   acpOutput: FilePorts['acpOutput'];
@@ -178,7 +179,7 @@ export function removeArtifact(
   for (const call of calls) ports.putRecord(blankedCall(call, id));
   for (const notice of notices) ports.putRecord(blankedMessage(notice));
   for (const notice of traces.notices) ports.putRecord(notice);
-  for (const entry of entries)
+  for (const entry of entries.map((next) => withTaskTopic(kernel, next)))
     kernel.append(session, 'conversation.transcript', 'runtime', [sessionId], entry);
   if (!entries.length && !traces.result) ports.addEntry(sessionId, lineFor(artifact));
   kernel.append(session, 'artifact.deleted', 'runtime', [id], { id, by });

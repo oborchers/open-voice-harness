@@ -200,6 +200,18 @@ test('a text from another agent names it on the card and under the title', async
   expect(panel()?.textContent).toContain('Changed by content-agent · ');
 });
 
+test('a text with a topic names it on the card and above its title', async () => {
+  const app = fakes();
+  const made = artifact(1);
+  const text = { ...made, data: { ...made.data, topic: 'Kitchen renovation' } };
+  app.artifacts[id(1)] = text;
+  app.histories[conversationId(1)] = opened(1);
+  await render(app);
+  expect(card().querySelector('[data-topic]')?.textContent).toBe('Kitchen renovation');
+  await report(app, text);
+  expect(panel()?.querySelector('[data-topic]')?.textContent).toBe('Kitchen renovation');
+});
+
 test('a card without a title still offers its text', async () => {
   const app = fakes();
   app.histories[conversationId(1)] = opened(1).map((row) => {
