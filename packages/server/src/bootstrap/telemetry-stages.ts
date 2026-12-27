@@ -65,8 +65,14 @@ function remoteTask(id: string, data: Data, time: number): Fact[] {
       ? [receipt(id, time)]
       : [];
   if (state === 'input_required')
+    // A server can ask again, so each change counts on its own.
     return handle && fresh(task['changedAt'], time)
-      ? [fact(id, 'task.input_required', 'waiting', time, external)]
+      ? [
+          fact(id, 'task.input_required', 'waiting', time, {
+            ...external,
+            key: `task.input_required:${String(task['changedAt'])}`,
+          }),
+        ]
       : [];
   // An outcome can be known without a handle, when a lost receipt could not be recovered.
   if (!endedRemote.has(state)) return [];
@@ -85,7 +91,8 @@ function agentTask(id: string, state: unknown, data: Data, time: number): Fact[]
   if (state === 'running' && started)
     return [fact(id, 'task.running', 'agentStarted', time, agent)];
   if (state === 'waiting_input') return [fact(id, 'task.input_required', 'waiting', time, agent)];
-  if (!endedTask.has(state)) return [];
+  // A later update of a finished task, such as its delivered notice, ends nothing again.
+  if (!endedTask.has(state) || (data['finishedAt'] && !fresh(data['finishedAt'], time))) return [];
   const failed = state === 'failed' ? { failed: true as const } : {};
   return [fact(id, `task.${state}`, 'agentFinished', time, { ...agent, ...since, ...failed })];
 }
@@ -150,12 +157,16 @@ function fetched({ callId, items }: Data, time: number): Fact[] {
 const spanIds = /^[0-9a-f]{16}$/;
 const transports = new Set(['responded', 'unknown', 'not_sent']);
 
+/** A lost receipt is recovered by sending the call again, which the client records with the polls. */
+const sends = (phase: unknown, method: unknown) =>
+  phase === 'call' || (phase === 'task' && method === 'tools/call');
+
 /** One request attempt to an MCP server: its start, or what became of it. Polls are no attempts. */
 export function dispatchAttempt(event: Event) {
   const data = object(event.data);
-  const { callId, reason, delivery, phase, spanId } = data;
+  const { callId, reason, delivery, phase, method, spanId } = data;
   const time = Date.parse(event.time);
-  if (event.type !== 'mcp.observation' || phase !== 'call') return;
+  if (event.type !== 'mcp.observation' || !sends(phase, method)) return;
   if (!known(callId, 'call') || !Number.isFinite(time)) return;
   const span = typeof spanId === 'string' && spanIds.test(spanId) ? spanId : undefined;
   const id = span ?? callId;

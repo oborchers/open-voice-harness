@@ -77,6 +77,7 @@ export class TelemetryWork {
   observe(event: Event): void {
     this.batched(event);
     this.submitted(event);
+    this.resumed(event);
     const tool = toolObservation(event);
     if (tool) this.tool(event, tool);
     const attempt = dispatchAttempt(event);
@@ -153,6 +154,13 @@ export class TelemetryWork {
     };
     this.operations.set(value.operationId, operation);
     return operation;
+  }
+  /** A task that works again can ask again. */
+  private resumed(event: Event): void {
+    const { id, state } = object(event.data);
+    if (event.type !== 'record.changed' || state === 'waiting_input') return;
+    if (typeof id === 'string' && id.startsWith('task_'))
+      this.exported.delete(`${id}|task.input_required`);
   }
   /** The stored submission names its task, so no search through the calls is needed. */
   private submitted(event: Event): void {

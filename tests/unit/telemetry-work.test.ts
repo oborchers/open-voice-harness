@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
-import { operationTraceId, type Call } from '@ovh/core/contracts';
+import { operationTraceId, type Call, type Event } from '@ovh/core/contracts';
 import { recordLiveEvent } from '../../packages/server/src/ingress/relay-output';
 import { startTelemetry } from '../../packages/server/src/bootstrap/telemetry';
+import { dispatchAttempt } from '../../packages/server/src/bootstrap/telemetry-stages';
 import { telemetryExporter } from '../../packages/server/src/platform/telemetry';
 import type { TelemetrySpan } from '../../packages/server/src/platform/telemetry-wire';
 import { traceWorld } from './trace-fixture';
@@ -143,6 +144,51 @@ test('an agent task stays in the trace of the call that submitted it, also after
     telemetry.close();
     w.close();
   }
+});
+
+test('a delivered notice after a restart ends no task again, and each input request counts', async () => {
+  const w = traceWorld();
+  let telemetry = collect(w);
+  try {
+    await w.call();
+    const task = w.id('task');
+    for (const state of ['waiting_input', 'running', 'waiting_input'] as const) {
+      w.task(task, state, { backendSessionId: 'backend' });
+      await settle();
+    }
+    w.task(task, 'completed', { backendSessionId: 'backend' });
+    await settle();
+    telemetry.close();
+    telemetry = collect(w, telemetry.spans);
+    await w.tick(60_000);
+    const done = w.store.record(task) as unknown as { data: Record<string, never> };
+    w.store.putRecord({ ...done, data: { ...done.data, noticePending: false } } as never);
+    await settle();
+    const own = names(of(telemetry.spans, task));
+    expect(own.filter((name) => name === 'task.input_required')).toHaveLength(2);
+    expect(own.filter((name) => name === 'task.completed')).toHaveLength(1);
+  } finally {
+    telemetry.close();
+    w.close();
+  }
+});
+
+test('the repeated call that recovers a lost receipt is a dispatch, a status poll is none', () => {
+  const event = (method: string) =>
+    dispatchAttempt({
+      type: 'mcp.observation',
+      time: '2026-12-10T12:00:00.000Z',
+      data: {
+        callId: `call_${'1'.repeat(26)}`,
+        phase: 'task',
+        method,
+        reason: 'response_received',
+        delivery: 'responded',
+        spanId: '0123456789abcdef',
+      },
+    } as unknown as Event);
+  expect(event('tools/call')?.step).toMatchObject({ name: 'mcp.dispatch' });
+  expect(event('tasks/get')).toBeUndefined();
 });
 
 test('fifty tasks with two hundred polls each lose nothing to the polls', async () => {
