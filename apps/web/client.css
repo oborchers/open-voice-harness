@@ -551,8 +551,9 @@
   background-color: var(--changed);
   box-shadow: 0 0 0 0.25rem var(--changed);
 }
+/* The fade starts only once the block was in sight. */
 @media (prefers-reduced-motion: no-preference) {
-  .markdown [data-changed] {
+  [data-glow] .markdown [data-changed] {
     animation: changed-fade 4s ease-in forwards;
   }
 }

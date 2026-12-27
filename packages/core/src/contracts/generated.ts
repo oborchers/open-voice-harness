@@ -1252,6 +1252,10 @@ export interface ArtifactData {
    */
   lastEdits?: ArtifactRange[];
   /**
+   * The newest version whose change was in sight on a screen. Without it the text was never shown. It says nothing about the read state of the inbox.
+   */
+  seenRevision?: number;
+  /**
    * The last version that another sender wrote. The inbox shows it as unread until the user or the model has it. Changes by the user or the model keep it.
    */
   received?: {
@@ -6640,9 +6644,9 @@ export interface ArtifactDeleted {
  * via the `definition` "ArtifactAction".
  */
 export interface ArtifactAction {
-  action: "open" | "close" | "undo";
+  action: "open" | "close" | "undo" | "seen";
   /**
-   * Required for undo: the revision whose last change to take back.
+   * Required for undo, the revision whose last change to take back, and for seen, the revision that was in sight.
    */
   revision?: number;
 }

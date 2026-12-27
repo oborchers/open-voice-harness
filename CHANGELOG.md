@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A text shows what changed while you did not look
+
+- Opening a text leads to the last change that was never in sight and lets it glow. That also holds for changes made while the text was closed, hidden or covered.
+- Once you scroll a shown text yourself, a change no longer moves it. "Show change" leads there.
+- The server keeps this per text, so devices agree. The read state of the inbox is unchanged.
+- **Going back:** an older OVH refuses a text that was shown with this version.
+
 ### Code blocks and drawings can be copied and enlarged
 
 - A code block in an answer, message, text or inbox entry is a card with its language, "Copy code" and "Enlarge code". The enlarged block fills the screen and scrolls in both directions.

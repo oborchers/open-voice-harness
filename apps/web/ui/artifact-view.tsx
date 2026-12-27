@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
-import { IconButton } from './button';
+import { Button, IconButton } from './button';
 import { CopyButton } from './copy-button';
 import { ConfirmDialog } from './delete-dialog';
 import { DownloadButton, FileBody } from './file-sheet';
@@ -117,25 +117,34 @@ function Head({
 /** The wording of a text. A long one scrolls by keyboard as well. */
 function TextBody({
   artifact,
-  area,
-  marks,
+  change,
 }: {
   artifact: Artifact;
-  area: ReturnType<typeof useFreshChange>['area'];
-  marks: ReturnType<typeof useFreshChange>['marks'];
+  change: ReturnType<typeof useFreshChange>;
 }) {
   return (
-    <div
-      ref={area}
-      tabIndex={0}
-      className="sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
-    >
-      <Markdown
-        text={artifact.data.text}
-        changed={marks}
-        conversation={artifact.sessionId.replace(/^ses_/, 'conv_')}
-        className="mx-auto max-w-3xl break-words"
-      />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={change.area}
+        {...change.handlers}
+        tabIndex={0}
+        data-glow={change.glowing || undefined}
+        className="sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+      >
+        <Markdown
+          text={artifact.data.text}
+          changed={change.marks}
+          conversation={artifact.sessionId.replace(/^ses_/, 'conv_')}
+          className="mx-auto max-w-3xl break-words"
+        />
+      </div>
+      {change.away && (
+        <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
+          <Button className="pointer-events-auto shadow-lg" onClick={change.show}>
+            Show change
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -146,15 +155,14 @@ function Body({
   env,
   artifact,
   control,
-  area,
-  marks,
+  change,
 }: ComponentProps<typeof TextBody> & {
   api: Ports['api'];
   env: BrowserEnv;
   control: ComponentProps<typeof ArtifactView>['control'];
 }) {
   if (!artifact.data.file)
-    return <TextBody key={artifact.id} artifact={artifact} area={area} marks={marks} />;
+    return <TextBody key={artifact.id} artifact={artifact} change={change} />;
   return (
     <FileBody
       key={artifact.id}
@@ -192,6 +200,8 @@ export function ArtifactView({
     undo: (artifact: Artifact) => void;
     remove: (id: string) => void;
     markRendered: (id: string) => void;
+    /** The newest version whose change was in sight here. */
+    seen: (id: string, revision: number) => void;
     /** The HTML file whose page waits for a tap on this screen. */
     held: string | undefined;
     start: () => void;
@@ -202,7 +212,7 @@ export function ArtifactView({
   const heading = useId();
   const { env } = ports;
   const { file } = artifact.data;
-  const { marks, area } = useFreshChange(env, artifact);
+  const change = useFreshChange(env, artifact, control.seen);
   const close = () => control.close(artifact.id);
   const deletion = useDeleteQuestion(artifact, control.remove);
   const view = (
@@ -216,10 +226,13 @@ export function ArtifactView({
       <Head
         id={heading}
         artifact={artifact}
-        marked={!!marks}
+        marked={!!change.marks}
         // The list also knows the topic of a file that a task returned.
         topic={texts.list?.find(({ id }) => id === artifact.id)?.topic ?? artifact.data.topic}
-        undo={() => control.undo(artifact)}
+        undo={() => {
+          change.follow();
+          control.undo(artifact);
+        }}
         remove={deletion.ask}
         close={close}
       />
@@ -237,14 +250,7 @@ export function ArtifactView({
         show={control.show}
         page={file?.mediaType === 'text/html'}
       >
-        <Body
-          api={ports.api}
-          env={env}
-          artifact={artifact}
-          control={control}
-          area={area}
-          marks={marks}
-        />
+        <Body api={ports.api} env={env} artifact={artifact} control={control} change={change} />
       </PagedBody>
     </section>
   );

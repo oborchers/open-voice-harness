@@ -14,7 +14,15 @@ const { narrowQuery } = await import('../../apps/web/platform/browser');
 const { liveEntries } = await import('../../apps/web/ui/viewed-history');
 
 let unmount = () => {};
+const pointAt = document.elementFromPoint.bind(document);
+/** The test DOM lays nothing out, so nothing is ever hit unless a test says what lies on top. */
+function lookable(covered = () => false) {
+  document.elementFromPoint = () =>
+    covered() ? document.body : document.querySelector('section div[tabindex="0"]');
+}
+
 afterEach(async () => {
+  document.elementFromPoint = pointAt;
   await act(async () => {
     unmount();
     await Promise.resolve();
@@ -328,6 +336,7 @@ const marked = () =>
   );
 
 test('a change marks its smallest block for a moment, and reading it again marks nothing', async () => {
+  lookable();
   const app = fakes();
   await render(app);
   const timed: (() => void)[] = [];
@@ -373,6 +382,92 @@ test('every kind of block can carry the mark, and a text that appears has none',
   delete bare.data.lastEdits;
   await changed(app, { ...bare, data: { ...bare.data, revision: revision + 1 } });
   expect(marked()).toEqual([]);
+});
+
+const area = () => panel()!.querySelector<HTMLElement>('div[tabindex="0"]')!;
+const glows = () => area().hasAttribute('data-glow');
+const reports = (app: Fakes) => app.log.filter((line) => line === 'artifact seen').length;
+/** The second version of a text, of which this user had the first in sight. */
+function unseen(): Artifact {
+  const next = edited('Small hedge');
+  return { ...next, data: { ...next.data, seenRevision: 1 } };
+}
+
+test('a change that was never in sight is marked when the text opens, and told once', async () => {
+  lookable();
+  const app = fakes();
+  await render(app);
+  await report(app, unseen());
+  expect(marked()).toEqual(['Small hedge']);
+  expect(glows()).toBe(true);
+  await push(() => app.env.tick());
+  expect(reports(app)).toBe(1);
+});
+
+test('a text that was never shown confirms its version and marks nothing', async () => {
+  lookable();
+  const app = fakes();
+  await render(app);
+  await report(app, edited('First'));
+  expect(marked()).toEqual([]);
+  expect(reports(app)).toBe(1);
+  const read = edited('First');
+  await report(app, { ...read, data: { ...read.data, seenRevision: 2 } });
+  await push(() => app.env.tick());
+  expect(reports(app)).toBe(1);
+});
+
+test('a change waits unseen while the page is hidden or the text is covered', async () => {
+  let covered = true;
+  let visible = false;
+  lookable(() => covered);
+  const app = fakes();
+  app.env.pageVisible = () => visible;
+  await render(app);
+  await report(app, unseen());
+  await push(() => app.env.tick());
+  visible = true;
+  await push(() => app.env.tick());
+  expect([glows(), reports(app), named('Show change')]).toEqual([false, 0, undefined]);
+  covered = false;
+  await push(() => app.env.tick());
+  expect([glows(), reports(app)]).toEqual([true, 1]);
+});
+
+test('after scrolling by hand a change waits behind Show change', async () => {
+  lookable();
+  const app = fakes();
+  await render(app);
+  const text = { ...artifact(1), data: { ...artifact(1).data, text: list, seenRevision: 1 } };
+  await report(app, text);
+  // The text area is 100 high, and the change lies 300 below its top until someone goes there.
+  const scrolled = area();
+  const rect = (top: number, height: number) => ({
+    top,
+    height,
+    bottom: top + height,
+    left: 0,
+    width: 100,
+  });
+  const bounds = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function () {
+    if (this === scrolled) return rect(0, 100) as DOMRect;
+    return rect(300 - scrolled.scrollTop, 20) as DOMRect;
+  };
+  try {
+    await push(() => {
+      scrolled.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+      scrolled.dispatchEvent(new Event('scroll'));
+    });
+    await changed(app, edited('Small hedge'));
+    expect([scrolled.scrollTop, glows(), reports(app)]).toEqual([0, false, 0]);
+    await click('Show change');
+    expect(scrolled.scrollTop).toBe(260);
+    await push(() => app.env.tick());
+    expect([glows(), reports(app), named('Show change')]).toEqual([true, 1, undefined]);
+  } finally {
+    Element.prototype.getBoundingClientRect = bounds;
+  }
 });
 
 test('Undo takes back the shown revision and says when it could not', async () => {
