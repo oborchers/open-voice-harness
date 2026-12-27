@@ -12,7 +12,7 @@ const maxQuietPoll = 5 * 60 * 1000;
 const retryPoll = 5000;
 const maxRetryPoll = 60000;
 const longPollInterval = 15 * 60 * 1000;
-const restartSpread = 10000;
+const restartSpread = 2000;
 
 /** When the next request is due. Without a handle, never after the recovery window. */
 export function nextTime(

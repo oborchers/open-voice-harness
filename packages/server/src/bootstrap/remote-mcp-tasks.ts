@@ -81,7 +81,8 @@ export class RemoteMcpTasks implements McpTaskPort {
     this.messages = messages;
     this.keepImage = keepImage;
     for (const call of this.journal.pending(this.options.sessionId))
-      this.schedule(call.id, undefined, restartDelay(call.id));
+      // A request without a receipt is repeated at once, as the other system may still wait for it.
+      this.schedule(call.id, undefined, call.data.remoteTask!.taskId ? restartDelay(call.id) : 0);
   }
   /** Asks once right away, as when a call starts or the model asks for the status. */
   check(callIds?: readonly string[]): void {

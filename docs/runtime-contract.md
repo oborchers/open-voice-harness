@@ -2826,7 +2826,8 @@ the server's interval allows, and a later one waits at most a tenth of the time
 the task has not changed. A task that stays `working` for four hours takes about
 95 checks at an interval of five seconds. When a call starts in the conversation,
 or the model asks for the status, OVH asks once right away. After a restart, due
-checks are spread over ten seconds. Transport failures and missing credentials
+checks of acknowledged tasks are
+spread over two seconds. Transport failures and missing credentials
 use a retry delay that starts at five seconds and doubles up to one minute, and
 is never shorter than the pause for an unchanged task. After 24 hours,
 successful polls and retries use a minimum delay of 15 minutes, for up to
