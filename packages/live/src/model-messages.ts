@@ -52,14 +52,17 @@ function attachmentMessage(
     throw new InputError(
       'The selected text model cannot read images. Choose a model that supports images and resend the attachment.',
     );
-  if ((attachment.kind === 'image' && !imageInput) || !supportsNative(attachment, endpoint)) {
-    const reason = `${attachment.name} (${attachment.mediaType}) is unavailable as a file input for ${endpoint}. The original remains downloadable.`;
-    if (!historical && !canDelegate) throw new InputError(reason);
+  // The message still goes out: the model gets the file's name and type instead of its bytes.
+  if ((attachment.kind === 'image' && !imageInput) || !supportsNative(attachment, endpoint))
     return {
       role: 'user',
-      content: JSON.stringify({ external, attachment, agentAttachmentId: attachment.id, reason }),
+      content: JSON.stringify({
+        external,
+        attachment,
+        agentAttachmentId: attachment.id,
+        reason: unreadable(canDelegate, historical),
+      }),
     };
-  }
   const data = load();
   return {
     role: 'user',
@@ -74,6 +77,15 @@ function attachmentMessage(
         : { type: 'file', data, mediaType: attachment.mediaType, filename: attachment.name },
     ],
   };
+}
+
+function unreadable(canDelegate: boolean, historical?: boolean): string {
+  const fact = 'You cannot hear, see or open this file here.';
+  if (historical) return fact;
+  const tell = 'tell the user that in one sentence and answer the rest of the message.';
+  return canDelegate
+    ? `${fact} If the request needs its content and an agent can inspect it, pass agentAttachmentId to agent_submit. Otherwise ${tell}`
+    : `${fact} Please ${tell}`;
 }
 
 function supportsNative(
