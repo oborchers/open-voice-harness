@@ -1,6 +1,6 @@
 import { VoiceInactive, parseAsk, parseMessageLookup, parseVoiceStatusInput } from '@ovh/core';
 import type { Messages } from '@ovh/core';
-import { McpError, complete, object, supportsTasks, taskState, toolResult } from './mcp-task';
+import { McpError, object, supportsTasks, taskState, toolResult } from './mcp-task';
 
 interface MessageToolContext {
   sender: string;
@@ -44,10 +44,12 @@ export async function callMessageTool(
     if (!(error instanceof VoiceInactive)) throw error;
     return toolResult(error.result(), true);
   }
-  if (supportsTasks(params)) return { ...taskState(view), resultType: 'task' };
-  if (name === 'ask')
+  // A notice is done once it is stored. Only a question waits for something.
+  if (name === 'ask') {
+    if (supportsTasks(params)) return { ...taskState(view), resultType: 'task' };
     view = await messages.wait(view.message.id, parseAsk(args).wait_seconds ?? 0, context.signal);
-  return complete(toolResult(view));
+  }
+  return toolResult(view);
 }
 
 function attributeMessage(args: Record<string, unknown>, context: MessageToolContext): void {
