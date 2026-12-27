@@ -7,6 +7,7 @@ import { conversationInputApi } from './conversation-input-api';
 import { remoteTaskApi } from './remote-task-api';
 import { conversationApi } from './conversation-api';
 import { acceptAgentEvent, jobsRoute } from './agent-job-routes';
+import { mailboxRoute } from './mailbox-api';
 import { messagesRoute } from './message-routes';
 import { inboxApi } from './inbox-api';
 import { artifactApi } from './artifact-api';
@@ -242,6 +243,7 @@ async function protectedRoute(
     (await approvalSettingsRoute(request, options, identity)) ??
     (await capabilitySettingsRoute(request, options, identity, handlers.peer)) ??
     (await jobsRoute(request, options, identity)) ??
+    (await mailboxRoute(request, options.mailbox, identity)) ??
     (await messagesRoute(request, options, identity)) ??
     (await handlers.route(request, identity));
   if (validIdentity(identity)) return response;

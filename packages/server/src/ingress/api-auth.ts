@@ -14,6 +14,7 @@ import type { ConversationInputControl } from './conversation-input-api';
 import type { RemoteTaskControl } from './remote-task-api';
 import type { ConversationControl } from './conversation-api';
 import type { AgentJobs } from './mcp-jobs';
+import type { AgentMailbox } from './mailbox-api';
 import type { ClientArtifacts } from './artifact-client';
 import type { ClientFiles } from './file-client';
 import type { RemoteOAuth } from './credentials';
@@ -58,6 +59,7 @@ export interface ApiOptions extends BrowserPreferences {
   openapi: object;
   messages?: Messages;
   jobs?: AgentJobs;
+  mailbox?: AgentMailbox;
   artifacts?: ClientArtifacts;
   files?: ClientFiles;
   mcp?: (request: Request, identity: RequestIdentity) => Promise<Response>;

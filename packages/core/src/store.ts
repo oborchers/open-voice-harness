@@ -39,7 +39,7 @@ import { CallConnections, type VoiceClaim } from './call';
 import { failedForwards, automaticMessages, automaticRequests, taskNotices } from './sqlite-schema';
 import { conversationId } from './backend-contracts';
 import { parseRecord } from './validation';
-import { AcpOutput, TaskQueries, agentTranscript } from './agent-task';
+import { AcpOutput, MailboxQueries, TaskQueries, agentTranscript } from './agent-task';
 import { Diagnostics } from './diagnostics';
 import { RemoteMcpJournal, callTranscript } from './tool-call';
 import { snapshotVersions } from './event-versions';
@@ -79,6 +79,7 @@ export class Store {
   private readonly messageQueries: MessageQueries;
   private readonly connections: CallConnections;
   private readonly taskQueries: TaskQueries;
+  readonly mailbox: MailboxQueries;
   private readonly diagnostics: Diagnostics;
   private readonly kernel: Kernel;
   constructor(
@@ -106,6 +107,7 @@ export class Store {
     this.conversation = new ConversationMemory(db, clock);
     this.acpOutput = new AcpOutput(db);
     this.taskQueries = new TaskQueries(db, this.kernel);
+    this.mailbox = new MailboxQueries(db);
     this.remoteMcp = new RemoteMcpJournal(this, db);
     this.outcomes = new ConversationOutcomes(db);
     this.artifacts = new Artifacts(

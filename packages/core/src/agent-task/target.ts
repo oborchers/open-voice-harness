@@ -6,6 +6,7 @@ import type {
   AgentModelChoice,
 } from '../contracts';
 import { acceptedFolder } from './folder';
+import type { MailboxOptions } from './mailbox';
 
 export interface Target {
   id: AgentId;
@@ -20,6 +21,7 @@ export interface Target {
   executionRoute: AgentExecutionRoute;
   model?: string | undefined;
   runsChoice?: (choice: AgentModelChoice) => boolean;
+  mailbox?: MailboxOptions;
   unsubscribe: () => void;
 }
 

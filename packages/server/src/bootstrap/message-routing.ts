@@ -95,7 +95,9 @@ function owningTask(
   const requester = task.data['requester'];
   const permitted =
     typeof requester === 'string'
-      ? ownsResource(principal, jobPrincipal(requester))
+      ? ownsResource(principal, jobPrincipal(requester)) ||
+        // The session that took the task writes about it too.
+        ownsResource(principal, task.data.mailbox?.takenBy)
       : ownsResource(backend ?? principal, task.data['principal']);
   if (!permitted) throw new InputError('Task not found');
   if (

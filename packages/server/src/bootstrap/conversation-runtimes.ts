@@ -6,7 +6,11 @@ import type { VoiceRelay } from '../ingress/audio';
 function busyReason(store: Store, id: SessionId, audio: VoiceRelay): string | undefined {
   if (audio.callActive) return 'A voice call is running.';
   const { tasks, requests } = store.snapshot(id);
-  if (tasks.length) return 'Agent tasks are running.';
+  // A waiting or unknown mailbox task has no work here that new settings could cut off.
+  const running = tasks.filter(
+    (task) => !task.data.mailbox || !['queued', 'unknown'].includes(task.state),
+  );
+  if (running.length) return 'Agent tasks are running.';
   if (requests.length) return 'A question is waiting for your answer.';
   if (store.typed.pending(id)) return 'A typed message is being answered.';
 }

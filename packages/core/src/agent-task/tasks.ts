@@ -15,6 +15,7 @@ import type {
 } from '../contracts';
 import { resolveAgentAttachments } from './attachments';
 import { requestCancellation } from './cancellation';
+import { TaskMailbox, type MailboxTaker } from './mailbox';
 import { assertChoice, choiceFields, taskChoice } from './model-choice';
 import { forwardFollowUp, steeringBackend, settleUnanswered } from './follow-up';
 import {
@@ -46,14 +47,24 @@ import { inspectTarget, type Target } from './target';
 import { agentCallTranscript } from './transcript';
 
 export class AgentTasks extends TaskLifecycle {
+  private readonly mailbox: TaskMailbox;
   constructor(
     ports: AgentTaskPorts,
     private readonly collaboration: AgentTaskCollaborationPort,
   ) {
     super(ports);
     settleUnanswered(ports.store, ports.sessionId);
+    this.mailbox = new TaskMailbox(ports, {
+      task: (id) => this.task(id),
+      write: (id, state, data) => this.write(id, state, data),
+    });
     const snapshot = ports.store.snapshot(ports.sessionId);
     for (const task of snapshot.tasks) {
+      // Nothing of a waiting task was ever started, so it goes on waiting.
+      if (task.state === 'queued' && task.data.mailbox) {
+        this.mailbox.watch(parseId('task', task.id));
+        continue;
+      }
       if (task.state === 'unknown') continue;
       ports.store.putRecord({
         ...task,
@@ -87,6 +98,7 @@ export class AgentTasks extends TaskLifecycle {
       ...(options?.check ? { check: options.check } : {}),
       ...(options?.runsChoice ? { runsChoice: options.runsChoice } : {}),
       ...(options?.workingFolders ? { workingFolders: options.workingFolders } : {}),
+      ...(options?.mailbox ? { mailbox: options.mailbox } : {}),
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
     this.targets.set(name, target);
@@ -147,6 +159,7 @@ export class AgentTasks extends TaskLifecycle {
   ): AgentAcceptance {
     const target = this.target(name);
     let launch: TaskLaunch | undefined;
+    let waits = false;
     const accepted = this.ports.store.mutate(
       options?.scope ?? `agent:${this.ports.sessionId}`,
       key,
@@ -160,11 +173,13 @@ export class AgentTasks extends TaskLifecycle {
           options?.workingFolder,
           resume?.folder,
         );
-        launch = {
-          key,
-          attachments: resolveAgentAttachments(attachments, this.ports.attachments),
-          ...(resume ? { resumeSessionId: resume.reference } : {}),
-        };
+        const files = resolveAgentAttachments(attachments, this.ports.attachments);
+        if (!target.mailbox)
+          launch = {
+            key,
+            attachments: files,
+            ...(resume ? { resumeSessionId: resume.reference } : {}),
+          };
         const taskId = parseId('task', this.ports.ids.next('task'));
         const title = taskTitle(prompt, name);
         const { executionRoute } = target;
@@ -172,7 +187,8 @@ export class AgentTasks extends TaskLifecycle {
           agentId: target.id,
           agent: name,
           executionRoute,
-          principal: target.principal,
+          // A waiting task belongs to no sender yet; taking it records one.
+          ...(target.mailbox ? {} : { principal: target.principal }),
           ...(options?.owner ? { requester: options.owner } : {}),
           createdAt: this.ports.clock.now(),
           title,
@@ -196,15 +212,20 @@ export class AgentTasks extends TaskLifecycle {
             options?.voiceCallId,
           ),
         );
+        if (target.mailbox) {
+          this.mailbox.accept(taskId, target.mailbox);
+          waits = true;
+        }
         return {
           state: 'accepted',
           taskId,
-          startState: 'starting',
+          startState: target.mailbox ? 'queued' : 'starting',
           executionRoute,
           ...(location.workingFolder ? { workingFolder: location.workingFolder } : {}),
         } as const;
       },
     );
+    if (waits) this.ports.attention.ready('pause');
     if (launch) void this.run(target, name, accepted.taskId, prompt, launch);
     return { ...accepted, executionRoute: accepted.executionRoute ?? 'unknown' };
   }
@@ -315,8 +336,22 @@ export class AgentTasks extends TaskLifecycle {
     if (terminal(state)) this.ports.inputs.expireTask(before.id);
     return this.result(before.id);
   }
+  /** Hands a waiting task to a session. False when it no longer waits. */
+  take(taskId: TaskId, holder: string, by: MailboxTaker): boolean {
+    const target = this.targets.get(this.task(taskId).data.agent);
+    if (this.closed || !target?.mailbox) return false;
+    return this.mailbox.take(taskId, holder, by, target.mailbox.silenceMs);
+  }
+  report(taskId: TaskId, outcome: 'completed' | 'failed' | 'unknown', text: string) {
+    this.mailbox.report(taskId, outcome, text);
+    return this.result(taskId);
+  }
   async cancel(taskId: TaskId): Promise<'requested'> {
     const task = this.task(taskId);
+    if (task.data.mailbox) {
+      this.mailbox.cancel(taskId);
+      return 'requested';
+    }
     if (['completed', 'failed', 'cancelled', 'unknown'].includes(task.state)) return 'requested';
     this.write(taskId, 'cancel_requested', task.data);
     this.ports.inputs.expireTask(taskId);
@@ -356,6 +391,7 @@ export class AgentTasks extends TaskLifecycle {
   close(): void {
     this.starts.forEach((stop) => stop());
     this.starts.clear();
+    this.mailbox.stop();
     for (const target of this.targets.values()) {
       this.disconnect(target);
       target.backend.close();

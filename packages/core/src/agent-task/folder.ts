@@ -12,6 +12,7 @@ import type {
   TaskText,
 } from '../contracts';
 import { terminal } from './metadata';
+import type { MailboxOptions } from './mailbox';
 import { namedChoice, type RequestedChoice } from './model-choice';
 
 type ResolvedFolder = Extract<AgentFolderResolution, { selection: 'resolved' }>;
@@ -25,6 +26,8 @@ export interface AgentTargetOptions {
   check?: (() => Promise<string>) | undefined;
   /** For an agent without a choice per task: whether it already runs what was named. */
   runsChoice?: ((choice: AgentModelChoice) => boolean) | undefined;
+  /** Set for an agent whose tasks a session takes itself. */
+  mailbox?: MailboxOptions | undefined;
 }
 
 export interface TaskSubmissionOptions {

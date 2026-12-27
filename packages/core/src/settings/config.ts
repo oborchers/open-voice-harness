@@ -135,6 +135,8 @@ const defaults: ConfigLayer = {
       agent_cancel_decline: 'No, keep it running',
       agent_job_received: '{sender} sent an agent task.',
       agent_queued: 'The task is waiting for a free slot.',
+      agent_waits_for_session: 'The task waits until one of your sessions takes it.',
+      agent_not_taken: 'No session took the task. Nothing was started.',
       agent_start_failed: 'The start could not be confirmed.',
       agent_silent: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
       resume_unheard:

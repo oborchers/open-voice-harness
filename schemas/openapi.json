@@ -7954,6 +7954,220 @@
         }
       }
     },
+    "/v1/agents/take": {
+      "post": {
+        "operationId": "post__v1_agents_take",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTakeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTakeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/report": {
+      "post": {
+        "operationId": "post__v1_agents_report",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentReportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentReportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/agents/status": {
       "post": {
         "operationId": "post__v1_agents_status",
@@ -17850,6 +18064,13 @@
             "default": 2,
             "description": "Maximum simultaneous tasks for this agent profile. ACP defaults to two. Other backends use their declared limit. Zero disables the profile limit."
           },
+          "waitTimeoutMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "default": 86400000,
+            "description": "For a pull agent: how long a task may wait until a session takes it. Defaults to 24 hours; zero disables the deadline."
+          },
           "queueLimit": {
             "type": "integer",
             "minimum": 0,
@@ -18050,6 +18271,134 @@
         },
         "required": [
           "task_id"
+        ]
+      },
+      "AgentTakeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "holder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A stable identifier of this session. It is no secret and grants nothing."
+          }
+        },
+        "required": [
+          "holder"
+        ]
+      },
+      "AgentTakeResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TakenAgentTask"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "task"
+        ]
+      },
+      "TakenAgentTask": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "$ref": "#/components/schemas/ConversationId"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "task_id",
+          "agent",
+          "conversation_id",
+          "prompt",
+          "files",
+          "created_at"
+        ]
+      },
+      "AgentReportInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "description": "task_ ID of the taken task."
+          },
+          "holder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A stable identifier of this session. It is no secret and grants nothing."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "unknown"
+            ],
+            "description": "completed or failed only when that is certain, otherwise unknown."
+          },
+          "text": {
+            "type": "string",
+            "description": "The result, or why there is none. The user hears or reads it."
+          }
+        },
+        "required": [
+          "task_id",
+          "holder",
+          "outcome",
+          "text"
+        ]
+      },
+      "AgentReportResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "output": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "state",
+          "output"
         ]
       },
       "TypedApprovalModeInput": {
@@ -25475,6 +25824,21 @@
             },
             "tsType": "JsonValue[]",
             "description": "Images returned by the agent during this task, as TranscriptAttachment entries."
+          },
+          "mailbox": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "until": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "takenBy": {
+                "type": "string"
+              }
+            },
+            "tsType": "{ until?: string; takenBy?: string }",
+            "description": "Set for a task that a session takes itself: when its waiting ends and which credential took it."
           }
         },
         "additionalProperties": {

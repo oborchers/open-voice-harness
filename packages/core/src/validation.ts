@@ -26,10 +26,19 @@ function assertValid<T>(
   if (!validator(value)) throw new InputError(`Invalid ${name}`);
   return value;
 }
-function validateHarnessModels<T extends ConfigLayer | RuntimeConfig>(config: T): T {
-  for (const agent of Object.values(config.profile?.agents ?? {})) {
+/** Rules that the schema cannot state. */
+function validateAgents<T extends ConfigLayer | RuntimeConfig>(config: T): T {
+  const takers = new Map<string, string>();
+  for (const [name, agent] of Object.entries(config.profile?.agents ?? {})) {
     if (agent.harness_model !== undefined && agent.backend !== 'acp')
       throw new Error('harness_model requires an ACP backend');
+    if (agent.backend !== 'pull') continue;
+    // The sender of a token names the one agent whose tasks it takes.
+    const sender = agent.sender ?? name;
+    const other = takers.get(sender);
+    if (other)
+      throw new Error(`Agents ${other} and ${name} share the sender ${sender}. Give each its own.`);
+    takers.set(sender, name);
   }
   return config;
 }
@@ -50,7 +59,7 @@ function assertConfig(value: unknown): ConfigLayer {
   throw new InputError(`Invalid configuration: unknown field ${path.join('.')}`);
 }
 export function parseConfig(value: unknown): ConfigLayer {
-  return validateHarnessModels(assertConfig(value));
+  return validateAgents(assertConfig(value));
 }
 export const parseConnection = (value: unknown): ConnectionRequest =>
   assertValid(validators.ConnectionRequest, value, 'connection request');
@@ -75,7 +84,7 @@ export const parseExternal = (value: unknown): ExternalInput =>
   assertValid(validators.ExternalInput, value, 'external input');
 
 export const parseRuntimeConfig = (value: unknown): RuntimeConfig =>
-  validateHarnessModels(assertValid(validators.RuntimeConfig, value, 'effective configuration'));
+  validateAgents(assertValid(validators.RuntimeConfig, value, 'effective configuration'));
 export const parseAudioControl = (value: unknown): AudioControl =>
   assertValid(validators.AudioControl, value, 'audio control');
 
@@ -149,6 +158,10 @@ export const parseExternalAgentSubmit = (value: unknown) =>
   assertValid(validators.ExternalAgentSubmitInput, value, 'agent submission');
 export const parseAgentTaskInput = (value: unknown) =>
   assertValid(validators.AgentTaskInput, value, 'task lookup');
+export const parseAgentTakeInput = (value: unknown) =>
+  assertValid(validators.AgentTakeInput, value, 'task request');
+export const parseAgentReportInput = (value: unknown) =>
+  assertValid(validators.AgentReportInput, value, 'task report');
 export const parseAgentResultInput = (value: unknown) =>
   assertValid(validators.AgentResultInput, value, 'result lookup');
 export const parseTypedMessageInput = (value: unknown) =>

@@ -55,6 +55,10 @@ export interface AgentTaskPorts {
   cancellation?: CancellationPresentation;
   silenceNotice?: string;
   queuedNotice?: string;
+  /** Said for a task that waits until a session takes it. */
+  waitingNotice?: string;
+  /** Why a task failed that no session took in time. */
+  notTaken?: string;
   attachments?: (
     ids: import('../contracts').AttachmentId[],
   ) => import('../contracts').AttachmentContent[];

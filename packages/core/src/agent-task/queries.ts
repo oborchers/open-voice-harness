@@ -30,7 +30,8 @@ export class TaskQueries {
   hasWorkingTasks(id: SessionId): boolean {
     return !!this.db
       .query(
-        `SELECT 1 FROM records INDEXED BY records_working_tasks WHERE session_id=? AND ${workingTasks} AND state<>'waiting_input' LIMIT 1`,
+        `SELECT 1 FROM records INDEXED BY records_working_tasks WHERE session_id=? AND ${workingTasks} AND state<>'waiting_input'
+         AND NOT (state='queued' AND json_extract(value,'$.data.mailbox') IS NOT NULL) LIMIT 1`,
       )
       .get(id);
   }

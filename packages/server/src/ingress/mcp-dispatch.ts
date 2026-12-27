@@ -1,6 +1,8 @@
 import { version as buildVersion } from '../version';
 import { allowedMcpTool } from './access';
 import { agentJobTools } from './generated/agent-job-tools';
+import { mailboxTools } from './generated/mailbox-tools';
+import { callMailboxTool, mailboxToolName, type AgentMailbox } from './mailbox-api';
 import {
   callJobTool,
   jobState,
@@ -46,6 +48,7 @@ export interface SharedTools {
   artifacts?: ClientArtifacts;
   files?: ClientFiles;
   controlCall?: ControlCall;
+  mailbox?: AgentMailbox;
 }
 
 export class McpDispatch {
@@ -96,6 +99,7 @@ export class McpDispatch {
     return [
       ...messageTools,
       ...(this.jobs ? agentJobTools : this.agentStatus && !access.remote ? [agentStatusTool] : []),
+      ...(this.shared.mailbox ? mailboxTools : []),
       ...(access.loopback
         ? (this.http?.definitions().map((tool) => ({
             name: tool.name,
@@ -159,6 +163,9 @@ export class McpDispatch {
     if (artifactToolName(name)) return this.callArtifact(params, context);
     if (fileToolName(name)) return this.callFile(params, context);
     if (name === 'call_control') return this.controlCall(params);
+    const { mailbox } = this.shared;
+    if (mailbox && context.access.mailbox && mailboxToolName(name))
+      return callMailboxTool(mailbox, context.access.mailbox, params);
   }
   private controlCall(params: Record<string, unknown>) {
     if (!this.shared.controlCall) throw new McpError(-32602, 'Unknown tool');

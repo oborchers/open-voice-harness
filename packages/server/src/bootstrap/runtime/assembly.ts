@@ -1,4 +1,5 @@
 import { ToolCalls } from '@ovh/core';
+import type { AgentSubmission } from '@ovh/core/contracts';
 import type { ApiOptions } from '../../ingress/api';
 import type { RuntimePorts } from '../conversation-runtime';
 import { bindVoicePorts } from '../conversation-runtime';
@@ -11,6 +12,8 @@ import { agentAdmission } from '../agent-admission';
 import { conversationRuntimes } from '../conversation-runtimes';
 import { messageRouting } from '../message-routing';
 import { agentJobs } from '../agent-jobs';
+import { agentMailbox } from '../agent-mailbox';
+import { assertMailboxKept } from '../mailbox-guard';
 import { clientArtifacts } from '../client-artifacts';
 import { configuredTitles } from '../title-model';
 import { createOwnedRuntime } from './owned-runtime';
@@ -28,6 +31,7 @@ export function activation(parts: {
 }) {
   const { loaded, registry, state, voicePorts, browserAuth } = parts;
   return (target: ReturnType<typeof configuration>) => {
+    if (target !== loaded) assertMailboxKept(state.store, target.cwd, target.config.values.profile);
     const { earcons, settings, configured } = prepareConfiguration(
       target,
       target === loaded ? undefined : loaded,
@@ -105,6 +109,11 @@ function assembleRuntime(
         },
         artifacts,
         files,
+        mailbox: {
+          agentFor: (sender) => mailbox.agentFor(sender),
+          take: (...args) => mailbox.take(...args),
+          report: (...args) => mailbox.report(...args),
+        },
         jobs: {
           external: (taskId) => jobs.external(taskId),
           submit: (...args) => jobs.submit(...args),
@@ -130,13 +139,28 @@ function assembleRuntime(
     current: runtimes.id,
     use: runtimes.use,
   });
+  const mailbox = agentMailbox({
+    store,
+    folder: loaded.cwd,
+    profile: loaded.config.values.profile,
+    use: runtimes.use,
+    ready: (taskId) => admission.ready({ taskId } as AgentSubmission),
+  });
   const owners = store.remoteMcp.owners(loaded.cwd);
   ToolCalls.interruptOrphans(store, loaded.cwd, [session.id, ...owners]);
-  for (const id of owners) runtimes.load(id);
+  // Waiting tasks keep their deadline, and tasks taken before the restart become unknown.
+  const held = store.mailbox.open(loaded.cwd).map((task) => task.sessionId);
+  for (const id of new Set([...owners, ...held])) runtimes.load(id);
   const access = { browserAuth, attachments, files, earcons, settings };
   const stopTitles = configuredTitles(loaded, ports, store);
   cleanup.unshift(stopTitles);
-  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs, artifacts }, access);
+  const apiOptions = runtimeApi(
+    loaded,
+    voicePorts,
+    runtimes,
+    { base, jobs, mailbox, artifacts },
+    access,
+  );
   return {
     apiOptions,
     runtimes,

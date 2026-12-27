@@ -3,6 +3,7 @@ import { AttachmentFiles } from '../../platform/attachments';
 import { MessageMcp } from '../../ingress/mcp';
 import { mcpTransport } from '../../platform/mcp-transport';
 import type { AgentJobs } from '../../ingress/mcp-jobs';
+import type { AgentMailbox } from '../../ingress/mailbox-api';
 import type { configuration } from '../configuration';
 import { prepareVoice, type VoiceRuntimePorts } from '../conversation-runtime';
 import type { messageRouting } from '../message-routing';
@@ -18,11 +19,12 @@ export function createOwnedRuntime(
     attachments: AttachmentFiles;
     routing: ReturnType<typeof messageRouting>;
     jobs: AgentJobs;
+    mailbox?: AgentMailbox;
     artifacts: ClientArtifacts;
     files: ClientFiles;
   },
 ) {
-  const { attachments, routing, jobs, artifacts, files } = context;
+  const { attachments, routing, jobs, mailbox, artifacts, files } = context;
   const voice = prepareVoice(loaded, ports, store, id, {
     files: attachments,
     messageRouting: routing,
@@ -33,7 +35,13 @@ export function createOwnedRuntime(
       mcpTransport,
       routing.status,
       voice.services.httpBridge(voice.gate),
-      { jobs, artifacts, files, controlCall: (action) => voice.audio.controlCall(action) },
+      {
+        jobs,
+        ...(mailbox ? { mailbox } : {}),
+        artifacts,
+        files,
+        controlCall: (action) => voice.audio.controlCall(action),
+      },
     );
     return {
       ...voice,

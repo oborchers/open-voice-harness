@@ -5,6 +5,7 @@ import type {
   ExternalAgentSubmitInput,
 } from '@ovh/core/contracts';
 import { complete, McpError, supportsTasks, unknownOutcome } from './mcp-task';
+import type { MailboxCaller } from './mailbox-api';
 
 export class JobAccessError extends McpError {
   constructor(readonly status: 401 | 403 | 404) {
@@ -26,6 +27,8 @@ export interface JobAccess {
 
 export interface McpAccess extends JobAccess {
   loopback?: true;
+  /** Set for the token of a pull agent. */
+  mailbox?: MailboxCaller;
   /** The registered name of an OAuth client. */
   displayName?: string;
 }

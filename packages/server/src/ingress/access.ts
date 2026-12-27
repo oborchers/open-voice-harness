@@ -93,6 +93,8 @@ const operations = new Map<string, Operation>([
   ['POST /v1/messages/ask', 'agent'],
   ['POST /v1/messages/get', 'agent'],
   ['POST /v1/messages/cancel', 'agent'],
+  ['POST /v1/agents/take', 'agent'],
+  ['POST /v1/agents/report', 'agent'],
   ['POST /v1/agents/status', 'agent'],
   ['POST /v1/agents/result', 'agent'],
   ['POST /v1/agents/cancel', 'agent'],
@@ -277,10 +279,12 @@ const agentTools = new Set([
 
 export function allowedMcpTool(
   name: unknown,
-  access?: { submit: boolean; loopback?: true },
+  access?: { submit: boolean; loopback?: true; mailbox?: object },
 ): boolean {
   if (!access || typeof name !== 'string') return false;
   if (name === 'agent_submit') return access.submit;
+  // Also not for a caller on this computer without a token: taking needs the token of the agent.
+  if (name === 'agent_take' || name === 'agent_report') return access.mailbox !== undefined;
   return access.loopback === true || agentTools.has(name);
 }
 
