@@ -11,3 +11,13 @@ DR-2041 GET /v1/settings/rule-files API path removed before the sunset date `202
 # https://github.com/oborchers/open-voice-harness/pull/422
 # OVH is Alpha. A message has one topic: send `topic` instead of `shared_topic`.
 DR-2096 POST /v1/messages/notify removed the request property `shared_topic`
+# DR-2124 (Eine laufende Session in den Einstellungen als Agent anlegen und wartende Aufträge
+# anzeigen)
+# https://github.com/oborchers/open-voice-harness/pull/439
+# OVH is Alpha. The settings list one more agent, `desk`. A client treats a name it does not know
+# like any other agent of the list.
+DR-2124 PUT /v1/settings/agent-target added the new `desk` enum value to the `agents/items/name` response property for the response status `200`
+DR-2124 GET /v1/settings/capabilities added the new `desk` enum value to the `agents/items/name` response property for the response status `200`
+DR-2124 PUT /v1/settings/capabilities added the new `desk` enum value to the `agents/items/name` response property for the response status `200`
+DR-2124 POST /v1/settings/capabilities/apply added the new `desk` enum value to the `agents/items/name` response property for the response status `200`
+DR-2124 POST /v1/settings/coding-agents added the new `desk` enum value to the `settings/agents/items/name` response property for the response status `200`

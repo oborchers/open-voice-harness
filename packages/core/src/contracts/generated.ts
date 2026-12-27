@@ -864,7 +864,7 @@ export type CapabilitySkillTool = "skills_list" | "skill_load";
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CodingAgentKind".
  */
-export type CodingAgentKind = "claude" | "codex" | "pi" | "opencode" | "goose";
+export type CodingAgentKind = "claude" | "codex" | "pi" | "opencode" | "goose" | "desk";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilitySearchSelection".
@@ -6277,6 +6277,7 @@ export interface CapabilityChange {
     pi?: boolean;
     opencode?: boolean;
     goose?: boolean;
+    desk?: boolean;
   };
   handWork?: {
     claude?: boolean;
@@ -6284,6 +6285,7 @@ export interface CapabilityChange {
     pi?: boolean;
     opencode?: boolean;
     goose?: boolean;
+    desk?: boolean;
   };
   search?: CapabilitySearchSelection;
 }
@@ -6297,6 +6299,14 @@ export interface CapabilityAgent {
   runner: boolean;
   configured?: "unlock" | "profile";
   handWork: boolean;
+  /**
+   * Only for a running session: the name of the token that takes its tasks.
+   */
+  sender?: string;
+  /**
+   * Why this agent cannot be removed now and how to get there, such as a task that still waits.
+   */
+  removalBlocked?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

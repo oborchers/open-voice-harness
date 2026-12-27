@@ -60,3 +60,11 @@ export const codingAgents = {
     effect_guarantee: 'opaque',
   },
 } satisfies Record<string, AgentProfile>;
+
+/** A session that already runs takes these tasks itself, so nothing is installed or started. */
+export const sessionAgents = {
+  desk: { backend: 'pull', sender: 'desk', effect_guarantee: 'opaque' },
+} satisfies Record<string, AgentProfile>;
+
+/** Everything that the settings can add. */
+export const addableAgents = { ...codingAgents, ...sessionAgents };

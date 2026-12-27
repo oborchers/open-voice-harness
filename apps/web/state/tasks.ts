@@ -30,6 +30,10 @@ export interface TaskView {
   followUps: FollowUpView[];
   status: string;
   tone: Tone;
+  /** Since when a task waits for a running session. */
+  waitingSince?: string;
+  /** What the state of such a task means. */
+  note?: string;
   plan: Step[];
   tools: Step[];
   subagents: Step[];
@@ -117,6 +121,24 @@ function ranLabel(value: unknown): string {
     effort === 'not reported' ? 'effort not reported' : `${effort} effort`,
   ].join(' · ');
 }
+/** A task that a session takes itself has states that the general words would hide. */
+function sessionTask({ state, data }: Task) {
+  if (!data.mailbox) return {};
+  if (state === 'queued')
+    return {
+      status: 'Waits for your session',
+      ...(data['createdAt'] ? { waitingSince: text(data['createdAt']) } : {}),
+    };
+  if (state === 'failed' && !data['backendSessionId'])
+    return { status: 'Not picked up', note: 'No session took it in time, so nothing was started.' };
+  if (state === 'unknown')
+    return {
+      status: 'Outcome unknown',
+      note: 'A session took it, and OVH can’t tell how it ended. Check that session before you ask again.',
+    };
+  return {};
+}
+
 function taskView(task: Task, approvals: ApprovalView[]): TaskView {
   const ran = ranLabel(task.data['ran']);
   const output = task.state === 'running' ? text(task.data['output']) : '';
@@ -129,6 +151,7 @@ function taskView(task: Task, approvals: ApprovalView[]): TaskView {
     executionRoute: task.data.executionRoute ?? 'unknown',
     status,
     tone,
+    ...sessionTask(task),
     followUps: followUpViews(task),
     ...observed(fields(task.data['activity'])),
     ...(output ? { output } : {}),

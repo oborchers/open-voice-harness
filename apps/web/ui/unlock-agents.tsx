@@ -13,7 +13,7 @@ import { field, Section, SwitchRow } from './unlock-kit';
 import type { Unlock } from './unlock-kit';
 
 /** What the list of addable agents calls each one, and where its maker explains the install. */
-const known: Record<CapabilityAgent['name'], { label: string; site: string; found?: string }> = {
+const known: Record<CapabilityAgent['name'], { label: string; site?: string; found?: string }> = {
   claude: { label: 'Claude Code', site: 'https://code.claude.com/docs/en/setup' },
   codex: { label: 'Codex', site: 'https://learn.chatgpt.com/docs/codex/cli' },
   pi: { label: 'Pi', site: 'https://pi.dev/' },
@@ -27,7 +27,11 @@ const known: Record<CapabilityAgent['name'], { label: string; site: string; foun
     site: 'https://goose-docs.ai/',
     found: 'It starts only with a provider and a model set up in Goose.',
   },
+  desk: { label: 'Running session' },
 };
+
+/** A session that already runs, such as at the desk. Nothing is installed or started for it. */
+export const sessionAgent = 'desk' satisfies CapabilityAgent['name'];
 
 export function agentLabel(name: string): string {
   return Object.hasOwn(known, name) ? known[name as keyof typeof known].label : name;
@@ -41,6 +45,7 @@ function missing(agent: CapabilityAgent | undefined): agent is CapabilityAgent {
 function state({ name, configured, detected, runner }: CapabilityAgent): string {
   if (configured === 'unlock') return 'Added';
   if (configured === 'profile') return 'Configured in a settings file';
+  if (name === sessionAgent) return 'Hand tasks to a session that is already running.';
   if (!detected)
     return `Install ${agentLabel(name)} and make it available on this computer’s PATH.`;
   return runner
@@ -64,26 +69,37 @@ function SetupAgent({
   onboarding: boolean;
 }) {
   const { name, configured } = agent;
-  const fixed = unlock.busy || locked.includes('agents');
+  const reason = useId();
   const adding = addable(agent);
   if (!adding && configured !== 'unlock') return null;
+  const blocked = adding ? undefined : agent.removalBlocked;
+  const fixed = unlock.busy || locked.includes('agents') || blocked !== undefined;
   return (
-    <Button
-      variant={adding && !onboarding ? 'primary' : 'outline'}
-      aria-disabled={fixed}
-      className="aria-disabled:cursor-default aria-disabled:opacity-50"
-      aria-label={`${adding ? 'Add' : 'Remove'} agent ${agentLabel(name)}`}
-      onClick={() => {
-        if (!fixed) unlock.change({ agents: { [name]: adding } });
-      }}
-    >
-      {adding ? 'Add agent' : 'Remove'}
-    </Button>
+    <>
+      <Button
+        variant={adding && !onboarding ? 'primary' : 'outline'}
+        aria-disabled={fixed}
+        aria-describedby={blocked ? reason : undefined}
+        className="aria-disabled:cursor-default aria-disabled:opacity-50"
+        aria-label={`${adding ? 'Add' : 'Remove'} agent ${agentLabel(name)}`}
+        onClick={() => {
+          if (!fixed) unlock.change({ agents: { [name]: adding } });
+        }}
+      >
+        {adding ? 'Add agent' : 'Remove'}
+      </Button>
+      {blocked && (
+        <p id={reason} className="w-full text-sm text-warn [overflow-wrap:anywhere]">
+          {blocked}
+        </p>
+      )}
+    </>
   );
 }
 
 /** What the list says about an agent: what it runs with, or why it cannot yet. */
 function summary(entry: AgentModelEntry | undefined, agent: CapabilityAgent | undefined): string {
+  if (agent?.name === sessionAgent) return 'A running session takes its tasks';
   if (entry?.kind === 'choice') {
     const { model, modelName, effort } = entry.preference;
     const name = model ? (modelName ?? model) : 'Default model';
@@ -328,6 +344,8 @@ export function UnlockAgents({
   const targets = new Map(settings.agentTargets?.map((target) => [target.name, target]));
   const entries = onboarding
     ? settings.agents
+        // A running session needs a token, which only Settings offer.
+        .filter((agent) => agent.name !== sessionAgent)
         .filter((agent) => addable(agent) || agent.configured === 'unlock')
         .map(({ name }) => name)
     : [...new Set([...installed.keys(), ...targets.keys(), ...settings.otherAgents])];

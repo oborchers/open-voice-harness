@@ -11,7 +11,7 @@ import { agentDefinitions } from '@ovh/agents';
 import { builtinDefinitions } from '@ovh/tools';
 import { hostedSearch, searchChoices } from '@ovh/live';
 import { CapabilityConflict } from '../ingress/capabilities';
-import { codingAgents } from './coding-agents';
+import { addableAgents } from './coding-agents';
 import { interactiveBuiltins } from './builtin-approval';
 
 type Profile = RuntimeConfig['profile'];
@@ -89,7 +89,7 @@ function toggle(draft: Draft, state: UnlockState, name: string, on: boolean): vo
 }
 
 function addAgent(draft: Draft, state: UnlockState, name: CodingAgentKind): void {
-  if (!draft.profile.agents?.[name]) draft.agents[name] = structuredClone(codingAgents[name]);
+  if (!draft.profile.agents?.[name]) draft.agents[name] = structuredClone(addableAgents[name]);
   for (const tool of agentTools) toggle(draft, state, tool, true);
 }
 
