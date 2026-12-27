@@ -8,7 +8,10 @@ import { voiceRelay } from '../../packages/server/src/bootstrap/voice';
 import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { harness } from './helpers';
 
-test('responsesModel selects the hosted model through voice bootstrap', async () => {
+test.each([
+  { set: 'test-dispatcher', sent: 'test-dispatcher' },
+  { set: undefined, sent: 'gpt-6-luna' },
+])('voice bootstrap sends $sent as the hosted model', async ({ set, sent }) => {
   const config = effectiveConfig(
     [
       {
@@ -23,7 +26,7 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
               adapters: {
                 'gpt-live': {
                   model: 'test-live',
-                  responsesModel: 'test-dispatcher',
+                  ...(set ? { responsesModel: set } : {}),
                 },
               },
             },
@@ -86,7 +89,7 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
     const delegation = requests[0]?.session?.delegation;
     expect(delegation).toMatchObject({
       type: 'responses',
-      responses: { model: 'test-dispatcher' },
+      responses: { model: sent },
     });
     expect(delegation).toHaveProperty(
       'responses.instructions',

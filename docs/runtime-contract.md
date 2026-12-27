@@ -4051,8 +4051,8 @@ then resume the same conversation.
 
 Models offers each voice provider whose required API key is there, so you can
 switch from Gemini Live to GPT-Live and back without editing the profile. While a
-key is missing, the provider has `selectable: false` and `issues` names the key
-and where to enter it, never its value. `PUT /v1/settings/live` answers a switch
+key is missing or cannot be read, the provider has `selectable: false` and
+`issues` names the key and what to do, never its value. `PUT /v1/settings/live` answers a switch
 to that provider with HTTP 400. A new key at the server's local address applies
 without a restart.
 

@@ -113,8 +113,8 @@ export function liveSecrets(
 }
 
 /**
- * One sentence about a required key that a voice adapter lacks: which one and how to enter it,
- * never a value. A source that cannot be read is not reported as a missing key.
+ * One sentence about a required key that a voice adapter lacks or cannot read: which one and what
+ * to do, never a value.
  */
 export async function missingLiveKey(
   profile: Profile,
@@ -126,9 +126,13 @@ export async function missingLiveKey(
     const use = `live.${descriptor.id}.${slot}`;
     const bound = entries.get(use);
     if (!required || !bound) continue;
-    const found = await Promise.resolve()
-      .then(() => bound.open().get(bound.name))
-      .then(Boolean, () => true);
+    let found;
+    try {
+      found = await bound.open().get(bound.name);
+    } catch {
+      // Stores such as 1Password also fail this way for an item that is not there.
+      return `The ${label} could not be read, restore access to it on the server.`;
+    }
     if (found) continue;
     if (bound.store !== 'env') return `Enter the missing ${label} under API keys.`;
     const set = `set ${bound.name} on the server and restart.`;
