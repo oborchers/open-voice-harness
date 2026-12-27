@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The export follows a task to its late result
+
+- The optional [OpenTelemetry export](docs/telemetry.md) now follows a tool call or agent task to the end: the receipt of a server, the finished task, the notice, each delivery attempt, the handover to the voice model, its acknowledgment and a later read. Status polls are not exported.
+- **Renamed for your receiver:** a server that answers with a task handle is now `tool.accepted`. It was `tool.succeeded`, which looked like the end. The result is `task.completed`, `task.failed`, `task.cancelled`, `task.expired` or `task.unknown`.
+- One trace holds all of it, also after a restart. Its ID is computed from the `call_` ID, and an MCP server with diagnostic context gets the same ID in `traceparent`. New attributes: `ovh.stage`, `ovh.task.id`, `ovh.task.kind`, `ovh.message.id`, `ovh.attempt.id`, `ovh.mcp.delivery` and `ovh.fetch.operation.id`.
+- The export stays off unless you switch it on, and carries no texts.
+
 ### A notice is no open task
 
 - `notify` over MCP now returns the finished result with the stored message view, also to a client with MCP Tasks. It no longer returns a task, so Claude Code does not keep "1 MCP task still running" without a call. Read the delivery state with `messages/get` and the ID in `message.id`. `ask` still returns a task.

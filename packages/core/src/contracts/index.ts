@@ -5,6 +5,7 @@ export type * from './live-adapter';
 export { localAttachmentId, parseId } from './ids';
 export { playableMedia } from './media';
 export type { IdTypes } from './ids';
+export { operationTraceId } from './trace-id';
 export type * from './tools';
 export type { McpRuntime, McpTaskPort, McpTaskReceipt, McpTaskTarget, RemoteMcpTask } from './mcp';
 export { mcpGrantLockTimeoutMessage, plainMcpServer } from './mcp';

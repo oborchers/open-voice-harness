@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from 'bun:test';
+import { operationTraceId } from '@ovh/core/contracts';
 import {
   conversationIdKey,
   DiagnosticContext,
@@ -18,11 +19,10 @@ test('one trace per operation, a new span for every attempt', () => {
   expect(context.attempt('call_01HZX3QY8K9V6M2N4P5R7S8T9X').traceId).not.toBe(first.traceId);
 });
 
-test('the trace table stays bounded and a forgotten operation starts a new trace', () => {
-  const context = new DiagnosticContext();
-  const first = context.attempt(call).traceId;
-  for (let index = 0; index < 300; index++) context.attempt(`call_${index}`);
-  expect(context.attempt(call).traceId).not.toBe(first);
+test('the trace of an operation is computed from its ID, so a restart keeps it', () => {
+  const first = new DiagnosticContext().attempt(call).traceId;
+  expect(new DiagnosticContext().attempt(call).traceId).toBe(first);
+  expect(first).toBe(operationTraceId(call)!);
 });
 
 test('an all-zero random value is never used', () => {
@@ -31,7 +31,10 @@ test('an all-zero random value is never used', () => {
     .mockImplementationOnce(<T extends ArrayBufferView | null>(array: T) => array)
     .mockImplementationOnce(<T extends ArrayBufferView | null>(array: T) => array);
   try {
-    expect(new DiagnosticContext().attempt(call).meta.traceparent).not.toMatch(/-0{16}-|-0{32}-/);
+    const unnamed = `call_${'0'.repeat(26)}`;
+    expect(new DiagnosticContext().attempt(unnamed).meta.traceparent).not.toMatch(
+      /-0{16}-|-0{32}-/,
+    );
   } finally {
     spy.mockRestore();
   }

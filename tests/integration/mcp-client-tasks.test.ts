@@ -19,6 +19,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { acknowledgement, answer, taskId, taskServer, type ServerOptions } from './mcp-task-peer';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
 import { client, geminiPeer, provider } from './live-tool-helper';
+import { spansOf, type ExportBody } from './telemetry-helper';
 import { virtualTime } from '../unit/time';
 
 afterEach(() => {
@@ -34,6 +35,7 @@ function setup(
   connection: 'http' | 'stdio' | 'managed' = 'http',
   remoteTime?: ReturnType<typeof virtualTime>,
   serverConfig = '',
+  ownerConfig = '',
 ) {
   const options = workspace(`[profile.approvals]
 mode="auto"
@@ -43,7 +45,7 @@ adapter="gpt-live"
 model="test"
 voice="nuri"
 responsesModel="test"
-`);
+${ownerConfig}`);
   const server = taskServer({
     ...serverOptions,
     ...(remoteTime ? { now: remoteTime.clock.now } : {}),
@@ -1030,6 +1032,50 @@ test(`diagnostic context reaches call, status and cancel requests`, async () => 
   for (const span of spans) expect(observedSpans.has(span)).toBe(true);
   for (const method of ['tools/call', 'tasks/get', 'tasks/cancel'])
     expect(observed.some((item) => item.method === method && item.callId)).toBe(true);
+}, 15000);
+
+test('the exported trace is the one the server got, and keeps the late result after a restart', async () => {
+  const bodies: ExportBody[] = [];
+  const collector = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      bodies.push((await request.json()) as ExportBody);
+      return Response.json({});
+    },
+  });
+  cleanup.push(() => void collector.stop(true));
+  const time = virtualTime();
+  const telemetry = `[server.telemetry]\nenabled=true\nendpoint="${collector.url.origin}"`;
+  const app = setup({}, 'http', time, 'diagnostic_context=true', telemetry);
+  const { connection, receipt } = await ask(app);
+  const callId = receiptId(receipt);
+  const exported = () => spansOf(bodies).map((span) => span.name);
+  await until(() => exported().includes('mcp.dispatch') && exported().includes('tool.accepted'));
+  connection.ws.send(JSON.stringify({ type: 'finish' }));
+  await connection.closed;
+  app.close();
+  app.server.set('completed');
+  app.launch();
+  time.advance(1000);
+  await until(() => exported().includes('task.completed'));
+  const spans = spansOf(bodies);
+  const sent = app.server.metas.find(({ method }) => method === 'tools/call')!.meta['traceparent'];
+  const [, trace, span] = (sent as string).split('-') as [string, string, string];
+  expect(spans.find(({ name }) => name === 'mcp.dispatch')).toMatchObject({
+    traceId: trace,
+    spanId: span,
+  });
+  const own = spans.filter(({ attributes }) =>
+    attributes.some(({ value }) => value.stringValue === callId),
+  );
+  expect(own.map(({ name }) => name)).toContain('task.completed');
+  expect(new Set(own.map(({ traceId }) => traceId))).toEqual(new Set([trace]));
+  expect(exported()).not.toContain('tool.succeeded');
+  expect(app.server.metas.every(({ meta }) => String(meta['traceparent']).includes(trace))).toBe(
+    true,
+  );
+  expect(JSON.stringify(bodies)).not.toContain(answer);
 }, 15000);
 
 test('diagnostic context stays off unless the server enables it', async () => {
