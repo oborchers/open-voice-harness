@@ -1,6 +1,6 @@
 import type { MailboxTaker, Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { AgentTurnInput, TakenAgentTask, Task, TaskId } from '@ovh/core/contracts';
+import type { AgentTurnInput, TakenAgentTask, Task } from '@ovh/core/contracts';
 import type { AgentTasks } from '@ovh/core';
 
 interface TurnPorts {
@@ -16,8 +16,6 @@ interface TurnPorts {
 interface Memory {
   /** Sessions that the person at the desk lets take tasks, as token and holder. */
   listening: Set<string>;
-  /** Background work that already ran when a task was handed over. */
-  background: Map<string, Set<string>>;
   /** The last reply per session, so the same call again gets the same one. */
   replies: Map<string, { request: string; turn: string; task?: TakenAgentTask | undefined }>;
 }
@@ -27,7 +25,6 @@ const memories = new WeakMap<Store, Memory>();
 function memoryOf(store: Store): Memory {
   const memory = memories.get(store) ?? {
     listening: new Set(),
-    background: new Map(),
     replies: new Map(),
   };
   memories.set(store, memory);
@@ -51,14 +48,15 @@ export function agentTurn(ports: TurnPorts) {
       const held = ports.store.mailbox.held(ports.folder, agent, input.holder);
       if (input.event === 'start') {
         if (takes(input)) memory.listening.add(session);
-        else started(ports, held, input);
+        // The command is input of the person too, so it ends what an earlier turn still held.
+        started(ports, held, input);
         return undefined;
       }
       const last = memory.replies.get(session);
       if (last?.request === request && last.turn === input.turn) return last.task;
-      if (!ended(ports, memory, held, input) || !memory.listening.has(session)) return undefined;
+      if (!ended(ports, held, input) || !memory.listening.has(session)) return undefined;
       const task = ports.take(agent, by, input.holder) ?? undefined;
-      if (task) handedOver(ports, memory, task, input);
+      if (task) handedOver(ports, task, input);
       memory.replies.set(session, { request, turn: input.turn, task });
       return task;
     });
@@ -85,21 +83,22 @@ function started(ports: TurnPorts, held: Task[], input: AgentTurnInput): void {
 }
 
 /** Answers the task of this turn. False while the session still works on it. */
-function ended(ports: TurnPorts, memory: Memory, held: Task[], input: AgentTurnInput): boolean {
+function ended(ports: TurnPorts, held: Task[], input: AgentTurnInput): boolean {
   for (const task of held) {
     const id = parseId('task', task.id);
     const turn = task.data.mailbox?.turn;
     if (turn === undefined) continue;
     if (turn !== input.turn) {
       // Its turn is gone, so no later reply can safely be matched to it.
-      if (turn) unanswered(ports, task);
+      if (turn) {
+        ports.agents(task, (agents) => agents.mailbox.turn(id, ''));
+        unanswered(ports, task);
+      }
       continue;
     }
-    if (ports.store.mailbox.asking(task.sessionId, id) || startedWork(memory, id, input))
-      return false;
+    if (ports.store.mailbox.asking(task.sessionId, id) || startedWork(task, input)) return false;
     if (input.text) ports.agents(task, (agents) => agents.report(id, 'completed', input.text));
     else unanswered(ports, task);
-    memory.background.delete(id);
   }
   return true;
 }
@@ -111,22 +110,16 @@ function unanswered(ports: TurnPorts, task: Task): void {
   );
 }
 
-function handedOver(
-  ports: TurnPorts,
-  memory: Memory,
-  taken: TakenAgentTask,
-  input: AgentTurnInput,
-): void {
+function handedOver(ports: TurnPorts, taken: TakenAgentTask, input: AgentTurnInput): void {
   const id = parseId('task', taken.task_id);
   const task = ports.store.record(id) as Task;
-  ports.agents(task, (agents) => agents.mailbox.turn(id, input.turn));
-  memory.background.set(id, new Set(running(input.background)));
+  ports.agents(task, (agents) => agents.mailbox.turn(id, input.turn, running(input.background)));
 }
 
 /** Work that the task itself started, such as a sub-agent or an open question. */
-function startedWork(memory: Memory, id: TaskId, input: AgentTurnInput): boolean {
-  const before = memory.background.get(id);
-  return before !== undefined && running(input.background).some((work) => !before.has(work));
+function startedWork(task: Task, input: AgentTurnInput): boolean {
+  const before = task.data.mailbox?.background ?? [];
+  return running(input.background).some((work) => !before.includes(work));
 }
 
 function running(background = ''): string[] {

@@ -1106,7 +1106,7 @@ export interface TaskData {
   /**
    * Set for a task that a session takes itself: when its waiting ends and which credential took it.
    */
-  mailbox?: {sender: string; until?: string; takenBy?: string; turn?: string};
+  mailbox?: {sender: string; until?: string; takenBy?: string; turn?: string; background?: string[]};
   [k: string]:
     | JsonValue
     | Topic
@@ -1118,7 +1118,7 @@ export interface TaskData {
     | AgentRejectionDetail
     | AgentRejectionCode
     | JsonValue[]
-    | {sender: string; until?: string; takenBy?: string; turn?: string}
+    | {sender: string; until?: string; takenBy?: string; turn?: string; background?: string[]}
     | undefined;
 }
 /**

@@ -25920,9 +25920,15 @@
               },
               "turn": {
                 "type": "string"
+              },
+              "background": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
-            "tsType": "{ sender: string; until?: string; takenBy?: string; turn?: string }",
+            "tsType": "{ sender: string; until?: string; takenBy?: string; turn?: string; background?: string[] }",
             "description": "Set for a task that a session takes itself: when its waiting ends and which credential took it."
           }
         },

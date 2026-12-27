@@ -184,6 +184,35 @@ test('a held task stays answerable after a restart, a new one needs the command 
   expect(f.task(waiting).state).toBe('queued');
 });
 
+test('a task left over a restart never takes the reply to a later one', async () => {
+  const f = mailboxFixture();
+  const left = f.submit('left over a restart');
+  const next = f.submit('taken afterwards');
+  const desk = session(f, 'one');
+  await desk.listen('before');
+  f.restart();
+  await desk.listen('again');
+  expect(f.task(next).state).toBe('running');
+  await desk.start('woken', '<task-notification>');
+  await desk.end('woken', 'Answer for the second one.');
+  expect(f.task(next).state).toBe('completed');
+  expect(f.task(left)).toMatchObject({ state: 'unknown', data: { output: '' } });
+});
+
+test('background work of a task holds its reply back also after a restart', async () => {
+  const f = mailboxFixture();
+  const id = f.submit('two sub-agents');
+  const desk = session(f, 'one');
+  await desk.listen();
+  f.restart();
+  await desk.start('woken', '<task-notification>');
+  await desk.end('woken', 'One is done.', { background: JSON.stringify([{ id: 'second' }]) });
+  expect(f.task(id).state).toBe('unknown');
+  await desk.start('done', '<task-notification>');
+  await desk.end('done', 'Both are done.', { background: '[]' });
+  expect(f.task(id)).toMatchObject({ state: 'completed', data: { output: 'Both are done.' } });
+});
+
 test('applying settings keeps a session listening', async () => {
   const f = mailboxFixture();
   const desk = session(f, 'one');

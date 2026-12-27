@@ -86,11 +86,16 @@ export class TaskMailbox {
     this.arm(id, silenceMs, () => this.silent(id, silenceMs));
   }
 
-  /** The turn whose reply answers the task. Empty when no later reply can. */
-  turn(id: TaskId, turn: string): void {
+  /**
+   * The turn whose reply answers the task, empty when no later reply can, and the background work
+   * that already ran when the task was handed over.
+   */
+  turn(id: TaskId, turn: string, background?: string[]): void {
     const task = this.tasks.task(id);
     const { mailbox } = task.data;
-    if (mailbox) this.tasks.write(id, task.state, { ...task.data, mailbox: { ...mailbox, turn } });
+    if (!mailbox) return;
+    const next = { ...mailbox, turn, ...(background ? { background } : {}) };
+    this.tasks.write(id, task.state, { ...task.data, mailbox: next });
   }
 
   /** The same answer again changes nothing. A different one is refused. */
