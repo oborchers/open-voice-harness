@@ -19,16 +19,19 @@ description: Diagnose a reported Open Voice Harness failure from its session rep
    Inspect `version.json`, `config.json`, `doctor.json`, `events.jsonl`, and
    `records.jsonl`, along with the report. The bundle runs the same connectivity,
    credential, and port checks as `ovh doctor`. It includes no audio files.
-5. Match events by time, sequence, session, and task or call identifier. Start
+5. For one piece of work that did not arrive, run `ovh trace` to find its ID, then
+   `ovh trace <id>`. It reads only, shows no texts, and names the last stored proof
+   and the first missing one. `no evidence` and `not observable` are no success.
+6. Match events by time, sequence, session, and task or call identifier. Start
    with `server.started`, `config.changed`, `provider.opened`, and the earliest
    related error. For a preview marked `truncated`, join the `diagnostic.text`
    entries with the matching `eventSeq` in `part` order. Browser error
    fragments also carry a shared browser error ID and part number.
-6. For startup failures or crashes, inspect `state/server.log` and
+7. For startup failures or crashes, inspect `state/server.log` and
    `state/server.log.1` under the selected configuration directory
    (`~/.ovh` by default). These files cover foreground launches too.
    Use `--log-level debug` on a fresh start to include debug entries.
-7. Classify the result as configuration, unsupported behavior, unconfirmed
+8. Classify the result as configuration, unsupported behavior, unconfirmed
    symptom, reproduced defect, or security concern. Preserve exact errors and
    observations. A queued, handed-off or accepted delivery does not prove the user heard it.
 

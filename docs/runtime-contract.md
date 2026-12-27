@@ -3533,6 +3533,36 @@ to pass. Integration tests exercise both CLI formats and exit codes against a
 database initialized with the current schema and compare its bytes before and
 after reporting.
 
+## Trace of a piece of work
+
+`ovh trace [id] [--json] [--home <path>] [--profile <name>]` shows where work stopped. It
+takes a `call_`, `task_`, `msg_`, `att_`, `req_` or `txt_` ID. Without an ID it lists the
+newest 20 tool calls, without `status` and `conversation_updates`. It only reads the
+runtime database, also while the server runs. It never migrates it: start the server once
+after an update.
+
+The first line names the last proof and the first missing one. Each stage has one word:
+
+| Word             | Meaning                                                   |
+| ---------------- | --------------------------------------------------------- |
+| `confirmed`      | A stored event or record shows it.                        |
+| `open`           | It has not happened yet.                                  |
+| `failed`         | It ended without success.                                 |
+| `no evidence`    | Nothing stored shows whether it happened.                 |
+| `not observable` | The server cannot learn it, such as acceptance on Gemini. |
+
+Only exact IDs in known fields connect events. A handoff to the voice session is local.
+The model accepted a result or a notice only where its acknowledgment is stored, which
+GPT-Live sends for added context and Gemini Live does not send. A direct tool result
+leaves no receipt. A later tool call that names an ID proves the attempt, not that the
+content reached a model. Reading in the inbox proves neither. Audio playback is recorded
+per call and belongs to no single piece of work.
+
+The output holds IDs, tool names, states and times, and no inputs, results, titles or
+conversation text. Events are deleted after 30 days. An older piece of work shows its
+stored end state and says so. The `--json` form carries the same stages with a stable
+`key` for each.
+
 ## Additive backend contracts
 
 The [backend contract](backend-contracts.md) defines optional conversation IDs,

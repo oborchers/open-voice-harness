@@ -1,0 +1,268 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  EffectGate,
+  externalEnvelope,
+  MessageDelivery,
+  Messages,
+  PendingInputs,
+  StateAttention,
+  Store,
+} from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type {
+  ExternalEnvelope,
+  JsonValue,
+  LiveEvent,
+  ProfileText,
+  ToolBoundary,
+} from '@ovh/core/contracts';
+import { FakeLive } from '@ovh/live';
+import { definition, Tools } from '@ovh/tools';
+import { RemoteMcpTasks } from '../../packages/server/src/bootstrap/remote-mcp-tasks';
+import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
+import { recordLiveEvent } from '../../packages/server/src/ingress/relay-output';
+import { VoiceTaskResults } from '../../packages/server/src/ingress/voice-task-results';
+import { openDatabase } from '../../packages/server/src/platform/database';
+import { digest } from './helpers';
+import { virtualTime } from './time';
+
+/** How the fixture's one tool behaves for a call. */
+export type Behavior = 'later' | 'answer' | 'lost' | 'denied' | 'slow';
+
+const target = { server: 'notes', endpoint: 'notes-endpoint', account: 'a', tool: 'ask' };
+
+/**
+ * A working folder with an on-disk database, filled by the runtime's own gate, remote task
+ * poller, messages and delivery. Only the MCP server and the voice provider are made up.
+ */
+export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-trace-'));
+  const home = join(root, 'home');
+  mkdirSync(join(home, 'state'), { recursive: true });
+  const path = join(home, 'state/runtime.sqlite');
+  const time = virtualTime();
+  let next = 0;
+  const ids = { next: (prefix: string) => `${prefix}_${String(++next).padStart(26, '0')}` };
+  const finished = new Map<string, JsonValue>();
+  const behaviors = new Map<string, Behavior>();
+  let store!: Store;
+  let runtime!: ReturnType<typeof process>;
+  const sessionId = (() => {
+    store = new Store(openDatabase(path), time.clock, ids, { digest });
+    return store.resume(root).id;
+  })();
+
+  function process() {
+    const attention = new StateAttention(() => ({ count: 1, summary: '' }));
+    const inputs = new PendingInputs({ store, sessionId, attention, ...time });
+    const messages = new Messages({ store, ids, sessionId, attention, inputs, ...time });
+    const delivery = new MessageDelivery(messages);
+    attention.bindDelivery(delivery);
+    const live = new FakeLive();
+    const injected: string[] = [];
+    live.inject = (envelope: ExternalEnvelope | ProfileText) => {
+      if (typeof envelope !== 'string') injected.push(envelope.id);
+      return true;
+    };
+    const tasks = new RemoteMcpTasks({
+      store,
+      sessionId,
+      ...time,
+      client: () => ({
+        taskAccount: () => target.account,
+        taskEndpoint: () => target.endpoint,
+        getTask: (taskId: string) => {
+          const result = finished.get(taskId);
+          const base = { resultType: 'complete' as const, taskId, ttlMs: null };
+          const at = { createdAt: time.clock.now(), lastUpdatedAt: time.clock.now() };
+          return Promise.resolve({
+            status: 'ok' as const,
+            task:
+              result === undefined
+                ? { ...base, ...at, status: 'working' as const }
+                : { ...base, ...at, status: 'completed' as const, result },
+          });
+        },
+        repeatTask: () => Promise.resolve({ status: 'unavailable' as const }),
+        cancelTask: () => Promise.resolve('ok' as const),
+        redact: (value: unknown) => structuredClone(value) as JsonValue,
+      }),
+    });
+    const observe = (callId: string, reason: string, delivered: string) =>
+      store.recordEvent(sessionId, 'mcp.observation', {
+        callId,
+        server: 'notes',
+        phase: 'call',
+        reason,
+        delivery: delivered,
+      });
+    const boundary: ToolBoundary = {
+      envelope: (input) => externalEnvelope(store, sessionId, input),
+      now: time.clock.now,
+      next: () => ids.next('call'),
+      event: (type, data) => store.recordEvent(sessionId, type, data),
+      before: (callId) =>
+        Promise.resolve(
+          behaviors.get(callId) === 'denied'
+            ? { allowed: false, reason: 'CANARY reason' }
+            : { allowed: true, reason: '' },
+        ),
+    };
+    const registry = new Tools(boundary);
+    const gate = new EffectGate({ store, sessionId, identity: ids, executor: registry, boundary });
+    let behavior: Behavior = 'answer';
+    registry.register(
+      definition('notes__ask', 'Ask', { text: { type: 'string' } }),
+      async (_input, _signal, context) => {
+        const callId = context!.invocationId!;
+        observe(callId, 'dispatch_started', 'unknown');
+        if (behavior === 'lost') {
+          observe(callId, 'timeout', 'unknown');
+          return { status: 'unknown', reason: 'CANARY lost' };
+        }
+        observe(callId, 'response_received', 'responded');
+        if (behavior === 'later') {
+          tasks.prepare(callId, target, { text: 'CANARY input' });
+          const receipt = { taskId: `remote-${callId}`, createdAt: time.clock.now() };
+          tasks.accept(callId, target, { ...receipt, ttlMs: null, pollIntervalMs: 1000 });
+          return { status: 'accepted', callId };
+        }
+        if (behavior === 'slow') await new Promise(() => {});
+        return { text: 'CANARY answer' };
+      },
+    );
+    registry.register(definition('status', 'Read', { id: { type: 'string' } }), () =>
+      Promise.resolve({ text: 'CANARY status' }),
+    );
+    tasks.start(messages, (data) => ({
+      kind: 'image' as const,
+      reference: data,
+      mediaType: 'image/png',
+    }));
+    const results = new VoiceTaskResults({ store, sessionId, live });
+    const playback = new AttentionPlayback({ attention, live });
+    return {
+      attention,
+      messages,
+      delivery,
+      inputs,
+      tasks,
+      gate,
+      results,
+      playback,
+      injected,
+      use(next: Behavior) {
+        behavior = next;
+      },
+      close() {
+        results.close();
+        tasks.close();
+        delivery.close();
+        messages.close();
+        inputs.close();
+        gate.close();
+      },
+    };
+  }
+  runtime = process();
+
+  let provided = 0;
+  const providerGen = () => store.session(sessionId).providerGen;
+  const world = {
+    root,
+    home,
+    path,
+    time,
+    sessionId,
+    get store() {
+      return store;
+    },
+    get runtime() {
+      return runtime;
+    },
+    async tick(ms = 1000) {
+      time.advance(ms);
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    },
+    /** Start a voice call. Its provider connection is recorded as the server records it. */
+    async call(token = 'call') {
+      store.voice.claim(sessionId, { token, callId: token, newStart: true }, digest);
+      store.recordEvent(sessionId, 'provider.opened', { adapter: provider, model: provider });
+      await world.tick(10);
+      runtime.results.start();
+    },
+    hangUp() {
+      store.voice.endCall(sessionId);
+      runtime.results.close();
+    },
+    restart() {
+      runtime.close();
+      store.close();
+      store = new Store(openDatabase(path), time.clock, ids, { digest });
+      runtime = process();
+    },
+    /** A tool call of the model, through the gate that the runtime uses. */
+    async request(
+      behavior: Behavior = 'answer',
+      name = 'notes__ask',
+      input: JsonValue = { text: 'CANARY input' },
+    ) {
+      runtime.use(behavior);
+      let id = '';
+      const stop = store.subscribe((event) => {
+        const data = event.data as { id: string };
+        if (event.type !== 'tool.requested' || id) return;
+        id = data.id;
+        behaviors.set(id, behavior);
+      });
+      const abort = new AbortController();
+      const result = runtime.gate.run(
+        {
+          scope: 'live:provider',
+          providerCallId: `provider-${++provided}`,
+          providerGen: providerGen(),
+          name,
+          input,
+        },
+        () => true,
+        { signal: abort.signal },
+      );
+      if (behavior !== 'slow') await result;
+      else await world.tick(10);
+      stop();
+      return { id, abort, result };
+    },
+    /** The server finishes a remote task, and the poller learns it. */
+    async complete(call: string, text = 'CANARY result') {
+      finished.set(`remote-${call}`, { content: [{ type: 'text', text }] });
+      await world.tick(60_000);
+    },
+    /** The model acknowledges every context it got so far. */
+    acknowledge(ids_: readonly string[] = runtime.injected) {
+      for (const id of ids_) {
+        const event: LiveEvent =
+          provider === 'gemini-live'
+            ? { type: 'injectSent', providerGen: providerGen(), ids: [id], mode: 'spoken' }
+            : { type: 'injectAck', providerGen: providerGen(), id, mode: 'silent' };
+        recordLiveEvent(store, sessionId, event);
+        runtime.playback.event(event);
+      }
+      runtime.injected.length = 0;
+    },
+    announce() {
+      return runtime.playback.inject('pause');
+    },
+    messageOf(call: string) {
+      return runtime.messages.list().find((view) => view.details.originId === call)!.message.id;
+    },
+    taskId: () => parseId('task', ids.next('task')),
+    close() {
+      runtime.close();
+      store.close();
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+  return world;
+}

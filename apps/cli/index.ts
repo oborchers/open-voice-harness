@@ -9,6 +9,7 @@ import {
   trust,
   setSecret,
   report,
+  trace,
   readUsage,
   endCall,
   formatReport,
@@ -53,6 +54,7 @@ Commands:
   doctor                        Check configuration, credentials, connectivity, and ports
   update                        Update an installer-managed archive or show update instructions
   report [session-id]           Report the active call or latest recorded session
+  trace [id] [--json]           Show where the newest tool calls, or one of them, stopped
   usage --from <time> --until <time> [--offset <n>]  Read installation usage as JSON
   call end                      End the running voice call in this home
 
@@ -127,6 +129,11 @@ function printReport(args: string[], cwd: string): void | Promise<void> {
   };
   if (bundle) return exportDiagnosticBundle(options, result, bundle).then(print);
   print();
+}
+function printTrace(args: string[], cwd: string): void {
+  const rest = args.filter((arg) => arg !== '--json');
+  const id = rest[0] && !rest[0].startsWith('--') ? rest.shift() : undefined;
+  console.log(trace(argumentsFor(rest, cwd), id, args.includes('--json')));
 }
 function printUsage(args: string[], cwd: string): void {
   const from = takeValue(args, '--from');
@@ -229,6 +236,8 @@ function runCommand(args: string[]): void | Promise<void> {
       return secretCommand(args);
     case 'report':
       return printReport(args.slice(1), process.cwd());
+    case 'trace':
+      return printTrace(args.slice(1), process.cwd());
     case 'usage':
       return printUsage(args.slice(1), process.cwd());
     case 'call':
@@ -246,9 +255,7 @@ function runCommand(args: string[]): void | Promise<void> {
     case 'setup':
       return setupTerminal(argumentsFor(args.slice(1), process.cwd()));
     case 'update':
-      if (args.length !== 1) throw new Error('Usage: ovh update');
-      console.log(updateInstallation());
-      return;
+      return updateCommand(args);
     case 'doctor':
       return doctor(argumentsFor(args.slice(1), process.cwd())).then((checks) => {
         for (const { status, message } of checks) console.log(`${status} ${message}`);
@@ -258,6 +265,11 @@ function runCommand(args: string[]): void | Promise<void> {
     default:
       return serve(args);
   }
+}
+
+function updateCommand(args: string[]): void {
+  if (args.length !== 1) throw new Error('Usage: ovh update');
+  console.log(updateInstallation());
 }
 
 function printVersion(args: string[]) {

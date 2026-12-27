@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### See where a task stopped
+
+- `ovh trace` lists the newest 20 tool calls with the last stored proof and the first missing one. `ovh trace <id>` shows the whole path of a call, task, message, attempt, request or typed message, also after hangup and restart. It only reads, covers the last 30 days and shows no texts. A missing receipt is shown as missing, not as success. See [trace of a piece of work](docs/runtime-contract.md#trace-of-a-piece-of-work).
+
 ### Tasks, texts and files with a topic
 
 - `agent_submit` and `artifact_create` take the optional `topic` over MCP and REST. The conversation, Tasks, the inbox and the shown text or file show it above the title. A result, and a file that a task returned, show the topic of their task. The model reads it as material. See [topic of a task, a text or a file](docs/backchannel.md#topic-of-a-task-a-text-or-a-file).
