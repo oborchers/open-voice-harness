@@ -212,6 +212,17 @@ function rejection({ rejectionCode, rejectionMessage, rejectionDetail }: AgentRe
     ...(rejectionDetail ? { rejectionDetail: { ...rejectionDetail } } : {}),
   };
 }
+/** The list shows the start of each text. The status of the task holds them whole. */
+function followUps(result: AgentResult, maxText: number) {
+  if (!result.followUps) return {};
+  return {
+    followUps: result.followUps.map((entry) => ({
+      ...entry,
+      text: entry.text.slice(0, maxText),
+      ...(entry.text.length > maxText ? { textTruncated: true } : {}),
+    })),
+  };
+}
 function resultData(result: AgentResult, maxOutput = 2000) {
   const activity = result.activity;
   return {
@@ -228,6 +239,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     ...rejection(result),
     ...(result.ran ? { ran: { ...result.ran } } : {}),
     ...(result.usage ? { usage: { ...result.usage } } : {}),
+    ...followUps(result, maxOutput === 2000 ? Infinity : maxOutput),
     output: result.output.slice(0, maxOutput),
     outputTruncated: result.output.length > maxOutput,
     ...(result.silenceMs === undefined ? {} : { silenceMs: result.silenceMs }),

@@ -166,8 +166,24 @@ export function taskStages(task: Task, evidence: Evidence): Stage[] {
   return [
     stage('submitted', 'task submitted', 'confirmed', { time, detail: task.id }),
     agentStarted(task, evidence, time),
+    ...followedUp(task),
     agentFinished(task, time),
   ];
+}
+
+const followUpStatus = {
+  sending: ['open', 'sent, no answer yet'],
+  accepted: ['confirmed', 'accepted by the agent'],
+  rejected: ['failed', 'not accepted'],
+  unknown: ['no evidence', 'outcome unknown'],
+} as const;
+
+/** When text was added and what became of it, never the text. No follow-up holds up its task. */
+function followedUp(task: Task): Stage[] {
+  return (task.data.followUps ?? []).map(({ time, outcome }) => {
+    const [status, detail] = followUpStatus[outcome];
+    return stage('followUp', 'follow-up', status, { time, detail, settled: true });
+  });
 }
 
 function agentStarted(task: Task, evidence: Evidence, since: string | undefined): Stage {

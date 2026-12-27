@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Add something to a running task
+
+- “Tell it to skip the tests” now reaches a running Claude Code, Codex or Pi task, by voice or typed. It works when the agent's adapter offers the steering extension. The answer says whether the agent accepted the text, refused it or whether that is unknown. An unknown one is never sent again. A finished task takes nothing, and OVH starts no new one. Tasks shows each follow-up with its state, and `ovh trace` its time and outcome without the text. See [follow-ups to a running task](docs/protocol-capabilities.md#follow-ups-to-a-running-task).
+
 ### See where a task stopped
 
 - `ovh trace` lists the newest 20 tool calls with the furthest stored proof and the first missing one. `ovh trace <id>` shows the whole path of a call, task, message, attempt, request or typed message, also after hangup and restart. It shows whether a tool result was sent to the voice model, and for how long a server or agent has not answered. It only reads, covers the last 30 days and shows no texts. A missing receipt is shown as missing, not as success. See [trace of a piece of work](docs/runtime-contract.md#trace-of-a-piece-of-work).

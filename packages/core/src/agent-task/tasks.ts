@@ -15,7 +15,7 @@ import type {
 import { resolveAgentAttachments } from './attachments';
 import { requestCancellation } from './cancellation';
 import { assertChoice, choiceFields, taskChoice } from './model-choice';
-import { forwardFollowUp, steeringBackend } from './follow-up';
+import { forwardFollowUp, steeringBackend, settleUnanswered } from './follow-up';
 import {
   requestFingerprint,
   resumeAgentTask,
@@ -50,6 +50,7 @@ export class AgentTasks extends TaskLifecycle {
     private readonly collaboration: AgentTaskCollaborationPort,
   ) {
     super(ports);
+    settleUnanswered(ports.store, ports.sessionId);
     const snapshot = ports.store.snapshot(ports.sessionId);
     for (const task of snapshot.tasks) {
       if (task.state === 'unknown') continue;
@@ -316,7 +317,10 @@ export class AgentTasks extends TaskLifecycle {
     try {
       await this.target(task.data.agent).backend.cancel(taskId);
     } catch {
-      this.write(taskId, 'unknown', { ...task.data, noticePending: true });
+      // The task can have ended or gained a follow-up while the cancellation was pending.
+      const current = this.task(taskId);
+      if (!terminal(current.state))
+        this.write(taskId, 'unknown', { ...current.data, noticePending: true });
       this.ports.attention.ready('pause');
     }
     return 'requested';
@@ -335,6 +339,8 @@ export class AgentTasks extends TaskLifecycle {
         status: (id) => this.status(id),
         target: (task) => (this.closed ? undefined : this.targets.get(task.data.agent)),
         store: this.ports.store,
+        now: () => this.ports.clock.now(),
+        closed: () => this.closed,
       },
       taskId,
       prompt,

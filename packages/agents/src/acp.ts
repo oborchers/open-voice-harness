@@ -18,9 +18,12 @@ import type {
   TaskId,
   Scheduler,
 } from '@ovh/core/contracts';
+import { InputError } from '@ovh/core/contracts';
 import { AcpRemoteError, AgentRpc, object, text } from './rpc';
 import { AcpRequests } from './requests';
 import { AcpActivity } from './acp-activity';
+import { acpCapabilities } from './acp-capabilities';
+import { AcpSteering } from './acp-steering';
 import { promptContent } from './acp-prompt';
 import {
   AcpSettings,
@@ -34,17 +37,7 @@ import {
 export const codexAcpVersion = '2.13.0';
 export class AcpAgent implements AgentBackend {
   private connectionToken = 0;
-  readonly capabilities = {
-    steer: false,
-    cancel: true,
-    permissions: true,
-    inputRequests: true,
-    recovery: 'lost',
-    protocolRevision: 'acp.v1',
-    effectGuarantee: 'opaque',
-    maxConcurrentTasks: 1,
-    operationIdempotency: { submit: 'connection', steer: 'none', cancel: 'none', answer: 'none' },
-  } as const;
+  readonly capabilities = { ...acpCapabilities, maxConcurrentTasks: 1 } as const;
   backendGen = 0;
   private session = '';
   private startTimeout = 0;
@@ -61,6 +54,7 @@ export class AcpAgent implements AgentBackend {
   private activity: AcpActivity | undefined;
   private settings: AcpSettings | undefined;
   private loading = false;
+  private steering = new AcpSteering(undefined);
   constructor(
     private readonly ports: {
       approvalTarget?: ApprovalTargetResolver;
@@ -123,6 +117,7 @@ export class AcpAgent implements AgentBackend {
     this.requestTimeout = input.requestTimeoutMs ?? 0;
     this.idleTimeout = input.idleTimeoutMs ?? 7_200_000;
     this.backendGen++;
+    this.steering = new AcpSteering(input.operationTimeoutMs);
     const token = ++this.connectionToken;
     const channel = await this.ports.process.open(input, {
       abandoned: () => token !== this.connectionToken,
@@ -154,6 +149,7 @@ export class AcpAgent implements AgentBackend {
   private async initialize() {
     const init = object(await this.rpc.request('initialize', initializeParams, this.startTimeout));
     if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
+    this.steering.observe(init);
     const capabilities = object(init['agentCapabilities']);
     this.ports.capture?.({ phase: 'setup', capabilities });
     return capabilities;
@@ -194,8 +190,14 @@ export class AcpAgent implements AgentBackend {
   attach(_agentId: AgentId, _reference: string): Promise<void> {
     return Promise.reject(new Error('ACP reattachment unavailable'));
   }
-  steer(_taskId: TaskId, _prompt: TaskText): Promise<void> {
-    return Promise.reject(new Error('ACP steering unavailable'));
+  steerable(taskId: TaskId): boolean {
+    return this.steering.offered && this.active === taskId;
+  }
+  /** Added text reaches the running turn. It answers no request and grants nothing. */
+  steer(taskId: TaskId, prompt: TaskText): Promise<void> {
+    if (!this.steerable(taskId)) return Promise.reject(new InputError('Steering unavailable'));
+    this.touch();
+    return this.steering.send(this.rpc, this.session, prompt);
   }
   submit(input: AgentSubmission): AgentAcceptance {
     if (input.agentId !== this.ports.agentId || !this.session) throw new Error('Agent unavailable');
@@ -386,6 +388,11 @@ export class AcpAgent implements AgentBackend {
       this.emit({ type: 'lost', taskId, ...(task.activity ? { activity: task.activity } : {}) });
     }
     this.rpc.close();
+  }
+  /** Closes a finished task's agent without losing the answer to text sent just before. */
+  closeWhenAnswered(): void {
+    if (this.active) this.close();
+    else this.steering.whenAnswered(this.ports.scheduler, () => this.close());
   }
   close(): void {
     if (this.active && this.session) {
