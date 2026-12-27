@@ -265,14 +265,9 @@ model="${model}"
         { name: 'last', direct: liveUpdate ? 'sent' : 'next-call', generic: 'current-call' },
       ],
     });
-    const updates = peer.frames.filter(({ event_type }) => event_type === 'interaction.update');
-    expect(updates).toHaveLength(liveUpdate ? 1 : 0);
-    if (liveUpdate) {
-      const names = updates[0]?.tools?.map(({ name }) => name);
-      expect(names).toContain('a__new');
-      expect(names).toContain('b__echo');
-      expect(names).not.toContain('a__old');
-    }
+    const sent = () => peer.frames.filter(({ event_type }) => event_type === 'interaction.update');
+    // The update reaches the provider over the page, after the reload has answered.
+    for (let i = 0; i < 200 && sent().length < (liveUpdate ? 1 : 0); i++) await Bun.sleep(10);
     expect(peer.frames.filter((frame) => frame.setup)).toHaveLength(1);
     expect(peer.inputs().filter(({ mode }) => mode === 'queue')).toHaveLength(0);
     f.finish();
@@ -286,6 +281,15 @@ model="${model}"
       response: { output: { status: 'succeeded', result: { structuredContent: { tool: 'new' } } } },
     });
     expect(f.calls).toEqual(['new']);
+    // The result came over the same channel, so every earlier update has arrived, also a wrong one.
+    const updates = sent();
+    expect(updates).toHaveLength(liveUpdate ? 1 : 0);
+    if (liveUpdate) {
+      const names = updates[0]?.tools?.map(({ name }) => name);
+      expect(names).toContain('a__new');
+      expect(names).toContain('b__echo');
+      expect(names).not.toContain('a__old');
+    }
   });
 }
 
