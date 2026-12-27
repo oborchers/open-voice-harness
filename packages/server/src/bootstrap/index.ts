@@ -10,6 +10,7 @@ import { remoteOAuth } from './oauth';
 import { discardHearingCapture, startHearingCapture } from '../platform/hearing-capture';
 import { bindPolicy, isLoopback } from '../ingress/security';
 import { configuration } from './configuration';
+import { updatePreviousReleaseFiles } from './previous-release';
 import type { LaunchOptions } from './configuration';
 import { browserLogin } from './browser';
 import { activeRuntime, runtimeRelay } from './active-runtime';
@@ -30,6 +31,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   assertWebBuild();
   const lock = serverLock(options.home ?? globalFolder());
   try {
+    updatePreviousReleaseFiles({ ...options, home: lock.home });
     discardHearingCapture(lock.home);
     const shared = { voiceCache: createVoiceCache(ports.liveModelGet), ...ports };
     return startLocked({ ...options, home: lock.home }, shared, lock);

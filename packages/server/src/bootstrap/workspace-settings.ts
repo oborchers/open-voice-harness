@@ -1,6 +1,7 @@
 import { parseConfig } from '@ovh/core';
 import type { ConfigLayer } from '@ovh/core/contracts';
-import { digest, readLayer, writeLayer } from '../platform/runtime';
+import { digest, writeLayer } from '../platform/runtime';
+import { readOwnLayer } from './previous-release-text';
 
 export type BrowserGroups = {
   live?: unknown;
@@ -32,7 +33,7 @@ export function readWorkspaceSettings(
   warn?: (message: string) => void,
 ): WorkspaceSettings | undefined {
   try {
-    const raw = readLayer(path);
+    const raw = readOwnLayer(path, 'workspace', warn);
     if (raw === undefined) return;
     if (
       !object(raw) ||
@@ -51,9 +52,9 @@ export function readWorkspaceSettings(
       source: raw['source'],
       requiresTrust: raw['requiresTrust'],
       layers: {
-        ...(global === undefined ? {} : { global: parseConfig(global, warn) }),
-        ...(unlock === undefined ? {} : { unlock: parseConfig(unlock, warn) }),
-        ...(project === undefined ? {} : { project: parseConfig(project, warn) }),
+        ...(global === undefined ? {} : { global: parseConfig(global) }),
+        ...(unlock === undefined ? {} : { unlock: parseConfig(unlock) }),
+        ...(project === undefined ? {} : { project: parseConfig(project) }),
       },
       browser: raw['browser'],
     };
