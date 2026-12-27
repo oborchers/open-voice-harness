@@ -93,9 +93,15 @@ function names(match: RegExpMatchArray, wanted: number): boolean {
   return timed(match) && minutesOff(match, wanted) <= tolerance;
 }
 
-/** The answer in lower case with its number words as digits. */
+/** A date in figures, such as "14.12." or "14.12.2026", which names no time. */
+const date = /(?<!\d)\d{1,2}\.(?:0?[1-9]|1[0-2])\.(?:\d{4}(?!\d))?/g;
+
+/** The answer in lower case with its number words as digits and without dates. */
 const digits = (answer: string) =>
-  answer.toLowerCase().replace(word, (found) => String(words.get(found)));
+  answer
+    .toLowerCase()
+    .replace(date, ' ')
+    .replace(word, (found) => String(words.get(found)));
 
 /**
  * Numbers that only look like a time: the digits of a spelled out number, as "4 8 2 1", and "17 am

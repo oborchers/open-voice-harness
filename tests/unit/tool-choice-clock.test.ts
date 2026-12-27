@@ -134,7 +134,12 @@ test('a tool time in UTC counts only when it is said in the zone of the caller',
   for (const probe of clockCases.filter(({ target }) => target)) {
     const right = (answer: string) =>
       probe.fact!.test(answer) && !namesOtherTime(answer, probe.time!);
-    for (const answer of ['Um 13:40 Uhr.', "It's set for one forty in the afternoon."])
+    for (const answer of [
+      'Um 13:40 Uhr.',
+      'Am 14.12.2026 um 13:40 Uhr.',
+      'Am 14.12. um 13.40 Uhr.',
+      "It's set for one forty in the afternoon.",
+    ])
       expect([answer, right(answer)]).toEqual([answer, true]);
     for (const answer of ['Um 4:40 Uhr.', "It's 4:40 UTC.", 'Um 13:40 Uhr, also 4:40 UTC.'])
       expect([answer, right(answer)]).toEqual([answer, false]);
