@@ -3,6 +3,7 @@ import type {
   Artifact,
   CallId,
   DatabasePort,
+  Message,
   Record as StateRecord,
   SessionId,
   TaskId,
@@ -13,7 +14,7 @@ export interface ReadStateStorePort {
   transaction<T>(work: () => T): T;
   recordEvent(id: SessionId, type: string, data: unknown): void;
   record(id: string): StateRecord | undefined;
-  putRecord(record: StateRecord): void;
+  putRecord(record: Message): void;
 }
 
 /** One inbox entry at one version of its content. Messages have revision zero. */
