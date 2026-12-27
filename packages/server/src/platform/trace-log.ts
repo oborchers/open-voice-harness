@@ -23,7 +23,7 @@ export function openTraceLog(path: string) {
     db.close();
     throw error;
   }
-  return { ...records(db), ...events(db), close: () => db.close() };
+  return { ...records(db), ...events(db), ...responses(db), close: () => db.close() };
 }
 
 function records(db: Database) {
@@ -68,9 +68,19 @@ function records(db: Database) {
         session,
         typed,
       ),
-    isRead: (id: string): boolean =>
+    /** A read mark counts for the newest outcome only, as in the inbox. */
+    isRead: (session: SessionId, id: string): boolean =>
       Boolean(
-        db.query(`SELECT 1 FROM inbox_read_preferences WHERE record_id=? AND state='read'`).get(id),
+        db
+          .query(
+            `SELECT 1 FROM inbox_read_preferences WHERE record_id=?2 AND state='read'
+            AND revision>=coalesce((SELECT max(sequence) FROM transcript WHERE session_id=?1
+              AND (json_extract(value,'$.toolEvent.kind')='agent_result'
+                OR (json_extract(value,'$.toolEvent.kind')='task_reply'
+                AND json_extract(value,'$.toolEvent.state') IN ('completed','failed','cancelled','unknown')))
+              AND coalesce(json_extract(value,'$.taskId'),json_extract(value,'$.toolEvent.callId'))=?2),0)`,
+          )
+          .get(session, id),
       ),
   };
 }
@@ -94,15 +104,26 @@ function events(db: Database) {
           )
           .all(JSON.stringify(types), from, JSON.stringify(ids)),
       ),
-    requestOf: (call: string): number | undefined =>
-      (
-        db
-          .query(
-            `SELECT seq FROM events WHERE json_extract(value,'$.type')='tool.requested'
-            AND json_extract(value,'$.data.id')=? ORDER BY seq LIMIT 1`,
-          )
-          .get(call) as { seq: number } | null
-      )?.seq,
+    /**
+     * Where the history of a call begins: its creation, which comes before an approval wait and
+     * before its `tool.requested`. Both are looked up backwards from the newest event.
+     */
+    createdAt: (call: string): number | undefined => {
+      const asked = db
+        .query(
+          `SELECT seq FROM events WHERE json_extract(value,'$.type')='tool.requested'
+          AND json_extract(value,'$.data.id')=? ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(call) as { seq: number } | null;
+      const created = db
+        .query(
+          `SELECT seq FROM events WHERE json_extract(value,'$.type')='record.changed' AND seq<=?
+          AND json_extract(value,'$.data.id')=? AND json_extract(value,'$.data.state')='requested'
+          ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(asked?.seq ?? Number.MAX_SAFE_INTEGER, call) as { seq: number } | null;
+      return created?.seq ?? asked?.seq;
+    },
     seqAt: (time: string): number | undefined =>
       (
         db.query('SELECT seq FROM events WHERE time>=? ORDER BY time,seq LIMIT 1').get(time) as {
@@ -141,18 +162,50 @@ function events(db: Database) {
       }
       return lead;
     },
-    /** The newest tool calls that still have their record, without the calls that only look up. */
+    /** The newest tool calls, without the calls that only look up. Rows keep their order. */
     recentCalls: (limit: number): string[] =>
       (
         db
           .query(
-            `SELECT json_extract(value,'$.data.id') AS id FROM events
-            WHERE json_extract(value,'$.type')='tool.requested'
+            `SELECT id FROM records WHERE kind='call'
               AND json_extract(value,'$.data.name') NOT IN ('status','conversation_updates')
-              AND EXISTS (SELECT 1 FROM records WHERE records.id=json_extract(events.value,'$.data.id'))
-            ORDER BY seq DESC LIMIT ?`,
+            ORDER BY rowid DESC LIMIT ?`,
           )
           .all(limit) as { id: string }[]
       ).map(({ id }) => id),
+  };
+}
+
+function responses(db: Database) {
+  return {
+    /**
+     * When the model began another response in the delegation that asked for a tool, after its
+     * result was stored. Only the two stored IDs connect them.
+     */
+    continuedAfter: (
+      session: SessionId,
+      providerGen: number,
+      response: string,
+      { requested, stored }: { requested: number; stored: number },
+    ): string | undefined => {
+      const same = `session_id=?1 AND json_extract(value,'$.type')='live.providerEvent'
+        AND json_extract(value,'$.providerGen')=?2`;
+      const asked = db
+        .query(
+          `SELECT json_extract(value,'$.data.delegationId') AS id FROM events WHERE ${same}
+          AND seq<?3 AND json_extract(value,'$.data.responseId')=?4
+          AND json_extract(value,'$.data.delegationId') IS NOT NULL ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(session, providerGen, requested, response) as { id: string } | null;
+      if (!asked) return;
+      const next = db
+        .query(
+          `SELECT time FROM events WHERE ${same} AND seq>?3
+          AND json_extract(value,'$.data.delegationId')=?4
+          AND json_extract(value,'$.data.responseId')<>?5 ORDER BY seq LIMIT 1`,
+        )
+        .get(session, providerGen, stored, asked.id, response) as { time: string } | null;
+      return next?.time;
+    },
   };
 }

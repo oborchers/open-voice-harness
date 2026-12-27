@@ -1,6 +1,7 @@
 import type { RuntimeConfig } from '@ovh/core/contracts';
 import { configuration, type LaunchOptions } from './configuration';
 import { liveRegistry } from './live-registry';
+import { clock } from '../platform/runtime';
 import { openTraceLog } from '../platform/trace-log';
 import {
   recentTraces,
@@ -43,13 +44,14 @@ function receiptlessAdapters(
 }
 
 /** The text of `ovh trace`: one piece of work, or the newest ones when no ID is given. */
-export function trace(options: LaunchOptions, id?: string, json = false): string {
+export function trace(options: LaunchOptions, id?: string, json = false, asOf?: string): string {
+  const now = Date.parse(asOf ?? clock.now());
   if (id) {
     const result = read(options, (log, receiptless) => traceWork(log, id, receiptless));
-    return json ? JSON.stringify(result) : formatTrace(result);
+    return json ? JSON.stringify(result) : formatTrace(result, now);
   }
   const results = read(options, (log, receiptless) => recentTraces(log, receiptless));
-  return json ? JSON.stringify(results) : formatList(results);
+  return json ? JSON.stringify(results) : formatList(results, now);
 }
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -61,19 +63,42 @@ function local(time: string): { day: string; clock: string } {
   };
 }
 
-const word = ({ label, status }: Stage) =>
-  status === 'confirmed' ? label : `${label} (${status})`;
-
-function headline({ lastProof, firstMissing }: Trace): string {
-  const at = lastProof?.time ? `, ${local(lastProof.time).clock}` : '';
-  const proof = lastProof ? `Last proof: ${lastProof.label}${at}.` : 'No proof.';
-  return `${proof} ${firstMissing ? `First missing: ${word(firstMissing)}.` : 'Nothing missing.'}`;
+function moment(time: string, now: number): string {
+  const { day, clock: at } = local(time);
+  const today = local(new Date(now).toISOString()).day;
+  return day === today ? at.slice(0, 5) : `${day.slice(5)} ${at.slice(0, 5)}`;
 }
 
-function formatTrace(result: Trace): string {
+function duration(milliseconds: number): string {
+  const minutes = Math.floor(Math.max(0, milliseconds) / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
+}
+
+/** An open stage says for how long, which tells work that hangs from work that runs. */
+function waiting({ since, answered }: Stage, now: number): string | undefined {
+  if (!since) return;
+  const last = answered ? `, last answered ${moment(answered, now)}` : '';
+  return `open for ${duration(now - Date.parse(since))}${last}`;
+}
+
+function word(entry: Stage, now: number): string {
+  if (entry.status === 'confirmed') return entry.label;
+  return `${entry.label} (${waiting(entry, now) ?? entry.status})`;
+}
+
+function headline({ lastProof, firstMissing }: Trace, now: number): string {
+  const at = lastProof?.time ? `, ${local(lastProof.time).clock}` : '';
+  const proof = lastProof ? `Last proof: ${lastProof.label}${at}.` : 'No proof.';
+  const gap = firstMissing ? `First missing: ${word(firstMissing, now)}.` : 'Nothing missing.';
+  return `${proof} ${gap}`;
+}
+
+function formatTrace(result: Trace, now: number): string {
   const lines = [
     [result.id, result.name, ...result.related].join('  '),
-    headline(result),
+    headline(result, now),
     '',
     `Conversation ${result.conversationId}`,
   ];
@@ -81,17 +106,26 @@ function formatTrace(result: Trace): string {
   for (const entry of result.stages) {
     const time = entry.time ? local(entry.time) : undefined;
     if (time && time.day !== day) lines.push(`  ${(day = time.day)}`);
-    const detail = entry.detail ? `  [${entry.detail}]` : '';
+    const facts = [entry.detail, waiting(entry, now)].filter(Boolean).join(', ');
     lines.push(
-      `  ${(time?.clock ?? '').padEnd(10)}${entry.status.padEnd(16)}${entry.label}${detail}`,
+      `  ${(time?.clock ?? '').padEnd(10)}${entry.status.padEnd(16)}${entry.label}${facts ? `  [${facts}]` : ''}`,
     );
   }
-  if (result.notes.length) lines.push('', ...result.notes);
+  const notes = [...pollNote(result, now), ...result.notes];
+  if (notes.length) lines.push('', ...notes);
   return lines.join('\n');
 }
 
-function formatList(results: Trace[]): string {
-  if (!results.length) return 'No tool calls in the last 30 days.';
+function pollNote({ polls }: Trace, now: number): string[] {
+  if (!polls) return [];
+  const { count, first, last } = polls;
+  return [
+    `${count} status poll${count === 1 ? '' : 's'} answered, from ${moment(first, now)} to ${moment(last, now)}.`,
+  ];
+}
+
+function formatList(results: Trace[], now: number): string {
+  if (!results.length) return 'No tool calls.';
   const rows = results.map((result) => {
     const first = result.stages[0]?.time;
     const when = first ? local(first) : undefined;
@@ -100,7 +134,7 @@ function formatList(results: Trace[]): string {
       when ? `${when.day.slice(5)} ${when.clock.slice(0, 5)}` : '',
       result.name,
       result.lastProof?.label ?? 'none',
-      result.firstMissing ? word(result.firstMissing) : 'nothing',
+      result.firstMissing ? word(result.firstMissing, now) : 'nothing',
     ];
   });
   const head = ['ID', 'TIME', 'TOOL', 'LAST PROOF', 'FIRST MISSING'];

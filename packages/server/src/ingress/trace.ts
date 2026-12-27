@@ -10,7 +10,7 @@ import {
 } from './trace-delivery';
 import { findSubject, type Subject, type TraceSource } from './trace-links';
 import { Evidence, fields, stage, type Stage } from './trace-stage';
-import { callStages, replyStage, taskStages } from './trace-work';
+import { callStages, replyStage, taskPolls, taskStages } from './trace-work';
 
 export type { TraceSource } from './trace-links';
 export type { Stage } from './trace-stage';
@@ -25,6 +25,7 @@ export interface Trace {
   firstMissing: Stage | null;
   stages: Stage[];
   notes: string[];
+  polls?: { count: number; first: string; last: string };
 }
 
 const eventTypes = [
@@ -105,7 +106,7 @@ function subjectIds(subject: Subject): string[] {
 
 /** Where to begin reading. Everything about a piece of work comes after it was created. */
 function firstSeq(source: TraceSource, subject: Subject): number {
-  if (subject.call) return source.requestOf(subject.call.id) ?? 0;
+  if (subject.call) return source.createdAt(subject.call.id) ?? 0;
   const created =
     subject.task?.data['createdAt'] ??
     fields(subject.request?.data)['openedAt'] ??
@@ -127,11 +128,12 @@ function assemble(
   if (task) stages.push(...taskStages(task, evidence));
   if (request) stages.push(requestOpened(subject));
   if (call && announced) stages.push(...contextStages(call, evidence, providers));
-  const read = [call?.id, task?.id, ...subject.deliveries.map(({ message }) => message.id)].some(
-    (id) => id !== undefined && source.isRead(id),
-  );
+  const marks = readMarks(source, subject);
   for (const delivery of subject.deliveries)
-    stages.push(...messageStages(delivery, evidence, { providers, read }));
+    stages.push(
+      ...messageStages(delivery, evidence, { providers, read: marks.has(delivery.message.id) }),
+    );
+  const read = marks.size > 0;
   if (request) stages.push(requestAnswered(subject));
   stages.push(...fetchStages(subject, fetchable(subject), evidence, modelAccepted(stages)));
   return {
@@ -142,11 +144,24 @@ function assemble(
     ...summary(stages),
     stages,
     notes: notes(subject, evidence, read),
+    ...pollsOf(subject, evidence),
   };
 }
 
+/** The messages whose content was read. A read outcome covers the newest message about it. */
+function readMarks(source: TraceSource, { sessionId, call, task, deliveries }: Subject) {
+  const isRead = (id: string) => source.isRead(sessionId, id);
+  const marks = new Set<string>(
+    deliveries.map(({ message }) => message.id).filter((id) => isRead(id)),
+  );
+  const newest = deliveries.at(-1)?.message.id;
+  if (newest && [call?.id, task?.id].some((id) => id !== undefined && isRead(id)))
+    marks.add(newest);
+  return marks;
+}
+
 const modelAccepted = (stages: Stage[]) =>
-  stages.some((entry) => /accepted$|Accepted$/.test(entry.key) && entry.status === 'confirmed');
+  stages.some(({ key, status }) => key.endsWith('Accepted') && status === 'confirmed');
 
 function fetchable({ call, task, deliveries }: Subject): Set<string> {
   const ids = [call?.id, task?.id, ...deliveries.map(({ message }) => message.id)];
@@ -167,10 +182,42 @@ function handover(
   }
   if (!call.data.scope.startsWith('live:') || call.data.remoteTask) return [];
   if (!subject.task && subject.deliveries.length) return [];
-  return acceptance(['resultAccepted', 'tool result'], [call.id], evidence, {
-    unobservable: providers.withoutReceipts(call.sessionId, call.data.providerGen),
-    pending: ['requested', 'running', 'waiting_input'].includes(call.state),
+  return [
+    ...acceptance(['resultAccepted', 'tool result'], [call.id], evidence, {
+      unobservable: providers.withoutReceipts(call.sessionId, call.data.providerGen),
+      pending: ['requested', 'running', 'waiting_input'].includes(call.state),
+    }),
+    ...continuation(source, call, evidence),
+  ];
+}
+
+/** A weaker sign than acceptance: the model went on in the same delegation after the result. */
+function continuation(
+  source: TraceSource,
+  call: NonNullable<Subject['call']>,
+  evidence: Evidence,
+): Stage[] {
+  const requested = evidence.all('tool.requested', 'id', call.id)[0];
+  const stored = evidence.all('tool.succeeded', 'id', call.id)[0];
+  const response = askingResponse(call.data.toolRoundId);
+  if (!requested || !stored || !response || call.data.deferred) return [];
+  const time = source.continuedAfter(call.sessionId, call.data.providerGen, response, {
+    requested: requested.seq,
+    stored: stored.seq,
   });
+  if (!time) return [];
+  const detail = 'same delegation, no proof that it used the result';
+  return [stage('continued', 'model continued afterwards', 'confirmed', { time, detail })];
+}
+
+/** The round ID ends with the response that asked for the tool. */
+function askingResponse(round: string | undefined): string | undefined {
+  try {
+    const [, , response] = JSON.parse(round ?? '[]') as unknown[];
+    return typeof response === 'string' ? response : undefined;
+  } catch {
+    return;
+  }
 }
 
 function typedStages(subject: Subject, typed: NonNullable<Subject['typed']>, evidence: Evidence) {
@@ -204,26 +251,25 @@ function requestAnswered({ request }: Subject): Stage {
   return answered(typeof outcome === 'string' ? outcome : undefined, request!.state);
 }
 
-const fetchKeys = new Set(['asked', 'fetched']);
+const outcomes = new Set(['agentFinished', 'finished', 'result', 'reply']);
 
 /**
- * The last proof, and the first gap after it. A later call that only names the work is no step
- * forward, so it counts for the headline only when nothing else waits.
+ * The furthest proof, and the first gap after it. An acceptance by the model is as far as work
+ * gets, so a message about it that was queued afterwards does not count as further.
  */
 function summary(stages: Stage[]): Pick<Trace, 'lastProof' | 'firstMissing'> {
-  const path = gapAfterProof(stages.filter(({ key }) => !fetchKeys.has(key)));
-  return path.firstMissing ? path : gapAfterProof(stages);
-}
-
-function gapAfterProof(stages: Stage[]): Pick<Trace, 'lastProof' | 'firstMissing'> {
-  const proof = stages.reduce(
-    (last, entry, index) => (entry.status === 'confirmed' ? index : last),
-    -1,
-  );
+  const lastWhere = (match: (entry: Stage) => boolean) =>
+    stages.reduce(
+      (last, entry, index) => (entry.status === 'confirmed' && match(entry) ? index : last),
+      -1,
+    );
+  const accepted = lastWhere(({ key }) => key.endsWith('Accepted'));
+  const proof = accepted < 0 ? lastWhere(() => true) : accepted;
   const gap = ({ settled, status }: Stage) => !settled && status !== 'confirmed';
+  // A message about work can arrive while the work itself has no outcome.
   const missing =
     stages.slice(proof + 1).find(gap) ??
-    stages.find((entry) => entry.status === 'failed' && !entry.settled);
+    stages.find((entry) => gap(entry) && (entry.status === 'failed' || outcomes.has(entry.key)));
   return { lastProof: stages[proof] ?? null, firstMissing: missing ?? null };
 }
 
@@ -254,7 +300,6 @@ function notes(subject: Subject, evidence: Evidence, read: boolean): string[] {
   const found: string[] = [];
   if (root && !evidence.history(root).length)
     found.push('Events are deleted after 30 days. Only the stored end state is shown.');
-  if (subject.call) found.push(...polls(subject.call.id, evidence));
   if (read)
     found.push('Marked read in the inbox. That does not show who read it, or that a model got it.');
   if (subject.deliveries.some(({ attempts }) => attempts.some(({ data }) => data.callId)))
@@ -262,14 +307,7 @@ function notes(subject: Subject, evidence: Evidence, read: boolean): string[] {
   return found;
 }
 
-/** Status polls of a remote task, which the client records when diagnostic context is on. */
-function polls(call: string, evidence: Evidence): string[] {
-  const answered = evidence.all('mcp.observation', 'callId', call).filter((event) => {
-    const { phase, reason } = fields(event.data);
-    return phase === 'task' && reason === 'response_received';
-  });
-  if (!answered.length) return [];
-  return [
-    `${answered.length} status polls answered, from ${answered[0]!.time} to ${answered.at(-1)!.time}.`,
-  ];
+function pollsOf({ call }: Subject, evidence: Evidence): Pick<Trace, 'polls'> {
+  const polls = call && taskPolls(call.id, evidence);
+  return polls ? { polls } : {};
 }

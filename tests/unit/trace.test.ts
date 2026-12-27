@@ -2,6 +2,7 @@ import { expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import { conversationId, OperatorInbox } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import { trace } from '@ovh/server';
 import { main } from '../../apps/cli';
 import type { Trace } from '../../packages/server/src/ingress/trace';
@@ -28,7 +29,7 @@ test('a result that arrives after hangup and restart is one chain under its call
     expect(words(result)).toEqual([
       'confirmed: requested',
       'confirmed: started',
-      'confirmed: sent to the MCP server',
+      'confirmed: dispatch to the MCP server started',
       'confirmed: MCP server responded',
       'confirmed: server accepted a task',
       'confirmed: server finished the task',
@@ -38,8 +39,9 @@ test('a result that arrives after hangup and restart is one chain under its call
       'confirmed: named by a later status call',
       'no evidence: what it returned reached the model',
     ]);
-    expect(missing(result)).toBe('open: notice handed to the voice session');
-    expect(result.lastProof?.label).toBe('notice queued');
+    // The later fetch is the furthest step. What it returned has no receipt.
+    expect(result.lastProof?.label).toBe('named by a later status call');
+    expect(missing(result)).toBe('no evidence: what it returned reached the model');
     expect(read(w, w.messageOf(id)).id).toBe(id);
   } finally {
     w.close();
@@ -168,7 +170,77 @@ test('archiving keeps the path, deleting the conversation removes it', async () 
     expect(read(w, id).conversationId).toBe(conversationId(w.sessionId));
     w.store.transaction(() => w.store.conversations.remove(w.sessionId));
     expect(() => trace(options(w), id)).toThrow(`Not found: ${id}`);
-    expect(trace(options(w))).toBe('No tool calls in the last 30 days.');
+    expect(trace(options(w))).toBe('No tool calls.');
+  } finally {
+    w.close();
+  }
+});
+
+test('an accepted result stays the furthest proof, also before its notice was spoken', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const { id } = await w.request('later');
+    await w.complete(id);
+    w.acknowledge();
+    const result = read(w, id);
+    expect(result.lastProof?.label).toBe('result accepted by the model');
+    expect(missing(result)).toBe('open: notice handed to the voice session');
+  } finally {
+    w.close();
+  }
+});
+
+test('an open wait says since when, and when the server last answered', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const { id } = await w.request('later');
+    const open = () => trace(options(w), id, false, w.time.clock.now());
+    await w.tick(4 * 60 * 60 * 1000);
+    expect(open()).toContain('First missing: server finished the task (open for 4 h).');
+    for (const reason of ['response_received', 'response_received'])
+      w.store.recordEvent(w.sessionId, 'mcp.observation', { callId: id, phase: 'task', reason });
+    const answered = w.time.clock.now().slice(11, 16);
+    await w.tick(5 * 60 * 1000);
+    expect(open()).toContain(`(open for 4 h, last answered ${answered}).`);
+    expect(open()).toContain(`2 status polls answered, from ${answered} to ${answered}.`);
+    expect(trace(options(w), undefined, false, w.time.clock.now())).toContain('open for 4 h');
+    await w.tick(3 * 24 * 60 * 60 * 1000);
+    expect(open()).toContain(`open for 3 d, last answered 12-10 ${answered}`);
+  } finally {
+    w.close();
+  }
+});
+
+test('a model that went on after a direct result is a weaker proof than acceptance', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const provider = (responseId: string, delegationId: string) =>
+      w.store.recordEvent(w.sessionId, 'live.providerEvent', {
+        type: 'providerEvent',
+        providerGen: 0,
+        eventType: 'x',
+        responseId,
+        delegationId,
+      });
+    const request = async (response: string) => {
+      provider(response, `delegation-${response}`);
+      const round = JSON.stringify([0, 'provider', response]);
+      return (await w.request('answer', 'notes__ask', { text: 'x' }, round)).id;
+    };
+    const stopped = await request('r1');
+    const wentOn = await request('r2');
+    // The same response again and another delegation are no continuation of the first call.
+    provider('r1', 'delegation-r1');
+    provider('r3', 'delegation-r2');
+    expect(read(w, stopped).stages.map(({ key }) => key)).not.toContain('continued');
+    expect(missing(read(w, stopped))).toBe('no evidence: tool result accepted by the model');
+    const result = read(w, wentOn);
+    expect(result.lastProof?.label).toBe('model continued afterwards');
+    expect(result.firstMissing).toBeNull();
+    expect(words(result)).toContain('no evidence: tool result accepted by the model');
   } finally {
     w.close();
   }
@@ -280,7 +352,11 @@ test('a question and a notice on their own show their delivery and their answer'
 });
 
 const running = { startState: 'confirmed', backendSessionId: 'backend' };
-const submittedBy = (result: Trace) => result.related.find((id) => id.startsWith('task_'))!;
+const submittedBy = (result: Trace) =>
+  parseId(
+    'task',
+    result.related.find((id) => id.startsWith('task_'))!,
+  );
 
 test('an agent task and the call that submitted it are one path', async () => {
   const w = traceWorld();
@@ -345,24 +421,81 @@ test('notices that one receipt covers are accepted together', async () => {
   }
 });
 
-test('an approval that waits, and a task without a call, are traced', async () => {
+test('a call that waits for approval is listed and keeps its history after the answer', async () => {
   const w = traceWorld();
   try {
     await w.call();
+    const waiting = await w.request('approval');
+    expect(trace(options(w))).toContain(waiting.id);
+    expect(missing(read(w, waiting.id))).toBe('open: approval');
+    w.runtime.decide();
+    await waiting.result;
+    expect(words(read(w, waiting.id)).slice(0, 3)).toEqual([
+      'confirmed: requested',
+      'confirmed: approval',
+      'confirmed: started',
+    ]);
+    const refused = await w.request('approval');
+    w.runtime.decide('CANARY no');
+    await refused.result;
+    expect(missing(read(w, refused.id))).toBe('failed: approval');
+  } finally {
+    w.close();
+  }
+});
+
+test('a request that the server refused was not sent', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const { id } = await w.request('refused');
+    expect(missing(read(w, id))).toBe('failed: dispatch to the MCP server started');
+  } finally {
+    w.close();
+  }
+});
+
+test('an agent task without a call is traced', () => {
+  const w = traceWorld();
+  try {
     const id = w.id('task');
     w.task(id, 'queued', { requester: 'token' });
     const result = read(w, id);
     expect(result).toMatchObject({ id, name: 'agent task' });
     expect(missing(result)).toBe('open: agent started');
-    const call = w.id('call');
-    const data = { scope: 'live:provider', providerCallId: 'p', providerGen: 0, input: {} };
-    const record = { id: call, sessionId: w.sessionId, data: { ...data, name: 'write' } };
-    w.store.putRecord({ ...record, state: 'waiting_input' } as never);
-    expect(missing(read(w, call))).toBe('open: approval');
-    w.store.putRecord({ ...record, state: 'denied' } as never);
-    expect(read(w, call).stages.find(({ key }) => key === 'approval')?.status).toBe('failed');
-    w.store.putRecord({ ...record, state: 'succeeded' } as never);
-    expect(words(read(w, call))).toContain('confirmed: approval');
+  } finally {
+    w.close();
+  }
+});
+
+test('a delivered notice hides no unknown outcome, and an old read mark covers no new one', async () => {
+  const w = traceWorld();
+  try {
+    await w.call();
+    const call = await w.request('answer', 'agent_submit', {});
+    const task = submittedBy(read(w, call.id));
+    const outcome = (state: 'unknown' | 'completed') => {
+      w.task(task, state, { ...running, noticePending: true });
+      w.store.transcript(w.sessionId, {
+        role: 'agent',
+        origin: 'agent',
+        hearing: 'uncertain',
+        text: `CANARY ${state}`,
+        taskId: task,
+        toolEvent: { kind: 'agent_result', source: 'worker', tool: 'agent_submit', state },
+      });
+    };
+    outcome('unknown');
+    w.announce();
+    w.acknowledge();
+    expect(missing(read(w, task))).toBe('no evidence: agent finished');
+    w.store.inbox.read.conveyedOutcome(w.sessionId, task, 'agent_result');
+    expect(read(w, task).notes.join(' ')).toContain('Marked read');
+    w.hangUp();
+    outcome('completed');
+    const notices = read(w, task);
+    expect(notices.lastProof?.label).toBe('notice accepted by the model');
+    expect(words(notices)).toContain('confirmed: agent finished');
   } finally {
     w.close();
   }

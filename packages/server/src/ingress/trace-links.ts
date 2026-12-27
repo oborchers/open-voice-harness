@@ -20,13 +20,19 @@ export interface TraceSource {
   submittersOf(session: SessionId, task: string): StateRecord[];
   typed(id: string): { sessionId: SessionId; message: TypedMessage } | undefined;
   typedCalls(session: SessionId, typed: string): StateRecord[];
-  isRead(id: string): boolean;
+  isRead(session: SessionId, id: string): boolean;
   events(types: readonly string[], ids: readonly string[], from: number): Event[];
-  requestOf(call: string): number | undefined;
+  createdAt(call: string): number | undefined;
   seqAt(time: string): number | undefined;
   providerOpened(session: SessionId): Event[];
   batchLead(attempt: string): string;
   recentCalls(limit: number): string[];
+  continuedAfter(
+    session: SessionId,
+    providerGen: number,
+    response: string,
+    seqs: { requested: number; stored: number },
+  ): string | undefined;
 }
 
 export interface Delivery {

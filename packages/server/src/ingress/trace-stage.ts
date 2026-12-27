@@ -10,15 +10,26 @@ export interface Stage {
   status: StageStatus;
   time?: string;
   detail?: string;
+  /** Since when an open stage waits, and when the other side last answered. */
+  since?: string;
+  answered?: string;
   /** Later evidence shows that nothing waits here, so the stage is no gap. */
   settled?: true;
+}
+
+interface StageFacts {
+  time?: string | undefined;
+  detail?: string;
+  since?: string | undefined;
+  answered?: string | undefined;
+  settled?: boolean;
 }
 
 export function stage(
   key: string,
   label: string,
   status: StageStatus,
-  { time, detail, settled }: { time?: string | undefined; detail?: string; settled?: boolean } = {},
+  { time, detail, since, answered, settled }: StageFacts = {},
 ): Stage {
   return {
     key,
@@ -26,6 +37,8 @@ export function stage(
     status,
     ...(time ? { time } : {}),
     ...(detail ? { detail } : {}),
+    ...(since ? { since } : {}),
+    ...(answered ? { answered } : {}),
     ...(settled ? { settled: true as const } : {}),
   };
 }

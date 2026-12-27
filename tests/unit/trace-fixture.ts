@@ -34,7 +34,7 @@ import { virtualTime } from './time';
 type McpResult = Record<string, JsonValue>;
 
 /** How the fixture's one tool behaves for a call. */
-export type Behavior = 'later' | 'answer' | 'lost' | 'denied' | 'slow';
+export type Behavior = 'later' | 'answer' | 'lost' | 'refused' | 'denied' | 'approval';
 
 const target = { server: 'notes', endpoint: 'notes-endpoint', account: 'a', tool: 'ask' };
 
@@ -116,26 +116,43 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
         ),
     };
     const registry = new Tools(boundary);
-    const gate = new EffectGate({ store, sessionId, identity: ids, executor: registry, boundary });
+    let decide: (denial?: string) => void = () => {};
+    const gate = new EffectGate({
+      store,
+      sessionId,
+      identity: ids,
+      executor: registry,
+      boundary,
+      approval: {
+        required: (name) => behavior === 'approval' && name === 'notes__ask',
+        ask: () =>
+          new Promise<string | undefined>((resolve) => {
+            decide = resolve;
+          }),
+      },
+    });
     let behavior: Behavior = 'answer';
     registry.register(
       definition('notes__ask', 'Ask', { text: { type: 'string' } }),
-      async (_input, _signal, context) => {
+      (_input, _signal, context): Promise<McpResult> => {
         const callId = context!.invocationId!;
         observe(callId, 'dispatch_started', 'unknown');
+        if (behavior === 'refused') {
+          observe(callId, 'session_expired', 'not_sent');
+          return Promise.resolve({ status: 'failed', reason: 'CANARY refused' });
+        }
         if (behavior === 'lost') {
           observe(callId, 'timeout', 'unknown');
-          return { status: 'unknown', reason: 'CANARY lost' };
+          return Promise.resolve({ status: 'unknown', reason: 'CANARY lost' });
         }
         observe(callId, 'response_received', 'responded');
         if (behavior === 'later') {
           tasks.prepare(callId, target, { text: 'CANARY input' });
           const receipt = { taskId: `remote-${callId}`, createdAt: time.clock.now() };
           tasks.accept(callId, target, { ...receipt, ttlMs: null, pollIntervalMs: 1000 });
-          return { status: 'accepted', callId };
+          return Promise.resolve({ status: 'accepted', callId });
         }
-        if (behavior === 'slow') await new Promise(() => {});
-        return { text: 'CANARY answer' };
+        return Promise.resolve({ text: 'CANARY answer' });
       },
     );
     registry.register(definition('agent_submit', 'Submit', {}), () => {
@@ -166,6 +183,7 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
       use(next: Behavior) {
         behavior = next;
       },
+      decide: (denial?: string) => decide(denial),
       close() {
         results.close();
         tasks.close();
@@ -218,31 +236,28 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
       behavior: Behavior = 'answer',
       name = 'notes__ask',
       input: JsonValue = { text: 'CANARY input' },
+      toolRoundId?: string,
     ) {
       runtime.use(behavior);
       let id = '';
       const stop = store.subscribe((event) => {
         const data = event.data as { id: string };
-        if (event.type !== 'tool.requested' || id) return;
+        if (event.type !== 'record.changed' || id || !data.id.startsWith('call_')) return;
         id = data.id;
         behaviors.set(id, behavior);
       });
-      const abort = new AbortController();
-      const result = runtime.gate.run(
-        {
-          scope: 'live:provider',
-          providerCallId: `provider-${++provided}`,
-          providerGen: providerGen(),
-          name,
-          input,
-        },
-        () => true,
-        { signal: abort.signal },
-      );
-      if (behavior !== 'slow') await result;
+      const result = runtime.gate.run({
+        scope: 'live:provider',
+        providerCallId: `provider-${++provided}`,
+        providerGen: providerGen(),
+        name,
+        input,
+        ...(toolRoundId ? { toolRoundId } : {}),
+      });
+      if (behavior !== 'approval') await result;
       else await world.tick(10);
       stop();
-      return { id, abort, result };
+      return { id, result };
     },
     /** The server finishes a remote task, and the poller learns it. */
     async complete(call: string, text = 'CANARY result') {

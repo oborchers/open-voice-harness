@@ -12,7 +12,7 @@ export function callStages(call: Call, evidence: Evidence): Stage[] {
   const known = evidence.history(call.id).length > 0;
   const stages = [
     stage('requested', 'requested', 'confirmed', {
-      time: evidence.time('tool.requested', call.id),
+      time: evidence.history(call.id)[0]?.time,
     }),
     ...approval(call, evidence),
   ];
@@ -57,10 +57,13 @@ function dispatch(call: Call, evidence: Evidence): Stage[] {
   if (!seen.length) return [];
   const at = (reason: string) => seen.find((data) => data.reason === reason)?.time;
   const left = at('dispatch_started');
-  const sent = 'sent to the MCP server';
-  if (!left) return [stage('sent', sent, 'failed', { time: at('not_sent'), detail: 'not sent' })];
-  const stages = [stage('sent', sent, 'confirmed', { time: left })];
+  const sent = 'dispatch to the MCP server started';
   const answered = at('response_received');
+  // A refusal after the start proves that the request never arrived.
+  const refused = answered ? undefined : seen.find(({ delivery }) => delivery === 'not_sent');
+  if (!left || refused)
+    return [stage('sent', sent, 'failed', { time: refused?.time, detail: 'not sent' })];
+  const stages = [stage('sent', sent, 'confirmed', { time: left })];
   const label = 'MCP server responded';
   const lost = seen.find((data) => data.delivery === 'unknown' && data.time !== left);
   if (answered) stages.push(stage('response', label, 'confirmed', { time: answered }));
@@ -91,7 +94,9 @@ function remoteTask(call: Call, evidence: Evidence): Stage[] {
   const status = remoteStatus[task.state];
   stages.push(
     stage('finished', 'server finished the task', status, {
-      time: status === 'open' ? undefined : time,
+      ...(status === 'open'
+        ? { since: accepted, answered: taskPolls(call.id, evidence)?.last }
+        : { time }),
       ...(task.state === 'completed' ? {} : { detail: task.state.replace('_', ' ') }),
     }),
   );
@@ -102,6 +107,16 @@ function remoteTask(call: Call, evidence: Evidence): Stage[] {
         : stage('result', 'result stored', 'confirmed', { time }),
     );
   return stages;
+}
+
+/** Answered status polls of a remote task. The client records them with diagnostic context. */
+export function taskPolls(call: string, evidence: Evidence) {
+  const answered = evidence.all('mcp.observation', 'callId', call).filter((event) => {
+    const { phase, reason } = fields(event.data);
+    return phase === 'task' && reason === 'response_received';
+  });
+  if (!answered.length) return;
+  return { count: answered.length, first: answered[0]!.time, last: answered.at(-1)!.time };
 }
 
 const remoteStatus = {
@@ -135,7 +150,7 @@ export function taskStages(task: Task, evidence: Evidence): Stage[] {
   return [
     stage('submitted', 'task submitted', 'confirmed', { time, detail: task.id }),
     agentStarted(task, evidence),
-    agentFinished(task),
+    agentFinished(task, time),
   ];
 }
 
@@ -153,7 +168,7 @@ function agentStarted(task: Task, evidence: Evidence): Stage {
   return stage('agentStarted', label, 'no evidence', { detail: 'the agent did not confirm' });
 }
 
-function agentFinished(task: Task): Stage {
+function agentFinished(task: Task, since: string | undefined): Stage {
   const label = 'agent finished';
   const finished = task.data.finishedAt;
   const time = typeof finished === 'string' ? finished : undefined;
@@ -162,7 +177,10 @@ function agentFinished(task: Task): Stage {
     return stage('agentFinished', label, 'failed', { time, detail: task.state });
   if (task.state === 'unknown')
     return stage('agentFinished', label, 'no evidence', { detail: 'outcome unknown' });
-  return stage('agentFinished', label, 'open', { detail: task.state.replaceAll('_', ' ') });
+  return stage('agentFinished', label, 'open', {
+    since,
+    detail: task.state.replaceAll('_', ' '),
+  });
 }
 
 export function replyStage(typed: TypedMessage): Stage {

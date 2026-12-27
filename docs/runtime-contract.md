@@ -3537,11 +3537,14 @@ after reporting.
 
 `ovh trace [id] [--json] [--home <path>] [--profile <name>]` shows where work stopped. It
 takes a `call_`, `task_`, `msg_`, `att_`, `req_` or `txt_` ID. Without an ID it lists the
-newest 20 tool calls, without `status` and `conversation_updates`. It only reads the
+newest 20 tool calls, without `status` and `conversation_updates`, also calls that wait for
+approval. It only reads the
 runtime database, also while the server runs. It never migrates it: start the server once
 after an update.
 
-The first line names the last proof and the first missing one. Each stage has one word:
+The first line names the furthest proof and the first missing one after it. An open wait
+on a server or an agent says for how long, and when a remote task last answered. Each stage
+has one word:
 
 | Word             | Meaning                                                   |
 | ---------------- | --------------------------------------------------------- |
@@ -3554,7 +3557,8 @@ The first line names the last proof and the first missing one. Each stage has on
 Only exact IDs in known fields connect events. A handoff to the voice session is local.
 The model accepted a result or a notice only where its acknowledgment is stored, which
 GPT-Live sends for added context and Gemini Live does not send. A direct tool result
-leaves no receipt. A later tool call that names an ID proves the attempt, not that the
+leaves no receipt. The weaker stage `model continued afterwards` shows that the model began
+another response in the delegation that asked for the tool, not that it used the result. A later tool call that names an ID proves the attempt, not that the
 content reached a model. Reading in the inbox proves neither. Audio playback is recorded
 per call and belongs to no single piece of work.
 
