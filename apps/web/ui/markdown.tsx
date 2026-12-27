@@ -6,6 +6,7 @@ import { unified } from 'unified';
 import { localAttachmentId, type ArtifactRange } from '@ovh/core/contracts';
 import { Picture } from './attachments';
 import { cn } from './cn';
+import { CodeBlock } from './code-block';
 import { markChanges } from './markdown-marks';
 
 /** One tilde stays literal, because "~5 minutes" means about five minutes. */
@@ -39,7 +40,12 @@ function ScrollTable({ node: _node, ...props }: ComponentProps<'table'> & ExtraP
     </div>
   );
 }
-export const markdownComponents = { a: SafeLink, img: NoImage, table: ScrollTable };
+export const markdownComponents = {
+  a: SafeLink,
+  img: NoImage,
+  pre: CodeBlock,
+  table: ScrollTable,
+};
 
 /** Shows an image of this conversation by its file ID. Any other address stays its description. */
 function ownImage(conversation: string) {

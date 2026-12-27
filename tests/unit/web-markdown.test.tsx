@@ -216,3 +216,44 @@ test('running task output is formatted like the transcript', async () => {
   await press('Tasks');
   expectFormatted(found('aside[aria-label=Tasks]'));
 });
+
+const blocks = '```ts\nconst depot = 1;\n\n```\n\n- Item\n\n  ```\n  Desk ──► Depot\n  ```\n\n```\n```';
+
+test('a code block is a card that names its language, copies and enlarges', async () => {
+  const app = fakes();
+  // The confirmation stays until the test lets its time pass.
+  let passed = () => {};
+  app.ports.env.later = (work) => {
+    passed = work;
+    return () => {};
+  };
+  await render(app);
+  await press('Start conversation');
+  await push(() => app.events().event(spoken(entry(1, 3, 'assistant', blocks))));
+  const cards = [...document.querySelectorAll<HTMLElement>('[role=log] .code-block')];
+  expect(cards.map((card) => found('span.truncate', card).textContent)).toEqual([
+    'ts',
+    'Code',
+    'Code',
+  ]);
+  const press1 = (label: string) =>
+    push(() => found(`button[aria-label="${label}"]`, cards[0]).click());
+
+  // The line break that ends a block is not copied, an empty line before it is.
+  await press1('Copy code');
+  expect(app.env.values.get('clipboard')).toBe('const depot = 1;\n');
+  expect(found('[role=status]', cards[0]).textContent).toBe('Copied');
+  await push(() => passed());
+  expect(found('[role=status]', cards[0]).textContent).toBe('');
+
+  await press1('Enlarge code');
+  const dialog = found('[role=dialog]');
+  expect(found('pre', dialog).textContent).toBe('const depot = 1;\n');
+  expect(document.activeElement).toBe(found('pre', dialog));
+  await push(() => found('button[aria-label=Close]', dialog).click());
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+
+  app.ports.env.copy = () => Promise.reject(new Error('denied'));
+  await press1('Copy code');
+  expect(found('[role=status]', cards[0]).textContent).toBe('Couldn’t copy');
+});

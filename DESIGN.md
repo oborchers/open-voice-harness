@@ -82,6 +82,15 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - A count limit is one short line ("Choose up to 2"). The raw form is not shown.
 - A question with one field of text, with or without choices, can also be answered in the input row. A form with a field that the screen cannot show says "Answer by voice".
 
+### Code blocks
+
+A fenced or indented block of a text is a card of its own. It looks the same in answers, messages of other sessions, texts beside the conversation, task output and the inbox.
+
+- **Head:** the language as the text names it, else "Code", then "Copy code" and "Enlarge code". The icon turns into a check after copying.
+- **Lines:** they never wrap. The block scrolls sideways on its own, so the page never does.
+- **Drawings:** one font for letters, frames, arrows and triangles, and lines close enough that frames connect.
+- **Enlarged:** the block over the whole screen, scrolling in both directions, with "Copy code" and "Close". Escape and the browser's Back close it and nothing under it.
+
 ### Messages from other sessions
 
 A reply of another session and a notice sent from outside read as messages of someone else, never as the assistant's own answer.
