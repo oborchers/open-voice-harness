@@ -287,9 +287,17 @@ test('Gemini Live: a result is offered to the page, which reports what became of
     'name',
     'result',
   ]);
-  f.send({ type: 'tool_result_sent', ...f.generations(), toolResult, sent: false });
-  // A report of a replaced generation counts too.
-  f.send({ type: 'tool_result_sent', ...f.generations(), providerGen: 0, toolResult, sent: true });
+  const reported = f.generations();
+  f.send({ type: 'tool_result_sent', ...reported, toolResult, sent: false });
+  // The session ends and a new one takes its place. A late report of the old one still counts.
+  f.gemini.say('user', 'Still there?');
+  f.gemini.hangUp();
+  f.time.advance(5000);
+  await settle();
+  expect(f.generations().providerGen).toBeGreaterThan(providerGen);
+  const frames = f.gemini.sent.length;
+  f.send({ type: 'tool_result_sent', ...reported, toolResult, sent: true });
+  expect(f.gemini.sent).toHaveLength(frames);
   expect(f.evidence()).toEqual(
     ['offered', 'dropped', 'sent'].map((outcome) => ({
       type: 'toolResultDelivery',
