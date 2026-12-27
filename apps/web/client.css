@@ -652,20 +652,27 @@
 .steps-words > * + * {
   margin-top: 0.35em;
 }
-.markdown .steps-title {
+/* Two classes, so these hold in the text and in the enlarged view alike. */
+.steps .steps-title {
   font-weight: 600;
 }
-.markdown .steps-flows {
+.steps .steps-flows {
   margin-top: 0.6em;
   border-top: 1px solid var(--line);
   padding-top: 0.5em;
+  padding-left: 1.4em;
+  list-style: decimal;
   font-size: 0.875rem;
 }
-.markdown .steps-legend {
+.steps .steps-legend {
   margin-top: 0.5rem;
   color: var(--muted);
   font-size: 0.875rem;
   text-align: center;
+}
+.steps.is-enlarged .steps-controls {
+  top: 0;
+  background: var(--bg);
 }
 @media (prefers-reduced-motion: no-preference) {
   .steps-node[data-fresh] {

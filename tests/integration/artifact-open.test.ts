@@ -100,7 +100,7 @@ test('another agent shows a text at a heading, a passage or a step and changes n
   const { range, time } = first.data.place!;
   expect(text.slice(range!.start, range!.end)).toBe('## Who takes it');
   expect(first).toMatchObject({ state: 'open', data: { revision: 1 } });
-  expect((await s.snapshot()).artifact?.data.place).toEqual(first.data.place!);
+  expect((await s.snapshot()).artifact?.data.place).toEqual(first.data.place);
 
   // The same passage asked again is a new request.
   await Bun.sleep(2);

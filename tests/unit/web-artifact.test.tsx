@@ -623,7 +623,7 @@ test('a passage that was asked for is gone to once and reported as no change', a
 test('a text that came up at a passage does not count as read', async () => {
   const app = fakes();
   const reported: string[] = [];
-  const seen = app.ports.api.inbox.seen;
+  const seen = app.ports.api.inbox.seen.bind(app.ports.api.inbox);
   app.ports.api.inbox.seen = (input) => {
     reported.push(...input.items.map((item) => item.id));
     return seen(input);

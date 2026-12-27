@@ -760,7 +760,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
             : ({ id: '' } as Artifact);
         if (input.action !== 'undo') {
           const stepped = input.step && {
-            data: { ...held!.data, place: { ...held!.data.place, step: input.step } },
+            data: { ...held.data, place: { ...held.data.place, step: input.step } },
           };
           return {
             ...held,

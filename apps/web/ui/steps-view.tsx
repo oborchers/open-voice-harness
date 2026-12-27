@@ -95,6 +95,9 @@ function Stage({ shown, roomy }: { shown: Shown; roomy?: boolean }) {
   const named = step.flows.filter(({ label }) => label);
   return (
     <>
+      <p role="status" className="sr-only">
+        {`Step ${at + 1} of ${diagram.steps.length}: ${step.title}`}
+      </p>
       <StepsPicture diagram={diagram} at={at} play={play} names={!text} roomy={roomy ?? false} />
       {text ? (
         <Words diagram={diagram} step={step} />
@@ -132,6 +135,11 @@ function Enlarged({ shown }: { shown: Shown }) {
       <Dialog.Portal>
         <Dialog.Content
           aria-describedby={undefined}
+          // A focused key would open its tooltip over the picture.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.target as HTMLElement).focus();
+          }}
           // An open tooltip of a key takes Escape for itself, so the view closes on its own.
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
@@ -142,7 +150,7 @@ function Enlarged({ shown }: { shown: Shown }) {
         >
           <Dialog.Title className="sr-only">Diagram</Dialog.Title>
           <div className="min-h-0 flex-1 overflow-y-auto px-4">
-            <div className="steps mx-auto max-w-4xl">
+            <div className="steps is-enlarged mx-auto max-w-4xl pb-4">
               <Controls
                 shown={shown}
                 last={
@@ -180,9 +188,6 @@ function StepsView({ diagram, changed }: { diagram: Steps; changed: boolean }) {
   return (
     <div className="steps" data-changed={changed ? '' : undefined}>
       <Controls shown={shown} last={<Enlarged shown={shown} />} />
-      <p role="status" className="sr-only">
-        {`Step ${at + 1} of ${diagram.steps.length}: ${diagram.steps[at]!.title}`}
-      </p>
       <Stage shown={shown} />
     </div>
   );
