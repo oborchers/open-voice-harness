@@ -6,10 +6,11 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { waveOf } from '../live/pcm-wave';
 import { recordingClient } from '../live/tool-choice/client';
 import type { Utterance } from '../live/tool-choice/cases';
 import { runDisturbed, type Disturbance } from '../live/tool-choice/disturbed';
-import { monthSentence } from '../live/tool-choice/months';
+import { disturbedMonth, monthSentence, monthsIn } from '../live/tool-choice/months';
 import type { ProviderId } from '../live/tool-choice/providers';
 import { answerHz, monthHz } from '../live/tool-choice/replacement-months';
 import type { Behaviour } from '../live/tool-choice/replacement';
@@ -52,6 +53,29 @@ function hearTones(wave: Uint8Array, language: Utterance['language']): string {
   return found.join(' ');
 }
 
+/**
+ * The network goes only once the page has played the month of the disturbance. Captions, which time
+ * the drop, run ahead of the sound, on a slow machine by months. Then a count that starts over is an
+ * allowed repetition.
+ */
+async function droppingWhatWasHeard(url: string, language: Utterance['language']) {
+  const client = await recordingClient(url, (page) => dataPeer(page, { speaks: true }));
+  const heard = async () => {
+    const samples = (await client.capture())?.connections[0]?.samples;
+    return samples ? monthsIn(hearTones(waveOf(samples), language), language) : [];
+  };
+  return {
+    ...client,
+    async drop(ms: number) {
+      // Never heard: drop anyway, and the judgement says what was.
+      const end = performance.now() + 15000;
+      while (!(await heard()).includes(disturbedMonth) && performance.now() < end)
+        await Bun.sleep(25);
+      await client.drop(ms);
+    },
+  };
+}
+
 async function disturb(flow: Disturbance, provider: ProviderId, behaviour: Behaviour) {
   const folder = mkdtempSync(join(tmpdir(), 'ovh-disturbed-'));
   try {
@@ -63,10 +87,8 @@ async function disturb(flow: Disturbance, provider: ProviderId, behaviour: Behav
       folder,
       name: flow,
       transcribe: (wave, language) => Promise.resolve(hearTones(wave, language)),
-      // The stand-in's audio is read for free, so the disturbance binds to what was heard.
-      transcribeRunning: (wave, language) => Promise.resolve(hearTones(wave, language)),
       secret: () => undefined,
-      connect: (url) => recordingClient(url, (page) => dataPeer(page, { speaks: true })),
+      connect: (url) => droppingWhatWasHeard(url, 'de'),
       timing: { ...replacementTiming, readyMs: 20000, maxMs: 15000, quietMs: 2000 },
       maxCostUsd: 0.1,
       replacement: behaviour,

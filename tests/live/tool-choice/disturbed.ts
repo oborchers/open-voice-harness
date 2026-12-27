@@ -42,11 +42,6 @@ interface DisturbedRequest extends CallRequest {
   /** Names the recordings of this run. */
   name: string;
   transcribe: Transcribe;
-  /**
-   * A transcription that costs nothing, as the stand-in's. With it the disturbance also waits until
-   * the page played the month: captions run ahead of the sound, far ahead on a slow machine.
-   */
-  transcribeRunning?: Transcribe;
 }
 
 /** What was heard, transcribed again. */
@@ -102,8 +97,8 @@ function watch(runtime: Runtime, marks: Mark[]): void {
 const playingNow = (marks: Mark[]) =>
   marks.filter(({ what }) => what === 'playing' || what === 'quiet').at(-1)?.what === 'playing';
 
-async function until(done: () => boolean | Promise<boolean>, ms: number): Promise<boolean> {
-  for (const end = performance.now() + ms; !(await done()); await Bun.sleep(25))
+async function until(done: () => boolean, ms: number): Promise<boolean> {
+  for (const end = performance.now() + ms; !done(); await Bun.sleep(25))
     if (performance.now() >= end) return false;
   return true;
 }
@@ -116,15 +111,6 @@ async function playedOut(marks: Mark[], ms: number): Promise<void> {
   }, ms);
 }
 
-/** Whether the page played the month of the disturbance. Always, when only captions can tell. */
-async function played({ language, transcribeRunning }: DisturbedRequest, during: During) {
-  if (!transcribeRunning) return true;
-  const connections = (await during.capture())?.connections;
-  if (!connections) return false;
-  const words = await transcribeRunning(waveOf(between(connections)), language);
-  return monthsIn(words, language).includes(disturbedMonth);
-}
-
 /** Waits for the fourth month and for its sound. False: the answer never got there. */
 async function reach(
   request: DisturbedRequest,
@@ -132,11 +118,10 @@ async function reach(
   marks: Mark[],
   times: Times,
 ): Promise<boolean> {
-  times.reached =
-    (await until(
-      () => monthsIn(during.said(), request.language).includes(disturbedMonth),
-      request.timing.maxMs,
-    )) && (await until(() => played(request, during), request.timing.maxMs));
+  times.reached = await until(
+    () => monthsIn(during.said(), request.language).includes(disturbedMonth),
+    request.timing.maxMs,
+  );
   if (times.reached) times.playing = await until(() => playingNow(marks), playingMs);
   return times.reached;
 }
