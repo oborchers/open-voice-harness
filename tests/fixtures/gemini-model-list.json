@@ -1,0 +1,45 @@
+{
+  "models": [
+    {
+      "name": "models/gemini-live-1",
+      "displayName": "Gemini Live 1"
+    },
+    {
+      "name": "models/gemini-live-duplex-1"
+    },
+    {
+      "name": "models/genie-4"
+    },
+    {
+      "name": "models/gemini-3.1-flash-live-preview",
+      "supportedGenerationMethods": [
+        "bidiGenerateContent"
+      ]
+    },
+    {
+      "name": "models/gemini-3.8-live",
+      "supportedGenerationMethods": [
+        "bidiGenerateContent"
+      ]
+    },
+    {
+      "name": "models/gemini-3.8-live-extended-thinking",
+      "supportedGenerationMethods": [
+        "bidiGenerateContent"
+      ]
+    },
+    {
+      "name": "models/gemini-4-live",
+      "supportedGenerationMethods": [
+        "bidiGenerateContent"
+      ]
+    },
+    {
+      "name": "models/gemini-2.5-flash-native-audio-latest",
+      "supportedGenerationMethods": [
+        "countTokens",
+        "bidiGenerateContent"
+      ]
+    }
+  ]
+}

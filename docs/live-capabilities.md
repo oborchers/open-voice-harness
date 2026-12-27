@@ -239,7 +239,7 @@ calls and reconnect still require a provider acceptance call by the operator.
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
 | Endpoint | [`/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc`][gemini-interactions] | `/v1beta/interactions` and `/v1beta/interactions/{id}:webrtc` |  |
-| Models | [Gemini Live][gemini-live] | gemini-live-1 | Shipped choice and default ([model card][gemini-live-1], checked 2026-12-24). `gemini-4-live` is listed only for the old WebSocket API. OVH does not offer it and reads an old line as `gemini-live-1`. |
+| Models | [`gemini-live-1` and `gemini-live-duplex-1`][gemini-models] over the Live Interactions API | Both, when the key lists them. `gemini-live-1` is the default. Other IDs can be entered by hand. | The model list also names models of the old WebSocket API, which OVH cannot connect to, and names no methods for these two (checked 2026-12-27). `gemini-4-live` is one of the old ones. OVH reads an old line as `gemini-live-1`. Google documents text `input` for `gemini-live-1` only, so on `gemini-live-duplex-1` expect notices and agent results not to reach the running call. OVH has no price or context limit for it and has not measured it. |
 | Transports | [WebRTC and WebSocket][gemini-interactions] | WebRTC | Audio travels between the browser and Google. The page forwards the data channel to OVH, because Google attaches one transport per session. A WebSocket carries only the cancel of a session whose page is gone. |
 | Audio input | [Negotiated media][gemini-interactions] | Negotiated WebRTC track | The browser negotiates media with the provider. No audio passes through OVH, and OVH converts none. |
 | Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Negotiated WebRTC track | The browser plays the negotiated media track. |
@@ -552,6 +552,7 @@ gathering and session startup. Its example uses an application timeout.
 [openai-fork-rtc]: https://developers.openai.com/api/reference/resources/live/subresources/sessions/methods/fork
 [gemini-live]: https://aistudio.google.com/docs/live-api
 [gemini-interactions]: https://aistudio.google.com/docs/live-api/live-interactions
+[gemini-models]: https://aistudio.google.com/docs/live-api/live-interactions#supported-models
 [gemini-tools]: https://aistudio.google.com/docs/live-api/tools
 [search]: web-search.md
 [openai-webrtc]: https://developers.openai.com/api/docs/guides/voice-webrtc?api=live

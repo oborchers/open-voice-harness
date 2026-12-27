@@ -310,6 +310,7 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
                     name: 'models/gemini-future-live',
                     supportedGenerationMethods: ['bidiGenerateContent'],
                   },
+                  { name: 'models/gemini-live-1' },
                 ],
               }
             : {
@@ -336,7 +337,8 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
     expect(gptBlock.issues).toContain(
       'Your account does not list GPT-Live 1.2. Select GPT-Live 1.1 in Settings > Models.',
     );
-    expect(options(result, 'gemini-live')).toEqual(['gemini-future-live']);
+    // Only a documented model is offered. Another listed one can still be entered by hand.
+    expect(options(result, 'gemini-live')).toEqual(['gemini-live-1']);
     expect(calls.filter((name) => name === 'OVH_GPT_CATALOG_FIXTURE')).toHaveLength(1);
     expect(calls.filter((name) => name === 'OVH_GEMINI_CATALOG_FIXTURE')).toHaveLength(2);
     expect(options(result, 'gpt-responses')).toEqual([

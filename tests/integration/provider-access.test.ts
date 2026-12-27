@@ -6,6 +6,7 @@ import type {
   SecretSlotList,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import geminiModelList from '../fixtures/gemini-model-list.json';
 import { cleanup, put, workspace } from './mcp-helpers';
 import { join } from 'node:path';
 import { configuration } from '../../packages/server/src/bootstrap/configuration';
@@ -70,13 +71,7 @@ function fixture(geminiReference: string) {
       if (verdict === 'reject')
         throw new LiveCatalogError(host === 'api.openai.com' ? 401 : 400, true);
       if (verdict === 'forbidden') throw new LiveCatalogError(403);
-      return host === 'api.openai.com'
-        ? { data: [{ id: 'gpt-live-1.1' }] }
-        : {
-            models: [
-              { name: 'models/gemini-live-1', supportedGenerationMethods: ['bidiGenerateContent'] },
-            ],
-          };
+      return host === 'api.openai.com' ? { data: [{ id: 'gpt-live-1.1' }] } : geminiModelList;
     },
   };
   let runtime = start(options, ports);

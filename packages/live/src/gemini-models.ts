@@ -1,5 +1,11 @@
 /** The priced Gemini Live models, the default first. */
 export const geminiModels = ['gemini-live-1'] as const;
+/**
+ * The models Google documents for the Live Interactions API, which this adapter connects to over
+ * WebRTC. Only these are offered; any other ID can be entered by hand. Checked 2026-12-27.
+ * https://aistudio.google.com/docs/live-api/live-interactions#supported-models
+ */
+export const geminiInteractionModels: readonly string[] = [...geminiModels, 'gemini-live-duplex-1'];
 export const geminiContextLimit = 131072;
 /** Google lists it only for the old WebSocket API. */
 export const removedGeminiModel = 'gemini-4-live';
