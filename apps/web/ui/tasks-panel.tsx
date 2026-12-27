@@ -23,6 +23,7 @@ import type { Answer } from './approval-card';
 import { Button } from './button';
 import { Markdown } from './markdown';
 import { SideHead } from './side-area';
+import { Topic } from './topic';
 import { cn } from './cn';
 
 const toneIcons: Record<Tone, LucideIcon> = {
@@ -104,6 +105,7 @@ function TaskCard({
     <details className="group border-b border-line py-1" open={task.tone !== 'done'}>
       <summary className="flex cursor-pointer list-none items-start gap-2 py-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
+          {task.topic && <Topic topic={task.topic} />}
           <span className="block text-sm font-semibold break-words">{task.title}</span>
           <span className="block text-xs text-muted [overflow-wrap:anywhere]">
             {progress(task)}
@@ -179,6 +181,7 @@ function RecordedRows({ rows, visit }: { rows: RecordedActivity[]; visit: Visit 
     <ul>
       {rows.map((row) => (
         <li key={row.id} className="border-b border-line pt-3">
+          {row.topic && <Topic topic={row.topic} />}
           <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.title}</p>
           <p className="text-xs text-muted [overflow-wrap:anywhere]">
             {[row.source, row.status].filter(Boolean).join(' · ')}

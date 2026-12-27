@@ -1,5 +1,5 @@
 import { taskTitle } from '../backend-contracts';
-import { parseId } from '../contracts';
+import { normalizeTopic, parseId } from '../contracts';
 import type {
   AgentAcceptance,
   AgentBackend,
@@ -174,6 +174,7 @@ export class AgentTasks extends TaskLifecycle {
           ...(options?.owner ? { requester: options.owner } : {}),
           createdAt: this.ports.clock.now(),
           title,
+          ...(options?.topic ? { topic: normalizeTopic(options.topic) } : {}),
           output: '',
           attachments,
           noticePending: false,

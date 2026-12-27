@@ -4973,6 +4973,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic", "description": "The sender's name for the subject." },
         "taskId": {
           "$ref": "#/$defs/TaskId"
         },
@@ -8296,6 +8297,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic", "description": "The topic of the task." },
         "readState": { "$ref": "#/$defs/InboxReadState" },
         "readRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "kind": {
@@ -8341,6 +8343,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic", "description": "The sender's name for the subject." },
         "readState": { "$ref": "#/$defs/InboxReadState" },
         "readRevision": {
           "description": "The last version of the text that another sender wrote.",
@@ -9409,6 +9412,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the task and its result. Omit without one."
+        },
         "agent": {
           "type": "string",
           "minLength": 1,
@@ -9530,6 +9537,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the task and its result. Omit without one."
+        },
         "agent": {
           "type": "string",
           "minLength": 1,
@@ -9621,6 +9632,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "The topic of the text, or of the task that returned the file."
+        },
         "id": { "$ref": "#/$defs/ArtifactId" },
         "title": { "type": "string" },
         "revision": { "type": "integer", "minimum": 1 },
@@ -9651,6 +9666,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic", "description": "The sender's name for the subject." },
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
         "text": { "type": "string" },
         "file": {
@@ -9716,6 +9732,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the text or file. Omit without one."
+        },
         "conversation_id": {
           "$ref": "#/$defs/ConversationId",
           "description": "Conversation to show it in, as named in the request."
@@ -10796,6 +10816,7 @@
     "TaskData": {
       "type": "object",
       "properties": {
+        "topic": { "$ref": "#/$defs/Topic", "description": "The sender's name for the subject." },
         "agent": {
           "type": "string",
           "minLength": 1

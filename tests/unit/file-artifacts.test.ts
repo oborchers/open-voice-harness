@@ -49,11 +49,11 @@ test('the model reads the document page by page, and only the whole of it counts
   const s = setup();
   // Neither the summary in a state brief nor the first page is a read.
   expect(briefRefs(s.artifact)).toEqual([]);
-  expect(artifactBrief(s.artifact, true)).toMatchObject({
+  expect(artifactBrief(s.store, s.artifact, true)).toMatchObject({
     file: s.file,
     summary: 'A short summary.',
   });
-  expect(artifactBrief(s.artifact, true)).not.toHaveProperty('text');
+  expect(artifactBrief(s.store, s.artifact, true)).not.toHaveProperty('text');
   const first = s.tool(open(s.artifact.id));
   expect(first).toMatchObject({ fileId: s.file.id, mediaType: 'application/pdf', state: 'open' });
   expect(first['text']).toStartWith('[Page 1]');

@@ -1051,6 +1051,10 @@ export interface Task {
  * via the `definition` "TaskData".
  */
 export interface TaskData {
+  /**
+   * The sender's name for the subject.
+   */
+  topic?: Topic;
   agent: string;
   title: string;
   /**
@@ -1077,6 +1081,7 @@ export interface TaskData {
   resultAttachments?: JsonValue[];
   [k: string]:
     | JsonValue
+    | Topic
     | string
     | AgentExecutionRoute
     | AgentModelChoice
@@ -1200,6 +1205,10 @@ export interface Artifact {
  * via the `definition` "ArtifactData".
  */
 export interface ArtifactData {
+  /**
+   * The sender's name for the subject.
+   */
+  topic?: Topic;
   title: string;
   text: string;
   file?: ArtifactFile;
@@ -3449,6 +3458,10 @@ export interface AgentLaunch {
  * via the `definition` "AgentResult".
  */
 export interface AgentResult {
+  /**
+   * The sender's name for the subject.
+   */
+  topic?: Topic;
   taskId: TaskId;
   state: AgentStatus;
   output: string;
@@ -5317,6 +5330,10 @@ export interface InboxQuestion {
  * via the `definition` "InboxResult".
  */
 export interface InboxResult {
+  /**
+   * The topic of the task.
+   */
+  topic?: Topic;
   readState?: InboxReadState;
   readRevision?: number;
   kind: "result";
@@ -5333,6 +5350,10 @@ export interface InboxResult {
  * via the `definition` "InboxArtifact".
  */
 export interface InboxArtifact {
+  /**
+   * The sender's name for the subject.
+   */
+  topic?: Topic;
   readState?: InboxReadState;
   /**
    * The last version of the text that another sender wrote.
@@ -6199,6 +6220,10 @@ export interface ApprovalModeToolInput {
  */
 export interface ExternalAgentSubmitInput {
   /**
+   * A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the task and its result. Omit without one.
+   */
+  topic?: Topic;
+  /**
    * Name of an agent you are allowed to use.
    */
   agent: string;
@@ -6261,6 +6286,10 @@ export interface ExternalAgentResult {
  * via the `definition` "ExternalAgentSubmitRequest".
  */
 export interface ExternalAgentSubmitRequest {
+  /**
+   * A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the task and its result. Omit without one.
+   */
+  topic?: Topic;
   agent: string;
   prompt: string;
   idempotency_key?: string;
@@ -6305,6 +6334,10 @@ export interface ArtifactFile1 {
  * via the `definition` "ArtifactSummary".
  */
 export interface ArtifactSummary {
+  /**
+   * The topic of the text, or of the task that returned the file.
+   */
+  topic?: Topic;
   id: ArtifactId;
   title: string;
   revision: number;
@@ -6346,6 +6379,10 @@ export interface ArtifactEdit {
  * via the `definition` "ArtifactCreate".
  */
 export interface ArtifactCreate {
+  /**
+   * A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the text or file. Omit without one.
+   */
+  topic?: Topic;
   /**
    * Conversation to show it in, as named in the request.
    */

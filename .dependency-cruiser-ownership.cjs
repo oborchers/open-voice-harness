@@ -122,6 +122,7 @@ const coreOwnership = [
       'conversation-deletion.ts',
       'artifact-deletion.ts',
       'file-deletion.ts',
+      'topics.ts',
       'runtime-composition.ts',
       'runtime-composition-ports.d.ts',
     ],

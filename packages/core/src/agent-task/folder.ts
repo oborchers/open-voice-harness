@@ -34,6 +34,8 @@ export interface TaskSubmissionOptions {
   voiceCallId?: string;
   workingFolder?: string;
   choice?: RequestedChoice;
+  /** The sender's name for the subject. */
+  topic?: string;
 }
 
 export function requestFingerprint(
@@ -49,6 +51,7 @@ export function requestFingerprint(
   if (options?.workingFolder !== undefined) parts.push({ workingFolder: options.workingFolder });
   const choice = namedChoice(options?.choice);
   if (choice) parts.push({ choice: { ...choice } });
+  if (options?.topic !== undefined) parts.push({ topic: options.topic });
   return JSON.stringify(parts);
 }
 

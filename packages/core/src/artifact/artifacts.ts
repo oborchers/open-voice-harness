@@ -7,7 +7,7 @@ import type {
   Record as StateRecord,
   SessionId,
 } from '../contracts';
-import { InputError } from '../contracts';
+import { InputError, normalizeTopic } from '../contracts';
 import { changedRange, replacePassages, type EditProblem, type TextEdit } from './edits';
 import { imageFiles } from './images';
 
@@ -115,13 +115,18 @@ export class Artifacts {
       title: string;
       text: string;
       file?: ArtifactFile;
+      topic?: string;
       changedBy: Author;
       closed?: boolean;
       quiet?: boolean;
     },
   ): Artifact {
-    const { id, title, text, file, changedBy, closed, quiet } = input;
-    const data = { title: heading(title), text, revision: 1, changedBy, ...(file && { file }) };
+    const { id, title, text, file, topic, changedBy, closed, quiet } = input;
+    const data = {
+      ...{ title: heading(title), text, revision: 1, changedBy },
+      ...(file && { file }),
+      ...(topic && { topic: normalizeTopic(topic) }),
+    };
     // The summary of a file is what was read from it, not a text that someone wrote for OVH.
     if (!file) this.checkImages(session, text);
     const updatedAt = this.clock.now();

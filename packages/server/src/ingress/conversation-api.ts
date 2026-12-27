@@ -1,5 +1,5 @@
 import { InputError, localAttachmentId } from '@ovh/core/contracts';
-import { Conflict, conversationId } from '@ovh/core';
+import { artifactTopic, Conflict, conversationId, withTaskTopic } from '@ovh/core';
 import type { Store, TranscriptRequest } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
@@ -104,6 +104,7 @@ function readPage(
   if (artifact) page.artifact = artifact;
   const check = url.searchParams.get('includeAttachmentStatus') === 'true';
   pageFiles(page, store, check ? attachments : undefined);
+  page.entries = page.entries.map((entry) => withTaskTopic(store, entry));
   return Response.json(page, check ? { headers: { 'Cache-Control': 'no-store' } } : undefined);
 }
 
@@ -114,12 +115,16 @@ function readTexts(store: Store, { sessionId }: { sessionId: SessionId }): Respo
     store.inbox.unreadTexts(sessionId, texts.length, 0).map(({ artifactId }) => artifactId),
   );
   const body: ConversationArtifacts = {
-    artifacts: texts.map(
-      ({ id, state, data: { title, revision, changedBy, updatedAt, file } }) => ({
+    artifacts: texts.map((artifact) => {
+      const { id, state, data } = artifact;
+      const { title, revision, changedBy, updatedAt, file } = data;
+      const topic = artifactTopic(store, artifact);
+      return {
         ...{ id, title, revision, changedBy, updatedAt, state, ...(file && { file }) },
+        ...(topic && { topic }),
         unread: unread.has(id),
-      }),
-    ),
+      };
+    }),
   };
   return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
 }

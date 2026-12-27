@@ -5,6 +5,7 @@ import { toolDescription, toolStates } from './tool-groups';
 export interface RecordedActivity {
   id: string;
   title: string;
+  topic?: string;
   source: string | undefined;
   executionRoute?: AgentExecutionRoute;
   status: string;
@@ -35,9 +36,11 @@ export function recordedActivity(items: ThreadItem[]): RecordedActivity[] {
     if (!id) continue;
     const reply = event.kind === 'task_reply' || event.kind === 'agent_result';
     const status = toolStates[event.state];
+    const topic = item.topic ?? rows.get(id)?.topic;
     rows.set(id, {
       id,
       source: event.source,
+      ...(topic ? { topic } : {}),
       ...(event.executionRoute ? { executionRoute: event.executionRoute } : {}),
       title: event.title ?? rows.get(id)?.title ?? toolDescription(event, ''),
       status: event.state === 'running' ? 'Last recorded as running' : status,

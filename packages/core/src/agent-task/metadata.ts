@@ -13,6 +13,7 @@ import type {
 } from '../contracts';
 function taskMetadata(value: Task['data']) {
   return {
+    ...(value.topic ? { topic: value.topic } : {}),
     ...(value.workingFolder ? { workingFolder: value.workingFolder } : {}),
     ...(typeof value['taskGeneration'] === 'number'
       ? { taskGeneration: value['taskGeneration'] }

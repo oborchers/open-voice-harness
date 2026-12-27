@@ -39,6 +39,7 @@ type OutcomeRow = Origin & {
   sequence: number;
   state: 'completed' | 'failed' | 'cancelled' | 'unknown';
   subject: string;
+  topic: string | null;
   period: 'sinceCallEnd' | 'earlier' | 'unclassified';
 };
 type MessageRow = Origin & {
@@ -55,6 +56,7 @@ type ArtifactRow = Origin & {
   id: ArtifactId;
   revision: number;
   subject: string;
+  topic: string | null;
 };
 type NoticeRow = MessageRow & {
   validity: NoticeValidity;

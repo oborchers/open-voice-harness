@@ -154,6 +154,7 @@ async function submitJob(
       ...(input.resume_task_id ? { resume_task_id: input.resume_task_id } : {}),
       ...(input.model ? { model: input.model } : {}),
       ...(input.effort ? { effort: input.effort } : {}),
+      ...(input.topic ? { topic: input.topic } : {}),
     });
     requireCurrent(access);
     const owner = runtime.agentControl;
@@ -166,6 +167,7 @@ async function submitJob(
         owner: access.owner,
         scope,
         choice: { model: input.model, effort: input.effort },
+        ...(input.topic ? { topic: input.topic } : {}),
         ...(previous ? { resumeTaskId: previous.id } : {}),
       },
     );

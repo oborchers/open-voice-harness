@@ -1,5 +1,5 @@
 import type { ArtifactToolPorts } from '@ovh/agents';
-import { artifactRead, type Store } from '@ovh/core';
+import { artifactRead, artifactTopic, type Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { Call, SessionId, Task } from '@ovh/core/contracts';
 import { identity } from '../platform/runtime';
@@ -33,6 +33,7 @@ export function artifactPorts(
   const covered = new Map<string, number>();
   return {
     documentText: ({ data }) => (data.file ? files?.text(session, data.file.id) : undefined),
+    topic: (artifact) => artifactTopic(store, artifact),
     read: (artifact, from, to, length) => {
       const version = `${artifact.id}@${artifact.data.revision}`;
       const before = covered.get(version) ?? 0;

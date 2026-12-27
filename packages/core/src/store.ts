@@ -33,6 +33,7 @@ import type {
 } from './contracts';
 import { ApprovalModes, openRequestRecords } from './request';
 import { storeViews, type StoreViews } from './store-views';
+import { withTaskTopic } from './topics';
 import { noticeIsCurrent } from './message';
 import { CallConnections, type VoiceClaim } from './call';
 import { failedForwards, automaticMessages, automaticRequests, taskNotices } from './sqlite-schema';
@@ -291,7 +292,7 @@ export class Store {
         this.voice.checkpoint(id);
         this.conversation.append(id, input.role, input.text);
       }
-      this.append(session, 'conversation.transcript', 'runtime', [id], entry);
+      this.append(session, 'conversation.transcript', 'runtime', [id], withTaskTopic(this, entry));
       if (opening !== undefined && opening !== this.conversations.openingTitle(id))
         this.append(session, 'conversations.changed', 'runtime', [], {});
       if (entry.toolEvent?.kind === 'agent_result' || entry.toolEvent?.kind === 'task_reply')
