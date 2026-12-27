@@ -3,6 +3,7 @@ import type { MailboxTaker } from '@ovh/core';
 import type { AgentReportInput, AgentReportResult, AgentTakeResult } from '@ovh/core/contracts';
 import { validIdentity, type RequestIdentity } from './credentials';
 import { revoked } from './api-errors';
+import type { MailboxCaller } from './mcp-jobs';
 import { complete, McpError } from './mcp-task';
 import { readJson } from './request-json';
 
@@ -12,8 +13,6 @@ export interface AgentMailbox {
   take(agent: string, by: MailboxTaker, holder: string): AgentTakeResult;
   report(agent: string, input: AgentReportInput): AgentReportResult;
 }
-
-export type MailboxCaller = MailboxTaker & { agent: string };
 
 export const mailboxToolName = (name: unknown): boolean =>
   name === 'agent_take' || name === 'agent_report';
@@ -30,7 +29,7 @@ export function mailboxCaller(
   return { agent, sender: identity.sender, token: jobPrincipal(identity.owner) };
 }
 
-export function mailboxOperation(
+function mailboxOperation(
   mailbox: AgentMailbox,
   caller: MailboxCaller,
   name: unknown,

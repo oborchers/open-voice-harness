@@ -1,5 +1,4 @@
 import { ToolCalls } from '@ovh/core';
-import type { AgentSubmission } from '@ovh/core/contracts';
 import type { ApiOptions } from '../../ingress/api';
 import type { RuntimePorts } from '../conversation-runtime';
 import { bindVoicePorts } from '../conversation-runtime';
@@ -10,14 +9,12 @@ import { runtimeApi, type BrowserResources } from './runtime-api';
 import { prepareConfiguration } from '../prepare-configuration';
 import { agentAdmission } from '../agent-admission';
 import { conversationRuntimes } from '../conversation-runtimes';
-import { messageRouting } from '../message-routing';
-import { agentJobs } from '../agent-jobs';
-import { agentMailbox } from '../agent-mailbox';
 import { assertMailboxKept } from '../mailbox-guard';
 import { clientArtifacts } from '../client-artifacts';
 import { configuredTitles } from '../title-model';
 import { createOwnedRuntime } from './owned-runtime';
 import { fileServices } from './file-services';
+import { deferredServices, sharedServices, type SharedServices } from './shared-services';
 
 /** Validates a configuration now and builds its runtime when called. */
 export function activation(parts: {
@@ -93,6 +90,7 @@ function assembleRuntime(
     current: () => runtimes.id(),
     use: (id, operation) => runtimes.use(id, operation),
   });
+  const deferred = deferredServices(() => services);
   const runtimes = conversationRuntimes({
     store,
     folder: loaded.cwd,
@@ -100,52 +98,14 @@ function assembleRuntime(
     create: (id) =>
       createOwnedRuntime(loaded, { ...voicePorts, ...settings.earcons.callPorts }, store, id, {
         attachments,
-        routing: {
-          voiceTarget: (...args) => routing.voiceTarget(...args),
-          readVoiceStatus: (id) => routing.readVoiceStatus(id),
-          owner: (ownerId) => routing.owner(ownerId),
-          route: (...args) => routing.route(...args),
-          status: (taskId, principal) => routing.status(taskId, principal),
-        },
+        ...deferred,
         artifacts,
         files,
-        mailbox: {
-          agentFor: (sender) => mailbox.agentFor(sender),
-          take: (...args) => mailbox.take(...args),
-          report: (...args) => mailbox.report(...args),
-        },
-        jobs: {
-          external: (taskId) => jobs.external(taskId),
-          submit: (...args) => jobs.submit(...args),
-          read: (...args) => jobs.read(...args),
-          snapshot: (...args) => jobs.snapshot(...args),
-          cancel: (...args) => jobs.cancel(...args),
-        },
       }),
   });
   cleanup.unshift(() => runtimes.close());
-  const routing: ReturnType<typeof messageRouting> = messageRouting({
-    store,
-    folder: loaded.cwd,
-    current: runtimes.id,
-    load: runtimes.load,
-    readVoiceStatus: (id) => runtimes.peek(id)?.audio.voiceStatus,
-    use: runtimes.use,
-  });
-  const jobs = agentJobs({
-    store,
-    folder: loaded.cwd,
-    profile: loaded.config.values.profile,
-    current: runtimes.id,
-    use: runtimes.use,
-  });
-  const mailbox = agentMailbox({
-    store,
-    folder: loaded.cwd,
-    profile: loaded.config.values.profile,
-    use: runtimes.use,
-    ready: (taskId) => admission.ready({ taskId } as AgentSubmission),
-  });
+  const services: SharedServices = sharedServices(loaded, store, runtimes, admission);
+  const { jobs, mailbox } = services;
   const owners = store.remoteMcp.owners(loaded.cwd);
   ToolCalls.interruptOrphans(store, loaded.cwd, [session.id, ...owners]);
   // Waiting tasks keep their deadline, and tasks taken before the restart become unknown.

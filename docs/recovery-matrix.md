@@ -213,3 +213,9 @@ decide whether OVH should initiate paid coordination after hangup and what
 permission and budget would cover it. Also decide how someone should resolve
 remote input or reconcile an unknown outcome when the integration provides no
 answer or recovery operation.
+
+For a **task that a session takes itself** (`backend = "pull"`), a restart keeps
+a waiting task `queued` with its original deadline. A deadline that passed while
+OVH was off fails the task before anyone can take it. A taken task becomes
+`unknown`, is never handed out again, and still accepts the report of its holder.
+[Mailbox cases](../tests/integration/agent-mailbox.test.ts) cover these paths.

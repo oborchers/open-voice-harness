@@ -163,7 +163,7 @@ test('only the one issued token of the agent may take and report', async () => {
   const id = f.submit('secret work');
   expect((await f.post('v1/agents/take', { holder: 'one' }, f.other)).status).toBe(403);
   expect((await f.post('v1/agents/take', { holder: 'one' }, {})).status).toBe(403);
-  const tools = async (headers: Record<string, string>) =>
+  const tools = async (headers: Record<string, string>): Promise<string[]> =>
     ((await rpc(f.app.url, 'tools/list', {}, false, headers)).result['tools'] as { name: string }[])
       .map((tool) => tool.name)
       .filter((name) => name === 'agent_take' || name === 'agent_report');
@@ -219,6 +219,9 @@ test('a waiting task survives a restart, a taken one becomes unknown and takes a
   expect(f.task(held).state).toBe('unknown');
   expect(f.task(waiting).state).toBe('queued');
   expect(await f.busy()).toBe(undefined);
+  // Neither blocks new settings, and applying them keeps both.
+  expect((await f.post('v1/settings/capabilities/apply', {}, {})).status).toBe(200);
+  expect(f.task(waiting).state).toBe('queued');
   expect((await f.report(held, 'one', 'Late but done.')).body).toMatchObject({
     state: 'completed',
   });
@@ -252,7 +255,7 @@ test('a task nobody takes in time fails, also when the time passed while OVH was
   expect(f.task(offline).state).toBe('failed');
 });
 
-test('the waiting time can be switched off', async () => {
+test('the waiting time can be switched off', () => {
   const f = fixture({ agent: 'waitTimeoutMs=0' });
   const id = f.submit('patient');
   expect(f.task(id).data['mailbox']).toEqual({});
@@ -280,6 +283,16 @@ test('waiting tasks do not make a sender ambiguous, and the holder writes about 
     sender: 'desk',
   });
   expect(plain.status).toBe(200);
+});
+
+test('a token revoked while the task waits takes nothing', async () => {
+  const f = fixture();
+  const id = f.submit('for the new token');
+  const [entry] = listTokens(f.options).filter((token) => token.sender === 'desk');
+  revokeToken(f.options, entry!.id);
+  expect((await f.post('v1/agents/take', { holder: 'one' }, f.desk)).status).toBe(401);
+  expect(f.task(id).state).toBe('queued');
+  expect(await f.take('one', f.bearer('desk'))).toMatchObject({ task_id: id });
 });
 
 test('the holder of another program’s task writes to it, and the user can read that', async () => {

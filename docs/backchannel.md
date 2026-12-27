@@ -863,6 +863,65 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
    `accepted`. Ein grüner Abspielpuffer oder vollständiger Text darf daraus
    keine weitere Stufe machen.
 
+## Tasks a session takes itself
+
+An agent with `backend = "pull"` has no process. A session that already runs
+takes its tasks from OVH and answers them. Each one stays an ordinary Agent task.
+
+```toml
+[profile.agents.desk]
+backend = "pull"
+# sender = "desk"           # the token name that takes the tasks; default: the agent name
+# waitTimeoutMs = 86400000  # how long a task may wait; 0 switches the deadline off
+# idleTimeoutMs = 7200000   # silence after which OVH asks whether to cancel; 0 switches it off
+```
+
+Create the token with `ovh token create desk`. Two pull agents cannot share a
+sender. **The task text comes from the voice conversation and reaches the session
+like a request. It grants no permission, but a session that runs without
+permission prompts carries it out unasked.** Whoever holds the token can read
+the tasks of this agent and report results for them. Revoking it takes effect at once.
+
+| MCP tool       | Route                    | Input                                  | Result            |
+| -------------- | ------------------------ | -------------------------------------- | ----------------- |
+| `agent_take`   | `POST /v1/agents/take`   | `holder`                               | `task` or `null`  |
+| `agent_report` | `POST /v1/agents/report` | `task_id`, `holder`, `outcome`, `text` | `state`, `output` |
+
+Only an issued token whose name is the sender of the agent can call them. The
+loopback listener without a token, the token from the environment and OAuth
+clients cannot. Two tokens with that name get HTTP 403 until one is revoked.
+
+`holder` is a stable ID of the session, 1 to 200 characters. It is no secret.
+Taking returns the oldest waiting task of the agent in the working folder: its
+ID, conversation, text, file IDs, topic and creation time. A session holds one
+task, so taking again returns the same one. Fetch files with `file_download`.
+With `[profile.agent_jobs].require_idle_voice`, a task of another program is not
+handed out while a call runs.
+
+Report `completed`, `failed` or `unknown` once. The same report again returns
+the stored state. Another result for a finished task is refused with HTTP 409,
+and another holder gets 404.
+
+| Situation                    | State                                       |
+| ---------------------------- | ------------------------------------------- |
+| Waits for a session          | `queued`; survives restart and new settings |
+| Taken                        | `running`                                   |
+| Nobody took it in time       | `failed`; nothing was started               |
+| Cancelled while it waits     | `cancelled`                                 |
+| Cancelled after it was taken | `unknown`; OVH cannot stop the session      |
+| Restart after it was taken   | `unknown`                                   |
+| Silent for `idleTimeoutMs`   | stays `running`; OVH says once that it is   |
+
+A late report of the holder replaces `unknown`. A taken or unknown task is never
+handed out again. If the reply to `agent_take` is lost, the same `holder` gets the
+same task by taking again.
+
+The holder may use `notify`, `ask` and `voice_status` with the `task_id`, also for
+a task that another program submitted. It cannot answer approvals or read the
+conversation. A waiting task does not count as running work, so it does not hold
+a call open or block new settings. New settings that remove or change the agent
+of a waiting or taken task are refused.
+
 ## Agent jobs
 
 Work submission uses the same durable tasks as voice submission. It is separate

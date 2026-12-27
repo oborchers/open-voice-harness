@@ -13,6 +13,11 @@ Agents are the executing backends configured in `profile.agents` and exposed
 through `AgentBackend` and `agent_submit`. The Dispatcher chooses an Agent tool;
 it is separate from the Agent's own model. The Effect gate owns local effects.
 
+An agent with `backend = "pull"` is the exception without a process: a session
+[takes its tasks and reports them](backchannel.md#tasks-a-session-takes-itself).
+The task service keeps their whole state, so the backend submits, observes and
+steers nothing.
+
 ## Identity and persistence
 
 | Identity                           | Owns                                                        |

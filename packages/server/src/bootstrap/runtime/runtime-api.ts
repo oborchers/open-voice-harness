@@ -36,16 +36,18 @@ export interface BrowserResources {
   settings: ReturnType<typeof configuredLiveSettings>;
 }
 
+type SharedParts = {
+  base: ApiOptions;
+  jobs: AgentJobs;
+  mailbox: AgentMailbox;
+  artifacts: ClientArtifacts;
+};
+
 export function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
-  {
-    base,
-    jobs,
-    mailbox,
-    artifacts,
-  }: { base: ApiOptions; jobs: AgentJobs; mailbox: AgentMailbox; artifacts: ClientArtifacts },
+  { base, artifacts, ...services }: SharedParts,
   access: BrowserResources,
 ) {
   const { store, origins } = base;
@@ -88,8 +90,7 @@ export function runtimeApi(
         call: import('@ovh/core/contracts').CallId,
       ) => runtimes.use(id, (runtime) => runtime.endRemoteTask(call)),
     },
-    jobs,
-    mailbox,
+    ...services,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>

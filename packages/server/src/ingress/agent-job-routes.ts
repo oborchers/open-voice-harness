@@ -11,6 +11,7 @@ import {
 } from './credentials';
 import { readJson } from './request-json';
 import { agentJobApi } from './agent-job-api';
+import { mailboxRoute, type AgentMailbox } from './mailbox-api';
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 
@@ -44,11 +45,14 @@ export async function acceptAgentEvent(
   );
 }
 
-export function jobsRoute(
+/** The task operations of an outside program and of a session that takes tasks. */
+export async function jobsRoute(
   request: Request,
-  options: { jobs?: AgentJobs },
+  options: { jobs?: AgentJobs; mailbox?: AgentMailbox },
   identity: RequestIdentity,
 ) {
+  const taken = await mailboxRoute(request, options.mailbox, identity);
+  if (taken) return taken;
   const access = jobCredential(identity);
   return agentJobApi(request, {
     ...(options.jobs ? { jobs: options.jobs } : {}),

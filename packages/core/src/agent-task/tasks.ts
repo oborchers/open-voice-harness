@@ -43,8 +43,15 @@ import type {
   TaskLaunch,
 } from './ports';
 import { activityData } from './presentation';
-import { inspectTarget, type Target } from './target';
+import { inspectTarget, optionalTarget, taskSender, type Target } from './target';
 import { agentCallTranscript } from './transcript';
+
+function submittedBy({ owner, topic }: TaskSubmissionOptions = {}) {
+  return {
+    ...(owner ? { requester: owner } : {}),
+    ...(topic ? { topic: normalizeTopic(topic) } : {}),
+  };
+}
 
 export class AgentTasks extends TaskLifecycle {
   private readonly mailbox: TaskMailbox;
@@ -95,10 +102,7 @@ export class AgentTasks extends TaskLifecycle {
       startTimeoutMs: options?.startTimeoutMs ?? 30_000,
       executionRoute: options?.executionRoute ?? 'unknown',
       model: options?.model,
-      ...(options?.check ? { check: options.check } : {}),
-      ...(options?.runsChoice ? { runsChoice: options.runsChoice } : {}),
-      ...(options?.workingFolders ? { workingFolders: options.workingFolders } : {}),
-      ...(options?.mailbox ? { mailbox: options.mailbox } : {}),
+      ...optionalTarget(options),
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
     this.targets.set(name, target);
@@ -187,12 +191,10 @@ export class AgentTasks extends TaskLifecycle {
           agentId: target.id,
           agent: name,
           executionRoute,
-          // A waiting task belongs to no sender yet; taking it records one.
-          ...(target.mailbox ? {} : { principal: target.principal }),
-          ...(options?.owner ? { requester: options.owner } : {}),
+          ...taskSender(target),
+          ...submittedBy(options),
           createdAt: this.ports.clock.now(),
           title,
-          ...(options?.topic ? { topic: normalizeTopic(options.topic) } : {}),
           output: '',
           attachments,
           noticePending: false,
