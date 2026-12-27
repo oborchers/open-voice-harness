@@ -3,8 +3,12 @@
 ## Unreleased
 
 - **`ovh setup` offers the key from your environment.** With `OPENAI_API_KEY` or `GEMINI_API_KEY` set, it asks to use it for the service you chose, like the setup page. It saves the name of the variable, never the value, so set the variable wherever you start OVH.
+
 - **Settings shows a provider's note only for that provider.** With Gemini Live, Models no longer shows how to configure GPT-Live. GPT-Live stays listed as unavailable until it is configured.
+
 - **Unpacking a locally built archive on Linux no longer prints tar warnings.** An archive built on a Mac carried macOS file attributes.
+
+- **The release check watches more of a call.** A change to how transcripts and provider failures of a call are handled, how a call is restored or ends, or how the page loads audio, plays the ready sound, recovers audio and mutes the microphone now makes the recorded results stale. Before, such a change left them valid. See [release check](docs/release-live-check.md).
 
 - **After a lost connection, the answer should no longer skip a sentence.** With GPT-Live 1.2 the answer could go on with May although you last heard the fourth month begin. The text runs ahead of the sound, so OVH now takes the start two seconds earlier and tells the model more plainly to begin there. You may hear the last sentence twice. A custom `profile.strings.resume_unheard` stays as it is.
 

@@ -67,7 +67,8 @@ part of the checksum. The files are listed in
 [`release-checksum.ts`](../scripts/release-checksum.ts). Every change of a listed file counts, also
 of a comment or a settings label in it. The list is explicit: records of the core store that fill a
 state brief, other server wiring and updated dependencies are not covered. Run the check again after
-such a change.
+such a change. A test follows the run-time imports of the `call` and `connection` files. It fails for
+a server ingress or web platform file that is neither listed nor left out with a reason.
 
 ## Before a version
 
