@@ -282,12 +282,6 @@ function finishAgents(
 async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskId) {
   const target = { task_id: taskId, conversation_id: conversationId(a), sender: 'Worker' };
   const notices = { ...target, priority: 'pause' };
-  await send(
-    app,
-    'notify',
-    { ...notices, shared_topic: 'location', text: 'Task-only source' },
-    400,
-  );
   for (let n = 0; n < 20; n++)
     await send(app, 'notify', {
       ...notices,
@@ -890,18 +884,18 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       const privateNotice = await send(app, 'notify', { ...notice, text: privateText });
       const unrelated = await send(app, 'notify', {
         ...notice,
-        shared_topic: 'recipes',
+        topic: 'recipes',
         text: unrelatedText,
       });
       const previous = await send(app, 'notify', {
         ...notice,
-        shared_topic: 'location',
+        topic: 'location',
         key: 'city',
         text: 'Today in Bonn.',
       });
       const current = await send(app, 'notify', {
         ...notice,
-        shared_topic: 'location',
+        topic: 'location',
         key: 'city',
         text: 'Today in Mainz.',
       });
@@ -1100,7 +1094,7 @@ test('inbox rechecks withdrawal, sender credential and working folder at the sou
   const shared = await send(app, 'notify', {
     sender: 'Worker',
     text: 'Today in Mainz.',
-    shared_topic: 'location',
+    topic: 'location',
     priority: 'silent',
   });
   const remoteFolder = app.runtime.store.create(app.options.root);

@@ -118,6 +118,8 @@ export class ModelHistory {
       expiresAt,
       noticeInvalidation,
       files,
+      topic,
+      context,
     } = source ?? {};
     return {
       messageId,
@@ -129,6 +131,8 @@ export class ModelHistory {
       expiresAt,
       noticeInvalidation,
       validity,
+      topic,
+      context,
       quote,
       files,
       ...(source?.originId?.startsWith('txt_') && {

@@ -111,6 +111,8 @@ function renderContribution(contribution: TranscriptEntry[]): string {
   const missing = !text && !first.toolEvent && !attachments.length;
   return [
     heading,
+    first.topic ? `Topic: ${line(first.topic)}` : '',
+    first.context ? `Context: ${line(first.context)}` : '',
     text ? literal(text) : '',
     ...toolDetails(first),
     ...attachments,

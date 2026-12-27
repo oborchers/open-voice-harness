@@ -18089,10 +18089,26 @@
           "message_id"
         ]
       },
+      "Topic": {
+        "type": "string",
+        "maxLength": 80,
+        "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+        "description": "A sender's short, stable name for a subject, on one line."
+      },
       "NotifyInput": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+          },
           "text": {
             "type": "string",
             "minLength": 1
@@ -18120,12 +18136,6 @@
             "exclusiveMinimum": 0,
             "maximum": 2592000,
             "description": "Notice validity in seconds from first acceptance. If omitted, the notice has no time limit."
-          },
-          "shared_topic": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160,
-            "description": "Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable."
           },
           "only_if_active": {
             "type": "boolean",
@@ -18158,6 +18168,16 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+          },
           "question": {
             "type": "string",
             "minLength": 1
@@ -18219,16 +18239,21 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The sender's name for the subject."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "The sender's sentence about where the subject stands."
+          },
           "type": {
             "enum": [
               "notify",
               "ask"
             ]
-          },
-          "sharedTopic": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160
           },
           "standalone": {
             "const": true,
@@ -20786,6 +20811,16 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The sender's name for the subject of a message from outside."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "The sender's sentence about where that subject stands."
+          },
           "kind": {
             "enum": [
               "input_request",
@@ -20871,6 +20906,16 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "The sender's name for the subject of a message from outside."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "The sender's sentence about where that subject stands."
+          },
           "sequence": {
             "type": "integer",
             "minimum": 0,
@@ -21101,6 +21146,13 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300
+          },
           "readState": {
             "$ref": "#/components/schemas/InboxReadState"
           },
@@ -21156,10 +21208,6 @@
           },
           "validity": {
             "$ref": "#/components/schemas/NoticeValidity"
-          },
-          "topic": {
-            "type": "string",
-            "maxLength": 160
           }
         },
         "required": [
@@ -21177,6 +21225,13 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300
+          },
           "readState": {
             "$ref": "#/components/schemas/InboxReadState"
           },
@@ -22026,6 +22081,16 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+          },
           "text": {
             "type": "string",
             "minLength": 1,
@@ -22059,12 +22124,6 @@
             "maximum": 2592000,
             "description": "Notice validity in seconds from first acceptance. Omit for no time limit."
           },
-          "shared_topic": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160,
-            "description": "Topic tag for filtering notices in the working folder inbox, such as location. Only for a notice without a task ID. Omit for no tag."
-          },
           "only_if_active": {
             "type": "boolean",
             "description": "true rejects the notice unless a voice client is attached to the destination conversation. Omit or false to keep it either way."
@@ -22097,6 +22156,16 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "topic": {
+            "$ref": "#/components/schemas/Topic",
+            "description": "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one."
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "One sentence that says what this is about and what was decided last, on one line, such as 'We are picking the tiles; the grey floor tiles are already ordered.' It is shown before the message, so do not repeat it there. Omit without one."
+          },
           "question": {
             "type": "string",
             "minLength": 1,

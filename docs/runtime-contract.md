@@ -520,7 +520,8 @@ voice = "nuri"
 responsesModel = "gpt-6-luna"
 ```
 
-`responsesModel` selects the OpenAI-hosted Responses model. Set
+`responsesModel` selects the OpenAI-hosted Responses model. Leave it out to use
+GPT-6 Luna, the value that `ovh setup` writes. Set
 `profile.backend_prompt` to supply its instructions. For separate typed replies,
 GPT-Live in Responses mode uses `responsesModel` and the Live credential. Direct
 live text delivery needs no text model. Agent models are configured under
@@ -4068,6 +4069,13 @@ call or restarts its agent work. If the provider refuses the next call, check
 the key in Settings > API keys or choose an earlier combination in Models,
 then resume the same conversation.
 
+Models offers each voice provider whose required API key is there, so you can
+switch from Gemini Live to GPT-Live and back without editing the profile. While a
+key is missing or cannot be read, the provider has `selectable: false` and
+`issues` names the key and what to do, never its value. `PUT /v1/settings/live` answers a switch
+to that provider with HTTP 400. A new key at the server's local address applies
+without a restart.
+
 `callReasoning` describes the confirmed reasoning model for the active call when
 it is known. `callReasoningApplies` gives the timing of the next change based
 on the connection, including when a rejection leaves the model unknown. An update to the
@@ -4278,8 +4286,7 @@ Settings accepts only the choices `stock`, `profile` and `off`, never file paths
 The server resolves profile files and returns validated preview URLs rather than
 filesystem paths. Custom previews use the existing browser authentication.
 
-A GPT-Live profile needs the backend configuration for its selected delegation
-mode. The settings API validates that configuration before saving. Choose a
+The settings API validates a provider's configuration before saving. Choose a
 model and voice from the catalog or enter a provider value directly. Omit the
 voice in the profile to use OpenAI's default.
 

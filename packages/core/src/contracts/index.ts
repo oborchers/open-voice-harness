@@ -12,6 +12,7 @@ export type * from './model';
 export type * from './http';
 
 export { textPage } from './text';
+export { normalizeTopic, topicKey } from './topic';
 export {
   joinsVoiceContribution,
   transcriptItemId,

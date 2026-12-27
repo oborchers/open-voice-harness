@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Messages with a topic
+
+- `notify` and `ask` take two optional fields over MCP and REST: `topic`, a short, stable name of the subject (80 characters), and `context`, one sentence on what it is about and what was decided last (300 characters). The conversation and the inbox show the topic above the message, also while it is folded, and the sentence before the text. The model receives both as material of the sender. See [topic and context](docs/backchannel.md#topic-and-context).
+
 ### Before you update
 
 - **OVH rewrites old lines that it wrote itself.** At the first start it changes exactly these lines in your profiles, saved settings and imported working folders, keeps a copy of each file beside it as `<file>.v0.14.0.bak` and names both in the log. Cost limits and switched-off titles and summaries stay. A file that cannot be written stops the start and names the lines.
@@ -9,10 +13,13 @@
 
 ### Added
 
+- **You can change the voice provider in Settings.** After a setup with Gemini Live, choose OpenAI GPT-Live under Settings > Models, or the other way round. No profile edit is needed: without `responsesModel`, GPT-Live uses GPT-6 Luna, the value `ovh setup` writes. While a provider's API key is missing or cannot be read, Settings names the key and what to do.
 - **A plus button starts a new conversation.** It sits next to the sidebar button, where the call time shows during a call, in every conversation while the sidebar is closed, as on a phone.
 
 ### API
 
+- `shared_topic` of `notify` and `sharedTopic` of messages are gone. Use `topic`, which also works with a task ID. The `topic` filter of the inbox now matches it, ignoring case and doubled spaces, and `topic` in the inbox is the sender's topic. Notices tagged before the update stay readable, but the filter no longer finds them.
+- `GET /v1/settings/live` reports a voice provider without a readable API key as `selectable: false` and names the key in `issues`. `PUT` answers a switch to it with HTTP 400.
 - The configuration field `profile.voice_agent_targets`, which only kept the limit of client delegation, is gone. Use `profile.tools.enabled` and `profile.agent_jobs.agents`.
 
 ### Calls

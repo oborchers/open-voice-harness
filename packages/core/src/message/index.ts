@@ -1,6 +1,6 @@
 export { Messages } from './messages';
 export { MessageDelivery } from './delivery';
-export { VoiceInactive } from './creation';
+export { VoiceInactive, subject } from './creation';
 export { announceText } from './text-notice';
 export { askMessageForRequest, messageScope } from './identity';
 export { activeSender, noticeReadAccess } from './read-access';

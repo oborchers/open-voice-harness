@@ -51,7 +51,8 @@ record-kind ownership or SQL read direction.
   by the last version that another sender wrote, a notice or question has revision 0.
 - Call: `call_` records, `Call` and `CallId` are tool calls. Voice calls are rows of
   `conversation_calls` with a plain `callId` string.
-- Message: `Message` and `msg_` records are notices and questions.
+- Message: `Message` and `msg_` records are notices and questions. Topic and context sentence are
+  fields of the message, stored once in its data; they come from the sender and assure nothing.
 - Dispatcher: the [role](architecture.md#role-glossary) chooses tools.
   `ToolDispatcher` in server bootstrap only runs the chosen calls.
 

@@ -190,7 +190,7 @@ test('shared notices use stable pages across origins with equal timestamps', () 
           sender: 'Fixture',
           principal: principals[index]!,
           standalone: true,
-          sharedTopic: 'location',
+          topic: 'location',
           priority: 'silent',
           createdAt: f.clock.now(),
           text: `Shared location ${n}`,

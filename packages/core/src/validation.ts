@@ -104,10 +104,20 @@ export const parseVoiceStatusInput = (value: unknown) =>
   assertValid(validators.VoiceStatusInput, value, 'voice status input');
 export const parseCallControlInput = (value: unknown) =>
   assertValid(validators.CallControlInput, value, 'call control');
+// TRANSITION CODE: messages stored before this release can carry the removed `sharedTopic` tag,
+// which would make them unreadable. Delete after the next release.
+function withoutSharedTag(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || !('sharedTopic' in value)) return value;
+  const data: { [key: string]: unknown } = { ...value };
+  delete data['sharedTopic'];
+  return data;
+}
 export const parseMessageData = (value: unknown) =>
-  assertValid(validators.MessageData, value, 'message data');
-export const readMessageData = (value: unknown) =>
-  validators.MessageData(value) ? value : undefined;
+  assertValid(validators.MessageData, withoutSharedTag(value), 'message data');
+export const readMessageData = (value: unknown) => {
+  const data = withoutSharedTag(value);
+  return validators.MessageData(data) ? data : undefined;
+};
 export const parseMessageLookup = (value: unknown) =>
   assertValid(validators.MessageLookup, value, 'message lookup');
 

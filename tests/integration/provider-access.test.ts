@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import type {
   LiveAuthorization,
+  LiveSettings,
   LiveSettingsInput,
   ProviderCredential,
   SecretSlotList,
@@ -142,6 +143,13 @@ function fixture(geminiReference: string) {
       expect(response.status).toBe(200);
     },
     callStatus: () => fetch(new URL('/v1/call', runtime.url)),
+    live(input?: LiveSettingsInput) {
+      return fetch(new URL('/v1/settings/live?catalog=false', runtime.url), {
+        method: input ? 'PUT' : 'GET',
+        headers: { Origin: new URL(runtime.url).origin },
+        ...(input ? { body: JSON.stringify(input) } : {}),
+      });
+    },
   };
 }
 
@@ -149,6 +157,34 @@ function row(list: SecretSlotList, reference: string): ProviderCredential {
   return list.providers!.find((item) => item.reference === reference)!;
 }
 const syntheticKey = (entry: ProviderCredential) => ({ target: entry.writeTarget });
+
+test('a provider whose stored key is missing or unreadable cannot be chosen', async () => {
+  const f = fixture(`env:${keyName}`);
+  const offered = async () => {
+    const response = await f.live();
+    const body = await response.text();
+    expect(body).not.toContain(sentinel);
+    const { adapters } = JSON.parse(body) as LiveSettings;
+    return adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
+  };
+  expect(await offered()).toMatchObject({ selectable: true, issues: [] });
+  for (const [break_, issue] of [
+    [() => f.values.delete(keyName), 'Enter the missing OpenAI API key under API keys.'],
+    [
+      () => f.unreadable(keyName),
+      'The OpenAI API key could not be read, restore access to it on the server.',
+    ],
+  ] as const) {
+    break_();
+    expect(await offered()).toMatchObject({ selectable: false, issues: [issue] });
+    const refused = await f.live({ adapter: 'gpt-live' });
+    expect(refused.status).toBe(400);
+    const body = await refused.text();
+    expect(body).toContain(issue);
+    expect(body).not.toContain(sentinel);
+    await f.setRoles({ titles: false });
+  }
+});
 
 test('an unreadable source leaves the other provider visible and cannot be overwritten', async () => {
   const f = fixture('secret:OTHER');

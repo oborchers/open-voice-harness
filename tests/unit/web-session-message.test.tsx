@@ -139,3 +139,17 @@ test('unfolding a message brings it into view and folding it moves nothing', asy
   await toggle(false);
   expect(scrolls).toBe(unfolded);
 });
+
+test('a topic shows while a message is folded and its sentence comes before the text', async () => {
+  const app = await start();
+  const topic = 'Kitchen renovation';
+  const context = 'The floor tiles are ordered.';
+  await push(() => app.events().event(spoken(notice(1, { topic, context }))));
+  await push(() => app.events().event(spoken(notice(2))));
+  const [named, plain] = messages();
+  expect(named!.querySelector('summary [data-topic]')?.textContent).toBe(topic);
+  const body = named!.querySelector(':scope > div')!.textContent;
+  expect(body.indexOf(context)).toBe(0);
+  expect(body).toContain('packing list');
+  expect(plain!.querySelector('[data-topic],[data-context]')).toBeNull();
+});

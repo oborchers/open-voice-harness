@@ -25,7 +25,7 @@ function fixture() {
     notice(
       principal: string,
       extra: Partial<
-        Pick<MessageData, 'sharedTopic' | 'taskId' | 'text' | 'noticeInvalidation' | 'expiresAt'>
+        Pick<MessageData, 'topic' | 'taskId' | 'text' | 'noticeInvalidation' | 'expiresAt'>
       > = {},
       session = origin,
     ) {
@@ -70,11 +70,11 @@ function fixture() {
           .run(id, Date.parse(f.clock.now()) / 1000 + 3600, 'simulated');
       }
       const principal = `${kind === 'oauth' ? 'oauth' : 'token'}:${id}`;
-      const tagged = f.notice(principal, { sharedTopic: 'location' });
+      const tagged = f.notice(principal, { topic: 'location' });
       const untagged = f.notice(principal);
       for (const topic of [null, 'LOCATION'])
         expect(f.available(tagged, topic)).toMatchObject({ available: true, source: 'Planner' });
-      expect(f.available(untagged)).toMatchObject({ available: true, topic: null });
+      expect(f.available(untagged)).toMatchObject({ available: true });
       expect(f.available(untagged, 'location')).toMatchObject({ available: false });
       if (kind === 'issued') {
         f.tokens.rotate(id, secret + '-rotated');
@@ -180,7 +180,7 @@ test('OAuth task ownership survives token rotation but not client expiry or revo
     state: 'running',
     data: { agent: 'Worker', title: 'Plan today', requester: client },
   });
-  const notice = f.notice(client, { taskId: task, sharedTopic: 'location' });
+  const notice = f.notice(client, { taskId: task, topic: 'location' });
   expect(f.available(notice)).toMatchObject({ available: true });
   // Refresh and rotation preserve the OAuth client principal, not the access token.
   f.db.query('UPDATE oauth_clients SET expires=expires+3600 WHERE id=?').run('task-client');
