@@ -1,5 +1,6 @@
 import type { Store, EffectGate } from '@ovh/core';
 import type {
+  CallId,
   SessionId,
   RuntimeConfig,
   ResultImageKeeper,
@@ -143,6 +144,7 @@ function assembleVoice(
     liveProvider: provider.current,
     liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
     liveResolved: provider.resolved,
+    endRemoteTask: (call: CallId) => services.remoteTasks.cancel(call, true),
     ...voiceMcpReload(provider, services, loaded, () => owned.audio.callState.ready),
     callModels: runtimeCallModels(loaded, ports, provider, owned),
     agentSettings: agentSettings(provider, services, agentControl),

@@ -226,14 +226,20 @@ export function toolServices(
     ruleState,
     runtime,
     hostedTools,
-    voiceTools: {
-      ...offeredTools(tools, mcp),
-      hostedTools,
-      ...ruleState.voice,
-      startCall() {
-        ruleState.voice.startCall();
-        remoteTasks.check();
-      },
+    voiceTools: { ...offeredTools(tools, mcp), hostedTools, ...atStart(ruleState, remoteTasks) },
+  };
+}
+
+/** A start of a call also asks the other systems once about their open tasks. */
+function atStart(
+  { voice }: ReturnType<typeof sourceTools>,
+  remoteTasks: ReturnType<typeof diagnosedMcp>['remoteTasks'],
+) {
+  return {
+    ...voice,
+    startCall() {
+      voice.startCall();
+      remoteTasks.check();
     },
   };
 }

@@ -4,6 +4,7 @@ import { runtimeErrorClass, type SessionId } from '@ovh/core/contracts';
 import { OperatorInbox, parseConnection } from '@ovh/core';
 import { readJson } from './request-json';
 import { conversationInputApi } from './conversation-input-api';
+import { remoteTaskApi } from './remote-task-api';
 import { conversationApi } from './conversation-api';
 import { acceptAgentEvent, jobsRoute } from './agent-job-routes';
 import { messagesRoute } from './message-routes';
@@ -41,7 +42,9 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
   const inputs = options.conversationInputs
     ? conversationInputApi(options.store, state.folder, options.conversationInputs)
     : undefined;
+  const remote = remoteTaskApi(options.store, state.folder, options.remoteTasks);
   const conversations = async (request: Request, identity: RequestIdentity) =>
+    (await remote(request)) ??
     (await inputs?.(request, {
       principal: identity.sender,
       valid: () => validIdentity(identity),

@@ -1,10 +1,4 @@
-import {
-  conversationId,
-  externalEnvelope,
-  extractResultImages,
-  type Messages,
-  type Store,
-} from '@ovh/core';
+import { conversationId, extractResultImages, type Messages, type Store } from '@ovh/core';
 import { diagnosticMessage, parseId } from '@ovh/core/contracts';
 import type {
   Clock,
@@ -19,17 +13,18 @@ import type {
   TranscriptAttachment,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
-import { detailText, fields, noticeText, reportedSender } from './remote-mcp-text';
+import { fields, noticeText } from './remote-mcp-text';
 import {
-  confirmedOutcome,
-  requestCancel,
+  cancelTask,
   taskOutcome,
-  unconfirmed,
   type PollResult,
+  type TaskEnd,
   type TaskOutcome,
   type TaskPollResponse,
 } from './remote-mcp-end';
+import { remoteNotice, type NoticeState } from './remote-mcp-notice';
 import {
+  nextPoll,
   nextTime,
   pollDelay,
   quietTime,
@@ -55,7 +50,6 @@ type TaskClient = Pick<
   McpClient,
   'taskAccount' | 'taskEndpoint' | 'getTask' | 'repeatTask' | 'cancelTask' | 'redact'
 >;
-type NoticeState = Exclude<RemoteMcpTask['state'], 'dispatching' | 'working'>;
 
 interface RemoteTaskOptions {
   store: Store;
@@ -141,7 +135,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         taskId: receipt.taskId,
         createdAt: receipt.createdAt,
         changedAt: now,
-        ...this.nextPoll(receipt, { createdAt: receipt.createdAt, changedAt: now }),
+        ...nextPoll(receipt, { createdAt: receipt.createdAt, changedAt: now }, now),
       };
       const known = this.journal.known(call.sessionId, task);
       if (known && known !== callId) {
@@ -185,32 +179,16 @@ export class RemoteMcpTasks implements McpTaskPort {
    * Ends an open task. Only the server's status makes it cancelled. A user's request also ends a
    * task that the server cannot be reached for, with an unknown outcome.
    */
-  async cancel(callId: string, byUser = false): Promise<JsonValue> {
+  async cancel(callId: string, byUser = false): Promise<TaskEnd> {
     const task = this.open(callId)?.task;
     if (!task || (!task.taskId && !byUser)) return { status: 'unavailable' };
-    const client = this.options.client(task.server);
-    const usable =
-      client?.taskAccount() === task.account && client.taskEndpoint() === task.endpoint
-        ? client
-        : undefined;
-    let accepted = false;
-    let outcome: TaskOutcome | undefined;
-    if (task.taskId && usable) {
-      const ports = { ...this.options, client: usable, signal: this.abort.signal };
-      const request = { ...ports, scope: this.scope(callId) };
-      const status = await requestCancel(task.taskId, request);
-      this.abort.signal.throwIfAborted();
-      accepted = status === 'ok';
-      if (!accepted && !byUser)
-        return { status: 'failed', reason: `MCP task cancellation ${status}` };
-      outcome = await confirmedOutcome(task.taskId, accepted, request);
-      this.abort.signal.throwIfAborted();
-    } else if (!byUser) return { status: 'unavailable', reason: 'MCP task account is unavailable' };
-    const ended = outcome ?? unconfirmed(task, accepted);
-    this.finish(callId, ended.state, ended.result);
+    const ports = { ...this.options, signal: this.abort.signal, scope: this.scope(callId) };
+    const ended = await cancelTask(task, this.options.client(task.server), byUser, ports);
+    if ('refused' in ended) return ended.refused;
+    this.finish(callId, ended.outcome.state, ended.outcome.result);
     // A status check can settle the task while the cancellation waits.
-    const state = this.current(callId)?.state ?? ended.state;
-    return { status: state, ...(task.taskId ? { taskId: task.taskId } : {}) };
+    const status = (this.current(callId)?.state ?? ended.outcome.state) as TaskEnd['status'];
+    return { status, ...(task.taskId ? { taskId: task.taskId } : {}) };
   }
   result(callId: string, offset: number): JsonValue | undefined {
     const task = this.current(callId);
@@ -235,21 +213,6 @@ export class RemoteMcpTasks implements McpTaskPort {
     const call = this.read(callId);
     const task = call?.data.remoteTask;
     if (task && pending(task)) return { call, task };
-  }
-  private nextPoll(receipt: McpTaskReceipt, task: Pick<RemoteMcpTask, 'createdAt' | 'changedAt'>) {
-    const now = Date.parse(this.options.clock.now());
-    const { pollIntervalMs } = receipt;
-    // Keep the advertised retention time in the journal. Status comes from the server.
-    const expiry = receipt.ttlMs === null ? null : Date.parse(receipt.createdAt) + receipt.ttlMs;
-    return {
-      nextPollAt: nextTime(
-        { createdAt: task.createdAt, taskId: receipt.taskId },
-        pollDelay(pollIntervalMs, quietTime(task, now)),
-        now,
-      ),
-      expiresAt: expiry === null ? null : new Date(expiry).toISOString(),
-      ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }),
-    };
   }
   private retry(callId: string, waitingForAuth: boolean): void {
     const open = this.open(callId);
@@ -388,10 +351,11 @@ export class RemoteMcpTasks implements McpTaskPort {
     const changedAt = state === open.task.state ? (task.changedAt ?? task.createdAt) : now;
     const next: RemoteMcpTask = {
       ...data,
-      ...this.nextPoll(
+      ...nextPoll(
         // A reply without an interval leaves the last one in force.
         { ...reply, pollIntervalMs: reply.pollIntervalMs ?? task.pollIntervalMs },
         { createdAt: task.createdAt, changedAt },
+        now,
       ),
       state,
       changedAt,
@@ -434,28 +398,8 @@ export class RemoteMcpTasks implements McpTaskPort {
     result?: JsonValue,
     attachments?: TranscriptAttachment[],
   ): void {
-    const { store, clock, sessionId } = this.options;
-    const sender = reportedSender(result);
-    this.messages.toolResult(
-      task.server,
-      externalEnvelope(store, sessionId, {
-        id: callId,
-        kind: 'tool_result',
-        source: source(task),
-        time: clock.now(),
-        text: noticeText(callId, state, result),
-      }),
-      {
-        kind: 'task_reply',
-        callId: parseId('call', callId),
-        source: task.server,
-        ...(sender && { sender }),
-        tool: task.tool,
-        state,
-        detail: result === undefined ? `Call ID: ${callId}` : detailText(callId, result),
-      },
-      attachments,
-    );
+    const ports = { ...this.options, messages: this.messages };
+    remoteNotice(ports, { callId, task, state, result, attachments });
   }
   private pollFailed(callId: string, error: unknown): void {
     if (this.abort.signal.aborted) return;

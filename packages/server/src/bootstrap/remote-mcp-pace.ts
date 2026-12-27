@@ -1,4 +1,4 @@
-import type { RemoteMcpTask } from '@ovh/core/contracts';
+import type { McpTaskReceipt, RemoteMcpTask } from '@ovh/core/contracts';
 import { deadline } from './remote-mcp-views';
 
 const defaultPoll = 1000;
@@ -49,6 +49,27 @@ export function pollDelay(interval: number | undefined, quiet: number): number {
 /** Pause after a failed request, doubled with every failure. */
 export function retryDelay(failures: number): number {
   return Math.min(maxRetryPoll, retryPoll * 2 ** failures);
+}
+
+/** The time of the next check and what the reply says about the task's retention. */
+export function nextPoll(
+  receipt: McpTaskReceipt,
+  task: Pick<RemoteMcpTask, 'createdAt' | 'changedAt'>,
+  at: string,
+) {
+  const now = Date.parse(at);
+  const { pollIntervalMs } = receipt;
+  // Keep the advertised retention time in the journal. Status comes from the server.
+  const expiry = receipt.ttlMs === null ? null : Date.parse(receipt.createdAt) + receipt.ttlMs;
+  return {
+    nextPollAt: nextTime(
+      { createdAt: task.createdAt, taskId: receipt.taskId },
+      pollDelay(pollIntervalMs, quietTime(task, now)),
+      now,
+    ),
+    expiresAt: expiry === null ? null : new Date(expiry).toISOString(),
+    ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }),
+  };
 }
 
 /** Spreads the checks that are due at a start, so that they do not all leave at once. */

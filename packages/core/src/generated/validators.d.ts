@@ -232,6 +232,9 @@ export function ConversationSearchHit(data: unknown): data is import('../contrac
 export function ConversationSearchPage(data: unknown): data is import('../contracts/generated').ConversationSearchPage;
 export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;
 export function ConversationUsageGroup(data: unknown): data is import('../contracts/generated').ConversationUsageGroup;
+export function RemoteTaskStatus(data: unknown): data is import('../contracts/generated').RemoteTaskStatus;
+export function RemoteTaskList(data: unknown): data is import('../contracts/generated').RemoteTaskList;
+export function RemoteTaskEnd(data: unknown): data is import('../contracts/generated').RemoteTaskEnd;
 export function ConversationUsage(data: unknown): data is import('../contracts/generated').ConversationUsage;
 export function ConversationSelection(data: unknown): data is import('../contracts/generated').ConversationSelection;
 export function ConversationDeleted(data: unknown): data is import('../contracts/generated').ConversationDeleted;

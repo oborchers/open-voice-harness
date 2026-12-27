@@ -8,6 +8,12 @@ const confirmPauses = [0, 1000, 4000];
 
 export type TaskPollResponse = Awaited<ReturnType<McpClient['getTask']>>;
 export type PollResult = Extract<TaskPollResponse, { status: 'ok' }>['task'];
+/** What a request to end a task answers. A type alias, so that it counts as JSON. */
+export type TaskEnd = {
+  status: TaskOutcome['state'] | 'expired' | 'unavailable';
+  reason?: string;
+  taskId?: string;
+};
 export interface TaskOutcome {
   state: 'completed' | 'failed' | 'cancelled' | 'unknown';
   result?: JsonValue;
@@ -31,8 +37,8 @@ export function taskOutcome(
   };
 }
 
+type CancelClient = Pick<McpClient, 'cancelTask' | 'getTask' | 'redact'>;
 export interface CancelPorts {
-  client: Pick<McpClient, 'cancelTask' | 'getTask' | 'redact'>;
   clock: Clock;
   scheduler: Scheduler;
   signal: AbortSignal;
@@ -56,15 +62,16 @@ function pause(scheduler: Scheduler, ms: number): Promise<void> {
 }
 
 /** Sends the cancel request and says whether the server took it. */
-export async function requestCancel(taskId: string, ports: CancelPorts) {
-  return bounded(ports.signal, (signal) => ports.client.cancelTask(taskId, signal, ports.scope));
+async function requestCancel(client: CancelClient, taskId: string, ports: CancelPorts) {
+  return bounded(ports.signal, (signal) => client.cancelTask(taskId, signal, ports.scope));
 }
 
 /**
  * Asks for the outcome after a cancel request. Only the server's status proves a cancellation,
  * and a task that ended before the request keeps its own outcome.
  */
-export async function confirmedOutcome(
+async function confirmedOutcome(
+  client: CancelClient,
   taskId: string,
   accepted: boolean,
   ports: CancelPorts,
@@ -73,20 +80,48 @@ export async function confirmedOutcome(
     if (ms) await pause(ports.scheduler, ms);
     ports.signal.throwIfAborted();
     const response = await bounded(ports.signal, (signal) =>
-      ports.client.getTask(taskId, signal, ports.scope),
+      client.getTask(taskId, signal, ports.scope),
     );
     if (response === 'unavailable' || response.status !== 'ok') continue;
-    const outcome = taskOutcome(response.task, ports.client.redact.bind(ports.client));
+    const outcome = taskOutcome(response.task, client.redact.bind(client));
     if (outcome) return outcome;
   }
 }
 
 /** The task whose end nobody can confirm. */
-export function unconfirmed(task: Pick<RemoteMcpTask, 'taskId'>, accepted: boolean): TaskOutcome {
+function unconfirmed(task: Pick<RemoteMcpTask, 'taskId'>, accepted: boolean): TaskOutcome {
   const reason = !task.taskId
     ? 'Ended before the server acknowledged the request'
     : accepted
       ? 'Cancellation was requested and not confirmed'
       : 'Ended here. The server did not take the cancel request';
   return { state: 'unknown', result: { reason } };
+}
+
+/**
+ * Sends the cancel request and finds out how the task ended. A model's request that the server
+ * does not take leaves the task open.
+ */
+export async function cancelTask(
+  task: RemoteMcpTask,
+  client: (CancelClient & Pick<McpClient, 'taskAccount' | 'taskEndpoint'>) | undefined,
+  byUser: boolean,
+  ports: CancelPorts,
+): Promise<{ refused: TaskEnd } | { outcome: TaskOutcome }> {
+  const usable =
+    client?.taskAccount() === task.account && client.taskEndpoint() === task.endpoint
+      ? client
+      : undefined;
+  if (!task.taskId || !usable) {
+    if (byUser) return { outcome: unconfirmed(task, false) };
+    return { refused: { status: 'unavailable', reason: 'MCP task account is unavailable' } };
+  }
+  const status = await requestCancel(usable, task.taskId, ports);
+  ports.signal.throwIfAborted();
+  const accepted = status === 'ok';
+  if (!accepted && !byUser)
+    return { refused: { status: 'failed', reason: `MCP task cancellation ${status}` } };
+  const outcome = await confirmedOutcome(usable, task.taskId, accepted, ports);
+  ports.signal.throwIfAborted();
+  return { outcome: outcome ?? unconfirmed(task, accepted) };
 }

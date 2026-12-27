@@ -6,6 +6,7 @@ import type {
   ConversationSearchPage,
   ConversationView,
   ConversationUsage,
+  RemoteTaskList,
 } from '@ovh/core/contracts';
 import { base, failure, folders, jsonResponse } from './api-http';
 import type { Api, Json } from './api-types';
@@ -58,6 +59,8 @@ export function conversationReads(
   | 'saveConversationTextModel'
   | 'saveConversationTextEffort'
   | 'conversationUsage'
+  | 'remoteTasks'
+  | 'endRemoteTask'
   | 'conversationArtifacts'
   | 'artifact'
   | 'deleteArtifact'
@@ -104,6 +107,13 @@ export function conversationReads(
       read<ConversationArtifacts>(`${base}/${encodeURIComponent(id)}/artifacts`, signal),
     conversationUsage: (id, signal) =>
       read<ConversationUsage>(`${base}/${encodeURIComponent(id)}/usage`, signal),
+    remoteTasks: (id, signal) =>
+      read<RemoteTaskList>(`${base}/${encodeURIComponent(id)}/remote-tasks`, signal),
+    endRemoteTask: (id, call) =>
+      json(
+        `${base}/${encodeURIComponent(id)}/remote-tasks/${encodeURIComponent(call)}/cancel`,
+        'POST',
+      ),
   };
 }
 

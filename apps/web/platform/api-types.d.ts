@@ -49,6 +49,8 @@ import type {
   ConversationView,
   ConversationUsage,
   ConversationArtifacts,
+  RemoteTaskEnd,
+  RemoteTaskList,
   SetupInput,
   SetupResult,
   SecretSlotList,
@@ -174,6 +176,9 @@ export interface Api {
   message(conversation: string, id: string): Promise<TypedMessage>;
   downloadAttachment(conversation: string, id: AttachmentId): Promise<Blob>;
   cancelMessage(conversation: string, id: string): Promise<TypedMessage>;
+  /** The open tasks of other systems in one conversation. */
+  remoteTasks(conversation: string, signal?: AbortSignal): Promise<RemoteTaskList>;
+  endRemoteTask(conversation: string, call: string): Promise<RemoteTaskEnd>;
   /** Opens or closes a shown text on every device. */
   artifact(id: string, input: ArtifactAction): Promise<Artifact>;
   /** Removes a shown text for good, on every device. */
