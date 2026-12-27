@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { SessionState } from '../state/session';
 import type { History } from './history';
@@ -39,6 +39,24 @@ function useHeldPage(viewed: string | undefined, known: boolean, open: string | 
   return { id: held?.id, release: () => setHeld(null) };
 }
 
+/** Tells the server which version was in sight. A failure is silent: the change shows once more. */
+function useSeen(api: Ports['api'], shown: Artifact | undefined, keep: (answer: Artifact) => void) {
+  const latest = useRef(shown);
+  useEffect(() => {
+    latest.current = shown;
+  });
+  return (id: string, revision: number) => {
+    api.artifact(id, { action: 'seen', revision }).then(
+      (answer) => {
+        // A late answer never brings back a text that was closed or replaced meanwhile.
+        const now = latest.current;
+        if (now?.id === answer.id && now.data.revision === answer.data.revision) keep(answer);
+      },
+      () => undefined,
+    );
+  };
+}
+
 /**
  * The open text of the conversation in view. The server holds whether it is open, so every
  * device agrees. A close is shown at once and taken back only if the server refuses it.
@@ -53,6 +71,7 @@ export function useArtifact(
   const [failed, setFailed] = useState<'open' | 'close' | 'undo' | 'delete'>();
   const [rendered, setRendered] = useState<string>();
   const reported = held?.state === 'open' ? held : undefined;
+  const seen = useSeen(api, reported, keep);
   useEffect(() => {
     if (closing && closing !== reported?.id) setClosing(undefined);
   }, [closing, reported]);
@@ -76,6 +95,7 @@ export function useArtifact(
     /** The file artifact whose content was drawn on this screen. */
     rendered,
     markRendered: setRendered,
+    seen,
     held: page.id,
     start: page.release,
     /** Opens a text of any conversation, before the view goes there. */

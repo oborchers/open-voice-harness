@@ -179,6 +179,34 @@ test('GPT-Live opens a long remote MCP result by its call ID, character for char
   expect((await s.request('v1/artifacts/nothing')).status).toBe(400);
 });
 
+test('the version a screen had in sight only rises and changes nothing else', async () => {
+  const s = gptApp();
+  const made = await s.request('v1/artifacts', 'POST', {
+    conversation_id: s.conversation(s.session()),
+    title: 'Planting plan',
+    text: 'Two oaks.',
+  });
+  const { id } = (await made.json()) as Artifact;
+  const seen = async (revision: number) => {
+    const response = await s.request(`v1/artifacts/${id}`, 'POST', { action: 'seen', revision });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as Artifact).data;
+  };
+  const before = (await s.artifact(id)).data;
+  expect(before.seenRevision).toBeUndefined();
+  expect((await s.request(`v1/artifacts/${id}`, 'POST', { action: 'seen' })).status).toBe(400);
+  // A screen cannot have seen a version that does not exist yet.
+  expect(await seen(5)).toEqual({ ...before, seenRevision: 1 });
+  const edit = { revision: 1, edits: [{ old: 'Two', new: 'Three' }] };
+  expect((await s.request(`v1/artifacts/${id}`, 'PATCH', edit)).status).toBe(200);
+  const changed = (await s.artifact(id)).data;
+  expect(changed).toMatchObject({ revision: 2, seenRevision: 1, previous: 'Two oaks.' });
+  expect(await seen(2)).toEqual({ ...changed, seenRevision: 2 });
+  expect((await seen(1)).seenRevision).toBe(2);
+  expect((await s.undo(id, 2)).status).toBe(200);
+  expect((await s.artifact(id)).data).toMatchObject({ revision: 3, seenRevision: 2 });
+});
+
 test('nothing of a viewed conversation reaches a call in another one', async () => {
   const s = gptApp();
   const { runtime, call, peer } = s;

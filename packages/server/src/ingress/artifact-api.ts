@@ -23,7 +23,11 @@ const current = (artifact: Artifact) =>
 
 function apply(store: Store, found: Artifact, input: ArtifactAction): Response | Artifact {
   const { action, revision } = input;
-  if (action !== 'undo') return store.artifacts[action](found);
+  if (action === 'open' || action === 'close') return store.artifacts[action](found);
+  if (action === 'seen') {
+    if (revision === undefined) throw new InputError('Seen needs the revision that was in sight');
+    return store.artifacts.seen(found, revision);
+  }
   if (revision === undefined) throw new InputError('Undo needs the revision it takes back');
   const { artifact, problem } = store.artifacts.undo(found, revision, { kind: 'user' });
   if (!problem) return artifact;

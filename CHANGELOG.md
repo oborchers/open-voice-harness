@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A text shows what changed while you did not look
+
+- Opening a text leads to the last change that was never in sight and lets it glow. That also holds for changes made while the text was closed, hidden or covered.
+- Once you scroll a shown text yourself, a change no longer moves it. "Show change" leads there.
+- The server keeps this per text, so devices agree. The read state of the inbox is unchanged.
+- **Going back:** an older OVH refuses a text that was shown with this version.
+
 ### A running session can take tasks from OVH
 
 - A new agent kind, `backend = "pull"`, has no process. Its tasks wait in OVH until a session takes the oldest one with `agent_take` and answers it with `agent_report`, over MCP or `POST /v1/agents/take` and `/v1/agents/report`. Only the issued token whose name is the agent's sender may do so. See [tasks a session takes itself](docs/backchannel.md#tasks-a-session-takes-itself).

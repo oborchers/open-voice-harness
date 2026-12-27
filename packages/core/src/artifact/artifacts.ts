@@ -145,6 +145,15 @@ export class Artifacts {
     if (artifact.state === 'closed') return artifact;
     return this.put({ ...artifact, state: 'closed' });
   }
+  /** The newest version that was in sight on a screen. It only rises, up to the current one. */
+  seen(found: Artifact, revision: number): Artifact {
+    return this.store.transaction(() => {
+      const artifact = this.get(found.sessionId, found.id)!;
+      const seenRevision = Math.min(revision, artifact.data.revision);
+      if (seenRevision <= (artifact.data.seenRevision ?? 0)) return artifact;
+      return this.put({ ...artifact, data: { ...artifact.data, seenRevision } });
+    });
+  }
   /** Changes the text and keeps the version before it. A closed artifact stays closed. */
   change(found: Artifact, change: ArtifactChange, changedBy: Author): ArtifactResult {
     return this.revise(found, change.revision, changedBy, ({ text }) => {
