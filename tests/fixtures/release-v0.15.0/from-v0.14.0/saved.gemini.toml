@@ -1,9 +1,13 @@
+[live.modelRoles]
+titles = "off"
+summaries = false
+
 [live.adapters.gemini-live]
 configVersion = 1
 
 [live.adapters.gemini-live.values]
 model = "gemini-4-live"
 voice = "Puck"
+maxCostUsd = 2
 transport = "websocket"
 interruptionSource = "local"
-maxCostUsd = 2

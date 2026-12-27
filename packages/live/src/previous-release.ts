@@ -1,9 +1,9 @@
-// TRANSITION CODE for the update from v0.14.0, the previous release. Delete this file and every
-// use of it after the next release. AGENTS.md names the rule.
+// TRANSITION CODE for the update from v0.14.0. Delete this file and every use of it after the
+// next release. AGENTS.md names the rule.
 //
-// v0.14.0 accepted the adapter lines below. None of them may stop the start, and reading them
-// never allows or switches on anything that was off, nor drops a cost limit. The lines that name
-// no provider are in the same file of the core package.
+// v0.14.0 wrote the adapter lines below itself and v0.15.0 left them in the file. None of them
+// may stop the start, and reading them never drops a cost limit. The lines that name no provider
+// are in the same file of the core package.
 import type { RuntimeConfig } from '@ovh/core/contracts';
 
 type Blocks = NonNullable<RuntimeConfig['profile']['live']['adapters']>;
@@ -17,10 +17,7 @@ const table = (value: unknown): Table | undefined =>
 const removedSettings: Record<string, string[]> = {
   'gpt-live': ['transport', 'audioFormat', 'interruptionSource'],
   'gemini-live': ['transport', 'interruptionSource'],
-  fake: ['transport'],
 };
-/** A line that v0.14.0 ignored for every adapter. */
-const removedEverywhere = 'typedResponseSpoken';
 /** Values with a successor. */
 const renamedValues = [
   { adapter: 'gemini-live', key: 'model', from: 'gemini-4-live', to: 'gemini-live-1' },
@@ -42,8 +39,7 @@ function withoutRemovedSettings(
   { place, remedy }: { place: string; remedy: string },
 ): Table {
   const kept: Table = { ...values };
-  const keys = [...(removedSettings[adapter] ?? []), removedEverywhere];
-  const ignored = keys.filter((key) => Object.hasOwn(kept, key));
+  const ignored = (removedSettings[adapter] ?? []).filter((key) => Object.hasOwn(kept, key));
   if (ignored.length) {
     const lines = ignored.map((key) => `${key} = ${JSON.stringify(kept[key])}`).join(', ');
     const notes = ignored.map(
@@ -103,53 +99,4 @@ function withoutSavedModelRoles(value: unknown, warn: Warn): unknown {
   if (unchanged) return value;
   warn('Ignoring saved model settings. Models follow the voice provider.');
   return { ...(value as Table), modelRoles: retained };
-}
-
-/** Adapters for which v0.14.0 knew `delegation = "client"`. */
-const clientAdapters = ['gpt-live', 'fake'];
-const clientLines = ['delegation', 'clientReadOnly', 'confirmationTimeoutSeconds'];
-/** The model that `ovh setup` stores. A client delegation profile named none. */
-const defaultBackend = 'gpt-6-luna';
-
-/** What a profile with client delegation could not do, which it still must not after the update. */
-export type ClientDelegationLimit = { readOnly: boolean; block: string };
-
-/**
- * Drops the lines of the removed client delegation, so that such a profile still starts. It reads
- * the merged profile, because the limit depends on all layers. Under that mode no Responses
- * setting applied, so none of them applies now either.
- */
-export function withoutClientDelegation(
-  blocks: Blocks,
-  warn: Warn,
-): { blocks: Blocks; limit?: ClientDelegationLimit } {
-  const kept = { ...blocks };
-  let limit: ClientDelegationLimit | undefined;
-  for (const adapter of clientAdapters) {
-    const block = { ...blocks[adapter] };
-    const present = clientLines.filter((key) => Object.hasOwn(block, key));
-    if (!present.length) continue;
-    if (block['delegation'] === 'client') {
-      limit = {
-        readOnly: limit?.readOnly === true || block['clientReadOnly'] === true,
-        block: `profile.live.adapters.${adapter}`,
-      };
-      if (adapter === 'gpt-live') useResponsesDefaults(block);
-    }
-    for (const key of present) delete block[key];
-    kept[adapter] = block;
-    warn(
-      `Ignoring ${present.join(', ')} in [profile.live.adapters.${adapter}]. You can delete them.`,
-    );
-  }
-  return { blocks: kept, ...(limit ? { limit } : {}) };
-}
-
-function useResponsesDefaults(block: Blocks[string]): void {
-  delete block['responsesEffort'];
-  block['responsesModel'] = defaultBackend;
-  if (!block.options) return;
-  const options = { ...block.options };
-  delete options['responses'];
-  block.options = options;
 }

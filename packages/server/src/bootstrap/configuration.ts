@@ -1,10 +1,5 @@
 import type { logLevel } from '../platform/process-diagnostics';
-import {
-  validateSearchConfig,
-  withoutClientDelegation,
-  withoutRemovedAdapterSettings,
-} from '@ovh/live';
-import { keepClientDelegationLimit } from './client-delegation-limit';
+import { validateSearchConfig, withoutRemovedAdapterSettings } from '@ovh/live';
 import { validateSecretName } from '../platform/secrets';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
@@ -194,10 +189,7 @@ function migrateProfile(
   warn: (message: string) => void,
 ): void {
   const { live } = profile;
-  const blocks = withoutRemovedAdapterSettings(live.adapters ?? {}, warn);
-  const old = withoutClientDelegation(blocks, warn);
-  if (live.adapters) live.adapters = old.blocks;
-  keepClientDelegationLimit(profile, old.limit, warn);
+  if (live.adapters) live.adapters = withoutRemovedAdapterSettings(live.adapters, warn);
 }
 
 function sharedSkillConfiguration(

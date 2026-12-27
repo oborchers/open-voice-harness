@@ -29,58 +29,8 @@ function load(settings: object) {
   return { profile: config.profile, hints: hints.join(' ') };
 }
 
-test('a profile of v0.14.0 starts, and its old model lines are ignored with a hint', () => {
-  const { profile, hints } = load({
-    conversation_title_model: 'text',
-    dispatcher: { adapter: 'openai', model: 'gpt-6-luna', api_key: 'env:OPENAI_API_KEY' },
-    summary: {
-      adapter: 'responses',
-      model: 'gpt-6-luna',
-      api_key: 'env:OPENAI_API_KEY',
-      store: true,
-      intervalSeconds: 60,
-    },
-  });
-  expect(profile).toEqual({ summary: { intervalSeconds: 60 } });
-  expect(hints).toContain('Ignoring [profile.dispatcher].');
-  expect(hints).toContain('now answers typed messages');
-  expect(hints).toContain('Ignoring adapter, model, api_key, store in [profile.summary].');
-  expect(hints).toContain('Ignoring conversation_title_model. Titles now use the voice provider.');
-  expect(hints).not.toContain('OPENAI_API_KEY');
-  for (const key of [
-    'credentialSource',
-    'reasoningEffort',
-    'networkIdleMs',
-    'inputUsdPerMillion',
-    'outputUsdPerMillion',
-    'contextWindowTokens',
-  ])
-    expect(load({ summary: { [key]: 1 } }).profile?.summary).toEqual({});
-});
-
-test('reading old title and summary lines never turns on what was off', () => {
-  const dispatcher = { adapter: 'openai', model: 'gpt-6-luna' };
-  const summarizer = { adapter: 'responses' };
-  for (const settings of [
-    { conversation_title_model: 'off', dispatcher, summary: summarizer },
-    { conversation_title_model: 'text' },
-    { conversation_title_model: 'text', summary: summarizer },
-    { conversation_title_model: 'summary', dispatcher },
-    { conversation_title_model: 'summary', summary: { adapter: 'none' } },
-  ]) {
-    const { profile, hints } = load(settings);
-    expect(profile?.conversation_titles).toBe(false);
-    expect(hints).toContain('as conversation_titles = false');
-  }
-  expect(
-    load({ conversation_title_model: 'summary', summary: summarizer }).profile,
-  ).not.toHaveProperty('conversation_titles');
-  // A line in the new form wins over the old one.
-  expect(
-    load({ conversation_title_model: 'off', conversation_titles: true }).profile
-      ?.conversation_titles,
-  ).toBe(true);
-  // ovh setup wrote adapter = "none" itself, also next to enabled = true.
+test('the lines that v0.14.0 wrote itself are read and never turn on what was off', () => {
+  // ovh setup wrote adapter = "none", which a user may have set next to enabled = true.
   for (const summary of [
     { adapter: 'none' },
     { adapter: 'none', enabled: false },
@@ -90,6 +40,9 @@ test('reading old title and summary lines never turns on what was off', () => {
     expect(profile?.summary).toEqual({ enabled: false });
     expect(hints).toContain('as enabled = false');
   }
+  const targets = load({ voice_agent_targets: { claude: true } });
+  expect(targets.profile).toEqual({});
+  expect(targets.hints).toBe('Ignoring profile.voice_agent_targets. You can delete it.');
   const current = load({ conversation_titles: false, summary: { enabled: false } });
   expect(current.hints).toBe('');
 });
@@ -147,12 +100,12 @@ test('imported working folder settings with old lines load and give the hint', (
       plan: 'plan',
       source: 'profile',
       requiresTrust: false,
-      layers: { global: { config_version: 1, profile: { conversation_title_model: 'off' } } },
+      layers: { global: { config_version: 1, profile: { summary: { adapter: 'none' } } } },
       browser: {},
     });
     const hints: string[] = [];
     const settings = readWorkspaceSettings(path, (hint) => hints.push(hint));
-    expect(settings?.layers.global?.profile).toEqual({ conversation_titles: false });
+    expect(settings?.layers.global?.profile).toEqual({ summary: { enabled: false } });
     expect(hints).toHaveLength(1);
   } finally {
     rmSync(folder, { recursive: true, force: true });

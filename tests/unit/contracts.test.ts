@@ -47,11 +47,7 @@ test('configuration names an unknown field and never its value', () => {
     /^Invalid configuration: unknown field surprise$/,
   );
 });
-test('configuration accepts the retired reply bridge key without accepting other invalid auth fields', () => {
-  expect(
-    parseConfig({ config_version: 1, auth: { mode: 'token', reply_bridge_token_id: 'retired' } })
-      .auth,
-  ).toEqual({ mode: 'token' });
+test('configuration rejects an auth section that is no table', () => {
   expect(() => parseConfig({ config_version: 1, auth: null })).toThrow('configuration');
   expect(() => parseConfig({ config_version: 1, auth: 'token' })).toThrow('configuration');
 });
