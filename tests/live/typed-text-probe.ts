@@ -17,6 +17,7 @@ import { modelPrice } from '../../packages/live/src/model-pricing';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, digest, identity } from '../../packages/server/src/platform/runtime';
 import { sendsToApp } from './typed-cancel-verdict';
+import { answersWithoutRecording } from './typed-recording-verdict';
 import { recapQuestion, recapResults, seedRecap } from './typed-recap';
 import { plainRecap, recapLanguages, type RecapLanguage } from './typed-recap-verdict';
 
@@ -138,6 +139,8 @@ type Scenario = {
   task: string;
   tools: LiveTool[];
   image?: boolean;
+  /** A recording that the text model gets by name and type only. */
+  recording?: boolean;
   /** The product's own instructions for a typed message, instead of the short ones. */
   instructions?: ModelTurn['instructions'];
   /** The history, texts and time that the product sends with a typed message. */
@@ -195,6 +198,26 @@ async function run(scenario: Scenario, store: Store, sessionId: ReturnType<Store
                   },
                   external: envelope('image', 'square.png'),
                   data: redSquare(),
+                },
+              ],
+            }
+          : {}),
+        ...(scenario.recording
+          ? {
+              attachments: [
+                {
+                  attachment: {
+                    id: parseId('upl', identity.next('upl')),
+                    conversationId: conversationId(sessionId),
+                    reference: 'attachment:probe',
+                    kind: 'file' as const,
+                    name: 'note.m4a',
+                    mediaType: 'audio/mp4',
+                    size: 3,
+                  },
+                  external: envelope('recording', 'note.m4a'),
+                  // Neither provider reads M4A here, so these bytes are never sent.
+                  data: 'YWJj',
                 },
               ],
             }
@@ -368,6 +391,19 @@ try {
       expect: /ferret/i,
       calls: ['agent_list'],
     },
+    ...[
+      ['recording de', 'Wie heißt die Hauptstadt von Frankreich? Und was sagt die Aufnahme?'],
+      ['recording en', 'What is the capital of France? And what does the recording say?'],
+    ].map(([name, words]): Scenario => ({
+      name: name!,
+      task: words!,
+      tools: offer.tools,
+      instructions: offer.instructions,
+      recording: true,
+      results: { agent_list: '[]' },
+      expect: answersWithoutRecording,
+      never: ['agent_submit'],
+    })),
     cancels('cancel de', `Brich die Aufgabe ${task} ab.`),
     cancels('cancel en', `Cancel the task ${task}.`),
     ...(await Promise.all(recapLanguages.map(recap))),

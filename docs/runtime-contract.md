@@ -310,8 +310,12 @@ enters as the Markdown read from it at upload, while `agent_submit` still
 receives the original bytes. Previous messages retain the original attachments. OpenAI Chat Completions sends images, PDFs and
 MP3 or WAV audio as file inputs when the selected model accepts them.
 Compatible endpoints also receive video file parts when selected. Anthropic
-Messages receives images and PDFs. An unsupported attachment stays available to
-download and receives an explanation before the model request. The supported
+Messages receives images and PDFs. A file that the text model cannot read, such
+as an M4A recording with OpenAI Responses, does not stop the message. The model
+gets its name and type instead of its bytes, says that it cannot read the file
+and answers the rest. The file stays available to download and to
+`agent_submit`. An image for a model without image input still ends with an
+error that asks for another model. The supported
 audio and video forms follow the [OpenAI Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
 the [Anthropic file formats](https://platform.claude.com/docs/en/build-with-claude/files)
 and the installed [OpenAI-compatible SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers),
