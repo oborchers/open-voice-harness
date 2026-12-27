@@ -6,12 +6,12 @@ This release makes calls steadier, needs only one provider and one key, and puts
 
 ### Highlights
 
-- **Calls that hold.** After a lost connection the call goes on by itself, from the sentence that was cut off or the one before it. On an iPhone the first words are heard, also when you switch to another app right after you tap Start call. Hanging up frees the page at once.
+- **Calls that hold.** After a lost connection the call goes on by itself, about where it was cut off. On an iPhone the first words are heard, also when you switch to another app right after you tap Start call. Hanging up frees the page at once.
 - **Gemini Live over WebRTC.** Sound runs directly between your device and Google, as with GPT-Live, so Gemini hears itself less on a loudspeaker.
 - **One provider, one key.** The voice provider also answers typed messages and writes titles and summaries. The separate text model is gone.
 - **PDF, HTML, audio and video.** Open PDFs and HTML reports beside the conversation and talk about them. Play audio and video when no call is running. Sessions can send all of them.
 - **Tools that are found.** Tools of connected servers are offered from the start, one search covers every server, and the search ranks the thing you ask for above general words such as "get".
-- **More agents.** Add OpenCode and Goose with one tap, and choose model, effort and a key of its own for each agent.
+- **More agents.** Add OpenCode and Goose with one tap, choose model and effort where the agent supports it, and give an agent a key of its own.
 - **Clearer conversation.** Messages from other sessions are folded and coloured, a loaded skill has its own row, and what you saw counts as read on all your devices.
 - **Voices by language**, and the assistant tells your local time.
 
