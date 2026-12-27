@@ -100,6 +100,13 @@ export function VoiceProvider({ settings, current, changes, navigate }: Props) {
           change={(adapter) => changes.save({ adapter })}
           disabled={changes.status.busy}
         />
+        {settings.adapters
+          .filter(({ selectable }) => !selectable)
+          .map(({ descriptor, issues }) => (
+            <p key={descriptor.id} className="text-xs break-words text-muted">
+              {descriptor.label} is not available yet: {issues[0]}
+            </p>
+          ))}
         <a
           href={apiKeys}
           className="inline-flex min-h-11 items-center text-sm text-accent underline"

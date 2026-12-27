@@ -4,7 +4,7 @@
 
 - **`ovh setup` offers the key from your environment.** With `OPENAI_API_KEY` or `GEMINI_API_KEY` set, it asks to use it for the service you chose, like the setup page. It saves the name of the variable, never the value, so set the variable wherever you start OVH.
 
-- **Settings shows a provider's note only for that provider.** With Gemini Live, Models no longer shows how to configure GPT-Live. GPT-Live stays listed as unavailable until it is configured.
+- **Settings says which provider is not available yet.** With Gemini Live, Models showed "OpenAI GPT-Live: Set responsesModel …", which read like a fault. It now says "OpenAI GPT-Live is not available yet:" before what to set, and the same for every provider you cannot choose.
 
 - **Unpacking a locally built archive on Linux no longer prints tar warnings.** An archive built on a Mac carried macOS file attributes.
 

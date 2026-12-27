@@ -2341,7 +2341,7 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
 
-test('Models restores the active voice combination and links to the provider keys', async () => {
+test('Models restores the active voice combination and explains how to set up an unavailable provider', async () => {
   const app = fakes();
   const { initial, saves } = voiceSettings(app);
   initial.selected = 'fake';
@@ -2365,19 +2365,15 @@ test('Models restores the active voice combination and links to the provider key
   expect(saves.at(-1)).toEqual({ adapter: 'gpt-live', ...changed({ model: 'current-custom' }) });
   expect(activePanel().textContent).not.toContain('Cancel voice change');
 
+  const unavailable = initial.adapters[1]!;
+  unavailable.selectable = false;
+  unavailable.issues = ['Set the provider key in the profile.'];
+  await push(() => app.status('ready', 'active'));
+  expect(activePanel().textContent).toContain(
+    'Offline test adapter is not available yet: Set the provider key in the profile.',
+  );
   await click('Manage voice provider API keys');
   expect(activePanel().textContent).toContain('API keys');
-});
-
-test('Models shows the note of the selected provider and none for another one', async () => {
-  const app = fakes();
-  const { initial } = voiceSettings(app);
-  initial.adapters[0]!.issues = ['Check the selected provider.'];
-  initial.adapters[1]!.selectable = false;
-  initial.adapters[1]!.issues = ['Set the provider key in the profile.'];
-  await settings(app);
-  expect(activePanel().textContent).toContain('Check the selected provider.');
-  expect(activePanel().textContent).not.toContain('Set the provider key in the profile.');
 });
 
 function roleSettings(): ModelRoleSettings {
