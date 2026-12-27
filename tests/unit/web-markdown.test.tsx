@@ -254,6 +254,18 @@ test('a code block is a card that names its language, copies and enlarges', asyn
   await push(() => found('button[aria-label=Close]', dialog).click());
   expect(document.querySelector('[role=dialog]')).toBeNull();
 
+  await press1('Enlarge code');
+  const key = (name: string) =>
+    push(() =>
+      found('[role=dialog] pre').dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true }),
+      ),
+    );
+  await key('a');
+  expect(document.querySelector('[role=dialog]')).not.toBeNull();
+  await key('Escape');
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+
   app.ports.env.copy = () => Promise.reject(new Error('denied'));
   await press1('Copy code');
   expect(found('[role=status]', cards[0]).textContent).toBe('Couldn’t copy');

@@ -173,10 +173,15 @@ async function enlarges(page: Page, layout: Layout) {
   }
   await dialog.getByRole('button', { name: 'Copy code' }).click();
   expect(await copied(page)).toBe(wide);
+  // A key that the keyboard reaches shows its tooltip, and one Escape still closes the view.
+  await dialog.getByRole('button', { name: 'Close' }).focus();
+  await page.getByRole('tooltip').waitFor();
   await page.keyboard.press('Escape');
-  // A tooltip of the pressed key may take the first Escape.
-  if (await dialog.isVisible()) await page.keyboard.press('Escape');
   await closed();
+  // The focus returns to the key that opened the view.
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('aria-label') === 'Enlarge code',
+  );
 
   await open(2);
   const full = await area.evaluate(sizes);

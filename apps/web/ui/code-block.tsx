@@ -39,6 +39,12 @@ function Enlarged({ language, text }: { language: string; text: string }) {
             event.preventDefault();
             area.current?.focus({ preventScroll: true });
           }}
+          // An open tooltip of a key takes Escape for itself, so the view closes on its own.
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            setOpen(false);
+          }}
           className="fixed inset-0 z-50 flex flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
         >
           <div className="flex shrink-0 items-center gap-1 border-b border-line py-1 pr-1 pl-4">
