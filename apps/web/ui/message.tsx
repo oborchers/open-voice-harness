@@ -2,8 +2,7 @@ import { groupPartByType, MessagePrimitive, useAuiState } from '@assistant-ui/re
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
 import { ChevronRight } from 'lucide-react';
-import { createContext, useContext } from 'react';
-import type { BrowserEnv } from '../platform/browser';
+import { useContext } from 'react';
 import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
 import { groupStatus, toolDescription } from '../state/tool-groups';
@@ -11,6 +10,7 @@ import { AnswerHeader } from './answer-header';
 import { ArtifactCard, Deleted } from './artifact-card';
 import { Attachments } from './attachments';
 import { cn } from './cn';
+import { EnvContext } from './env-context';
 import { markdownComponents, markdownPlugins } from './markdown';
 import { fadeWords, useReveal, words } from './reveal';
 import { SessionMessage } from './session-message';
@@ -46,11 +46,10 @@ export interface MessageMeta {
   inbox?: ThreadItem['inbox'];
 }
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
-export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
 
 function Markdown() {
   const meta = useMeta();
-  const env = useContext(MessageEnv)!;
+  const env = useContext(EnvContext)!;
   const shown = useReveal(env, meta.text, meta.fresh);
   return (
     <MarkdownTextPrimitive
@@ -65,7 +64,7 @@ function Markdown() {
 /** The user's own words, shown as they are recognised. */
 function Spoken() {
   const meta = useMeta();
-  const env = useContext(MessageEnv)!;
+  const env = useContext(EnvContext)!;
   const shown = useReveal(env, meta.text, meta.fresh);
   if (!meta.fresh) return <>{meta.text}</>;
   return (
@@ -306,7 +305,7 @@ function ReturnedImages() {
 
 export function AssistantMessage() {
   const meta = useMeta();
-  const env = useContext(MessageEnv)!;
+  const env = useContext(EnvContext)!;
   if (meta.sender && !meta.toolEvent) return <OutsideMessage />;
   if (meta.toolEvent)
     return (
