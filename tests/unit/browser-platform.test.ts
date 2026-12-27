@@ -471,6 +471,88 @@ test('manual detector, missing capture settings and disabled earcons use the sam
   expect(result).toContain('Unknown barge-in detector');
   await other.close();
 });
+/** A promise the test settles when it is ready. */
+function held<T>() {
+  let settleWith!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => (settleWith = resolve));
+  return { promise, resolve: settleWith };
+}
+
+test('the audio processor loads while the microphone opens, with and without a tap', async () => {
+  for (const tap of [false, true]) {
+    const f = fixture();
+    const microphone = held<MediaStream>();
+    const module = held<void>();
+    const phases: string[] = [];
+    let loads = 0;
+    f.waitMic(microphone.promise);
+    f.context.audioWorklet.addModule = () => {
+      loads++;
+      return module.promise;
+    };
+    f.events.startup = (phase) => phases.push(phase);
+    const device = new BrowserDevice(f.events, f.environment, tap);
+    const preparing = device.prepare();
+    await settle();
+    expect(loads).toBe(1);
+    expect(phases).toEqual([]);
+    microphone.resolve(f.stream);
+    await settle();
+    // The mark is the microphone's alone. It does not wait for the processor.
+    expect(phases).toEqual(['microphone_opened']);
+    module.resolve();
+    await preparing;
+    expect(phases).toEqual(['microphone_opened', 'device_prepared']);
+    await device.close();
+  }
+});
+
+test('a refused microphone or a processor that fails leaves no open track', async () => {
+  for (const tap of [false, true]) {
+    const broken = new Error('Processor did not load');
+    const refused = new DOMException('Denied', 'NotAllowedError');
+    const denied = fixture();
+    denied.context.audioWorklet.addModule = () => Promise.reject(broken);
+    denied.environment.microphone = () => Promise.reject(refused);
+    const first = new BrowserDevice(denied.events, denied.environment, tap);
+    // The refusal is what the person can act on, so it wins over the processor.
+    expect(await first.prepare().catch((error: unknown) => error)).toBe(refused);
+    await first.close();
+    expect(denied.counts.stopped).toBe(0);
+
+    const failed = fixture();
+    const microphone = held<MediaStream>();
+    failed.waitMic(microphone.promise);
+    failed.context.audioWorklet.addModule = () => Promise.reject(broken);
+    const second = new BrowserDevice(failed.events, failed.environment, tap);
+    const preparing = second.prepare().catch((error: unknown) => error);
+    await settle();
+    microphone.resolve(failed.stream);
+    expect(await preparing).toBe(broken);
+    await second.close();
+    expect(failed.counts.stopped).toBe(1);
+  }
+});
+
+test('the offer leaves before the device list, which still decides the ducking later', async () => {
+  const f = fixture();
+  f.environment.rtc = rtcFixture(f.stream).environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  const list = held<MediaDeviceInfo[]>();
+  f.environment.devices = () => list.promise;
+  const offers: (string | undefined)[] = [];
+  void device.offer().then((offer) => offers.push(offer));
+  await settle();
+  expect(offers).toEqual(['offer']);
+  const reported = f.states.length;
+  list.resolve([]);
+  await settle();
+  expect(f.states.slice(reported).map((state) => state.duckingDeviceReason)).toContain('unknown');
+  await device.close();
+});
+
 test('ending during microphone, module or model loading cannot leave a track or late model alive', async () => {
   const early = fixture();
   const earlyDevice = new BrowserDevice(early.events, early.environment);

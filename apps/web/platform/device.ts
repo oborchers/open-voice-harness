@@ -91,18 +91,18 @@ export class BrowserDevice implements VoiceDevice {
     this.reportContext = observeContext(this.context, events);
   }
   async prepare(): Promise<void> {
-    if (this.tapForCapture) {
-      // Both requests must start in the original tap, even if resume is pending.
-      await Promise.all([this.resumed, openMicrophone(this)]);
-    } else {
+    // Both requests must start in the original tap, even if resume is pending.
+    const tapped = this.tapForCapture ? openMicrophone(this) : undefined;
+    // The processor loads while the microphone opens. A failing microphone is still reported first.
+    const processor = this.loadProcessor();
+    processor.catch(() => {});
+    if (tapped) await Promise.all([this.resumed, tapped]);
+    else {
       await this.resumed;
       if (!this.closed) await openMicrophone(this);
     }
     if (this.closed) return;
-    await Promise.all([
-      this.context.audioWorklet.addModule(assetURL('/worklet.js')),
-      this.environment.audioOutput ? this.routeContext() : undefined,
-    ]);
+    await Promise.all([processor, this.environment.audioOutput ? this.routeContext() : undefined]);
     if (this.closed) return;
     this.processor = this.environment.node(this.context);
     this.processor.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => {
@@ -113,6 +113,10 @@ export class BrowserDevice implements VoiceDevice {
     attach(this, this.stream!);
     this.unwatch = this.environment.watchDevices?.(() => changeDevice(this, 'devicechange'));
     this.events.startup?.('device_prepared');
+  }
+  /** Async, so that a context without a worklet fails here and not before the microphone. */
+  private async loadProcessor(): Promise<void> {
+    await this.context.audioWorklet.addModule(assetURL('/worklet.js'));
   }
   audioDiagnostics(): string {
     return `audio.paused=${this.rtc?.pausedState() ?? 'unavailable'}, context.state=${this.context.state}`;
@@ -210,7 +214,8 @@ export class BrowserDevice implements VoiceDevice {
     if (!this.stream || !this.rtc) return;
     this.rtcProviderReady(false);
     const offer = await this.rtc.offer(this.stream, events);
-    await updateDucking(this);
+    // The device list only decides the ducking, so the offer does not wait for it.
+    void updateDucking(this);
     return offer;
   }
   command(data?: string): void {
