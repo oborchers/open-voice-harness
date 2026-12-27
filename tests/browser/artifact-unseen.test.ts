@@ -209,6 +209,9 @@ const visibility = (page: Page, state: 'hidden' | 'visible') =>
 async function hiddenAndCoveredStayUnseen(stage: Stage) {
   const { page, panel, area } = stage;
   await stage.seen(1);
+  // With motion, so that the fade itself shows whether it started.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const fades = () => stage.changed.evaluate((node) => node.getAnimations().length);
   const stays = async (revision: number) => {
     await Bun.sleep(700);
     expect(stage.data().seenRevision).toBe(revision);
@@ -218,8 +221,10 @@ async function hiddenAndCoveredStayUnseen(stage: Stage) {
   await stage.edit(people(2));
   await until(() => stage.changed.count().then((count) => count === 1));
   await stays(1);
+  expect(await fades()).toBe(0);
   await visibility(page, 'visible');
   await stage.seen(2);
+  await until(async () => (await fades()) === 1);
 
   await panel.getByRole('button', { name: 'Delete text' }).click();
   const question = page.getByRole('alertdialog');

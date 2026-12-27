@@ -471,6 +471,24 @@ test('after scrolling by hand a change waits behind Show change', async () => {
   }
 });
 
+test('a deleted paragraph marks the block that took its place', async () => {
+  const app = fakes();
+  await render(app);
+  await report(app, artifact(1));
+  const cases: [string, number, string][] = [
+    ['Intro.\n\n\n\nOutro.', 8, 'Outro.'],
+    ['Intro.\n\n\n\n- First tree\n- Second tree', 8, 'First tree'],
+    ['Intro.\n\n> quoted\n\n', 17, 'quoted'],
+  ];
+  let revision = 1;
+  for (const [text, at, block] of cases) {
+    const base = artifact(1);
+    const data = { ...base.data, text, revision: ++revision, lastEdits: [{ start: at, end: at }] };
+    await changed(app, { ...base, data });
+    expect(marked()).toEqual([block]);
+  }
+});
+
 test('Undo takes back the shown revision and says when it could not', async () => {
   const app = fakes();
   app.artifacts[id(1)] = edited('First');

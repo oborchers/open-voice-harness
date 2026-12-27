@@ -29,9 +29,26 @@ function mark(node: MarkedNode, ranges: ArtifactRange[]): boolean {
   return true;
 }
 
+/**
+ * A deletion can leave its place between two blocks. Then the block that follows carries the
+ * mark, at the end of the text the last one.
+ */
+function besides({ children }: MarkedNode, at: number): ArtifactRange | undefined {
+  const next = children?.find(({ position }) => (position?.start.offset ?? 0) >= at);
+  const block = next ?? children?.at(-1);
+  if (!block?.position) return;
+  const { start, end } = block.position;
+  // Past the sign of a list or a quote, which stands before the words.
+  const from = next ? (start.offset ?? 0) : (end.offset ?? 0) - 1;
+  return { start: from, end: from + (next ? 4 : 1) };
+}
+
 /** A remark plugin that marks the blocks holding one of the changed parts of the source text. */
 export function markChanges(ranges: ArtifactRange[]) {
   return (tree: MarkedNode) => {
-    mark(tree, ranges);
+    const [first] = ranges;
+    if (mark(tree, ranges) || !first) return;
+    const near = besides(tree, first.start);
+    if (near) mark(tree, [near]);
   };
 }
