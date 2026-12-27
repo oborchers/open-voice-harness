@@ -117,6 +117,26 @@ test('the model gets the topic as material wherever it reads the task, its resul
   }
 });
 
+test('the overview of unread texts names the topic of each that has one', () => {
+  const f = setup();
+  try {
+    for (const [n, subject] of [{ topic }, {}].entries())
+      f.store.artifacts.create(f.sessionId, {
+        id: parseId('art', `art_01K0000000000000000000000${n + 2}`),
+        title: `Text ${n}`,
+        text: 'Grey.',
+        changedBy: { kind: 'client', name: 'planner' },
+        closed: true,
+        ...subject,
+      });
+    const texts = f.store.inbox.unreadTexts(f.sessionId, 5, 0);
+    expect(texts.find(({ title }) => title === 'Text 0')).toMatchObject({ topic });
+    expect(texts.find(({ title }) => title === 'Text 1')).not.toHaveProperty('topic');
+  } finally {
+    f.close();
+  }
+});
+
 test('without a topic no read carries one', () => {
   const f = setup({});
   try {

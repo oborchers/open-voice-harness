@@ -154,7 +154,7 @@ export function artifactsQuery(input: InboxLookup, keys = false) {
 export function unreadTextsQuery(session: SessionId, limit: number, offset: number) {
   return {
     sql: `SELECT r.id AS artifactId,${details('title')} AS title,
-        substr(${received('sender')},1,160) AS sender
+        substr(${received('sender')},1,160) AS sender,${details('topic')} AS topic
       FROM records r
       WHERE r.session_id=?1 AND r.kind='art' AND ${received('revision')} IS NOT NULL
         AND ${readPredicate('unread', 'r.id', received('revision'))}

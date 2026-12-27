@@ -180,11 +180,13 @@ export class InboxRows {
 
   unreadTexts(session: SessionId, limit: number, offset: number) {
     const { sql, values } = unreadTextsQuery(session, limit, offset);
-    return this.db.query(sql).all(...values) as {
+    const rows = this.db.query(sql).all(...values) as {
       artifactId: ArtifactId;
       title: string;
       sender: string;
+      topic: string | null;
     }[];
+    return rows.map(({ topic, ...row }) => ({ ...row, ...(topic && { topic }) }));
   }
 
   notices(input: Lookup & { reader: 'model' | 'operator' }, topic?: string): NoticeRow[] {
