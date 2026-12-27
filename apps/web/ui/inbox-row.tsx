@@ -88,7 +88,6 @@ export function InboxRow({
           <span className="font-semibold text-ink">{itemState(item)}</span>
           <DeliverySummary item={item} />
           {showEntry && item.origin.sequence !== undefined && ` · Entry ${item.origin.sequence}`}
-          {item.kind === 'notice' && item.sharedTopic && ` · ${item.sharedTopic}`}
         </span>
         <span className="mt-1.5 block text-xs wrap-anywhere text-muted">
           From {item.source}

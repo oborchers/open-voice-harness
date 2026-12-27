@@ -75,9 +75,9 @@ test('REST, MCP and the unchanged generic webhook publish untagged notices avail
   const reader = new ProjectInbox(app.runtime.messages);
   expect(reader.read(input)).toMatchObject({
     items: [
-      { id: receipt.message_id, sharedTopic: null, source: 'Planner' },
-      { id: tool.message.id, sharedTopic: null, sourceRef: tool.details.sourceRef },
-      { id: rest.message.id, sharedTopic: null, sourceRef: rest.details.sourceRef },
+      { id: receipt.message_id, source: 'Planner' },
+      { id: tool.message.id, sourceRef: tool.details.sourceRef },
+      { id: rest.message.id, sourceRef: rest.details.sourceRef },
     ],
   });
   app.runtime.close();
@@ -154,7 +154,7 @@ test('earlier notices without standalone or topic stay readable across a restart
     source: 'Planner',
     sourceRef: 'source_22222222222222222222222222222222',
     time: now,
-    sharedTopic: null,
+
     validity: 'current',
     text: 'Today in Mainz.',
     origin: { conversationId: conversationId(a) },

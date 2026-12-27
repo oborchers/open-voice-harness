@@ -33,7 +33,7 @@ function describe(item: Item) {
   };
   return 'kind' in item
     ? { ...message, kind: item.kind, taskId: item.taskId }
-    : { ...message, taskId: item.taskId, sharedTopic: item.sharedTopic, validity: item.validity };
+    : { ...message, taskId: item.taskId, validity: item.validity };
 }
 
 export function inboxDetailText(

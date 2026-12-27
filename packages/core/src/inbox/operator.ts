@@ -245,7 +245,6 @@ export class OperatorInbox {
           ...message,
           kind: 'notice',
           validity: item.validity,
-          ...(item.sharedTopic && { sharedTopic: item.sharedTopic }),
         };
   }
 }

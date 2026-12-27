@@ -17,7 +17,7 @@
 
 ### API
 
-- Inbox notices name their `shared_topic` tag `sharedTopic`. `topic` in the inbox is now the sender's topic of a notice or question.
+- `shared_topic` of `notify` and `sharedTopic` of messages are gone. Use `topic`, which also works with a task ID. The `topic` filter of the inbox now matches it, ignoring case and doubled spaces, and `topic` in the inbox is the sender's topic. Notices tagged before the update stay readable, but the filter no longer finds them.
 - The configuration field `profile.voice_agent_targets`, which only kept the limit of client delegation, is gone. Use `profile.tools.enabled` and `profile.agent_jobs.agents`.
 
 ### Calls

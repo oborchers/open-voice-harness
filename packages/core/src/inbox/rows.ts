@@ -1,6 +1,6 @@
 import { InboxPreferences } from './preferences';
 import { ReadState, type AcceptRetrieved, type ReadStateStorePort } from './read-state';
-import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from '../contracts';
+import { parseId, topicKey, voiceBlockText, voiceBlocks, voiceContributionId } from '../contracts';
 import type {
   ArtifactId,
   Attempt,
@@ -57,7 +57,6 @@ type ArtifactRow = Origin & {
   subject: string;
 };
 type NoticeRow = MessageRow & {
-  sharedTopic: string | null;
   validity: NoticeValidity;
 };
 
@@ -187,8 +186,21 @@ export class InboxRows {
   }
 
   notices(input: Lookup & { reader: 'model' | 'operator' }, topic?: string): NoticeRow[] {
-    const { sql, values } = noticesQuery(input, topic);
+    const spellings = topic === undefined ? undefined : this.spellings(topic);
+    const { sql, values } = noticesQuery(input, spellings);
     return this.db.query(sql).all(...values) as NoticeRow[];
+  }
+
+  /** SQLite folds only ASCII letters, so the stored spellings of a topic are matched here. */
+  private spellings(topic: string): string[] {
+    const key = topicKey(topic);
+    const rows = this.db
+      .query(
+        `SELECT DISTINCT json_extract(value,'$.data.topic') AS topic FROM records
+        WHERE kind='msg' AND json_type(value,'$.data.topic')='text'`,
+      )
+      .all() as { topic: string }[];
+    return rows.map((row) => row.topic).filter((stored) => topicKey(stored) === key);
   }
 
   markAllRead(input: Lookup): number {

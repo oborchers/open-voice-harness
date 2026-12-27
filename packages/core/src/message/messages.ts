@@ -130,9 +130,6 @@ export class Messages {
       input.idempotency_key ?? this.ports.ids.next('msg'),
       kind === 'webhook' ? input.text : JSON.stringify(input),
       () => {
-        const sharedTopic = input.shared_topic?.trim();
-        if (input.shared_topic !== undefined && (!standalone || !sharedTopic))
-          throw new InputError('Shared notices require a topic and no task ID');
         this.creation.requireActive(input);
         const files =
           input.files && noticeFiles(this.ports.storedFile, this.ports.sessionId, input.files);
@@ -154,7 +151,6 @@ export class Messages {
                 expiresAt: new Date(Date.parse(createdAt) + input.expires_in * 1000).toISOString(),
               }),
           ...(standalone ? { standalone } : {}),
-          ...(sharedTopic ? { sharedTopic } : {}),
           ...subject(input),
           ...(input.only_if_active ? { only_if_active: true } : {}),
           ...(input.key ? { key: input.key } : {}),

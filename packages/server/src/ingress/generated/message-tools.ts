@@ -93,13 +93,6 @@ export const messageTools = [
           maximum: 2592000,
           description: 'Notice validity in seconds from first acceptance. Omit for no time limit.',
         },
-        shared_topic: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 160,
-          description:
-            'Topic tag for filtering notices in the working folder inbox, such as location. Only for a notice without a task ID. Omit for no tag.',
-        },
         only_if_active: {
           type: 'boolean',
           description:

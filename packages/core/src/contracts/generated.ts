@@ -4024,10 +4024,6 @@ export interface NotifyInput {
    */
   expires_in?: number;
   /**
-   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable.
-   */
-  shared_topic?: string;
-  /**
    * Require an attached voice client in the destination conversation when accepting this message.
    */
   only_if_active?: boolean;
@@ -4322,7 +4318,6 @@ export interface MessageData {
    */
   context?: string;
   type: "notify" | "ask";
-  sharedTopic?: string;
   /**
    * Accepted from an authenticated sender without a task ID. Receipt only queues it.
    */
@@ -5295,7 +5290,6 @@ export interface InboxNotice {
   taskTitle?: string;
   delivery: "queued" | "handed_off" | "accepted";
   validity: NoticeValidity;
-  sharedTopic?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5702,10 +5696,6 @@ export interface McpNotifyInput {
    * Notice validity in seconds from first acceptance. Omit for no time limit.
    */
   expires_in?: number;
-  /**
-   * Topic tag for filtering notices in the working folder inbox, such as location. Only for a notice without a task ID. Omit for no tag.
-   */
-  shared_topic?: string;
   /**
    * true rejects the notice unless a voice client is attached to the destination conversation. Omit or false to keep it either way.
    */

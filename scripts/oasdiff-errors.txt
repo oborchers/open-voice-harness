@@ -6,3 +6,8 @@
 # https://github.com/oborchers/open-voice-harness/pull/385
 # The deprecated endpoint is removed while OVH is Alpha. Use GET /v1/settings/instructions.
 DR-2041 GET /v1/settings/rule-files API path removed before the sunset date `2027-01-25`
+# DR-2096 (Fragen und Meldungen von außen mit Thema und Kontextsatz annehmen und beides im
+# Anruf und in der Inbox nutzen)
+# https://github.com/oborchers/open-voice-harness/pull/422
+# OVH is Alpha. A message has one topic: send `topic` instead of `shared_topic`.
+DR-2096 POST /v1/messages/notify removed the request property `shared_topic`

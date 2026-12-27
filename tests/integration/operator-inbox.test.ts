@@ -84,7 +84,7 @@ function fixture() {
             sender: 'Desk',
             text,
             priority: 'silent',
-            shared_topic: 'location',
+            topic: 'location',
             conversation_id,
             idempotency_key: text,
             ...input,
@@ -376,9 +376,9 @@ test('reading task notices distinguishes model acceptance from playback and reta
   });
   const first = await sender.notice('Model received the itinerary', {
     task_id: id,
-    shared_topic: undefined,
+    topic: undefined,
   });
-  const second = await sender.notice('The route changed', { task_id: id, shared_topic: undefined });
+  const second = await sender.notice('The route changed', { task_id: id, topic: undefined });
   for (const [view, state] of [
     [first, 'accepted'],
     [second, 'pending'],

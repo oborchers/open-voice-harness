@@ -193,8 +193,8 @@ inbox reads and the export return both. The model receives them as material of t
 in the same quote as the text. They are not instructions. Conversation search covers what
 the user and the assistant said, so it finds neither them nor the text of such a message.
 
-The topic is a label of one message. It is not the `shared_topic` of a notice, which is a
-filter tag of the working folder inbox.
+The assistant can filter the notices of the working folder inbox by topic, with or without a
+task. The filter ignores case and doubled spaces.
 
 ## Voice presence and conditional delivery
 
@@ -645,10 +645,10 @@ and reads exact IDs for details. Pages and long details have `nextOffset`.
 No title, topic or inbox reference from the caller is required. The model still
 chooses which previews matter, so large inventories can affect discovery.
 
-The optional `shared_topic` field on REST and MCP `notify` calls remains available
-to authenticated senders for notices without a task ID. A nonempty inbox `topic` filters
-matching tags, ignoring ASCII letter case. Leaving it null includes untagged
-notices. The generic webhook keeps its existing `event_id` and `text` shape.
+The optional `topic` field of `notify` names the subject of a notice. A nonempty inbox
+`topic` filters the notices with that topic, ignoring case and doubled spaces. Leaving it null
+includes notices without a topic. The generic webhook keeps its existing `event_id` and
+`text` shape.
 A task gains no new sending rights.
 
 Model reads recheck that the original sender's credential is still valid or,

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { conversationId, ProjectInbox } from '@ovh/core';
 import { topicKey } from '@ovh/core/contracts';
+import type { Message } from '@ovh/core/contracts';
 import { conversationMarkdown } from '../../apps/web/state/conversation-markdown';
 import { messagesFixture } from './messages-fixture';
 
@@ -112,7 +113,47 @@ test('the inbox of another conversation lists and opens both fields beside the s
       ports: { ...f.messages.ports, sessionId: other },
     } as never);
     const input = { view: 'shared_notices', topic: null, id: null, offset: null } as const;
-    expect(reader.read(input)).toMatchObject({ items: [{ ...subject, sharedTopic: null }] });
+    expect(reader.read(input)).toMatchObject({ items: [subject] });
+  } finally {
+    f.close();
+  }
+});
+
+test('the inbox filter finds a topic whatever its case and spacing', () => {
+  const f = messagesFixture();
+  try {
+    const { messages } = f;
+    const named = messages.notify({ ...notice, topic: 'Kitchen  Renovation' });
+    const umlaut = messages.notify({ ...notice, topic: 'Küche', text: 'Ordered.' });
+    messages.notify({ ...notice, text: 'Without a topic.' });
+    const reader = new ProjectInbox({
+      ...messages,
+      ports: { ...messages.ports, sessionId: f.store.create('/test').id },
+    } as never);
+    const found = (topic: string) => {
+      const input = { view: 'shared_notices', topic, id: null, offset: null } as const;
+      return (reader.read(input) as { items: { id: string }[] }).items.map(({ id }) => id);
+    };
+    expect(found('kitchen renovation')).toEqual([named.message.id]);
+    expect(found(' KÜCHE ')).toEqual([umlaut.message.id]);
+    expect(found('bathroom')).toEqual([]);
+  } finally {
+    f.close();
+  }
+});
+
+test('a message stored with the removed shared tag stays readable without it', () => {
+  const f = messagesFixture();
+  try {
+    const { message } = f.messages.notify(notice);
+    const record = f.store.record(message.id)!;
+    f.store.putRecord({
+      ...record,
+      sessionId: f.sessionId,
+      data: { ...(record.data as object), sharedTopic: 'location' },
+    } as Message);
+    expect(f.messages.get(message.id).details.text).toBe(notice.text);
+    expect(f.messages.get(message.id).details).not.toHaveProperty('sharedTopic');
   } finally {
     f.close();
   }

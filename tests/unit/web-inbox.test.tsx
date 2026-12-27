@@ -206,7 +206,7 @@ test('inbox retries offline lists, long details and cleanup without discarding t
   const app = fakes();
   const notice: InboxNotice = {
     ...old,
-    sharedTopic: 'location',
+    topic: 'location',
     expiresAt: time,
     taskId: parseId('task', 'task_00000000000000000000000001'),
     taskTitle: 'Plan the route',
