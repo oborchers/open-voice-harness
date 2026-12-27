@@ -7,7 +7,7 @@ import { CopyButton } from './copy-button';
 import { useLayer } from './layers';
 
 /** The wording of a fenced or indented block and the language it names. */
-function source(node: ExtraProps['node']) {
+export function source(node: ExtraProps['node']) {
   const code = node?.children.find((child) => child.type === 'element');
   const classes = code?.properties['className'];
   const language = (Array.isArray(classes) ? classes : [])

@@ -377,11 +377,16 @@ instead of having it spoken: `artifact_create` with `conversation_id`, `title` a
 `text`, and the optional [`topic`](#topic-of-a-task-a-text-or-a-file). `artifact_read` and `artifact_edit` take the `artifact_id` that the model passes
 along when it asks another session to revise a text. **Here a token reads content:** with
 the ID it reads and changes that one text of the working folder, including what the user
-or the model wrote into it, and deletes it. It lists and searches nothing, opens and closes nothing and
+or the model wrote into it, shows it and deletes it. It lists and searches nothing, closes nothing and
 grants no transcript access. An unknown ID and an ID of another folder give the same
 error. The text reaches the screen exactly as sent, without passing through a model.
 `![description](upl_…)` shows an image that [`file_upload`](#files) stored in that
 conversation; see [shown texts](conversations-api.md#shown-texts).
+
+`artifact_open` takes `artifact_id` and shows that text in its conversation, with `at` at a
+heading or passage and with `step` at a step of its diagram; see
+[step diagrams](conversations-api.md#step-diagrams). It changes no text, announces nothing
+and marks nothing read.
 
 `artifact_edit` names the revision it has read and gives either `edits` (each `old` must
 occur exactly once) or the whole `text`. A stale revision or a passage that does not match

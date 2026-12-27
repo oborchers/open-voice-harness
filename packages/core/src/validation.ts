@@ -240,6 +240,8 @@ export const parseArtifactAction = (value: unknown) =>
 
 export const parseArtifactCreate = (value: unknown) =>
   assertValid(validators.ArtifactCreate, value, 'artifact');
+export const parseArtifactOpen = (value: unknown) =>
+  assertValid(validators.ArtifactOpen, value, 'artifact opening');
 export const parseArtifactChange = (value: unknown) =>
   assertValid(validators.ArtifactChange, value, 'artifact change');
 export const parseArtifactLookup = (value: unknown) =>

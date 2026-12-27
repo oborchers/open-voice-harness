@@ -314,7 +314,7 @@ export const messageTools = [
   {
     name: 'artifact_create',
     description:
-      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. A file shown with file_id does not open by itself and cannot be edited. Audio and video get a player that never starts by itself and waits during a call; nobody listens to the file for the model, so put what matters into text. HTML must work on its own: it loads no other file and nothing from the internet.',
+      'Put a text on screen in a conversation, to read or copy, instead of speaking it. Use the conversation ID from the request. A running call announces it once without its content; then reply in one sentence. ![description](upl_…) shows an image that file_upload stored in that conversation. A file shown with file_id does not open by itself and cannot be edited. Audio and video get a player that never starts by itself and waits during a call; nobody listens to the file for the model, so put what matters into text. HTML must work on its own: it loads no other file and nothing from the internet. A fenced block with the language ovh-steps draws the first such block of a text as a diagram that the user taps through step by step: 2 to 8 "nodes" (lower-case ID: name), 1 to 12 "steps" (title, optional text, up to 4 "flows" as from>to or from>to: name, optional "focus" and "off" lists of node IDs). Example block content: {"nodes":{"you":"You","voice":"OVH voice","mailbox":"Mailbox","session":"Session"},"steps":[{"title":"You say the task","flows":["you>voice: task"]},{"title":"It waits in the mailbox","text":"Until a session takes it.","flows":["voice>mailbox"]},{"title":"A session takes it","flows":["mailbox>session: oldest task"]}]}',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -382,6 +382,36 @@ export const messageTools = [
           minimum: 0,
           description:
             'For a file: where to continue its document text, the next_offset of the last page. Omit for the first page.',
+        },
+      },
+      required: ['artifact_id'],
+    },
+  },
+  {
+    name: 'artifact_open',
+    description:
+      'Show an existing text in its conversation, at a heading, a passage or a step of its diagram, such as to lead the user through it. It changes nothing and is not announced. The text opens in any case; "place" in the answer says why it did not jump.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        artifact_id: {
+          type: 'string',
+          pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$',
+          description: 'art_ ID of the text to show.',
+        },
+        at: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 500,
+          description:
+            'Words of a heading, or a passage of the text that occurs exactly once. Omit to open without a jump, and with step.',
+        },
+        step: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 12,
+          description: 'Step of the diagram, counted from 1. Omit for a passage or for no jump.',
         },
       },
       required: ['artifact_id'],

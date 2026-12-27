@@ -161,7 +161,7 @@ export function useMedia({ env }: Ports, query: string): boolean {
   return useSyncExternalStore(subscribe, () => env.matches(query));
 }
 
-export function usePreference({ env }: Ports, key: string, fallback: boolean) {
+export function usePreference({ env }: Pick<Ports, 'env'>, key: string, fallback: boolean) {
   const [value, setValue] = useState(() => {
     const stored = env.stored(key);
     return stored === undefined ? fallback : stored === 'true';

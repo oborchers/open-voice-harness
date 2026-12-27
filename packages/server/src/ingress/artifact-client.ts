@@ -3,6 +3,8 @@ import type {
   ArtifactChange,
   ArtifactCreate,
   ArtifactId,
+  ArtifactOpen,
+  ArtifactOpened,
   ArtifactRefusal,
 } from '@ovh/core/contracts';
 
@@ -19,6 +21,8 @@ export interface ClientArtifacts {
   read(id: string): Artifact | undefined;
   /** One page of the text read from a file artifact, empty when there is none. */
   document(artifact: Artifact, offset: number): { text: string; nextOffset: number | null };
+  /** Shows the text at a heading, passage or step. Undefined as for `read`. */
+  open(id: string, at: ArtifactOpen): ArtifactOpened | undefined;
   /** Removes the text for good. False for an unknown ID and for another working folder alike. */
   remove(id: string, by?: 'user' | 'client'): boolean;
   /** `revision` is the one this change made, also when it is replayed. */

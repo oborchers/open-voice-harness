@@ -25,6 +25,7 @@ function setup() {
     change: () => undefined,
     document: () => ({ text: '', nextOffset: null }),
     remove: (id) => id === artifactId,
+    open: () => undefined,
   };
   const call = (name: string, args: unknown, key = '') =>
     callArtifactTool(artifacts, { name, arguments: args }, { sender, key });

@@ -2,6 +2,7 @@ import {
   parseArtifactAction,
   parseArtifactChange,
   parseArtifactCreate,
+  parseArtifactOpen,
   type Store,
 } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
@@ -22,8 +23,12 @@ const current = (artifact: Artifact) =>
   Response.json(artifact, { headers: { 'Cache-Control': 'no-store' } });
 
 function apply(store: Store, found: Artifact, input: ArtifactAction): Response | Artifact {
-  const { action, revision } = input;
-  if (action === 'open' || action === 'close') return store.artifacts[action](found);
+  const { action, revision, step } = input;
+  if (action === 'open') {
+    // The user's own tap moves the step and asks no screen to jump.
+    return store.artifacts.open(found, step === undefined ? undefined : { step }, 'user');
+  }
+  if (action === 'close') return store.artifacts.close(found);
   if (action === 'seen') {
     if (revision === undefined) throw new InputError('Seen needs the revision that was in sight');
     return store.artifacts.seen(found, revision);
@@ -66,12 +71,21 @@ function ownArtifact(store: Store, folder: string, id: string, input?: ArtifactA
   return artifact instanceof Response ? artifact : current(artifact);
 }
 
+function methods(id: string | undefined, opening: boolean): string[] {
+  if (!id || opening) return ['POST'];
+  return ['GET', 'POST', 'PATCH', 'DELETE'];
+}
+
 function route(request: Request) {
-  const match = /^\/v1\/artifacts(?:\/([^/]+))?$/.exec(new URL(request.url).pathname);
+  const match = /^\/v1\/artifacts(?:\/([^/]+)(\/open)?)?$/.exec(new URL(request.url).pathname);
   if (!match) return;
-  const id = match[1];
-  const allowed = id ? ['GET', 'POST', 'PATCH', 'DELETE'] : ['POST'];
-  return allowed.includes(request.method) ? { id } : undefined;
+  const [, id, opening] = match;
+  return methods(id, !!opening).includes(request.method) ? { id, opening: !!opening } : undefined;
+}
+
+function show(clients: ClientArtifacts, id: string, body: unknown): Response {
+  const opened = clients.open(id, parseArtifactOpen(body));
+  return opened ? Response.json(opened) : unknown();
 }
 
 /**
@@ -82,12 +96,13 @@ export function artifactApi(store: Store, folder: string, clients?: ClientArtifa
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) => {
     const found = route(request);
     if (!found) return;
-    const { id } = found;
+    const { id, opening } = found;
     const body = ['GET', 'DELETE'].includes(request.method) ? undefined : await readJson(request);
     if (!valid()) return revoked();
-    if (id && ['GET', 'POST'].includes(request.method))
+    if (id && !opening && ['GET', 'POST'].includes(request.method))
       return ownArtifact(store, folder, id, body ? parseArtifactAction(body) : undefined);
     if (!clients) throw new ServiceUnavailable('Artifacts unavailable');
+    if (id && opening) return show(clients, id, body);
     if (id && request.method === 'DELETE') return remove(clients, id, identity);
     const write = {
       clients,
