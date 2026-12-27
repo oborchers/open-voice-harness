@@ -19,9 +19,10 @@ description: Diagnose a reported Open Voice Harness failure from its session rep
    Inspect `version.json`, `config.json`, `doctor.json`, `events.jsonl`, and
    `records.jsonl`, along with the report. The bundle runs the same connectivity,
    credential, and port checks as `ovh doctor`. It includes no audio files.
-5. For one piece of work that did not arrive, run `ovh trace` to find its ID, then
-   `ovh trace <id>`. It reads only, shows no texts, and names the last stored proof
-   and the first missing one. `no evidence` and `not observable` are no success.
+5. For one piece of work that did not arrive, run `ovh trace`. It lists the newest
+   tool calls; run it again with an ID as its argument to see that path. It reads
+   only, shows no texts, and names the last stored proof and the first missing one.
+   `no evidence` and `not observable` are no success.
 6. Match events by time, sequence, session, and task or call identifier. Start
    with `server.started`, `config.changed`, `provider.opened`, and the earliest
    related error. For a preview marked `truncated`, join the `diagnostic.text`
