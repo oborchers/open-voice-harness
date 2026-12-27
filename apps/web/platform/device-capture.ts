@@ -5,8 +5,9 @@ import { updateDucking } from './device-detector';
 
 export async function openMicrophone(c: DeviceContext): Promise<void> {
   const stream = await c.environment.microphone();
-  if (c.closed) stream.getTracks().forEach((track) => track.stop());
-  else c.stream = stream;
+  if (c.closed) return stream.getTracks().forEach((track) => track.stop());
+  c.stream = stream;
+  c.events.startup?.('microphone_opened');
 }
 export function attach(c: DeviceContext, stream: MediaStream): void {
   c.source?.disconnect();
