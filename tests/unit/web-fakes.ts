@@ -753,6 +753,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     artifact: (id, input) =>
       run(`artifact ${input.action}`, () => {
         const held = value.artifacts[id]!;
+        // A text that a test only streams is not held here. An answer without its ID is dropped.
+        if (input.action === 'seen')
+          return held
+            ? { ...held, data: { ...held.data, seenRevision: input.revision! } }
+            : ({ id: '' } as Artifact);
         if (input.action !== 'undo')
           return {
             ...held,

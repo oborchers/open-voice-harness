@@ -9907,6 +9907,11 @@
           "items": { "$ref": "#/$defs/ArtifactRange" },
           "description": "Where the last change stands in the text."
         },
+        "seenRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The newest version whose change was in sight on a screen. Without it the text was never shown. It says nothing about the read state of the inbox."
+        },
         "received": {
           "type": "object",
           "additionalProperties": false,
@@ -10101,11 +10106,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "action": { "enum": ["open", "close", "undo"] },
+        "action": { "enum": ["open", "close", "undo", "seen"] },
         "revision": {
           "type": "integer",
           "minimum": 1,
-          "description": "Required for undo: the revision whose last change to take back."
+          "description": "Required for undo, the revision whose last change to take back, and for seen, the revision that was in sight."
         }
       },
       "required": ["action"]

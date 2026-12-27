@@ -192,6 +192,37 @@ test('a text and a task that v0.15.0 stored stay readable, without a topic', asy
   expect(app.store.record(task!.id)!.data).toMatchObject({ title: 'Order the floor tiles' });
 });
 
+test('a text of v0.15.0 takes its first look, a change, an undo and a restart', async () => {
+  const options = installation(filesOf('', 'gpt'));
+  const db = new Database(join(options.home, 'state/runtime.sqlite'), { strict: true });
+  const { id: session } = db.query('SELECT id FROM sessions').get() as { id: string };
+  const [text] = JSON.parse(released('work.json')) as { id: string }[];
+  db.query('INSERT INTO records(id,session_id,value) VALUES(?,?,?)').run(
+    text!.id,
+    session,
+    JSON.stringify({ ...text, sessionId: session }),
+  );
+  db.close();
+  const first = start(options);
+  const act = async (url: string, body: object) => {
+    const response = await fetch(new URL(`/v1/artifacts/${text!.id}`, url), {
+      method: 'POST',
+      headers: { Origin: new URL(url).origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(200);
+    return (await response.json()) as Artifact;
+  };
+  expect((await act(first.url, { action: 'seen', revision: 1 })).data.seenRevision).toBe(1);
+  const shown = first.store.record(text!.id) as Artifact;
+  first.store.artifacts.change(shown, { revision: 1, text: 'White tiles.' }, { kind: 'model' });
+  await act(first.url, { action: 'undo', revision: 2 });
+  first.close();
+  const second = start(options);
+  const kept = await read<Artifact>(second.url, `/v1/artifacts/${text!.id}`);
+  expect(kept.data).toMatchObject({ text: 'Grey tiles.', revision: 3, seenRevision: 1 });
+});
+
 for (const provider of providers)
   for (const origin of origins)
     test(`a ${provider.adapter} installation ${origin.name} starts with its settings and conversation`, async () => {

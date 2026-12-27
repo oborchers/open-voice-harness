@@ -92,8 +92,11 @@ wording, the last written one first: `id`, `title`, `revision`, `changedBy`,
 needs the browser's sign-in; a sender's credential lists nothing.
 
 `GET /v1/artifacts/{id}` reads a text, open or closed. `POST /v1/artifacts/{id}`
-accepts `{ "action": "open" }`, `{ "action": "close" }` or
-`{ "action": "undo", "revision": 2 }` and returns it. Opening one closes the other
+accepts `{ "action": "open" }`, `{ "action": "close" }`,
+`{ "action": "undo", "revision": 2 }` or `{ "action": "seen", "revision": 3 }` and
+returns it. `seen` says that the change of that version was in sight on a screen.
+`seenRevision` keeps the newest one. It only rises, never past `revision`, and
+changes neither the text nor undo nor the read state of the inbox. Opening one closes the other
 open text of its conversation. Undo restores the version before the last change,
 one step only, and leaves a closed text closed. It returns 409 if the revision is
 no longer the current one or there is no change to take back. `POST` on one artifact
