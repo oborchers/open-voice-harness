@@ -160,6 +160,8 @@ export const parseAgentTaskInput = (value: unknown) =>
   assertValid(validators.AgentTaskInput, value, 'task lookup');
 export const parseAgentTakeInput = (value: unknown) =>
   assertValid(validators.AgentTakeInput, value, 'task request');
+export const parseAgentTurnInput = (value: unknown) =>
+  assertValid(validators.AgentTurnInput, value, 'session turn');
 export const parseAgentReportInput = (value: unknown) =>
   assertValid(validators.AgentReportInput, value, 'task report');
 export const parseAgentResultInput = (value: unknown) =>

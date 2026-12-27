@@ -1106,7 +1106,7 @@ export interface TaskData {
   /**
    * Set for a task that a session takes itself: when its waiting ends and which credential took it.
    */
-  mailbox?: {sender: string; until?: string; takenBy?: string};
+  mailbox?: {sender: string; until?: string; takenBy?: string; turn?: string; background?: string[]};
   [k: string]:
     | JsonValue
     | Topic
@@ -1118,7 +1118,7 @@ export interface TaskData {
     | AgentRejectionDetail
     | AgentRejectionCode
     | JsonValue[]
-    | {sender: string; until?: string; takenBy?: string}
+    | {sender: string; until?: string; takenBy?: string; turn?: string; background?: string[]}
     | undefined;
 }
 /**
@@ -3908,6 +3908,44 @@ export interface AgentTakeInput {
    * A stable identifier of this session. It is no secret and grants nothing.
    */
   holder: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentTurnInput".
+ */
+export interface AgentTurnInput {
+  /**
+   * start when the session received input, end when its turn ends.
+   */
+  event: "start" | "end";
+  /**
+   * A stable identifier of this session. It is no secret and grants nothing.
+   */
+  holder: string;
+  /**
+   * Identifier of the current turn. A continued turn keeps it.
+   */
+  turn: string;
+  /**
+   * At start the input, at end the last reply of the session. Text that belongs to no task is discarded.
+   */
+  text: string;
+  /**
+   * Command that lets this session take tasks. Omit it except at start.
+   */
+  take?: string;
+  /**
+   * How input begins that the program writes itself. Omit it when the program writes none.
+   */
+  automatic?: string;
+  /**
+   * JSON list of the background work that still runs, each with an id. Omit it when the program reports none.
+   */
+  background?: string;
+  /**
+   * Hand a task over as additional context of this hook event. Omit it to block the stop with the task as reason.
+   */
+  context_event?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

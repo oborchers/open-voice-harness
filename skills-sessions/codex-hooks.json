@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "ovh",
+            "tool": "agent_turn",
+            "input": {
+              "event": "start",
+              "holder": "${session_id}",
+              "turn": "${turn_id}",
+              "text": "${prompt}",
+              "take": "ovh-take"
+            },
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "ovh",
+            "tool": "agent_turn",
+            "input": {
+              "event": "end",
+              "holder": "${session_id}",
+              "turn": "${turn_id}",
+              "text": "${last_assistant_message}"
+            },
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

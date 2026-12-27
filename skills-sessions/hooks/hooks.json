@@ -1,0 +1,44 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:ovh:ovh",
+            "tool": "agent_turn",
+            "input": {
+              "event": "start",
+              "holder": "${session_id}",
+              "turn": "${prompt_id}",
+              "text": "${prompt}",
+              "take": "ovh-take",
+              "automatic": "<task-notification>"
+            },
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:ovh:ovh",
+            "tool": "agent_turn",
+            "input": {
+              "event": "end",
+              "holder": "${session_id}",
+              "turn": "${prompt_id}",
+              "text": "${last_assistant_message}",
+              "background": "${background_tasks}",
+              "context_event": "Stop"
+            },
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

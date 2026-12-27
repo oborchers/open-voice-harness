@@ -614,12 +614,16 @@ test('a running session is added, gets its token on its page and says when it ta
   await click('Add agent Claude Code');
   expect(page()).toContain('A running session takes its tasks');
   await openAgent('Running session');
-  expect(page()).toContain('picks up a task only at its next input');
+  expect(page()).toContain('only at its next input');
+  expect(page()).toContain('/ovh-sessions:ovh-take');
   expect(page()).not.toContain('Apply the saved settings to choose a model.');
   await click('Create token');
   expect(app.log).toContain('token {"action":"create","sender":"desk","submit":false}');
   expect(page()).toContain('fixture-token');
   expect(page()).toContain('claude plugin install ovh@open-voice-harness');
+  expect(page()).toContain('claude plugin install ovh-sessions@open-voice-harness');
+  expect(page()).toContain('codex plugin add ovh-sessions@open-voice-harness');
+  expect(page()).toContain('$ovh-sessions:ovh-take');
   await click('Close token details');
   expect(page()).not.toContain('fixture-token');
 });

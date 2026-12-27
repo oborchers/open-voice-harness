@@ -137,6 +137,7 @@ const defaults: ConfigLayer = {
       agent_queued: 'The task is waiting for a free slot.',
       agent_waits_for_session: 'The task waits until one of your sessions takes it.',
       agent_not_taken: 'No session took the task. Nothing was started.',
+      agent_no_answer: 'The session sent no answer. It is unknown whether the work was done.',
       agent_start_failed: 'The start could not be confirmed.',
       agent_silent: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
       resume_unheard:

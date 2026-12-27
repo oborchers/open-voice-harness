@@ -875,10 +875,10 @@ takes its tasks from OVH and answers them. Each one stays an ordinary Agent task
 
 In **Settings > Agents**, add **Running session**. That creates the agent `desk`
 without a file or an installed program. Its page creates the token and shows the
-steps to install the plugin. A session does not take work on its own yet: ask it
-there to take the waiting OVH task, so a resting session picks it up only at its
-next input. Settings keep the agent while a task waits or runs. Ask to cancel the
-task first, in its conversation or in a call.
+steps to install both plugins. With [the session hooks](#session-hooks) a session
+takes tasks by itself, and a resting one only at its next input. Settings keep the
+agent while a task waits or runs. Ask to cancel the task first, in its
+conversation or in a call.
 
 The profile does the same and can name more such agents:
 
@@ -935,6 +935,43 @@ a task that another program submitted. It cannot answer approvals or read the
 conversation. A waiting task does not count as running work, so it does not hold
 a call open or block new settings. New settings that remove or change the agent
 of a waiting or taken task, or give it another sender, are refused.
+
+### Session hooks
+
+The `ovh-sessions` plugin lets a running Claude Code or Codex session take the
+tasks of a pull agent without a script. It needs the `ovh` plugin, connected with
+the token of that agent. See [the installation](../README.md#let-a-running-session-take-tasks).
+
+**A session takes tasks only after you type `/ovh-sessions:ovh-take` there**
+(Codex: `$ovh-sessions:ovh-take`). OVH remembers that until it stops. From then
+on, the end of a turn hands the session the oldest waiting task, one at a time,
+and the final reply of that turn goes back to the conversation. A resting session
+takes a task only at its next input: OVH does not wake it.
+
+**A session that does not ask for permission, also in Claude Code's auto mode,
+carries out a task unasked.** A task grants no permission of its own; the rules
+of the session are the protection.
+
+- **Your own input wins.** If you type while the session holds a task, the task
+  ends as `unknown` and nothing you or the session then say goes out.
+- **An open question holds the reply back.** A session asks with `ask` and the
+  `task_id`. Claude Code is woken by the answer. A Codex session has to check it in
+  the same turn.
+- **Background work that the task started** also holds the reply back, in Claude
+  Code only. Codex does not report it.
+- **What OVH sees.** The hooks send every input and every final reply of every
+  session with the plugin to OVH, also without a task. OVH discards what belongs
+  to no task at once and neither stores nor logs it. Install the plugin only for
+  an OVH that may see this.
+- **When OVH is off**, a turn does not wait, and both programs show one "hook
+  failed" line per hook. When OVH accepts a connection and does not answer, each
+  turn waits up to twice 3 seconds.
+
+The hooks call one MCP tool, `agent_turn`, at the start and the end of a turn. It
+needs the token of a pull agent, is in no tool list and is never offered to a
+model. Its reply is the hook reply. OVH answers a task only with a reply of the
+turn it was handed to. Claude Code ends a turn after eight continuations without
+a tool call; a task taken then stays open until your next input.
 
 ## Agent jobs
 
