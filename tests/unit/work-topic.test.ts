@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { artifactTopic, conversationId, ProjectInbox, withTaskTopic } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { ArtifactInput, JsonValue, TranscriptEntry } from '@ovh/core/contracts';
+import type { JsonValue, TranscriptEntry } from '@ovh/core/contracts';
 import { artifactTool } from '../../packages/agents/src/artifact';
 import { recordedActivity } from '../../apps/web/state/recorded-activity';
 import { taskBoard } from '../../apps/web/state/tasks';
@@ -79,7 +79,7 @@ test('the model gets the topic as material wherever it reads the task, its resul
       artifactTool(artifactPorts(f.store, f.sessionId), {
         action: 'open',
         id,
-      } as ArtifactInput) as Record<string, JsonValue>;
+      }) as Record<string, JsonValue>;
     expect(read(f.artifact.id)).toMatchObject({ topic });
     const results = f.store.outcomes.page(f.sessionId, {
       boundary: null,

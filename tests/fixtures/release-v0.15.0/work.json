@@ -1,0 +1,54 @@
+[
+  {
+    "id": "art_01MAVWT1H5SSVCA4CCQT030W42",
+    "sessionId": "ses_01MAVWS26B77HHSH1C2PNTYNQZ",
+    "state": "open",
+    "data": {
+      "title": "Tile order",
+      "text": "Grey tiles.",
+      "revision": 1,
+      "changedBy": {
+        "kind": "client",
+        "name": "planner"
+      },
+      "updatedAt": "2026-12-27T13:59:56.713Z",
+      "received": {
+        "revision": 1,
+        "sender": "planner",
+        "time": "2026-12-27T13:59:56.713Z"
+      }
+    }
+  },
+  {
+    "id": "task_01MAVWTA0HBWMVXBZBJJKCW4XW",
+    "sessionId": "ses_01MAVWS26B77HHSH1C2PNTYNQZ",
+    "conversationId": "conv_01MAVWS26B77HHSH1C2PNTYNQZ",
+    "state": "completed",
+    "data": {
+      "agentId": "agt_01MAVWSTR043YNRD4G6J95V34M",
+      "agent": "worker",
+      "executionRoute": "agent_managed",
+      "principal": "worker",
+      "requester": "tok_01MAVWS1VCHC6Q69XAXNF5NYYV",
+      "createdAt": "2026-12-27T14:00:05.393Z",
+      "title": "Order the floor tiles",
+      "output": "Done.",
+      "attachments": [],
+      "noticePending": true,
+      "workingFolder": "/tmp/ovh-example",
+      "updatedAt": "2026-12-27T14:00:05.439Z",
+      "backendGen": 1,
+      "taskGeneration": 1,
+      "silenceMs": null,
+      "silenceNotice": "",
+      "queuedNotice": "",
+      "backendSessionId": "topic-37435",
+      "startState": "confirmed",
+      "ran": {
+        "model": "not reported",
+        "effort": "not reported"
+      },
+      "finishedAt": "2026-12-27T14:00:05.439Z"
+    }
+  }
+]

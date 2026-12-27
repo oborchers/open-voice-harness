@@ -21,7 +21,13 @@ import { dirname, join } from 'node:path';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
 import { doctor } from '../../packages/server/src/bootstrap/doctor';
 import { workspaceSettingsPath } from '../../packages/server/src/bootstrap/workspace-settings';
-import type { CapabilitySettings, ConversationPage, ConversationView } from '@ovh/core/contracts';
+import type {
+  Artifact,
+  CapabilitySettings,
+  ConversationArtifacts,
+  ConversationPage,
+  ConversationView,
+} from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
 
 const close: (() => unknown)[] = [];
@@ -156,6 +162,35 @@ const rewroteHint = (path: string) =>
   `Rewrote lines of v0.14.0 in ${path}. The old file is kept as ${copy(path)}.`;
 const oldHint = (path: string) =>
   `${path} has lines of v0.14.0. OVH rewrites them at the next start and keeps a copy beside it.`;
+
+test('a text and a task that v0.15.0 stored stay readable, without a topic', async () => {
+  const options = installation(filesOf('', 'gpt'));
+  const db = new Database(join(options.home, 'state/runtime.sqlite'), { strict: true });
+  const { id: session } = db.query('SELECT id FROM sessions').get() as { id: string };
+  const [text, task] = (JSON.parse(released('work.json')) as { id: string }[]).map((record) => ({
+    ...record,
+    sessionId: session,
+    ...('conversationId' in record ? { conversationId: session.replace('ses_', 'conv_') } : {}),
+  }));
+  for (const record of [text!, task!])
+    db.query('INSERT INTO records(id,session_id,value) VALUES(?,?,?)').run(
+      record.id,
+      session,
+      JSON.stringify(record),
+    );
+  db.close();
+  const app = start(options);
+  const { selectedId } = await read<ConversationPage>(app.url, '/v1/conversations');
+  const listed = await read<ConversationArtifacts>(
+    app.url,
+    `/v1/conversations/${selectedId}/artifacts`,
+  );
+  expect(listed.artifacts).toMatchObject([{ title: 'Tile order', state: 'open' }]);
+  expect(listed.artifacts[0]).not.toHaveProperty('topic');
+  const shown = await read<Artifact>(app.url, `/v1/artifacts/${text!.id}`);
+  expect(shown.data.text).toBe('Grey tiles.');
+  expect(app.store.record(task!.id)!.data).toMatchObject({ title: 'Order the floor tiles' });
+});
 
 for (const provider of providers)
   for (const origin of origins)
