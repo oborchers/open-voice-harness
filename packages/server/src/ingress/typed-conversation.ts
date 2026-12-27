@@ -22,7 +22,7 @@ import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
 import { callerZone, localTime } from './local-time';
 import { TypedContext } from './typed-context';
-import { carriedOut, typedReply } from './typed-reply';
+import { carriedOut, recordReplyFailure, typedReply, type ReplyStep } from './typed-reply';
 import { allowedInBatch, appendAnswer, cancellable } from './typed-conversation-run';
 
 function voiceReady(event: LiveEvent): boolean {
@@ -67,7 +67,9 @@ export interface TypedConversationOptions {
 export class TypedConversation {
   private tail = Promise.resolve();
   private closed = false;
-  private active: { message: TypedMessage; abort: AbortController; inject: boolean } | undefined;
+  private active:
+    | { message: TypedMessage; abort: AbortController; inject: boolean; step: ReplyStep }
+    | undefined;
   private injected = '';
   private readonly sent = new Map<string, SentMessage>();
   private readonly context: TypedContext;
@@ -283,7 +285,8 @@ export class TypedConversation {
     const { store } = this.options;
     const message = store.typed.get(id)!;
     if (this.closed || message.state !== 'queued') return;
-    const active = { message, abort: new AbortController(), inject: false };
+    const step: ReplyStep = route.kind === 'live' ? 'call' : 'model';
+    const active = { message, abort: new AbortController(), inject: false, step };
     this.active = active;
     const { signal } = active.abort;
     try {
@@ -308,6 +311,7 @@ export class TypedConversation {
       );
     } catch (error) {
       if (signal.aborted) return;
+      recordReplyFailure(this.options, id, { error, step: active.step });
       this.save({
         ...(store.typed.get(id) ?? message),
         state: 'failed',
@@ -370,6 +374,7 @@ export class TypedConversation {
         input: resolved[index]!.input,
       }));
       const batchTools = allowedInBatch(tools, calls, allowed);
+      this.enter('tool');
       const results = await this.options.runToolBatch(calls, tools, async (call, index) => {
         const result = await this.options.gate.run(
           {
@@ -391,8 +396,12 @@ export class TypedConversation {
         if (!result) throw new InputError('Typed tool execution was interrupted');
         return result;
       });
+      this.enter('model');
       exchanges.push({ response, results });
     }
+  }
+  private enter(step: ReplyStep): void {
+    if (this.active) this.active.step = step;
   }
   close(): void {
     this.closed = true;

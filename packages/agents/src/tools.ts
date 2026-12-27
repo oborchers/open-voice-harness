@@ -8,6 +8,7 @@ import type {
   PendingInput,
   MessageDeferInput,
   ConversationUpdatesInput,
+  Fetched,
   InboxReadInput,
   ArtifactInput,
   CallControlInput,
@@ -84,7 +85,7 @@ interface AgentToolPorts {
   approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   /** Answers a back-channel question of this or another conversation. */
   message?: (id: string, text: string, context?: ToolExecutionContext) => Promise<RequestAnswer>;
-  updates?: (input: ConversationUpdatesInput) => JsonValue;
+  updates?: (input: ConversationUpdatesInput, fetched?: Fetched) => JsonValue;
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: NonNullable<StatusPorts['mcp']>;
   artifacts?: ArtifactToolPorts;
@@ -149,8 +150,10 @@ function agentHandlers(ports: AgentToolPorts): {
         ports.backchannel!.defer(args['msg_id'] === null ? null : text(args['msg_id'])),
       ),
     message_resume: () => Promise.resolve(ports.backchannel!.resume()),
-    conversation_updates: (args) =>
-      Promise.resolve(ports.updates!(args as unknown as ConversationUpdatesInput)),
+    conversation_updates: (args, context) =>
+      Promise.resolve(
+        ports.updates!(args as unknown as ConversationUpdatesInput, context?.fetched),
+      ),
   };
 }
 

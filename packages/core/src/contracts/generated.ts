@@ -378,6 +378,10 @@ export type AudioControl =
     }
   | {
       type: "finish";
+      /**
+       * Why the browser could not start the call. Omit for a normal hang-up.
+       */
+      startFailure?: "microphone_blocked" | "microphone_missing" | "audio_start_failed";
     }
   | {
       type: "diagnostic";

@@ -10,6 +10,7 @@ import type {
   McpObservation,
   McpReloadedTool,
   ResolvedSources,
+  Fetched,
 } from '@ovh/core/contracts';
 import type { Tools } from './registry';
 import { McpIdempotencyDiagnostics, type McpRoute as Route } from './mcp-projection';
@@ -276,10 +277,10 @@ export class McpTools implements McpCall {
       : { tasks: [], nextOffset: null };
   }
   /** An MCP task call by its call ID, or one page of a saved result by its result ID. */
-  read(id: string, offset: number): JsonValue {
+  read(id: string, offset: number, fetched?: Fetched): JsonValue {
     if (!id.startsWith('call_')) return this.results.page(id, offset);
     if (!this.tasks) throw new Error('MCP tasks are unavailable');
-    return this.results.pack(this.tasks.detail(id, offset), 'mcp:tasks');
+    return this.results.pack(this.tasks.detail(id, offset, fetched), 'mcp:tasks');
   }
   search(server: string, tool: string, input: JsonValue, signal: AbortSignal): Promise<JsonValue> {
     return this.invocation.search(server, tool, input, signal);

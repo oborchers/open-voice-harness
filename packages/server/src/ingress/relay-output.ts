@@ -181,6 +181,19 @@ export function recordToolDelivery(
   }
 }
 
+/** Why a browser gave up its start. A failed write changes nothing about the hang-up. */
+export function recordStartFailure(
+  store: Store,
+  id: SessionId,
+  failure: { callId: string | undefined; reason: string },
+): void {
+  try {
+    store.recordEvent(id, 'call.start_failed', failure);
+  } catch (error) {
+    console.warn('Call start failure was not recorded', runtimeErrorClass(error));
+  }
+}
+
 export function powerSignal(power: string, providerGen: number): string {
   return JSON.stringify({ type: 'connection', reason: 'power', power, providerGen });
 }

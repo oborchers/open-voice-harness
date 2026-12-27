@@ -1,5 +1,5 @@
 import { InputError, textPage } from '../contracts';
-import type { ConversationUpdatesInput, Message, PendingInput } from '../contracts';
+import type { ConversationUpdatesInput, Fetched, Message, PendingInput } from '../contracts';
 import { askMessageForRequest, subject } from '../message';
 import type { ConversationUpdatesMessagesPort } from './ports';
 import type { PendingInputs } from '../request';
@@ -14,12 +14,13 @@ export function conversationUpdates(
   inputs: PendingInputs,
 ) {
   const { sessionId, store, clock } = messages.ports;
-  return ({ view, offset, id: named }: ConversationUpdatesInput) => {
+  return ({ view, offset, id: named }: ConversationUpdatesInput, fetched?: Fetched) => {
     const start = offset ?? 0;
     const id = named ?? null;
-    if (view === 'results' || view === 'history') return outcomes(messages, view, start, id);
+    if (view === 'results' || view === 'history')
+      return outcomes(messages, { view, offset: start, id }, fetched);
     if (view === 'notices' || view === 'notice_history')
-      return notices(messages, { start, id, history: view === 'notice_history' });
+      return notices(messages, { start, id, history: view === 'notice_history' }, fetched);
     const now = Date.parse(clock.now());
     const pending = inputs
       .list()
@@ -36,7 +37,7 @@ export function conversationUpdates(
         ...(texts.length && { unreadTexts: page(texts, start) }),
       };
     }
-    if (id) return questionDetail(messages, pending, id, start);
+    if (id) return questionDetail(messages, { pending, id, offset: start }, fetched);
     const result = page(
       pending.slice(start, start + pageSize + 1).map((input) => ({
         ...questionTarget(messages, input),
@@ -44,16 +45,15 @@ export function conversationUpdates(
       })),
       start,
     );
-    markMessages(messages, result.items);
+    markMessages(messages, result.items, fetched);
     return result;
   };
 }
 
 function outcomes(
   messages: ConversationUpdatesMessagesPort,
-  view: 'history' | 'results',
-  offset: number,
-  id: string | null,
+  { view, offset, id }: { view: 'history' | 'results'; offset: number; id: string | null },
+  fetched?: Fetched,
 ) {
   if (id) throw new InputError('Read a result with its linked result tool');
   const { sessionId, store } = messages.ports;
@@ -64,14 +64,12 @@ function outcomes(
     limit: pageSize + 1,
     offset,
   });
-  store.inbox.read.conveyed(
-    sessionId,
-    items.slice(0, pageSize).map((item) => ({
-      id: 'taskId' in item ? item.taskId : item.callId,
-      revision: item.sequence,
-    })),
-    'conversation_updates',
-  );
+  const refs = items.slice(0, pageSize).map((item) => ({
+    id: 'taskId' in item ? item.taskId : item.callId,
+    revision: item.sequence,
+  }));
+  store.inbox.read.conveyed(sessionId, refs, 'conversation_updates');
+  fetched?.('conversation_updates', refs);
   const result = {
     since: end?.time ?? null,
     ...page(
@@ -93,16 +91,15 @@ function outcomes(
 
 function questionDetail(
   messages: ConversationUpdatesMessagesPort,
-  pending: PendingInput[],
-  id: string,
-  offset: number,
+  { pending, id, offset }: { pending: PendingInput[]; id: string; offset: number },
+  fetched?: Fetched,
 ) {
   const found = pending
     .map((input) => ({ target: questionTarget(messages, input), input }))
     .find((item) => item.target.id === id);
   if (!found) throw new InputError('Question is not open in this conversation');
   const { target, input } = found;
-  markMessages(messages, [target]);
+  markMessages(messages, [target], fetched);
   return {
     ...target,
     ...readText(input.question, offset),
@@ -130,6 +127,7 @@ function questionTarget(messages: ConversationUpdatesMessagesPort, input: Pendin
 function notices(
   messages: ConversationUpdatesMessagesPort,
   { start, id, history }: { start: number; id: string | null; history: boolean },
+  fetched?: Fetched,
 ) {
   const { store, sessionId, clock } = messages.ports;
   const asOf = clock.now();
@@ -170,7 +168,7 @@ function notices(
         ? describe(record as Message)
         : undefined;
     if (!item) throw new InputError('Notice is unavailable in this conversation');
-    markMessages(messages, [item.reference]);
+    markMessages(messages, [item.reference], fetched);
     return { asOf, ...item.reference, ...readText(item.details.text, start) };
   }
   const tasks = new Set<string>();
@@ -188,12 +186,21 @@ function notices(
       return [{ ...item.reference, preview: textPage(item.details.text, 0, 160).text }];
     });
   const result = page(items.slice(start, start + pageSize + 1), start);
-  markMessages(messages, result.items);
+  markMessages(messages, result.items, fetched);
   return { asOf, ...result };
 }
 
-function markMessages(messages: ConversationUpdatesMessagesPort, items: readonly { id: string }[]) {
+/** Only messages of other senders carry a read mark. Every returned one was fetched. */
+function markMessages(
+  messages: ConversationUpdatesMessagesPort,
+  items: readonly { id: string }[],
+  fetched?: Fetched,
+) {
   const { store, sessionId } = messages.ports;
+  fetched?.(
+    'conversation_updates',
+    items.map(({ id }) => ({ id, revision: 0 })),
+  );
   store.inbox.read.retrieved(
     sessionId,
     items.flatMap(({ id }) => {

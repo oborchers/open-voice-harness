@@ -5,6 +5,7 @@ import type {
   TaskText,
   AgentResult,
   ConversationUpdatesInput,
+  Fetched,
   InboxReadInput,
   JsonValue,
   PendingInput,
@@ -24,7 +25,7 @@ export interface AgentToolService {
   /** The configured agents alone. Unlike list it reads no preference, so registration can use it. */
   names(): string[];
   assertConfigured(name: string): void;
-  tasks(offset?: number, forModel?: boolean): Promise<AgentTaskPage>;
+  tasks(offset?: number, forModel?: boolean, fetched?: Fetched): Promise<AgentTaskPage>;
   requestCancel(taskId: TaskId): Promise<JsonValue>;
   start(name: string): Promise<JsonValue>;
   submit(
@@ -34,7 +35,7 @@ export interface AgentToolService {
     attachments?: import('@ovh/core/contracts').AttachmentId[],
     options?: FolderSelection & ModelSelection & { voiceCallId?: string },
   ): AgentAcceptance;
-  status(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
+  status(taskId: TaskId, forModel?: boolean, fetched?: Fetched): Promise<AgentResult>;
   canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean;
   fetchResult(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
   acpResult(taskId: TaskId, offset?: number, length?: number): JsonValue;
@@ -46,9 +47,12 @@ export interface AgentToolService {
 export interface StatusPorts {
   agents: AgentToolService;
   pending?: () => PendingInput[];
-  updates?: (input: ConversationUpdatesInput) => JsonValue;
+  updates?: (input: ConversationUpdatesInput, fetched?: Fetched) => JsonValue;
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
-  mcp?: { open(offset: number): JsonValue; read(id: string, offset: number): JsonValue };
+  mcp?: {
+    open(offset: number): JsonValue;
+    read(id: string, offset: number, fetched?: Fetched): JsonValue;
+  };
 }
 
 const pageLength = 16000;
@@ -77,7 +81,7 @@ export async function status(
   if (!user && (id.startsWith('msg_') || id.startsWith('task_')))
     throw new InputError('Tasks and the project inbox require the user conversation');
   if (id.startsWith('msg_')) return messageDetail(ports, id, offset, context);
-  const own = await ownDetail(ports, input, id, offset, user);
+  const own = await ownDetail(ports, input, id, offset, context);
   if (own !== undefined) return own;
   // An outcome of another conversation in this folder is read from the project inbox.
   const other = user
@@ -93,12 +97,13 @@ async function ownDetail(
   input: StatusInput,
   id: string,
   offset: number,
-  user: boolean,
+  context?: ToolExecutionContext,
 ): Promise<JsonValue | undefined> {
+  const user = !context?.taskId;
   try {
     const found = id.startsWith('task_')
-      ? await taskDetail(ports, parseId('task', id), input, offset)
-      : ports.mcp?.read(id, offset);
+      ? await taskDetail(ports, parseId('task', id), input, offset, context?.fetched)
+      : ports.mcp?.read(id, offset, context?.fetched);
     return found !== undefined && object(found)['status'] === 'unavailable' ? undefined : found;
   } catch (error) {
     if (user && ports.inbox) return undefined;
@@ -136,9 +141,11 @@ async function overview(
     );
   if (view !== 'open') return read(view, offset);
   return {
-    ...(await listTasks(ports, offset)),
+    ...(await listTasks(ports, offset, context?.fetched)),
     ...(ports.mcp ? { mcp: ports.mcp.open(offset) } : {}),
-    ...(ports.updates ? { questions: ports.updates({ view: 'questions', offset: 0 }) } : {}),
+    ...(ports.updates
+      ? { questions: ports.updates({ view: 'questions', offset: 0 }, context?.fetched) }
+      : {}),
     ...(ports.inbox ? { inbox: read('open', 0) } : {}),
   };
 }
@@ -148,8 +155,9 @@ async function taskDetail(
   id: TaskId,
   input: StatusInput,
   offset: number,
+  fetched?: Fetched,
 ): Promise<JsonValue> {
-  const result = await ports.agents.status(id, true);
+  const result = await ports.agents.status(id, true, fetched);
   if (input.view === 'acp')
     return { ...resultData(result), ...object(ports.agents.acpResult(id, offset, pageLength)) };
   return {
@@ -170,7 +178,7 @@ function messageDetail(
   const own = ['questions', 'notices'] as const;
   for (const view of own) {
     try {
-      if (ports.updates) return ports.updates({ view, offset, id });
+      if (ports.updates) return ports.updates({ view, offset, id }, context?.fetched);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
     }
@@ -182,8 +190,8 @@ function messageDetail(
   throw new InputError('No question or notice with this ID is open. Use an ID from status.');
 }
 
-async function listTasks(ports: StatusPorts, offset: number) {
-  const page = await ports.agents.tasks(offset, true);
+async function listTasks(ports: StatusPorts, offset: number, fetched?: Fetched) {
+  const page = await ports.agents.tasks(offset, true, fetched);
   const pending = ports.pending?.() ?? [];
   return {
     ...page,

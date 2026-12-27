@@ -2,10 +2,11 @@ import { externalEnvelope } from '../envelope';
 import { ToolCalls } from './calls';
 import { EffectExecution } from './effect-execution';
 import { conversationId } from '../backend-contracts';
-import { voiceToolName } from '../contracts';
+import { runtimeErrorClass, voiceToolName } from '../contracts';
 import type { EffectExecutor, EffectPermit } from '../contracts/effect-executor';
 import type {
   ExternalEnvelope,
+  FetchedContent,
   ForwardedAttachment,
   Call,
   Identity,
@@ -101,18 +102,30 @@ export class EffectGate {
         cancel();
         return;
       }
-      return this.options.store.transaction(() => {
+      const envelope = this.options.store.transaction(() => {
         const stored = result.transient ? undefined : result.envelope;
         if (!this.journal.finish(call, stored, result.state, { attachments: result.attachments }))
           return;
         options.onFinished?.(result.envelope);
         return result.envelope;
       });
+      if (envelope && result.state === 'succeeded') this.recordFetched(call.id, result.fetched);
+      return envelope;
     } catch (error) {
       cancel();
       if (!signal?.aborted) throw error;
     } finally {
       signal?.removeEventListener('abort', cancel);
+    }
+  }
+  /** IDs and versions only. A failed write changes nothing about the call. */
+  private recordFetched(callId: string, items: readonly FetchedContent[]): void {
+    if (!items.length) return;
+    try {
+      const { store, sessionId } = this.options;
+      store.recordEvent(sessionId, 'content.fetched', { callId, items });
+    } catch (error) {
+      console.warn('Fetched content was not recorded', runtimeErrorClass(error));
     }
   }
   private prepare(input: Omit<ToolCallData, 'result'>) {
