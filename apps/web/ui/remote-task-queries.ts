@@ -1,10 +1,12 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RemoteTaskEnd, RemoteTaskStatus } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 import type { RecordedActivity } from '../state/recorded-activity';
 
 const root = 'remote-tasks';
+// Outside the prefix above: the outcomes are known here only and are never read again.
+const endedKey = ['ended-remote-tasks'];
+const none: RemoteTasks['ended'] = new Map();
 // Status checks leave no event, so the time of the last answer is read again while tasks are open.
 const refreshAfter = 30000;
 
@@ -36,10 +38,20 @@ export function useRemoteTasks(
       last?.queryKey[1] === conversation ? previous : undefined,
     refetchInterval: ({ state }) => (state.data?.tasks.length ? refreshAfter : false),
   });
-  const [ended, setEnded] = useState<RemoteTasks['ended']>(new Map());
+  // Kept in the cache, so that it survives a change to another area and back.
+  const { data: ended } = useQuery({
+    queryKey: endedKey,
+    queryFn: () => none,
+    initialData: none,
+    enabled: false,
+    gcTime: Infinity,
+  });
   const ending = useMutation({
     mutationFn: ({ id, call }: { id: string; call: string }) => api.endRemoteTask(id, call),
-    onSuccess: ({ status }, { call }) => setEnded((known) => new Map(known).set(call, status)),
+    onSuccess: ({ status }, { call }) =>
+      client.setQueryData<RemoteTasks['ended']>(endedKey, (known) =>
+        new Map(known).set(call, status),
+      ),
     onSettled: () => client.invalidateQueries({ queryKey: [root] }),
   });
   const { variables } = ending;

@@ -127,6 +127,16 @@ for (const [name, engine] of [
         await old.getByText('Unknown', { exact: false }).waitFor();
         expect(await old.getByRole('button', { name: 'End task' }).count()).toBe(0);
         await shot(page, 'ended');
+
+        // The outcome stays after a visit to another area.
+        await page.goBack();
+        await page.getByRole('button', { name: /^More/ }).tap();
+        await page.getByRole('menuitem', { name: /^Inbox/ }).tap();
+        await page.getByRole('tab', { name: /^Results/ }).waitFor();
+        await page.goBack();
+        await page.getByRole('button', { name: /^More/ }).tap();
+        await page.getByRole('menuitem', { name: /tasks/i }).tap();
+        await old.getByText('Unknown', { exact: false }).waitFor();
         const call = parseId('call', 'call_00000000000000000000000001');
         expect(runtime.store.remoteMcp.read(session, call)?.data.remoteTask?.state).toBe('unknown');
       } finally {
