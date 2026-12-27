@@ -17228,6 +17228,12 @@
             "$ref": "#/components/schemas/Topic",
             "description": "The sender's name for the subject."
           },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentFollowUp"
+            }
+          },
           "taskId": {
             "$ref": "#/components/schemas/TaskId"
           },
@@ -25048,12 +25054,47 @@
           "off"
         ]
       },
+      "AgentFollowUp": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "enum": [
+              "sending",
+              "accepted",
+              "rejected",
+              "unknown"
+            ],
+            "description": "accepted means that the agent took the text into its running work, not that it acted on it."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "outcome",
+          "text"
+        ]
+      },
       "TaskData": {
         "type": "object",
         "properties": {
           "topic": {
             "$ref": "#/components/schemas/Topic",
             "description": "The sender's name for the subject."
+          },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentFollowUp"
+            },
+            "description": "Text added to the task while it ran, oldest first, with what became of it.",
+            "tsType": "{ time: string; outcome: 'sending' | 'accepted' | 'rejected' | 'unknown'; text: string }[]"
           },
           "agent": {
             "type": "string",

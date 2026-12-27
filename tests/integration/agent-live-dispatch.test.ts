@@ -528,7 +528,10 @@ async function verifyRemovedAgent(options: ReturnType<typeof config>, id: TaskId
     const steer = await runtime.tools.invoke('answer', answerArgs(id, { text: 'More work' }));
     expect(JSON.parse(steer.text)).toMatchObject({
       status: 'failed',
-      result: { error: 'Task is not running' },
+      result: {
+        error:
+          'Follow-up not accepted: the task has already finished. The addition needs a new task; none was started.',
+      },
     });
   } finally {
     runtime.close();

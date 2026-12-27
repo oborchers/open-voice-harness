@@ -415,6 +415,20 @@ test('the task board puts waiting work first and never claims stale work is runn
   expect(loose.loose).toHaveLength(1);
   expect(loose.summary).toBe('An agent is waiting for an answer');
 });
+test('a task shows the text added while it ran and what became of it', () => {
+  const view = task('running');
+  const time = '2026-01-01T00:00:00.000Z';
+  view.data.followUps = (['sending', 'accepted', 'rejected', 'unknown'] as const).map(
+    (outcome) => ({
+      time,
+      outcome,
+      text: `Text ${outcome}`,
+    }),
+  );
+  const shown = taskBoard({ a: view }, {}).tasks[0]!.followUps;
+  expect(shown.map(({ label }) => label)).toEqual(['Sending', 'Sent', 'Not accepted', 'Unknown']);
+  expect(shown[0]).toMatchObject({ text: 'Text sending', time, tone: 'running' });
+});
 test('a task shows the model and effort that its agent reported', () => {
   const card = (ran?: object) => {
     const task = {

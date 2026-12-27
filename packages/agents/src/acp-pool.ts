@@ -17,9 +17,10 @@ import type {
   TaskText,
   RequestAnswer,
 } from '@ovh/core/contracts';
-import { AgentKeyMissing } from '@ovh/core/contracts';
+import { AgentKeyMissing, InputError } from '@ovh/core/contracts';
 import { AcpAgent } from './acp';
 import { AcpAdmission } from './acp-admission';
+import { acpCapabilities } from './acp-capabilities';
 import { AcpStartupError, AgentSetupMissing } from './acp-session';
 
 type Member = {
@@ -63,15 +64,8 @@ export class AcpPool implements AgentBackend {
     },
   ) {
     this.capabilities = {
-      steer: false,
-      cancel: true,
-      permissions: true,
-      inputRequests: true,
-      recovery: 'lost',
-      protocolRevision: 'acp.v1',
-      effectGuarantee: 'opaque',
+      ...acpCapabilities,
       maxConcurrentTasks: ports.maxConcurrentTasks ?? 2,
-      operationIdempotency: { submit: 'connection', steer: 'none', cancel: 'none', answer: 'none' },
     } as const;
   }
   startAgent(input: AgentLaunch): Promise<void> {
@@ -91,8 +85,15 @@ export class AcpPool implements AgentBackend {
   attach(_id: AgentId, _reference: string): Promise<void> {
     return Promise.reject(new Error('ACP reattachment unavailable'));
   }
-  steer(_id: TaskId, _prompt: TaskText): Promise<void> {
-    return Promise.reject(new Error('ACP steering unavailable'));
+  steerable(id: TaskId): boolean {
+    const member = this.members.get(id);
+    return member?.phase === 'running' && member.backend!.steerable(id);
+  }
+  steer(id: TaskId, prompt: TaskText): Promise<void> {
+    const member = this.members.get(id);
+    if (member?.phase !== 'running')
+      return Promise.reject(new InputError('Steering unavailable for this agent'));
+    return member.backend!.steer(id, prompt);
   }
   submit(input: AgentSubmission): AgentAcceptance {
     if (!this.launch || input.agentId !== this.ports.agentId) throw new Error('Agent unavailable');
@@ -277,7 +278,7 @@ export class AcpPool implements AgentBackend {
         ? { rejectionMessage: member.result.rejectionMessage }
         : {}),
     });
-    member.backend?.close();
+    member.backend?.closeWhenAnswered();
   }
   private emit(member: Member, event: Partial<AgentEvent> & Pick<AgentEvent, 'type'>): void {
     const { ran, rejectionDetail } = member.result;
