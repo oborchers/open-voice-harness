@@ -2369,7 +2369,9 @@ test('Models restores the active voice combination and explains how to set up an
   unavailable.selectable = false;
   unavailable.issues = ['Set the provider key in the profile.'];
   await push(() => app.status('ready', 'active'));
-  expect(activePanel().textContent).toContain('Set the provider key in the profile.');
+  expect(activePanel().textContent).toContain(
+    'Offline test adapter is not available yet: Set the provider key in the profile.',
+  );
   await click('Manage voice provider API keys');
   expect(activePanel().textContent).toContain('API keys');
 });

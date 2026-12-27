@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`ovh setup` offers the key from your environment.** With `OPENAI_API_KEY` or `GEMINI_API_KEY` set, it asks to use it for the service you chose, like the setup page. It saves the name of the variable, never the value, so set the variable wherever you start OVH.
+
+- **Settings says which provider is not available yet.** With Gemini Live, Models showed "OpenAI GPT-Live: Set responsesModel …", which read like a fault. It now says "OpenAI GPT-Live is not available yet:" before what to set, and the same for every provider you cannot choose.
+
+- **Unpacking a locally built archive on Linux no longer prints tar warnings.** An archive built on a Mac carried macOS file attributes.
+
 - **Setup accepts a valid Gemini key again.** Google's model list names no methods for `gemini-live-1`, so OVH took it as not listed: setup, `ovh setup` and `ovh doctor` rejected a working key. Settings also offered models that a call could not connect to. It now offers only `gemini-live-1`, when your key lists it. You can still enter another ID by hand.
 
 - **A typed message with a recording is answered.** When the text model could not read a file, such as an M4A recording with OpenAI, the message ended with "is unavailable as a file input" and no answer. It now goes out. The model gets the name and type of the file, says that it cannot hear or see it and answers the rest. The file stays playable and an agent can still receive it. Files that the text model reads are sent as before.

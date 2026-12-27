@@ -1,12 +1,19 @@
-import type { SetupError, SetupResult } from '@ovh/core/contracts';
+import type {
+  RegisteredLiveAdapter,
+  SetupError,
+  SetupInput,
+  SetupResult,
+} from '@ovh/core/contracts';
 import { terminalInput, secretInput } from '../platform/secret-input';
 import { closeOnTermination } from '../platform/listener';
+import { environment } from '../platform/runtime';
 import { ServerRunning } from '../platform/server-lock';
 import type { LaunchOptions } from './configuration';
 import { launch } from './launch';
 import { liveRegistry } from './live-registry';
+import { environmentVariable } from './setup';
 
-async function chooseProvider(): Promise<string> {
+async function chooseProvider(): Promise<RegisteredLiveAdapter> {
   // The registry lists setup providers in recommendation order.
   const providers = liveRegistry().setupProviders;
   const choices = providers.map(({ descriptor }, i) => `${i + 1}. ${descriptor.label}`).join('\n');
@@ -14,7 +21,27 @@ async function chooseProvider(): Promise<string> {
   const answer = (await terminalInput(`${choices}\n${prompt}`, true)).trim();
   const provider = providers[Number(answer || '1') - 1];
   if (!provider) throw new Error('Invalid choice. Run ovh setup and choose a listed provider.');
-  return provider.descriptor.id;
+  return provider;
+}
+
+/** Offer a key from the environment, as the setup page does. Its value is never shown. */
+async function chooseKey(provider: RegisteredLiveAdapter): Promise<SetupInput> {
+  const { id } = provider.descriptor;
+  const variable = environmentVariable(provider);
+  if (variable && environment(variable)) {
+    const prompt = `Use ${variable} from this environment? [Y/n]: `;
+    const answer = (await terminalInput(prompt, true)).trim().toLowerCase();
+    if (['', 'y', 'yes'].includes(answer)) return { provider: id, useEnvironment: true };
+    if (!['n', 'no'].includes(answer))
+      throw new Error('Invalid choice. Run ovh setup and answer y or n.');
+  }
+  return { provider: id, key: await secretInput() };
+}
+
+function savedKey(store: SetupResult['store'], provider: RegisteredLiveAdapter): string {
+  if (store === 'env')
+    return `OVH reads the API key from ${environmentVariable(provider)}. Set it wherever you start OVH.`;
+  return `API key stored in ${store === 'bun' ? 'the keychain' : 'a private file'}.`;
 }
 
 export async function setupTerminal(options: LaunchOptions): Promise<void> {
@@ -34,11 +61,8 @@ export async function setupTerminal(options: LaunchOptions): Promise<void> {
     if (!setupUrl)
       throw new Error('Disable the public URL and separate API listener before running ovh setup.');
     const provider = await chooseProvider();
-    const key = await secretInput();
-    const result = await submitSetup(setupUrl, { provider, key });
-    console.log(
-      `Setup complete. API key stored in ${result.store === 'bun' ? 'the keychain' : 'a private file'}.`,
-    );
+    const result = await submitSetup(setupUrl, await chooseKey(provider));
+    console.log(`Setup complete. ${savedKey(result.store, provider)}`);
     if (result.warning) console.log(result.warning);
     console.log('Run ovh to start the server.');
   } finally {
@@ -47,10 +71,7 @@ export async function setupTerminal(options: LaunchOptions): Promise<void> {
   }
 }
 
-async function submitSetup(
-  url: string,
-  input: { provider: string; key: string },
-): Promise<SetupResult> {
+async function submitSetup(url: string, input: SetupInput): Promise<SetupResult> {
   const response = await fetch(new URL('/v1/setup', url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
