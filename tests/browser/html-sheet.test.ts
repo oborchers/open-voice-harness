@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit, type BrowserType, type FrameLocator, type Page } from 'playwright';
+import { liveKey } from './artifact-fixture';
 import { fileFixture, reachable } from './file-fixture';
 import { localMediaPeer } from './rtc-peer';
 
@@ -317,9 +318,9 @@ for (const engine of engines) {
         await Bun.sleep(50);
       expect(await frame.locator('rect').count()).toBe(4);
       for (const name of ['Mute microphone', 'End call'])
-        expect(await reachable(page.getByRole('button', { name }))).toBe(true);
-      await page.getByRole('button', { name: 'Mute microphone' }).tap();
-      await page.getByRole('button', { name: 'Unmute microphone' }).waitFor();
+        expect(await reachable(liveKey(page, name))).toBe(true);
+      await liveKey(page, 'Mute microphone').tap();
+      await liveKey(page, 'Unmute microphone').waitFor();
 
       // Turned and narrow, the page goes on where it was: it is not loaded again.
       await frame.getByRole('button', { name: 'Totals' }).tap();
@@ -333,7 +334,7 @@ for (const engine of engines) {
         expect(box!.width).toBeLessThanOrEqual(size.width);
         expect(box!.height).toBeGreaterThan(50);
         for (const name of ['Unmute microphone', 'End call'])
-          expect(await page.getByRole('button', { name }).isVisible()).toBe(true);
+          expect(await liveKey(page, name).isVisible()).toBe(true);
       }
 
       // Opened on a phone lying on its side, the page stays when it is turned upright.

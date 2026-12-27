@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
 import { ActiveCall, LocalCallEndStatus, useActiveCall } from './active-call';
+import { ArtifactCallBar } from './artifact-call-bar';
 import { CallClock, CallDock, finishCall } from './call-dock';
 import { useFullscreenCall } from './use-fullscreen-call';
 import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
@@ -137,6 +138,7 @@ export function useCallDock({
     if (inSettings) ports.env.route.home();
   };
   const model = workspaceDock(ws, activeCall);
+  const requests = model ? waitingRequests(ws, model.conversationId, showTasks) : undefined;
   const notice = <CostWarningNotice reading={costs} open={openCostSettings} />;
   const fullscreen = useFullscreenCall({
     model,
@@ -165,17 +167,18 @@ export function useCallDock({
     ),
     finishLocal: () => finishCall(null, activeCall, ws, true),
     dock: model ? (
-      <CallDock
-        model={model}
-        status={activeCall}
-        ws={ws}
-        env={ports.env}
-        requests={waitingRequests(ws, model.conversationId, showTasks)}
-      />
+      <CallDock model={model} status={activeCall} ws={ws} env={ports.env} requests={requests} />
     ) : (
       <LocalCallEndStatus status={activeCall} />
     ),
     ...fullscreen,
+    /** The call under a text that covers the phone, and a request of a call elsewhere. */
+    sheet: {
+      callBar: model && (
+        <ArtifactCallBar model={model} status={activeCall} ws={ws} env={ports.env} />
+      ),
+      callRequest: model?.elsewhere ? requests : undefined,
+    },
     /** The call time for the header. */
     clock: model && <CallClock model={model} status={activeCall} env={ports.env} />,
     displayedCall: activeCall.stale ? null : reported,

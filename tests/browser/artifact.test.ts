@@ -8,8 +8,10 @@ import { chromium, type Locator, type Page } from 'playwright';
 import {
   fixture,
   gone,
+  headKey,
   last,
   layouts,
+  liveKey,
   panelOf,
   screenshots,
   text,
@@ -38,10 +40,9 @@ async function readsBesideTheCall(page: Page, phone: boolean) {
   expect(scrolled).toBeGreaterThan(0);
   expect(await panel.getByText(last).isVisible()).toBe(true);
   for (const name of ['Mute microphone', 'End call'])
-    expect(await reachable(page.getByRole('button', { name }))).toBe(true);
-  // On a phone the empty field makes room for the text.
-  if (phone) expect(await page.locator('textarea').count()).toBe(0);
-  else expect(await reachable(page.locator('textarea'))).toBe(true);
+    expect(await reachable(liveKey(page, name))).toBe(true);
+  // On a phone the text covers the input line as well.
+  expect(await reachable(page.locator('textarea'))).toBe(!phone);
   const log = page.getByRole('log', { name: 'Transcript', includeHidden: true });
   expect(await log.evaluate((node) => !!node.closest('[inert]'))).toBe(phone);
 }
@@ -50,10 +51,9 @@ async function closes(page: Page, phone: boolean) {
   const panel = panelOf(page);
   if (phone) {
     const address = page.url();
-    await page.getByRole('button', { name: 'Full screen call' }).click();
-    await page.getByRole('button', { name: 'Back to conversation' }).waitFor();
-    await page.goBack();
-    await panel.waitFor();
+    // The text covers the header, with the way to the full screen call.
+    const full = page.getByRole('button', { name: 'Full screen call' });
+    expect(await full.evaluate((node) => !!node.closest('[inert]'))).toBe(true);
     await page.goBack();
     await gone(panel);
     expect(page.url()).toBe(address);
@@ -83,16 +83,16 @@ for (const layout of layouts) {
       await readsBesideTheCall(page, phone);
       await closes(page, phone);
 
-      // An unsent message keeps its field while a text is read.
+      // An unsent message waits under a text on a phone and is there again afterwards.
       const field = page.locator('textarea');
       await field.fill('Ask about the oak');
       await page.getByRole('button', { name: /Park trees.*Open text/ }).click();
       await panel.waitFor();
-      expect(await reachable(field)).toBe(true);
-      await field.fill('');
-      if (phone) await gone(field);
+      expect(await reachable(field)).toBe(!phone);
       await panel.getByRole('button', { name: 'Close text' }).click();
       await gone(panel);
+      expect(await field.inputValue()).toBe('Ask about the oak');
+      await field.fill('');
 
       // The closed text gives its history entry back a moment later, which would abort a reload.
       await page.waitForFunction(() => !(history.state as { layer?: number } | null)?.layer);
@@ -195,9 +195,15 @@ for (const layout of layouts) {
       await show('show');
       const panel = panelOf(page);
       await panel.waitFor();
-      const undo = panel.getByRole('button', { name: 'Undo last change' });
-      expect(await undo.isDisabled()).toBe(true);
-      expect(await reachable(undo)).toBe(true);
+      // On a phone the key is in a menu, which closes again after the look.
+      const inactive = async () => {
+        const key = await headKey(page, panel, 'Undo last change');
+        const disabled = await key.isDisabled();
+        expect(await reachable(key)).toBe(true);
+        if (layout.device === 'phone') await page.keyboard.press('Escape');
+        return disabled;
+      };
+      expect(await inactive()).toBe(true);
 
       const id = runtime.store.artifacts.current(runtime.messages.ports.sessionId)!.id;
       const edits = [{ old: 'Row 25: two people', new: 'Row 25: three people' }];
@@ -207,10 +213,10 @@ for (const layout of layouts) {
       expect(await inView(panel)).toBe(true);
       await shot(page, 'changed');
 
-      await undo.click();
+      await (await headKey(page, panel, 'Undo last change')).click();
       await panel.getByText('Row 25: two people').waitFor();
       expect(await panel.locator('[data-changed]').textContent()).toContain('two people');
-      expect(await undo.isDisabled()).toBe(true);
+      expect(await inactive()).toBe(true);
       await shot(page, 'undone');
 
       // A reload reads the same revision again and marks nothing.
@@ -317,7 +323,7 @@ for (const layout of layouts) {
         const pager = page.getByRole('navigation', { name: 'Texts' });
         await pager.getByText('2 of 3').waitFor();
         for (const name of ['Mute microphone', 'End call'])
-          expect(await reachable(page.getByRole('button', { name }))).toBe(true);
+          expect(await reachable(liveKey(page, name))).toBe(true);
         for (const name of ['Previous text', 'Next text']) {
           const box = await pager.getByRole('button', { name }).boundingBox();
           expect([box!.width, box!.height]).toEqual([44, 44]);
@@ -333,12 +339,12 @@ for (const layout of layouts) {
         await pager.getByText('1 of 3').waitFor();
         const shopping = page.getByRole('region', { name: shoppingTitle });
         await shopping.getByText('Two spades').waitFor();
-        // A long title takes a second line instead of being cut.
+        // Beside the conversation a long title takes a second line. The phone's head is one low row.
         const heading = shopping.getByRole('heading', { name: shoppingTitle });
         // Half a line of tolerance: fonts differ between systems in what hangs below a line.
         const hidden = await heading.evaluate((node) => node.scrollHeight - node.clientHeight);
         expect(hidden).toBeLessThan(10);
-        if (phone) expect((await heading.boundingBox())!.height).toBeGreaterThan(30);
+        if (phone) expect((await heading.boundingBox())!.height).toBeLessThan(24);
         await shot(page, 'long-title');
 
         // Stepping is an opening: the server holds it, and what was on screen is read.
@@ -540,8 +546,7 @@ for (const layout of layouts) {
       const page = await visit(browser, new URL(`c/${conversation}`, runtime.url).href, layout);
       const panel = panelOf(page);
       await panel.waitFor();
-      const remove = panel.getByRole('button', { name: 'Delete text' });
-      expect(await reachable(remove)).toBe(true);
+      expect(await reachable(panel.getByRole('button', { name: 'Close text' }))).toBe(true);
       await shot(page, 'head');
 
       // Away from the end the history offers the way back, but never over a text on a phone.
@@ -554,7 +559,7 @@ for (const layout of layouts) {
       expect(await reachable(jump)).toBe(!phone);
       await shot(page, 'open-text');
 
-      await remove.click();
+      await (await headKey(page, panel, 'Delete text')).click();
       const question = page.getByRole('alertdialog', { name: 'Delete text?' });
       await question.getByText('“Park trees” is removed permanently.', { exact: false }).waitFor();
       await shot(page, 'confirm');

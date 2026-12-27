@@ -229,6 +229,12 @@ test('a PDF is drawn near the view, counts as read once drawn and is freed on cl
   expect(drawn()).toEqual([4, 5, 6]);
   await click('Fit width');
 
+  // On a phone delete is in the menu, which opens from the keyboard in a DOM without pointer events.
+  await push(() =>
+    named('File options')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    ),
+  );
   await click('Delete file');
   expect(document.body.textContent).toContain('also from the messages it came with');
   await click('Cancel');

@@ -6,6 +6,7 @@ import { chromium, webkit, type BrowserType, type Locator, type Page } from 'pla
 import {
   fixture,
   gone,
+  headKey,
   layouts,
   panelOf,
   screenshots,
@@ -195,7 +196,7 @@ async function ownScrollingStays(stage: Stage, engine: BrowserType, layout: Layo
 
   // Taking a change back is asked for, so it leads there although the user had scrolled.
   await scrollByHand(page, area, layout, 0);
-  await stage.panel.getByRole('button', { name: 'Undo last change' }).click();
+  await (await headKey(page, stage.panel, 'Undo last change')).click();
   await stage.seen(6);
   expect((await place(changed)).inside).toBe(true);
 }
@@ -226,7 +227,7 @@ async function hiddenAndCoveredStayUnseen(stage: Stage) {
   await stage.seen(2);
   await until(async () => (await fades()) === 1);
 
-  await panel.getByRole('button', { name: 'Delete text' }).click();
+  await (await headKey(page, panel, 'Delete text')).click();
   const question = page.getByRole('alertdialog');
   await question.waitFor();
   await stage.edit(people(3));

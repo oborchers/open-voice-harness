@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit, type BrowserType, type Locator, type Page } from 'playwright';
-import { fixture, panelOf, screenshots, visit, type Layout } from './artifact-fixture';
+import { fixture, panelOf, screenshots, visit } from './artifact-fixture';
 
 const layouts = [
   { device: 'phone', width: 390, height: 844 },
@@ -86,7 +86,7 @@ async function start(engine: BrowserType, layout: Size) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-steps-'));
   const made = fixture(home, wording);
   const browser = await engine.launch();
-  const page = await visit(browser, made.runtime.url, layout as Layout);
+  const page = await visit(browser, made.runtime.url, layout);
   await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
   await page.getByRole('button', { name: 'Mute microphone' }).waitFor();
   while (!made.gpt.requests.some(({ type }) => type === 'session.start')) await Bun.sleep(20);
@@ -220,7 +220,7 @@ async function enlarges(stage: Stage, engine: BrowserType, layout: Size) {
 /** A second screen follows a tap and keeps the place where it reads. */
 async function followsElsewhere(stage: Stage, layout: Size) {
   const { browser, panel, page } = stage;
-  const other = await visit(browser, page.url(), layout as Layout);
+  const other = await visit(browser, page.url(), layout);
   const there = panelOf(other);
   await there.locator('.steps').waitFor();
   await until(async () => (await counter(there))!.startsWith('Step 5 of'));

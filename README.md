@@ -76,7 +76,7 @@
 
 **Phone**
 
-- A phone layout with the call keys always in reach. Tested by hand in Safari on an iPhone. Android is not tested yet.
+- A phone layout with mute and hang-up always in reach. Tested by hand in Safari on an iPhone. Android is not tested yet.
 
 **Providers**
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit, type Browser, type Locator, type Page } from 'playwright';
 import { toneWav } from '../fixtures/media';
+import { liveKey } from './artifact-fixture';
 import { fileFixture, reachable } from './file-fixture';
 import { localMediaPeer } from './rtc-peer';
 
@@ -100,10 +101,23 @@ async function playsOutsideACall(page: Page, layout: Layout, shot: Shot) {
   return { memo, audio };
 }
 
-async function lockedInCall(page: Page, memo: Locator, audio: Locator, shot: Shot) {
-  // A call that starts stops what plays. Its start button gives way on a phone to the sheet.
+async function lockedInCall(
+  page: Page,
+  { memo, audio }: { memo: Locator; audio: Locator },
+  phone: boolean,
+  shot: Shot,
+) {
+  // On a phone the sheet covers the way to start a call, so the file closes for it and reopens.
+  if (phone) await memo.getByRole('button', { name: 'Close file' }).click();
+  // A call that starts stops what plays.
   await page.getByRole('button', { name: 'Start call' }).click();
   await page.getByRole('button', { name: 'Mute microphone' }).waitFor();
+  if (phone) {
+    await openList(page, phone);
+    const files = page.getByRole('list', { name: 'Conversation files' });
+    await files.getByRole('button', { name: /^memo\.wav/ }).click();
+    await until(async () => (await state(audio).catch(() => undefined))?.duration === 20);
+  }
   await until(async () => (await state(audio)).paused);
   await memo.getByText('You can play this after the call.').waitFor();
   expect(await reachable(audio)).toBe(false);
@@ -111,11 +125,11 @@ async function lockedInCall(page: Page, memo: Locator, audio: Locator, shot: Sho
   await play(audio).catch(() => undefined);
   await until(async () => (await state(audio)).paused);
   const held = (await state(audio)).currentTime;
-  expect(held).toBeGreaterThan(0.4);
+  if (!phone) expect(held).toBeGreaterThan(0.4);
   await shot('audio-in-call');
   // Playback is free right after hang-up and nothing starts by itself. Whether the hang-up sound
   // stays whole on an iPhone is a device check, see docs/iphone-call-test.md.
-  await page.getByRole('button', { name: 'End call' }).click();
+  await liveKey(page, 'End call').click();
   await memo.getByText('You can play this after the call.').waitFor({ state: 'detached' });
   const after = await state(audio);
   expect(after.paused).toBe(true);
@@ -181,7 +195,7 @@ async function run(engine: typeof chromium, layout: Layout) {
     await until(async () => (await state(audio).catch(() => undefined))?.duration === 20);
     await play(audio);
     await until(async () => (await state(audio)).currentTime > 0.5);
-    await lockedInCall(page, memo, audio, shot);
+    await lockedInCall(page, { memo, audio }, layout.device === 'phone', shot);
     expect(failures).toEqual([]);
   } finally {
     await browser.close();
