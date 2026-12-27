@@ -1,6 +1,5 @@
 import { InputError } from './contracts';
 import * as validators from './generated/validators.js';
-import { withoutPreviousRelease } from './previous-release';
 import type {
   ConfigLayer,
   McpLayer,
@@ -50,8 +49,8 @@ function assertConfig(value: unknown): ConfigLayer {
   const path = [...error.instancePath.split('/').slice(1), error.params.additionalProperty];
   throw new InputError(`Invalid configuration: unknown field ${path.join('.')}`);
 }
-export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
-  return validateHarnessModels(assertConfig(withoutPreviousRelease(value, warn)));
+export function parseConfig(value: unknown): ConfigLayer {
+  return validateHarnessModels(assertConfig(value));
 }
 export const parseConnection = (value: unknown): ConnectionRequest =>
   assertValid(validators.ConnectionRequest, value, 'connection request');

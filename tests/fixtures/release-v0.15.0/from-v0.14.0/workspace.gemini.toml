@@ -1,0 +1,68 @@
+version = 1
+source = "default"
+requiresTrust = false
+plan = "default.example"
+
+[layers.global]
+config_version = 1
+
+[layers.global.profile]
+prompt = "Have a natural conversation. Reply in the language the user speaks. Answer the user directly, and stay quiet when no one is speaking."
+secret_store = "bun"
+mcp_servers = []
+
+[layers.global.profile.live]
+adapter = "gemini-live"
+
+[layers.global.profile.live.adapters.gemini-live]
+model = "gemini-live-1"
+transport = "websocket"
+voice = "Kore"
+interruptionSource = "provider"
+startSensitivity = "low"
+endSensitivity = "high"
+prefixPaddingMs = 100
+silenceDurationMs = 300
+maxCostUsd = 3
+
+[layers.global.profile.live.adapters.gemini-live.secrets]
+api_key = "secret:gemini-live.setup.example"
+
+[layers.global.profile.tools]
+enabled = [ "skills_list", "skill_load" ]
+search_backend = "disabled"
+
+[layers.global.profile.summary]
+adapter = "none"
+
+[layers.unlock]
+config_version = 1
+
+[layers.unlock.profile.tools]
+enabled = [ "skills_list", "skill_load", "artifact", "agent_list", "agent_working_folder", "agent_start", "agent_submit", "agent_cancel", "answer", "status", "message_defer", "conversation_updates", "message_resume", "approval_mode", "call_control" ]
+
+[layers.unlock.profile.agents.claude]
+backend = "acp"
+harness = "claude-code"
+command = "npx"
+args = [ "--yes", "@agentclientprotocol/claude-agent-acp@0.117.1" ]
+env_allow = []
+effect_guarantee = "opaque"
+startTimeoutMs = 120000
+
+[layers.unlock.profile.voice_agent_targets]
+claude = true
+
+[browser.live.modelRoles]
+titles = "off"
+summaries = false
+
+[browser.live.adapters.gemini-live]
+configVersion = 1
+
+[browser.live.adapters.gemini-live.values]
+model = "gemini-4-live"
+voice = "Puck"
+maxCostUsd = 2
+transport = "websocket"
+interruptionSource = "local"

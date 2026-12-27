@@ -231,15 +231,11 @@ export function requiresLocalApi(server: { host: string; public_url?: string }):
   const url = new URL(server.public_url);
   return url.protocol !== 'http:' || !loopbackHosts.has(url.hostname);
 }
-export function effectiveConfig(
-  layers: Layer[],
-  projectTrusted: boolean,
-  warn?: (message: string) => void,
-): EffectiveConfig {
+export function effectiveConfig(layers: Layer[], projectTrusted: boolean): EffectiveConfig {
   const values: { [key: string]: unknown } = {};
   const origins: { [key: string]: string } = {};
   for (const layer of [{ name: 'defaults', value: defaults }, ...layers]) {
-    overlay(values, { ...parseConfig(layer.value, warn) }, layer.name, origins);
+    overlay(values, { ...parseConfig(layer.value) }, layer.name, origins);
   }
   const parsed = parseRuntimeConfig(values);
   if (parsed.server.api_scope === undefined) {

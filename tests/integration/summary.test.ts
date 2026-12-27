@@ -119,13 +119,9 @@ startTimeoutMs = 120000
     expect(block).toMatchObject({ voice: 'Puck' });
     expect(block).not.toHaveProperty('transport');
     expect(block).not.toHaveProperty('interruptionSource');
+    const file = join(folder, 'profiles/default/profile.toml');
     expect(log.mock.calls).toEqual([
-      [
-        'Reading adapter = "none" in [profile.summary] as enabled = false. Write that line instead.',
-      ],
-      [
-        'Ignoring transport = "websocket", interruptionSource = "provider" in [profile.live.adapters.gemini-live]. You can delete them.',
-      ],
+      [`Rewrote lines of v0.14.0 in ${file}. The old file is kept as ${file}.v0.14.0.bak.`],
     ]);
   } finally {
     runtime?.close();

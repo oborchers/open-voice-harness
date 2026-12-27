@@ -17,7 +17,6 @@ const coreOwnership = [
       'kernel-errors.ts',
       'sqlite-schema.ts',
       'validation.ts',
-      'previous-release.ts',
     ],
   },
   { name: 'contracts', rank: 0, entry: false, folders: ['contracts'], files: [] },
