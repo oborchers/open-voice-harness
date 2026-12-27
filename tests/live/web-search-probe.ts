@@ -19,6 +19,7 @@ import { browserVoice, type BrowserVoice } from './browser-voice';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { modelAccess } from '../../packages/server/src/platform/model';
 import { SearchProbeBudget } from './web-search-probe-budget';
+import { book } from './tool-choice/ledger';
 
 const [cwd, home, profileName, mode, agentName, searchPrice, reportPath, audioPath, execute] =
   process.argv.slice(2);
@@ -97,6 +98,7 @@ if (execute !== '--execute') {
 } else {
   if (await Bun.file(reportPath).exists())
     throw new Error('Probe report already exists; choose a fresh report path');
+  book('web-search', mode!, preflight.reservationCeilingUsd);
   await run();
 }
 async function run() {

@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { dataPeer } from '../browser/data-peer';
 import { pcmWave } from './pcm-wave';
 import { ProbeBudget } from './tool-choice/budget';
+import { SpendLedger } from './tool-choice/ledger';
 import { redactConsole, takeKeys } from './tool-choice/keys';
 import { probeCases } from './tool-choice/cases';
 import { probeProviders } from './tool-choice/providers';
@@ -54,7 +55,8 @@ async function main(): Promise<number> {
           [probeCases[0]!],
           values.recordings ? { folder: values.recordings } : {},
         );
-  const budget = new ProbeBudget(Number(values['max-usd'] ?? 0));
+  const ledger = values.replacement ? undefined : new SpendLedger({ probe: 'wait' });
+  const budget = new ProbeBudget(Number(values['max-usd'] ?? 0), ledger);
   const results = [];
   for (const flow of flows) {
     const reserved = values.replacement
@@ -80,6 +82,8 @@ async function main(): Promise<number> {
     // The timeline is long, so it goes into the report alone.
     console.log(JSON.stringify({ ...result, timeline: undefined }, null, 2));
   }
+  if (ledger?.stopped) console.log(`Cost limit: ${ledger.stopped}`);
+  ledger?.close();
   await Bun.write(values.report, keys.redact(JSON.stringify(results, null, 2)) + '\n');
   console.log(`charged ${budget.spentUsd.toFixed(4)} USD`);
   return results.length === flows.length && results.every(({ passed }) => passed) ? 0 : 1;

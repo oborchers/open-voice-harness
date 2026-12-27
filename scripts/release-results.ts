@@ -2,13 +2,13 @@
  * The live results of each provider, one file in the repository. It holds counts and costs, never
  * a transcript, an answer or a key.
  */
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { coreSlots, releaseQuietMs, type FlowRun } from '../tests/live/tool-choice/flows';
-import { newSetup } from '../tests/live/tool-choice/new-setup';
+import { coreFlows, coreSlots, type Slot } from '../tests/live/tool-choice/flows';
 import { inputModes, type InputMode } from '../tests/live/tool-choice/speech';
 import { withoutGitEnvironment } from './environment';
-import type { Checksum } from './release-checksum';
+import { changedParts, type Checksum } from './release-checksum';
+import { flowState, type FlowState, type SlotTally, type Total } from './release-rule';
 
 export const resultsFolder = 'tests/live/results';
 
@@ -17,7 +17,7 @@ interface Made {
   commit: string;
 }
 
-/** When and on what a probe ran. It goes into its report, so merging later cannot restamp it. */
+/** When and on what a probe ran. It is read before the first run. */
 export interface Stamp extends Made {
   /** Whether the checkout was the commit, apart from the recorded results. */
   clean: boolean;
@@ -31,10 +31,12 @@ export interface SlotResult extends Made {
   case: string;
   input: InputMode;
   model: string;
+  /** The version of `package.json` that the runs were made for. */
+  version: string;
   runs: number;
   hits: number;
-  /** The hits that these runs need. */
-  threshold: number;
+  /** Attempts that never told their outcome. One that is running counts here. */
+  unknown: number;
   costUsd: number;
   costComplete: boolean;
 }
@@ -76,9 +78,6 @@ export function cleanTree(root = '.'): boolean {
   return !status.stdout.toString().trim();
 }
 
-export const needed = (runs: number, slot: { runs: number; minHits: number }) =>
-  Math.ceil((runs * slot.minHits) / slot.runs);
-
 function checkExceptions(path: string, exceptions: Exception[]): void {
   const cases = new Set(coreSlots().map((slot) => slot.case));
   for (const { case: name, input, version, reason } of exceptions) {
@@ -101,76 +100,105 @@ export function readResults(provider: string, folder = resultsFolder): ProviderR
   return { provider, exceptions, results: file.results ?? [] };
 }
 
-/** What a probe writes into its report and what \`record\` reads from it. */
-export interface Report {
-  stamp: Stamp;
-  replacement: string | null;
-  /** The silence that ended a turn. Reports without it were made with the release wait. */
-  quietMs?: number;
-  runs: FlowRun[];
+/** Written beside and renamed, so a crash leaves the file of the run before. */
+export function writeResults(file: ProviderResults, folder = resultsFolder): void {
+  const key = (result: SlotResult) => `${result.case} ${result.input} ${result.date}`;
+  file.results.sort((a, b) => key(a).localeCompare(key(b), 'en'));
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, `${file.provider}.json`);
+  writeFileSync(`${path}.next`, JSON.stringify(file, null, 2) + '\n');
+  renameSync(`${path}.next`, path);
 }
 
-function slotResult(runs: (FlowRun & Stamp)[]): SlotResult | undefined {
-  const first = runs[0]!;
-  const slot = coreSlots().find(
-    (entry) => entry.case === first.case && entry.input === first.input,
-  );
-  if (!slot) return undefined;
-  const sum = (value: (run: FlowRun) => number) => runs.reduce((all, run) => all + value(run), 0);
-  return {
-    flow: slot.flow,
-    case: slot.case,
-    input: slot.input,
-    model: first.model,
-    date: first.date,
-    commit: first.commit,
-    checksum: first.checksums[`${first.provider}/${slot.flow}`]!,
-    runs: runs.length,
-    hits: sum((run) => Number(run.hit)),
-    threshold: needed(runs.length, slot),
-    costUsd: Number(sum((run) => run.costUsd).toFixed(4)),
-    costComplete: runs.every((run) => run.costComplete),
-  };
+/** The code and the model that a result has to be made with to count. */
+export interface State {
+  model: string;
+  checksum(flow: string): Checksum;
+}
+
+export const isCurrent = (result: SlotResult, state: State) =>
+  result.model === state.model &&
+  !changedParts(result.checksum, state.checksum(result.flow)).length;
+
+export interface SlotStanding extends SlotTally<Slot> {
+  /** The result of the current state, if any run of it was started. */
+  result?: SlotResult;
+}
+
+export interface FlowStanding {
+  flow: string;
+  total: Total;
+  state: FlowState;
+  slots: SlotStanding[];
+  excepted: { slot: Slot; reason: string }[];
+}
+
+const tallyOf = (result: SlotResult | undefined) => ({
+  runs: result?.runs ?? 0,
+  hits: result?.hits ?? 0,
+  unknown: result?.unknown ?? 0,
+});
+
+const sameSlot = (slot: Slot) => (result: SlotResult) =>
+  result.case === slot.case && result.input === slot.input;
+
+/** Where each probed flow of a provider stands, on `state` and for `version`. */
+export function standing(file: ProviderResults, state: State, version: string): FlowStanding[] {
+  const all = coreSlots();
+  return coreFlows.flatMap(({ id, probe }) => {
+    if (!probe) return [];
+    const slots: SlotStanding[] = [];
+    const excepted: FlowStanding['excepted'] = [];
+    for (const slot of all.filter((entry) => entry.flow === id)) {
+      const exception = file.exceptions.find(
+        (entry) =>
+          entry.version === version &&
+          entry.case === slot.case &&
+          (entry.input ?? slot.input) === slot.input,
+      );
+      if (exception) {
+        excepted.push({ slot, reason: exception.reason });
+        continue;
+      }
+      const result = file.results.find((entry) => sameSlot(slot)(entry) && isCurrent(entry, state));
+      slots.push({ slot, tally: tallyOf(result), ...(result && { result }) });
+    }
+    const flow = { total: probe.total, slots };
+    return [{ flow: id, ...flow, state: flowState(flow), excepted }];
+  });
+}
+
+/** The results of older states of the code, together by flow and state. */
+function older(file: ProviderResults, state: State): SlotResult[][] {
+  const groups = new Map<string, SlotResult[]>();
+  for (const result of file.results.filter((entry) => !isCurrent(entry, state))) {
+    const key = JSON.stringify([result.flow, result.model, result.checksum]);
+    groups.set(key, [...(groups.get(key) ?? []), result]);
+  }
+  return [...groups.values()];
+}
+
+/** The older states that failed their flow. */
+export function failures(file: ProviderResults, state: State): SlotResult[][] {
+  return older(file, state).filter((results) => {
+    const probe = coreFlows.find(({ id }) => id === results[0]!.flow)?.probe;
+    if (!probe) return false;
+    const slots = coreSlots()
+      .filter((slot) => slot.flow === results[0]!.flow)
+      .map((slot) => ({ slot, tally: tallyOf(results.find(sameSlot(slot))) }));
+    return flowState({ total: probe.total, slots }) === 'failed';
+  });
 }
 
 /**
- * Writes the runs of one or more reports, as of parallel processes. Runs of the same case add up.
- * A case that the reports hold replaces what the file held, and every other one stays.
+ * Drops the results of older states that hold nothing against them. One with a miss or an unknown
+ * attempt stays, so that going back to its code brings both back.
  */
-export function record(reports: Report[], folder = resultsFolder): string[] {
-  if (reports.some(({ replacement }) => replacement !== null))
-    throw new Error('Runs against a replacement are no live result');
-  if (reports.some(({ quietMs = releaseQuietMs }) => quietMs !== releaseQuietMs))
-    throw new Error('A report of runs that waited another time is no live result');
-  if (reports.some(({ stamp }) => !stamp?.checksums))
-    throw new Error('A report without a checksum cannot be recorded');
-  if (reports.some(({ stamp }) => stamp.clean !== true))
-    throw new Error('Runs of a checkout with uncommitted changes are no live result');
-  if (new Set(reports.map(({ stamp }) => JSON.stringify(stamp.checksums))).size > 1)
-    throw new Error('The reports were made on different states of the code');
-  const runs = reports.flatMap(({ stamp, runs }) => runs.map((run) => ({ ...run, ...stamp })));
-  // A comparison would replace the results of the default model.
-  const other = runs.find((run) => run.model !== newSetup(run.provider).model);
-  if (other)
-    throw new Error(`Runs with ${other.model}, not the default model, are no release result`);
-  const written: string[] = [];
-  for (const provider of new Set(runs.map((run) => run.provider))) {
-    const groups = new Map<string, typeof runs>();
-    for (const run of runs.filter((entry) => entry.provider === provider)) {
-      const key = `${run.case} ${run.input}`;
-      groups.set(key, [...(groups.get(key) ?? []), run]);
-    }
-    const results = [...groups.values()].flatMap((group) => slotResult(group) ?? []);
-    const file = readResults(provider, folder);
-    const replaced = new Set(results.map((result) => `${result.case} ${result.input}`));
-    file.results = [
-      ...file.results.filter((result) => !replaced.has(`${result.case} ${result.input}`)),
-      ...results,
-    ].sort((a, b) => `${a.case} ${a.input}`.localeCompare(`${b.case} ${b.input}`, 'en'));
-    mkdirSync(folder, { recursive: true });
-    const path = join(folder, `${provider}.json`);
-    writeFileSync(path, JSON.stringify(file, null, 2) + '\n');
-    written.push(path);
-  }
-  return written;
+export function dropOutdated(file: ProviderResults, state: State): void {
+  const kept = new Set(
+    older(file, state)
+      .filter((results) => results.some(({ runs, hits, unknown }) => hits < runs || unknown > 0))
+      .flat(),
+  );
+  file.results = file.results.filter((result) => isCurrent(result, state) || kept.has(result));
 }

@@ -145,7 +145,7 @@ const probe = (...names: string[]) => names.map((name) => `tests/live/tool-choic
 /**
  * These start every flow and so import every flow. They count for each flow without their imports.
  */
-export const controlFiles = ['tests/live/tool-choice-probe.ts', ...probe('suite')];
+export const controlFiles = ['tests/live/tool-choice-probe.ts', ...probe('release', 'suite')];
 
 /** The probe code that every flow runs. */
 const everyFlow = [

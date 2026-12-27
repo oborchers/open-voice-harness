@@ -11,7 +11,8 @@ import type { Behaviour } from '../live/tool-choice/replacement';
 import { foundTool, removedTool, searchTool } from '../live/tool-choice/cases';
 import { runOffer } from '../live/tool-choice/offer';
 import { runOnce } from '../live/tool-choice/run';
-import type { Report } from '../../scripts/release-results';
+import type { Stamp } from '../../scripts/release-results';
+import { flowRuns } from '../live/tool-choice/flows';
 import { replacementTiming } from '../live/tool-choice/session';
 
 // Spoken input is the default. The replacement takes no audio, so no recording is needed.
@@ -191,8 +192,11 @@ test('the command keeps the keys out of its output, its report and its child pro
     const errors = await new Response(probe.stderr).text();
     expect(await probe.exited).toBe(1);
     expect(output).toContain('gpt-live: 0/2 passed');
-    // The report says what it ran on, and a replacement run never becomes a live result.
-    const written = JSON.parse(readFileSync(report, 'utf8')) as Report;
+    // The report says what it ran on, and a replacement run never becomes a release result.
+    const written = JSON.parse(readFileSync(report, 'utf8')) as {
+      stamp: Stamp;
+      offers: Parameters<typeof flowRuns>[1];
+    };
     expect(Object.keys(written.stamp.checksums['gpt-live/reconnect']!)).toEqual([
       'tools',
       'instructions',
@@ -202,13 +206,17 @@ test('the command keeps the keys out of its output, its report and its child pro
       'flows',
       'connection',
     ]);
-    expect(written.runs.map((run) => run.case)).toContain('offer-de');
-    const recording = Bun.spawnSync(
-      [process.execPath, 'tests/live/tool-choice-probe.ts', '--record-reports', report],
+    expect(flowRuns([], written.offers).map((run) => run.case)).toContain('offer-de');
+    const release = Bun.spawnSync(
+      [
+        process.execPath,
+        'tests/live/tool-choice-probe.ts',
+        ...['--release', '--replacement', 'faithful', '--report', report],
+      ],
       { env, stdout: 'pipe', stderr: 'pipe' },
     );
-    expect(recording.exitCode).toBe(2);
-    expect(recording.stderr.toString()).toContain('no live result');
+    expect(release.exitCode).toBe(2);
+    expect(release.stderr.toString()).toContain('--replacement');
     for (const text of [output, errors, readFileSync(report, 'utf8')])
       for (const value of Object.values(fake)) expect(text).not.toContain(value);
 
