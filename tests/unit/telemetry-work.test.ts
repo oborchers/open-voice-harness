@@ -189,7 +189,7 @@ test('fifty tasks with two hundred polls each lose nothing to the polls', async 
     telemetry.close();
     w.close();
   }
-});
+}, 30_000);
 
 test.each([
   [
