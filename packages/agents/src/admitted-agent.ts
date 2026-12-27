@@ -53,6 +53,9 @@ class AdmittedAgent implements AgentBackend {
   attach(id: AgentId, reference: string): Promise<void> {
     return this.ports.backend.attach(id, reference);
   }
+  steerable(id: TaskId): boolean {
+    return this.ports.backend.steerable?.(id) ?? this.capabilities.steer;
+  }
   steer(id: TaskId, prompt: TaskText): Promise<void> {
     return this.ports.backend.steer(id, prompt);
   }

@@ -373,7 +373,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       });
       expect(await steer(unsupported, 'unsupported')).toMatchObject({
         status: 'failed',
-        result: { error: 'Steering unavailable for this agent' },
+        result: { error: 'Follow-up not accepted: Steering unavailable for this agent.' },
       });
       expect(await steer(supported, 'supported')).toMatchObject({
         status: 'succeeded',
@@ -383,7 +383,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       s.state('unknown');
       expect(await steer(supported, 'unknown')).toMatchObject({
         status: 'failed',
-        result: { error: 'Task status is unknown' },
+        result: { error: 'Follow-up not accepted: Task status is unknown.' },
       });
       expect(await s.call('status', statusArgs(supported), 'unknown-status')).toMatchObject({
         result: { taskId: supported, state: 'unknown', canSteer: false },
@@ -466,7 +466,7 @@ test('a failed status read is explicit instead of repeating a stale running stat
       await s.call('answer', answerArgs(taskId, { text: 'More work' }), 'offline-steer'),
     ).toMatchObject({
       status: 'failed',
-      result: { error: 'Task status is unknown' },
+      result: { error: 'Follow-up not accepted: Task status is unknown.' },
     });
     expect(s.steered).toEqual([]);
   } finally {
@@ -486,7 +486,7 @@ test('a replaced agent connection cannot take a follow-up for its previous task'
       await s.call('answer', answerArgs(taskId, { text: 'More work' }), 'stale-steer'),
     ).toMatchObject({
       status: 'failed',
-      result: { error: 'Steering unavailable for this task connection' },
+      result: { error: 'Follow-up not accepted: Steering unavailable for this task connection.' },
     });
     expect(s.steered).toEqual([]);
     expect(s.submitted.map((task) => task.taskId)).toEqual([taskId]);

@@ -5028,6 +5028,10 @@
       "additionalProperties": false,
       "properties": {
         "topic": { "$ref": "#/$defs/Topic", "description": "The sender's name for the subject." },
+        "followUps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentFollowUp" }
+        },
         "taskId": {
           "$ref": "#/$defs/TaskId"
         },
@@ -10867,10 +10871,29 @@
     "EarconChoice": {
       "enum": ["stock", "profile", "off"]
     },
+    "AgentFollowUp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "time": { "type": "string", "format": "date-time" },
+        "outcome": {
+          "enum": ["sending", "accepted", "rejected", "unknown"],
+          "description": "accepted means that the agent took the text into its running work, not that it acted on it."
+        },
+        "text": { "type": "string" }
+      },
+      "required": ["time", "outcome", "text"]
+    },
     "TaskData": {
       "type": "object",
       "properties": {
         "topic": { "$ref": "#/$defs/Topic", "description": "The sender's name for the subject." },
+        "followUps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentFollowUp" },
+          "description": "Text added to the task while it ran, oldest first, with what became of it.",
+          "tsType": "{ time: string; outcome: 'sending' | 'accepted' | 'rejected' | 'unknown'; text: string }[]"
+        },
         "agent": {
           "type": "string",
           "minLength": 1

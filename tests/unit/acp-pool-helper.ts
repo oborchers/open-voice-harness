@@ -15,6 +15,9 @@ export function poolPeer(
     closedProof?: boolean;
     info?: JsonValue;
     process?: AgentProcess;
+    /** Offers the steering extension in its initialize answer. */
+    steering?: boolean;
+    operationTimeoutMs?: number;
   } = {},
 ) {
   const timer = timers();
@@ -53,7 +56,11 @@ export function poolPeer(
               events.line(
                 JSON.stringify({
                   id: call['id'],
-                  result: { protocolVersion: options.invalid ? 2 : 1, agentInfo: options.info },
+                  result: {
+                    protocolVersion: options.invalid ? 2 : 1,
+                    agentInfo: options.info,
+                    ...(options.steering ? { _meta: { steering: { supported: true } } } : {}),
+                  },
                 }),
               ),
             );
@@ -125,6 +132,9 @@ export function poolPeer(
     backend.startAgent({
       ...launch,
       ...(options.startTimeoutMs === undefined ? {} : { startTimeoutMs: options.startTimeoutMs }),
+      ...(options.operationTimeoutMs === undefined
+        ? {}
+        : { operationTimeoutMs: options.operationTimeoutMs }),
     });
   return {
     backend,
