@@ -63,6 +63,8 @@ interface RemoteTaskOptions {
 export class RemoteMcpTasks implements McpTaskPort {
   private readonly abort = new AbortController();
   private readonly timers = new Map<string, () => void>();
+  /** The last thrown error of each open task, so that a repeat adds no entry. */
+  private readonly failures = new Map<string, string>();
   /** Calls with a status request under way. */
   private readonly asking = new Set<string>();
   private messages!: Messages;
@@ -123,7 +125,9 @@ export class RemoteMcpTasks implements McpTaskPort {
   ): string {
     const id = this.options.store.transaction(() => {
       const call = this.read(callId);
-      if (!call) return callId;
+      const current = call?.data.remoteTask;
+      // A receipt that arrives after the task ended changes nothing.
+      if (!call || (current && !pending(current))) return callId;
       const input = call.data.remoteTask?.input;
       const now = this.options.clock.now();
       const task: RemoteMcpTask = {
@@ -395,6 +399,7 @@ export class RemoteMcpTasks implements McpTaskPort {
       this.notice(callId, task, state, kept?.value, kept?.attachments);
     });
     this.stop(callId);
+    this.failures.delete(callId);
   }
   private notice(
     callId: string,
@@ -409,15 +414,11 @@ export class RemoteMcpTasks implements McpTaskPort {
   private pollFailed(callId: string, error: unknown): void {
     if (this.abort.signal.aborted) return;
     const { store, sessionId } = this.options;
-    // A repeated failure is no change.
-    if (!this.open(callId)?.task.retries)
-      store.diagnostic(
-        sessionId,
-        'mcp.task_poll_failed',
-        { callId },
-        'error',
-        diagnosticMessage(error),
-      );
+    const message = diagnosticMessage(error);
+    if (this.failures.get(callId) !== message) {
+      this.failures.set(callId, message);
+      store.diagnostic(sessionId, 'mcp.task_poll_failed', { callId }, 'error', message);
+    }
     this.retry(callId, false);
   }
 }

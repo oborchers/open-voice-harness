@@ -45,6 +45,7 @@ export function remoteTaskApi(store: Store, folder: string, control?: RemoteTask
     const call = parseId('call', match[2]);
     if (!store.remoteMcp.read(sessionId, call)?.data.remoteTask)
       throw new InputError('Task not found');
-    return Response.json(await control.end(sessionId, call), { headers });
+    const { status: ended } = await control.end(sessionId, call);
+    return Response.json({ status: ended } satisfies RemoteTaskEnd, { headers });
   };
 }

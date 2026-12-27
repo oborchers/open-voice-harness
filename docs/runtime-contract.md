@@ -2860,8 +2860,9 @@ user ends one in Tasks or with
 `GET /v1/conversations/{id}/remote-tasks` lists the open ones with `startedAt`,
 `changedAt` and `lastAnsweredAt`. Both routes need the operator.
 
-OVH sends `tasks/cancel` and asks for the status up to three times within five
-seconds. The task is `cancelled` only when the server reports that. A task that
+OVH sends `tasks/cancel` and asks for the status up to three times, with pauses
+of one and four seconds between them. Each request has a limit of ten seconds.
+When the server does not take the cancel request, OVH asks only once. The task is `cancelled` only when the server reports that. A task that
 had already ended keeps its own outcome and result. Everything else is
 `unknown`, and OVH stops asking. A result that arrives later is not fetched.
 When the server does not take the request, the user's request still ends the task

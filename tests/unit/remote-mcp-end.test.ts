@@ -107,3 +107,29 @@ test('the user can end a request that the server never acknowledged', async () =
   f.tasks.close();
   f.close();
 });
+
+test('a receipt that arrives after the end does not revive the task', async () => {
+  const f = setup();
+  const id = f.call(2);
+  f.store.putRecord({
+    id,
+    sessionId: f.sessionId,
+    state: 'running',
+    data: {
+      scope: 'live:provider',
+      providerCallId: '2',
+      providerGen: 1,
+      name: 'ask_session',
+      input: {},
+    },
+  });
+  f.tasks.prepare(id, target, { request_id: id });
+  await f.tasks.cancel(id, true);
+  f.tasks.accept(id, target, { taskId: 'task-2', createdAt: f.clock.now(), ttlMs: null });
+  await f.run(hour);
+  expect(f.state(2)).toMatchObject({ state: 'unknown' });
+  expect(f.remote.requests.filter((request) => request.id === 'task-2')).toHaveLength(0);
+  expect(f.store.messages(f.sessionId)).toHaveLength(1);
+  f.tasks.close();
+  f.close();
+});

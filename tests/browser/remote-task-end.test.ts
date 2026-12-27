@@ -71,6 +71,11 @@ enabled = false
   };
   open(1, 'measure_rooms', 4 * hour);
   open(2, 'order_boxes', 0);
+  // Another conversation is selected, so the one on screen gets no events.
+  await fetch(new URL('v1/conversations', runtime.url), {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+  });
   return { runtime, session, path: `c/${conversation.id}` };
 }
 

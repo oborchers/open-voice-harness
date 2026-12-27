@@ -88,14 +88,20 @@ async function confirmedOutcome(
   }
 }
 
+/** How a cancel request went. Only a rejection says that the server did not take it. */
+const unconfirmedReasons = {
+  ok: 'Cancellation was requested and not confirmed',
+  rejected: 'Ended here. The server rejected the cancel request',
+  invalid: 'Ended here. Whether the server took the cancel request is unknown',
+  unavailable: 'Ended here. Whether the server took the cancel request is unknown',
+  'needs auth': 'Ended here. The server asks for a sign-in before a cancel request',
+  unsent: 'Ended here. The cancel request could not be sent',
+  dispatching: 'Ended before the server acknowledged the request',
+};
+
 /** The task whose end nobody can confirm. */
-function unconfirmed(task: Pick<RemoteMcpTask, 'taskId'>, accepted: boolean): TaskOutcome {
-  const reason = !task.taskId
-    ? 'Ended before the server acknowledged the request'
-    : accepted
-      ? 'Cancellation was requested and not confirmed'
-      : 'Ended here. The server did not take the cancel request';
-  return { state: 'unknown', result: { reason } };
+function unconfirmed(sent: keyof typeof unconfirmedReasons): TaskOutcome {
+  return { state: 'unknown', result: { reason: unconfirmedReasons[sent] } };
 }
 
 /**
@@ -113,7 +119,7 @@ export async function cancelTask(
       ? client
       : undefined;
   if (!task.taskId || !usable) {
-    if (byUser) return { outcome: unconfirmed(task, false) };
+    if (byUser) return { outcome: unconfirmed(task.taskId ? 'unsent' : 'dispatching') };
     return { refused: { status: 'unavailable', reason: 'MCP task account is unavailable' } };
   }
   const status = await requestCancel(usable, task.taskId, ports);
@@ -123,5 +129,5 @@ export async function cancelTask(
     return { refused: { status: 'failed', reason: `MCP task cancellation ${status}` } };
   const outcome = await confirmedOutcome(usable, task.taskId, accepted, ports);
   ports.signal.throwIfAborted();
-  return { outcome: outcome ?? unconfirmed(task, accepted) };
+  return { outcome: outcome ?? unconfirmed(status) };
 }

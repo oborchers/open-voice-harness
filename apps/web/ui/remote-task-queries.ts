@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { RemoteTaskStatus } from '@ovh/core/contracts';
+import type { RemoteTaskEnd, RemoteTaskStatus } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 import type { RecordedActivity } from '../state/recorded-activity';
 
@@ -14,6 +15,8 @@ export interface RemoteTasks {
   end(call: string): void;
   ending: string | undefined;
   failed: string | undefined;
+  /** How the tasks ended that the user ended here. */
+  ended: ReadonlyMap<string, RemoteTaskEnd['status']>;
 }
 
 /** The open tasks of other systems, read while the Tasks area is on screen. */
@@ -33,8 +36,10 @@ export function useRemoteTasks(
       last?.queryKey[1] === conversation ? previous : undefined,
     refetchInterval: ({ state }) => (state.data?.tasks.length ? refreshAfter : false),
   });
+  const [ended, setEnded] = useState<RemoteTasks['ended']>(new Map());
   const ending = useMutation({
     mutationFn: ({ id, call }: { id: string; call: string }) => api.endRemoteTask(id, call),
+    onSuccess: ({ status }, { call }) => setEnded((known) => new Map(known).set(call, status)),
     onSettled: () => client.invalidateQueries({ queryKey: [root] }),
   });
   const { variables } = ending;
@@ -45,5 +50,6 @@ export function useRemoteTasks(
     end: (call) => ending.mutate({ id: conversation!, call }),
     ending: ending.isPending ? current : undefined,
     failed: ending.isError ? current : undefined,
+    ended,
   };
 }

@@ -192,6 +192,20 @@ function withRemote(rows: RecordedActivity[], remote: RemoteTasks): RecordedActi
   return [...missing, ...rows];
 }
 
+/** An unselected conversation gets no events, so the answer to "End task" names the outcome. */
+function withEnd(row: RecordedActivity, remote: RemoteTasks): RecordedActivity {
+  const status = remote.ended.get(row.id);
+  return status && status !== 'unavailable' ? { ...row, status: endLabels[status] } : row;
+}
+
+const endLabels = {
+  cancelled: 'Cancelled',
+  completed: 'Done',
+  failed: 'Failed',
+  expired: 'Expired',
+  unknown: 'Unknown',
+};
+
 function RecordedRows({
   rows,
   visit,
@@ -203,20 +217,22 @@ function RecordedRows({
 }) {
   return (
     <ul>
-      {withRemote(rows, remote).map((row) => (
-        <li key={row.id} className="border-b border-line pt-3">
-          {row.topic && <Topic topic={row.topic} />}
-          <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.title}</p>
-          <p className="text-xs text-muted [overflow-wrap:anywhere]">
-            {[row.source, row.status].filter(Boolean).join(' · ')}
-          </p>
-          {row.executionRoute && (
-            <p className="text-xs text-muted">{executionRouteLabel[row.executionRoute]}</p>
-          )}
-          {row.target && <ActivityLink row={row} visit={visit} />}
-          <RemoteControls row={row} remote={remote} />
-        </li>
-      ))}
+      {withRemote(rows, remote)
+        .map((row) => withEnd(row, remote))
+        .map((row) => (
+          <li key={row.id} className="border-b border-line pt-3">
+            {row.topic && <Topic topic={row.topic} />}
+            <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.title}</p>
+            <p className="text-xs text-muted [overflow-wrap:anywhere]">
+              {[row.source, row.status].filter(Boolean).join(' · ')}
+            </p>
+            {row.executionRoute && (
+              <p className="text-xs text-muted">{executionRouteLabel[row.executionRoute]}</p>
+            )}
+            {row.target && <ActivityLink row={row} visit={visit} />}
+            <RemoteControls row={row} remote={remote} />
+          </li>
+        ))}
     </ul>
   );
 }
