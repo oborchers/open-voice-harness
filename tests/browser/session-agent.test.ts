@@ -61,11 +61,13 @@ for (const viewport of [
         await shot('agents-before');
         await page.getByRole('button', { name: 'Add agent Running session' }).click();
         await open();
-        await page.getByText('picks up a task only at its next input').waitFor();
+        await page.getByText('one only at its next input').waitFor();
         await shot('session-page');
         await page.getByRole('button', { name: 'Create token' }).click();
         await page.getByRole('heading', { name: 'New bearer token' }).waitFor();
         await page.getByText('claude plugin install ovh@open-voice-harness').waitFor();
+        await page.locator('pre', { hasText: '/ovh-sessions:ovh-take' }).waitFor();
+        await shot('session-steps');
         await page.getByRole('button', { name: 'Close token details' }).click();
         await page.getByText('connects with the token “desk”').waitFor();
 

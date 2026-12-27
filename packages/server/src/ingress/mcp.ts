@@ -22,6 +22,8 @@ interface RequestContext {
   access: McpAccess;
   backend?: string;
   host: string;
+  /** The JSON-RPC ID. The same request sent again carries the same one. */
+  request: string;
 }
 
 const expiredResponse = () =>
@@ -71,6 +73,7 @@ export class MessageMcp {
       display,
       access,
       host: request.headers.get('host') ?? '',
+      request: String(call.id),
       ...(backend ? { backend } : {}),
     });
   }

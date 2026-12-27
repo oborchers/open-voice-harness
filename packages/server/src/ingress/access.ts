@@ -285,7 +285,8 @@ export function allowedMcpTool(
   if (!access || typeof name !== 'string') return false;
   if (name === 'agent_submit') return access.submit;
   // Also not for a caller on this computer without a token: taking needs the token of the agent.
-  if (name === 'agent_take' || name === 'agent_report') return access.mailbox !== undefined;
+  if (name === 'agent_take' || name === 'agent_report' || name === 'agent_turn')
+    return access.mailbox !== undefined;
   return access.loopback === true || agentTools.has(name);
 }
 

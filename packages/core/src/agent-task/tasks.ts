@@ -54,7 +54,7 @@ function submittedBy({ owner, topic }: TaskSubmissionOptions = {}) {
 }
 
 export class AgentTasks extends TaskLifecycle {
-  private readonly mailbox: TaskMailbox;
+  readonly mailbox: TaskMailbox;
   constructor(
     ports: AgentTaskPorts,
     private readonly collaboration: AgentTaskCollaborationPort,

@@ -42,17 +42,20 @@ const keepToken = 'read -rs OVH_SENDER_TOKEN && export OVH_SENDER_TOKEN';
 interface StepsProps {
   url: string;
   env: BrowserEnv;
+  /** Also install the hooks that let a running session take tasks. */
+  takesTasks?: boolean;
 }
 
-function ClaudeSteps({ url, env }: StepsProps) {
+function ClaudeSteps({ url, env, takesTasks }: StepsProps) {
+  const sessions = takesTasks ? 'claude plugin install ovh-sessions@open-voice-harness\n' : '';
   return (
     <section className="space-y-2">
       <h5 className="text-sm font-semibold">Claude Code</h5>
       <Snippet
-        label="1. In your terminal, install the plugin"
+        label={`1. In your terminal, install the plugin${takesTasks ? 's' : ''}`}
         text={`claude plugin marketplace add ${repository}
 claude plugin install ovh@open-voice-harness
-claude`}
+${sessions}claude`}
         env={env}
       />
       <Snippet
@@ -61,6 +64,13 @@ claude`}
         env={env}
       />
       <p className="text-sm text-muted">Then restart Claude Code.</p>
+      {takesTasks && (
+        <Snippet
+          label="3. In the session that should take tasks, type"
+          text="/ovh-sessions:ovh-take"
+          env={env}
+        />
+      )}
       {url !== defaultUrl && (
         <p className="text-sm">
           There, also set <b>OVH MCP address</b> to <code className="break-all">{url}</code>.
@@ -70,7 +80,8 @@ claude`}
   );
 }
 
-function CodexSteps({ url, env }: StepsProps) {
+function CodexSteps({ url, env, takesTasks }: StepsProps) {
+  const sessions = takesTasks ? 'codex plugin add ovh-sessions@open-voice-harness\n' : '';
   const address =
     url === defaultUrl
       ? ''
@@ -86,15 +97,27 @@ function CodexSteps({ url, env }: StepsProps) {
         env={env}
       />
       <Snippet
-        label="2. Install the plugin and start Codex"
+        label={`2. Install the plugin${takesTasks ? 's' : ''} and start Codex`}
         text={`codex plugin marketplace add ${repository}
 codex plugin add ovh@open-voice-harness
-${address}codex`}
+${sessions}${address}codex`}
         env={env}
       />
       <p className="text-sm text-muted">
         Codex stores the variable name, never the token. Run step 1 again in each new terminal.
       </p>
+      {takesTasks && (
+        <>
+          <p className="text-sm">
+            Codex asks at the start to review the hooks. Trust them, or no task arrives.
+          </p>
+          <Snippet
+            label="3. In the session that should take tasks, type"
+            text="$ovh-sessions:ovh-take"
+            env={env}
+          />
+        </>
+      )}
     </section>
   );
 }
@@ -129,11 +152,13 @@ export function ClientTokenCommands({
   url,
   env,
   close,
+  takesTasks = false,
 }: {
   token: string;
   url: string;
   env: BrowserEnv;
   close: () => void;
+  takesTasks?: boolean;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), [token]);
@@ -144,8 +169,8 @@ export function ClientTokenCommands({
       </h4>
       <p className="text-sm">Copy this token before closing these details or leaving the page.</p>
       <Snippet label="Token" text={token} env={env} />
-      <ClaudeSteps url={url} env={env} />
-      <CodexSteps url={url} env={env} />
+      <ClaudeSteps url={url} env={env} takesTasks={takesTasks} />
+      <CodexSteps url={url} env={env} takesTasks={takesTasks} />
       <ByHand url={url} env={env} />
       <Button onClick={close}>Close token details</Button>
     </div>

@@ -3,6 +3,7 @@ import { allowedMcpTool } from './access';
 import { agentJobTools } from './generated/agent-job-tools';
 import { mailboxTools } from './generated/mailbox-tools';
 import { callMailboxTool, mailboxToolName, type AgentMailbox } from './mailbox-api';
+import { callTurnTool } from './mcp-turn';
 import {
   callJobTool,
   jobState,
@@ -32,6 +33,8 @@ interface ToolContext {
   signal: AbortSignal;
   correlation?: string;
   access: McpAccess;
+  /** The JSON-RPC ID. The same request sent again carries the same one. */
+  request?: string;
   /** The checked Host header of the request. */
   host?: string;
 }
@@ -163,9 +166,15 @@ export class McpDispatch {
     if (artifactToolName(name)) return this.callArtifact(params, context);
     if (fileToolName(name)) return this.callFile(params, context);
     if (name === 'call_control') return this.controlCall(params);
+    return this.callMailbox(name, params, context);
+  }
+  private callMailbox(name: unknown, params: Record<string, unknown>, context: ToolContext) {
     const { mailbox } = this.shared;
-    if (mailbox && context.access.mailbox && mailboxToolName(name))
-      return callMailboxTool(mailbox, context.access.mailbox, params);
+    const caller = context.access.mailbox;
+    if (!mailbox || !caller) return;
+    // Not in tools/list: only the session hooks of a package call it.
+    if (name === 'agent_turn') return callTurnTool(mailbox, caller, params, context.request ?? '');
+    if (mailboxToolName(name)) return callMailboxTool(mailbox, caller, params);
   }
   private controlCall(params: Record<string, unknown>) {
     if (!this.shared.controlCall) throw new McpError(-32602, 'Unknown tool');

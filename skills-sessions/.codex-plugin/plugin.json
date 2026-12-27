@@ -1,0 +1,10 @@
+{
+  "name": "ovh-sessions",
+  "version": "0.15.0",
+  "description": "Let a running coding session take the tasks that wait for it in Open Voice Harness. Needs the ovh package.",
+  "license": "MIT",
+  "skills": [
+    "./ovh-take"
+  ],
+  "hooks": "./codex-hooks.json"
+}
