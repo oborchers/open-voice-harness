@@ -18,6 +18,7 @@ export class ProbeBudget {
   spentUsd = 0;
   private readonly observed = new Map<string, number>();
   private booking: number | undefined;
+  private held = 0;
   constructor(
     readonly limitUsd: number,
     private readonly book?: Book,
@@ -26,17 +27,19 @@ export class ProbeBudget {
       throw new Error('The cost limit must be between 0 and 5 USD');
   }
   /**
-   * The amount set aside for the next run, or undefined when it no longer fits. `heldUsd` is the
-   * most that the run can spend before its call ends, and the book holds it until the run is told.
+   * The amount set aside for the call of the next run, or undefined when it no longer fits.
+   * `extraUsd` is the most that the run pays beside its call, and it has to fit as well.
    */
-  reserve(spender: string, floorUsd: number, heldUsd = 0): number | undefined {
-    const amount = Math.max(floorUsd, this.observed.get(spender) ?? 0);
+  reserve(spender: string, callUsd: number, extraUsd = 0): number | undefined {
+    const amount = Math.max(callUsd, this.observed.get(spender) ?? 0);
+    const held = amount + extraUsd;
     // The tolerance keeps a limit that divides evenly from losing its last run to rounding.
-    if (this.spentUsd + amount > this.limitUsd + 1e-9) return undefined;
+    if (this.spentUsd + held > this.limitUsd + 1e-9) return undefined;
     if (this.book) {
-      this.booking = this.book.reserve(spender, Math.max(amount, heldUsd));
+      this.booking = this.book.reserve(spender, held);
       if (this.booking === undefined) return undefined;
     }
+    this.held = held;
     return amount;
   }
   charge(spender: string, run: Charge, reservedUsd: number): number {
@@ -50,8 +53,8 @@ export class ProbeBudget {
     return amount;
   }
   /** A run that broke off: what it cost is unknown, so the book keeps all that it held. */
-  lose(reservedUsd: number): void {
-    this.spentUsd += reservedUsd;
+  lose(): void {
+    this.spentUsd += this.held;
     this.booking = undefined;
   }
 }

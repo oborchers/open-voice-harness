@@ -95,8 +95,9 @@ not part of the checksum.
 A test follows the run-time imports of the call, the connection, both adapters and every flow. It
 fails for a file that is neither listed nor left out with a reason. It does not follow imports across
 packages, apart from what an adapter takes from the contracts. So records of the core store that fill
-a state brief, other server wiring and updated dependencies are not covered. Run the check again
-after such a change.
+a state brief, other server wiring and updated dependencies are not covered. `--release` does not
+notice such a change and measures no passed flow again. Run its cases with the probe yourself,
+which counts for no release.
 
 `--release` runs only from a checkout without uncommitted or untracked files. The result files
 themselves do not count, so write reports outside the checkout.
@@ -149,7 +150,8 @@ no later finding makes it stale.
 The command measures what is missing for the provider and nothing else, saves each run and ends with
 the lines of the gate for it. It exits with 1 while a check is open. Stopped or broken off, the same
 command goes on with the rest. Only one release check of a provider runs at a time on one computer,
-in whatever checkout.
+in whatever checkout. What was measured is in the result file of the checkout that ran it, so take it
+along before you measure in another one.
 
 The transcription can mishear a short spoken number, such as 42. Compare with what the model says it
 said before you blame the model.
@@ -189,21 +191,21 @@ books into one file outside the repository, `$XDG_STATE_HOME/ovh-probe/spend.sql
 - `OVH_PROBE_RELEASE_USD` and `OVH_PROBE_MONTH_USD` change a limit, and `off` switches it off. The
   spend is booked all the same.
 - The voice, reasoning, ACP voice, web search and billing probes count no cost. They book their cap.
-- Probes of coding agents (`test:agent-live`) are not booked, and neither are runs against a
-  replacement. Spend on another computer is not seen.
+- The coding agent probe (`test:agent-live`) books 1 USD, since the agent reports no cost.
+- Runs against a replacement are not booked. Spend on another computer is not seen.
 
 The limit counts an upper bound for each run, told by the cause of what the provider left open:
 
-| Open amount                               | Counted                                                   |
-| ----------------------------------------- | --------------------------------------------------------- |
-| GPT-Live reported no final time           | the time since its session opened, at the rate per minute |
-| Gemini Live priced or reported not all    | the adapter's allowance, unclassified tokens dearest      |
-| Transcription of a recording              | 0.003 USD for each started minute, each time it is sent   |
-| Anything else, such as an unpriced answer | the reservation of 0.08 USD, or 0.15 USD for an offer run |
+| Open amount                               | Counted                                                    |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| GPT-Live reported no final time           | the time since its session opened, at the rate per minute  |
+| Gemini Live priced or reported not all    | the adapter's allowance, unclassified tokens dearest       |
+| Transcription of a recording              | 0.003 USD for each started minute, each time it is sent    |
+| Anything else, such as an unpriced answer | the cap of the run: 0.08 USD, 0.10 interrupted, 0.15 offer |
 
 The allowance of Gemini Live holds the steps that Google reported. It counts only for a call whose
 turns all finished within their time limit and without an error. After a turn that was cut off, a
-step can be unreported, and the run counts as its reservation. A Gemini Live `reconnect` run cuts
+step can be unreported, and the run counts as its cap. A Gemini Live `reconnect` run cuts
 an answer off on purpose, so it always counts so.
 
 The gate prints the known cost of the recorded results, which is less than what the limit counted.

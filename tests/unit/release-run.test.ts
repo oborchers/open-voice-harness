@@ -71,6 +71,31 @@ test('starts a failed flow again only after its code changed, and keeps the fail
   });
 });
 
+test('brings a miss back that was waiting for its second stage when the code went back', async () => {
+  await folder(async (path) => {
+    let missed = false;
+    const once: Hit = (name) => {
+      if (!name.startsWith('session') || missed) return true;
+      missed = true;
+      return false;
+    };
+    // The limit stops the check before the second stage of the flow with the miss.
+    const asked: string[] = [];
+    await runRelease({
+      ...{ provider, target: '1.2.3', folder: path, stamp: stamp() },
+      suite: { ...made(once, asked), maxUsd: 0.35 },
+    });
+    const sessionRuns = () =>
+      readResults(provider, path)
+        .results.filter((entry) => entry.flow === 'session' && entry.commit === 'abc')
+        .map(({ runs, hits }) => [runs, hits]);
+    const before = sessionRuns();
+    expect(before.some(([runs, hits]) => hits! < runs!)).toBe(true);
+    await check(path, () => true, { stamp: stamp('u') });
+    expect(sessionRuns()).toEqual(before);
+  });
+});
+
 test('a run that broke off stays counted and is made up for once', async () => {
   await folder(async (path) => {
     let calls = 0;

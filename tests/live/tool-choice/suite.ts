@@ -80,16 +80,15 @@ export interface Job {
 }
 
 /**
- * The amounts of one run: what it counts at least without an upper bound, at what cost its call
- * ends, and the most that the transcriptions of its recordings cost.
+ * The amounts of one run: at what cost its call ends, which is also what it counts without an upper
+ * bound, and the most that the transcriptions of its recordings cost.
  */
 export function runCost(provider: ProviderId, kind: Job['kind']) {
   const { reserveUsd, offerReserveUsd } = probeProviders[provider];
-  if (kind === 'offer') return { floorUsd: offerReserveUsd, capUsd: offerReserveUsd, extraUsd: 0 };
-  // A disturbed run takes twice as long as another one.
-  const capUsd = kind === 'disturbed' ? offerReserveUsd : reserveUsd;
-  const extraUsd = kind === 'disturbed' ? 0.04 : kind === 'first-answer' ? 0.012 : 0;
-  return { floorUsd: reserveUsd, capUsd, extraUsd };
+  if (kind === 'offer') return { callUsd: offerReserveUsd, extraUsd: 0 };
+  // A disturbed run takes longer than another one, so it may not end at the cap of one.
+  if (kind === 'disturbed') return { callUsd: 0.1, extraUsd: 0.04 };
+  return { callUsd: reserveUsd, extraUsd: kind === 'first-answer' ? 0.012 : 0 };
 }
 
 export function caseJob(suite: Suite, probe: ProbeCase, results: RunResult[]): Job {
@@ -246,22 +245,19 @@ export async function runSuite(suite: Suite) {
     if (aborted === 'cost_limit') break;
     let failing = 0;
     for (const job of jobs(suite, results, offers, firstAnswers, disturbed)) {
-      const { floorUsd, capUsd, extraUsd } = runCost(provider, job.kind);
+      const { callUsd, extraUsd } = runCost(provider, job.kind);
       // Each kind keeps its own dearest run.
       const spender = job.kind === 'case' ? provider : `${provider} ${job.kind}`;
-      const reserved = budget.reserve(
-        spender,
-        suite.replacement ? 0 : floorUsd,
-        suite.replacement ? 0 : capUsd + extraUsd,
-      );
+      const reserved = suite.replacement
+        ? budget.reserve(spender, 0)
+        : budget.reserve(spender, callUsd, extraUsd);
       if (reserved === undefined) {
         aborted = 'cost_limit';
         break;
       }
-      // The adapter ends a call that would pass its cap or what is left of the limit.
-      const most = Math.min(capUsd, budget.limitUsd - budget.spentUsd);
-      const spent = await job.run(callRequest(suite, provider, most)).catch((error: unknown) => {
-        budget.lose(reserved);
+      // The adapter ends a call that would pass its cap.
+      const spent = await job.run(callRequest(suite, provider, callUsd)).catch((error: unknown) => {
+        budget.lose();
         throw error;
       });
       budget.charge(spender, spent, reserved);

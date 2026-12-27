@@ -126,9 +126,9 @@ export async function runRelease(release: Release) {
     const made = none();
     const tried = (known?.tally.runs ?? 0) + (known?.tally.unknown ?? 0);
     const job = slotJob(suite, slot, tried + 1, made);
-    const { floorUsd, capUsd, extraUsd } = runCost(provider, job.kind);
+    const { callUsd, extraUsd } = runCost(provider, job.kind);
     const spender = `${provider} ${job.kind}`;
-    const reserved = budget.reserve(spender, floorUsd, capUsd + extraUsd);
+    const reserved = budget.reserve(spender, callUsd, extraUsd);
     if (reserved === undefined) {
       aborted = 'cost_limit';
       break;
@@ -137,11 +137,10 @@ export async function runRelease(release: Release) {
     const entry = entryOf(file, slot, state, release, known?.result);
     entry.unknown++;
     writeResults(file, folder);
-    const most = Math.min(capUsd, budget.limitUsd - budget.spentUsd);
     const spent = await job
-      .run({ ...callRequest(suite, provider, most), input: slot.input })
+      .run({ ...callRequest(suite, provider, callUsd), input: slot.input })
       .catch((error: unknown) => {
-        budget.lose(reserved);
+        budget.lose();
         suite.progress?.(error instanceof Error ? error.message : String(error));
         return undefined;
       });

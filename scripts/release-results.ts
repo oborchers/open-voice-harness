@@ -168,14 +168,19 @@ export function standing(file: ProviderResults, state: State, version: string): 
   });
 }
 
-/** The results of one older state of the code that failed their flow. */
-export function failures(file: ProviderResults, state: State): SlotResult[][] {
+/** The results of older states of the code, together by flow and state. */
+function older(file: ProviderResults, state: State): SlotResult[][] {
   const groups = new Map<string, SlotResult[]>();
   for (const result of file.results.filter((entry) => !isCurrent(entry, state))) {
     const key = JSON.stringify([result.flow, result.model, result.checksum]);
     groups.set(key, [...(groups.get(key) ?? []), result]);
   }
-  return [...groups.values()].filter((results) => {
+  return [...groups.values()];
+}
+
+/** The older states that failed their flow. */
+export function failures(file: ProviderResults, state: State): SlotResult[][] {
+  return older(file, state).filter((results) => {
     const probe = coreFlows.find(({ id }) => id === results[0]!.flow)?.probe;
     if (!probe) return false;
     const slots = coreSlots()
@@ -185,8 +190,15 @@ export function failures(file: ProviderResults, state: State): SlotResult[][] {
   });
 }
 
-/** Drops the results of older states, apart from those that failed, which stay to be seen. */
+/**
+ * Drops the results of older states that hold nothing against them. One with a miss or an unknown
+ * attempt stays, so that going back to its code brings both back.
+ */
 export function dropOutdated(file: ProviderResults, state: State): void {
-  const failed = new Set(failures(file, state).flat());
-  file.results = file.results.filter((result) => isCurrent(result, state) || failed.has(result));
+  const kept = new Set(
+    older(file, state)
+      .filter((results) => results.some(({ runs, hits, unknown }) => hits < runs || unknown > 0))
+      .flat(),
+  );
+  file.results = file.results.filter((result) => isCurrent(result, state) || kept.has(result));
 }

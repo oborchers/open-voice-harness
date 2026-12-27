@@ -88,16 +88,40 @@ test('reads the limits from the environment', () => {
   });
 });
 
+test('counts a run without an upper bound as its whole cap', () => {
+  folder((open) => {
+    const ledger = open({ target: '1.2.3' });
+    const budget = new ProbeBudget(5, ledger);
+    const reserved = budget.reserve('a', 0.1, 0.04)!;
+    budget.charge('a', { knownUsd: 0.02, transcriptionUsd: 0.01 }, reserved);
+    // 0.11 booked of 0.5.
+    expect(open({ target: '1.2.3' }).reserve('a', 0.4)).toBeUndefined();
+    expect(open({ target: '1.2.3' }).reserve('a', 0.39)).toBeDefined();
+  });
+});
+
+test('starts no run whose transcriptions no longer fit', () => {
+  folder((open) => {
+    expect(new ProbeBudget(0.1).reserve('a', 0.08, 0.04)).toBeUndefined();
+    const budget = new ProbeBudget(5, open({ target: '1.2.3' }));
+    expect(budget.reserve('a', 0.48, 0.04)).toBeUndefined();
+    // A run that broke off counts all that was held for it.
+    expect(budget.reserve('a', 0.2, 0.04)).toBe(0.2);
+    budget.lose();
+    expect(budget.spentUsd).toBeCloseTo(0.24);
+  });
+});
+
 test('the budget holds the cap of a run and settles what it counted', () => {
   folder((open) => {
     const ledger = open({ target: '1.2.3' });
     const budget = new ProbeBudget(5, ledger);
-    const reserved = budget.reserve('a', 0.08, 0.15)!;
+    const reserved = budget.reserve('a', 0.08, 0.07)!;
     expect(reserved).toBe(0.08);
     budget.charge('a', { knownUsd: 0.01, boundUsd: 0.02, transcriptionUsd: 0.01 }, reserved);
     // 0.03 booked, so 0.47 are left of 0.5.
     expect(open({ target: '1.2.3' }).reserve('a', 0.47)).toBeDefined();
-    expect(budget.reserve('a', 0.08, 0.15)).toBeUndefined();
+    expect(budget.reserve('a', 0.08, 0.07)).toBeUndefined();
     expect(ledger.stopped).toContain('1.2.3');
   });
 });
