@@ -1,5 +1,17 @@
 import { previewsAgentFolder } from '@ovh/core/contracts';
-import type { JsonValue, LiveTool } from '@ovh/core/contracts';
+import type { profileText } from '@ovh/core';
+import type { JsonValue, LiveTool, ModelProvider } from '@ovh/core/contracts';
+
+/** How a queued message is answered, fixed when it is accepted. */
+export type TextRoute = { kind: 'text'; model: ModelProvider; zone: string };
+export type LiveRoute = {
+  kind: 'live';
+  zone: string;
+  callId: string;
+  reply: ReturnType<typeof profileText>;
+  acknowledged: boolean;
+};
+export type AcceptedRoute = TextRoute | LiveRoute;
 
 export function allowedInBatch(
   tools: readonly LiveTool[],

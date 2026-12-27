@@ -8,6 +8,7 @@ import {
 import { diagnosticMessage, parseId } from '@ovh/core/contracts';
 import type {
   Clock,
+  Fetched,
   JsonValue,
   McpTaskPort,
   McpTaskReceipt,
@@ -24,6 +25,7 @@ import { detailText, fields, noticeText, reportedSender } from './remote-mcp-tex
 import { nextTime, pollDelay, retryDelay, sameTask } from './remote-mcp-pace';
 import {
   confirmed,
+  conveyResult,
   deadline,
   notSentView,
   pending,
@@ -137,11 +139,11 @@ export class RemoteMcpTasks implements McpTaskPort {
       nextOffset: calls.length > pageSize ? offset + pageSize : null,
     };
   }
-  detail(callId: string, offset: number): JsonValue {
+  detail(callId: string, offset: number, fetched?: Fetched): JsonValue {
     const task = this.current(callId);
     if (!task) return notSentView(callId, this.read(callId)?.data) ?? { status: 'unavailable' };
     const result = resultPage(callId, task, offset) ?? null;
-    this.conveyed(callId);
+    conveyResult(this.options, callId, fetched);
     // The same bounded text that reached the model as the outcome. A cut ends with the way to the rest.
     const text =
       !pending(task) && offset === 0 ? noticeText(callId, task.state, task.result) : undefined;
@@ -163,12 +165,8 @@ export class RemoteMcpTasks implements McpTaskPort {
     const task = this.current(callId);
     if (!task) return;
     const page = resultPage(callId, task, offset);
-    if (page) this.conveyed(callId);
+    if (page) conveyResult(this.options, callId);
     return page;
-  }
-  private conveyed(callId: string): void {
-    const { store, sessionId } = this.options;
-    store.inbox.read.conveyedOutcome(sessionId, parseId('call', callId), 'mcp_result');
   }
   resultSource(callId: string): string | undefined {
     const task = this.current(callId);

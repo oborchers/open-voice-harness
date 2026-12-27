@@ -10,6 +10,7 @@ import type {
   RuntimeConfig,
   LiveCapabilities,
   ConversationSummarizer,
+  DatabasePort,
 } from '@ovh/core/contracts';
 import type { AttentionSignal } from '@ovh/core/contracts';
 import { ConversationSummaryWorker } from '../../packages/server/src/ingress/conversation-summary';
@@ -27,9 +28,10 @@ export function fixture(
   capabilities?: LiveCapabilities,
   summaryModel?: ConversationSummarizer & SummaryPricing,
   workingSound?: RelayOptions['workingSound'],
+  database?: DatabasePort,
 ) {
   const time = virtualTime();
-  const { store } = harness(undefined, time.clock);
+  const { store } = harness(database, time.clock);
   const session = store.resume('/test');
   const live = new RelayLive();
   if (capabilities) Object.defineProperty(live, 'capabilities', { value: capabilities });

@@ -30,6 +30,16 @@ export type ToolHandler = (
 ) => Promise<JsonValue>;
 /** Stores one base64 image of a tool or agent result, or says why it cannot be shown. */
 export type ResultImageKeeper = (data: string) => TranscriptAttachment;
+/** One stored result or message and its version. Never its text. */
+export type ContentRef = { id: string; revision: number };
+/** The reads with which a model fetches results and messages through a tool. */
+export type FetchPath =
+  'agent_result' | 'mcp_result' | 'conversation_updates' | 'inbox_tool' | 'task_request';
+/** One fetched item and the read that fetched it. */
+export type FetchedContent = ContentRef & { path: FetchPath };
+/** A read names what it put into the result of the current tool call. */
+export type Fetched = (path: FetchPath, items: readonly ContentRef[]) => void;
+
 export interface ToolExecutionContext {
   invocationId?: string | undefined;
   approvalKey?: string | undefined;
@@ -46,6 +56,8 @@ export interface ToolExecutionContext {
   taskId?: TaskId | undefined;
   /** Stores the images of a result and returns it with notes in their place. */
   keepImages?: ((result: JsonValue) => JsonValue) | undefined;
+  /** Present for journalled calls, which record what they fetched. */
+  fetched?: Fetched | undefined;
   /**
    * Called synchronously, right before a request leaves for its peer. False means the call was
    * abandoned and nothing may be sent. True means the request now outlives the provider.

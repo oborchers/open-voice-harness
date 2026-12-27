@@ -1,4 +1,4 @@
-import type { Artifact, CallId, DatabasePort, SessionId, TaskId } from '../contracts';
+import type { Artifact, CallId, ContentRef, DatabasePort, SessionId, TaskId } from '../contracts';
 
 /** What the owner needs from the store: one transaction for a mark, its acceptance and its event. */
 export interface ReadStateStorePort {
@@ -10,7 +10,7 @@ export interface ReadStateStorePort {
 export type AcceptRetrieved = (ids: readonly string[], time: string) => void;
 
 /** One inbox entry at one version of its content. Messages have revision zero. */
-export type ReadRef = { id: string; revision: number };
+export type ReadRef = ContentRef;
 
 /** Content on its way to the model, together with the versions it stands for. */
 export type Carried<T> = { content: T; refs: readonly ReadRef[] };
@@ -58,9 +58,10 @@ export class ReadState {
   }
 
   /** The model fetched the result of a task or a call. */
-  conveyedOutcome(session: SessionId, id: TaskId | CallId, path: ReadPath): void {
+  conveyedOutcome(session: SessionId, id: TaskId | CallId, path: ReadPath): ReadRef | undefined {
     const ref = this.outcome(session, id);
     if (ref) this.conveyed(session, [ref], path);
+    return ref;
   }
 
   /**

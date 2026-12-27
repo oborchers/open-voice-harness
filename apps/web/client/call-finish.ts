@@ -1,6 +1,7 @@
 import type { PlaybackProgress } from '@ovh/core/contracts';
 import type { VoiceDevice } from './ports';
 import { endTone } from './reconnect';
+import { failedStart } from './call-controls';
 import type { Reconnect } from './reconnect';
 
 function isHangup(reason: string): boolean {
@@ -34,7 +35,7 @@ export async function finishCallAudio({
 }): Promise<boolean> {
   device?.stop();
   const tone = isHangup(reason) && playTone ? endTone(device, reason, everReady) : undefined;
-  await link?.finish(finalPosition, finishLink, tone);
+  await link?.finish(finalPosition, finishLink, tone, failedStart(reason));
   if (tone) await tone;
   else if (playTone) await endTone(device, reason, everReady);
   if (isHangup(reason)) device?.stopCapture?.();

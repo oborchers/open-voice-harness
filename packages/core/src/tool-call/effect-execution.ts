@@ -1,6 +1,7 @@
 import type {
   Call,
   ExternalEnvelope,
+  FetchedContent,
   ForwardedAttachment,
   JsonValue,
   ResultImageKeeper,
@@ -30,14 +31,20 @@ interface ExecutionContext {
   taskId?: TaskId;
   images?: ResultImageKeeper;
 }
+/** What the handler of one call hands back beside its result. */
+interface Handled {
+  attachments: TranscriptAttachment[];
+  fetched: FetchedContent[];
+}
 function handlerContext(
   id: string,
   approvalKey: string | undefined,
   context: ExecutionContext,
-  attachments: TranscriptAttachment[],
+  { attachments, fetched }: Handled,
 ): ToolExecutionContext {
   const { images } = context;
   return {
+    fetched: (path, items) => fetched.push(...items.map((item) => ({ ...item, path }))),
     // Only a journalled call has a conversation entry that can show an image.
     ...(images
       ? {
@@ -90,6 +97,7 @@ interface ExecutionResult {
   attachments: TranscriptAttachment[];
   state: FinishedState;
   transient: boolean;
+  fetched: FetchedContent[];
 }
 
 function resultState(result: JsonValue): ExecutionStatus {
@@ -181,7 +189,8 @@ export class EffectExecution {
     let handling = false;
     let internal = false;
     let source = `tool:${name}`;
-    const attachments: TranscriptAttachment[] = [];
+    const handled: Handled = { attachments: [], fetched: [] };
+    const { attachments, fetched } = handled;
     const start = this.boundary.now();
     this.boundary.event('tool.requested', { id, name, input });
     try {
@@ -209,7 +218,7 @@ export class EffectExecution {
         result = await entry.handler(
           input,
           context.signal,
-          handlerContext(id, target.approvalKey, context, attachments),
+          handlerContext(id, target.approvalKey, context, handled),
         );
         status = resultState(result);
       }
@@ -238,7 +247,7 @@ export class EffectExecution {
       result,
       internal,
     );
-    return { envelope, state: journalState[status], transient, attachments };
+    return { envelope, state: journalState[status], transient, attachments, fetched };
   }
   /** A name that no tool has gets the same answer as an unknown tool of a connected server. */
   private failed(

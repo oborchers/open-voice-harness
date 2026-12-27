@@ -7,6 +7,7 @@ import type {
   PlaybackProgress,
 } from '@ovh/core/contracts';
 import type { ClientPorts, VoiceDevice } from './ports';
+import type { failedStart } from './call-controls';
 
 /** Socket generations suppress late close/data callbacks from replaced links. */
 export class Reconnect {
@@ -136,12 +137,13 @@ export class Reconnect {
     finalPosition: Promise<PlaybackProgress> | undefined,
     sendFinish: boolean,
     localPlayback?: Promise<void>,
+    startFailure?: ReturnType<typeof failedStart>,
   ): Promise<void> {
     const link = sendFinish && this.helloSent ? this.link : undefined;
     this.stopReconnecting();
     let sent = false;
     const send = (this.flushFinish = () => {
-      if (!sent) link?.send(JSON.stringify({ type: 'finish' }));
+      if (!sent) link?.send(JSON.stringify({ type: 'finish', startFailure }));
       sent = true;
     });
     if (link && finalPosition) {

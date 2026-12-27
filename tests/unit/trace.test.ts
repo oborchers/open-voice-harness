@@ -10,7 +10,8 @@ import { traceWorld } from './trace-fixture';
 
 type World = ReturnType<typeof traceWorld>;
 const options = (w: World) => ({ home: w.home, cwd: w.root });
-const read = (w: World, id: string) => JSON.parse(trace(options(w), id, true)) as Trace;
+const read = (w: World, id: string) =>
+  JSON.parse(trace(options(w), { id: id, json: true })) as Trace;
 const words = (result: Trace) => result.stages.map(({ label, status }) => `${status}: ${label}`);
 const missing = (result: Trace) =>
   result.firstMissing && `${result.firstMissing.status}: ${result.firstMissing.label}`;
@@ -69,7 +70,7 @@ test('context and announcement reach a running call and are accepted by their ow
       'confirmed: notice accepted by the model',
     ]);
     expect(result.firstMissing).toBeNull();
-    expect(trace(options(w), id)).toContain('Nothing missing.');
+    expect(trace(options(w), { id: id })).toContain('Nothing missing.');
   } finally {
     w.close();
   }
@@ -105,12 +106,12 @@ test('twenty calls of the same tool keep their own paths', async () => {
     for (const id of [...calls].reverse()) await w.complete(id);
     const messages = calls.map((id) => w.messageOf(id));
     calls.forEach((id, index) => {
-      const json = trace(options(w), id, true);
+      const json = trace(options(w), { id: id, json: true });
       expect((JSON.parse(json) as Trace).related).toEqual([messages[index]!]);
       for (const other of [...calls, ...messages])
         if (other !== id && other !== messages[index]) expect(json).not.toContain(other);
     });
-    const list = JSON.parse(trace(options(w), undefined, true)) as Trace[];
+    const list = JSON.parse(trace(options(w), { json: true })) as Trace[];
     expect(list.map((entry) => entry.id)).toEqual([...calls].reverse());
     expect(trace(options(w)).split('\n')).toHaveLength(21);
   } finally {
@@ -170,7 +171,7 @@ test('archiving keeps the path, deleting the conversation removes it', async () 
     w.store.conversations.organize(w.root, conversationId(w.sessionId), { archived: true });
     expect(read(w, id).conversationId).toBe(conversationId(w.sessionId));
     w.store.transaction(() => w.store.conversations.remove(w.sessionId));
-    expect(() => trace(options(w), id)).toThrow(`Not found: ${id}`);
+    expect(() => trace(options(w), { id: id })).toThrow(`Not found: ${id}`);
     expect(trace(options(w))).toBe('No tool calls.');
   } finally {
     w.close();
@@ -197,7 +198,7 @@ test('an open wait says since when, and when the server last answered', async ()
   try {
     await w.call();
     const { id } = await w.request('later');
-    const open = () => trace(options(w), id, false, w.time.clock.now());
+    const open = () => trace(options(w), { id: id, asOf: w.time.clock.now() });
     await w.tick(4 * 60 * 60 * 1000);
     expect(open()).toContain('First missing: server finished the task (open for 4 h).');
     for (const reason of ['response_received', 'response_received'])
@@ -206,7 +207,9 @@ test('an open wait says since when, and when the server last answered', async ()
     await w.tick(5 * 60 * 1000);
     expect(open()).toContain(`(open for 4 h, last answered ${answered}).`);
     expect(open()).toContain(`2 status polls answered, from ${answered} to ${answered}.`);
-    expect(trace(options(w), undefined, false, w.time.clock.now())).toContain('open for 4 h');
+    expect(trace(options(w), { id: undefined, asOf: w.time.clock.now() })).toContain(
+      'open for 4 h',
+    );
     await w.tick(3 * 24 * 60 * 60 * 1000);
     expect(open()).toContain(`open for 3 d, last answered 12-10 ${answered}`);
   } finally {
@@ -240,7 +243,7 @@ test('poll facts on the record count before the recorded observations', async ()
     const at = w.time.clock.now();
     const remoteTask = { ...data.remoteTask, polls: 12, lastAnsweredAt: at, changedAt: at };
     w.store.putRecord({ ...record, data: { ...data, remoteTask } } as never);
-    const output = trace(options(w), id, false, w.time.clock.now());
+    const output = trace(options(w), { id: id, asOf: w.time.clock.now() });
     expect(output).toContain(`last answered ${at.slice(11, 16)}`);
     expect(output).toContain(`12 status polls answered, last at ${at.slice(11, 16)}.`);
   } finally {
@@ -329,7 +332,11 @@ test('an ID inside other text is no hit, and no text of the work appears', async
     await w.complete(id);
     const result = read(w, id);
     expect(result.stages.map(({ key }) => key)).not.toContain('asked');
-    for (const output of [trace(options(w), id), trace(options(w), id, true), trace(options(w))])
+    for (const output of [
+      trace(options(w), { id: id }),
+      trace(options(w), { id: id, json: true }),
+      trace(options(w)),
+    ])
       expect(output).not.toContain('CANARY');
   } finally {
     w.close();
@@ -346,7 +353,7 @@ test('a read changes nothing and works beside a writing server', async () => {
         .filter((suffix) => existsSync(w.path + suffix))
         .map((suffix) => readFileSync(w.path + suffix));
     const before = files();
-    trace(options(w), id);
+    trace(options(w), { id: id });
     trace(options(w));
     expect(files()).toEqual(before);
     const writer = new Database(w.path);
@@ -418,7 +425,7 @@ test('a question and a notice on their own show their delivery and their answer'
       'confirmed: notice queued',
       'open: notice handed to the voice session',
     ]);
-    expect(trace(options(w), notice)).not.toContain('CANARY');
+    expect(trace(options(w), { id: notice })).not.toContain('CANARY');
   } finally {
     w.close();
   }
@@ -470,7 +477,7 @@ test('an agent task and the call that submitted it are one path', async () => {
       'confirmed: notice handed to the voice session',
       'confirmed: notice accepted by the model',
     ]);
-    expect(trace(options(w), task)).not.toContain('CANARY');
+    expect(trace(options(w), { id: task })).not.toContain('CANARY');
   } finally {
     w.close();
   }
@@ -539,7 +546,7 @@ test('an agent task without a call is traced', () => {
     expect(result).toMatchObject({ id, name: 'agent task' });
     expect(missing(result)).toBe('open: agent started');
     w.time.advance(2 * 60 * 60 * 1000);
-    expect(trace(options(w), id, false, w.time.clock.now())).toContain(
+    expect(trace(options(w), { id: id, asOf: w.time.clock.now() })).toContain(
       'agent started (open for 2 h)',
     );
   } finally {
@@ -599,7 +606,7 @@ test('a typed message shows its calls and its reply', async () => {
       const typed = await w.typed(state);
       expect(words(read(w, typed.id)).at(-1)).toBe(word);
     }
-    expect(trace(options(w), done.id)).not.toContain('CANARY');
+    expect(trace(options(w), { id: done.id })).not.toContain('CANARY');
   } finally {
     w.close();
   }

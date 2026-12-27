@@ -17,6 +17,7 @@ import {
   connectionSignal,
   recordPlaybackControl,
   VoiceReadyWaiters,
+  recordStartFailure,
 } from './relay-output';
 import { VoiceRefresh } from './voice-refresh';
 import { VoiceKeys } from './voice-keys';
@@ -276,11 +277,19 @@ export class VoiceRelay implements AudioRelay {
   receive(link: ClientLink, data: string | Uint8Array): void {
     this.channel.receive(link, data);
   }
+  private hangUp(reason?: string): void {
+    if (reason)
+      recordStartFailure(this.options.store, this.state.session.id, {
+        callId: this.guard.id,
+        reason,
+      });
+    this.finish('user_ended', 'receive.control.finish');
+  }
   private control(control: Exclude<AudioControl, { type: 'leaving' }>, link: ClientLink): void {
     if (control.type === 'hello') return hello(this.call, control, link);
     if (!this.state.started || link !== this.options.lease.current)
       throw new AudioFrameError('Control before hello');
-    if (control.type === 'finish') return this.finish('user_ended', 'receive.control.finish');
+    if (control.type === 'finish') return this.hangUp(control.startFailure);
     const g = controlGeneration(control);
     if (
       !this.options.store.accepts(this.state.session.id, {

@@ -11,7 +11,7 @@ import {
   type ReadPath,
 } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { ExternalEnvelope, LiveAdapter } from '@ovh/core/contracts';
+import type { ExternalEnvelope, Fetched, LiveAdapter } from '@ovh/core/contracts';
 import { artifactTool } from '../../packages/agents/src/artifact';
 import { artifactPorts } from '../../packages/server/src/bootstrap/artifacts';
 import { RemoteMcpTasks } from '../../packages/server/src/bootstrap/remote-mcp-tasks';
@@ -25,9 +25,9 @@ type Kind = 'notice' | 'question' | 'result' | 'text';
 interface Subject {
   id: string;
   /** Hands the entry to the model along this way, to the point where the model has it. */
-  accept(): unknown;
+  accept(fetched?: Fetched): unknown;
   /** The same handoff without that point. Absent where the way has none of its own. */
-  refuse?(): unknown;
+  refuse?(fetched?: Fetched): unknown;
   /** Writes a newer version. A message has only one. */
   newer?(): void;
 }
@@ -244,12 +244,19 @@ function callBrief(w: World): Subject {
 
 function updates(w: World, view: 'notices' | 'questions', id: string): Subject {
   const read = conversationUpdates(w.messages, w.inputs);
-  return { id, accept: () => read({ view, id }), refuse: () => read({ view: 'overview' }) };
+  return {
+    id,
+    accept: (fetched) => read({ view, id }, fetched),
+    refuse: (fetched) => read({ view: 'overview' }, fetched),
+  };
 }
 
 function projectInbox(w: World, id: string, view: 'recap' | 'shared_notices'): Subject {
   const read = new ProjectInbox(w.messages);
-  return { id, accept: () => read.read({ view, id: null, offset: null, topic: null }) };
+  return {
+    id,
+    accept: (fetched) => read.read({ view, id: null, offset: null, topic: null }, { fetched }),
+  };
 }
 
 const never = {
@@ -278,8 +285,8 @@ const paths: Record<ReadPath, Record<Kind, Cell>> = {
       return {
         id,
         newer,
-        accept: () => tasks.fetchResult(id, true),
-        refuse: () => tasks.fetchResult(id),
+        accept: (fetched) => tasks.status(id, true, fetched),
+        refuse: (fetched) => tasks.status(id, false, fetched),
       };
     },
     text: never.fetched,
@@ -290,7 +297,8 @@ const paths: Record<ReadPath, Record<Kind, Cell>> = {
     result: (w) => {
       const tasks = new RemoteMcpTasks({ ...w, client: () => undefined });
       const { id, newer } = remoteReply(w);
-      return { id, newer, accept: () => tasks.result(id, 0), refuse: () => tasks.list(0) };
+      const accept = (fetched?: Fetched) => tasks.detail(id, 0, fetched);
+      return { id, newer, accept, refuse: () => tasks.list(0) };
     },
     text: never.fetched,
   },
@@ -305,8 +313,8 @@ const paths: Record<ReadPath, Record<Kind, Cell>> = {
       return {
         id,
         newer,
-        accept: () => read({ view: 'results' }),
-        refuse: () => read({ view: 'overview' }),
+        accept: (fetched) => read({ view: 'results' }, fetched),
+        refuse: (fetched) => read({ view: 'overview' }, fetched),
       };
     },
     text: never.titles,
@@ -402,5 +410,21 @@ test.each(cells.filter(([, kind]) => kind === 'result' || kind === 'text'))(
     await subject.accept();
     subject.newer!();
     expect(w.state(subject.id)).toBe('unread');
+  },
+);
+
+const fetchPaths = ['agent_result', 'mcp_result', 'conversation_updates', 'inbox_tool'];
+
+test.each(cells.filter(([path]) => fetchPaths.includes(path)))(
+  '%s names the %s that it returns, and only then',
+  async (path, _, cell) => {
+    const named: string[] = [];
+    const collect: Fetched = (by, items) => named.push(...items.map((item) => `${by} ${item.id}`));
+    const subject = cell(world());
+    await subject.refuse?.(collect);
+    expect(named.filter((entry) => entry.endsWith(subject.id))).toEqual([]);
+    const fresh = cell(world());
+    await fresh.accept(collect);
+    expect(named).toContain(`${path} ${fresh.id}`);
   },
 );

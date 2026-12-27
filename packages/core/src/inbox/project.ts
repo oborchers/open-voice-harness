@@ -1,6 +1,6 @@
 import { conversationId } from '../backend-contracts';
 import { InputError, parseId, textPage } from '../contracts';
-import type { InboxReadInput, ToolExecutionContext } from '../contracts';
+import type { Fetched, InboxReadInput, ToolExecutionContext } from '../contracts';
 import { inboxPageSize, type InboxRows } from './rows';
 import type { InboxDetailPort, ProjectInboxMessagesPort } from './ports';
 import { readMessageData } from '../validation';
@@ -79,8 +79,8 @@ export class ProjectInbox {
     );
     if (view === 'shared_notices' || view === 'notice_history') {
       const items = store.inbox.notices({ ...lookup, reader: 'model' }, topic?.trim() || undefined);
-      if (id) return this.detail(items[0], start);
-      this.markPage(items);
+      if (id) return this.detail(items[0], start, context?.fetched);
+      this.markPage(context?.fetched, items);
       const listed = page(items, start);
       const described = listed.items.map((item) => ({ ...item, ...this.files(item.id) }));
       return { asOf, ...listed, items: described };
@@ -95,9 +95,9 @@ export class ProjectInbox {
     cursor?: InboxReadInput['cursor'],
   ) {
     const { store } = this.messages.ports;
-    if (!lookup.id) return this.recapPage(lookup, start, cursor);
+    if (!lookup.id) return this.recapPage(lookup, start, cursor, context?.fetched);
     const item = store.inbox.questions(lookup)[0] ?? store.inbox.outcomes(lookup)[0];
-    const detail = this.detail(item, start);
+    const detail = this.detail(item, start, context?.fetched);
     if (!item || !('kind' in item)) return detail;
     const details = readMessageData(store.record(item.id)?.data);
     if (context?.voiceCallId) this.select(item.id);
@@ -108,12 +108,13 @@ export class ProjectInbox {
     lookup: ReturnType<ProjectInbox['lookup']>,
     start: number,
     cursor?: InboxReadInput['cursor'],
+    fetched?: Fetched,
   ) {
     const { inbox } = this.messages.ports.store;
     if (lookup.history) {
       const results = inbox.outcomes(lookup);
       const questions = inbox.questions(lookup);
-      this.markPage(results, questions);
+      this.markPage(fetched, results, questions);
       return { asOf: lookup.now, results: page(results, start), questions: page(questions, start) };
     }
     const unread = { ...lookup, history: true, offset: 0, readState: 'unread' } as const;
@@ -132,7 +133,7 @@ export class ProjectInbox {
     });
     const lastResult = results.slice(0, inboxPageSize).at(-1);
     const lastQuestion = questions.slice(0, inboxPageSize).at(-1);
-    this.markPage(results, questions);
+    this.markPage(fetched, results, questions);
     return {
       asOf: lookup.now,
       total: counts.result.unread + counts.question.unread,
@@ -155,17 +156,14 @@ export class ProjectInbox {
     return { id, now, offset, history, session, folder: store.session(session).folder };
   }
 
-  private markPage(...pages: Item[][]) {
+  private markPage(fetched: Fetched | undefined, ...pages: Item[][]) {
     const { store, sessionId } = this.messages.ports;
-    store.inbox.read.retrieved(
-      sessionId,
-      pages.flatMap((items) => items.slice(0, inboxPageSize).map(revision)),
-      this.messages.ports.clock.now(),
-      'inbox_tool',
-    );
+    const refs = pages.flatMap((items) => items.slice(0, inboxPageSize).map(revision));
+    store.inbox.read.retrieved(sessionId, refs, this.messages.ports.clock.now(), 'inbox_tool');
+    fetched?.('inbox_tool', refs);
   }
 
-  private detail(item: Item | undefined, offset: number) {
+  private detail(item: Item | undefined, offset: number, fetched?: Fetched) {
     if (!item) return { available: false, error: 'Inbox source is unavailable for this view' };
     const { store, sessionId } = this.messages.ports;
     const value = inboxDetailText(store, item);
@@ -176,6 +174,7 @@ export class ProjectInbox {
       this.messages.ports.clock.now(),
       'inbox_tool',
     );
+    fetched?.('inbox_tool', [revision(item)]);
     return {
       available: true,
       ...describe(item),
