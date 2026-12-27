@@ -12,26 +12,36 @@ playwright=(bun node_modules/.bin/playwright install-deps)
 mkdir -p "$store"
 sudo find "$store" -name '*.deb' -exec cp -t "$archives" {} +
 
+# The limits fit two tries into the time of the job. A second try resumes what the first one got.
 update() {
-  sudo timeout 90 apt-get update -q
+  sudo timeout 60 apt-get update -q
+}
+
+download() {
+  sudo timeout "$1" apt-get install -y -q --no-install-recommends --download-only "${packages[@]}"
 }
 
 next_mirror() {
-  echo 'The download took too long, trying the next mirror'
+  echo 'The mirror took too long, trying the next one'
   sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
 }
 
 update || { next_mirror && update; }
 # The dry run lists what is missing, one indented name per line, and then fails.
-mapfile -t packages < <("${playwright[@]}" --dry-run webkit | sed -n 's/^  //p')
+status=0
+report=$("${playwright[@]}" --dry-run webkit) || status=$?
+if ((status)) && [[ $report != *'Missing system dependencies'* ]]; then
+  printf '%s\n' "$report"
+  exit "$status"
+fi
+mapfile -t packages < <(sed -n 's/^  //p' <<<"$report")
 if ((${#packages[@]})); then
-  for attempt in 1 2 3; do
-    sudo timeout 150 apt-get install -y -q --no-install-recommends --download-only "${packages[@]}" &&
-      break
-    ((attempt < 3)) || exit 1
+  if ! download 90; then
     next_mirror
     update
-  done
+    download 180
+  fi
   find "$archives" -maxdepth 1 -name '*.deb' -exec cp -t "$store" {} +
+  # Without another download, so nothing here depends on a mirror any more.
+  sudo apt-get install -y -q --no-install-recommends --no-download "${packages[@]}"
 fi
-"${playwright[@]}" webkit
