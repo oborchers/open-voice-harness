@@ -127,11 +127,6 @@ const providers = [
     adapter: 'gemini-live',
     short: 'gemini',
     settings: { model: 'gemini-live-1', voice: 'Puck', silenceDurationMs: 300 },
-    hints: [
-      'Ignoring transport = "websocket", interruptionSource = "provider" in [profile.live.adapters.gemini-live]. You can delete them.',
-      'Ignoring transport = "websocket", interruptionSource = "local" in the saved settings of gemini-live. Google now detects interruptions. Saving a model or call setting removes them.',
-      'Reading model = "gemini-4-live" in the saved settings of gemini-live as gemini-live-1. Saving a model or call setting removes them.',
-    ],
   },
 ];
 const origins = [
@@ -276,6 +271,15 @@ test('a link stays a link, the rights stay and an earlier copy is kept', () => {
   expect(readFileSync(`${profile}.v0.14.0.2.bak`, 'utf8')).toContain('adapter = "none"');
 });
 
+test('doctor says what a client delegation line limited', async () => {
+  const lines =
+    '[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\ndelegation="client"\n';
+  const checks = await doctor(installation({ 'config.toml': `config_version=1\n${lines}` }));
+  expect(checks.map(({ message }) => message).join('\n')).toContain(
+    'Client delegation was removed',
+  );
+});
+
 test('files of another profile are rewritten too, and never stop this start', () => {
   const files = filesOf('from-v0.14.0/', 'gpt');
   const other = files['profiles/default/profile.toml'];
@@ -288,9 +292,11 @@ test('files of another profile are rewritten too, and never stop this start', ()
       'maxCostUsd = 3\ndelegation = "client"\n',
     ),
     'profiles/inline/unlock.toml': 'profile.voice_agent_targets = { claude = true }\n',
+    'profiles/unreadable/profile.toml': other,
   });
   const of = (name: string) => join(options.home, `profiles/${name}/profile.toml`);
   chmodSync(of('locked'), 0o400);
+  chmodSync(of('unreadable'), 0o000);
   const said = hints();
   start(options).close();
   expect(readFileSync(of('open'), 'utf8')).toContain('enabled = false');
@@ -298,6 +304,7 @@ test('files of another profile are rewritten too, and never stop this start', ()
   expect(readFileSync(of('limited'), 'utf8')).toContain('adapter = "none"');
   expect(said().join('\n')).toContain(`${of('locked')} cannot be written`);
   expect(said().join('\n')).toContain('in a form that OVH cannot change safely');
+  expect(said().join('\n')).toContain(`${of('unreadable')} cannot be read`);
 });
 
 /** Lines that only a hand wrote are no longer read, so they stop the start like any unknown line. */

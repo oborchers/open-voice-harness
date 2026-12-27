@@ -150,6 +150,15 @@ function edits(lines: TomlLine[], changes: Change[]): Map<number, string | undef
   return found;
 }
 
+/** The parser confirms that the edit changed exactly what was meant, and nothing beside it. */
+function confirms(text: string, expected: unknown): boolean {
+  try {
+    return isDeepStrictEqual(withoutEmptyTables(parse(text)), expected);
+  } catch {
+    return false;
+  }
+}
+
 export interface Updated {
   text: string;
   /** Where the old lines stand, without their values. Empty when nothing has to change. */
@@ -181,14 +190,7 @@ export function updatedText(source: string, kind: OwnFile): Updated {
       const { table: path, key } = lines[index]!;
       return `line ${index + 1} (${key ?? 'the table'} in [${path.join('.')}])`;
     });
-  // The parser confirms that the edit changed exactly what was meant, and nothing beside it.
-  let same = false;
-  try {
-    same = isDeepStrictEqual(withoutEmptyTables(parse(text)), applied(root, changes));
-  } catch {
-    same = false;
-  }
-  if (same) return { text, places, stuck: false };
+  if (confirms(text, applied(root, changes))) return { text, places, stuck: false };
   const meant = changes.map(
     ({ table: path, key }) => `${key ?? 'the table'} in [${path.join('.')}]`,
   );

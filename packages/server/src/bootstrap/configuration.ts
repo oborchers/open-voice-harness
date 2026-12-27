@@ -1,6 +1,7 @@
 import type { logLevel } from '../platform/process-diagnostics';
 import { validateSearchConfig } from '@ovh/live';
 import { readOwnLayer, type OwnFile } from './previous-release-text';
+import { InputError } from '@ovh/core/contracts';
 import { validateSecretName } from '../platform/secrets';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
@@ -190,7 +191,7 @@ function rejectClientDelegation({ values, origins }: EffectiveConfig): void {
   for (const [adapter, block] of Object.entries(values.profile.live.adapters ?? {})) {
     if (block['delegation'] !== 'client') continue;
     const line = `profile.live.adapters.${adapter}.delegation`;
-    throw new Error(
+    throw new InputError(
       `Client delegation was removed, and delegation = "client" under [profile.live.adapters.${adapter}] (${origins[line]}) limited what a call could do. OVH does not start, so that no limit falls away unnoticed. Set profile.tools.enabled to the tools a call may use, then delete the line.`,
     );
   }

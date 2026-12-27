@@ -43,11 +43,21 @@ function oldFiles(options: LaunchOptions): Found[] {
   const { home, cwd } = configurationFiles(options);
   const used = usedFiles(options, home, cwd);
   return ownFiles(home).flatMap(([path, kind]) => {
-    const source = readText(path);
+    const source = readableText(path, used.has(path));
     if (source === undefined) return [];
     const updated = updatedText(source, kind);
     return updated.places.length ? [{ path, used: used.has(path), ...updated }] : [];
   });
+}
+
+/** A file that this start reads fails in the loader. Any other one only gives a warning. */
+function readableText(path: string, used: boolean): string | undefined {
+  try {
+    return readText(path);
+  } catch (error) {
+    if (used) throw error;
+    console.warn(`${path} cannot be read, so it stays as it is.`);
+  }
 }
 
 /** Why a file stays as it is, or nothing when OVH can rewrite it. */
