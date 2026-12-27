@@ -198,8 +198,21 @@ test('no arrow runs through a node, also over several rows and within one', () =
     );
     expect([key, through.map(([id]) => id)]).toEqual([key, []]);
   }
-  // There and back lie side by side.
-  expect(routes.get('n0>n1')!.path).not.toBe(routes.get('n1>n0')!.path);
+  // There and back lie side by side, also over several rows: no straight part is shared.
+  const parts = (key: string) => {
+    const points = routes
+      .get(key)!
+      .path.split(/[ML]/)
+      .slice(1)
+      .map((pair) => pair.trim());
+    return points.slice(1).map((to, at) => [points[at]!, to].sort().join(' - '));
+  };
+  for (const [there, back] of [
+    ['n0>n1', 'n1>n0'],
+    ['n0>n5', 'n5>n0'],
+    ['n1>n7', 'n7>n1'],
+  ] as const)
+    expect(parts(there).filter((part) => parts(back).includes(part))).toEqual([]);
 });
 
 test('every arrow is drawn once, however often it is used', () => {

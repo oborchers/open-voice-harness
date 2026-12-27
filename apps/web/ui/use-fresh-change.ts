@@ -19,8 +19,15 @@ interface Shown {
   away?: boolean;
   /** When a sender asked for this passage. Then it is no change. */
   asked?: string;
-  /** A change outside that passage was not in sight, so this showing confirms nothing. */
-  owes?: boolean;
+  /** A change outside that passage, still to be seen once the passage has glowed. */
+  pending?: ArtifactRange[];
+  /** The marked change waits where it is and takes the view nowhere. */
+  quiet?: boolean;
+}
+
+/** What stays once a mark has glowed. */
+function after({ id, revision, asked, pending }: Shown): Shown {
+  return { id, revision, ...(asked && { asked }), ...(pending && { marks: pending, quiet: true }) };
 }
 
 /** A passage that a sender asks for and this browser has not gone to. */
@@ -28,10 +35,10 @@ function askedFor(env: BrowserEnv, { id, data }: Artifact): Shown | undefined {
   const { time, range } = data.place ?? {};
   if (!time || !range || hasFollowed(env, id, time)) return undefined;
   const { revision, seenRevision = revision, lastEdits = [] } = data;
-  const owes =
+  const unseen =
     seenRevision < revision &&
     !lastEdits.every(({ start, end }) => start >= range.start && end <= range.end);
-  return { id, revision, marks: [range], asked: time, ...(owes && { owes }) };
+  return { id, revision, marks: [range], asked: time, ...(unseen && { pending: lastEdits }) };
 }
 
 /** A text opens with the last change that was never in sight. One never shown opens at its top. */
@@ -85,7 +92,7 @@ function useLook({
 }) {
   const { id, revision, marks, glowing } = shown;
   const waiting = !!marks && !glowing;
-  const unconfirmed = !data.file && !shown.owes && (data.seenRevision ?? 0) < revision;
+  const unconfirmed = !data.file && !shown.pending && (data.seenRevision ?? 0) < revision;
   const reported = useRef('');
   const tell = useRef(seen);
   const { asked } = shown;
@@ -131,7 +138,8 @@ export function useFreshChange(
   else if (revision > shown.revision) setShown({ id, revision, marks: lastEdits ?? [] });
   const { marks, glowing, away } = shown;
   // A passage that was asked for is gone to even while the user reads on by hand.
-  const asked = marks ? shown.asked : undefined;
+  const { quiet } = shown;
+  const asked = marks && !quiet ? shown.asked : undefined;
   /** The scrolling area of the text. */
   const area = useRef<HTMLDivElement>(null);
   const { reader, handlers } = useReader(id);
@@ -147,17 +155,11 @@ export function useFreshChange(
   });
   useEffect(() => {
     if (asked) reader.current.scrolled = false;
-    if (marks && !reader.current.scrolled) latest.current();
-  }, [marks, asked, reader]);
+    if (marks && !quiet && !reader.current.scrolled) latest.current();
+  }, [marks, asked, quiet, reader]);
   useLook({ env, artifact, shown, setShown, area, seen });
   useEffect(
-    () =>
-      glowing
-        ? env.later(
-            () => setShown(({ marks: _, glowing: __, away: ___, ...rest }) => rest),
-            markedFor,
-          )
-        : undefined,
+    () => (glowing ? env.later(() => setShown(after), markedFor) : undefined),
     [env, glowing, marks],
   );
   /** The user asked to be taken to the change, so earlier reading by hand no longer counts. */
@@ -169,7 +171,7 @@ export function useFreshChange(
     handlers,
     marks,
     glowing,
-    asked,
+    asked: shown.asked,
     away: away && !glowing,
     follow,
     show: () => {

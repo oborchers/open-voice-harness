@@ -94,12 +94,30 @@ function Lines({ drawn, size }: { drawn: Drawn[]; size: Measure }) {
   );
 }
 
+/** A mark near an edge of the picture grows inward, so a long name is not cut off. */
+function placeAt({ x, y }: Arrow['middle'], width: number): CSSProperties {
+  if (x < width / 4) return { left: Math.max(0, x - 10), top: y, translate: '0 -50%' };
+  if (x > (width * 3) / 4)
+    return { left: Math.min(width, x + 10), top: y, translate: '-100% -50%' };
+  return { left: x, top: y };
+}
+
 /** Numbers where a step has several arrows, names where there is room for them. */
-function Marks({ drawn, several, names }: { drawn: Drawn[]; several: boolean; names: boolean }) {
+function Marks({
+  drawn,
+  several,
+  names,
+  width,
+}: {
+  drawn: Drawn[];
+  several: boolean;
+  names: boolean;
+  width: number;
+}) {
   return drawn
     .filter(({ number, label }) => number > 0 && (several || (names && label)))
     .map(({ key, middle, number, label }) => (
-      <span key={key} className="steps-mark" style={{ left: middle.x, top: middle.y }}>
+      <span key={key} className="steps-mark" style={placeAt(middle, width)}>
         {several && <b>{number}</b>}
         {names && label}
       </span>
@@ -211,7 +229,7 @@ export function StepsPicture({
         </div>
       ))}
       <Dots drawn={drawn} play={play} />
-      <Marks drawn={drawn} several={several} names={named} />
+      <Marks drawn={drawn} several={several} names={named} width={size.width} />
     </div>
   );
 }

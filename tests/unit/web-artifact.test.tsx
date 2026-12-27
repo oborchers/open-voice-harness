@@ -645,6 +645,29 @@ test('a passage elsewhere leaves a change unseen, and the next version counts as
   expect(reported).toEqual([3]);
 });
 
+test('a change outside a passage is looked for once the passage has glowed', async () => {
+  const app = fakes();
+  await render(app);
+  const timed: (() => void)[] = [];
+  const later = app.env.later;
+  app.env.later = (work, ms) => {
+    if (!ms) return later(work);
+    timed.push(work);
+    return () => {};
+  };
+  lookable();
+  const place = { time: '2026-12-27T10:00:00.000Z', range: { start: 0, end: 6 } };
+  const lastEdits = [{ start: walk.length - 3, end: walk.length }];
+  await report(app, walking({ revision: 2, seenRevision: 1, lastEdits, place }));
+  await push(() => app.env.tick());
+  expect([marked(), reports(app)]).toEqual([['Way'], 0]);
+  await push(() => timed.splice(0).forEach((work) => work()));
+  await push(() => app.env.tick());
+  // The change is marked where it is, and seeing it confirms the version.
+  expect(marked()).not.toContain('Way');
+  expect(reports(app)).toBe(1);
+});
+
 test('a step tapped on another screen scrolls nothing here', async () => {
   const app = fakes();
   app.artifacts[id(1)] = walking();
@@ -734,6 +757,9 @@ test('a wide picture puts the names on the arrows while the words are hidden', a
     expect(document.querySelectorAll('.steps-line.is-lit')).toHaveLength(1);
     await click('Next step');
     expect(names()).toEqual(['1oldest', '2']);
+    // The marks of this picture stand near its left edge, so they grow to the right.
+    const [first] = document.querySelectorAll<HTMLElement>('.steps-mark');
+    expect(first!.style.translate).toBe('0 -50%');
     expect(document.querySelector('.steps-line.is-off')).not.toBeNull();
   });
 });

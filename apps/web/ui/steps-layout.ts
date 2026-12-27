@@ -107,15 +107,16 @@ function level(from: Box, to: Box, shift: number, gap: number): Arrow {
 }
 
 /** Over several rows: through the gaps and along an edge, so it crosses no node. */
-function around(from: Box, to: Box, frame: Frame, lane: number): Arrow {
+function around(from: Box, to: Box, frame: Frame, lane: number, shift: number): Arrow {
   const down = to.row > from.row;
-  const [a, b] = [from.x + from.width / 2, to.x + to.width / 2];
+  const [a, b] = [from.x + from.width / 2 + shift, to.x + to.width / 2 + shift];
   const margin = 4 + lane * 7;
   const x = a + b < frame.width ? margin : frame.width - margin;
   const start = down ? from.y + from.height : from.y;
   const end = down ? to.y - tip : to.y + to.height + tip;
-  const out = start + ((down ? 1 : -1) * frame.gap) / 2;
-  const into = down ? to.y - frame.gap / 2 : to.y + to.height + frame.gap / 2;
+  // There and back cross the gaps at heights of their own.
+  const out = start + ((down ? 1 : -1) * frame.gap) / 2 + shift / 2;
+  const into = (down ? to.y - frame.gap / 2 : to.y + to.height + frame.gap / 2) + shift / 2;
   return arrow(
     [
       [a, start],
@@ -162,7 +163,7 @@ export function routeArrows(
     const shift = keys.has(`${to}>${from}`) ? (back ? 12 : -12) : 0;
     if (a.row === b.row) return [[key, level(a, b, shift, frame.gap)]];
     if (Math.abs(a.row - b.row) === 1) return [[key, direct(a, b, shift)]];
-    return [[key, around(a, b, frame, lanes++ % 3)]];
+    return [[key, around(a, b, frame, lanes++ % 3, shift)]];
   });
   return new Map(routed);
 }
