@@ -1,5 +1,6 @@
 import { providerContracts } from './provider-contracts';
 import { openApiValue } from './openapi';
+import { pluginManifests } from './plugins';
 import { artifact } from './artifacts';
 import { format, resolveConfig } from 'prettier';
 import type { JSONSchema4 } from 'json-schema';
@@ -38,6 +39,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
 };
 const check = process.argv.includes('--check');
 const output = (path: string, value: string) => artifact(path, value, check);
+await pluginManifests(output);
 await providerContracts(privateDefinitions, schema.$defs, output);
 /** A description beside a reference must not turn the named type into an inline copy. */
 const typed = JSON.parse(JSON.stringify(schema), (_, value: unknown) => {
