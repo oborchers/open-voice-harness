@@ -102,6 +102,49 @@ one step only, and leaves a closed text closed. It returns 409 if the revision i
 no longer the current one or there is no change to take back. `POST` on one artifact
 needs the browser's sign-in.
 
+`POST /v1/artifacts/{id}/open` with a sender's credential, or the MCP tool `artifact_open`,
+shows a text of the working folder. An empty body only opens it. `at` takes the words of a
+heading, or a passage that occurs exactly once, and `step` a step of the diagram, not both.
+The answer is `{ "artifact_id", "revision", "state": "open", "step" }`. The text also opens
+when the jump fails; `place` then says why: `text_not_found`, `ambiguous_text` with
+`count`, `no_step` with the number of steps as `count`, or `view_only` for a file.
+
+The artifact keeps the spot in `place`. `time` changes with every such request, and each
+browser goes there once for each time, even while the user reads on by hand. `range` stays
+until the text changes. A text that came up at a passage does not count as read in the inbox.
+`step` is the step on screen. The browser's own `{ "action": "open", "step": 3 }` moves it
+for every device and sends no screen anywhere.
+
+### Step diagrams
+
+A fenced block with the language `ovh-steps` draws a diagram in a shown text. A text draws
+its first such block; further ones, and every block outside a shown text, stay code.
+
+````markdown
+```ovh-steps
+{"nodes": {"you": "You", "voice": "OVH voice", "mailbox": "Mailbox", "session": "Session"},
+ "steps": [
+  {"title": "You say the task", "flows": ["you>voice: task"]},
+  {"title": "It waits in the mailbox", "text": "Until a session takes it.", "flows": ["voice>mailbox"]},
+  {"title": "A session takes it", "flows": ["mailbox>session: oldest task"]}
+ ]}
+```
+````
+
+| Field           | Required | Limit                                                          |
+| --------------- | -------- | -------------------------------------------------------------- |
+| `nodes`         | yes      | 2 to 8, in reading order; ID `a-z0-9_-` from a letter, name 40 |
+| `steps`         | yes      | 1 to 12                                                        |
+| `steps[].title` | yes      | 80 characters                                                  |
+| `steps[].text`  | no       | 300 characters                                                 |
+| `steps[].flows` | no       | 4 per step, one per pair and direction, `from>to: name` of 40  |
+| `steps[].focus` | no       | nodes to bring forward without an arrow                        |
+| `steps[].off`   | no       | nodes that drop out until a flow or `focus` names them again   |
+
+A new or changed block that cannot be drawn is refused with the step and the reason, such as
+`Step 3: flow "a>b" names no node "b". Nothing was changed.` A stored block that was never
+checked stays code, and undo always works.
+
 `DELETE /v1/artifacts/{id}` removes a text for good and returns `{ "deletedId": "art_…" }`.
 It takes the browser's sign-in or a sender's credential, and no revision or idempotency
 key: a repeat answers 404. The wording leaves the text, the artifact tool's calls, its

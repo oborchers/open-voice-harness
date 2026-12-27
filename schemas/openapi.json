@@ -4915,6 +4915,123 @@
         }
       }
     },
+    "/v1/artifacts/{id}/open": {
+      "post": {
+        "operationId": "post__v1_artifacts_{id}_open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactOpen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactOpened"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/inbox/{id}": {
       "get": {
         "operationId": "get__v1_inbox_{id}",
@@ -24161,6 +24278,27 @@
             "minimum": 1,
             "description": "The newest version whose change was in sight on a screen. Without it the text was never shown. It says nothing about the read state of the inbox."
           },
+          "place": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "time": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When a sender last asked to be taken here. Each screen goes there once for each time. A tap of the user keeps it."
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The step of the diagram on screen. A diagram with fewer steps shows its last."
+              },
+              "range": {
+                "$ref": "#/components/schemas/ArtifactRange",
+                "description": "The passage that was asked for. A change of the text removes it."
+              }
+            },
+            "description": "Where the text stands. Without it, at its top and the first step."
+          },
           "received": {
             "type": "object",
             "additionalProperties": false,
@@ -24373,6 +24511,31 @@
           "artifact_id"
         ]
       },
+      "McpArtifactOpen": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/components/schemas/ArtifactId",
+            "description": "art_ ID of the text to show."
+          },
+          "at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Words of a heading, or a passage of the text that occurs exactly once. Omit to open without a jump, and with step."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Step of the diagram, counted from 1. Omit for a passage or for no jump."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      },
       "McpArtifactRead": {
         "type": "object",
         "additionalProperties": false,
@@ -24434,6 +24597,64 @@
           "revision"
         ]
       },
+      "ArtifactOpen": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Words of a heading, or a passage of the text that occurs exactly once. Omit to open without a jump, and with step."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Step of the diagram, counted from 1. Omit for a passage or for no jump."
+          }
+        }
+      },
+      "ArtifactOpened": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "$ref": "#/components/schemas/ArtifactId"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "const": "open"
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The step on screen."
+          },
+          "place": {
+            "enum": [
+              "text_not_found",
+              "ambiguous_text",
+              "no_step",
+              "view_only"
+            ],
+            "description": "Why the text opened without the jump that was asked for."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "For ambiguous_text how often the passage occurs, for no_step how many steps there are."
+          }
+        },
+        "required": [
+          "artifact_id",
+          "revision",
+          "state"
+        ]
+      },
       "ArtifactDeleted": {
         "type": "object",
         "additionalProperties": false,
@@ -24462,6 +24683,12 @@
             "type": "integer",
             "minimum": 1,
             "description": "Required for undo, the revision whose last change to take back, and for seen, the revision that was in sight."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "description": "For open: the step of the diagram to show. Omit to leave it."
           }
         },
         "required": [

@@ -34,7 +34,8 @@ export function ArtifactLayer({
   // On a desktop the side area beside the conversation shows the same text. A file counts
   // as read only once its content was on screen, never for its sheet alone.
   const readable = control.open?.data.file && control.rendered !== control.open.id;
-  const read = readable ? undefined : control.open;
+  // Neither does a text that came up at one passage.
+  const read = readable || control.passage ? undefined : control.open;
   useTextRead(ports, read, panels.sheet ? uncovered : panels.textInFront && !hidden);
   const files = useMemo(
     () => new Map(ws.texts.list?.flatMap(({ id, file }) => (file ? [[file.id, id]] : []))),

@@ -1,5 +1,5 @@
 import { FileText, Trash2, Undo2, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
@@ -8,7 +8,8 @@ import { CopyButton } from './copy-button';
 import { ConfirmDialog } from './delete-dialog';
 import { DownloadButton, FileBody } from './file-sheet';
 import type { Ports } from './hooks';
-import { Markdown } from './markdown';
+import { diagramStart, Markdown } from './markdown';
+import { StepsContext } from './steps-context';
 import { PagedBody } from './text-pager';
 import { Topic } from './topic';
 import type { ConversationTexts } from './use-conversation-texts';
@@ -34,6 +35,7 @@ const failures = {
   close: 'Couldn’t close the text. Try again.',
   undo: 'Couldn’t undo the change. Try again.',
   delete: 'Couldn’t delete the text. Try again.',
+  step: 'Couldn’t change the step. Try again.',
 };
 
 /** The question before a text or file is deleted. It names what it was asked about. */
@@ -116,12 +118,25 @@ function Head({
 
 /** The wording of a text. A long one scrolls by keyboard as well. */
 function TextBody({
+  env,
   artifact,
   change,
+  steps,
 }: {
+  env: BrowserEnv;
   artifact: Artifact;
   change: ReturnType<typeof useFreshChange>;
+  steps: { step: number; go: (id: string, step: number) => void };
 }) {
+  const { text, place } = artifact.data;
+  const offset = useMemo(() => diagramStart(text), [text]);
+  const diagram = {
+    env,
+    offset,
+    step: steps.step,
+    asked: place?.time,
+    go: (step: number) => steps.go(artifact.id, step),
+  };
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -131,12 +146,14 @@ function TextBody({
         data-glow={change.glowing || undefined}
         className="sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
       >
-        <Markdown
-          text={artifact.data.text}
-          changed={change.marks}
-          conversation={artifact.sessionId.replace(/^ses_/, 'conv_')}
-          className="mx-auto max-w-3xl break-words"
-        />
+        <StepsContext value={diagram}>
+          <Markdown
+            text={text}
+            changed={change.marks}
+            conversation={artifact.sessionId.replace(/^ses_/, 'conv_')}
+            className="mx-auto max-w-3xl break-words"
+          />
+        </StepsContext>
       </div>
       {change.away && (
         <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
@@ -156,13 +173,21 @@ function Body({
   artifact,
   control,
   change,
-}: ComponentProps<typeof TextBody> & {
+}: Pick<ComponentProps<typeof TextBody>, 'artifact' | 'change'> & {
   api: Ports['api'];
   env: BrowserEnv;
   control: ComponentProps<typeof ArtifactView>['control'];
 }) {
   if (!artifact.data.file)
-    return <TextBody key={artifact.id} artifact={artifact} change={change} />;
+    return (
+      <TextBody
+        key={artifact.id}
+        env={env}
+        artifact={artifact}
+        change={change}
+        steps={control.steps}
+      />
+    );
   return (
     <FileBody
       key={artifact.id}
@@ -194,7 +219,9 @@ export function ArtifactView({
   /** On a phone the text lies over the history as a sheet with an edge of its own. */
   sheet?: boolean;
   control: {
-    failed: 'open' | 'close' | 'undo' | 'delete' | undefined;
+    failed: 'open' | 'close' | 'undo' | 'delete' | 'step' | undefined;
+    /** The step of the diagram on screen. */
+    steps: { step: number; go: (id: string, step: number) => void };
     show: (id: string) => void;
     close: (id: string) => void;
     undo: (artifact: Artifact) => void;
@@ -226,7 +253,7 @@ export function ArtifactView({
       <Head
         id={heading}
         artifact={artifact}
-        marked={!!change.marks}
+        marked={!!change.marks && !change.asked}
         // The list also knows the topic of a file that a task returned.
         topic={texts.list?.find(({ id }) => id === artifact.id)?.topic ?? artifact.data.topic}
         undo={() => {

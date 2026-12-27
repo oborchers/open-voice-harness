@@ -155,7 +155,7 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^(GET|DELETE) \/v1\/artifacts\/[^/]+$/, 'artifact'],
   [/^POST \/v1\/artifacts\/[^/]+$/, 'operator'],
   // A sender with its own credential creates and changes a text, as it sends a notice.
-  [/^(POST \/v1\/artifacts|PATCH \/v1\/artifacts\/[^/]+)$/, 'agent'],
+  [/^(POST \/v1\/artifacts(\/[^/]+\/open)?|PATCH \/v1\/artifacts\/[^/]+)$/, 'agent'],
   [/^GET \/v1\/files\/[^/]+$/, 'agent'],
   // The secret in the path is the permission, so every listener takes these without sign-in.
   [/^(GET|POST) \/v1\/file-transfers\/[^/]+$/, 'transfer'],
@@ -271,6 +271,7 @@ const agentTools = new Set([
   'agent_cancel',
   'artifact_create',
   'artifact_read',
+  'artifact_open',
   'artifact_edit',
   'artifact_delete',
   'file_upload',

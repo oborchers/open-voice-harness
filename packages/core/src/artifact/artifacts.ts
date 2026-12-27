@@ -10,6 +10,7 @@ import type {
 import { InputError, normalizeTopic } from '../contracts';
 import { changedRange, replacePassages, type EditProblem, type TextEdit } from './edits';
 import { imageFiles } from './images';
+import { checkDiagram, type Spot } from './places';
 
 interface ArtifactStorePort {
   record(id: string): StateRecord | undefined;
@@ -66,6 +67,27 @@ function heading(title: string): string {
 function received({ kind, name }: Author, revision: number, time: string) {
   if (kind !== 'client') return {};
   return { received: { revision, sender: name ?? 'Unknown source', time } };
+}
+
+/**
+ * The step or passage the text stands at. A sender's request carries its time. A tap of the
+ * user only moves the step, so it sends no screen anywhere.
+ */
+function placed(
+  before: ArtifactData['place'],
+  spot: Spot,
+  asked?: string,
+): NonNullable<ArtifactData['place']> {
+  if (!asked) return { ...before, ...spot };
+  const step = spot.step ?? before?.step;
+  return { ...spot, ...(step !== undefined && { step }), time: asked };
+}
+
+/** A copy to change. A change moves passages, so of the place only time and step stay. */
+function withoutRange(data: ArtifactData): ArtifactData {
+  if (!data.place) return { ...data };
+  const { time, step } = data.place;
+  return { ...data, place: { ...(time && { time }), ...(step !== undefined && { step }) } };
 }
 
 /** Texts shown beside a conversation. A conversation shows at most one of them. */
@@ -128,7 +150,7 @@ export class Artifacts {
       ...(topic && { topic: normalizeTopic(topic) }),
     };
     // The summary of a file is what was read from it, not a text that someone wrote for OVH.
-    if (!file) this.checkImages(session, text);
+    if (!file) this.checkText(session, text);
     const updatedAt = this.clock.now();
     const artifact: Artifact = {
       id,
@@ -138,8 +160,16 @@ export class Artifacts {
     };
     return closed ? this.put(artifact) : this.show(artifact);
   }
-  open(artifact: Artifact): Artifact {
-    return this.show({ ...artifact, state: 'open' });
+  /** With a spot the text is shown there, also when it is already open. */
+  open(found: Artifact, spot?: Spot, by: 'user' | 'sender' = 'sender'): Artifact {
+    if (!spot) return this.show({ ...found, state: 'open' });
+    return this.store.transaction(() => {
+      const artifact = this.get(found.sessionId, found.id)!;
+      const asked = by === 'sender' ? this.clock.now() : undefined;
+      const data = { ...artifact.data, place: placed(artifact.data.place, spot, asked) };
+      const shown = this.show({ ...artifact, state: 'open', data });
+      return shown.data === data ? shown : this.put({ ...shown, data });
+    });
   }
   close(artifact: Artifact): Artifact {
     if (artifact.state === 'closed') return artifact;
@@ -157,11 +187,14 @@ export class Artifacts {
   /** Changes the text and keeps the version before it. A closed artifact stays closed. */
   change(found: Artifact, change: ArtifactChange, changedBy: Author): ArtifactResult {
     return this.revise(found, change.revision, changedBy, ({ text }) => {
-      if ('text' in change)
-        return { text: change.text, lastEdits: [changedRange(text, change.text)], previous: text };
-      const replaced = replacePassages(text, change.edits);
-      if ('problem' in replaced) return replaced.problem;
-      return { text: replaced.text, lastEdits: replaced.ranges, previous: text };
+      const made =
+        'text' in change
+          ? { text: change.text, ranges: [changedRange(text, change.text)] }
+          : replacePassages(text, change.edits);
+      if ('problem' in made) return made.problem;
+      // Undo restores what was stored, so only a change is checked.
+      checkDiagram(made.text, text);
+      return { text: made.text, lastEdits: made.ranges, previous: text };
     });
   }
   /** Restores the version before the last change. It reaches back one step only. */
@@ -181,7 +214,7 @@ export class Artifacts {
     return this.store.transaction(() => {
       const artifact = this.get(found.sessionId, found.id)!;
       if (artifact.data.file) return { artifact, problem: refusal({ code: 'view_only' }) };
-      const data = { ...artifact.data };
+      const data = withoutRange(artifact.data);
       // A change keeps the version before it again. Undo leaves none.
       delete data.previous;
       if (data.revision !== revision)
@@ -206,6 +239,11 @@ export class Artifacts {
         }),
       };
     });
+  }
+  /** What a new text must hold before it is stored. */
+  private checkText(session: SessionId, text: string): void {
+    checkDiagram(text);
+    this.checkImages(session, text);
   }
   /** A text shows only images of its own conversation. Every writer passes here. */
   private checkImages(session: SessionId, text: string): void {

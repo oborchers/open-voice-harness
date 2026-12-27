@@ -13,7 +13,7 @@ export interface EditProblem {
 }
 
 /** Every start of `part`, including starts that overlap. */
-function starts(text: string, part: string): number[] {
+export function starts(text: string, part: string): number[] {
   const found: number[] = [];
   for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) found.push(at);
   return found;
