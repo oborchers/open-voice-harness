@@ -72,7 +72,7 @@ export function InboxRow({
         className="group relative block w-full min-w-0 cursor-pointer rounded-lg py-3 pr-6 text-left hover:bg-soft focus-visible:bg-soft"
       >
         <ReadStatus item={item} view={view} />
-        {'topic' in item && item.topic && <Topic topic={item.topic} />}
+        <RowTopic item={item} />
         <span className="block text-sm font-medium wrap-anywhere">
           {item.kind === 'artifact' ? (
             item.subject
@@ -112,6 +112,10 @@ export function InboxRow({
       </div>
     </li>
   );
+}
+
+function RowTopic({ item }: { item: InboxItem }) {
+  return 'topic' in item && item.topic ? <Topic topic={item.topic} /> : null;
 }
 
 /** The tab already says New or Read. Only a moved entry and an earlier one need a word. */

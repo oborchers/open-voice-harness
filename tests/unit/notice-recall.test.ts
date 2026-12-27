@@ -74,7 +74,7 @@ function fixture() {
       const untagged = f.notice(principal);
       for (const topic of [null, 'LOCATION'])
         expect(f.available(tagged, topic)).toMatchObject({ available: true, source: 'Planner' });
-      expect(f.available(untagged)).toMatchObject({ available: true, topic: null });
+      expect(f.available(untagged)).toMatchObject({ available: true, sharedTopic: null });
       expect(f.available(untagged, 'location')).toMatchObject({ available: false });
       if (kind === 'issued') {
         f.tokens.rotate(id, secret + '-rotated');

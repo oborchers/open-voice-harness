@@ -920,7 +920,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
               preview: current.details.text,
               source: 'Planner',
               sourceRef: current.details.sourceRef,
-              topic: 'location',
+              sharedTopic: 'location',
               time: current.details.createdAt,
               expiresAt: current.details.expiresAt,
               validity: 'current',

@@ -72,14 +72,16 @@ function inboxVersion({
   }
   return messageId && sender ? { id: messageId, readRevision: 0 } : undefined;
 }
+function about({ topic, context }: TranscriptEntry) {
+  return { ...(topic ? { topic } : {}), ...(context ? { context } : {}) };
+}
 function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
   const message = typed[entry.typedMessageId ?? ''];
   const failed = message?.state === 'failed' || message?.state === 'interrupted';
   return {
     ...(entry.attachments?.length ? { attachments: entry.attachments } : {}),
     ...(entry.sender ? { sender: entry.sender } : {}),
-    ...(entry.topic ? { topic: entry.topic } : {}),
-    ...(entry.context ? { context: entry.context } : {}),
+    ...about(entry),
     ...(entry.role === 'assistant' && message?.finish === 'limit'
       ? { outputLimited: true as const }
       : {}),

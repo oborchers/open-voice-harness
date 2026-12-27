@@ -64,7 +64,7 @@ test('MCP and REST accept topic and context, and every read returns them', async
   }
   for (const kind of ['question', 'notice']) {
     const page = (await (await local(`/v1/inbox?kind=${kind}`)).json()) as InboxPage;
-    expect(page.items).toEqual([expect.objectContaining(subject)]);
+    expect(page.items).toMatchObject([subject]);
     const detail = await local(`/v1/inbox/${page.items[0]!.id}?offset=0`);
     expect(((await detail.json()) as InboxDetail).item).toMatchObject(subject);
   }
@@ -72,10 +72,7 @@ test('MCP and REST accept topic and context, and every read returns them', async
   const history = (await (await local(`/v1/conversations/${id}`)).json()) as {
     entries: object[];
   };
-  expect(history.entries).toEqual([
-    expect.objectContaining(subject),
-    expect.objectContaining(subject),
-  ]);
+  expect(history.entries).toMatchObject([subject, subject]);
   // The search reads what the user and the assistant said, not messages of other senders.
   for (const q of ['tiler', 'Kitchen']) {
     const found = await local(`/v1/conversations/search?q=${q}`);
@@ -87,9 +84,9 @@ test('messages without the fields carry none of them', async () => {
   const { tool, local } = peer();
   const asked = await tool('ask', { question: 'Which wall tiles?', idempotency_key: 'walls' });
   const sent = await tool('notify', { text: 'The tiler comes Monday.', priority: 'silent' });
-  const pages = await Promise.all(
-    ['question', 'notice'].map(async (kind) => (await local(`/v1/inbox?kind=${kind}`)).json()),
-  );
+  const page = async (kind: string) =>
+    (await (await local(`/v1/inbox?kind=${kind}`)).json()) as InboxPage;
+  const pages = [await page('question'), await page('notice')];
   for (const value of [asked.view.details, sent.view.details, ...pages]) {
     expect(JSON.stringify(value)).not.toContain('"topic"');
     expect(JSON.stringify(value)).not.toContain('"context"');
