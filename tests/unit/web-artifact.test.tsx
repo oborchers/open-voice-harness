@@ -479,14 +479,23 @@ test('a deleted paragraph marks the block that took its place', async () => {
     ['Intro.\n\n\n\nOutro.', 8, 'Outro.'],
     ['Intro.\n\n\n\n- First tree\n- Second tree', 8, 'First tree'],
     ['Intro.\n\n> quoted\n\n', 17, 'quoted'],
+    ['- One\n\n\n\n- Three\n\nOutro.', 7, 'Three'],
   ];
+  const gone = (at: number) => ({ start: at, end: at });
   let revision = 1;
-  for (const [text, at, block] of cases) {
+  const show = async (text: string, ...lastEdits: ReturnType<typeof gone>[]) => {
     const base = artifact(1);
-    const data = { ...base.data, text, revision: ++revision, lastEdits: [{ start: at, end: at }] };
-    await changed(app, { ...base, data });
+    await changed(app, { ...base, data: { ...base.data, text, revision: ++revision, lastEdits } });
+  };
+  for (const [text, at, block] of cases) {
+    await show(text, gone(at));
     expect(marked()).toEqual([block]);
   }
+  // A rewording and a deletion further down, and two deletions, mark both places.
+  await show('Intro.\n\nMore.\n\n\n\nOutro.', { start: 0, end: 5 }, gone(15));
+  expect(marked()).toEqual(['Intro.', 'Outro.']);
+  await show('One.\n\n\n\nTwo.\n\n\n\nThree.', gone(6), gone(14));
+  expect(marked()).toEqual(['Two.', 'Three.']);
 });
 
 test('Undo takes back the shown revision and says when it could not', async () => {
