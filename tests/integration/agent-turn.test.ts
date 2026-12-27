@@ -74,6 +74,27 @@ test.each([
   expect(reply).toEqual({});
 });
 
+test('two listening sessions each answer only the task of their own conversation', async () => {
+  const f = mailboxFixture();
+  const first = f.submit('in the first conversation');
+  await f.conversation('second');
+  const second = f.submit('in the second conversation');
+  const [one, two] = [session(f, 'one'), session(f, 'two')];
+  // Both use the same turn and request IDs, as two programs can.
+  await one.start('t', TAKE);
+  await two.start('t', TAKE);
+  expect(handed(await one.end('t', 'Listening.', {}, 1))).toContain(first);
+  expect(handed(await two.end('t', 'Listening.', {}, 1))).toContain(second);
+  await two.end('t', 'From two.', {}, 2);
+  await one.end('t', 'From one.', {}, 2);
+  expect(f.task(first)).toMatchObject({ state: 'completed', data: { output: 'From one.' } });
+  expect(f.task(second)).toMatchObject({ state: 'completed', data: { output: 'From two.' } });
+  const conversations = [first, second].map(
+    (id) => (f.app.store.record(id) as { conversationId: string }).conversationId,
+  );
+  expect(new Set(conversations).size).toBe(2);
+});
+
 test('input of the person takes the task back, and nothing of it is kept', async () => {
   const f = mailboxFixture();
   const id = f.submit('interrupted work');
