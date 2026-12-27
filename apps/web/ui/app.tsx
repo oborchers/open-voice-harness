@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { playableMedia } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
+import { ArtifactSheet } from './artifact-sheet';
 import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
@@ -206,6 +207,9 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const { settingsStatus, notice, dock, activeConversation, fitted, workspace } = callView;
   const { fullscreenView, fullscreenOpen } = callView;
   const side = useAreas({ ports, ws, panels, auth, activeConversation });
+  const setupPanel = finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />;
+  // On a phone the shown text covers the whole conversation, which waits underneath.
+  const covering = panels.sheet && ws.viewed && !setupPanel ? open : undefined;
 
   return (
     <Tooltip.Provider delayDuration={300}>
@@ -215,39 +219,42 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
         className={`flex h-[var(--visible-height,100dvh)] overflow-clip bg-bg text-ink workspace-box fixed inset-x-0 top-[var(--visible-top,0px)] ${fitted ? 'call-workspace' : ''}`}
         inert={inSettings || fullscreenOpen}
       >
-        <Navigation
-          ports={ports}
-          ws={ws}
-          panels={panels}
-          signedIn={auth === 'signed-in'}
-          settingsButton={settings.settingsButton}
-          settings={settings.show}
-        />
-        <main className="flex min-w-0 flex-1 flex-col">
-          <WorkspaceHeader
-            {...{ ws, panels, settings, tasksButton }}
-            areas={side.areas}
-            moreButton={side.buttons.more}
-            clock={callView.clock}
-            fullscreen={callView.fullscreen}
+        <div className="contents" inert={!!covering}>
+          <Navigation
+            ports={ports}
+            ws={ws}
+            panels={panels}
+            signedIn={auth === 'signed-in'}
+            settingsButton={settings.settingsButton}
+            settings={settings.show}
           />
-          <ConnectionLine ws={ws} />
-          {!inSettings && notice}
-          {setupHint}
-          <AnswerNotice {...answerFeedback} />
-          <Content
-            {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
-            textCovered={fullscreenOpen || inSettings}
-            dock={inSettings ? null : dock}
-            setupPanel={
-              finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />
-            }
+          <main className="flex min-w-0 flex-1 flex-col">
+            <WorkspaceHeader
+              {...{ ws, panels, settings, tasksButton }}
+              areas={side.areas}
+              moreButton={side.buttons.more}
+              clock={callView.clock}
+              fullscreen={callView.fullscreen}
+            />
+            <ConnectionLine ws={ws} />
+            {!inSettings && notice}
+            {setupHint}
+            <AnswerNotice {...answerFeedback} />
+            <Content
+              {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
+              textCovered={fullscreenOpen || inSettings}
+              dock={inSettings ? null : dock}
+              setupPanel={setupPanel}
+            />
+          </main>
+          <SideAreas
+            {...{ ports, ws, panels, answer, tasksButton, activeConversation }}
+            side={side}
           />
-        </main>
-        <SideAreas
-          {...{ ports, ws, panels, answer, tasksButton, activeConversation }}
-          side={side}
-        />
+        </div>
+        {covering && (
+          <ArtifactSheet {...{ ports, ws, panels }} artifact={covering} {...callView.sheet} />
+        )}
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
       {!inSettings && fullscreenView}

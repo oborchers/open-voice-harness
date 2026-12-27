@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { ArtifactOpener } from './artifact-card';
-import { ArtifactView } from './artifact-view';
 import type { Ports } from './hooks';
 import { useLayer } from './layers';
 import { useTextRead } from './use-text-read';
@@ -9,8 +8,8 @@ import type { Workspace } from './workspace';
 import type { Panels } from './workspace-panels';
 
 /**
- * The conversation with the text shown over it on a phone. Only the history is covered, so
- * the call keys and the input field below stay in reach. On a desktop the text is a side area.
+ * The history of a conversation and what belongs to the text shown with it. On a phone that
+ * text covers the screen as a sheet of the workspace, on a desktop it is a side area.
  */
 export function ArtifactLayer({
   ports,
@@ -57,19 +56,11 @@ export function ArtifactLayer({
       }}
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col" inert={!!shown}>
-          {children}
-        </div>
+        {children}
         {control.failed === 'open' && !control.open && (
           <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
             Couldn’t open the text. Try again.
           </p>
-        )}
-        {/* Above what the history floats over itself, such as its button to the newest entry. */}
-        {shown && (
-          <div className="absolute inset-0 z-20 flex flex-col bg-bg px-2 pb-2">
-            <ArtifactView ports={ports} artifact={shown} control={control} texts={ws.texts} sheet />
-          </div>
         )}
       </div>
     </ArtifactOpener>

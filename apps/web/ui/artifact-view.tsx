@@ -1,34 +1,17 @@
-import { FileText, Trash2, Undo2, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { Artifact } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
-import { Button, IconButton } from './button';
-import { CopyButton } from './copy-button';
+import { ArtifactHead } from './artifact-head';
+import { Button } from './button';
 import { ConfirmDialog } from './delete-dialog';
-import { DownloadButton, FileBody } from './file-sheet';
+import { FileBody } from './file-sheet';
 import type { Ports } from './hooks';
 import { diagramStart, Markdown } from './markdown';
 import { StepsContext } from './steps-context';
 import { PagedBody } from './text-pager';
-import { Topic } from './topic';
 import type { ConversationTexts } from './use-conversation-texts';
 import { useFreshChange } from './use-fresh-change';
-
-/** Named only for a text that another sender wrote. */
-function Author({ changedBy, revision, updatedAt }: Artifact['data']) {
-  if (changedBy.kind !== 'client') return null;
-  const time = new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return (
-    <p className="mt-1 flex text-xs text-muted">
-      {/* A long name is shortened, the time stays whole. */}
-      <span className="truncate">
-        {revision === 1 ? 'From' : 'Changed by'} {changedBy.name}
-      </span>
-      <span className="shrink-0 whitespace-pre"> · {time}</span>
-    </p>
-  );
-}
 
 const failures = {
   open: 'Couldn’t open the text. Try again.',
@@ -60,60 +43,6 @@ function useDeleteQuestion({ id, data }: Artifact, remove: (id: string) => void)
     ask: () => setAsked({ id, title: data.title, file: !!data.file }),
     dialog: <ConfirmDialog question={question} close={() => setAsked(undefined)} />,
   };
-}
-
-/** Title, author and the keys of one shown text or file. */
-function Head({
-  id,
-  artifact,
-  marked,
-  topic,
-  undo,
-  remove,
-  close,
-}: {
-  topic: string | undefined;
-  id: string;
-  artifact: Artifact;
-  marked: boolean;
-  undo: () => void;
-  remove: () => void;
-  close: () => void;
-}) {
-  const { title, text, previous, file } = artifact.data;
-  const noun = file ? 'file' : 'text';
-  return (
-    <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line bg-soft py-2 pr-1 pl-4">
-      <FileText className="mr-1 size-5 shrink-0 text-accent" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        {topic && <Topic topic={topic} />}
-        <h2 id={id} className="line-clamp-2 text-base leading-tight font-semibold wrap-anywhere">
-          {title}
-        </h2>
-        <Author {...artifact.data} />
-      </div>
-      <span role="status" className="sr-only">
-        {marked ? 'Text updated' : ''}
-      </span>
-      {file ? (
-        // A file is never edited, so it has no key for undo or copy.
-        <DownloadButton artifact={artifact} />
-      ) : (
-        <>
-          <IconButton label="Undo last change" disabled={previous === undefined} onClick={undo}>
-            <Undo2 className="size-4" aria-hidden="true" />
-          </IconButton>
-          <CopyButton key={artifact.id} label="Copy text" text={text} />
-        </>
-      )}
-      <IconButton label={`Delete ${noun}`} onClick={remove}>
-        <Trash2 className="size-4" aria-hidden="true" />
-      </IconButton>
-      <IconButton label={`Close ${noun}`} onClick={close}>
-        <X className="size-4" aria-hidden="true" />
-      </IconButton>
-    </div>
-  );
 }
 
 /** The wording of a text. A long one scrolls by keyboard as well. */
@@ -216,7 +145,7 @@ export function ArtifactView({
   ports: Pick<Ports, 'api' | 'env'>;
   artifact: Artifact;
   texts: ConversationTexts;
-  /** On a phone the text lies over the history as a sheet with an edge of its own. */
+  /** On a phone the text covers the conversation, under a head of one low row. */
   sheet?: boolean;
   control: {
     failed: 'open' | 'close' | 'undo' | 'delete' | 'step' | undefined;
@@ -245,12 +174,13 @@ export function ArtifactView({
   const view = (
     <section
       aria-labelledby={heading}
-      className={`flex min-h-0 min-w-0 flex-1 flex-col bg-side ${sheet ? 'overflow-hidden rounded-2xl border border-line' : ''}`}
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-side"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       }}
     >
-      <Head
+      <ArtifactHead
+        phone={sheet}
         id={heading}
         artifact={artifact}
         marked={!!change.marks && !change.asked}
