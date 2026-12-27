@@ -7,6 +7,7 @@ import { beforeDeadline, connectOnce, evidence } from './reasoning-evidence';
 import { browserVoice } from './browser-voice';
 import { gptSignaling } from './transport';
 import { pcmWave } from './pcm-wave';
+import { book } from './tool-choice/ledger';
 import { newSetup } from './tool-choice/new-setup';
 
 const gpt = newSetup('gpt-live');
@@ -70,6 +71,8 @@ export async function probeReasoning(reportPath: string, questionPath: string): 
   if (samples.length > 24000 * 6) throw new Error('Use a WAV with at most six seconds of audio');
   if (!process.env['OPENAI_API_KEY'])
     throw new Error('Run through the existing secret-provider wrapper');
+  // The cost of the call is not counted, so its cap stays booked.
+  book('reasoning', 'gpt-live', 0.5);
   const root = mkdtempSync(join(tmpdir(), 'ovh-live-reasoning-'));
   const cleanup: (() => unknown)[] = [() => rmSync(root, { force: true, recursive: true })];
   const provider = evidence();

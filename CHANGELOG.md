@@ -15,6 +15,8 @@
 - A recorded result of the live core flows goes stale only with code or default values of its own provider and flow. All results recorded before are stale.
 - An exception of the release check names its version and counts for no other one.
 - Results are recorded only from a clean checkout.
+- The release check measures in stages: a flow without a miss in its first stage passes, which takes 88 runs instead of 136 for both providers. `tool-choice-probe.ts --release --provider <id> --target <version>` runs what is missing and saves every run. A failed flow runs again only after its code changed. `--record` and `--record-reports` are removed, use `--release`.
+- Paid probes book what they spend outside the repository and stop at 5 USD for a version and 20 USD for a month.
 - A manual run of the release workflow only warns about open checks, so the release can be rehearsed and installed before the paid check. A tag still stops.
 
 ### Internal
