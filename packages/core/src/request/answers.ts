@@ -85,24 +85,46 @@ function validateForm(schema: unknown, content: unknown): void {
   if (required.some((key) => typeof key === 'string' && value[key] === undefined))
     throw new InputError('Required form field missing');
   for (const [key, field] of Object.entries(value)) {
-    const rule = asObject(props[key]);
     if (!props[key]) throw new InputError('Unknown form field');
-    if (rule['type'] === 'array') {
-      const items = asObject(rule['items']);
-      if (!Array.isArray(field) || field.some((item) => !matches(items, item)))
-        throw new InputError('Invalid form array');
-    } else if (!matches(rule, field)) throw new InputError('Invalid form field');
+    validateField(asObject(props[key]), field);
   }
+}
+function validateField(rule: { [key: string]: unknown }, field: unknown): void {
+  if (rule['type'] !== 'array') {
+    if (!matches(rule, field)) throw new InputError('Invalid form field');
+    return;
+  }
+  const items = asObject(rule['items']);
+  if (
+    !Array.isArray(field) ||
+    field.length < Number(rule['minItems'] ?? 0) ||
+    field.length > Number(rule['maxItems'] ?? Infinity) ||
+    field.some((item) => !matches(items, item))
+  )
+    throw new InputError('Invalid form array');
 }
 export function asObject(value: unknown): { [key: string]: unknown } {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as { [key: string]: unknown })
     : {};
 }
+/** The value lists of a selection: `enum`, and `oneOf` or `anyOf` entries that each fix a value. */
+function choiceLists(rule: { [key: string]: unknown }): unknown[][] {
+  const lists: unknown[][] = Array.isArray(rule['enum']) ? [rule['enum']] : [];
+  for (const union of [rule['oneOf'], rule['anyOf']])
+    if (Array.isArray(union) && union.every((entry) => 'const' in asObject(entry)))
+      lists.push(union.map((entry) => asObject(entry)['const']));
+  return lists;
+}
 function matches(rule: { [key: string]: unknown }, value: unknown): boolean {
-  if (rule['type'] === 'integer' ? !Number.isInteger(value) : typeof value !== rule['type'])
-    return false;
-  return !Array.isArray(rule['enum']) || rule['enum'].includes(value);
+  const type = rule['type'];
+  const lists = choiceLists(rule);
+  // The items of a titled multi-select name no type, only their choices.
+  if (type === undefined ? !lists.length : !ofType(type, value)) return false;
+  return lists.every((list) => list.includes(value));
+}
+function ofType(type: unknown, value: unknown): boolean {
+  return type === 'integer' ? Number.isInteger(value) : typeof value === type;
 }
 
 export function needsVoiceConfirmation(input: PendingInput, value: RequestAnswer): boolean {

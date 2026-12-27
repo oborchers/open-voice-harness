@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Multi-select questions of an agent can be answered
+
+- A question of a Claude agent that allows several choices took only the own answer. Every picked choice was rejected. Voice and typed replies now answer it.
+- Selections are held to their choices (`enum`, `oneOf` and `anyOf` with `const`) and to `minItems` and `maxItems`. A single choice that the question does not list is now rejected.
+
 ### See where a task stopped
 
 - `ovh trace` lists the newest 20 tool calls with the furthest stored proof and the first missing one. `ovh trace <id>` shows the whole path of a call, task, message, attempt, request or typed message, also after hangup and restart. It shows whether a tool result was sent to the voice model, and for how long a server or agent has not answered. It only reads, covers the last 30 days and shows no texts. A missing receipt is shown as missing, not as success. See [trace of a piece of work](docs/runtime-contract.md#trace-of-a-piece-of-work).
