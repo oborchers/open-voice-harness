@@ -54,6 +54,7 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
   let next = 0;
   const ids = { next: (prefix: string) => `${prefix}_${String(++next).padStart(26, '0')}` };
   const finished = new Map<string, JsonValue>();
+  const cancelled = new Set<string>();
   const behaviors = new Map<string, Behavior>();
   let store!: Store;
   let runtime!: ReturnType<typeof process>;
@@ -82,6 +83,14 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
         taskAccount: () => target.account,
         taskEndpoint: () => target.endpoint,
         getTask: (taskId: string) => {
+          if (cancelled.has(taskId)) {
+            const times = { createdAt: time.clock.now(), lastUpdatedAt: time.clock.now() };
+            const task = { resultType: 'complete' as const, taskId, ttlMs: null, ...times };
+            return Promise.resolve({
+              status: 'ok' as const,
+              task: { ...task, status: 'cancelled' as const },
+            });
+          }
           const result = finished.get(taskId);
           const base = { resultType: 'complete' as const, taskId, ttlMs: null };
           const at = { createdAt: time.clock.now(), lastUpdatedAt: time.clock.now() };
@@ -94,7 +103,10 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
           });
         },
         repeatTask: () => Promise.resolve({ status: 'unavailable' as const }),
-        cancelTask: () => Promise.resolve('ok' as const),
+        cancelTask: (taskId: string) => {
+          cancelled.add(taskId);
+          return Promise.resolve('ok' as const);
+        },
         redact: (value: unknown) => structuredClone(value) as JsonValue,
       }),
     });
@@ -279,7 +291,8 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
     /** The server finishes a remote task, and the poller learns it. */
     async complete(call: string, text = 'CANARY result') {
       finished.set(`remote-${call}`, { content: [{ type: 'text', text }] });
-      await world.tick(60_000);
+      // An unchanged task is asked at most five minutes apart.
+      await world.tick(5 * 60_000);
     },
     /** The model acknowledges every context it got so far. */
     acknowledge(ids_: readonly string[] = runtime.injected) {

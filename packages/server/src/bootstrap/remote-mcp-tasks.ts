@@ -340,15 +340,20 @@ export class RemoteMcpTasks implements McpTaskPort {
     client: TaskClient,
     reply: PollResult,
   ): void {
-    const outcome = taskOutcome(reply, client.redact.bind(client));
-    if (outcome) return this.finish(callId, outcome.state, outcome.result, task.account);
     const open = this.open(callId);
     if (!open) return;
+    const now = this.options.clock.now();
+    const answered = { polls: (task.polls ?? 0) + 1, lastAnsweredAt: now };
+    const outcome = taskOutcome(reply, client.redact.bind(client));
+    if (outcome) {
+      // The last answer counts like every other one.
+      this.journal.note(open.call, { ...open.task, ...answered });
+      return this.finish(callId, outcome.state, outcome.result, task.account);
+    }
     const state = reply.status as 'working' | 'input_required';
     const data = { ...task };
     delete data.retries;
     delete data.waitingForAuth;
-    const now = this.options.clock.now();
     const changedAt = state === open.task.state ? (task.changedAt ?? task.createdAt) : now;
     const next: RemoteMcpTask = {
       ...data,
@@ -360,8 +365,7 @@ export class RemoteMcpTasks implements McpTaskPort {
       ),
       state,
       changedAt,
-      polls: (task.polls ?? 0) + 1,
-      lastAnsweredAt: now,
+      ...answered,
     };
     if (sameTask(open.task, { ...next, account: task.account })) this.journal.note(open.call, next);
     else

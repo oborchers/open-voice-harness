@@ -127,7 +127,10 @@ test('denial, lost response, late success and cancellation are four different st
     const late = await w.request('later');
     const cancelled = await w.request('later');
     await w.complete(late.id);
-    await w.runtime.tasks.cancel(cancelled.id);
+    // The end of a task waits a few seconds for the server to confirm it.
+    const ending = w.runtime.tasks.cancel(cancelled.id);
+    for (let second = 0; second < 6; second++) await w.tick();
+    await ending;
     expect(missing(read(w, denied.id))).toBe('failed: started');
     expect(read(w, denied.id).firstMissing?.detail).toBe('denied before it ran');
     expect(missing(read(w, lost.id))).toBe('no evidence: MCP server responded');
@@ -198,15 +201,18 @@ test('an open wait says since when, and when the server last answered', async ()
     await w.call();
     const { id } = await w.request('later');
     const open = () => trace(options(w), id, false, w.time.clock.now());
-    await w.tick(4 * 60 * 60 * 1000);
-    expect(open()).toContain('First missing: server finished the task (open for 4 h).');
+    // Before the first answer on the record, the recorded observations count.
     for (const reason of ['response_received', 'response_received'])
       w.store.recordEvent(w.sessionId, 'mcp.observation', { callId: id, phase: 'task', reason });
+    const observed = w.time.clock.now().slice(11, 16);
+    expect(open()).toContain(`2 status polls answered, from ${observed} to ${observed}.`);
+    await w.tick(4 * 60 * 60 * 1000);
     const answered = w.time.clock.now().slice(11, 16);
-    await w.tick(5 * 60 * 1000);
+    await w.tick(100);
     expect(open()).toContain(`(open for 4 h, last answered ${answered}).`);
-    expect(open()).toContain(`2 status polls answered, from ${answered} to ${answered}.`);
+    expect(open()).toContain(`1 status poll answered, last at ${answered}.`);
     expect(trace(options(w), undefined, false, w.time.clock.now())).toContain('open for 4 h');
+    w.runtime.tasks.close();
     await w.tick(3 * 24 * 60 * 60 * 1000);
     expect(open()).toContain(`open for 3 d, last answered 12-10 ${answered}`);
   } finally {
