@@ -21,7 +21,11 @@ function Author({ data, topic }: { data: Artifact['data']; topic?: string | unde
   if (!author && !topic) return null;
   return (
     <p className="flex text-xs text-muted">
-      <span className="truncate">{[topic, author?.name].filter(Boolean).join(' · ')}</span>
+      <span className="truncate">
+        {topic && <span data-topic>{topic}</span>}
+        {topic && author && ' · '}
+        {author?.name}
+      </span>
       {author && <span className="shrink-0 whitespace-pre"> · {author.time}</span>}
     </p>
   );

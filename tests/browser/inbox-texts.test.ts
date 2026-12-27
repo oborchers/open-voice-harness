@@ -176,6 +176,8 @@ for (const layout of layouts) {
       await agent(`v1/artifacts/${made.id}`, 'PATCH', { revision: 1, text: 'Come on Sunday.' });
       await badge.waitFor();
       expect(await unread()).toBe(1);
+      // On a phone the open text covers the header, so it closes first.
+      if (phone) await panel.getByRole('button', { name: 'Close text' }).click();
       await openInbox(page, phone);
       await page.getByRole('tab', { name: /^New/ }).click();
       await shot(page, 'unread-after-change');
