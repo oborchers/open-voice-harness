@@ -362,8 +362,7 @@ test('hosted and custom search describe the effective integrations', async () =>
   }
 });
 
-test('a new token is shown once with commands that keep it out of the files', async () => {
-  const app = fakes();
+async function openAccess(app: Fakes) {
   await render(app, 'Agents');
   const access = [...document.querySelectorAll<HTMLButtonElement>('main button')].find(
     (button) => button.textContent.trim() === 'Access to this server',
@@ -373,12 +372,31 @@ test('a new token is shown once with commands that keep it out of the files', as
     await Promise.resolve();
   });
   await settle();
+}
+
+test('a server on another address names it in the plugin steps', async () => {
+  const app = fakes();
+  app.capabilities = { ...app.capabilities, mcpUrl: 'http://127.0.0.1:9999/mcp' };
+  await openAccess(app);
+  await click('Create token');
+  expect(page()).toContain('OVH MCP address');
+  expect(page()).toContain('codex mcp add ovh --url http://127.0.0.1:9999/mcp');
+});
+
+test('a new token is shown once with commands that keep it out of the files', async () => {
+  const app = fakes();
+  await openAccess(app);
   expect(app.ports.env.route.path()).toBe('/settings/client-access');
   await click('Create token');
   expect(app.log).toContain('token {"action":"create","sender":"coding-agent","submit":false}');
   expect(page()).toContain('fixture-token');
   expect(page()).toContain('--bearer-token-env-var OVH_SENDER_TOKEN');
   expect(page()).toContain("'Authorization: Bearer ${OVH_SENDER_TOKEN}'");
+  expect(page()).toContain('claude plugin install ovh@open-voice-harness');
+  expect(page()).toContain('codex plugin add ovh@open-voice-harness');
+  expect(page()).toContain('/plugin configure ovh@open-voice-harness');
+  expect(page()).not.toContain('OVH MCP address');
+  expect(page()).not.toContain('codex mcp add ovh --url http://127.0.0.1:9999');
   await click('Copy: Token');
   expect(app.env.values.get('clipboard')).toBe('fixture-token');
   app.env.copy = () => Promise.reject(new Error('denied'));
