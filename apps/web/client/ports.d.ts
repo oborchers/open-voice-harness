@@ -39,6 +39,8 @@ export interface VoiceDevice {
   /** A phone: capture and playback share one audio session, and only a tap starts them. */
   readonly tapForCapture?: boolean;
   prepare(): Promise<void>;
+  /** Settles once the server may be spoken to: beside the microphone, or after it. */
+  select?(microphone: Promise<void>): Promise<void>;
   audioPaths?(): AudioPaths;
   audioDiagnostics?(): string;
   /** One automatic attempt to run both again. Rejects when the phone refuses. */

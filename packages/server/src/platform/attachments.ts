@@ -2,6 +2,7 @@ import {
   accessSync,
   constants,
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
   existsSync,
@@ -73,6 +74,10 @@ export class AttachmentFiles implements ConversationAttachments {
   }
   private path(session: SessionId, id: AttachmentId): string {
     return join(this.folder(session), parseId('upl', id));
+  }
+  holds(session: SessionId): boolean {
+    const folder = this.folder(session);
+    return existsSync(folder) && readdirSync(folder).length > 0;
   }
   upload(session: SessionId, input: AttachmentUpload): ConversationAttachment {
     if (!this.policy.mediaTypes!.includes(input.mediaType))

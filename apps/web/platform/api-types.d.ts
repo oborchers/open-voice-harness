@@ -159,9 +159,10 @@ export interface Api {
     id: string,
     reasoningEffort: string | null,
   ): Promise<ConversationTextModelSettings>;
-  create(reuseEmpty?: boolean): Promise<ConversationSelection>;
+  /** `unlessCallRunning`: refused with code `call_running` while a call runs. */
+  create(reuseEmpty?: boolean, unlessCallRunning?: boolean): Promise<ConversationSelection>;
   rename(id: string, title: string): Promise<Conversation>;
-  resume(id: string): Promise<ConversationSelection>;
+  resume(id: string, unlessCallRunning?: boolean): Promise<ConversationSelection>;
   /** Unfinished tasks block deletion and are returned instead. */
   remove(id: string): Promise<{ busy?: Task[] }>;
   answer(answer: UserRequestAnswer): Promise<void>;

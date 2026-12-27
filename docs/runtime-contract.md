@@ -3131,6 +3131,27 @@ without waiting for the device list. The list arrives later and only decides the
 `call_start` mark `microphone_opened` is taken as soon as the browser hands over the microphone,
 `device_prepared` once the processor runs on it.
 
+In a browser that had the microphone before, a start also selects the conversation, opens the audio
+connection and says hello while the microphone still opens. The browser keeps that fact in its local
+storage and drops it when the microphone is blocked or missing. It proves nothing to the server.
+Without it, and after a reload, the browser asks for the microphone first, so a refused first call
+creates no conversation. These rules hold either way:
+
+- The WebRTC offer, and with it the provider's session, waits for the open microphone. So do the
+  dialing sound and the ready tone. The audio context, the silent track and the microphone request
+  still start in the tap.
+- A running call is taken over only by a client whose microphone is open. The early selection sends
+  `unlessCallRunning=true`. The server answers 409 with code `call_running` and changes nothing
+  while a call runs in the folder, and the browser then continues after the microphone.
+- The selections of one page run one after another, and an ended start sends none, so a late answer
+  never selects over a newer start. A newer start waits at most 2 seconds for the previous one, so a
+  request that hangs on a changing network does not hold the next call back.
+- A start that fails at the microphone or the device sends `finish` after its hello, also before
+  the welcome. A lost network and a reloaded page keep the call as before.
+
+The call deadlines and the cost estimate count from the hello, so they include the time the
+microphone takes. No provider deadline runs before the offer.
+
 Servers that advertise `welcome.startupTracing` accept browser `call_start`
 observations for the current lease and generations. `ovh report --json` exposes
 them with server milestones in `callStartup.phases`. Browser entries include

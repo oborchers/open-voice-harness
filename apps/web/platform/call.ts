@@ -16,11 +16,13 @@ import type { MobileCall } from './mobile-call';
 import { callResume } from './call-resume';
 import { diagnosticPorts } from './diagnostic-ports';
 import { CallKeys } from './call-keys';
+import { microphoneMemory, type MicrophoneMemory } from './microphone-memory';
+import { startSelections, type Select, type Selection } from './start-selection';
 
 export interface Call {
-  /** Runs in the user's tap. The conversation is selected after microphone permission. */
+  /** Runs in the user's tap. The conversation is selected beside or after the microphone. */
   start(
-    select: (current: () => boolean) => Promise<void>,
+    select: Select,
     exchanged?: () => void,
     /** The token of a call that survived a reload of this tab. */
     resumeToken?: string,
@@ -104,6 +106,7 @@ interface CallEffects {
   record?: RecordEvent;
   microphone?: () => string | undefined;
   audioOutput?: () => string | undefined;
+  memory?: MicrophoneMemory;
   health: () => void;
   running: () => Promise<void>;
   key: (action: AudioKey['action']) => void;
@@ -113,7 +116,7 @@ interface CallEffects {
 /** `claim` binds a device to the selection of the start that created it. */
 export type ClientFactory = (
   status: (key: string, message?: string) => void,
-  claim: () => () => Promise<void>,
+  claim: () => Selection,
   effects: CallEffects,
 ) => CallClient;
 
@@ -158,13 +161,19 @@ function browserClient(
     key,
     output,
     context,
+    memory = microphoneMemory,
   }: Parameters<ClientFactory>[2],
   opened: (device: BrowserDevice) => void,
 ): VoiceClient {
   return new VoiceClient(
     diagnosticPorts({
       status,
-      startFailure,
+      startFailure: (error) => {
+        const reason = startFailure(error);
+        // The next start asks for the microphone first again.
+        if (reason === 'microphone_blocked' || reason === 'microphone_missing') memory.write(false);
+        return reason;
+      },
       diagnosticEvents,
       resume: callResume,
       connect: connectBrowser,
@@ -183,7 +192,13 @@ function browserClient(
         const deviceId = microphone?.();
         const sink = audioOutput?.() ?? '';
         const device = new BrowserDevice(
-          events,
+          {
+            ...events,
+            startup(phase, detail) {
+              if (phase === 'microphone_opened') memory.write(true);
+              events.startup?.(phase, detail);
+            },
+          },
           {
             ...deviceEnvironment,
             microphone: () => deviceEnvironment.microphone(deviceId),
@@ -191,14 +206,8 @@ function browserClient(
           },
           mobile?.tapForCapture,
         );
-        const prepare = device.prepare.bind(device);
-        const select = claim();
-        device.prepare = async () => {
-          await prepare();
-          await select();
-        };
         opened(device);
-        return device;
+        return Object.assign(device, { select: claim() });
       },
     }),
   );
@@ -248,8 +257,9 @@ export function createCall(
   factory = voiceClient,
   options: Omit<CallEffects, 'health' | 'running' | 'key' | 'output' | 'context'> = {},
 ): Call {
-  const { mobile, record } = options;
-  let pending: () => Promise<void> = () => Promise.resolve();
+  const { mobile, record, memory = microphoneMemory } = options;
+  const selections = startSelections(memory, options.scheduler);
+  let pending: Selection = (microphone) => microphone;
   let attempt = 0;
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   const keys = new CallKeys({ client: () => client, mobile, record, changed: () => publish() });
@@ -299,7 +309,7 @@ export function createCall(
       if (client.phase !== 'idle') return;
       const own = ++attempt;
       const current = () => own === attempt;
-      pending = () => (current() ? next(current) : Promise.resolve());
+      pending = selections(next, current, !!resumeToken);
       mobile?.begin({
         finish: call.finish,
         toggleMute: () => call.mute(!keys.muted),

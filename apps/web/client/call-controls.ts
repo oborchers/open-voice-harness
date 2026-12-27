@@ -25,12 +25,15 @@ export function browserErrorControls(
   return parts;
 }
 
+/** A start that fails is over for the server too, also before its welcome. */
+const startFailures = ['microphone_blocked', 'microphone_missing', 'audio_start_failed'];
+
 /** How a call ends, from the reason it ends with. A leaving page keeps the call on the server. */
 export function endPlan(reason: string, socketReady: boolean, reconnecting: boolean) {
   const leaving = reason === 'leaving';
   return {
     leaving,
-    finishLink: !leaving && (socketReady || reason === 'ended'),
+    finishLink: !leaving && (socketReady || reason === 'ended' || startFailures.includes(reason)),
     cancelReconnect: reason === 'ended' && reconnecting,
   };
 }

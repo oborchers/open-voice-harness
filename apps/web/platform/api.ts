@@ -7,7 +7,7 @@ import type {
 } from '@ovh/core/contracts';
 import { ApiError, base, base64, failure, jsonResponse } from './api-http';
 import { capabilityApi, mcpSettingsApi, secretApi, voiceSettingsApi } from './api-settings';
-import { callControlApi, conversationReads } from './api-conversations';
+import { callControlApi, conversationReads, conversationSelectionApi } from './api-conversations';
 import type { Api } from './api-types';
 
 export { ApiError } from './api-http';
@@ -67,9 +67,8 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
-    create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
+    ...conversationSelectionApi(json),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
-    resume: (id) => json(`${base}/${id}/resume`, 'POST'),
     async remove(id) {
       const response = await request(`${base}/${id}`, 'DELETE');
       if (response.status === 409) {

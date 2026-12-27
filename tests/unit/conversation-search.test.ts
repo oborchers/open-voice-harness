@@ -21,7 +21,7 @@ for (const reason of ['abort', 'revoke'] as const) {
       const route = conversationApi({
         store,
         folder,
-        control: { current: () => id, select() {}, remove() {} },
+        control: { current: () => id, callRunning: () => false, select() {}, remove() {} },
         liveReady() {},
         searchYield: () => {
           yields++;

@@ -26,7 +26,7 @@ test('only the viewed conversation contributes costs even when all its receipts 
     const api = conversationApi({
       store,
       folder: '/workspace',
-      control: { current: () => b, select() {}, remove() {} },
+      control: { current: () => b, callRunning: () => false, select() {}, remove() {} },
       liveReady() {},
     });
     const direct = {

@@ -70,7 +70,13 @@ export class VoiceClient implements ClientContext {
       const device = this.createDevice(token);
       this.device = device;
       device.setDialing?.(true);
-      await device.prepare();
+      // A failing microphone ends the call at once, also while the server is already spoken to.
+      const microphone = device.prepare().catch(async (error: unknown) => {
+        if (token === this.token) await this.fail(error);
+        throw error;
+      });
+      microphone.catch(() => {});
+      await (device.select?.(microphone) ?? microphone);
       if (token !== this.token) {
         await device.close();
         return;
@@ -79,8 +85,11 @@ export class VoiceClient implements ClientContext {
       this.link = new Reconnect(this.ports, {
         open: () => this.opened(token),
         data: (value) => {
-          if (token === this.token)
-            void receive(this, value, token).catch(() => this.finish('error'));
+          if (token !== this.token) return;
+          // An ended call that fails late must not end the one that followed it.
+          void receive(this, value, token).catch(() =>
+            token === this.token ? this.finish('error') : undefined,
+          );
         },
         lost: () => {
           if (token !== this.token) return;
@@ -97,9 +106,13 @@ export class VoiceClient implements ClientContext {
         },
       });
       this.link.start();
+      await microphone;
     } catch (error) {
-      if (token === this.token) await this.finish(this.ports.startFailure?.(error) ?? 'error');
+      if (token === this.token) await this.fail(error);
     }
+  }
+  private fail(error: unknown): Promise<void> {
+    return this.finish(this.ports.startFailure?.(error) ?? 'error');
   }
   /** A phone has one audio session, so a new call ends the last sound of the one before. */
   private endLastSound(): void {

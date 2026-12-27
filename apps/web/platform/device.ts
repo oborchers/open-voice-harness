@@ -60,6 +60,8 @@ export class BrowserDevice implements VoiceDevice {
   private generations = { clientGen: 0, providerGen: 0, playbackEpoch: 0 };
   private recapturing: Promise<void> | undefined;
   awaitingProvider = false;
+  private preparing: Promise<void> | undefined;
+  private microphonePending = false;
   private contextState: AudioContextState;
   private language = 'en';
   private hearingWelcome: AudioWelcome | undefined;
@@ -90,7 +92,14 @@ export class BrowserDevice implements VoiceDevice {
     };
     this.reportContext = observeContext(this.context, events);
   }
-  async prepare(): Promise<void> {
+  prepare(): Promise<void> {
+    this.microphonePending = true;
+    this.preparing = this.openAudio().finally(() => {
+      this.microphonePending = false;
+    });
+    return this.preparing;
+  }
+  private async openAudio(): Promise<void> {
     // Both requests must start in the original tap, even if resume is pending.
     const tapped = this.tapForCapture ? openMicrophone(this) : undefined;
     // The processor loads while the microphone opens. A failing microphone is still reported first.
@@ -101,18 +110,24 @@ export class BrowserDevice implements VoiceDevice {
       await this.resumed;
       if (!this.closed) await openMicrophone(this);
     }
-    if (this.closed) return;
+    if (this.closed || !this.stream) return;
+    this.microphonePending = false;
+    // The dialing sound waits, so a phone switches its audio over to the microphone first.
+    if (this.dialing) this.dial();
     await Promise.all([processor, this.environment.audioOutput ? this.routeContext() : undefined]);
-    if (this.closed) return;
+    // A hangup releases the microphone while its last sound still plays.
+    if (this.closed || !this.stream) return;
     this.processor = this.environment.node(this.context);
     this.processor.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => {
       if (!this.closed && data.type === 'vad') this.detector?.process(data.frame);
     };
     this.processor.connect(this.context.destination);
     this.capturing = true;
-    attach(this, this.stream!);
+    attach(this, this.stream);
     this.unwatch = this.environment.watchDevices?.(() => changeDevice(this, 'devicechange'));
     this.events.startup?.('device_prepared');
+    // The welcome can be here first, and it reported no microphone yet.
+    if (this.rtc) this.events.state(this.state());
   }
   /** Async, so that a context without a worklet fails here and not before the microphone. */
   private async loadProcessor(): Promise<void> {
@@ -210,6 +225,8 @@ export class BrowserDevice implements VoiceDevice {
       );
   }
   async offer(events?: RtcEventChannel): Promise<string | undefined> {
+    // The provider's session costs money, so it begins only once the microphone is open.
+    await this.preparing;
     await this.recovering;
     if (!this.stream || !this.rtc) return;
     this.rtcProviderReady(false);
@@ -297,6 +314,7 @@ export class BrowserDevice implements VoiceDevice {
     else this.earcons.stopLoop();
   }
   private dial(): void {
+    if (this.microphonePending) return;
     this.earcons.loop('dialing', this.tapForCapture ? () => this.dialing : undefined);
   }
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
@@ -313,7 +331,9 @@ export class BrowserDevice implements VoiceDevice {
   rtcConnected(): boolean {
     return this.rtc?.connected() ?? false;
   }
+  /** While the microphone opens, neither it nor the audio context has a state to report. */
   state(): DeviceState {
+    if (this.microphonePending) return { time: this.context.currentTime * 1000 };
     return deviceState(this.context, this.stream);
   }
 
