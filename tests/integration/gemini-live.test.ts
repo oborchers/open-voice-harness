@@ -150,9 +150,11 @@ test('Gemini example profile creates the interaction with the API key and runs a
           [
             'env',
             {
-              get: () => {
+              get: (name: string) => {
                 reads++;
-                return Promise.resolve('fixture-gemini-key');
+                return Promise.resolve(
+                  name === 'GEMINI_API_KEY' ? 'fixture-gemini-key' : undefined,
+                );
               },
               set: () => Promise.resolve(),
             },
