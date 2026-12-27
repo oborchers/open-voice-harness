@@ -3101,6 +3101,7 @@ export interface RtcEventChannel {
 export interface CallStartMark {
   phase:
     | "click"
+    | "microphone_opened"
     | "device_prepared"
     | "conversation_selected"
     | "socket_open"

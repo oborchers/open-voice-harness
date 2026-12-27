@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Calls
+
+- A call starts a little sooner. The audio processor loads while the microphone opens, and the call no longer waits for the list of audio devices.
+- The diagnostics of a call show when the microphone was open (`microphone_opened`).
+
 ### Internal
 
 - The rules for calls and for typed messages are listed in one place, each with the paths that read it. No instruction changed.

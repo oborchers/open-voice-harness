@@ -3118,6 +3118,11 @@ independently of these lists.
 All delegation, local tools, external envelopes, injection acknowledgments and
 usage remain on the server sideband and use the existing tool dispatch path.
 
+The browser loads the audio processor while the microphone opens, and sends the WebRTC offer
+without waiting for the device list. The list arrives later and only decides the ducking. The
+`call_start` mark `microphone_opened` is taken as soon as the browser hands over the microphone,
+`device_prepared` once the processor runs on it.
+
 Servers that advertise `welcome.startupTracing` accept browser `call_start`
 observations for the current lease and generations. `ovh report --json` exposes
 them with server milestones in `callStartup.phases`. Browser entries include

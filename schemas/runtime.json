@@ -2769,6 +2769,7 @@
         "phase": {
           "enum": [
             "click",
+            "microphone_opened",
             "device_prepared",
             "conversation_selected",
             "socket_open",
