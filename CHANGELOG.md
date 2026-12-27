@@ -9,10 +9,12 @@
 
 ### Added
 
+- **You can change the voice provider in Settings.** After a setup with Gemini Live, choose OpenAI GPT-Live under Settings > Models, or the other way round. No profile edit is needed: without `responsesModel`, GPT-Live uses GPT-6 Luna, the value `ovh setup` writes. While a provider's API key is missing, Settings names the key and where to enter it.
 - **A plus button starts a new conversation.** It sits next to the sidebar button, where the call time shows during a call, in every conversation while the sidebar is closed, as on a phone.
 
 ### API
 
+- `GET /v1/settings/live` reports a voice provider without its required API key as `selectable: false` and names the key in `issues`. `PUT` answers a switch to it with HTTP 400.
 - The configuration field `profile.voice_agent_targets`, which only kept the limit of client delegation, is gone. Use `profile.tools.enabled` and `profile.agent_jobs.agents`.
 
 ### Calls

@@ -1,7 +1,6 @@
 import { adapterBilling } from './adapter-billing';
 import { responsesSelection } from './responses-selection';
-import { InputError } from '@ovh/core/contracts';
-import { validateResponsesEffort } from './responses-models';
+import { defaultResponsesModel, validateResponsesEffort } from './responses-models';
 import { geminiInstructionLimit } from './instruction-budget';
 import { geminiTextModels } from './gemini-models';
 import {
@@ -116,7 +115,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   setup: {
     keyUrl: 'https://platform.openai.com/api-keys',
     costNote: 'OpenAI bills for audio and text usage on your account.',
-    settings: { responsesModel: 'gpt-6-luna' },
+    settings: { responsesModel: defaultResponsesModel },
   },
   validateOptions: validateGptOptions,
   validate(input) {
@@ -125,12 +124,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     const connection = gptConnection(input);
     const { model } = connection;
     const optionsResolved = gptConnectionOptions(connection.options);
-    const { backendModel } = optionsResolved;
     if (!model) throw new Error('GPT-Live requires a model');
-    if (!backendModel)
-      throw new InputError(
-        'Set responsesModel in [profile.live.adapters.gpt-live] to use Responses delegation.',
-      );
     const selection = responsesSelection(optionsResolved);
     if (selection) validateResponsesEffort(selection.model, selection.reasoningEffort);
     webRtcIdleTimeout(input.idle);

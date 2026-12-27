@@ -112,6 +112,32 @@ export function liveSecrets(
   );
 }
 
+/**
+ * One sentence about a required key that a voice adapter lacks: which one and how to enter it,
+ * never a value. A source that cannot be read is not reported as a missing key.
+ */
+export async function missingLiveKey(
+  profile: Profile,
+  descriptor: LiveAdapterDescriptor,
+  options: SecretOptions,
+): Promise<string | undefined> {
+  const { entries, separate } = liveSecrets(profile, descriptor, options);
+  for (const { slot, label, required } of descriptor.secrets) {
+    const use = `live.${descriptor.id}.${slot}`;
+    const bound = entries.get(use);
+    if (!required || !bound) continue;
+    const found = await Promise.resolve()
+      .then(() => bound.open().get(bound.name))
+      .then(Boolean, () => true);
+    if (found) continue;
+    if (bound.store !== 'env') return `Enter the missing ${label} under API keys.`;
+    const set = `set ${bound.name} on the server and restart.`;
+    return separate.has(use)
+      ? `Save the missing ${label} under API keys at the server’s local address, or ${set}`
+      : `The ${label} is missing, ${set}`;
+  }
+}
+
 export function searchSecrets(profile: Profile, options: SecretOptions): BoundSlots {
   const config = profile.tools?.search;
   const needsKey = searchNeedsKey(config);

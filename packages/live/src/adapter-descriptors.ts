@@ -1,6 +1,6 @@
 import { gptVoices } from './gpt-voices';
 import { betweenCallMessagesSpoken } from './adapter-settings';
-import { responsesEfforts, responsesModels } from './responses-models';
+import { defaultResponsesModel, responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
@@ -142,10 +142,12 @@ const voiceModelOption = ({ value, label }: (typeof gptLiveModels)[number]) => (
 
 const responsesSettings: LiveAdapterDescriptor['settings'] = [
   {
-    ...optionalChoice('responsesModel', 'Model', [
-      modelOption(firstResponsesModel),
-      ...otherResponsesModels.map(modelOption),
-    ]),
+    ...choice(
+      'responsesModel',
+      'Model',
+      [modelOption(firstResponsesModel), ...otherResponsesModels.map(modelOption)],
+      defaultResponsesModel,
+    ),
     ...responsesFields,
     customChoice: true,
   },
