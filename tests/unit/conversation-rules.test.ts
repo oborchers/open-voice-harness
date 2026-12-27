@@ -133,7 +133,9 @@ test('GPT-Live reads the shared rules in both models, with a persona of its own 
     When a delegation returns only "Done, nothing to say.", the request is settled. Say nothing about it and do not delegate it again unless the caller asks."
   `);
   expect(plain.backend.slice(0, core.length)).toEqual(core);
-  expect(plain.backend.slice(core.length).join('\n')).toMatchInlineSnapshot(`"A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request. Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: Done, nothing to say."`);
+  expect(plain.backend.slice(core.length).join('\n')).toMatchInlineSnapshot(
+    `"A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request. Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: Done, nothing to say."`,
+  );
   const own = gpt({ backend_prompt: '<backend_prompt>' });
   expect(own.voice).toEqual(plain.voice);
   expect(own.backend).toEqual(['<backend_prompt>', ...plain.backend.slice(1)]);

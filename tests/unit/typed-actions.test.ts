@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { agentDefinitions, typedDefinitions } from '@ovh/agents';
 import { typedActions } from '../../packages/server/src/bootstrap/conversation/typed-actions';
 
-const { offer, allows } = typedActions({});
+const { offer, allows } = typedActions();
 
 test('a typed message is offered texts of its own for every tool that asks for a confirmation', () => {
   const offered = offer(agentDefinitions);

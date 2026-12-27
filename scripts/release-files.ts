@@ -15,6 +15,7 @@ export const commonFiles = {
   instructions: [
     'packages/core/src/envelope.ts',
     'packages/core/src/settings/config.ts',
+    'packages/server/src/bootstrap/conversation-rules.ts',
     'packages/server/src/bootstrap/live-instructions.ts',
     'packages/server/src/bootstrap/voice.ts',
   ],
