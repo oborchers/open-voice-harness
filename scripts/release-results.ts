@@ -7,18 +7,26 @@ import { join } from 'node:path';
 import { coreSlots, releaseQuietMs, type FlowRun } from '../tests/live/tool-choice/flows';
 import { newSetup } from '../tests/live/tool-choice/new-setup';
 import { inputModes, type InputMode } from '../tests/live/tool-choice/speech';
+import { withoutGitEnvironment } from './environment';
 import type { Checksum } from './release-checksum';
 
 export const resultsFolder = 'tests/live/results';
 
-/** When and on what a probe ran. It goes into its report, so merging later cannot restamp it. */
-export interface Stamp {
+interface Made {
   date: string;
   commit: string;
-  checksum: Checksum;
 }
 
-export interface SlotResult extends Stamp {
+/** When and on what a probe ran. It goes into its report, so merging later cannot restamp it. */
+export interface Stamp extends Made {
+  /** Whether the checkout was the commit, apart from the recorded results. */
+  clean: boolean;
+  /** By `provider/flow`, see `checksums`. */
+  checksums: Record<string, Checksum>;
+}
+
+export interface SlotResult extends Made {
+  checksum: Checksum;
   flow: string;
   case: string;
   input: InputMode;
@@ -36,6 +44,8 @@ export interface Exception {
   case: string;
   /** Spoken and typed when left out. */
   input?: InputMode;
+  /** The one version of `package.json` that may go out with it. */
+  version: string;
   reason: string;
 }
 
@@ -45,17 +55,40 @@ export interface ProviderResults {
   results: SlotResult[];
 }
 
+/**
+ * Whether `root` holds exactly its commit. The recorded results do not count, so that one
+ * recording does not stop the next one.
+ */
+export function cleanTree(root = '.'): boolean {
+  const status = Bun.spawnSync(
+    [
+      'git',
+      'status',
+      '--porcelain',
+      '--untracked-files=all',
+      '--',
+      '.',
+      `:(exclude)${resultsFolder}`,
+    ],
+    { cwd: root, env: withoutGitEnvironment() },
+  );
+  if (status.exitCode !== 0) throw new Error('Cannot read the state of this checkout');
+  return !status.stdout.toString().trim();
+}
+
 export const needed = (runs: number, slot: { runs: number; minHits: number }) =>
   Math.ceil((runs * slot.minHits) / slot.runs);
 
 function checkExceptions(path: string, exceptions: Exception[]): void {
   const cases = new Set(coreSlots().map((slot) => slot.case));
-  for (const { case: name, input, reason } of exceptions) {
+  for (const { case: name, input, version, reason } of exceptions) {
     if (!cases.has(name)) throw new Error(`${path}: exception for unknown case ${name}`);
     if (input !== undefined && !inputModes.includes(input))
       throw new Error(`${path}: exception for unknown input ${String(input)}`);
     if (typeof reason !== 'string' || !reason.trim())
       throw new Error(`${path}: the exception for ${name} needs a reason`);
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version))
+      throw new Error(`${path}: the exception for ${name} needs the version that it is for`);
   }
 }
 
@@ -91,7 +124,7 @@ function slotResult(runs: (FlowRun & Stamp)[]): SlotResult | undefined {
     model: first.model,
     date: first.date,
     commit: first.commit,
-    checksum: first.checksum,
+    checksum: first.checksums[`${first.provider}/${slot.flow}`]!,
     runs: runs.length,
     hits: sum((run) => Number(run.hit)),
     threshold: needed(runs.length, slot),
@@ -109,9 +142,11 @@ export function record(reports: Report[], folder = resultsFolder): string[] {
     throw new Error('Runs against a replacement are no live result');
   if (reports.some(({ quietMs = releaseQuietMs }) => quietMs !== releaseQuietMs))
     throw new Error('A report of runs that waited another time is no live result');
-  if (reports.some(({ stamp }) => !stamp?.checksum))
+  if (reports.some(({ stamp }) => !stamp?.checksums))
     throw new Error('A report without a checksum cannot be recorded');
-  if (new Set(reports.map(({ stamp }) => JSON.stringify(stamp.checksum))).size > 1)
+  if (reports.some(({ stamp }) => stamp.clean !== true))
+    throw new Error('Runs of a checkout with uncommitted changes are no live result');
+  if (new Set(reports.map(({ stamp }) => JSON.stringify(stamp.checksums))).size > 1)
     throw new Error('The reports were made on different states of the code');
   const runs = reports.flatMap(({ stamp, runs }) => runs.map((run) => ({ ...run, ...stamp })));
   // A comparison would replace the results of the default model.

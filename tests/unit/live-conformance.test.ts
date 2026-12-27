@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { profileText } from '@ovh/core';
-import { countAppendTokens } from '../../packages/live/src/gpt-injection';
+import { countAppendTokens } from '../../packages/live/src/append-tokens';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { conformLive, liveFixture, sdpOffer } from '../conformance/live';
 import { requireLiveCapabilities } from '../conformance/live-capability-coverage';

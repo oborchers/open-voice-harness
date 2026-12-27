@@ -1,11 +1,7 @@
 import { contextBridgeRatio, LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveConnect, LiveRecordingHistory } from '@ovh/core/contracts';
-import {
-  appendTokenCount,
-  countAppendTokens,
-  preloadTokenizer,
-  splitForAppend,
-} from './gpt-injection';
+import { countAppendTokens, preloadTokenizer } from './append-tokens';
+import { appendTokenCount, splitForAppend } from './gpt-injection';
 import { gptStartupInstructionBudget, assertLiveInstructionLimit } from './instruction-budget';
 import { startup } from './protocol';
 

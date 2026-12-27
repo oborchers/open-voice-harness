@@ -1,5 +1,5 @@
 import { offlineSdpAnswer } from '@ovh/core/contracts';
-import { countAppendTokens } from '../../packages/live/src/gpt-injection';
+import { countAppendTokens } from '../../packages/live/src/append-tokens';
 import { expect } from 'bun:test';
 import { effectiveConfig, externalEnvelope, profileText, readLiveUsage } from '@ovh/core';
 import type {

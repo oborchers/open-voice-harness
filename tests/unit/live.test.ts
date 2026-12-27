@@ -1,10 +1,5 @@
-import {
-  countAppendTokens,
-  fitsAppend,
-  gptAppendTokens,
-  preloadTokenizer,
-  splitForAppend,
-} from '../../packages/live/src/gpt-injection';
+import { countAppendTokens, preloadTokenizer } from '../../packages/live/src/append-tokens';
+import { fitsAppend, gptAppendTokens, splitForAppend } from '../../packages/live/src/gpt-injection';
 import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
 import { GptLive, GptWebRtc, FakeLive, gptLiveCapabilities } from '@ovh/live';
