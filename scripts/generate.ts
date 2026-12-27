@@ -31,6 +31,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-live-provider-defs': Record<string, JSONSchema4>;
   'x-message-tools': Record<string, { input: string; description: string }>;
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
+  'x-mailbox-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
   'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
@@ -355,6 +356,25 @@ await output(
     {
       ...(await resolveConfig('packages/server/src/ingress/generated/agent-job-tools.ts')),
       filepath: 'packages/server/src/ingress/generated/agent-job-tools.ts',
+    },
+  ),
+);
+
+await output(
+  'packages/server/src/ingress/generated/mailbox-tools.ts',
+  await format(
+    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const mailboxTools = ' +
+      JSON.stringify(
+        Object.entries(schema['x-mailbox-tools']).map(([name, entry]) => ({
+          name,
+          description: entry.description,
+          inputSchema: messageSchema(schema.$defs[entry.input]),
+        })),
+      ) +
+      ';\n',
+    {
+      ...(await resolveConfig('packages/server/src/ingress/generated/mailbox-tools.ts')),
+      filepath: 'packages/server/src/ingress/generated/mailbox-tools.ts',
     },
   ),
 );

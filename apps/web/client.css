@@ -512,6 +512,8 @@
 }
 /* A code block is a calm card with its own head and its own scrolling. */
 .code-block {
+  /* Holds the hidden status line of its key, which would else make the page behind scroll. */
+  position: relative;
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 1rem;

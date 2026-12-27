@@ -775,6 +775,13 @@ export type AgentWorkingFolder =
       candidates: [string, string, ...string[]];
     };
 /**
+ * A sender's short, stable name for a subject, on one line.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Topic".
+ */
+export type Topic = string;
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "MessagePriority".
  */
@@ -784,13 +791,6 @@ export type MessagePriority = "now" | "pause" | "silent";
  * via the `definition` "MessageConflict".
  */
 export type MessageConflict = Error | VoiceInactiveError;
-/**
- * A sender's short, stable name for a subject, on one line.
- *
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "Topic".
- */
-export type Topic = string;
 /**
  * Whether an external notice is current at the time of this read, independent of delivery evidence.
  *
@@ -1103,6 +1103,10 @@ export interface TaskData {
    * Images returned by the agent during this task, as TranscriptAttachment entries.
    */
   resultAttachments?: JsonValue[];
+  /**
+   * Set for a task that a session takes itself: when its waiting ends and which credential took it.
+   */
+  mailbox?: {sender: string; until?: string; takenBy?: string};
   [k: string]:
     | JsonValue
     | Topic
@@ -1114,6 +1118,7 @@ export interface TaskData {
     | AgentRejectionDetail
     | AgentRejectionCode
     | JsonValue[]
+    | {sender: string; until?: string; takenBy?: string}
     | undefined;
 }
 /**
@@ -2196,6 +2201,10 @@ export interface AgentProfile {
    * Maximum simultaneous tasks for this agent profile. ACP defaults to two. Other backends use their declared limit. Zero disables the profile limit.
    */
   maxConcurrentTasks?: number;
+  /**
+   * For a pull agent: how long a task may wait until a session takes it. Defaults to 24 hours; zero disables the deadline.
+   */
+  waitTimeoutMs?: number;
   /**
    * Maximum tasks waiting per agent. Omit or set to zero for no queue limit.
    */
@@ -3868,6 +3877,67 @@ export interface AgentTaskInput {
    * task_ ID of the task.
    */
   task_id: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentTakeInput".
+ */
+export interface AgentTakeInput {
+  /**
+   * A stable identifier of this session. It is no secret and grants nothing.
+   */
+  holder: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentTakeResult".
+ */
+export interface AgentTakeResult {
+  task: TakenAgentTask | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TakenAgentTask".
+ */
+export interface TakenAgentTask {
+  task_id: TaskId;
+  agent: string;
+  conversation_id: ConversationId;
+  prompt: string;
+  files: string[];
+  topic?: Topic;
+  created_at: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentReportInput".
+ */
+export interface AgentReportInput {
+  /**
+   * task_ ID of the taken task.
+   */
+  task_id: string;
+  /**
+   * A stable identifier of this session. It is no secret and grants nothing.
+   */
+  holder: string;
+  /**
+   * completed or failed only when that is certain, otherwise unknown.
+   */
+  outcome: "completed" | "failed" | "unknown";
+  /**
+   * The result, or why there is none. The user hears or reads it.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentReportResult".
+ */
+export interface AgentReportResult {
+  task_id: TaskId;
+  state: AgentStatus;
+  output: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

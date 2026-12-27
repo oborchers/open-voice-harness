@@ -15,7 +15,10 @@ import type {
 interface Owner {
   agentControl: {
     messages: Messages;
-    agents: { statusFor(id: TaskId, principal: string): Promise<AgentResult> };
+    agents: {
+      statusFor(id: TaskId, principal: string): Promise<AgentResult>;
+      heard(id: TaskId): void;
+    };
   };
 }
 interface RoutingOptions {
@@ -61,7 +64,10 @@ export function messageRouting(options: RoutingOptions) {
           // Loading a conversation can reconcile persisted work with an unknown outcome.
           const current = options.store.record(task.id);
           if (!current || !('conversationId' in current)) throw new InputError('Task not found');
-          return operation(runtime.agentControl.messages, openTask(current).id);
+          const view = operation(runtime.agentControl.messages, openTask(current).id);
+          if (current.data.mailbox?.takenBy === principal)
+            runtime.agentControl.agents.heard(openTask(current).id);
+          return view;
         });
       }
       return options.store.transaction(() => {
@@ -95,7 +101,9 @@ function owningTask(
   const requester = task.data['requester'];
   const permitted =
     typeof requester === 'string'
-      ? ownsResource(principal, jobPrincipal(requester))
+      ? ownsResource(principal, jobPrincipal(requester)) ||
+        // The session that took the task writes about it too.
+        ownsResource(principal, task.data.mailbox?.takenBy)
       : ownsResource(backend ?? principal, task.data['principal']);
   if (!permitted) throw new InputError('Task not found');
   if (

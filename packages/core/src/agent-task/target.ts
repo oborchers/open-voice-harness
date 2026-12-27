@@ -5,7 +5,8 @@ import type {
   AgentId,
   AgentModelChoice,
 } from '../contracts';
-import { acceptedFolder } from './folder';
+import { acceptedFolder, type AgentTargetOptions } from './folder';
+import type { MailboxOptions } from './mailbox';
 
 export interface Target {
   id: AgentId;
@@ -20,7 +21,23 @@ export interface Target {
   executionRoute: AgentExecutionRoute;
   model?: string | undefined;
   runsChoice?: (choice: AgentModelChoice) => boolean;
+  mailbox?: MailboxOptions;
   unsubscribe: () => void;
+}
+
+export function optionalTarget(options: AgentTargetOptions = {}) {
+  const { check, runsChoice, workingFolders, mailbox } = options;
+  return {
+    ...(check ? { check } : {}),
+    ...(runsChoice ? { runsChoice } : {}),
+    ...(workingFolders ? { workingFolders } : {}),
+    ...(mailbox ? { mailbox } : {}),
+  };
+}
+
+/** A waiting task belongs to no sender yet; taking it records one. */
+export function taskSender(target: Target): { principal?: string } {
+  return target.mailbox ? {} : { principal: target.principal };
 }
 
 export function inspectTarget(target: Target) {

@@ -3,6 +3,7 @@ import { InputError } from '@ovh/core/contracts';
 import type { ApiOptions } from '../../ingress/api';
 import type { BrowserAuth } from '../../ingress/browser-auth';
 import type { AgentJobs } from '../../ingress/mcp-jobs';
+import type { AgentMailbox } from '../../ingress/mailbox-api';
 import type { ClientArtifacts } from '../../ingress/artifact-client';
 import type { ClientFiles } from '../../ingress/file-client';
 import { handleMcp } from '../../ingress/mcp';
@@ -35,11 +36,18 @@ export interface BrowserResources {
   settings: ReturnType<typeof configuredLiveSettings>;
 }
 
+type SharedParts = {
+  base: ApiOptions;
+  jobs: AgentJobs;
+  mailbox: AgentMailbox;
+  artifacts: ClientArtifacts;
+};
+
 export function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
-  { base, jobs, artifacts }: { base: ApiOptions; jobs: AgentJobs; artifacts: ClientArtifacts },
+  { base, artifacts, ...services }: SharedParts,
   access: BrowserResources,
 ) {
   const { store, origins } = base;
@@ -82,7 +90,7 @@ export function runtimeApi(
         call: import('@ovh/core/contracts').CallId,
       ) => runtimes.use(id, (runtime) => runtime.endRemoteTask(call)),
     },
-    jobs,
+    ...services,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>
