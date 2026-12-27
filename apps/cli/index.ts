@@ -54,7 +54,8 @@ Commands:
   doctor                        Check configuration, credentials, connectivity, and ports
   update                        Update an installer-managed archive or show update instructions
   report [session-id]           Report the active call or latest recorded session
-  trace [id] [--json]           Show where the newest tool calls, or one of them, stopped
+  trace [id] [--json]           Show where the newest tool calls, one of them or a call stopped
+  trace --calls [--json]        List the newest voice calls with their start times
   usage --from <time> --until <time> [--offset <n>]  Read installation usage as JSON
   call end                      End the running voice call in this home
 
@@ -131,9 +132,10 @@ function printReport(args: string[], cwd: string): void | Promise<void> {
   print();
 }
 function printTrace(args: string[], cwd: string): void {
-  const rest = args.filter((arg) => arg !== '--json');
+  const rest = args.filter((arg) => arg !== '--json' && arg !== '--calls');
   const id = rest[0] && !rest[0].startsWith('--') ? rest.shift() : undefined;
-  console.log(trace(argumentsFor(rest, cwd), id, args.includes('--json')));
+  const calls = args.includes('--calls');
+  console.log(trace(argumentsFor(rest, cwd), { id, calls, json: args.includes('--json') }));
 }
 function printUsage(args: string[], cwd: string): void {
   const from = takeValue(args, '--from');

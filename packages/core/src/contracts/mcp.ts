@@ -1,5 +1,6 @@
 import type { JsonValue, McpObservation, ToolCallData } from './generated';
 import type { Digest, Scheduler } from './ports';
+import type { Fetched } from './tools';
 
 export const mcpGrantLockTimeoutMessage =
   'Timed out waiting for the OAuth grant lock. Retry when the other OAuth operation finishes.';
@@ -58,7 +59,7 @@ export interface McpTaskPort {
   /** True when the integration now repeats the request by itself. */
   settleDispatch(callId: string, retry: boolean): boolean;
   list(offset: number): JsonValue;
-  detail(callId: string, offset: number): JsonValue;
+  detail(callId: string, offset: number, fetched?: Fetched): JsonValue;
   cancel(callId: string): Promise<JsonValue>;
   result(callId: string, offset: number): JsonValue | undefined;
   resultSource(callId: string): string | undefined;

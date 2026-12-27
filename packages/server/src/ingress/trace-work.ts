@@ -215,12 +215,19 @@ function agentFinished(task: Task, since: string | undefined): Stage {
   });
 }
 
-export function replyStage(typed: TypedMessage): Stage {
+export function replyStage(typed: TypedMessage, evidence: Evidence): Stage {
   const label = 'text reply completed';
   const detail = typed.id;
   if (typed.state === 'completed') return stage('reply', label, 'confirmed', { detail });
-  if (typed.state === 'failed' || typed.state === 'interrupted')
-    return stage('reply', label, 'failed', { detail: `${detail} ${typed.state}` });
+  if (typed.state === 'failed' || typed.state === 'interrupted') {
+    const [failure] = evidence.all('conversation.reply_failed', 'id', typed.id).slice(-1);
+    const { errorClass, step } = fields(failure?.data);
+    const cause = failure ? `, ${String(errorClass)} in the ${String(step)} step` : '';
+    return stage('reply', label, 'failed', {
+      time: failure?.time,
+      detail: `${detail} ${typed.state}${cause}`,
+    });
+  }
   if (typed.state === 'delivered')
     return stage('reply', 'typed words accepted by the call', 'confirmed', { detail });
   return stage('reply', label, 'open', { detail: `${detail} ${typed.state}` });

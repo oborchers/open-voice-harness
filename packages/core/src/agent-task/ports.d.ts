@@ -11,6 +11,7 @@ import type {
   TaskId,
   TranscriptEntry,
   TranscriptInput,
+  ContentRef,
 } from '../contracts';
 import type { PendingInputs } from '../request';
 import type { CancellationPresentation } from './cancellation';
@@ -24,7 +25,7 @@ export interface AgentTranscriptPort {
 /** Collaboration toward message and inbox, bound by composition. */
 export interface AgentTaskCollaborationPort {
   hasLinkedMessage(request: StateRecord): boolean;
-  modelResultRead(session: SessionId, task: TaskId): void;
+  modelResultRead(session: SessionId, task: TaskId): ContentRef | undefined;
 }
 
 export interface AgentTaskStorePort extends AgentTranscriptPort {

@@ -7,6 +7,7 @@ import type {
   AgentResult,
   AgentTaskPage,
   AgentWorkingFolder,
+  Fetched,
   JsonValue,
   TaskText,
   Task,
@@ -227,13 +228,13 @@ export class AgentTasks extends TaskLifecycle {
     return storedTaskResult(this.task(taskId), this.ports.queuedNotice);
   }
 
-  async tasks(offset = 0, forModel = false): Promise<AgentTaskPage> {
+  async tasks(offset = 0, forModel = false, fetched?: Fetched): Promise<AgentTaskPage> {
     const { tasks, total } = this.ports.store.taskPage(this.ports.sessionId, 10, offset);
     const page = await Promise.all(
       tasks.map(async (task): Promise<StoredTaskResult> => {
         const id = parseId('task', task.id);
         try {
-          return await this.status(id, forModel);
+          return await this.status(id, forModel, fetched);
         } catch {
           return {
             ...this.result(id),
@@ -268,9 +269,13 @@ export class AgentTasks extends TaskLifecycle {
     const result = await target.backend.result(taskId);
     return this.modelResult(this.refresh(task, result), forModel);
   }
-  private modelResult(result: StoredTaskResult, forModel: boolean): StoredTaskResult {
+  private modelResult(
+    result: StoredTaskResult,
+    forModel: boolean,
+    fetched?: Fetched,
+  ): StoredTaskResult {
     if (forModel && !this.closed)
-      markModelTaskResult(this.collaboration, this.ports.sessionId, result);
+      markModelTaskResult(this.collaboration, this.ports.sessionId, result, fetched);
     return result;
   }
   statusFor(taskId: TaskId, principal: string): Promise<StoredTaskResult> {
@@ -279,10 +284,10 @@ export class AgentTasks extends TaskLifecycle {
       throw new Error('Task not found');
     return this.status(taskId);
   }
-  async status(taskId: TaskId, forModel = false): Promise<StoredTaskResult> {
+  async status(taskId: TaskId, forModel = false, fetched?: Fetched): Promise<StoredTaskResult> {
     const task = this.task(taskId);
     const target = this.observationTarget(task);
-    if (!target) return this.modelResult(this.result(taskId), forModel);
+    if (!target) return this.modelResult(this.result(taskId), forModel, fetched);
     if (task.state === 'cancel_requested' && task.data['backendGen'] === undefined)
       return this.result(taskId);
     const state = await target.backend.status(taskId);
@@ -290,7 +295,8 @@ export class AgentTasks extends TaskLifecycle {
     // The later result can establish completion or loss without a backend event.
     const resultSettled = terminal(result.state) || result.state === 'unknown';
     const observed = !terminal(state) && resultSettled ? result.state : state;
-    return this.modelResult(this.refresh(task, { ...result, state: observed }), forModel);
+    const current = this.refresh(task, { ...result, state: observed });
+    return this.modelResult(current, forModel, fetched);
   }
   private refresh(before: Task, result: AgentResult): StoredTaskResult {
     if (this.closed) return closedTaskResult(before);

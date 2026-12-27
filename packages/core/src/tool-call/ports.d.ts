@@ -22,4 +22,5 @@ export interface TaskToolResultsPort {
 
 export interface EffectStorePort extends ToolCallStorePort {
   external(id: SessionId, data: unknown): void;
+  recordEvent(id: SessionId, type: string, data: unknown): void;
 }

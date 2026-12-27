@@ -8,6 +8,7 @@ import type {
   AgentResult,
   SessionId,
   BuiltinUsage,
+  Fetched,
   JsonValue,
   Task,
 } from '../contracts';
@@ -143,7 +144,9 @@ export function markModelTaskResult(
   read: Pick<AgentTaskCollaborationPort, 'modelResultRead'>,
   sessionId: SessionId,
   result: AgentResult,
+  fetched?: Fetched,
 ): void {
   if (!terminal(result.state) && result.state !== 'unknown') return;
-  read.modelResultRead(sessionId, result.taskId);
+  const ref = read.modelResultRead(sessionId, result.taskId);
+  if (ref) fetched?.('agent_result', [ref]);
 }

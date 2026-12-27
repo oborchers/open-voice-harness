@@ -18,7 +18,7 @@ export function agentAdapters(
     mcp: services.mcp,
     mcpStatus: {
       open: (offset) => services.mcp.openTasks(offset),
-      read: (id, offset) => services.mcp.read(id, offset),
+      read: (id, offset, fetched) => services.mcp.read(id, offset, fetched),
     },
     ...overrides,
   };

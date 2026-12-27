@@ -15081,6 +15081,14 @@
             "properties": {
               "type": {
                 "const": "finish"
+              },
+              "startFailure": {
+                "description": "Why the browser could not start the call. Omit for a normal hang-up.",
+                "enum": [
+                  "microphone_blocked",
+                  "microphone_missing",
+                  "audio_start_failed"
+                ]
               }
             },
             "required": [

@@ -4,11 +4,11 @@ import {
   acceptance,
   answered,
   contextStages,
-  fetchStages,
   messageStages,
   resultSent,
   type Providers,
 } from './trace-delivery';
+import { fetchesOf, fetchStages } from './trace-fetch';
 import { findSubject, type Subject, type TraceSource } from './trace-links';
 import { Evidence, fields, stage, type Stage } from './trace-stage';
 import { callStages, replyStage, taskPolls, taskStages } from './trace-work';
@@ -43,6 +43,8 @@ const eventTypes = [
   'live.task_result_context',
   'live.toolResultDelivery',
   'conversation.message',
+  'content.fetched',
+  'conversation.reply_failed',
 ];
 
 /** Whether an adapter reports no acceptance of context, as its capabilities declare. */
@@ -69,6 +71,17 @@ function traces(source: TraceSource, ids: readonly string[], receiptless: Receip
     ),
   ]);
   const from = Math.min(...subjects.map((subject) => firstSeq(source, subject)));
+  // The calls that read this work, whose own delivery then belongs to the evidence.
+  const reads = fetchesOf(
+    source.events(['content.fetched'], [], from),
+    new Set(wanted.map(String)),
+  );
+  wanted.push(...reads.map(({ callId }) => callId));
+  // A typed reply records its failure under the message's own ID.
+  for (const id of [...subjects.map((subject) => subject.call?.id), ...wanted.map(String)]) {
+    const typed = id && fields(source.record(String(id))?.data)['typedMessageId'];
+    if (typeof typed === 'string') wanted.push(typed);
+  }
   const evidence = new Evidence(source.events(eventTypes, wanted, from));
   return subjects.map((subject) => assemble(source, subject, evidence, providers));
 }
@@ -142,7 +155,10 @@ function assemble(
     );
   const read = marks.size > 0;
   if (request) stages.push(requestAnswered(subject));
-  stages.push(...fetchStages(subject, fetchable(subject), evidence, modelAccepted(stages)));
+  const accepted = modelAccepted(stages);
+  stages.push(
+    ...fetchStages(subject, fetchable(subject), evidence, { source, providers, accepted }),
+  );
   return {
     id: subject.id,
     conversationId: conversationId(subject.sessionId),
@@ -170,8 +186,8 @@ function readMarks(source: TraceSource, { sessionId, call, task, deliveries }: S
 const modelAccepted = (stages: Stage[]) =>
   stages.some(({ key, status }) => key.endsWith('Accepted') && status === 'confirmed');
 
-function fetchable({ call, task, deliveries }: Subject): Set<string> {
-  const ids = [call?.id, task?.id, ...deliveries.map(({ message }) => message.id)];
+function fetchable({ call, task, request, deliveries }: Subject): Set<string> {
+  const ids = [call?.id, task?.id, request?.id, ...deliveries.map(({ message }) => message.id)];
   return new Set(ids.filter((id): id is NonNullable<typeof id> => id !== undefined));
 }
 
@@ -185,7 +201,7 @@ function handover(
   const call = subject.call!;
   if (call.data.typedMessageId) {
     const typed = source.typed(call.data.typedMessageId);
-    return typed ? [replyStage(typed.message)] : [];
+    return typed ? [replyStage(typed.message, evidence)] : [];
   }
   if (!call.data.scope.startsWith('live:') || call.data.remoteTask) return [];
   // A late result goes as a message. Its direct delivery then only shows what was recorded.
@@ -243,7 +259,7 @@ function typedStages(subject: Subject, typed: NonNullable<Subject['typed']>, evi
         { time: evidence.time('tool.requested', call.id), detail: call.id },
       ),
     ),
-    replyStage(typed),
+    replyStage(typed, evidence),
   ];
 }
 
@@ -268,7 +284,7 @@ const outcomes = new Set(['agentFinished', 'finished', 'result', 'reply']);
  * The furthest proof, and the first gap after it. An acceptance by the model is as far as work
  * gets, so a message about it that was queued afterwards does not count as further.
  */
-function summary(stages: Stage[]): Pick<Trace, 'lastProof' | 'firstMissing'> {
+export function summary(stages: Stage[]): Pick<Trace, 'lastProof' | 'firstMissing'> {
   const lastWhere = (match: (entry: Stage) => boolean) =>
     stages.reduce(
       (last, entry, index) => (entry.status === 'confirmed' && match(entry) ? index : last),

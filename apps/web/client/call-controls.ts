@@ -26,14 +26,19 @@ export function browserErrorControls(
 }
 
 /** A start that fails is over for the server too, also before its welcome. */
-const startFailures = ['microphone_blocked', 'microphone_missing', 'audio_start_failed'];
+const startFailures = ['microphone_blocked', 'microphone_missing', 'audio_start_failed'] as const;
+
+export function failedStart(reason: string): (typeof startFailures)[number] | undefined {
+  return startFailures.find((failure) => failure === reason);
+}
 
 /** How a call ends, from the reason it ends with. A leaving page keeps the call on the server. */
 export function endPlan(reason: string, socketReady: boolean, reconnecting: boolean) {
   const leaving = reason === 'leaving';
   return {
     leaving,
-    finishLink: !leaving && (socketReady || reason === 'ended' || startFailures.includes(reason)),
+    finishLink:
+      !leaving && (socketReady || reason === 'ended' || failedStart(reason) !== undefined),
     cancelReconnect: reason === 'ended' && reconnecting,
   };
 }

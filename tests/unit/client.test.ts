@@ -911,6 +911,7 @@ for (const reason of ['microphone_blocked', 'microphone_missing', 'audio_start_f
       'hello',
       'finish',
     ]);
+    expect(JSON.parse(f.sent.at(-1)!)).toEqual({ type: 'finish', startFailure: reason });
     expect(f.states.at(-1)).toBe(reason);
     expect(f.counts).toMatchObject({ creates: 1, closes: 1 });
     expect(f.time.pending).toBe(0);

@@ -9,6 +9,11 @@
 - **You can end a task of another system.** Tasks has "End task", and `POST /v1/conversations/{id}/remote-tasks/{call}/cancel` does the same. A task is cancelled only when the server says so, else unknown. A task without a change for an hour shows since when it runs and when it last answered. See [end a task of another system](docs/runtime-contract.md#end-a-task-of-another-system).
 - `mcp_task_cancel` no longer reports `cancelled` on the acknowledgement alone. It asks for the status and answers `unknown` when the server does not confirm.
 
+### See why a call stayed silent
+
+- `ovh trace --calls` lists the newest 20 voice calls with the furthest proof, the first missing one and the times from the tap to the open microphone, the prepared audio and the ready provider. `ovh trace <call ID>` shows microphone, connections, model errors, sound on the device and the tool calls of one call, also without any tool call. A browser that gives up a start now tells the server why. See [trace of a voice call](docs/runtime-contract.md#trace-of-a-voice-call).
+- The event log records which results and messages a model got with a later read, without their text, and the class of a failed typed reply. `ovh trace` shows both. See [fetched content](docs/runtime-contract.md#fetched-content).
+
 ### Multi-select questions of an agent can be answered
 
 - A question of a Claude agent that allows several choices took only the own answer. Every picked choice was rejected. The voice now answers it.

@@ -1,6 +1,9 @@
-import { textPage } from '@ovh/core/contracts';
+import { parseId, textPage } from '@ovh/core/contracts';
+import type { Store } from '@ovh/core';
 import type {
   Call,
+  Fetched,
+  SessionId,
   JsonValue,
   McpTaskTarget,
   RemoteMcpTask,
@@ -21,6 +24,16 @@ export function confirmed<T extends { state?: Call['state'] }>(call: T): T {
 
 export function source(task: McpTaskTarget): string {
   return `mcp:${task.server}/${task.tool}`;
+}
+
+/** The model got the result of this call. A read through a tool also names it. */
+export function conveyResult(
+  { store, sessionId }: { store: Store; sessionId: SessionId },
+  callId: string,
+  fetched?: Fetched,
+): void {
+  const ref = store.inbox.read.conveyedOutcome(sessionId, parseId('call', callId), 'mcp_result');
+  if (ref) fetched?.('mcp_result', [ref]);
 }
 
 export function deadline(createdAt: string): number {

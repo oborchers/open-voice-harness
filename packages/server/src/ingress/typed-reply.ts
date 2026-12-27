@@ -1,4 +1,5 @@
 import { externalEnvelope, profileText } from '@ovh/core';
+import { runtimeErrorClass } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
 import type {
   ConversationAttachments,
@@ -9,6 +10,23 @@ import type {
   SessionId,
   TypedMessage,
 } from '@ovh/core/contracts';
+
+/** Where a typed reply failed: the text model, one of its tools, or the running call. */
+export type ReplyStep = 'model' | 'tool' | 'call';
+
+/** The class of a failed reply, without its text. A failed write changes nothing about it. */
+export function recordReplyFailure(
+  { store, session }: { store: Store; session: SessionId },
+  id: string,
+  { error, step }: { error: unknown; step: ReplyStep },
+): void {
+  try {
+    const errorClass = runtimeErrorClass(error);
+    store.recordEvent(session, 'conversation.reply_failed', { id, errorClass, step });
+  } catch (failure) {
+    console.warn('Reply failure was not recorded', runtimeErrorClass(failure));
+  }
+}
 
 interface TypedReplyOptions {
   store: Store;

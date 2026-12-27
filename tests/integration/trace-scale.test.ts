@@ -39,7 +39,7 @@ test('a million events of other work do not hide one call or the newest twenty',
     const options = { home: w.home, cwd: w.root };
     const timed = (id?: string) => {
       const start = performance.now();
-      const output = trace(options, id);
+      const output = trace(options, { id });
       const seconds = (performance.now() - start) / 1000;
       console.log(`trace ${id ? 'of one call' : 'list'}: ${seconds.toFixed(2)} s`);
       return { output, seconds };
@@ -52,6 +52,23 @@ test('a million events of other work do not hide one call or the newest twenty',
     expect(list.output.split('\n')).toHaveLength(21);
     expect(one.seconds).toBeLessThan(15);
     expect(list.seconds).toBeLessThan(30);
+    // Twenty voice calls after that history: each reads only its own span.
+    const db = new Database(w.path);
+    const after = Date.parse('2026-12-10T13:00:00.000Z');
+    for (let i = 0; i < 20; i++)
+      db.query('INSERT INTO conversation_calls VALUES (?,?,0,?,?,1)').run(
+        w.sessionId,
+        `voice-${i}`,
+        after + i * 60_000,
+        after + i * 60_000 + 1000,
+      );
+    db.close();
+    const start = performance.now();
+    const calls = trace(options, { calls: true });
+    const seconds = (performance.now() - start) / 1000;
+    console.log(`trace calls: ${seconds.toFixed(2)} s`);
+    expect(calls).toContain('voice-19');
+    expect(seconds).toBeLessThan(5);
   } finally {
     w.close();
   }

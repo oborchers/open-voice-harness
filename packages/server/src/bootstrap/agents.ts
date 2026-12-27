@@ -28,6 +28,7 @@ import type {
   PendingInput,
   SessionId,
   ResultImageKeeper,
+  Fetched,
 } from '@ovh/core/contracts';
 import { AgentProcesses } from '../platform/agent-process';
 import { runtimeProcesses } from './agent-runtime-processes';
@@ -53,7 +54,10 @@ export interface AgentPorts {
   registry?: ToolRegistration;
   mcp?: DiscoverableMcp;
   /** Open MCP tasks and saved MCP results for the status tool. */
-  mcpStatus?: { open(offset: number): JsonValue; read(id: string, offset: number): JsonValue };
+  mcpStatus?: {
+    open(offset: number): JsonValue;
+    read(id: string, offset: number, fetched?: Fetched): JsonValue;
+  };
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
   savedModels?: AgentModelStore;

@@ -93,6 +93,8 @@ export class CallGuard {
       )?.[1] as DisplayedCall['device'],
     };
     store.recordEvent(sessionId, identity.state === 'continued' ? 'call.client' : 'call.started', {
+      // Names the call for diagnosis. It grants nothing: ending it needs the owner's credential.
+      callId: identity.id,
       userAgent: link.userAgent ?? null,
       ...(identity.state === 'recovered' ? { priorDurationMs: identity.durationMs } : {}),
     });

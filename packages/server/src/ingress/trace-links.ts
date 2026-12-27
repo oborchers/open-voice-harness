@@ -69,7 +69,10 @@ function submittedTask(call: Call): string | undefined {
 
 export function findSubject(source: TraceSource, id: string): Subject {
   const kind = kinds.find((prefix) => id.startsWith(`${prefix}_`));
-  if (!kind) throw new InputError('Trace a call_, task_, msg_, att_, req_ or txt_ ID');
+  if (!kind)
+    throw new InputError(
+      'Trace a call_, task_, msg_, att_, req_ or txt_ ID, or a call from ovh trace --calls',
+    );
   parseId(kind, id);
   if (kind === 'txt') return typedSubject(source, id);
   const record = source.record(id);

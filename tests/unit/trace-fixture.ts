@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   conversationId,
+  conversationUpdates,
   EffectGate,
   externalEnvelope,
   MessageDelivery,
@@ -13,6 +14,7 @@ import {
 } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
+  ConversationUpdatesInput,
   ExternalEnvelope,
   JsonValue,
   LiveEvent,
@@ -177,6 +179,26 @@ export function traceWorld(provider: 'gpt-live' | 'gemini-live' = 'gpt-live') {
     });
     registry.register(definition('status', 'Read', { id: { type: 'string' } }), () =>
       Promise.resolve({ text: 'CANARY status' }),
+    );
+    const views = { view: { type: 'string' }, id: { type: 'string' } };
+    registry.register(
+      {
+        name: 'conversation_updates',
+        description: 'Read',
+        parameters: {
+          type: 'object',
+          properties: views,
+          required: ['view'],
+          additionalProperties: false,
+        },
+      },
+      (input, _signal, context) =>
+        Promise.resolve(
+          conversationUpdates(messages, inputs)(
+            input as unknown as ConversationUpdatesInput,
+            context?.fetched,
+          ),
+        ),
     );
     tasks.start(messages, (data) => ({
       kind: 'image' as const,
