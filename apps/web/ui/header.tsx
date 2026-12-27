@@ -223,12 +223,15 @@ function HeaderStart({
           <PanelLeft className="size-4" />
         </IconButton>
       )}
-      {clock ||
-        (showConversations && newConversation && (
-          <IconButton label="New conversation" onClick={newConversation}>
-            <Plus className="size-4" aria-hidden="true" />
-          </IconButton>
-        ))}
+      {/* One width for the plus and the call time, so that the logo beside them stays. */}
+      <span className={cn('flex items-center', showConversations && 'md:min-w-28')}>
+        {clock ||
+          (showConversations && newConversation && (
+            <IconButton label="New conversation" onClick={newConversation}>
+              <Plus className="size-4" aria-hidden="true" />
+            </IconButton>
+          ))}
+      </span>
     </div>
   );
 }

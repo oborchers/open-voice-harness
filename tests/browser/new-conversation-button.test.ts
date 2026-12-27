@@ -28,6 +28,38 @@ const inHeader = (page: Page) =>
   header(page).getByRole('button', { name: 'New conversation', exact: true });
 const field = (page: Page) => page.getByRole('textbox', { name: 'Message' });
 const box = (page: Page, name: string) => named(page, name).boundingBox();
+const logo = (page: Page) =>
+  header(page).getByRole('img', { name: 'Open Voice Harness' }).boundingBox();
+/** Everything in the header that must not move when a call takes the place of the plus. */
+const fixed = async (page: Page) => ({
+  list: await box(page, 'Show conversations'),
+  logo: await logo(page),
+  height: (await header(page).boundingBox())!.height,
+});
+
+/** Holds the call at "Connecting…", then compares it and the running call with the header before. */
+async function callKeepsHeader(page: Page, during: () => Promise<void> = async () => {}) {
+  await inHeader(page).waitFor();
+  const before = await fixed(page);
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/resume', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await named(page, 'Start call').tap();
+  await header(page).getByText('Connecting…').waitFor();
+  expect(await inHeader(page).count()).toBe(0);
+  expect(await fixed(page)).toEqual(before);
+  release();
+  await header(page).getByLabel('Call duration').waitFor();
+  await page.unroute('**/resume');
+  expect(await inHeader(page).count()).toBe(0);
+  expect(await fixed(page)).toEqual(before);
+  await during();
+  await named(page, 'End call').tap();
+  await inHeader(page).waitFor();
+}
 
 async function shot(page: Page, name: string) {
   if (!screenshots) return;
@@ -98,26 +130,36 @@ async function check(engine: BrowserType) {
     const plus = (await inHeader(page).boundingBox())!;
     expect([plus.width, plus.height]).toEqual([list!.width, list!.height]);
     expect(plus.x).toBe(list!.x + list!.width);
-    const height = (await header(page).boundingBox())!.height;
 
     await leave(page, 'header');
     await leave(page, 'side bar');
 
-    await named(page, 'Start call').tap();
-    await header(page).getByLabel('Call duration').waitFor();
+    await callKeepsHeader(page, async () => {
+      await shot(page, `${engine.name()}-call`);
+      // A second device sees the time of this call, so it has no plus either.
+      const other = await browser.newPage({
+        baseURL: runtime.url,
+        viewport: { width: 390, height: 844 },
+      });
+      await other.goto(page.url());
+      await header(other).getByLabel('Call duration').waitFor();
+      expect(await inHeader(other).count()).toBe(0);
+      await other.close();
+    });
+
+    // A link to a conversation that is gone opens none.
+    await page.goto(`/c/${conversationId(id).slice(0, -4)}ZZZZ`);
+    await named(page, 'Show conversations').waitFor();
+    await page.getByRole('heading', { name: /conversation/i }).waitFor();
     expect(await inHeader(page).count()).toBe(0);
-    expect(await box(page, 'Show conversations')).toEqual(list);
-    expect((await header(page).boundingBox())!.height).toBe(height);
-    await shot(page, `${engine.name()}-call`);
-    await named(page, 'End call').tap();
-    await inHeader(page).waitFor();
+    await page.goto(`/c/${conversationId(id)}`);
 
     // An open side bar has the action already.
     await page.setViewportSize({ width: 1440, height: 900 });
     await named(page, 'Hide conversations').waitFor();
     expect(await inHeader(page).count()).toBe(0);
     await named(page, 'Hide conversations').tap();
-    await inHeader(page).waitFor();
+    await callKeepsHeader(page);
   } finally {
     await browser.close();
     runtime.close();
