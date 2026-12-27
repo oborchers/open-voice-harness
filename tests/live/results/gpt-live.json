@@ -1,0 +1,552 @@
+{
+  "provider": "gpt-live",
+  "exceptions": [],
+  "results": [
+    {
+      "flow": "catalog",
+      "case": "catalog-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0561,
+      "costComplete": false
+    },
+    {
+      "flow": "catalog",
+      "case": "catalog-de",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0455,
+      "costComplete": true
+    },
+    {
+      "flow": "catalog",
+      "case": "catalog-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0569,
+      "costComplete": false
+    },
+    {
+      "flow": "catalog",
+      "case": "catalog-en",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0469,
+      "costComplete": false
+    },
+    {
+      "flow": "first-answer",
+      "case": "first-answer-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 2,
+      "costUsd": 0.025,
+      "costComplete": false
+    },
+    {
+      "flow": "first-answer",
+      "case": "first-answer-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 2,
+      "costUsd": 0.025,
+      "costComplete": false
+    },
+    {
+      "flow": "interrupt",
+      "case": "interrupt-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 1,
+      "threshold": 1,
+      "costUsd": 0.0483,
+      "costComplete": false
+    },
+    {
+      "flow": "interrupt",
+      "case": "interrupt-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0483,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0375,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-de",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0283,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0375,
+      "costComplete": false
+    },
+    {
+      "flow": "none",
+      "case": "none-en",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 2,
+      "threshold": 2,
+      "costUsd": 0.016,
+      "costComplete": false
+    },
+    {
+      "flow": "offer",
+      "case": "offer-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 1,
+      "threshold": 1,
+      "costUsd": 0.065,
+      "costComplete": false
+    },
+    {
+      "flow": "offer",
+      "case": "offer-de",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0573,
+      "costComplete": true
+    },
+    {
+      "flow": "offer",
+      "case": "offer-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0528,
+      "costComplete": false
+    },
+    {
+      "flow": "offer",
+      "case": "offer-en",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 1,
+      "threshold": 1,
+      "costUsd": 0.0628,
+      "costComplete": true
+    },
+    {
+      "flow": "own",
+      "case": "own-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0471,
+      "costComplete": false
+    },
+    {
+      "flow": "own",
+      "case": "own-de",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0471,
+      "costComplete": false
+    },
+    {
+      "flow": "own",
+      "case": "own-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0438,
+      "costComplete": false
+    },
+    {
+      "flow": "own",
+      "case": "own-en",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0288,
+      "costComplete": false
+    },
+    {
+      "flow": "reconnect",
+      "case": "reconnect-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 2,
+      "threshold": 1,
+      "costUsd": 0.0833,
+      "costComplete": false
+    },
+    {
+      "flow": "reconnect",
+      "case": "reconnect-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 2,
+      "hits": 1,
+      "threshold": 1,
+      "costUsd": 0.0775,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-de",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.044,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-de",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0413,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-en",
+      "input": "speech",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0455,
+      "costComplete": false
+    },
+    {
+      "flow": "session",
+      "case": "session-en",
+      "input": "typed",
+      "model": "gpt-live-1.2",
+      "date": "2026-12-27",
+      "commit": "805c8dea4a666fd0dc427a1f6679d6746f06c452",
+      "checksum": {
+        "tools": "e7d8b108540270e9",
+        "instructions": "7ed575331fec2742",
+        "adapters": "7f723554bcd72396",
+        "call": "7ff372c96fdc28f4",
+        "flows": "f68f60d1e7fc68c4",
+        "connection": "9b207d9e56546767"
+      },
+      "runs": 3,
+      "hits": 3,
+      "threshold": 2,
+      "costUsd": 0.0422,
+      "costComplete": false
+    }
+  ]
+}

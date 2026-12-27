@@ -49,7 +49,7 @@ Measure **both providers**. A sentence that helps one can hurt the other.
    four to eight before you claim an improvement or decide between two wordings, and say the
    count: "7 of 8", never "works".
 4. **German and English, spoken.** Add typed runs when typed input takes another path.
-5. **In parallel, one report each.** Two or three processes at a time. Start long runs in the
+5. **In parallel, one report each.** At most two processes at a time. Start long runs in the
    background and put no `timeout` around them. It ends the probe without a report. Never use
    `--record` in parallel, because the processes overwrite each other's results. Record all reports once at the
    end with `--record-reports`.
@@ -72,6 +72,10 @@ Open the report and the recording before you change anything. A failed run has o
 - When the product is wrong, name the cause from the report first: what was heard, what was offered,
   what was called, what the page played. Then fix the cause. Do not add a sentence to the
   instructions because a run failed once.
+- A single miss that is neither setup nor probe is a miss of the model. Count it, name it and go on
+  while the flow stays above its bar.
+- Read the answers of passed runs too. The probe checks only what it knows, and a wrong time or a
+  false claim once passed that way.
 - Never relax a threshold to make a check pass.
 
 ## What helped before
