@@ -1,7 +1,7 @@
 import type { JsonValue } from '@ovh/core/contracts';
 import { fields, list, text } from './json';
 
-export interface FormOption {
+interface FormOption {
   value: JsonValue;
   label: string;
   detail: string;
