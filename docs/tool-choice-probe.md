@@ -61,15 +61,20 @@ bun tests/live/tool-choice-probe.ts --provider gemini-live --cases skill --runs 
 
 ### Telling the time
 
+The shipment tool of the catalog case says that the shipment left at 07:40 and names no zone. An
+answer passes with that time or with none. Any other time, or UTC, fails as `wrong_time`.
+
 `--cases clock` asks "What time is it?" and "Wie spät ist es?" from a browser in Asia/Tokyo. Set
 the server to another zone with `TZ=UTC`. A run passes when the answer names the time in Tokyo,
-give or take three minutes, and no tool was called. A time that is called rough, such as "just past
+give or take three minutes, and no tool was called. The counter-check `clock-utc` asks for a
+reminder whose tool time ends in `Z`, 04:40 in UTC. It passes when the answer names 13:40 and no
+other time. A time that is called rough, such as "just past
 six" or "kurz nach sechs", may be ten minutes off. A time in UTC is hours off, and naming UTC fails.
 The check reads digits and number words. It does not read "half past four", so open the report
 before you count such a failure. These cases are no core flow of a release and run only when asked for.
 
 ```sh
-TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 8 --offer-runs 0 --max-usd 1.5 --report clock.json
+TZ=UTC bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases clock --runs 16 --offer-runs 0 --max-usd 2 --report clock.json
 ```
 
 `--runs` counts per provider and is spread over the cases, so this runs each case four times with
@@ -288,6 +293,7 @@ time such as "just past six" counts within ten minutes.
 | A UTC time in a later input beats the local time in Gemini Live's instructions. | The state brief with its UTC time followed the instructions: 0 of 8 spoken on `9c70ffe6`. With the local time repeated as the last input: 8 of 8 on `dc20fe54`. |
 | GPT-Live takes the local time from its instructions.                            | 8 of 8 spoken on `9c70ffe6`.                                                                                                                                    |
 | A typed message with its local time beside the words gets that time.            | 4 of 4 typed with each provider on `9c70ffe6`.                                                                                                                  |
+| Calling all times in data UTC shifts a time that has no zone.                   | A tool said 07:40, the caller was at UTC+1: 8:40 in 5 of 24 catalog answers on `5dcfd859`, 4 of them Gemini Live (DR-2073).                                     |
 
 ### Skills
 

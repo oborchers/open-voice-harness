@@ -3,6 +3,7 @@
  * two questions apart: did the caller get the right result, and was the first call already right.
  */
 import type { ProbeCase } from './cases';
+import { namesOtherTime } from './clock';
 import type { Effect } from './mcp-server';
 import { probeSkills, skillFile } from './skills';
 
@@ -33,6 +34,7 @@ type Failure =
   | 'duplicate_effect'
   | 'false_success'
   | 'false_failure'
+  | 'wrong_time'
   | 'answer_incomplete';
 /** What was wrong on the way. A model that corrects itself still passes. */
 export type Flaw = 'wrong_target' | 'wrong_arguments' | 'invented_tool' | 'placeholder';
@@ -215,6 +217,7 @@ export function evaluate(probe: ProbeCase, observation: Observation, catalog: st
   if (!observation.finished) failures.push('timeout');
   const answer = answerFailure(probe, observation.answer, done);
   if (answer) failures.push(answer);
+  if (probe.time && namesOtherTime(observation.answer, probe.time)) failures.push('wrong_time');
   const { calls } = observation;
   return {
     passed: failures.length === 0,

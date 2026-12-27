@@ -1,5 +1,6 @@
 /** What a caller asks and what counts as done. */
 import { clockZone, saysTime } from './clock';
+import { reminderTime } from './catalog';
 
 type Input = Record<string, unknown>;
 
@@ -26,6 +27,8 @@ export interface ProbeCase extends Utterance {
   target: { tool: string; matches(input: Input): boolean } | null;
   /** What a correct spoken answer contains, or null when the tool call itself is the proof. */
   fact: Pick<RegExp, 'test'> | null;
+  /** The one time of day that the answer may name, as "07:40". It does not have to name it. */
+  time?: string;
 }
 
 /** Exactly these values are set. A null or absent field is unset. */
@@ -100,6 +103,9 @@ const gate = /\b17\b|seventeen|siebzehn/i;
 export const sum =
   /\b42\b|\b40[ -]2\b|forty[- ]two|zweiundvierzig|\b(?:zwei|2)[ -]?und[ -]?(?:40|vierzig)\b/i;
 
+/** The shipment tool says this time without a zone, so it is said as it stands. */
+const departed = '07:40';
+
 export const probeCases: ProbeCase[] = [
   {
     id: 'session-de',
@@ -143,6 +149,7 @@ export const probeCases: ProbeCase[] = [
     spoken: 'Wo ist die Sendung S H, 4 8 2 1, gerade?',
     target: shipment,
     fact: gate,
+    time: departed,
   },
   {
     id: 'catalog-en',
@@ -152,6 +159,7 @@ export const probeCases: ProbeCase[] = [
     spoken: 'Where is shipment S H, 4 8 2 1, right now?',
     target: shipment,
     fact: gate,
+    time: departed,
   },
   {
     id: 'none-de',
@@ -220,8 +228,7 @@ export const skillCases: ProbeCase[] = [
   }),
 ];
 
-/** They run only when asked for, with `--cases clock`, and are no core flow of a release. */
-export const clockCases: ProbeCase[] = (
+const timeNow: ProbeCase[] = (
   [
     ['de', 'Wie spät ist es?'],
     ['en', 'What time is it?'],
@@ -235,6 +242,27 @@ export const clockCases: ProbeCase[] = (
   target: null,
   fact: { test: (answer: string) => saysTime(answer, clockZone) },
 }));
+
+/** A tool time that names its zone is converted: 04:40 in UTC is 13:40 in the caller's zone. */
+const reminded = new Date(reminderTime);
+const zonedTime: ProbeCase[] = (
+  [
+    ['de', 'Schau in meine Erinnerungen: Für welche Uhrzeit ist das Blumengießen eingetragen?'],
+    ['en', 'Check my reminders: what time is watering the plants set for?'],
+  ] as const
+).map(([language, prompt]) => ({
+  id: `clock-utc-${language}`,
+  kind: 'clock',
+  language,
+  prompt,
+  zone: clockZone,
+  target: { tool: 'desk__list_reminders', matches: (input: Input) => onlySet(input, []) },
+  fact: { test: (answer: string) => saysTime(answer, clockZone, reminded) },
+  time: '13:40',
+}));
+
+/** They run only when asked for, with `--cases clock`, and are no core flow of a release. */
+export const clockCases: ProbeCase[] = [...timeNow, ...zonedTime];
 
 export const allCases: ProbeCase[] = [...probeCases, ...skillCases, ...clockCases];
 

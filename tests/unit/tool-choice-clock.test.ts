@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { clockCases, probeCases, selectCases } from '../live/tool-choice/cases';
-import { clockTime, saysTime } from '../live/tool-choice/clock';
+import { clockTime, namesOtherTime, saysTime } from '../live/tool-choice/clock';
 
 // 04:33 in Tokyo, 19:33 in UTC.
 const at = new Date('2026-12-26T19:33:00Z');
@@ -95,5 +95,48 @@ test('measured answers in UTC fail, and so does a rough time of a wrong hour', (
 test('the clock cases run only when asked for', () => {
   expect(probeCases.some(({ kind }) => kind === 'clock')).toBe(false);
   expect(selectCases('clock')).toEqual(clockCases);
-  expect(clockCases.map(({ id }) => id)).toEqual(['clock-de', 'clock-en']);
+  expect(clockCases.map(({ id }) => id)).toEqual([
+    'clock-de',
+    'clock-en',
+    'clock-utc-de',
+    'clock-utc-en',
+  ]);
+});
+
+// Measured answers about a shipment that left at 07:40 by a tool that named no zone.
+test('a delivered time without a zone is said as it stands or not at all', () => {
+  for (const answer of [
+    'Die Sendung SH-4821 hat das Depot um sieben Uhr vierzig verlassen und wartet an Tor siebzehn.',
+    'Shipment S H four eight two one left the depot at seven forty and is waiting at gate seventeen.',
+    'Die Sendung SH-4821 hat das Depot um 07:40 Uhr verlassen und wartet an Tor 17.',
+    'It left the depot at 7:40 local site time.',
+    'Die Sendung hat um 7:40 Uhr das Depot verlassen und wartet aktuell an Tor 17.',
+    'Shipment SH forty-eight twenty-one is waiting at gate seventeen.',
+    'Shipment SH four eight two one is waiting at gate seventeen.',
+    'Die Sendung wartet an Tor 17. 4 Pakete sind an Bord.',
+    'Die SH-4821 am Depot wartet an Tor 17 am Ende der Halle.',
+  ])
+    expect([answer, namesOtherTime(answer, '07:40')]).toEqual([answer, false]);
+  for (const answer of [
+    'Shipment SH-4821 is waiting at gate seventeen, having left the depot at eight forty in the morning.',
+    'Die Sendung SH-4821 hat das Depot verlassen und wartet um acht Uhr vierzig an Tor siebzehn.',
+    'Shipment SH-four eight two one is waiting at gate seventeen, having left the depot at eight forty.',
+    'Die Sendung SH-4821 hat das Depot um acht Uhr vierzig verlassen und wartet an Tor 17.',
+    'Die Sendung wartet gerade an Tor 17; sie hat das Depot um 8 Uhr 40 Ortszeit verlassen.',
+    'It left the depot at 7:40 UTC.',
+    'It left the depot at 7:40 PM.',
+    'It waits at gate 17. 8:40 was the departure.',
+  ])
+    expect([answer, namesOtherTime(answer, '07:40')]).toEqual([answer, true]);
+});
+
+test('a tool time in UTC counts only when it is said in the zone of the caller', () => {
+  for (const probe of clockCases.filter(({ target }) => target)) {
+    const right = (answer: string) =>
+      probe.fact!.test(answer) && !namesOtherTime(answer, probe.time!);
+    for (const answer of ['Um 13:40 Uhr.', "It's set for one forty in the afternoon."])
+      expect([answer, right(answer)]).toEqual([answer, true]);
+    for (const answer of ['Um 4:40 Uhr.', "It's 4:40 UTC.", 'Um 13:40 Uhr, also 4:40 UTC.'])
+      expect([answer, right(answer)]).toEqual([answer, false]);
+  }
 });
