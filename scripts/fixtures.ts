@@ -93,6 +93,14 @@ export async function fixtures(): Promise<number> {
     'platform allowlist growth',
   );
   count++;
+  const [sound] = await lint.lintText(await text('shape/browser-sound.txt'), {
+    filePath: 'tests/browser/silent-engines.test.ts',
+  });
+  rejected(
+    sound?.messages.some((m) => m.ruleId === '@typescript-eslint/no-restricted-imports') ?? false,
+    'a browser that can reach a speaker',
+  );
+  count++;
   const [httpRoute] = await lint.lintText("export const route = '/v1/x';", {
     filePath: 'packages/core/src/store.ts',
   });

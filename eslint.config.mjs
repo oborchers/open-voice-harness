@@ -139,6 +139,25 @@ export default tseslint.config(
     },
   })),
   {
+    files: ['tests/**/*.ts', 'scripts/**/*.ts'],
+    ignores: ['tests/browser/engines.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'playwright',
+              importNames: ['chromium', 'webkit', 'firefox'],
+              allowTypeImports: true,
+              message: 'Launch browsers from tests/browser/engines, which keeps them silent.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/web/platform/**/*.ts'],
     rules: { 'no-restricted-globals': ['error', 'Bun', 'process'] },
   },

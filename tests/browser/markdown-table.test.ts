@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
-import { chromium, type Locator, type Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
+import { chromium } from './engines';
 import { conversationId } from '@ovh/core';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, workspace } from '../integration/mcp-helpers';

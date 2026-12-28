@@ -12,7 +12,8 @@ import type {
   LiveSocketEvents,
   WebRtcProvider,
 } from '@ovh/core/contracts';
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
+import { chromium } from './engines';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
 import { geminiPeer } from '../integration/live-tool-helper';
 import { waitAgentTask } from '../integration/agent-wait';

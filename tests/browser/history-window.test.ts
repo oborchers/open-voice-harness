@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { conversationId } from '@ovh/core';
 import { FakeLive } from '@ovh/live';
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { scrollUp } from '../fixtures/scroll-gesture';
 

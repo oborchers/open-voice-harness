@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { chromium, type Browser, type Page } from 'playwright';
+import type { Browser, Page } from 'playwright';
+import { chromium } from './engines';
 import { conversationId } from '@ovh/core';
 import type { LiveSocketFactory, ModelStep, SessionId } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';

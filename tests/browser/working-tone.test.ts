@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import type { Call } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 
 /** Record when Web Audio starts and stops which sound asset. */

@@ -10,7 +10,8 @@ import {
   type TranscriptEntry,
 } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 
 const title = 'Übung im Dezember';

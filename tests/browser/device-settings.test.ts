@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CallStatus, LiveSocketFactory, WebRtcProvider } from '@ovh/core/contracts';
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { answerOffer } from './rtc-peer';
 

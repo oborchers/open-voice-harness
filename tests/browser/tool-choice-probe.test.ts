@@ -1,6 +1,6 @@
 /** The caller of a paid run: the web app in a real browser, against the local replacement. */
 import { expect, test } from 'bun:test';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 import { installMicrophone } from '../live/browser-voice';
 import { probeCases } from '../live/tool-choice/cases';
 import { browserClient } from '../live/tool-choice/client';

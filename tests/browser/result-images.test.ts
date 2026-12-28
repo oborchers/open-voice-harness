@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 import { conversationId } from '@ovh/core';
 import type { ModelStep } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';

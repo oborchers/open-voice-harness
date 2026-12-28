@@ -242,6 +242,10 @@ with its ticket as described in the [runtime contract](docs/runtime-contract.md#
 
 ## Tests
 
+No browser of a test or probe may reach a speaker. Import `chromium` and `webkit` from
+`tests/browser/engines.ts`, never from `playwright`; lint rejects that. Chromium starts muted, WebKit
+pages mute Web Audio and media elements themselves, and speech has no volume in both.
+
 `bun run test` blocks network APIs and subprocess escapes. Real loopback listeners
 and executable smoke tests are in `bun run test:integration`. No paid service is
 needed. The check compiles the native standalone archive before integration tests.

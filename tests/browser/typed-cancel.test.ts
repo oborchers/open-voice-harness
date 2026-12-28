@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
 import type { ModelTurn } from '@ovh/core/contracts';
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 
 const start = 'Start the research.';
