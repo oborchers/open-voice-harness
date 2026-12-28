@@ -62,6 +62,14 @@ function silenceOutput() {
     hush(element);
     return element;
   } as Document['createElement'];
+  // `new Audio()` does not go through `createElement`.
+  window.Audio = new Proxy(window.Audio, {
+    construct(target, values: [string?], made) {
+      const element = Reflect.construct(target, values, made) as HTMLAudioElement;
+      hush(element);
+      return element;
+    },
+  });
   const play = method(HTMLMediaElement.prototype, 'play');
   HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
     hush(this);

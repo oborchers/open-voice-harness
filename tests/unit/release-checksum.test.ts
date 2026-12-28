@@ -104,6 +104,9 @@ const noFlow = {
     'tests/live/tool-choice/keys.ts',
   ],
   'prints the tables and decides nothing': ['tests/live/tool-choice/report.ts'],
+  'keeps the browser of a run silent and changes nothing that is measured': [
+    'tests/browser/engines.ts',
+  ],
   'the release check itself, which judges the runs and makes none': [
     'scripts/environment.ts',
     'scripts/release-checksum.ts',

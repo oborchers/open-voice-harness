@@ -61,18 +61,18 @@ test('media elements of WebKit stay muted while the page reads what it set', asy
     const elements = await page.evaluate(() => {
       const created = document.createElement('audio');
       created.muted = false;
-      const played = new Audio();
-      void played.play().catch(() => undefined);
+      const constructed = new Audio();
+      document.body.innerHTML = '<video></video><video></video>';
+      const [played, started] = document.querySelectorAll('video');
+      void played!.play().catch(() => undefined);
       // A parsed element that starts by itself only tells the page by its event.
-      document.body.innerHTML = '<video></video>';
-      const parsed = document.querySelector('video')!;
-      parsed.dispatchEvent(new Event('play'));
-      return [created, played, parsed].map((element) => ({
+      started!.dispatchEvent(new Event('play'));
+      return [created, constructed, played!, started!].map((element) => ({
         asked: element.muted,
         silent: element.matches(':muted'),
       }));
     });
     const hushed = { asked: false, silent: true };
-    expect(elements).toEqual([hushed, hushed, hushed]);
+    expect(elements).toEqual([hushed, hushed, hushed, hushed]);
   });
 }, 30_000);
