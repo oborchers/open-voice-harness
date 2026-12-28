@@ -85,7 +85,8 @@ function observed(activity: Record<string, unknown>) {
       step(String(index), text(entry['content']), text(entry['status']), current),
     ),
     tools: list(activity['toolCalls'])
-      .filter((call) => !call['isSubagent'])
+      // A subagent has its own row, which carries no reason.
+      .filter((call) => !call['isSubagent'] || call['failureReason'])
       .map((call) => ({
         ...step(
           text(call['toolCallId']),

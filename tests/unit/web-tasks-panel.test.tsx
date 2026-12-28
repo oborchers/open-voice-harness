@@ -72,6 +72,24 @@ test('a task card lists the follow-ups with their text, time and state', async (
   await close();
 });
 
+test('a failed start of a subagent keeps its reason in the tool list', () => {
+  const running = task('running');
+  Object.assign(running.data.activity!, {
+    toolCalls: [
+      { toolCallId: 'a', title: 'Child', status: 'completed', isSubagent: true },
+      {
+        toolCallId: 'b',
+        title: 'Other child',
+        status: 'failed',
+        isSubagent: true,
+        failureReason: 'No model available',
+      },
+    ],
+  });
+  const [view] = taskBoard({ a: running }, {}).tasks;
+  expect(view!.tools).toMatchObject([{ title: 'Other child', reason: 'No model available' }]);
+});
+
 test('a failed tool of an agent shows its reason under its name', async () => {
   const running = task('running');
   Object.assign(running.data.activity!, {
