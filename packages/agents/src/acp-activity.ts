@@ -153,10 +153,7 @@ function toolCall(
 ): AgentToolActivity {
   const name = toolName(update, prior);
   const status = choice(update['status'], statuses, prior?.status ?? 'pending');
-  const reason =
-    status === 'failed'
-      ? activityText(contentText(update)).slice(0, 240) || prior?.failureReason
-      : undefined;
+  const reason = failureReason(update, status, prior);
   return {
     toolCallId: id,
     title:
@@ -170,6 +167,15 @@ function toolCall(
     ...(name ? { name } : {}),
     ...(prior?.background !== undefined ? { background: prior.background } : {}),
   };
+}
+
+function failureReason(
+  update: { [key: string]: JsonValue },
+  status: AgentToolActivity['status'],
+  prior?: AgentToolActivity,
+): string | undefined {
+  if (status !== 'failed') return undefined;
+  return activityText(contentText(update)).slice(0, 240) || prior?.failureReason;
 }
 
 /** The text blocks of a tool call. Diffs, terminals and other blocks name no reason. */
