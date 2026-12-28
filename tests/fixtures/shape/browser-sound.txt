@@ -1,0 +1,2 @@
+import { webkit } from 'playwright';
+export const browser = webkit.launch();

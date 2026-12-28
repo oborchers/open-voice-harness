@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, webkit } from 'playwright';
+import { chromium, webkit } from './engines';
 import type { ConversationSelection } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';

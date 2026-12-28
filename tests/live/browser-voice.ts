@@ -1,5 +1,6 @@
 /** A headless browser supplies the WebRTC media of a paid probe. Its microphone plays a recording. */
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
+import { chromium } from '../browser/engines';
 
 type ProbeWindow = typeof window & {
   microphone: MediaStream;

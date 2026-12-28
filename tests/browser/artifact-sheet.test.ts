@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, webkit, type Locator, type Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
+import { chromium, webkit } from './engines';
 import { fixture, gone, liveKey, panelOf, visit } from './artifact-fixture';
 import { reachable } from './file-fixture';
 

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
 

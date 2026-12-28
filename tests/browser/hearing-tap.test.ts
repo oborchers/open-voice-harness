@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 
 test('the hearing-test worklet captures a live browser audio track', async () => {
   const built = await Bun.build({

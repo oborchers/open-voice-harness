@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { statusArgs } from '../fixtures/tool-args';
 import { geminiPeer } from '../integration/live-tool-helper';

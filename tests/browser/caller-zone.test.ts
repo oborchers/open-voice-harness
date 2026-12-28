@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeLive } from '@ovh/live';
 import type { LiveConnect, ModelTurn } from '@ovh/core/contracts';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 import { installMicrophone } from '../live/browser-voice';
 import { startTestRuntime } from '../fixtures/runtime';
 

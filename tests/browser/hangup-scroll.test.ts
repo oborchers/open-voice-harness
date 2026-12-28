@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { conversationId } from '@ovh/core';
-import { chromium, webkit, type BrowserType, type Page } from 'playwright';
+import type { BrowserType, Page } from 'playwright';
+import { chromium, webkit } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
 import { localMediaPeer } from './rtc-peer';

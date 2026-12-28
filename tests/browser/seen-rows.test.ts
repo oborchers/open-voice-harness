@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, webkit, type BrowserType, type Page } from 'playwright';
+import type { BrowserType, Page } from 'playwright';
+import { chromium, webkit } from './engines';
 import type {
   ConversationSelection,
   InboxStatus,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Browser tests make no sound
+
+- The browsers of the tests, the screenshot and the live probes no longer reach the speaker of the computer they run on. They come from `tests/browser/engines.ts`, and the check rejects any other launch.
+
 ### On a phone an open text or file fills the screen
 
 - The open text or file now covers the header and the input line as well. Its head is one low row. Undo and Delete are in a menu beside Copy and Close, under the whole title.

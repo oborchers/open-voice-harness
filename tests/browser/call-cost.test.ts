@@ -7,7 +7,7 @@ import type {
   ConversationUsageGroup,
   LiveSocketFactory,
 } from '@ovh/core/contracts';
-import { chromium } from 'playwright';
+import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
 

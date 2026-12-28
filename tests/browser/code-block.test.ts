@@ -1,14 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  chromium,
-  webkit,
-  type Browser,
-  type BrowserType,
-  type Locator,
-  type Page,
-} from 'playwright';
+import type { Browser, BrowserType, Locator, Page } from 'playwright';
+import { chromium, webkit } from './engines';
 import { conversationId } from '@ovh/core';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, provider } from '../integration/live-tool-helper';
