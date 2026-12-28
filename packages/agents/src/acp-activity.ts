@@ -34,7 +34,10 @@ function choice<T extends string>(
 const active = (call: AgentToolActivity) =>
   call.status === 'pending' || call.status === 'in_progress';
 
-/** Retains metadata only. Content and raw outputs never enter the task journal. */
+/**
+ * Retains metadata only. Raw outputs never enter the task journal, and of the content
+ * only the bounded text of a failed call does.
+ */
 export class AcpActivity {
   private calls: AgentToolActivity[] = [];
   private plan: AgentPlanEntry[] = [];
@@ -119,6 +122,7 @@ export class AcpActivity {
       this.truncated = true;
     }
     if (text(update['title']).length > 240) this.truncated = true;
+    if (call.status === 'failed' && contentText(update).length > 240) this.truncated = true;
     return changed || !prior || prior.status !== call.status;
   }
   private updatePlan(update: { [key: string]: JsonValue }): boolean {
@@ -148,6 +152,11 @@ function toolCall(
   id: string,
 ): AgentToolActivity {
   const name = toolName(update, prior);
+  const status = choice(update['status'], statuses, prior?.status ?? 'pending');
+  const reason =
+    status === 'failed'
+      ? activityText(contentText(update)).slice(0, 240) || prior?.failureReason
+      : undefined;
   return {
     toolCallId: id,
     title:
@@ -155,11 +164,23 @@ function toolCall(
         ? activityText(update['title']).slice(0, 240)
         : (prior?.title ?? ''),
     kind: choice(update['kind'], kinds, prior?.kind ?? 'other'),
-    status: choice(update['status'], statuses, prior?.status ?? 'pending'),
+    status,
+    ...(reason ? { failureReason: reason } : {}),
     isSubagent: prior?.isSubagent ?? false,
     ...(name ? { name } : {}),
     ...(prior?.background !== undefined ? { background: prior.background } : {}),
   };
+}
+
+/** The text blocks of a tool call. Diffs, terminals and other blocks name no reason. */
+function contentText(update: { [key: string]: JsonValue }): string {
+  const content = update['content'];
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((block) => text(object(object(block)['content'])['text']))
+    .filter(Boolean)
+    .join('\n')
+    .trim();
 }
 
 function toolName(

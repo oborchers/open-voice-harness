@@ -11,6 +11,8 @@ export interface Step {
   status: string;
   tone: Tone;
   kind?: string;
+  /** Why a tool of an agent failed, as the agent told it. */
+  reason?: string;
 }
 interface FollowUpView {
   id: string;
@@ -84,15 +86,16 @@ function observed(activity: Record<string, unknown>) {
     ),
     tools: list(activity['toolCalls'])
       .filter((call) => !call['isSubagent'])
-      .map((call) =>
-        step(
+      .map((call) => ({
+        ...step(
           text(call['toolCallId']),
           text(call['title']) || text(call['name']),
           text(call['status']),
           current,
           text(call['kind']),
         ),
-      ),
+        ...(call['failureReason'] ? { reason: text(call['failureReason']) } : {}),
+      })),
     subagents: list(activity['subagents']).map((child) =>
       step(text(child['id']), text(child['title']), text(child['status']), current),
     ),

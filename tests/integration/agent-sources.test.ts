@@ -4,6 +4,7 @@ import { sourceServers } from '../../packages/server/src/platform/agent-sources'
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 import { parseId } from '@ovh/core/contracts';
 import { resolve } from 'node:path';
+import { flush, launch, scriptedAgent, submission } from '../unit/agent-helper';
 
 test('selected MCP declarations keep named environment credentials inside the consuming runtime', () => {
   process.env['OVH_SOURCE_TEST'] = 'synthetic-test-value';
@@ -56,6 +57,36 @@ test('selected MCP declarations keep named environment credentials inside the co
     { transport: 'stdio', command: 'tool', disabled_tools: ['a'] },
   ])
     expect(() => sourceServers([{ name: 'test', config }])).toThrow();
+});
+test('a server with a sign-in that OVH keeps never reaches session/new', async () => {
+  process.env['OVH_SOURCE_TEST'] = 'synthetic-test-value';
+  try {
+    const mcpServers = sourceServers([
+      { name: 'signed', config: { transport: 'http', url: 'http://localhost/a', oauth: true } },
+      { name: 'open', config: { transport: 'http', url: 'http://localhost/b' } },
+      {
+        name: 'token',
+        config: {
+          transport: 'http',
+          url: 'http://localhost/c',
+          bearer_token_env_var: 'OVH_SOURCE_TEST',
+        },
+      },
+      { name: 'local', config: { transport: 'stdio', command: 'tool' } },
+    ]);
+    const peer = scriptedAgent();
+    await peer.backend.startAgent({ ...launch, mcpServers });
+    peer.backend.submit(submission);
+    await flush();
+    const created = peer.channels
+      .flatMap((channel) => channel.sent)
+      .find((value) => value['method'] === 'session/new');
+    expect(created?.['params']).toMatchObject({
+      mcpServers: [{ name: 'open' }, { name: 'token' }, { name: 'local' }],
+    });
+  } finally {
+    delete process.env['OVH_SOURCE_TEST'];
+  }
 });
 test('resolved rule text and selected skill path become process-local Codex launch configuration', async () => {
   const processes = new AgentProcesses(agentLaunchEnvironment);

@@ -70,14 +70,21 @@ function Steps({ title, steps, tools }: { title: string; steps: Step[]; tools?: 
           return (
             <li key={step.id} className="flex items-start gap-2 text-sm">
               {Icon && <Icon className="mt-1 size-3.5 shrink-0 text-muted" />}
-              <span
-                className={cn(
-                  'min-w-0 flex-1 break-words',
-                  step.tone === 'done' && 'text-muted',
-                  tools && 'font-mono text-xs leading-5',
+              <span className="min-w-0 flex-1">
+                <span
+                  className={cn(
+                    'block break-words',
+                    step.tone === 'done' && 'text-muted',
+                    tools && 'font-mono text-xs leading-5',
+                  )}
+                >
+                  {step.title}
+                </span>
+                {step.reason && (
+                  <span className="block text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+                    {step.reason}
+                  </span>
                 )}
-              >
-                {step.title}
               </span>
               <State tone={step.tone} label={step.status} />
             </li>

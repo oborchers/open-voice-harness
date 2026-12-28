@@ -262,3 +262,47 @@ test('obvious credentials are masked before status titles and plans enter task s
     peer.backend.close();
   }
 });
+
+test('only a failed call keeps its text, masked and bounded', () => {
+  const { activity } = projection();
+  const content = (value: string) => [{ type: 'content', content: { type: 'text', text: value } }];
+  const call = (toolCallId: string) =>
+    activity.snapshot()?.toolCalls.find((entry) => entry.toolCallId === toolCallId);
+  activity.update({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'start',
+    title: 'mcp__example__startup',
+    status: 'failed',
+    content: content('The example MCP server is not logged in'),
+  });
+  expect(call('start')?.failureReason).toBe('The example MCP server is not logged in');
+  activity.update({ sessionUpdate: 'tool_call_update', toolCallId: 'start', title: 'Start' });
+  expect(call('start')?.failureReason).toBe('The example MCP server is not logged in');
+  activity.update({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'run',
+    status: 'in_progress',
+    content: content('MUST NOT STORE'),
+  });
+  expect(call('run')).not.toHaveProperty('failureReason');
+  activity.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'run',
+    status: 'failed',
+    content: [{ type: 'diff', path: '/a', newText: 'MUST NOT STORE' }],
+  });
+  expect(call('run')).not.toHaveProperty('failureReason');
+  expect(activity.snapshot()?.truncated).toBe(false);
+  activity.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'run',
+    content: content('token=synthetic-value ' + 'x'.repeat(500)),
+  });
+  expect(call('run')?.failureReason).toStartWith('token=[redacted] xxx');
+  expect(call('run')?.failureReason).toHaveLength(240);
+  expect(activity.snapshot()?.truncated).toBe(true);
+  expect(JSON.stringify(activity.snapshot())).not.toContain('MUST NOT STORE');
+  activity.update({ sessionUpdate: 'tool_call_update', toolCallId: 'run', status: 'completed' });
+  expect(call('run')).not.toHaveProperty('failureReason');
+  activity.close();
+});

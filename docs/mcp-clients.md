@@ -41,6 +41,9 @@ Personal bearer tokens stay on the loopback API. See
 
 This section is about the other direction: OVH as the client of a server with `oauth = true`.
 
+The sign-in stays with OVH. Its own agents do not get such a server. An agent that needs
+it has its own setup of the server and its own sign-in.
+
 ### Renewal of a sign-in
 
 When the server states how long its access lasts, OVH renews it in the last third of

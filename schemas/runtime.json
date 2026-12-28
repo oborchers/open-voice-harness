@@ -7522,6 +7522,10 @@
         "status": {
           "enum": ["pending", "in_progress", "completed", "failed"]
         },
+        "failureReason": {
+          "type": "string",
+          "maxLength": 240
+        },
         "isSubagent": {
           "type": "boolean"
         },

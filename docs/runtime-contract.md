@@ -1941,7 +1941,11 @@ configured permission rules.
 Profile MCP declarations
 still reach ACP `session/new`, independently of source translation. Selected
 stdio and HTTP MCP sources preserve named
-environment variables. Unsupported declarations and tool filters fail instead
+environment variables. A server with `oauth = true` is not passed to an agent:
+OVH keeps that sign-in and hands it to nobody, so the agent needs its own setup
+of the server and its own sign-in. That includes HTTP servers imported from a
+Codex file without `bearer_token_env_var`, which OVH marks `oauth = true`.
+Declarations set in `profile.agents.<name>.mcpServers` pass as written. Unsupported declarations and tool filters fail instead
 of silently broadening access. Processes have an ACP silence guard, a configurable
 process pool, bounded stderr and JSON-line framing.
 Shutdown sends cancellation, closes stdin and terminates the process group,

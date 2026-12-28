@@ -297,8 +297,13 @@ function compactActivity(activity: NonNullable<AgentResult['activity']>) {
       subagents.length > 8 ||
       plan.length > 8 ||
       [...toolCalls, ...subagents].some((entry) => entry.title.length > 120) ||
+      toolCalls.some((call) => (call.failureReason?.length ?? 0) > 120) ||
       plan.some((entry) => entry.content.length > 120),
-    toolCalls: toolCalls.slice(0, 8).map((call) => ({ ...call, title: call.title.slice(0, 120) })),
+    toolCalls: toolCalls.slice(0, 8).map((call) => ({
+      ...call,
+      title: call.title.slice(0, 120),
+      ...(call.failureReason ? { failureReason: call.failureReason.slice(0, 120) } : {}),
+    })),
     subagents: subagents
       .slice(0, 8)
       .map((child) => ({ ...child, title: child.title.slice(0, 120) })),
