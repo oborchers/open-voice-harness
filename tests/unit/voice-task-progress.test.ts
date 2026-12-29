@@ -431,10 +431,12 @@ test('the call keeps its position, a new call knows the earlier text already', a
     f.voice.start();
     f.seconds(200);
     expect(f.updates()).toHaveLength(1);
-    task.note('Written before the second call.');
+    task.text('Written before the second call.');
     f.voice.close();
     f.claim('call-2');
     f.voice.start();
+    // The tool call that finishes the earlier text comes during the new call.
+    task.tool();
     f.seconds(5);
     expect(f.updates()).toHaveLength(1);
     task.note('Written during the second call.');
@@ -527,7 +529,7 @@ test('Gemini takes the update, stays silent and still gets the result', async ()
 });
 
 test('an input that Gemini still holds is dropped once the moment has passed', async () => {
-  for (const change of ['speech', 'tool', 'notice', 'hang-up'] as const) {
+  for (const change of ['speech', 'tool', 'answer', 'notice', 'hang-up'] as const) {
     const { f, g, sent, step } = await withGemini();
     try {
       const task = await f.task();
@@ -536,6 +538,7 @@ test('an input that Gemini still holds is dropped once the moment has passed', a
       await step(61);
       expect(sent()).toEqual([]);
       if (change === 'speech') f.voice.activity(true);
+      if (change === 'answer') task.text('Here is the final answer.');
       if (change === 'tool') Object.assign(g.live, { immediateWork: true });
       if (change === 'notice') await task.script.finish();
       if (change === 'hang-up') f.store.voice.endCall(f.sessionId);

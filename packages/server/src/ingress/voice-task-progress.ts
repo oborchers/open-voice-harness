@@ -36,6 +36,11 @@ interface Prepared {
   updates: Update[];
 }
 
+function writtenLength(task: Task): number {
+  const output = task.data['output'];
+  return typeof output === 'string' ? output.length : 0;
+}
+
 function mark(task: Task, key: 'outputSettled' | 'outputVoided'): number {
   const value = task.data[key];
   return typeof value === 'number' ? value : 0;
@@ -102,7 +107,7 @@ export class VoiceTaskProgress {
     this.waitUntil = this.replyUntil = 0;
     this.prepared = undefined;
     for (const task of this.options.store.openTasks(this.options.sessionId))
-      this.known.set(task.id, mark(task, 'outputSettled'));
+      this.known.set(task.id, writtenLength(task));
   }
   private due(now: number): boolean {
     if (now < this.waitUntil || now - this.spokenAt < spokenGapMs) return false;
@@ -193,7 +198,12 @@ export class VoiceTaskProgress {
       this.options.quiet() &&
       prepared.updates.every(({ taskId, settled }) => {
         const task = store.record(taskId) as Task;
-        return task.state === 'running' && mark(task, 'outputVoided') < settled;
+        // Text behind the last tool call may be the final answer that has started meanwhile.
+        return (
+          task.state === 'running' &&
+          writtenLength(task) === mark(task, 'outputSettled') &&
+          mark(task, 'outputVoided') < settled
+        );
       });
     if (!current && this.prepared === prepared) this.prepared = undefined;
     return current;
