@@ -194,6 +194,13 @@ for (const [name, voice] of [
       'sound_off',
       'sound_on',
     ]);
+    const sentKeys = page.received.length;
+    for (const action of ['task_updates_off', 'task_updates_on'])
+      expect(await live.call(action, 'call_control', { action })).toMatchObject({
+        status: 'succeeded',
+        result: { accepted: true },
+      });
+    expect(page.received.slice(sentKeys).filter(({ type }) => type === 'key')).toEqual([]);
     expect(await active(runtime.url)).toBe(true);
   }, 20_000);
 

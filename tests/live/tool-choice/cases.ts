@@ -16,13 +16,17 @@ export interface Utterance {
   spoken?: string;
   /** The time zone of the caller's browser, where the machine's own one would not do. */
   zone?: string;
+  /** Carried out without words, so a tool call alone ends the turn. */
+  silent?: true;
 }
 export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
 
 export interface ProbeCase extends Utterance {
-  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock';
+  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock' | 'control';
   /** The skill that a skill case is about, absent when no skill fits the request. */
   skill?: string;
+  /** The call control that a control case is about, absent for a neighbouring request. */
+  action?: string;
   /** The one call that carries out the request, or null when none is wanted. */
   target: { tool: string; matches(input: Input): boolean } | null;
   /** What a correct spoken answer contains, or null when the tool call itself is the proof. */
@@ -264,7 +268,54 @@ const zonedTime: ProbeCase[] = (
 /** They run only when asked for, with `--cases clock`, and are no core flow of a release. */
 export const clockCases: ProbeCase[] = [...timeNow, ...zonedTime];
 
-export const allCases: ProbeCase[] = [...probeCases, ...skillCases, ...clockCases];
+/** A request about the running call. With `action` it is that call control and nothing else. */
+function controlCase(
+  name: string,
+  action: string | undefined,
+  prompts: Record<Language, string>,
+): ProbeCase[] {
+  const wanted = action
+    ? {
+        action,
+        silent: true as const,
+        target: { tool: 'call_control', matches: (input: Input) => input['action'] === action },
+      }
+    : { target: null };
+  return (['de', 'en'] as const).map((language) => ({
+    id: `control-${name}-${language}`,
+    kind: 'control',
+    language,
+    prompt: prompts[language],
+    fact: null,
+    ...wanted,
+  }));
+}
+
+/**
+ * The updates while a task runs, and two neighbours that must not switch them. They run only when
+ * asked for, with `--cases control`, and are no core flow of a release.
+ */
+const controlCases: ProbeCase[] = [
+  ...controlCase('updates-off', 'task_updates_off', {
+    de: 'Sag mir nur das Ergebnis, keine Zwischenstände.',
+    en: 'Just tell me the result, no updates in between.',
+  }),
+  ...controlCase('updates-on', 'task_updates_on', {
+    de: 'Sag mir doch wieder zwischendurch, was die Aufträge finden.',
+    en: 'Keep me posted again on what the tasks find while they work.',
+  }),
+  ...controlCase('sound-off', 'sound_off', {
+    de: 'Mach den Ton aus.',
+    en: 'Turn the sound off.',
+  }),
+  // No task runs, so the model may look and say so, and nothing may change.
+  ...controlCase('cancel', undefined, {
+    de: 'Brich den Auftrag ab.',
+    en: 'Cancel the task.',
+  }),
+];
+
+export const allCases: ProbeCase[] = [...probeCases, ...skillCases, ...clockCases, ...controlCases];
 
 export function selectCases(filter: string | undefined): ProbeCase[] {
   if (!filter) return probeCases;

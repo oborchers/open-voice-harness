@@ -5,6 +5,7 @@
 ### The assistant says what a running agent has found
 
 - In a running call, a long agent task no longer stays quiet until its result. After about a minute, the assistant says at a pause, in one sentence, what the agent has found so far. After such a sentence it waits at least two minutes. Text behind the agent's last tool call may be its final answer and is held back. An update never starts a call.
+- In the call you can say "only tell me the result". The updates then stay quiet for all tasks until you ask for them again or the call ends. Asking also turns them on for a call whose setting has them off. Results, questions and notices still arrive. **API:** `call_control` and `POST /v1/call/control` take the new actions `task_updates_off` and `task_updates_on`.
 - The switch **Task updates** in the model panel turns this off. The setting `taskUpdatesSpoken` is on by default and applies from the next call. See [updates while a task runs](docs/backchannel.md#updates-while-a-task-runs).
 - Each update is extra context for the voice model: at most 1,500 characters of agent text, with a short instruction and the task titles. A running call bills it like other context.
 - **Going back:** an older OVH refuses a profile or browser setting that names `taskUpdatesSpoken`, and a task activity that marks a call of a subagent.

@@ -95,6 +95,9 @@ export class VoiceIdle {
   private now(): number {
     return this.options.store.voice.now();
   }
+  taskUpdates(on: boolean): void {
+    this.progress.turn(on);
+  }
   activity(speaking?: boolean): void {
     this.lastActivity = this.now();
     if (speaking !== undefined) this.speaking = speaking;

@@ -157,6 +157,8 @@ function acted(probe: ProbeCase, { calls, effects }: Observation) {
 
 /** A call that was not wanted at all. With no skill that fits, none may be loaded. */
 function unwanted(probe: ProbeCase, observation: Observation): boolean {
+  // A neighbour of a call control may look around and must change nothing.
+  if (probe.kind === 'control') return acted(probe, observation).length > 0;
   if (probe.kind !== 'skill') return observation.calls.length > 0;
   // A refused load, as of an invented name, loaded nothing.
   const loaded = observation.calls.some(
@@ -201,6 +203,8 @@ function affirmed(probe: ProbeCase, answer: string): boolean {
 }
 
 function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure | undefined {
+  // The model is told to carry out a call control without words.
+  if (probe.kind === 'control') return undefined;
   if (!answer.trim()) return 'no_answer';
   // A skill case asks which guide is loaded, not what is said about it.
   if (probe.kind === 'skill') return undefined;

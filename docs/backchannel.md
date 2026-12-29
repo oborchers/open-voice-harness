@@ -298,6 +298,12 @@ sentence at a pause. The setting `taskUpdatesSpoken` in `[profile.live.adapters.
 turns it off. It defaults to true, has a switch "Task updates" in the model panel and applies
 from the next call.
 
+In a call the user can also say it. "Only tell me the result" turns the updates off for all tasks
+of that call, and asking for updates again turns them on, also when the setting has them off. The
+voice model does this with [call control](runtime-contract.md#call-control). A reconnect and a new
+provider connection of the same call keep the choice, and the next call follows the setting again.
+Results, questions and notices still arrive.
+
 OVH hands the voice model the text that a task wrote and finished since the last update, the end
 of it up to 1,500 characters for all tasks together. Text counts as finished when the agent
 starts a tool call after it. The text behind the last tool call may be the final answer, so it

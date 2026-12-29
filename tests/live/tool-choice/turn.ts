@@ -164,12 +164,18 @@ export function settled(
 const handingOff = ({ handoffs, responding }: Recording) =>
   [...handoffs].some((id) => !responding.has(id));
 
-async function answered(runtime: Runtime, seen: Recording, timing: Timing, known: number) {
+async function answered(
+  runtime: Runtime,
+  seen: Recording,
+  timing: Timing,
+  known: number,
+  silent: boolean,
+) {
   const deadline = performance.now() + timing.maxMs;
   for (;;) {
     if (seen.calls.size - known > timing.maxCalls) return false;
     const state = {
-      spoken: seen.answer !== '',
+      spoken: seen.answer !== '' || (silent && seen.calls.size > known),
       busy: Boolean(
         seen.open.size ||
         handingOff(seen) ||
@@ -241,7 +247,7 @@ export async function turn(
     seen.workedAt = performance.now();
   }
   const waiting = meanwhile ? performance.now() : asked;
-  const finished = await answered(runtime, seen, timing, known);
+  const finished = await answered(runtime, seen, timing, known, utterance.silent === true);
   const timedOut = performance.now() - waiting >= timing.maxMs;
   const message = id && runtime.store.typed.get(id);
   if (message && message.error) seen.errors.push(message.error);

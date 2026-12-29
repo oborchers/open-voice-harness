@@ -235,6 +235,31 @@ test('the cases cover both languages and every kind', () => {
   expect(() => selectCases('missing')).toThrow('Unknown cases: missing');
 });
 
+test('a control case passes without words, and only its own call control counts', () => {
+  const press = (action: string) => call('call_control', { action });
+  const off = press('task_updates_off');
+  expect(score('control-updates-off-de', { calls: [off], answer: '' })).toMatchObject({
+    passed: true,
+    firstCallRight: true,
+  });
+  expect(score('control-updates-off-de', { calls: [press('sound_off')] }).failures).toEqual([
+    'missing_call',
+    'wrong_effect',
+  ]);
+  expect(score('control-sound-off-en', { calls: [press('sound_off'), off] }).failures).toEqual([
+    'wrong_effect',
+  ]);
+  // A neighbour may look around, say anything and change nothing.
+  const answer = 'Gerade läuft kein Auftrag.';
+  expect(score('control-cancel-de', { calls: [call('status', {})], answer })).toMatchObject({
+    passed: true,
+    firstCallRight: true,
+  });
+  expect(score('control-cancel-de', { calls: [off], answer }).failures).toEqual([
+    'unexpected_call',
+  ]);
+});
+
 test('a skill case passes with the right skill and shows a wrong one on the way', () => {
   const load = (name: string, status?: string) => call('skill_load', { name }, status);
   const answer = 'Die Anleitung ist offen.';

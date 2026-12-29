@@ -364,14 +364,21 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'call_control',
     description:
-      "Control the running call, only when the caller clearly asks for it now. Do it at once, without announcing or confirming it. hang_up ends the call once you have finished speaking. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button. sound_off silences your voice until sound_on or the button restores it. A request to mute the caller means microphone_off, a request that you be silent means sound_off. accepted false means nothing happened.",
+      "Control the running call, only when the caller clearly asks for it now. Do it at once, without announcing or confirming it. hang_up ends the call once you have finished speaking. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button. sound_off silences your voice until sound_on or the button restores it. task_updates_off stops, for this call, the short updates that you give on your own while agent tasks run, when the caller wants only the result or no interim updates. task_updates_on turns them on again, also when the settings have them off. Both change these updates alone: your voice stays on, results, questions and problems still come, and every task keeps running. A request to mute the caller means microphone_off, a request that you be silent altogether means sound_off, and a request to stop or cancel a task is no call control. accepted false means nothing happened.",
     effect: 'write',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         action: {
-          enum: ['hang_up', 'microphone_off', 'sound_off', 'sound_on'],
+          enum: [
+            'hang_up',
+            'microphone_off',
+            'sound_off',
+            'sound_on',
+            'task_updates_off',
+            'task_updates_on',
+          ],
           description: 'What to do with the running call.',
         },
       },

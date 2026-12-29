@@ -16,7 +16,9 @@ The voice model controls its own call with the function tool `call_control`
 ([call control](runtime-contract.md#call-control)). Gemini Live declares it when
 it creates the session, and GPT-Live Responses declares it too. A hang-up waits for the tool result to reach the
 provider and then for one second of silence on the device. It never requires a
-further response of the model. With GPT-Live Responses the adapter also tells the
+further response of the model. The same tool turns the
+[updates while a task runs](backchannel.md#updates-while-a-task-runs) off and on
+for the call, with both providers. With GPT-Live Responses the adapter also tells the
 voice model silently that a carried out control is settled, because it otherwise
 delegates the same request again. When the caller turns on again what the model
 turned off, the model of both providers gets that state as silent context, which
