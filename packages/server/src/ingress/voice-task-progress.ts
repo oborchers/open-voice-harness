@@ -102,7 +102,7 @@ export class VoiceTaskProgress {
     this.waitUntil = this.replyUntil = 0;
     this.prepared = undefined;
     for (const task of this.options.store.openTasks(this.options.sessionId))
-      this.known.set(task.id as TaskId, mark(task, 'outputSettled'));
+      this.known.set(task.id, mark(task, 'outputSettled'));
   }
   private due(now: number): boolean {
     if (now < this.waitUntil || now - this.spokenAt < spokenGapMs) return false;
@@ -127,13 +127,14 @@ export class VoiceTaskProgress {
   private updates(now: number): Update[] {
     const found = this.options.store.openTasks(this.options.sessionId).flatMap((task) => {
       const { agent, title, output, createdAt } = task.data;
-      if (task.state !== 'running' || now - Date.parse(String(createdAt)) < firstMs) return [];
+      const age = typeof createdAt === 'string' ? now - Date.parse(createdAt) : 0;
+      if (task.state !== 'running' || age < firstMs) return [];
       const settled = mark(task, 'outputSettled');
-      const from = Math.max(this.known.get(task.id as TaskId) ?? 0, mark(task, 'outputVoided'));
+      const from = Math.max(this.known.get(task.id) ?? 0, mark(task, 'outputVoided'));
       // Text behind the last tool call may be the final answer, which arrives as the result.
       if (typeof output !== 'string' || output.length !== settled || settled <= from) return [];
       const text = output.slice(from).trim();
-      return text ? [{ taskId: task.id as TaskId, settled, agent, title, text }] : [];
+      return text ? [{ taskId: task.id, settled, agent, title, text }] : [];
     });
     const share = Math.floor(textLimit / found.length);
     // The end of each text, without half a character at its start.

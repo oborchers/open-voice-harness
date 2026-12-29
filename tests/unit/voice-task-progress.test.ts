@@ -35,11 +35,11 @@ function setup(options: { live?: LiveAdapter; spoken?: boolean } = {}) {
   const injected: Injected[] = [];
   let answer: boolean | 'throw' = true;
   const fake = new FakeLive();
-  fake.inject = ((input: ExternalEnvelope | ProfileText, mode: string, admit?: () => boolean) => {
+  fake.inject = (input: ExternalEnvelope | ProfileText, mode: string, admit?: () => boolean) => {
     if (answer === 'throw') throw new Error('Provider is disconnected');
     injected.push({ input, mode, admit });
     return answer;
-  }) as FakeLive['inject'];
+  };
   const live = options.live ?? fake;
   const agents = new AgentTasks({
     ...f,
@@ -177,7 +177,7 @@ test('the first update comes after a minute, with the finished text and an instr
     expect(said(f.updates())).toEqual([finding]);
     expect(f.updates()[0]![0]!.taskId).toBe(task.taskId);
     expect(f.injected.map(({ mode }) => mode)).toEqual(['silent', 'spoken']);
-    expect(String(f.injected[0]!.input)).toContain('call no tool');
+    expect(f.injected[0]!.input).toContain('call no tool');
     expect(f.store.events(0).filter(({ type }) => type === 'live.task_progress')).toHaveLength(1);
   } finally {
     f.done();
@@ -328,10 +328,13 @@ test('a result goes first and no update follows it', async () => {
   try {
     const task = await f.task();
     task.note(finding);
-    f.seconds(59);
+    f.seconds(61);
+    f.say();
+    f.seconds(125);
+    task.note('A second price is 9 euros.');
     await task.script.finish();
     f.seconds(100);
-    expect(f.updates()).toEqual([]);
+    expect(said(f.updates())).toEqual([finding]);
     expect(JSON.stringify(f.injected.map(({ input }) => input))).toContain('task_notice');
   } finally {
     f.done();
@@ -479,8 +482,8 @@ async function withGemini() {
   const proxy = new Proxy({} as LiveAdapter, {
     get(_, key) {
       const live = holder.live!;
-      const value = Reflect.get(live, key) as unknown;
-      return typeof value === 'function' ? value.bind(live) : value;
+      const value: unknown = Reflect.get(live, key);
+      return typeof value === 'function' ? (value.bind(live) as unknown) : value;
     },
   });
   holder.live = new FakeLive();
