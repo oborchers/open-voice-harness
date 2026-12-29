@@ -165,6 +165,7 @@ function toolCall(
     ...(reason ? { failureReason: reason } : {}),
     isSubagent: prior?.isSubagent ?? false,
     ...(name ? { name } : {}),
+    ...nesting(update, prior),
     ...(prior?.background !== undefined ? { background: prior.background } : {}),
   };
 }
@@ -187,6 +188,14 @@ function contentText(update: { [key: string]: JsonValue }): string {
     .filter(Boolean)
     .join('\n')
     .trim();
+}
+
+function nesting(
+  update: { [key: string]: JsonValue },
+  prior?: AgentToolActivity,
+): { nested?: true } {
+  const parent = object(object(update['_meta'])['claudeCode'])['parentToolUseId'];
+  return parent || prior?.nested ? { nested: true } : {};
 }
 
 function toolName(

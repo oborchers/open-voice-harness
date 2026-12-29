@@ -49,7 +49,7 @@ async function shot(page: Page, name: string) {
   if (screenshots) await page.screenshot({ path: join(screenshots, name) });
 }
 
-test('the start page offers both voice switches, keeps their state and shows them in both themes', async () => {
+test('the start page offers the voice switches, keeps their state and shows them in both themes', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-voice-toggles-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -80,6 +80,8 @@ test('the start page offers both voice switches, keeps their state and shows the
         await first.waitFor();
         const defaults = [await first.isChecked()];
         if (!defaults[0]) throw new Error('missed notices default is off');
+        if (!(await page.getByRole('switch', { name: 'Task updates' }).isChecked()))
+          throw new Error('task updates default is off');
         await shot(page, `voice-toggles-default-${tag}.png`);
         await first.click();
         await page.getByRole('switch', missed).and(page.locator('[aria-checked=false]')).waitFor();

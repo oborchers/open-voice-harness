@@ -55,6 +55,16 @@ export function noOptions(options: LiveAdapterInput['options']): void {
   if (options !== undefined) throw new InputError('This Live adapter has no nested options');
 }
 
+export const taskUpdatesSpoken: LiveAdapterDescriptor['settings'][number] = {
+  key: 'taskUpdatesSpoken',
+  label: 'Task updates',
+  description:
+    'In a running call, say in one sentence at a pause what a running agent task has found.',
+  kind: 'boolean',
+  writable: 'browser',
+  default: true,
+};
+
 export const betweenCallMessagesSpoken: LiveAdapterDescriptor['settings'][number] = {
   key: 'betweenCallMessagesSpoken',
   label: 'Read messages received between calls',

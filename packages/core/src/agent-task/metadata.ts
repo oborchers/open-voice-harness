@@ -103,6 +103,25 @@ export function taskNotice(
   };
 }
 
+/**
+ * Text before a new tool call is finished interim text. Text behind the last one may be the final
+ * answer. A question or a silence notice makes everything written so far old news.
+ */
+export function interimMarks(task: Task, event: AgentEvent) {
+  const written = asText(task.data['output']);
+  const activity = task.data['activity'] as unknown as AgentActivity | undefined;
+  const known = new Set(activity?.toolCalls.map((call) => call.toolCallId));
+  // A tool of a subagent can start while the final answer is being written.
+  const began = event.activity?.toolCalls.some(
+    (call) => !call.nested && !known.has(call.toolCallId),
+  );
+  const voided = event.type === 'request' || event.silenceMs !== undefined;
+  return {
+    ...(began ? { outputSettled: written.length } : {}),
+    ...(voided ? { outputVoided: (event.output ?? written).length } : {}),
+  };
+}
+
 function silence(value: JsonValue | undefined): { silenceMs?: number } {
   return typeof value === 'number' ? { silenceMs: value } : {};
 }

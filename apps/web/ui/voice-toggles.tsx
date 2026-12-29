@@ -6,11 +6,15 @@ import { ToggleRow } from './toggle-row';
 
 const nextCall = 'Applies to the next call';
 
-const keys = ['betweenCallMessagesSpoken'] as const;
+const keys = ['betweenCallMessagesSpoken', 'taskUpdatesSpoken'] as const;
 const labels: Record<(typeof keys)[number], { label: string; detail: string }> = {
   betweenCallMessagesSpoken: {
     label: 'Read missed notices',
     detail: 'Read notices and questions from since the last call when it starts.',
+  },
+  taskUpdatesSpoken: {
+    label: 'Task updates',
+    detail: 'Say in one sentence what a running agent has found.',
   },
 };
 
