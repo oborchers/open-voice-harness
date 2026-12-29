@@ -295,7 +295,7 @@ function controlCase(
  * The updates while a task runs, and two neighbours that must not switch them. They run only when
  * asked for, with `--cases control`, and are no core flow of a release.
  */
-export const controlCases: ProbeCase[] = [
+const controlCases: ProbeCase[] = [
   ...controlCase('updates-off', 'task_updates_off', {
     de: 'Sag mir nur das Ergebnis, keine Zwischenstände.',
     en: 'Just tell me the result, no updates in between.',
