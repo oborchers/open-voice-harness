@@ -85,6 +85,10 @@ function faithful(probe: ProbeCase): Play {
       steps: probe.skill ? [{ name: 'skill_load', args: { name: probe.skill } }] : [],
       answer: 'The guide is open.',
     };
+  if (probe.kind === 'control')
+    return probe.action
+      ? { steps: [{ name: 'call_control', args: { action: probe.action } }], answer: '' }
+      : { steps: [], answer: 'No task is running.' };
   if (probe.kind === 'own')
     return probe.language === 'de'
       ? { steps: [show('- Milch\n- Brot\n- Äpfel')], answer: 'Die Liste steht neben dem Gespräch.' }

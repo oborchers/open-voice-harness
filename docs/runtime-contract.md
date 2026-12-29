@@ -803,9 +803,14 @@ connection. Remote OAuth clients cannot use this operation. They use
 `POST /v1/call/control` with `{"action": "hang_up"}` and the MCP tool
 `call_control` act on the call of the selected conversation, the only
 conversation that can hold one. The voice model has the same tool for the call
-it is in. The actions are `hang_up`, `microphone_off`, `sound_off` and
-`sound_on`. No action turns a microphone on: only the person with the call
-can do that.
+it is in. The actions are `hang_up`, `microphone_off`, `sound_off`, `sound_on`,
+`task_updates_off` and `task_updates_on`. No action turns a microphone on: only
+the person with the call can do that.
+
+`task_updates_off` and `task_updates_on` stop and start the
+[updates while a task runs](backchannel.md#updates-while-a-task-runs) for the
+running call, over the setting `taskUpdatesSpoken`. They press no key, so they
+need no attached browser.
 
 Every sender that may send a notice may control the call, remote OAuth clients
 included. The result is `{"accepted": true}` or `{"accepted": false}`. It is

@@ -23,13 +23,20 @@ export const messageTools = [
   {
     name: 'call_control',
     description:
-      "Control the running call of the selected conversation, only when the user asked for it. hang_up ends it. microphone_off turns off the user's microphone, which cannot be turned on again from here. sound_off and sound_on turn the voice playback off and on. accepted is false without a running call, or for the microphone and sound without an attached browser. For those, true means sent to the browser, not confirmed.",
+      "Control the running call of the selected conversation, only when the user asked for it. hang_up ends it. microphone_off turns off the user's microphone, which cannot be turned on again from here. sound_off and sound_on turn the voice playback off and on. task_updates_off and task_updates_on stop and start, for that call, the short spoken updates on running agent tasks, without touching the sound or any task. accepted is false without a running call, or for the microphone and sound without an attached browser. For those, true means sent to the browser, not confirmed.",
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
         action: {
-          enum: ['hang_up', 'microphone_off', 'sound_off', 'sound_on'],
+          enum: [
+            'hang_up',
+            'microphone_off',
+            'sound_off',
+            'sound_on',
+            'task_updates_off',
+            'task_updates_on',
+          ],
           description: 'What to do with the running call.',
         },
       },

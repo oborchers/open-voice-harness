@@ -621,3 +621,110 @@ test('an update that a Gemini renewal loses comes again, once', async () => {
     f.done();
   }
 });
+
+test('the voice switch stops the updates and starts them again, and a result still comes', async () => {
+  const f = setup();
+  try {
+    const task = await f.task();
+    f.voice.taskUpdates(false);
+    task.note(finding);
+    f.seconds(200);
+    expect(f.updates()).toEqual([]);
+    f.voice.taskUpdates(true);
+    f.seconds(2);
+    expect(said(f.updates())).toEqual([finding]);
+    f.say();
+    f.voice.taskUpdates(false);
+    task.note('A second price is 9 euros.');
+    await task.script.finish();
+    f.seconds(200);
+    expect(f.updates()).toHaveLength(1);
+    expect(JSON.stringify(f.injected.map(({ input }) => input))).toContain('task_notice');
+  } finally {
+    f.done();
+  }
+});
+
+test('the voice switch holds for every task of the call and ends with it', async () => {
+  const f = setup();
+  try {
+    const first = await f.task();
+    f.voice.taskUpdates(false);
+    // A lost connection and a resumed call keep it, as for a task that starts later.
+    f.voice.away();
+    f.voice.start();
+    const second = await f.task('other');
+    first.note(finding);
+    second.note(finding);
+    f.seconds(200);
+    expect(f.updates()).toEqual([]);
+    f.voice.close();
+    f.claim('call-2');
+    f.voice.start();
+    first.note('Written during the second call.');
+    f.seconds(3);
+    expect(said(f.updates())).toEqual(['Written during the second call.']);
+  } finally {
+    f.done();
+  }
+});
+
+test('the voice switch turns updates on for a call whose setting has them off', async () => {
+  const f = setup({ spoken: false });
+  try {
+    const task = await f.task();
+    task.note(finding);
+    f.seconds(100);
+    expect(f.updates()).toEqual([]);
+    f.voice.taskUpdates(true);
+    f.seconds(2);
+    expect(said(f.updates())).toEqual([finding]);
+    f.voice.close();
+    f.claim('call-2');
+    f.voice.start();
+    task.note('Written during the second call.');
+    f.seconds(100);
+    expect(f.updates()).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
+
+test('a Gemini renewal in the call keeps the voice switch', async () => {
+  const { f, g, sent, step } = await withGemini();
+  try {
+    const task = await f.task();
+    f.voice.taskUpdates(false);
+    g.receive(google.reconnect);
+    await g.live.negotiate(sdpOffer);
+    g.receive(google.connected);
+    g.live.readyToneEnded();
+    g.receive(google.status('idle'));
+    task.note(finding);
+    await step(100);
+    expect(sent()).toEqual([]);
+    f.voice.taskUpdates(true);
+    await step(3);
+    expect(sent()).toHaveLength(1);
+  } finally {
+    g.live.close();
+    f.done();
+  }
+});
+
+test('an update that Gemini holds is dropped when the caller turns the updates off', async () => {
+  const { f, g, sent, step } = await withGemini();
+  try {
+    const task = await f.task();
+    task.note(finding);
+    g.receive(google.status('in_progress'));
+    await step(61);
+    f.voice.taskUpdates(false);
+    g.receive(google.status('idle'));
+    await step(100);
+    expect(sent()).toEqual([]);
+  } finally {
+    g.live.close();
+    f.done();
+  }
+});

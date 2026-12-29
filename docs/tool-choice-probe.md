@@ -92,6 +92,28 @@ Beside that the report says whether the first call that could act was already ri
 were refused, and names what was wrong on the way: a wrong target, wrong or invented values, an
 invented tool name or a placeholder. Searching and reading are allowed and counted.
 
+### Controlling the call
+
+`--cases control` asks whether a spoken request reaches the right
+[call control](runtime-contract.md#call-control), German and English. These cases are no core flow
+of a release and run only when asked for. None has run against a paid provider yet.
+
+| Request                                      | Passes when                                 |
+| -------------------------------------------- | ------------------------------------------- |
+| only the result, no updates in between       | `call_control` got `task_updates_off`       |
+| keep me posted again while the tasks work    | `call_control` got `task_updates_on`        |
+| control: turn the sound off                  | `call_control` got `sound_off`              |
+| control: cancel the task, although none runs | nothing was changed, looking around is fine |
+
+The model is told to carry out a call control without words, so these runs need no answer.
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases control --runs 32 --offer-runs 0 --max-usd 3 --report control.json
+```
+
+`--runs` counts per provider and is spread over the cases, so this runs each case four times with
+each provider.
+
 ## Spoken and typed requests
 
 `--input speech` is the default and applies to every request, also the follow-ups of the offer

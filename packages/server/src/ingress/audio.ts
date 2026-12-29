@@ -20,6 +20,7 @@ import {
   recordStartFailure,
 } from './relay-output';
 import { VoiceRefresh } from './voice-refresh';
+import { isTaskUpdates } from './voice-task-progress';
 import { VoiceKeys } from './voice-keys';
 import { VoiceIdle } from './voice-idle';
 import { VoiceLimits } from './voice-limits';
@@ -199,6 +200,10 @@ export class VoiceRelay implements AudioRelay {
   }
   /** Acts on the running call. A spoken hang-up of the model lets its last words play first. */
   controlCall(action: CallControlInput['action'], spoken = false): boolean {
+    if (isTaskUpdates(action)) {
+      if (this.callActive) this.idle.taskUpdates(action === 'task_updates_on');
+      return this.callActive;
+    }
     if (action !== 'hang_up') {
       const key: AudioKey = { type: 'key', action };
       return this.channel.send(JSON.stringify(key));
@@ -211,7 +216,7 @@ export class VoiceRelay implements AudioRelay {
   /** A call control of the model itself, which therefore knows what it turned off. */
   modelControlCall(action: CallControlInput['action'], spoken: boolean): boolean {
     const accepted = this.controlCall(action, spoken);
-    if (accepted && action !== 'hang_up') this.keys.pressed(action);
+    if (accepted && action !== 'hang_up' && !isTaskUpdates(action)) this.keys.pressed(action);
     return accepted;
   }
   /** The model has the result of its call control, so a requested hang-up may take effect. */

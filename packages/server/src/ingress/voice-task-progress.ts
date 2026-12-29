@@ -1,5 +1,6 @@
 import { profileText, storedExternalEnvelope, type Store } from '@ovh/core';
 import type {
+  CallControlInput,
   LiveAdapter,
   LiveEvent,
   RuntimeConfig,
@@ -19,6 +20,13 @@ const lookMs = 1000;
 // Speech that starts later than this after a handoff answers something else.
 const replyMs = 15_000;
 const textLimit = 1500;
+
+type TaskUpdatesAction = Extract<CallControlInput['action'], `task_updates_${string}`>;
+
+/** The call control actions for the updates. They reach neither the browser nor its keys. */
+export function isTaskUpdates(action: CallControlInput['action']): action is TaskUpdatesAction {
+  return action === 'task_updates_off' || action === 'task_updates_on';
+}
 
 interface Update {
   taskId: TaskId;
@@ -53,6 +61,8 @@ function mark(task: Task, key: 'outputSettled' | 'outputVoided'): number {
  */
 export class VoiceTaskProgress {
   private call = '';
+  /** What the caller asked for in this call. It goes before the setting. */
+  private wanted: boolean | undefined;
   /** How far each task's text was handed to the model, or was already there when the call began. */
   private readonly known = new Map<TaskId, number>();
   private spokenAt = -Infinity;
@@ -79,6 +89,11 @@ export class VoiceTaskProgress {
     const updates = this.updates(now);
     if (updates.length) this.hand(updates, now);
   }
+  /** For the running call. A provider connection that is replaced within it keeps this. */
+  turn(on: boolean): void {
+    this.begin();
+    this.wanted = on;
+  }
   event(event: LiveEvent): void {
     const prepared = this.prepared;
     if (event.type === 'injectSent') {
@@ -102,6 +117,7 @@ export class VoiceTaskProgress {
     const call = store.voice.callId(sessionId);
     if (call === this.call) return;
     this.call = call;
+    this.wanted = undefined;
     this.known.clear();
     this.spokenAt = this.handedAt = -Infinity;
     this.waitUntil = this.replyUntil = 0;
@@ -122,9 +138,8 @@ export class VoiceTaskProgress {
   private allowed(): boolean {
     const { live, profile } = this.options;
     const settings = profile.live.adapters?.[profile.live.adapter ?? ''];
-    return (
-      settings?.taskUpdatesSpoken !== false && live.capabilities.contextInjection !== 'unsupported'
-    );
+    const spoken = this.wanted ?? settings?.taskUpdatesSpoken !== false;
+    return spoken && live.capabilities.contextInjection !== 'unsupported';
   }
   private generation(): number {
     return this.options.store.session(this.options.sessionId).providerGen;

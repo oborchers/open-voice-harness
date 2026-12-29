@@ -5852,7 +5852,14 @@
       "additionalProperties": false,
       "properties": {
         "action": {
-          "enum": ["hang_up", "microphone_off", "sound_off", "sound_on"],
+          "enum": [
+            "hang_up",
+            "microphone_off",
+            "sound_off",
+            "sound_on",
+            "task_updates_off",
+            "task_updates_on"
+          ],
           "description": "What to do with the running call."
         }
       },
@@ -5864,7 +5871,7 @@
       "properties": {
         "accepted": {
           "type": "boolean",
-          "description": "False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it."
+          "description": "False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it. Task updates need a running call only."
         }
       },
       "required": ["accepted"]
@@ -13687,7 +13694,7 @@
     "call_control": {
       "effect": "write",
       "input": "CallControlInput",
-      "description": "Control the running call, only when the caller clearly asks for it now. Do it at once, without announcing or confirming it. hang_up ends the call once you have finished speaking. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button. sound_off silences your voice until sound_on or the button restores it. A request to mute the caller means microphone_off, a request that you be silent means sound_off. accepted false means nothing happened."
+      "description": "Control the running call, only when the caller clearly asks for it now. Do it at once, without announcing or confirming it. hang_up ends the call once you have finished speaking. Never use it because a topic is finished, or because the caller says thanks or goodbye to someone else. microphone_off turns off the caller's microphone, and only the caller can turn it on again with the button. sound_off silences your voice until sound_on or the button restores it. task_updates_off stops, for this call, the short updates that you give on your own while agent tasks run, when the caller wants only the result or no interim updates. task_updates_on turns them on again, also when the settings have them off. Both change these updates alone: your voice stays on, results, questions and problems still come, and every task keeps running. A request to mute the caller means microphone_off, a request that you be silent altogether means sound_off, and a request to stop or cancel a task is no call control. accepted false means nothing happened."
     }
   },
   "x-typed-tools": {
@@ -13733,7 +13740,7 @@
     },
     "call_control": {
       "input": "CallControlInput",
-      "description": "Control the running call of the selected conversation, only when the user asked for it. hang_up ends it. microphone_off turns off the user's microphone, which cannot be turned on again from here. sound_off and sound_on turn the voice playback off and on. accepted is false without a running call, or for the microphone and sound without an attached browser. For those, true means sent to the browser, not confirmed."
+      "description": "Control the running call of the selected conversation, only when the user asked for it. hang_up ends it. microphone_off turns off the user's microphone, which cannot be turned on again from here. sound_off and sound_on turn the voice playback off and on. task_updates_off and task_updates_on stop and start, for that call, the short spoken updates on running agent tasks, without touching the sound or any task. accepted is false without a running call, or for the microphone and sound without an attached browser. For those, true means sent to the browser, not confirmed."
     },
     "notify": {
       "input": "McpNotifyInput",

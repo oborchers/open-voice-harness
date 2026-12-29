@@ -95,6 +95,41 @@ test('call keys go to the attached browser and report whether it took them', () 
   f.done();
 });
 
+test('the task updates switch needs a running call and reaches no browser', () => {
+  const f = fixture();
+  expect(f.relay.controlCall('task_updates_off')).toBe(false);
+  const browser = f.client();
+  f.hello(browser);
+  const before = browser.sent.length;
+  for (const action of ['task_updates_off', 'task_updates_on'] as const) {
+    expect(f.relay.controlCall(action)).toBe(true);
+    expect(f.relay.modelControlCall(action, true)).toBe(true);
+  }
+  expect(browser.sent).toHaveLength(before);
+  // Without a browser the call still runs, and the switch needs none.
+  f.relay.detach(browser.link);
+  expect(f.relay.controlCall('task_updates_off')).toBe(true);
+  f.relay.controlCall('hang_up');
+  expect(f.relay.modelControlCall('task_updates_on', true)).toBe(false);
+  f.done();
+});
+
+test('the task updates switch leaves what the model knows about its keys', async () => {
+  const f = call();
+  f.relay.modelControlCall('sound_off', true);
+  f.relay.modelControlCall('task_updates_off', true);
+  f.relay.modelControlCall('task_updates_on', true);
+  f.injected.length = 0;
+  const report = (off: boolean) =>
+    f.relay.receive(f.browser.link, JSON.stringify({ type: 'sound', off, ...f.generations() }));
+  report(true);
+  report(false);
+  await Promise.resolve();
+  // The model is still told that the sound it turned off is on again.
+  expect(JSON.stringify(f.injected)).toContain('Your voice is on again');
+  f.done();
+});
+
 test('a spoken hang-up waits for the tool result and for the device to finish playing', () => {
   const f = call();
   f.playing(true);

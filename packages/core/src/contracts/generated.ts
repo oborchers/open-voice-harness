@@ -4159,7 +4159,7 @@ export interface CallControlInput {
   /**
    * What to do with the running call.
    */
-  action: "hang_up" | "microphone_off" | "sound_off" | "sound_on";
+  action: "hang_up" | "microphone_off" | "sound_off" | "sound_on" | "task_updates_off" | "task_updates_on";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4167,7 +4167,7 @@ export interface CallControlInput {
  */
 export interface CallControlResult {
   /**
-   * False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it.
+   * False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it. Task updates need a running call only.
    */
   accepted: boolean;
 }

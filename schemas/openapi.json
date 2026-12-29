@@ -18837,7 +18837,9 @@
               "hang_up",
               "microphone_off",
               "sound_off",
-              "sound_on"
+              "sound_on",
+              "task_updates_off",
+              "task_updates_on"
             ],
             "description": "What to do with the running call."
           }
@@ -18852,7 +18854,7 @@
         "properties": {
           "accepted": {
             "type": "boolean",
-            "description": "False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it."
+            "description": "False without a running call, or for a key without an attached browser. For a key, true means it was sent to the browser, not that the browser confirmed it. Task updates need a running call only."
           }
         },
         "required": [
