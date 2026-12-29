@@ -186,7 +186,7 @@ export class AttentionPlayback {
   }
 }
 
-function isSpeech(event: LiveEvent): boolean {
+export function isSpeech(event: LiveEvent): boolean {
   return (
     event.type === 'outputStarted' ||
     event.type === 'outputActivity' ||

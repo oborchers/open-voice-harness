@@ -2031,6 +2031,10 @@ export interface AdapterProfile {
    * Deliver notices and questions received between calls at the start of the next call in their conversation. Defaults to true. Off keeps them available on request. Internal results remain on request.
    */
   betweenCallMessagesSpoken?: boolean;
+  /**
+   * In a running call, say in one sentence at a pause what a running agent task has found. Defaults to true.
+   */
+  taskUpdatesSpoken?: boolean;
   options?: {
     [k: string]: JsonValue;
   };
@@ -3641,6 +3645,10 @@ export interface AgentToolActivity {
   status: "pending" | "in_progress" | "completed" | "failed";
   failureReason?: string;
   isSubagent: boolean;
+  /**
+   * A subagent of the task made this call.
+   */
+  nested?: boolean;
   name?: string;
   background?: boolean;
 }

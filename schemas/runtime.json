@@ -7529,6 +7529,10 @@
         "isSubagent": {
           "type": "boolean"
         },
+        "nested": {
+          "type": "boolean",
+          "description": "A subagent of the task made this call."
+        },
         "name": {
           "type": "string",
           "maxLength": 200
@@ -11283,6 +11287,10 @@
         "betweenCallMessagesSpoken": {
           "type": "boolean",
           "description": "Deliver notices and questions received between calls at the start of the next call in their conversation. Defaults to true. Off keeps them available on request. Internal results remain on request."
+        },
+        "taskUpdatesSpoken": {
+          "type": "boolean",
+          "description": "In a running call, say in one sentence at a pause what a running agent task has found. Defaults to true."
         },
         "options": {
           "type": "object",

@@ -16,6 +16,7 @@ import { choiceFields } from './model-choice';
 import {
   eventState,
   freshness,
+  interimMarks,
   observedState,
   protectedState,
   startLoss,
@@ -184,6 +185,7 @@ export abstract class TaskLifecycle {
       ...usageFields(event),
       ...choiceFields(event),
       ...activityData(event),
+      ...interimMarks(task, event),
       ...(startLoss(task, event)
         ? { startError: event.rejectionMessage ?? this.ports.startFailure }
         : {}),

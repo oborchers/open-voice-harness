@@ -6943,6 +6943,7 @@ test('the working sound switch is off and inactive while call sounds are off', a
 function withMissedNotices(
   app: Fakes,
   mode: 'listed' | 'unlisted' | 'selected-missing' = 'listed',
+  key: 'betweenCallMessagesSpoken' | 'taskUpdatesSpoken' = 'betweenCallMessagesSpoken',
 ) {
   const fixture = reasoningFixture(app);
   const read = app.ports.api.liveSettings.bind(app.ports.api);
@@ -6961,16 +6962,16 @@ function withMissedNotices(
                 settings: [
                   ...item.descriptor.settings,
                   {
-                    key: 'betweenCallMessagesSpoken',
-                    label: 'Read messages received between calls',
+                    key,
+                    label: key,
                     kind: 'boolean' as const,
                     writable: 'browser' as const,
                     default: true,
                   },
                 ],
               },
-              defaults: { ...item.defaults, betweenCallMessagesSpoken: true },
-              values: { betweenCallMessagesSpoken: true, ...item.values },
+              defaults: { ...item.defaults, [key]: true },
+              values: { [key]: true, ...item.values },
             }
           : item,
       ),
@@ -6992,6 +6993,18 @@ test('the call panel offers the missed notices switch, saves a change and drops 
   expect(saves.at(-1)!.adapters!['gpt-live']!.values).toEqual({ betweenCallMessagesSpoken: false });
   await push(() => missedSwitch()!.click());
   expect(saves.at(-1)!.adapters!['gpt-live']!.values).toEqual({});
+});
+
+test('the call panel offers the task updates switch and saves a change', async () => {
+  const app = fakes();
+  const { saves } = withMissedNotices(app, 'listed', 'taskUpdatesSpoken');
+  await render(app);
+  await click('Model and reasoning');
+  const toggle = () => labelledSwitch('Task updates');
+  expect(toggle()!.getAttribute('aria-checked')).toBe('true');
+  expect(page()).toContain('Say in one sentence what a running agent has found.');
+  await push(() => toggle()!.click());
+  expect(saves.at(-1)!.adapters!['gpt-live']!.values).toEqual({ taskUpdatesSpoken: false });
 });
 
 test('the missed notices switch is hidden when the adapter lacks it or the selected adapter is not listed', async () => {

@@ -1,5 +1,5 @@
 import { gptVoices } from './gpt-voices';
-import { betweenCallMessagesSpoken } from './adapter-settings';
+import { betweenCallMessagesSpoken, taskUpdatesSpoken } from './adapter-settings';
 import { defaultResponsesModel, responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
@@ -122,7 +122,7 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   configVersion: 1,
   protocolRevision: fakeLiveCapabilities.protocolRevision,
   interruption: { sources: [], manualStop: 'unsupported' },
-  settings: [betweenCallMessagesSpoken, sessionTime, costLimit],
+  settings: [betweenCallMessagesSpoken, taskUpdatesSpoken, sessionTime, costLimit],
   secrets: [],
   tools: { modes: ['none'], hostedTools: [] },
   // The fake adapter retains the complete envelope in memory.
@@ -220,6 +220,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
         'Controls how readily your device detects speech for local playback interruption.',
     },
     betweenCallMessagesSpoken,
+    taskUpdatesSpoken,
     sessionTime,
     costLimit,
     {
@@ -286,6 +287,7 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
       group: 'detection',
     },
     betweenCallMessagesSpoken,
+    taskUpdatesSpoken,
     sessionTime,
     costLimit,
     {

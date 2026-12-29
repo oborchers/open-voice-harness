@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The assistant says what a running agent has found
+
+- In a running call, a long agent task no longer stays quiet until its result. After about a minute, the assistant says at a pause, in one sentence, what the agent has found so far. After such a sentence it waits at least two minutes. It never says the final answer early and never starts a call.
+- The switch **Task updates** in the model panel turns this off. The setting `taskUpdatesSpoken` is on by default and applies from the next call. See [updates while a task runs](docs/backchannel.md#updates-while-a-task-runs).
+- Each update is extra text for the voice model, about 600 tokens at most. A running call bills it like other context.
+- **Going back:** an older OVH refuses a profile or browser setting that names `taskUpdatesSpoken`, and a task activity that marks a call of a subagent.
+
 ### Agents start without servers they cannot use, and a failed tool says why
 
 - Your own agents no longer get MCP servers with `oauth = true`. OVH keeps that sign-in, so the start of such a server only failed. An agent that needs one has its own setup and sign-in.

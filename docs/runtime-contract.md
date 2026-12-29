@@ -2898,7 +2898,8 @@ and a pause follows. That pause ends it, accepted if the model acknowledged it a
 A rejected provider command (an `error` event) or a response
 that fails, is cancelled or ends incomplete ends the attempt at once. There is no
 timer. A model that stays silent without reporting an error is freed by the user's next speech,
-hangup or a closed connection. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
+hangup or a closed connection. An [update about a running agent task](backchannel.md#updates-while-a-task-runs)
+is no message and holds no queue. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
 explicit profile tool allowlist to make them available to voice. For receipt recovery, the owning integration must declare `idempotency_keys` in
 its server configuration. This maps each eligible tool name to its string key
 argument. The declaration guarantees that identical arguments with the same

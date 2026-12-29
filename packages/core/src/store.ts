@@ -263,6 +263,9 @@ export class Store {
   hasWorkingTasks(id: SessionId): boolean {
     return this.taskQueries.hasWorkingTasks(id);
   }
+  openTasks(id: SessionId): Snapshot['tasks'] {
+    return this.taskQueries.openTasks(id);
+  }
   pendingDelivery(id: SessionId): Attempt[] {
     return this.messageQueries.pendingDelivery(id);
   }
@@ -341,7 +344,7 @@ export class Store {
     return this.db.transaction(() => ({
       session: this.session(id),
       ...(artifact() ? { artifact: artifact()! } : {}),
-      tasks: this.taskQueries.openTasks(id),
+      tasks: this.openTasks(id),
       requests: this.openRequests(id),
       messages: this.messages(id, 'queued').filter((message) => noticeIsCurrent(message, now)),
       ...(includeTyped

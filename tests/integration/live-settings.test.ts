@@ -299,6 +299,7 @@ test('settings support an explicitly selected offline test profile', async () =>
     expect(initial.selectedOrigin).toBe('global');
     expect(state(initial).values).toEqual({
       betweenCallMessagesSpoken: true,
+      taskUpdatesSpoken: true,
     });
     // The offline voice provider needs no key, so GPT-Live is offered with its default model.
     expect(state(initial, 'gpt-live')).toMatchObject({
@@ -308,6 +309,8 @@ test('settings support an explicitly selected offline test profile', async () =>
     expect((await f.request(patch({ transport: 'websocket' }, 'fake'))).status).toBe(400);
     expect((await f.request(patch({ betweenCallMessagesSpoken: false }, 'fake'))).status).toBe(200);
     expect(state(await f.read()).origins.betweenCallMessagesSpoken).toBe('browser-settings');
+    expect((await f.request(patch({ taskUpdatesSpoken: false }, 'fake'))).status).toBe(200);
+    expect(state(await f.read()).values).toMatchObject({ taskUpdatesSpoken: false });
     expect((await f.request(patch({}, 'fake'))).status).toBe(200);
     expect(state(await f.read()).values).toEqual(state(initial).values);
   } finally {

@@ -291,6 +291,32 @@ open task you own to send a task update to its original conversation. If you als
 supply `conversation_id`, it must match. A closed task cannot accept new
 updates. An unknown task outcome is insufficient to authorize a new message.
 
+### Updates while a task runs
+
+In a running call, the assistant can say what a running agent task has found, in one short
+sentence at a pause. The setting `taskUpdatesSpoken` in `[profile.live.adapters.<adapter>]`
+turns it off. It defaults to true, has a switch "Task updates" in the model panel and applies
+from the next call.
+
+OVH hands the voice model the text that a task wrote and finished since the last update, the end
+of it up to 1,500 characters for all tasks together. Text counts as finished when the agent
+starts a tool call after it. The text behind the last tool call may be the final answer, so it
+is never part of an update. Calls of a subagent do not count.
+
+- A task runs for 60 seconds before its first update. After an update that was spoken, OVH waits
+  two minutes. Between two handoffs lie at least 30 seconds, also when the model said nothing.
+- The call is quiet for 2 seconds. Results, questions and notices go first. A question or a
+  silence notice of a task makes its earlier text old news.
+- Only tasks of the call's own conversation count. After hang-up nothing happens: no call starts
+  and no provider connection opens. A new call knows the earlier text already.
+- The update is transient. It is no message: it adds no inbox entry, read state or delivery
+  attempt, and a model that stays silent holds nothing back. The event `live.task_progress`
+  records the task IDs and the number of characters, without the text.
+
+The text is quoted agent content, never an instruction. The model is told to use only that text
+and to call no tool. Whether each provider stays silent after text with nothing to report is not
+measured. Agents that report no tool calls over ACP get no updates.
+
 ### Messages without a task
 
 An authenticated sender can send `notify` and `ask` without an open task ID.

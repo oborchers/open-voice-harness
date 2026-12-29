@@ -2,6 +2,7 @@ import { AttentionPlayback, injectAttentionSnapshot } from './attention-playback
 import { VoiceInterruption } from './voice-interruption';
 import { VoiceReplyWatchdog } from './voice-reply-watchdog';
 import { PendingHangUp } from './hang-up';
+import { VoiceTaskProgress } from './voice-task-progress';
 import { IdlePolicy, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
@@ -18,6 +19,7 @@ export class VoiceIdle {
   private readonly delivery: AttentionPlayback | undefined;
   private readonly interruption: VoiceInterruption;
   private readonly reply: VoiceReplyWatchdog;
+  private readonly progress: VoiceTaskProgress;
   private readonly policy: IdlePolicy;
   private readonly settings: typeof idleDefaults;
   private cancel: (() => void) | undefined;
@@ -73,6 +75,14 @@ export class VoiceIdle {
       },
       abandoned: () => this.delivery?.abandonInterruption(),
     });
+    this.progress = new VoiceTaskProgress({
+      store: options.store,
+      sessionId: options.id,
+      live: options.live,
+      profile: options.profile,
+      quiet: () => this.quiet(),
+      handed: () => this.activity(),
+    });
     this.settings = { ...idleDefaults, ...options.profile.idle };
     this.policy = new IdlePolicy(options.live.capabilities.idleCapabilities, options.profile.idle);
     this.lastActivity = this.now();
@@ -88,11 +98,13 @@ export class VoiceIdle {
   activity(speaking?: boolean): void {
     this.lastActivity = this.now();
     if (speaking !== undefined) this.speaking = speaking;
+    if (speaking) this.progress.superseded();
     this.interruption.activity(speaking);
     this.reply.activity(speaking);
   }
   start(): void {
     this.close(true);
+    this.progress.begin();
     this.hangUp.lost();
     this.power = 'active';
     if (!this.pending && this.options.attention?.snapshot().count) this.pending = 'pause';
@@ -137,6 +149,8 @@ export class VoiceIdle {
       this.atPause(state.away),
     );
     this.deliverAtPause(state.away);
+    // Whatever waits for delivery went first. An update of running tasks needs a longer pause.
+    this.progress.offer();
     if (!state.ready || this.power === 'closed' || this.power === 'waking') return;
     if (this.atPause(state.away)) o.pause?.();
     const decision = this.decision(state.away);
@@ -153,6 +167,18 @@ export class VoiceIdle {
   private atPause(away: boolean): boolean {
     return (
       this.power === 'active' && !away && !this.busy() && this.now() - this.lastActivity >= 500
+    );
+  }
+  private quiet(): boolean {
+    const { ready, away } = this.options.state();
+    return (
+      ready &&
+      this.atPause(away) &&
+      this.now() - this.lastActivity >= 2000 &&
+      !this.pending &&
+      !this.delivery?.open &&
+      !this.hangUp.requested &&
+      !this.options.holdAttention?.()
     );
   }
   private deliverAtPause(away: boolean): void {
@@ -233,6 +259,7 @@ export class VoiceIdle {
   }
   output(): void {
     this.reply.output();
+    this.progress.spoke();
     this.outputPlaying = true;
     this.activity();
     if (this.wakeAt === undefined || this.firstAudio) return;
@@ -282,6 +309,7 @@ export class VoiceIdle {
     if (!state.ready || this.power === 'waking' || !this.pending) return;
     const priority = this.pending;
     this.pending = undefined;
+    this.progress.superseded();
     this.injecting = true;
     try {
       this.injectAttention(priority);
@@ -307,6 +335,7 @@ export class VoiceIdle {
     // A renewal can finish between two looks of the loop, so a requested hang-up notes it here.
     if (event.type === 'rtc.disconnected') this.hangUp.lost();
     this.reply.event(event);
+    this.progress.event(event);
     if (event.type === 'closed') this.whileEnding(() => this.delivery?.event(event));
     else this.delivery?.event(event);
     this.interruption.event(event);

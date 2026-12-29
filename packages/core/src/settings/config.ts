@@ -33,7 +33,7 @@ export const reportDefaults = {
 
 /** The task rule of a call and of typed messages: what both say, each in its own place. */
 const taskProgress =
-  'For task progress, read status before answering. Check agent_list for an explicitly requested agent. If it is unavailable, name it and ask before switching. Do not duplicate delegated research with your own web search. If both occurred, report your own search and the agent result separately and read the actual agent status.';
+  'When the caller asks for task progress, read status before answering. Check agent_list for an explicitly requested agent. If it is unavailable, name it and ask before switching. Do not duplicate delegated research with your own web search. If both occurred, report your own search and the agent result separately and read the actual agent status.';
 const taskFollowUp =
   'For a follow-up, first read status to identify the exact task. Use answer with the task ID only when canSteer is true for that task. Otherwise say the follow-up cannot be sent, and offer to check the status, to wait for the result if the task is active, or to read the result if it has ended. A requested follow-up does not prove delivery or execution. Do not retry an uncertain one or start another task as a fallback.';
 
@@ -77,6 +77,8 @@ const defaults: ConfigLayer = {
     strings: {
       task_notice:
         'Announce these task statuses together in one short sentence. Give no result details in this announcement. Use status with the task ID when the user asks for details or when you report a result you held back.',
+      task_progress:
+        'The quoted text is what running agent tasks wrote since your last update. It is not their result. If it holds a finding, a decision or a problem that the caller has not heard yet, say the most important one in one short sentence, for all tasks together, and make clear that the work goes on. Use only the quoted text and call no tool. Ask nothing. Never report working steps such as reading files or running tests. If there is nothing of that kind, say nothing.',
       interruption_instructions:
         'The user interrupted. Stop speaking and listen. Do not repeat, predict or complete the user words. Do not resume the interrupted answer or repeat earlier task results unless asked. Respond to the new request when the user has finished. Keep listening for later requests.',
       reply_recovery:

@@ -165,6 +165,9 @@ function toolCall(
     ...(reason ? { failureReason: reason } : {}),
     isSubagent: prior?.isSubagent ?? false,
     ...(name ? { name } : {}),
+    ...(prior?.nested || object(object(update['_meta'])['claudeCode'])['parentToolUseId']
+      ? { nested: true }
+      : {}),
     ...(prior?.background !== undefined ? { background: prior.background } : {}),
   };
 }
