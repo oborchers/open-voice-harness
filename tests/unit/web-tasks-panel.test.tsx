@@ -18,13 +18,7 @@ const { Tooltip } = (await import(tooltips)) as {
 };
 afterAll(unregisterDom);
 
-test('a task card lists the follow-ups with their text, time and state', async () => {
-  const running = task('running');
-  const time = '2026-01-01T09:30:00.000Z';
-  running.data.followUps = [
-    { time, outcome: 'accepted', text: 'Skip the tests' },
-    { time, outcome: 'rejected', text: 'And the docs' },
-  ];
+async function panel(shown: ReturnType<typeof task>) {
   const node = document.body.appendChild(document.createElement('div'));
   const root = createRoot(node);
   await act(async () => {
@@ -32,7 +26,7 @@ test('a task card lists the follow-ups with their text, time and state', async (
       <Tooltip.Provider>
         <TasksPanel
           narrow={false}
-          board={taskBoard({ [running.id]: running }, {})}
+          board={taskBoard({ [shown.id]: shown }, {})}
           every={() => () => {}}
           answer={undefined}
           close={() => {}}
@@ -56,10 +50,63 @@ test('a task card lists the follow-ups with their text, time and state', async (
     );
     await Promise.resolve();
   });
+  const close = async () => {
+    await act(() => Promise.resolve(root.unmount()));
+    node.remove();
+  };
+  return { node, close };
+}
+
+test('a task card lists the follow-ups with their text, time and state', async () => {
+  const running = task('running');
+  const time = '2026-01-01T09:30:00.000Z';
+  running.data.followUps = [
+    { time, outcome: 'accepted', text: 'Skip the tests' },
+    { time, outcome: 'rejected', text: 'And the docs' },
+  ];
+  const { node, close } = await panel(running);
   const shown = node.textContent;
   for (const part of ['Follow-ups', 'Skip the tests', 'Sent', 'And the docs', 'Not accepted'])
     expect(shown).toContain(part);
   expect([...node.querySelectorAll('time')].map((entry) => entry.dateTime)).toEqual([time, time]);
-  await act(() => Promise.resolve(root.unmount()));
-  node.remove();
+  await close();
+});
+
+test('a failed start of a subagent keeps its reason in the tool list', () => {
+  const running = task('running');
+  Object.assign(running.data.activity!, {
+    toolCalls: [
+      { toolCallId: 'a', title: 'Child', status: 'completed', isSubagent: true },
+      {
+        toolCallId: 'b',
+        title: 'Other child',
+        status: 'failed',
+        isSubagent: true,
+        failureReason: 'No model available',
+      },
+    ],
+  });
+  const [view] = taskBoard({ a: running }, {}).tasks;
+  expect(view!.tools).toMatchObject([{ title: 'Other child', reason: 'No model available' }]);
+});
+
+test('a failed tool of an agent shows its reason under its name', async () => {
+  const running = task('running');
+  Object.assign(running.data.activity!, {
+    toolCalls: [
+      {
+        toolCallId: 'start',
+        title: 'mcp__example__startup',
+        kind: 'other',
+        status: 'failed',
+        failureReason: 'The example MCP server is not logged in',
+      },
+    ],
+  });
+  const { node, close } = await panel(running);
+  expect(node.textContent).toContain(
+    'mcp__example__startupThe example MCP server is not logged in',
+  );
+  expect(node.textContent).toContain('Failed');
+  await close();
 });

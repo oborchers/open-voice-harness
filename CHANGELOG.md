@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Agents start without servers they cannot use, and a failed tool says why
+
+- Your own agents no longer get MCP servers with `oauth = true`. OVH keeps that sign-in, so the start of such a server only failed. An agent that needs one has its own setup and sign-in.
+- Under a failed tool of an agent, Tasks now shows the reason the agent reported, up to 240 characters. The live model gets it too, up to 120.
+- **Going back:** an older OVH refuses a task activity that carries such a reason.
+
 ### Browser tests make no sound
 
 - The browsers of the tests, the screenshot and the live probes no longer reach the speaker of the computer they run on. They come from `tests/browser/engines.ts`, and the check rejects any other launch.

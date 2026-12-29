@@ -42,6 +42,10 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - **Running session:** an agent that OVH does not start. Its page has no model or key. It says in one sentence that a resting session takes a task only at its next input, warns about a session without permission prompts, and has "Create token" (then "Replace token" and "Revoke token") with the plugin steps, which there also install the session hooks and name the command that lets a session take tasks. While a task waits or runs there, "Remove" is inactive and one line under it says why and how to end the task.
 - Under the model is "Key": one row per variable with its name and "Set", "Not set" or "Missing", then "Set key" or "Change key" and "Remove key", which is inactive while nothing is stored. A value is never shown again. Removing asks first. One line says when a stored sign-in of the agent wins, and one when a missing key stops its tasks. "Other variable" appears only at the server.
 
+### Tools of an agent
+
+- A failed tool shows the agent's reason in muted text under its name, inside the open task. No further control.
+
 ### Tasks for a running session
 
 - A task that waits reads "Waits for your session" with "Since" and the time, not "Queued". An expired wait reads "Not picked up", a lost outcome "Outcome unknown", each with one line on what it means.

@@ -73,6 +73,10 @@ The activity projection follows the official ACP v1
 This client does not advertise the optional identified-plan capability, so
 adapters use legacy `plan` checklists. Unknown extensions remain unclaimed.
 
+A failed tool call keeps the text of its `content` as `failureReason`, masked like
+other activity text and cut at 240 characters. The short `status` of the live
+model cuts it at 120. Content of other calls does not enter the activity.
+
 | Adapter | Subagent evidence | Plan evidence |
 | --- | --- | --- |
 | Claude Code, `@agentclientprotocol/claude-agent-acp` 0.117.1 | Exact `name: Task` or `Agent`, also `_meta.claudeCode.toolName` on updates. A background launch retains `run_in_background` as a boolean. Completing that launch does not complete the child. | `TodoWrite` and task checklist operations emit whole `plan` snapshots. |

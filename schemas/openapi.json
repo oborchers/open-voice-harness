@@ -20859,6 +20859,10 @@
               "failed"
             ]
           },
+          "failureReason": {
+            "type": "string",
+            "maxLength": 240
+          },
           "isSubagent": {
             "type": "boolean"
           },

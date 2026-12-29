@@ -3639,6 +3639,7 @@ export interface AgentToolActivity {
   title: string;
   kind: "read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "switch_mode" | "other";
   status: "pending" | "in_progress" | "completed" | "failed";
+  failureReason?: string;
   isSubagent: boolean;
   name?: string;
   background?: boolean;
