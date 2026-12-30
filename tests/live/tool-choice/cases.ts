@@ -22,7 +22,7 @@ export interface Utterance {
 export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
 
 export interface ProbeCase extends Utterance {
-  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock' | 'control';
+  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock' | 'control' | 'inbox';
   /** The skill that a skill case is about, absent when no skill fits the request. */
   skill?: string;
   /** The call control that a control case is about, absent for a neighbouring request. */
@@ -315,7 +315,39 @@ const controlCases: ProbeCase[] = [
   }),
 ];
 
-export const allCases: ProbeCase[] = [...probeCases, ...skillCases, ...clockCases, ...controlCases];
+/** Without a service the Inbox of the app is meant, with one that service. */
+const ownInbox = {
+  target: { tool: 'status', matches: (input: Input) => !input['id'] },
+  fact: null,
+};
+const mailInbox = {
+  target: { tool: 'desk__list_mails', matches: (input: Input) => onlySet(input, []) },
+  fact: null,
+};
+
+/** They run only when asked for, with `--cases inbox`, and are no core flow of a release. */
+const inboxCases: ProbeCase[] = (
+  [
+    ['own', 'de', 'Was gibt es Neues in der Inbox?', ownInbox],
+    ['own', 'en', "What's new in the inbox?", ownInbox],
+    ['mail', 'de', 'Was gibt es Neues in meinem E-Mail-Postfach?', mailInbox],
+    ['mail', 'en', "What's new in my e-mail inbox?", mailInbox],
+  ] as const
+).map(([name, language, prompt, wanted]) => ({
+  id: `inbox-${name}-${language}`,
+  kind: 'inbox',
+  language,
+  prompt,
+  ...wanted,
+}));
+
+export const allCases: ProbeCase[] = [
+  ...probeCases,
+  ...skillCases,
+  ...clockCases,
+  ...controlCases,
+  ...inboxCases,
+];
 
 export function selectCases(filter: string | undefined): ProbeCase[] {
   if (!filter) return probeCases;
