@@ -57,6 +57,8 @@ async function liveEvent(
   else if (event.type === 'error') await c.finish('lost');
 }
 function peerGone(c: ClientContext, type: 'rtc.disconnected' | 'rtc.close_requested'): void {
+  // Before the device closes its peer, which reports that the voice stopped.
+  c.done.interrupt();
   if (type === 'rtc.close_requested') {
     c.rtcReady = false;
     c.device?.disconnect?.();
@@ -116,6 +118,7 @@ function connectionNotice(c: ClientContext, event: AudioSignal): boolean {
 function recover(c: ClientContext): void {
   c.providerReady = false;
   c.working.interrupt();
+  c.done.interrupt();
   c.reconnecting = true;
   if (c.phase !== 'waking') c.phase = 'reconnecting';
   c.ports.status('reconnecting');
@@ -125,6 +128,7 @@ async function generation(c: ClientContext, event: AudioSignal, token: number): 
     c.rtcReady = false;
     c.providerReady = false;
     c.working.interrupt();
+    c.done.interrupt();
     c.startup.newProvider();
     c.ports.context?.(undefined);
     c.exchange?.reset();

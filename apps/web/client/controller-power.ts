@@ -10,6 +10,7 @@ export function power(c: ClientContext, state: string): void {
   c.ports.status(state);
 }
 function idlePower(c: ClientContext, state: string): void {
+  c.done.interrupt();
   c.output(false);
   c.working.interrupt();
   if (state === 'closed') {

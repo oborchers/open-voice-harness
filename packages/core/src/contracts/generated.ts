@@ -3265,7 +3265,7 @@ export interface AudioWork {
   active: boolean;
 }
 /**
- * A tool call of this voice call that does not only read, or a task of an own agent, is confirmed as passed on. The client plays the done sound. Sent once per call, never for a later answer.
+ * A call of this voice call to an MCP tool without readOnlyHint true, or a task of an own agent, is confirmed as passed on. The client plays the done sound. Sent once per call, never for a later answer.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioDone".

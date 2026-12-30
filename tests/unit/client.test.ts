@@ -1820,6 +1820,33 @@ test('a done signal plays its sound at the next pause and a lost link drops it',
   await f.client.finish();
 });
 
+test('a done sound that waits for a pause is dropped when the provider is lost', async () => {
+  for (const loss of [
+    { type: 'connection', reason: 'reconnecting', providerGen: 1 },
+    { type: 'rtc.disconnected', providerGen: 1 },
+    { type: 'rtc.close_requested', providerGen: 1 },
+    { type: 'connection', reason: 'power', power: 'standby', providerGen: 1 },
+  ]) {
+    const f = await workingCall();
+    const playing = (value: boolean) =>
+      f.audio.control!({
+        type: 'media_output',
+        clientGen: 1,
+        providerGen: 1,
+        playbackEpoch: 1,
+        time: 0,
+        playing: value,
+      });
+    playing(true);
+    f.send({ type: 'done' });
+    f.send(loss);
+    await settle();
+    playing(false);
+    expect(f.plays).not.toContain('done');
+    await f.client.finish();
+  }
+});
+
 test('a work signal plays the tone after the delay and its result ends it', async () => {
   const f = await workingCall();
   f.work(true);

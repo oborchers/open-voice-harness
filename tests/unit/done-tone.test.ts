@@ -7,12 +7,14 @@ function fixture() {
   const now = () => Date.parse(time.clock.now());
   const start = now();
   const plays: number[] = [];
+  const state = { ready: true };
   const tone = new DoneTone({
     scheduler: time.scheduler,
     now,
+    ready: () => state.ready,
     play: () => plays.push((now() - start) / 1000),
   });
-  return { time, tone, plays };
+  return { time, tone, plays, state };
 }
 
 test('confirmations within two seconds are one sound, a later one sounds again', () => {
@@ -59,6 +61,18 @@ test('a sound that finds no pause within five seconds is dropped', () => {
   f.time.advance(5000);
   f.tone.model(false);
   expect(f.plays).toEqual([]);
+});
+
+test('a call that is not ready neither sounds nor keeps a waiting sound', () => {
+  const f = fixture();
+  f.tone.model(true);
+  f.tone.confirm();
+  f.state.ready = false;
+  f.tone.model(false);
+  f.state.ready = true;
+  f.tone.model(false);
+  expect(f.plays).toEqual([]);
+  expect(f.time.pending).toBe(0);
 });
 
 test('a reset forgets a waiting sound and the last one', () => {

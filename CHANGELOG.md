@@ -4,8 +4,8 @@
 
 ### A short sound says that your request was passed on
 
-- After success the voice stays silent. In a call, OVH now plays two short rising notes once something is confirmed as passed on: a tool of an MCP server that does not only read, or a task for your own agent.
-- A failure, an unknown outcome and reading tools make no such sound, and neither does the later answer. See [done sound](docs/runtime-contract.md#done-sound).
+- After success the voice stays silent. In a call, OVH now plays two short rising notes once something is confirmed as passed on: a tool of an MCP server, or a task for your own agent.
+- Only tools that their server explicitly marks with `readOnlyHint: true` stay silent. A failure, an unknown outcome and the later answer make no sound either. See [done sound](docs/runtime-contract.md#done-sound).
 - **Settings > Sounds > Request passed on** switches it off. `profile.earcon_assets.done` replaces it.
 - **Going back:** an older OVH refuses a browser setting that names the `done` sound.
 

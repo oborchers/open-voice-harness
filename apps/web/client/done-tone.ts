@@ -16,6 +16,8 @@ export class DoneTone {
     private readonly options: {
       scheduler: Scheduler;
       now: () => number;
+      /** Whether the call is active and its provider connected. */
+      ready: () => boolean;
       play: () => void;
     },
   ) {}
@@ -40,6 +42,11 @@ export class DoneTone {
     this.flush();
   }
 
+  /** The provider connection is lost or paused. A waiting sound is dropped. */
+  interrupt(): void {
+    this.drop();
+  }
+
   /** A new, finished or lost call keeps nothing of the last one. */
   reset(): void {
     this.drop();
@@ -53,7 +60,9 @@ export class DoneTone {
   }
 
   private flush(): void {
-    if (!this.expire || this.userSpeaking || this.modelSpeaking) return;
+    if (!this.expire) return;
+    if (!this.options.ready()) return this.drop();
+    if (this.userSpeaking || this.modelSpeaking) return;
     this.drop();
     this.options.play();
   }
