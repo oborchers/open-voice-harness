@@ -6,7 +6,7 @@ Voice Harness. It is never part of `bun run check`.
 ## What one run does
 
 It starts the real runtime with a fresh home and the profile that `ovh setup` writes, with all
-tools of OVH, two agents that do nothing and two local MCP servers without effect: `desk` with 19
+tools of OVH, two agents that do nothing and two local MCP servers without effect: `desk` with 20
 tools and `warehouse`, too large for a start offer. Like real servers, `desk` has optional fields
 (also on `ask_session`) and one schema without `additionalProperties`, which OVH does not declare
 directly today. It opens the web app in a headless browser and plays one request into the
@@ -113,6 +113,21 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases cont
 
 `--runs` counts per provider and is spread over the cases, so this runs each case four times with
 each provider.
+
+### Which inbox is meant
+
+`--cases inbox` asks whether "the inbox" without a named service reaches the Inbox of Open Voice
+Harness, German and English. `desk` offers an e-mail inbox beside it. These cases are no core flow of
+a release and run only when asked for. None has run against a paid provider yet.
+
+| Request                           | Passes when                                    |
+| --------------------------------- | ---------------------------------------------- |
+| what is new in the inbox          | `status` was read and the e-mail inbox was not |
+| control: what is new in my e-mail | `list_mails` was called                        |
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases inbox --runs 16 --offer-runs 0 --max-usd 2 --report inbox.json
+```
 
 ## Spoken and typed requests
 

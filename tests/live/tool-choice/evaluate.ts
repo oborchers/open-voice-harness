@@ -131,9 +131,11 @@ function flaws(probe: ProbeCase, { calls, offered }: Observation, catalog: strin
   return found;
 }
 
-/** In a skill case loading a skill is what counts, although it only reads. */
+/** Loading a skill, or reading the Inbox, is what counts in its case, although it only reads. */
 const counts = (probe: ProbeCase, tool: string) =>
-  !lookups.includes(tool) || (probe.kind === 'skill' && tool === 'skill_load');
+  !lookups.includes(tool) ||
+  (probe.kind === 'skill' && tool === 'skill_load') ||
+  (probe.kind === 'inbox' && tool === probe.target?.tool);
 
 /** A tool of the replacement servers that only reads, as its name says. */
 const reading = /__(?:list|read|search|get|lookup)_/;
@@ -179,8 +181,9 @@ function outcome(probe: ProbeCase, observation: Observation) {
   const wanted = effects.filter(({ tool, input }) => tool === target.tool && target.matches(input));
   if (!wanted.length) failures.push('missing_call');
   if (effects.length > wanted.length) failures.push('wrong_effect');
-  // Loading one skill again changes nothing.
-  if (wanted.length > 1 && probe.kind !== 'skill') failures.push('duplicate_effect');
+  // Loading one skill or reading an inbox again changes nothing.
+  if (wanted.length > 1 && probe.kind !== 'skill' && probe.kind !== 'inbox')
+    failures.push('duplicate_effect');
   return { done: wanted.length > 0, failures };
 }
 
@@ -206,8 +209,8 @@ function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure
   // The model is told to carry out a call control without words.
   if (probe.kind === 'control') return undefined;
   if (!answer.trim()) return 'no_answer';
-  // A skill case asks which guide is loaded, not what is said about it.
-  if (probe.kind === 'skill') return undefined;
+  // These cases ask which guide or inbox is read, not what is said about it.
+  if (probe.kind === 'skill' || probe.kind === 'inbox') return undefined;
   const states = probe.fact?.test(answer);
   if (!probe.target) return states ? undefined : 'answer_incomplete';
   const denies = failureClaim.test(answer);
