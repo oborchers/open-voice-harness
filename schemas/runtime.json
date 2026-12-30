@@ -416,7 +416,17 @@
           "type": "boolean"
         },
         "name": {
-          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working", "done"]
+          "enum": [
+            "dialing",
+            "ready",
+            "ended",
+            "lost",
+            "restored",
+            "standby",
+            "wake",
+            "working",
+            "done"
+          ]
         },
         "outcome": {
           "enum": ["started", "ended", "timed_out", "skipped", "loaded", "load_failed"]
@@ -11119,7 +11129,17 @@
             "$ref": "#/$defs/EarconChoice"
           },
           "propertyNames": {
-            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working", "done"]
+            "enum": [
+              "dialing",
+              "ready",
+              "ended",
+              "lost",
+              "restored",
+              "standby",
+              "wake",
+              "working",
+              "done"
+            ]
           }
         }
       },

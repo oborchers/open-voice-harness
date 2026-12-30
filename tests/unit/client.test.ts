@@ -1814,8 +1814,10 @@ test('a done signal plays its sound at the next pause and a lost link drops it',
   f.time.advance(2000);
   f.audio.speech({ speaking: true, mode: 'barge-in', probability: 1, time: 2 });
   f.send({ type: 'done' });
-  await f.client.finish();
+  f.network.closed();
+  f.audio.speech({ speaking: false, mode: 'barge-in', probability: 0, time: 3 });
   expect(done()).toBe(2);
+  await f.client.finish();
 });
 
 test('a work signal plays the tone after the delay and its result ends it', async () => {

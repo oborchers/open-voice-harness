@@ -1,9 +1,9 @@
 import type { Scheduler } from '@ovh/core/contracts';
 
 /** Confirmations this close together are one sound. */
-export const doneMergeMs = 2_000;
+const doneMergeMs = 2_000;
 /** A sound that found no pause within this time is dropped. */
-export const doneWaitMs = 5_000;
+const doneWaitMs = 5_000;
 
 /** Plays the sound for something passed on at once, or at the next pause in speech. */
 export class DoneTone {
