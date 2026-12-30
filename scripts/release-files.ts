@@ -26,6 +26,7 @@ export const commonFiles = {
     'packages/server/src/bootstrap/replaceable-live.ts',
     'packages/server/src/ingress/attention-playback.ts',
     'packages/server/src/ingress/audio.ts',
+    'packages/server/src/ingress/awaited-work.ts',
     'packages/server/src/ingress/call/*.ts',
     'packages/server/src/ingress/hang-up.ts',
     'packages/server/src/ingress/local-time.ts',

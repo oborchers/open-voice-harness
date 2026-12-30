@@ -1794,7 +1794,11 @@ async function workingCall() {
   const f = fixture(false, undefined, { connected: true, playTone: false });
   await f.start();
   const send = (message: object) => f.network.data(JSON.stringify(message));
-  return { ...f, send, work: (active: boolean) => send({ type: 'work', active }) };
+  return {
+    ...f,
+    send,
+    work: (active: boolean, waiting = false) => send({ type: 'work', active, waiting }),
+  };
 }
 
 test('a work signal plays the tone after the delay and its result ends it', async () => {

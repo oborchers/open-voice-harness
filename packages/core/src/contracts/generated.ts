@@ -1009,6 +1009,12 @@ export interface BrowserDiagnostic {
    * Wall time the audio clock did not render while a call sound played.
    */
   lostMs?: number;
+  /**
+   * Working tones that sounded during one wait. 0 when none could sound.
+   */
+  tones?: number;
+  firstToneAt?: string;
+  lastToneAt?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3255,7 +3261,7 @@ export interface ToolResultRef1 {
   providerGen: number;
 }
 /**
- * Whether the caller is waiting for the model right now: delegated thinking or a tool call of this voice call runs. Background tasks, detached calls and waits for the caller do not count, and nothing counts while the working sound is off.
+ * What the caller is waiting for right now. active: the model works, so delegated thinking or a tool call of this voice call runs. waiting: work started in this call continues in the background and its answer is outstanding (agent task, remote MCP task or call moved to the background). Waits for the caller do not count, and both are false while the working sound is off.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioWork".
@@ -3263,6 +3269,7 @@ export interface ToolResultRef1 {
 export interface AudioWork {
   type: "work";
   active: boolean;
+  waiting: boolean;
 }
 /**
  * Latest context reading for the logical provider session on the audio channel.
