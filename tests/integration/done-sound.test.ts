@@ -39,6 +39,8 @@ async function app(mcp: string) {
   const dones = () => voice.received.filter(({ type }) => type === 'done').length;
   const call = async (id: string, name: string, input: JsonValue) => {
     const output = peer.result(id);
+    // The provider opens every response before its calls, so no continuation stays awaited.
+    peer.event({ type: 'response.created', response: { id: `response_${id}` } });
     peer.call(id, name, input);
     const { item } = await output;
     const { external } = JSON.parse(item.output) as { external: { text: string } };
@@ -93,8 +95,10 @@ test('a confirmed write sounds once; reading, failing and an unknown outcome sta
 
 test('several writes of one request sound once, and only after the last', async () => {
   const f = await plain();
-  for (const id of ['one', 'two', 'three']) await f.mcpCall(id, 'remote__send');
-  expect(await f.sounded(0)).toBe(0);
+  for (const id of ['one', 'two', 'three']) {
+    await f.mcpCall(id, 'remote__send');
+    expect(await f.sounded(0)).toBe(0);
+  }
   f.finish();
   expect(await f.sounded(1)).toBe(1);
 });
@@ -104,7 +108,9 @@ test.each(['remote__refuse', 'remote__crash'])(
   async (name) => {
     const f = await plain();
     await f.mcpCall('first', 'remote__send');
+    expect(await f.sounded(0)).toBe(0);
     await f.mcpCall('last', name);
+    expect(await f.sounded(0)).toBe(0);
     f.finish();
     expect(await f.sounded(0)).toBe(0);
   },

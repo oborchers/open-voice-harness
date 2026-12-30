@@ -15,7 +15,7 @@ const settle = async () => {
 /** `delegated` is undefined for a model without delegation. */
 function fixture(delegated: boolean | undefined) {
   const time = virtualTime();
-  const state = { delegated, running: false, queued: false, attached: true };
+  const state = { delegated, running: false, queued: false, attached: true, unsent: false };
   const sent: string[] = [];
   const work = new WorkSignal({
     store: {
@@ -36,6 +36,9 @@ function fixture(delegated: boolean | undefined) {
     live: {
       get delegatedWork() {
         return state.delegated;
+      },
+      get immediateWork() {
+        return state.unsent;
       },
     } as never,
     scheduler: time.scheduler,
@@ -67,6 +70,15 @@ test('three calls one after another sound once, after the delegation has finishe
   }
   expect(f.sent).toEqual([]);
   await f.step({ delegated: false });
+  expect(f.sent).toEqual(['done']);
+});
+
+test('a result the model has not been given yet holds the sound', async () => {
+  const f = fixture(false);
+  await f.step({ unsent: true });
+  await f.outcome(true);
+  expect(f.sent).toEqual([]);
+  await f.step({ unsent: false });
   expect(f.sent).toEqual(['done']);
 });
 

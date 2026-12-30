@@ -154,8 +154,10 @@ export class WorkSignal {
   private conclude(working: boolean): void {
     if (!this.done) return;
     const { store, sessionId, live, scheduler } = this.options;
-    // A call of a batch can still wait for its turn while none runs.
-    if (working || store.toolCallQueries.hasQueuedVoiceCalls(sessionId)) return this.quietOver();
+    // This can run before a finished call has handed its result to the model. A call of a batch
+    // can also still wait for its turn while none runs.
+    const unfinished = working || live.immediateWork === true;
+    if (unfinished || store.toolCallQueries.hasQueuedVoiceCalls(sessionId)) return this.quietOver();
     if (live.delegatedWork !== undefined) return this.release();
     this.cancelQuiet ??= scheduler.after(doneQuietMs, () => this.release());
   }
