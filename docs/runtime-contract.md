@@ -1056,16 +1056,23 @@ or `profile.earcon_assets.done` replace it or switch it off.
 
 The first successful connection plays `ready`. Normal hang-up stops microphone
 capture immediately, then lets `ended` finish before closing the audio context.
-The original D-major call sounds are 48 kHz stereo WAV files, about -20 LUFS,
-with a natural room tail. Start, hang-up, standby and wake last 2.2 seconds. Lost and restored last
-2.6 seconds. Dialing is a two-second loop with decaying stereo echoes.
-It loads first after the welcome while the call is connecting.
+The built-in sounds are 48 kHz stereo WAV files in D major. Start and hang-up
+last 2.2 seconds each at about -20 LUFS. Dialing loops four evenly spaced A4
+pulses every 2 seconds without an added echo. It loads first after the welcome
+while the call is connecting.
+
+On connection loss, F#5, C#5 and G4 descend over a 1.8-second file. On return,
+G4, A4, C#5 and D5 rise over 1.7 seconds. Standby falls from F#4 to two D4
+pulses (1.25 seconds). Wake rises from D4 to A4 (1.15 seconds). Both are quieter
+than start and hang-up. The 0.68-second confirmation has less reverb and its
+two notes start 90 ms apart. The working tone lasts 2.2 seconds.
+
 The other sounds load in the background without delaying call readiness.
 The working tone is a low A in the same voice and room. It is not loudness
 normalized, so it stays quiet. `profile.earcon_assets.working` replaces it.
 The loop stops immediately when the call becomes ready, is cancelled or fails.
 Stopping dialing fades the loop over 25 ms to prevent a click.
-The other sounds have no fade of the reverb tail.
+The revised files fade their room tails to silence during synthesis.
 A timeout at the tone duration plus 500 ms releases playback if its completion
 event is missing, for example after an audio-context interruption.
 

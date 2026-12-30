@@ -38,42 +38,42 @@
     "upstream": "scripts/generate-earcons.ts"
   },
   {
-    "version": "1",
+    "version": "2",
     "source": "earcons/dialing.wav",
     "target": "earcons/dialing.wav",
-    "sha256": "cb3aaf16a96bd1297613e19c0dda2f3f5cfed9e61394943372dd2f4d7fefee2e",
+    "sha256": "a9222d4e6be85d8d81d192c0969e470e7df17709c33775fc02495207f03f52c3",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
   },
   {
-    "version": "1",
+    "version": "2",
     "source": "earcons/lost.wav",
     "target": "earcons/lost.wav",
-    "sha256": "9be8731728bc8e4efe7e9a4ebd990eb259a0eecd8a804b31fde263db37abd73b",
+    "sha256": "dce862735edb3bdfc2b4caa976156d0017e2597e15aae358c73ffc4d0f799d6e",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
   },
   {
-    "version": "1",
+    "version": "2",
     "source": "earcons/restored.wav",
     "target": "earcons/restored.wav",
-    "sha256": "03f6efe0392f42da5186f35deaf93138655e2c4c802f98d0989d9207df098def",
+    "sha256": "f21b4822439115d626b21dcf56ab6dc222d74a178c04b6e2b8a9b9d8fe30c633",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
   },
   {
-    "version": "1",
+    "version": "2",
     "source": "earcons/standby.wav",
     "target": "earcons/standby.wav",
-    "sha256": "e3e9aa50031d39213b3316d520cb92c0d08f3f5fc8778caf60e6b7f1442f1bf6",
+    "sha256": "a9b4790263c82a6f7117a44ad0d303c45b9113389a0c51c6ad00b9d5758b5523",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
   },
   {
-    "version": "1",
+    "version": "2",
     "source": "earcons/wake.wav",
     "target": "earcons/wake.wav",
-    "sha256": "bbaceaeb26db935d2212cda7314d5c3d13e3792d4226f41912d211f77504739d",
+    "sha256": "66e5ba1ce5270e80ed02654e533f73af338f80768faa2ee7ec34a8314ca72df0",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
   },
@@ -86,10 +86,10 @@
     "upstream": "scripts/generate-earcons.ts"
   },
   {
-    "version": "1",
+    "version": "2",
     "source": "earcons/done.wav",
     "target": "earcons/done.wav",
-    "sha256": "6340fda7505f546eb25d72d9307e4d89012bdee1894563321ce784e4d6460330",
+    "sha256": "95c68956317e5711a02c1b5559678217dacab19967cc7cc33bb1e44a97c1d9bd",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
   }

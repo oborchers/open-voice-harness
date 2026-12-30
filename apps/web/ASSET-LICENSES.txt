@@ -53,11 +53,11 @@ Original D-major "Seide" synthesis in scripts/earcon-synthesis.ts and
 scripts/generate-earcons.ts. Their source and generated WAV files are covered
 by the MIT terms above. Reproduce with Bun 1.4.5 and FFmpeg 9.0.2 using
 bun run generate:earcons. FFmpeg is a development tool, not distributed here.
-Dialing uses a decaying stereo echo. Lost and restored resolve a tritone
-to a D-major third. Standby and wake form a descending/ascending pair. The
-working tone (working.wav) is one quiet low A from scripts/working-synthesis.ts,
-in the voice and room of the other sounds. The done sound (done.wav) is two
-short rising notes, A4 and D5, in the same voice and room.
+Dialing repeats four A4 pulses without an added echo. Lost descends to G4.
+Restored rises from G4 and resolves C#5 to D5. Standby ends on two D4 pulses.
+Wake rises from D4 to A4. The working tone (working.wav) is one quiet low A
+from scripts/working-synthesis.ts, in the voice and room of the other sounds.
+The done sound (done.wav) uses two short rising notes, A4 and D5, with less reverb.
 
 ElevenLabs assessment, checked 2026-12-12: no ElevenLabs audio is shipped.
 The Sound Effects terms permit incorporation into applications but restrict

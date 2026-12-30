@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { doneSound, earcon } from './earcon-synthesis';
+import { callEarcon, earcon } from './earcon-synthesis';
 import { wav } from './wav';
 import { workingSound } from './working-synthesis';
 
@@ -114,23 +114,17 @@ async function main(): Promise<void> {
   mkdirSync(output, { recursive: true });
   const temporary = mkdtempSync(join(tmpdir(), 'ovh-earcons-'));
   try {
-    for (const name of [
-      'ready',
-      'ended',
-      'dialing',
-      'lost',
-      'restored',
-      'standby',
-      'wake',
-    ] as const) {
+    for (const name of ['ready', 'ended'] as const) {
       const raw = join(temporary, `${name}.wav`);
-      await Bun.write(raw, wav(earcon(name)));
+      await Bun.write(raw, wav(callEarcon(name === 'ended')));
       const actual = await master(raw, join(output, `${name}.wav`));
       console.log(`${name}: ${actual.input_i} LUFS, ${actual.input_tp} dBTP`);
     }
-    // The working tone and the done sound keep their own levels. Loudness mastering would raise them.
+    // These sounds already have their intended levels.
+    for (const name of ['dialing', 'lost', 'restored', 'standby', 'wake', 'done'] as const) {
+      await Bun.write(join(output, `${name}.wav`), wav(earcon(name)));
+    }
     await Bun.write(join(output, 'working.wav'), wav(workingSound('drop')));
-    await Bun.write(join(output, 'done.wav'), wav(doneSound()));
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

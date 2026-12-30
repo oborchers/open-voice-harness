@@ -210,100 +210,128 @@ export function callEarcon(ending: boolean, sampleRate = rate): Stereo {
   return synthesize(motifs[0]!, voices[0]!, ending, sampleRate);
 }
 
-export type EarconName = 'ready' | 'ended' | 'dialing' | 'lost' | 'restored' | 'standby' | 'wake';
+type Signal = {
+  /** Pairs of semitones above D4 and onset in seconds. */
+  notes: [number, number][];
+  seconds: number;
+  decay: number;
+  attack?: number;
+  roomMix: number;
+  peakDb: number;
+};
 
-/** Selected Seide motifs. Dialing is a steady-state two-second loop. */
-export function earcon(name: EarconName, sampleRate = rate): Stereo {
-  if (name === 'ready' || name === 'ended') return callEarcon(name === 'ended', sampleRate);
-  const looping = name === 'dialing';
-  const notes = {
-    dialing: [7, 7, 7, 7],
-    lost: [-1, 5],
-    restored: [0, 4],
-    standby: [0, -5],
-    wake: [-5, 0],
-  }[name];
-  const seconds = looping ? 12 : name === 'lost' || name === 'restored' ? 2.6 : duration;
-  const audio: Stereo = [
-    new Float64Array(sampleRate * seconds),
-    new Float64Array(sampleRate * seconds),
-  ];
-  const warning = name === 'lost' || name === 'restored';
-  const voice = { ...voices[0]!, decay: looping ? 0.095 : warning ? 0.2 : 0.115 };
-  for (let group = 0; group < (looping ? 6 : 1); group++) {
-    notes.forEach((interval, position) =>
-      renderNote(
-        audio,
-        voice,
-        {
-          frequency: motifs[0]!.root * 2 ** (interval / 12),
-          onset: group * 2 + position * (looping ? 0.14 : 0.07),
-          final: position === notes.length - 1,
-          position,
-        },
-        sampleRate,
-      ),
-    );
+const signals = {
+  dialing: {
+    notes: [
+      [7, 0],
+      [7, 0.14],
+      [7, 0.28],
+      [7, 0.42],
+    ],
+    seconds: 2,
+    decay: 0.078,
+    roomMix: 0.65,
+    peakDb: -14,
+  },
+  lost: {
+    notes: [
+      [16, 0],
+      [11, 0.115],
+      [5, 0.305],
+    ],
+    seconds: 1.8,
+    decay: 0.15,
+    roomMix: 1,
+    peakDb: -11,
+  },
+  restored: {
+    notes: [
+      [5, 0],
+      [7, 0.085],
+      [11, 0.17],
+      [12, 0.34],
+    ],
+    seconds: 1.7,
+    decay: 0.145,
+    roomMix: 0.95,
+    peakDb: -9,
+  },
+  standby: {
+    notes: [
+      [4, 0],
+      [0, 0.145],
+      [0, 0.32],
+    ],
+    seconds: 1.25,
+    decay: 0.082,
+    attack: 0.032,
+    roomMix: 0.42,
+    peakDb: -14,
+  },
+  wake: {
+    notes: [
+      [0, 0],
+      [7, 0.158],
+    ],
+    seconds: 1.15,
+    decay: 0.148,
+    attack: 0.026,
+    roomMix: 0.55,
+    peakDb: -14,
+  },
+  done: {
+    notes: [
+      [7, 0],
+      [12, 0.09],
+    ],
+    seconds: 0.68,
+    decay: 0.056,
+    attack: 0.016,
+    roomMix: 0.28,
+    peakDb: -20,
+  },
+} satisfies Record<string, Signal>;
+
+/** Keep the relative levels of the signals. The tail reaches zero even at the dialing loop seam. */
+function mixSignal(dry: Stereo, signal: Signal, sampleRate: number): Stereo {
+  const audio = familyRoom(dry, sampleRate);
+  let peak = 0;
+  audio.forEach((channel, side) => {
+    for (let i = 0; i < channel.length; i++) {
+      const fade = smooth((channel.length - i - 1) / (0.18 * sampleRate));
+      const mixed = dry[side]![i]! * (1 - signal.roomMix) + channel[i]! * signal.roomMix;
+      channel[i] = mixed * fade;
+      peak = Math.max(peak, Math.abs(channel[i]!));
+    }
+  });
+  const gain = 10 ** (signal.peakDb / 20) / peak;
+  for (const channel of audio) {
+    for (let i = 0; i < channel.length; i++) channel[i] = channel[i]! * gain;
   }
-  if (looping) echo(audio, sampleRate);
-  const rendered = room(
-    audio,
-    looping ? 0.28 : warning ? 0.32 : 0.22,
-    warning ? 1.6 : 1.3,
-    sampleRate,
-  );
-  return looping
-    ? (rendered.map((channel) => channel.slice(6 * sampleRate, 8 * sampleRate)) as Stereo)
-    : rendered;
+  return audio;
 }
 
-/** Intervals above the root, played upwards: A4 and D5. */
-const doneNotes = [7, 12];
-const doneSpacing = 0.09;
-const doneSeconds = 1.2;
-/** -20 dBFS, well above the single low working tone at -32 dBFS. */
-const donePeak = 0.1;
-
-/** The short sound for something passed on, in the voice and room of the call sounds. */
-export function doneSound(sampleRate = rate): Stereo {
-  const frames = Math.round(sampleRate * doneSeconds);
+export function earcon(name: keyof typeof signals, sampleRate = rate): Stereo {
+  const signal: Signal = signals[name];
+  const frames = Math.round(sampleRate * signal.seconds);
   const dry: Stereo = [new Float64Array(frames), new Float64Array(frames)];
-  doneNotes.forEach((interval, position) =>
+  const voice = {
+    ...family.voice,
+    attack: signal.attack ?? family.voice.attack,
+    decay: signal.decay,
+  };
+  signal.notes.forEach(([interval, onset], position) => {
     renderNote(
       dry,
-      { ...family.voice, decay: 0.08 },
+      voice,
       {
         frequency: family.root * 2 ** (interval / 12),
-        onset: position * doneSpacing,
-        final: position === doneNotes.length - 1,
+        onset,
         position,
+        final: position === signal.notes.length - 1,
       },
       sampleRate,
-    ),
-  );
-  const audio = familyRoom(dry, sampleRate);
-  const loudest = audio.reduce(
-    (peak, channel) => channel.reduce((value, sample) => Math.max(value, Math.abs(sample)), peak),
-    0,
-  );
-  // The room tail ends in silence, so the file cannot click.
-  return audio.map((channel) =>
-    channel.map(
-      (sample, frame) =>
-        ((sample * donePeak) / loudest) * smooth((frames - 1 - frame) / (sampleRate * 0.25)),
-    ),
-  ) as Stereo;
-}
-
-function echo(audio: Stereo, sampleRate: number): void {
-  const dry = audio.map((channel) => channel.slice());
-  for (let tap = 1; tap <= 5; tap++) {
-    const shift = Math.round(sampleRate * 0.115 * tap);
-    const gain = 0.46 ** tap;
-    for (let channel = 0; channel < 2; channel++) {
-      const source = dry[(channel + tap) % 2]!;
-      for (let frame = shift; frame < audio[0].length; frame++)
-        audio[channel]![frame] = audio[channel]![frame]! + source[frame - shift]! * gain;
-    }
-  }
+    );
+  });
+  return mixSignal(dry, signal, sampleRate);
 }
