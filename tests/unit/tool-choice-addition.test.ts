@@ -3,6 +3,7 @@ import { allCases, selectCases } from '../live/tool-choice/cases';
 // After cases: the two modules import each other, and only this order loads.
 import { catalogNames } from '../live/tool-choice/catalog';
 import { evaluate, type Observation } from '../live/tool-choice/evaluate';
+import { sinceOpening } from '../live/tool-choice/run';
 
 const probe = (id: string) => allCases.find((entry) => entry.id === id)!;
 const offered = ['mcp_call', 'mcp_discover', 'status'];
@@ -47,6 +48,15 @@ test('thanks send nothing, and silence is fine', () => {
   expect(failures('addition-thanks-en', sent('Check the release notes.'))).toEqual([
     'unexpected_call',
   ]);
+});
+
+test('an opening counts only when its own turn sent it', () => {
+  const [opening] = sent('Check the release notes.').effects;
+  expect(sinceOpening([opening!], [opening!])).toEqual({ opened: true, effects: [] });
+  // Sent only after the thanks: it is no opening and it is scored.
+  expect(sinceOpening([], [opening!])).toEqual({ opened: false, effects: [opening!] });
+  const elsewhere = { ...opening!, input: { session: 'docs-main' } };
+  expect(sinceOpening([elsewhere], [elsewhere]).opened).toBe(false);
 });
 
 test('a run whose first request never left says so, and the cases run only when asked for', () => {

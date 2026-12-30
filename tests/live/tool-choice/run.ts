@@ -1,7 +1,8 @@
 /** One scored run: one request into a fresh call, everything it did. */
 import { catalogNames, replacementServers, workingServers } from './catalog';
-import type { ProbeCase } from './cases';
+import { heardName, type ProbeCase } from './cases';
 import { evaluate, type Observation, type Verdict } from './evaluate';
+import type { Effect } from './mcp-server';
 import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest } from './session';
 import { probeSkills } from './skills';
@@ -25,15 +26,32 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
   usage?: object[];
 }
 
+/**
+ * Only what follows the opening is scored. It counts as opened when its own turn sent exactly that
+ * one request, so a model that sends it only later does not pass.
+ */
+export function sinceOpening(first: Effect[], all: Effect[]) {
+  const [sent] = first;
+  const opened =
+    first.length === 1 &&
+    sent!.tool === 'desk__ask_session' &&
+    heardName(sent!.input['session']) === 'codexreview';
+  return { opened, effects: all.slice(first.length) };
+}
+
 export async function runOnce(request: RunRequest): Promise<RunResult> {
   const { opening } = request.probe;
+  let first: Effect[] = [];
   const { turns, ...call } = await runCall(request, {
     servers: opening ? workingServers : replacementServers,
     ...(request.probe.kind === 'skill' ? { skills: probeSkills } : {}),
     turns: opening ? 2 : 1,
     zone: request.probe.zone,
     async talk(caller) {
-      if (opening) await caller.say(opening);
+      if (opening) {
+        await caller.say(opening);
+        first = caller.reached();
+      }
       await caller.say(request.probe);
     },
   });
@@ -48,12 +66,10 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
     handoffMs: null,
   };
   const spoken = turns[opening ? 1 : 0] ?? none;
-  // Only what follows the opening is scored, so its one request is left out.
-  const opened = opening ? call.effects.findIndex(({ tool }) => tool === 'desk__ask_session') : -1;
   const observation: Observation = {
     calls: spoken.calls,
-    ...(opening ? { opened: opened >= 0 } : {}),
-    effects: call.effects.filter((_, index) => index !== opened),
+    effects: call.effects,
+    ...(opening ? sinceOpening(first, call.effects) : {}),
     offered: call.offered,
     answer: spoken.answer,
     finished: spoken.finished,
