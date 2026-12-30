@@ -2679,9 +2679,10 @@ invocation. It defaults to 30 minutes. Set `0` to disable it, or set a value up 
 value increases. A server that keeps reporting increasing progress forever
 requires user cancellation to end the wait. HTTP also bounds the silence before
 headers and between body chunks, including for OAuth and session requests.
-Cancelling one request sends an MCP cancellation notification and preserves
-unrelated requests. A remote effect can
-complete after cancellation. JSON-RPC application errors return `failed` and
+Cancelling one request preserves unrelated requests. Over Streamable HTTP, a July
+2026 server sees its response closed. A classic server and a stdio server receive
+an MCP cancellation notification. A request that has ended is never cancelled. A
+remote effect can complete after cancellation. JSON-RPC application errors return `failed` and
 keep the connection. Unavailable connections back off from one to sixty seconds.
 A lost invocation returns `unknown` with `connection_lost`, `session_expired`,
 `idle_timeout` or, when the server answered with an HTTP error, `http_` and the
