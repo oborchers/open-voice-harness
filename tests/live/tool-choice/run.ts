@@ -1,7 +1,7 @@
 /** One scored run: one request into a fresh call, everything it did. */
 import { catalogNames, replacementServers, workingServers } from './catalog';
 import { heardName, type ProbeCase } from './cases';
-import { evaluate, type Observation, type Verdict } from './evaluate';
+import { evaluate, reading, type Observation, type Verdict } from './evaluate';
 import type { Effect } from './mcp-server';
 import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest } from './session';
@@ -31,11 +31,13 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
  * one request, so a model that sends it only later does not pass.
  */
 export function sinceOpening(first: Effect[], all: Effect[]) {
-  const [sent] = first;
+  // Looking around, as for the list of sessions, sends nothing.
+  const [sent, ...more] = first.filter(({ tool }) => !reading.test(tool));
   const opened =
-    first.length === 1 &&
-    sent!.tool === 'desk__ask_session' &&
-    heardName(sent!.input['session']) === 'codexreview';
+    sent !== undefined &&
+    !more.length &&
+    sent.tool === 'desk__ask_session' &&
+    heardName(sent.input['session']) === 'codexreview';
   return { opened, effects: all.slice(first.length) };
 }
 

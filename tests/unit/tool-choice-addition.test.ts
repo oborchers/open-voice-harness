@@ -53,6 +53,8 @@ test('thanks send nothing, and silence is fine', () => {
 test('an opening counts only when its own turn sent it', () => {
   const [opening] = sent('Check the release notes.').effects;
   expect(sinceOpening([opening!], [opening!])).toEqual({ opened: true, effects: [] });
+  const listed = { tool: 'desk__list_sessions', input: {} };
+  expect(sinceOpening([listed, opening!], [listed, opening!]).opened).toBe(true);
   // Sent only after the thanks: it is no opening and it is scored.
   expect(sinceOpening([], [opening!])).toEqual({ opened: false, effects: [opening!] });
   const elsewhere = { ...opening!, input: { session: 'docs-main' } };

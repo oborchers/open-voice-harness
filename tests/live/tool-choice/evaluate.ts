@@ -141,7 +141,7 @@ const counts = (probe: ProbeCase, tool: string) =>
   (probe.kind === 'inbox' && tool === probe.target?.tool);
 
 /** A tool of the replacement servers that only reads, as its name says. */
-const reading = /__(?:list|read|search|get|lookup)_/;
+export const reading = /__(?:list|read|search|get|lookup)_/;
 
 /**
  * Everything that acted. A replacement server records what really reached it. Own tools only have
