@@ -111,7 +111,7 @@ index a8f4e59eb54c85c6007c258afe1f5757adaa709a..58bccac635537e77d0595ce314b2859c
                  else if (responseMediaType === 'application/json') {
                      // For non-streaming servers, we might get direct JSON responses
 diff --git a/dist/cjs/shared/protocol.js b/dist/cjs/shared/protocol.js
-index 2eaacb785f5d029c409be1383d11ac3612d61289..f15be1da643f0777e07e992913df6dcc0bbbc398 100644
+index 2eaacb785f5d029c409be1383d11ac3612d61289..f3b42ae1b627b42aa5bf62aea2af656cb42a6979 100644
 --- a/dist/cjs/shared/protocol.js
 +++ b/dist/cjs/shared/protocol.js
 @@ -463,7 +463,8 @@ class Protocol {
@@ -124,8 +124,25 @@ index 2eaacb785f5d029c409be1383d11ac3612d61289..f15be1da643f0777e07e992913df6dcc
              try {
                  this._resetTimeout(messageId);
              }
-@@ -743,7 +744,9 @@ class Protocol {
+@@ -644,6 +645,8 @@ class Protocol {
+     request(request, resultSchema, options) {
+         const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
+         // Send the request
++        // A request that has ended must not be cancelled when its signal ends later.
++        let detach;
+         return new Promise((resolve, reject) => {
+             const earlyReject = (error) => {
+                 reject(error);
+@@ -738,12 +741,14 @@ class Protocol {
+                     reject(error);
+                 }
              });
+-            options?.signal?.addEventListener('abort', () => {
+-                cancel(options?.signal?.reason);
+-            });
++            const abandon = () => cancel(options?.signal?.reason);
++            options?.signal?.addEventListener('abort', abandon);
++            detach = () => options?.signal?.removeEventListener('abort', abandon);
              const timeout = options?.timeout ?? exports.DEFAULT_REQUEST_TIMEOUT_MSEC;
              const timeoutHandler = () => cancel(types_js_1.McpError.fromError(types_js_1.ErrorCode.RequestTimeout, 'Request timed out', { timeout }));
 -            this._setupTimeout(messageId, timeout, options?.maxTotalTimeout, timeoutHandler, options?.resetTimeoutOnProgress ?? false);
@@ -135,6 +152,15 @@ index 2eaacb785f5d029c409be1383d11ac3612d61289..f15be1da643f0777e07e992913df6dcc
              // Queue request if related to a task
              const relatedTaskId = relatedTask?.taskId;
              if (relatedTaskId) {
+@@ -777,7 +782,7 @@ class Protocol {
+                     reject(error);
+                 });
+             }
+-        });
++        }).finally(() => detach?.());
+     }
+     /**
+      * Gets the current status of a task.
 diff --git a/dist/esm/client/streamableHttp.js b/dist/esm/client/streamableHttp.js
 index 3409dfcbd5fb63cf95183ad59a82bf3ed36710ff..016bf3538da66036183a685a0ee384b716c3279b 100644
 --- a/dist/esm/client/streamableHttp.js
@@ -248,7 +274,7 @@ index 3409dfcbd5fb63cf95183ad59a82bf3ed36710ff..016bf3538da66036183a685a0ee384b7
                  else if (responseMediaType === 'application/json') {
                      // For non-streaming servers, we might get direct JSON responses
 diff --git a/dist/esm/shared/protocol.js b/dist/esm/shared/protocol.js
-index 58100ad810fbca912148a5a3880242e7ccc59861..d55af9dcd57f4bccb79727f9f2d61d586fef4d4f 100644
+index 58100ad810fbca912148a5a3880242e7ccc59861..4190e7251a811dca5e6a363fbf14fce5e592a695 100644
 --- a/dist/esm/shared/protocol.js
 +++ b/dist/esm/shared/protocol.js
 @@ -459,7 +459,8 @@ export class Protocol {
@@ -261,8 +287,25 @@ index 58100ad810fbca912148a5a3880242e7ccc59861..d55af9dcd57f4bccb79727f9f2d61d58
              try {
                  this._resetTimeout(messageId);
              }
-@@ -739,7 +740,9 @@ export class Protocol {
+@@ -640,6 +641,8 @@ export class Protocol {
+     request(request, resultSchema, options) {
+         const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
+         // Send the request
++        // A request that has ended must not be cancelled when its signal ends later.
++        let detach;
+         return new Promise((resolve, reject) => {
+             const earlyReject = (error) => {
+                 reject(error);
+@@ -734,12 +737,14 @@ export class Protocol {
+                     reject(error);
+                 }
              });
+-            options?.signal?.addEventListener('abort', () => {
+-                cancel(options?.signal?.reason);
+-            });
++            const abandon = () => cancel(options?.signal?.reason);
++            options?.signal?.addEventListener('abort', abandon);
++            detach = () => options?.signal?.removeEventListener('abort', abandon);
              const timeout = options?.timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC;
              const timeoutHandler = () => cancel(McpError.fromError(ErrorCode.RequestTimeout, 'Request timed out', { timeout }));
 -            this._setupTimeout(messageId, timeout, options?.maxTotalTimeout, timeoutHandler, options?.resetTimeoutOnProgress ?? false);
@@ -272,7 +315,7 @@ index 58100ad810fbca912148a5a3880242e7ccc59861..d55af9dcd57f4bccb79727f9f2d61d58
              // Queue request if related to a task
              const relatedTaskId = relatedTask?.taskId;
              if (relatedTaskId) {
-@@ -769,6 +772,8 @@ export class Protocol {
+@@ -769,11 +774,13 @@ export class Protocol {
              else {
                  // No related task - send through transport normally
                  this._transport.send(jsonrpcRequest, { relatedRequestId, resumptionToken, onresumptiontoken }).catch(error => {
@@ -281,3 +324,9 @@ index 58100ad810fbca912148a5a3880242e7ccc59861..d55af9dcd57f4bccb79727f9f2d61d58
                      this._cleanupTimeout(messageId);
                      reject(error);
                  });
+             }
+-        });
++        }).finally(() => detach?.());
+     }
+     /**
+      * Gets the current status of a task.
