@@ -7,6 +7,10 @@
 - OVH no longer sends cancellations for requests that were already answered. A server with sessions rejected them, mostly once a minute after each status check of a waiting task, and they filled the log.
 - A cancellation or a timeout of a request on an MCP server with the July 2026 protocol over HTTP now closes that request, as the protocol asks. Before, the server rejected it and did not learn of it.
 
+### A new call uses your current rules
+
+- Every new call reads `AGENTS.md` and the other rule files again. Until now, OVH read them only when it started or when you pressed **Reload rules**, so a changed rule could stay unused for days. A running call keeps its rules.
+
 ### Clearer call sounds
 
 - A connection loss now sounds like three falling notes. The return starts on the last of those notes and rises over four notes.

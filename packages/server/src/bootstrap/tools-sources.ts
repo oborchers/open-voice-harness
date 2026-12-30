@@ -78,7 +78,9 @@ export function sourceTools(
     voice: {
       instructions: () => parts,
       startCall() {
-        pinnedRules = rules.current();
+        // A rule file may have changed since the server started, so each call reads the files again.
+        pinnedRules = rules.reload();
+        pinnedRules.diagnostics.forEach(diagnostic);
         pinnedSkills = skills.current();
         parts = catalogParts(pinnedSkills);
         tools.removeTool(instructionReader, `tool:${instructionReader}`);

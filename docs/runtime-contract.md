@@ -4292,8 +4292,9 @@ skills with their load status. Paths are relative to the project (`./`),
 the home used for source discovery (`~/`), or a configured skill directory
 outside those roots (`…/`). Skill symlinks show the path used for discovery.
 
-Send `POST /v1/settings/instructions` from the browser to read local rule
-files again. This updates the next snapshot for the working folder.
+Every new call reads the local rule files again and updates the next snapshot
+for the working folder. Send `POST /v1/settings/instructions` from the browser
+to read them without a call.
 The active call, including reconnections and provider renewals, keeps its
 original rules. Messages routed directly through that call keep its rules
 too. Text-model requests and built-in agent tasks keep the snapshot they
