@@ -160,26 +160,36 @@ test.each([
   const user = new AbortController();
   const call = client.call('wait', {}, user.signal);
   await server.held.called.promise;
-  if (stream) await delivered();
+  const other = new AbortController();
+  const running = client.call('wait', {}, other.signal);
+  await delivered();
   user.abort();
   await call.catch(() => {});
   await delivered();
+  // Only the cancelled request is closed. The one beside it goes on.
   expect(server.disconnected).toEqual(['tools/call']);
+  other.abort();
+  await running.catch(() => {});
+  await delivered();
+  expect(server.disconnected).toEqual(['tools/call', 'tools/call']);
   expect(server.refused).toEqual([]);
   server.held.on = false;
   expect(await client.getTask('task', new AbortController().signal)).toMatchObject({
     status: 'ok',
   });
-  expect(events.filter(({ phase, state }) => phase === 'transport' && state !== 'ready')).toEqual(
-    [],
-  );
+  // A cancellation is no fault of the connection.
+  expect(events.filter(({ phase }) => phase === 'transport')).toEqual([]);
 });
 
-test('a timeout closes the July request', async () => {
+test.each([
+  ['before the server answers', false],
+  ['while the server streams', true],
+] as const)('a timeout %s closes the July request', async (_, stream) => {
   const server = julyServer();
   const { client } = connect(server.url, 100);
   await client.freshCatalog(new AbortController().signal);
   server.held.on = true;
+  server.held.stream = stream;
   expect(await client.call('wait', {})).toMatchObject({ status: 'unknown' });
   await delivered();
   expect(server.disconnected).toEqual(['tools/call']);

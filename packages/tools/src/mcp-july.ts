@@ -155,10 +155,13 @@ async function closable(
     async pull(controller) {
       const part = await reader.read().catch((error: unknown) => {
         done();
-        if (closed.aborted) return silent();
+        if (closed.aborted) return undefined;
         throw error;
       });
-      if (closed.aborted) return silent();
+      if (!part || closed.aborted) {
+        done();
+        return silent();
+      }
       if (!part.done) return controller.enqueue(part.value);
       done();
       controller.close();
