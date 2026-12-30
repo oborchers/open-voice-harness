@@ -41,6 +41,17 @@ test('a sound waits until neither side speaks, and two waiting ones are one', ()
   expect(f.time.pending).toBe(0);
 });
 
+test('a late sound does not swallow a confirmation that came long after its own', () => {
+  const f = fixture();
+  f.tone.user(true);
+  f.tone.confirm();
+  f.time.advance(4000);
+  f.tone.user(false);
+  f.time.advance(1000);
+  f.tone.confirm();
+  expect(f.plays).toEqual([4, 5]);
+});
+
 test('a sound that finds no pause within five seconds is dropped', () => {
   const f = fixture();
   f.tone.model(true);

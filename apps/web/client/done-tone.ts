@@ -9,7 +9,7 @@ const doneWaitMs = 5_000;
 export class DoneTone {
   private userSpeaking = false;
   private modelSpeaking = false;
-  private playedAt: number | undefined;
+  private confirmedAt: number | undefined;
   private expire: (() => void) | undefined;
 
   constructor(
@@ -23,7 +23,8 @@ export class DoneTone {
   /** The server confirmed that something was passed on. */
   confirm(): void {
     const now = this.options.now();
-    if (this.playedAt !== undefined && now - this.playedAt < doneMergeMs) return;
+    if (this.confirmedAt !== undefined && now - this.confirmedAt < doneMergeMs) return;
+    this.confirmedAt = now;
     this.drop();
     this.expire = this.options.scheduler.after(doneWaitMs, () => this.drop());
     this.flush();
@@ -43,7 +44,7 @@ export class DoneTone {
   reset(): void {
     this.drop();
     this.userSpeaking = this.modelSpeaking = false;
-    this.playedAt = undefined;
+    this.confirmedAt = undefined;
   }
 
   private drop(): void {
@@ -54,7 +55,6 @@ export class DoneTone {
   private flush(): void {
     if (!this.expire || this.userSpeaking || this.modelSpeaking) return;
     this.drop();
-    this.playedAt = this.options.now();
     this.options.play();
   }
 }
