@@ -1,4 +1,10 @@
-import type { Call, Record as StateRecord, SessionId, ToolCallData } from '../contracts';
+import type {
+  Call,
+  CallerWord,
+  Record as StateRecord,
+  SessionId,
+  ToolCallData,
+} from '../contracts';
 
 export interface ToolCallStorePort {
   transaction<T>(work: () => T): T;
@@ -23,4 +29,5 @@ export interface TaskToolResultsPort {
 export interface EffectStorePort extends ToolCallStorePort {
   external(id: SessionId, data: unknown): void;
   recordEvent(id: SessionId, type: string, data: unknown): void;
+  callerWords(id: SessionId): CallerWord[];
 }

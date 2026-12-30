@@ -179,8 +179,8 @@ Status checks and a cancel carry it too, because the task belongs to the
 conversation that started it and a late result must find its way back to that
 conversation. The key is sent only with `diagnostic_context = true`.
 
-`tools/call` also carries one more key. It is a list of references, never file
-content:
+`tools/call` also carries two more keys. The first is a list of references, never
+file content:
 
 | Key                                                  | Value                                                                                                                                                                                                                                                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -204,6 +204,29 @@ checks and a cancel do not carry it, and neither does a repeat of the call
 after a lost receipt, also after a restart. The key is sent only with `diagnostic_context = true`; the
 receiving side decides what to trust, for example path, file type, size and
 name.
+
+The second is what the user last said or typed, verbatim. The arguments of a call
+are written by a model, which can present its own wording as the user's. This key
+lets the receiver tell the two apart:
+
+| Key                                                  | Value                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `io.github.oborchers.open-voice-harness/callerWords` | A list of `{time, source, text}`, oldest first. `source` is `voice` or `typed`. |
+
+An entry is one contribution. The fragments of speech recognition are joined as
+the shown conversation joins them, so a turn that the model interrupted can come
+in parts. `time` is when it began. The list holds the last 10 contributions of
+the conversation, at most 4000 characters together. The newest come first in that
+budget. The oldest one that fits only partly keeps its end and has
+`truncated: true`. Contributions of earlier calls in the same conversation count,
+and `time` shows their age. It never holds text of a model, a session, a message
+or a tool, and the model never supplies it. Without contributions the list is
+empty. A missing key means that this OVH version does not support it, except on
+status checks, a cancel and a repeat of the call after a lost receipt, which do
+not carry it. Speech recognition can lag behind, so a call can leave before the
+last words are written down. The words are context and prove no approval. OVH
+keeps them out of its observations and its trace export. The key is sent only
+with `diagnostic_context = true`.
 
 The trace ID is stable for one operation while the process runs, for up to 256
 recent operations. An attempt is one handoff to the protocol SDK, so an SDK

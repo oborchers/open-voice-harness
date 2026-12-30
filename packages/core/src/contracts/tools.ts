@@ -1,6 +1,7 @@
 import type {
   ExternalEnvelope,
   ExternalInput,
+  CallerWord,
   ForwardedAttachment,
   JsonValue,
   LiveTool,
@@ -53,6 +54,8 @@ export interface ToolExecutionContext {
   conversationId?: string | undefined;
   /** Lazy list of the user's recent attachments. Only a server that wants them reads it. */
   attachments?: (() => ForwardedAttachment[]) | undefined;
+  /** Lazy list of what the user last said or typed. Only a server that wants it reads it. */
+  callerWords?: (() => CallerWord[]) | undefined;
   taskId?: TaskId | undefined;
   /** Stores the images of a result and returns it with notes in their place. */
   keepImages?: ((result: JsonValue) => JsonValue) | undefined;

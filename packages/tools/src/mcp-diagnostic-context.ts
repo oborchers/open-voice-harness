@@ -1,5 +1,6 @@
 import {
   operationTraceId,
+  type CallerWord,
   type ForwardedAttachment,
   type JsonValue,
   type McpObservation,
@@ -8,6 +9,7 @@ import {
 export const operationIdKey = 'io.github.oborchers.open-voice-harness/operationId';
 export const conversationIdKey = 'io.github.oborchers.open-voice-harness/conversationId';
 export const attachmentsKey = 'io.github.oborchers.open-voice-harness/attachments';
+export const callerWordsKey = 'io.github.oborchers.open-voice-harness/callerWords';
 /** The protocol allows at most this many references. */
 export const attachmentLimit = 10;
 
@@ -42,6 +44,8 @@ export class DiagnosticContext {
     operationId: string,
     conversationId?: string,
     attachments?: readonly ForwardedAttachment[],
+    /** Set only for tools/call. An empty list is sent too: the user has said nothing. */
+    callerWords?: readonly CallerWord[],
   ): DiagnosticAttempt {
     const traceId = operationTraceId(operationId) ?? hex(16);
     const spanId = hex(8);
@@ -56,6 +60,7 @@ export class DiagnosticContext {
         ...(attachments?.length
           ? { [attachmentsKey]: attachments.slice(-attachmentLimit).map((entry) => ({ ...entry })) }
           : {}),
+        ...(callerWords ? { [callerWordsKey]: callerWords.map((entry) => ({ ...entry })) } : {}),
       },
     };
   }

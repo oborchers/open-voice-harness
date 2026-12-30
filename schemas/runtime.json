@@ -4376,7 +4376,7 @@
         "diagnostic_context": {
           "type": "boolean",
           "default": false,
-          "description": "Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments."
+          "description": "Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments and what the user last said or typed, verbatim."
         },
         "idempotency_keys": {
           "type": "object",
@@ -8357,6 +8357,31 @@
           "minItems": 1,
           "maxItems": 10,
           "items": { "$ref": "#/$defs/ForwardedAttachment" }
+        },
+        "io.github.oborchers.open-voice-harness/callerWords": {
+          "description": "What the user of the owning conversation last said or typed, oldest first, verbatim from the transcript. At most 10 contributions and 4000 characters together. Empty when there is none. Never text of a model, a session, a message or a tool. Only tools/call carries it.",
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/CallerWord" }
+        }
+      }
+    },
+    "CallerWord": {
+      "description": "One contribution of the user. Fragments of a spoken turn are joined as the shown conversation joins them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time", "source", "text"],
+      "properties": {
+        "time": {
+          "description": "When the contribution began.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": { "enum": ["voice", "typed"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "truncated": {
+          "description": "The start of the text is cut because of the character limit.",
+          "const": true
         }
       }
     },

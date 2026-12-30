@@ -290,6 +290,9 @@ export class Store {
   external(id: SessionId, data: unknown): void {
     this.transaction(() => this.append(this.session(id), 'external.input', 'runtime', [id], data));
   }
+  callerWords(id: SessionId) {
+    return this.conversations.callerWords(id);
+  }
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined {
     return this.transaction(() => {
       const session = this.session(id);

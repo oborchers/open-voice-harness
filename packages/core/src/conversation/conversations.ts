@@ -9,6 +9,7 @@ import {
   type OrderedConversation,
 } from './listing';
 import { ConversationTitles } from './titles';
+import { callerWords } from './caller-words';
 import { OpeningTitle } from './opening-title';
 import { Transcript, ConversationMissing, transcriptRows } from './transcript';
 import { Recordings } from './recordings';
@@ -206,6 +207,9 @@ export class Conversations {
   }
   append(id: SessionId, input: TranscriptInput) {
     return this.transcript.append(id, input);
+  }
+  callerWords(id: SessionId) {
+    return callerWords(this.db, id);
   }
 }
 

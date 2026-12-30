@@ -146,12 +146,17 @@ export class EffectGate {
   private conversation(): string {
     return conversationId(this.options.sessionId);
   }
-  /** The attachment list is read only when a call needs it. */
+  /** The attachment list and the caller's words are read only when a call needs them. */
   private owner(input: JsonValue) {
     const list = this.options.attachments?.bind(this.options);
     const attachments = list && (() => list(input));
+    const callerWords = () => this.options.store.callerWords(this.options.sessionId);
     return {
-      owner: { conversationId: this.conversation(), ...(attachments ? { attachments } : {}) },
+      owner: {
+        conversationId: this.conversation(),
+        callerWords,
+        ...(attachments ? { attachments } : {}),
+      },
     };
   }
   private directApprovalDenial(name: string): string | undefined {

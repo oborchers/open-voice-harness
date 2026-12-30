@@ -1013,6 +1013,8 @@ test(`diagnostic context reaches call, status and cancel requests`, async () => 
     else expect(callIds).toContain(operation);
     traces.set(operation, (traces.get(operation) ?? new Set()).add(trace));
     expect('ovh/userTranscript' in meta).toBe(false);
+    // Nothing was said: the list is empty on the call and absent from status and cancel.
+    expect(meta[callerWordsKey]).toEqual(method === 'tools/call' ? [] : undefined);
   }
   expect([...traces.keys()].sort()).toEqual([...callIds].sort());
   expect(new Set(metas.map(({ method }) => method))).toEqual(
@@ -1090,6 +1092,7 @@ test('diagnostic context stays off unless the server enables it', async () => {
     expect(meta).not.toHaveProperty('traceparent');
     expect(meta).not.toHaveProperty([operationKey]);
     expect(meta).not.toHaveProperty([conversationKey]);
+    expect(meta).not.toHaveProperty([callerWordsKey]);
   }
   const observed = app.runtime.store.events(0).filter(({ type }) => type === 'mcp.observation');
   expect(
@@ -1118,6 +1121,9 @@ test('a lost receipt repeats the call with the same operation ID and a new span'
   expect(first![conversationKey]).toBe(conversationId(id));
   expect(second![conversationKey]).toBe(conversationId(id));
   expect(second!['traceparent']).not.toBe(first!['traceparent']);
+  // Like attachments, the words go with the first attempt only.
+  expect(first![callerWordsKey]).toEqual([]);
+  expect(second).not.toHaveProperty([callerWordsKey]);
   expect((app.server.calls[0] as { request_id: string }).request_id).toBe(
     first![operationKey] as string,
   );
@@ -1141,6 +1147,7 @@ test('a stdio peer receives the diagnostic context on its status check', async (
 }, 10000);
 
 const attachmentsKey = 'io.github.oborchers.open-voice-harness/attachments';
+const callerWordsKey = 'io.github.oborchers.open-voice-harness/callerWords';
 
 async function upload(app: App, index: number): Promise<ConversationAttachment> {
   const session = app.runtime.messages.ports.sessionId;
