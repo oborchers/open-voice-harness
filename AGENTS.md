@@ -240,6 +240,14 @@ without a notice period. Name the removal and its replacement in the release not
 The static check rejects a break of the runtime contract. Approve an intended one
 with its ticket as described in the [runtime contract](docs/runtime-contract.md#api-removals).
 
+## Sounds
+
+Use a model that can hear audio for creating, editing, comparing and reviewing audio files.
+In Codex, use GPT-6.3 Astra or a later audio-capable model. The Codex CLI only attaches
+images, so an MCP tool must return the file as audio content. Describe what you hear before
+reading the code. Also measure note counts, timing, pitch and level from the file because
+the model can mishear them. Never play a file aloud for this work.
+
 ## Tests
 
 No browser of a test or probe may reach a speaker. Import `chromium` and `webkit` from
