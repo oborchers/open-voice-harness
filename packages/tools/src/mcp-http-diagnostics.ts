@@ -1,4 +1,5 @@
 import { redactDiagnostic, type McpObservation, type McpRuntime } from '@ovh/core/contracts';
+import { carriesCallerWords } from './mcp-diagnostic-context';
 
 type HttpFailure = Pick<McpObservation, 'reason' | 'code' | 'errorClass' | 'httpMethod'> &
   Partial<Pick<McpObservation, 'rpcMethod' | 'sessionIdHash' | 'responseExcerpt'>>;
@@ -20,7 +21,9 @@ export function mcpHttpDiagnostics(
       const headers = new Headers(init?.headers);
       const session = headers.get('mcp-session-id');
       const authorization = headers.get('authorization');
-      const body = await errorBody(response, options.scheduler);
+      const body = carriesCallerWords(init?.body)
+        ? ''
+        : await errorBody(response, options.scheduler);
       const excerpt = redactDiagnostic(options.redact(body), [
         session ?? '',
         authorization ?? '',

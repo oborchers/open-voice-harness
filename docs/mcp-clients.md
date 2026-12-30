@@ -225,7 +225,9 @@ empty. A missing key means that this OVH version does not support it, except on
 status checks, a cancel and a repeat of the call after a lost receipt, which do
 not carry it. Speech recognition can lag behind, so a call can leave before the
 last words are written down. The words are context and prove no approval. OVH
-keeps them out of its observations and its trace export. The key is sent only
+keeps them out of its observations and its trace export: for an HTTP error to a
+request that holds words it records no response excerpt. What a `stdio` server
+writes to its error output is recorded as before. The key is sent only
 with `diagnostic_context = true`.
 
 The trace ID is stable for one operation while the process runs, for up to 256

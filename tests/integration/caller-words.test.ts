@@ -25,6 +25,11 @@ function gpt() {
         delta,
         response_id: 'response_reply',
       }),
+    interrupted(first: string, interjection: string, rest: string) {
+      this.hear(first);
+      this.reply(interjection);
+      this.hear(rest);
+    },
     async invoke(id: string, name: string, args: JsonValue) {
       const result = peer.result(id);
       peer.call(id, name, args);
@@ -39,6 +44,13 @@ function gemini() {
     ...peer,
     hear: (...parts: string[]) => peer.input(...parts),
     reply: (text: string) => peer.say(text),
+    interrupted(first: string, interjection: string, rest: string) {
+      const utterance = peer.listen();
+      utterance.add(first);
+      peer.say(interjection);
+      utterance.add(rest);
+      utterance.stop();
+    },
     async invoke(id: string, name: string, args: JsonValue) {
       const result = peer.result(id);
       peer.call({ id, name, args });
@@ -107,18 +119,21 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
   test(`${adapter} sends what the caller said and typed, not what the model wrote`, async () => {
     const app = await call(adapter);
     expect(await app.words()).toEqual([]);
-    app.typed('Use the second draft.');
-    app.peer.hear('Please add the ', 'figure to the paper.');
+    app.typed('  Use the second draft.\n');
+    app.peer.interrupted('Please add the ', 'Mhm.', 'figure to the paper.');
     app.peer.reply('I will tell the session to leave it out.');
     const first = await app.words();
     expect(said(first)).toEqual([
-      { source: 'typed', text: 'Use the second draft.' },
+      { source: 'typed', text: '  Use the second draft.\n' },
       { source: 'voice', text: 'Please add the figure to the paper.' },
     ]);
-    for (const { time, truncated } of first) {
-      expect(Number.isNaN(Date.parse(time))).toBe(false);
-      expect(truncated).toBeUndefined();
-    }
+    const began = app.runtime.store
+      .events(0)
+      .filter(({ type }) => type === 'conversation.transcript')
+      .map(({ data }) => data as { role: string; text: string; time: string })
+      .filter(({ role, text }) => role === 'user' && text !== 'figure to the paper.');
+    expect(first.map(({ time }) => time)).toEqual(began.map(({ time }) => time));
+    expect(first.some(({ truncated }) => truncated)).toBe(false);
     // Every further hand-over of the same request carries the same words.
     expect(await app.words()).toEqual(first);
     expect(await app.forward('quiet')).not.toHaveProperty([key]);

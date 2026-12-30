@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { mcpHttpDiagnostics } from '../../packages/tools/src/mcp-http-diagnostics';
+import { DiagnosticContext } from '../../packages/tools/src/mcp-diagnostic-context';
 import { redactDiagnostic, type McpObservation } from '@ovh/core/contracts';
 
 test('HTTP diagnostics redact actual authorization and session values before truncation', async () => {
@@ -120,4 +121,20 @@ test('a large streaming error body stops diagnostic reading after four kilobytes
   expect(pulls).toBeLessThan(15);
   expect(events[0]?.responseExcerpt).toBe('x'.repeat(300));
   await response.body?.cancel();
+});
+
+test('an error for a request with the words of the caller keeps no excerpt', async () => {
+  const events: Partial<McpObservation>[] = [];
+  const fetch = mcpHttpDiagnostics(
+    () => Promise.resolve(new Response('echo: private words', { status: 400 })),
+    { scheduler, hash: () => '', redact: (text) => text, observe: (event) => events.push(event) },
+  );
+  const { meta } = new DiagnosticContext().attempt('call_fixture', undefined, undefined, [
+    { time: '2026-01-01T00:00:00.000Z', source: 'voice', text: 'private words' },
+  ]);
+  await fetch('https://fixture.invalid/mcp', {
+    method: 'POST',
+    body: JSON.stringify({ method: 'tools/call', params: { _meta: meta } }),
+  });
+  expect(events).toMatchObject([{ code: 400, responseExcerpt: '' }]);
 });

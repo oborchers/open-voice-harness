@@ -10,6 +10,9 @@ export const operationIdKey = 'io.github.oborchers.open-voice-harness/operationI
 export const conversationIdKey = 'io.github.oborchers.open-voice-harness/conversationId';
 export const attachmentsKey = 'io.github.oborchers.open-voice-harness/attachments';
 const callerWordsKey = 'io.github.oborchers.open-voice-harness/callerWords';
+/** A server can echo a request in its error, so no excerpt is kept for one that holds words. */
+export const carriesCallerWords = (body: unknown): boolean =>
+  typeof body === 'string' && body.includes(`${JSON.stringify(callerWordsKey)}:[{`);
 /** The protocol allows at most this many references. */
 export const attachmentLimit = 10;
 

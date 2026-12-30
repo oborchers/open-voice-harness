@@ -39,8 +39,8 @@ function contributions(entries: readonly TranscriptEntry[]): CallerWord[] {
     const block = blocks.get(entry.sequence) ?? [entry];
     if (seen.has(block)) continue;
     seen.add(block);
-    const text = voiceBlockText(block).trim();
-    if (text) said.push({ time: entry.time, source: entry.origin, text });
+    const text = voiceBlockText(block);
+    if (text.trim()) said.push({ time: entry.time, source: entry.origin, text });
   }
   return said;
 }
