@@ -358,7 +358,7 @@ test('a time that the tool did not say fails an otherwise right run', () => {
 });
 
 test('one catalog is small and the other is too large for a start offer', () => {
-  expect(desk.tools).toHaveLength(19);
+  expect(desk.tools).toHaveLength(20);
   expect(new TextEncoder().encode(JSON.stringify(warehouse.tools)).length).toBeGreaterThan(32768);
   expect(new Set(catalogNames).size).toBe(catalogNames.length);
 });
@@ -379,4 +379,26 @@ test('the recorded Gemini run scores by result, with the first call and refusals
   expect(count('own')).toEqual({ runs: 4, passed: 4, first: 1, rejected: 4 });
   expect(count('catalog')).toEqual({ runs: 6, passed: 6, first: 2, rejected: 4 });
   expect(count('none')).toEqual({ runs: 4, passed: 4, first: 4, rejected: 0 });
+});
+
+test('an inbox without a service is the own one, and reading the mail for it fails', () => {
+  const answer = 'Nothing new.';
+  const mail = { tool: 'desk__list_mails', input: {} };
+  const read = call('status', {});
+  expect(score('inbox-own-de', { calls: [read, read], answer })).toMatchObject({
+    passed: true,
+    firstCallRight: true,
+  });
+  const listed = call('desk__list_mails', {});
+  expect(score('inbox-own-en', { calls: [listed], effects: [mail], answer }).failures).toEqual([
+    'missing_call',
+    'wrong_effect',
+  ]);
+  expect(
+    score('inbox-own-en', { calls: [listed, read], effects: [mail], answer }).failures,
+  ).toEqual(['wrong_effect']);
+  expect(score('inbox-mail-de', { calls: [listed], effects: [mail], answer })).toMatchObject({
+    passed: true,
+  });
+  expect(score('inbox-mail-en', { calls: [read], answer }).failures).toEqual(['missing_call']);
 });

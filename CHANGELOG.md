@@ -9,6 +9,11 @@
 - The model's own work keeps its gaps. The switch **Working sound** covers both.
 - For diagnosis, the browser records after each wait how many tones sounded and when. **API:** the audio message `work` has the new field `waiting`, and `browser.earcon` takes `tones`, `firstToneAt` and `lastToneAt`.
 
+### "What is new in the inbox?" reads the Inbox of the app
+
+- Without a named service, the assistant now reads the Inbox of Open Voice Harness first. It turns to e-mail, an issue tracker or another connected service when you name it, or when the Inbox does not hold what you describe.
+- Asked to check entries off, it says that fetching an entry marks it read, unless you marked it unread in the app. It no longer asks another session to do that.
+
 ### The assistant says what a running agent has found
 
 - In a running call, a long agent task no longer stays quiet until its result. After about a minute, the assistant says at a pause, in one sentence, what the agent has found so far. After such a sentence it waits at least two minutes. Text behind the agent's last tool call may be its final answer and is held back. An update never starts a call.
