@@ -172,6 +172,7 @@ const defaults: ConfigLayer = {
       standby: '/earcons/standby.wav',
       wake: '/earcons/wake.wav',
       working: '/earcons/working.wav',
+      done: '/earcons/done.wav',
     },
   },
 };

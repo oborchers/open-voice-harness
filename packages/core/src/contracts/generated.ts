@@ -993,7 +993,7 @@ export interface BrowserDiagnostic {
   audioState?: "running" | "suspended" | "interrupted" | "closed";
   trackState?: "live" | "ended";
   muted?: boolean;
-  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake" | "working";
+  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake" | "working" | "done";
   outcome?: "started" | "ended" | "timed_out" | "skipped" | "loaded" | "load_failed";
   reason?:
     | "disabled"
@@ -3263,6 +3263,15 @@ export interface ToolResultRef1 {
 export interface AudioWork {
   type: "work";
   active: boolean;
+}
+/**
+ * A tool call of this voice call that does not only read, or a task of an own agent, is confirmed as passed on. The client plays the done sound. Sent once per call, never for a later answer.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioDone".
+ */
+export interface AudioDone {
+  type: "done";
 }
 /**
  * Latest context reading for the logical provider session on the audio channel.

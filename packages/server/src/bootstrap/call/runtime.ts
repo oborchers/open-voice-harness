@@ -4,6 +4,7 @@ import type { runtimeLive } from '../replaceable-live';
 import type { toolServices } from '../tools';
 import type { agentRuntime } from '../agents';
 import { ToolDispatcher } from '../tool-dispatcher';
+import { passedOn } from '../tool-confirmation';
 import { voiceRelay } from '../voice';
 import type { configuration } from '../configuration';
 import type { VoiceRuntimePorts } from '../runtime-ports';
@@ -29,6 +30,8 @@ export function voiceDispatcher(
     timers: Scheduler | undefined;
     resolveToolInput: ToolInputResolver;
     delivered(name: string): void;
+    /** Returns the done sound of the voice call that runs now. */
+    doneSound(): () => void;
   },
 ) {
   return new ToolDispatcher({
@@ -49,6 +52,12 @@ export function voiceDispatcher(
     },
     resolveInput: options.resolveToolInput,
     delivered: (name) => options.delivered(name),
+    confirmation: () => {
+      const done = options.doneSound();
+      return (name, input, result) => {
+        if (passedOn(name, input, result, (tool) => services.mcp.writes(tool))) done();
+      };
+    },
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
   });

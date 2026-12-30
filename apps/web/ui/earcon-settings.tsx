@@ -22,6 +22,7 @@ const labels: Record<string, string> = {
   standby: 'Standby',
   wake: 'Wake',
   working: 'Working sound',
+  done: 'Request passed on',
 };
 function Tone({
   name,

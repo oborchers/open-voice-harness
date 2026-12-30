@@ -202,6 +202,40 @@ function fixture() {
     },
   };
 }
+test('the sound key and switched off sounds keep the done sound silent', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  const sounds = { ...welcome, earconAssets: { done: '/earcons/done.wav' } };
+  let played = 0;
+  const createSource = f.context.createBufferSource.bind(f.context);
+  f.context.createBufferSource = () => {
+    played++;
+    return createSource();
+  };
+  try {
+    await device.configure(sounds);
+    await Bun.sleep(0);
+    device.doneTone();
+    expect(played).toBe(1);
+    device.setSound(true);
+    device.doneTone();
+    device.setSound(false);
+  } finally {
+    await device.close();
+  }
+  const muted = new BrowserDevice(f.events, f.environment);
+  await muted.prepare();
+  try {
+    await muted.configure({ ...sounds, earcons: false });
+    await Bun.sleep(0);
+    muted.doneTone();
+    expect(played).toBe(1);
+  } finally {
+    await muted.close();
+  }
+});
+
 test('the sound key keeps the working tone silent', async () => {
   const f = fixture();
   const device = new BrowserDevice(f.events, f.environment);

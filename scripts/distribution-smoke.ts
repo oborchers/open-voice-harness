@@ -23,7 +23,7 @@ export const shippedAssets = [
   'pdf/pdf.worker.min.mjs',
   'pdf/wasm/openjpeg.wasm',
   'pdf/standard_fonts/LiberationSans-Regular.ttf',
-  ...['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].map(
+  ...['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working', 'done'].map(
     (name) => `earcons/${name}.wav`,
   ),
 ];

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A short sound says that your request was passed on
+
+- After success the voice stays silent. In a call, OVH now plays two short rising notes once something is confirmed as passed on: a tool of an MCP server that does not only read, or a task for your own agent.
+- A failure, an unknown outcome and reading tools make no such sound, and neither does the later answer. See [done sound](docs/runtime-contract.md#done-sound).
+- **Settings > Sounds > Request passed on** switches it off. `profile.earcon_assets.done` replaces it.
+- **Going back:** an older OVH refuses a browser setting that names the `done` sound.
+
 ### The assistant says what a running agent has found
 
 - In a running call, a long agent task no longer stays quiet until its result. After about a minute, the assistant says at a pause, in one sentence, what the agent has found so far. After such a sentence it waits at least two minutes. Text behind the agent's last tool call may be its final answer and is held back. An update never starts a call.

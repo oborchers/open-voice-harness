@@ -333,6 +333,9 @@ export class BrowserDevice implements VoiceDevice {
     this.silenceWorking = this.earcons.pulse('working');
     return this.silenceWorking;
   }
+  doneTone(): void {
+    if (!this.soundOff && !this.closed) void this.earcons.play('done').catch(() => {});
+  }
   rtcConnected(): boolean {
     return this.rtc?.connected() ?? false;
   }

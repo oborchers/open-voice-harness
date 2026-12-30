@@ -257,6 +257,44 @@ export function earcon(name: EarconName, sampleRate = rate): Stereo {
     : rendered;
 }
 
+/** Intervals above the root, played upwards: A4 and D5. */
+const doneNotes = [7, 12];
+const doneSpacing = 0.09;
+const doneSeconds = 1.2;
+/** -20 dBFS, well above the single low working tone at -32 dBFS. */
+const donePeak = 0.1;
+
+/** The short sound for something passed on, in the voice and room of the call sounds. */
+export function doneSound(sampleRate = rate): Stereo {
+  const frames = Math.round(sampleRate * doneSeconds);
+  const dry: Stereo = [new Float64Array(frames), new Float64Array(frames)];
+  doneNotes.forEach((interval, position) =>
+    renderNote(
+      dry,
+      { ...family.voice, decay: 0.08 },
+      {
+        frequency: family.root * 2 ** (interval / 12),
+        onset: position * doneSpacing,
+        final: position === doneNotes.length - 1,
+        position,
+      },
+      sampleRate,
+    ),
+  );
+  const audio = familyRoom(dry, sampleRate);
+  const loudest = audio.reduce(
+    (peak, channel) => channel.reduce((value, sample) => Math.max(value, Math.abs(sample)), peak),
+    0,
+  );
+  // The room tail ends in silence, so the file cannot click.
+  return audio.map((channel) =>
+    channel.map(
+      (sample, frame) =>
+        ((sample * donePeak) / loudest) * smooth((frames - 1 - frame) / (sampleRate * 0.25)),
+    ),
+  ) as Stereo;
+}
+
 function echo(audio: Stereo, sampleRate: number): void {
   const dry = audio.map((channel) => channel.slice());
   for (let tap = 1; tap <= 5; tap++) {

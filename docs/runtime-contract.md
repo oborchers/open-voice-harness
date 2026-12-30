@@ -998,6 +998,29 @@ session. The tone is far below the call sounds (peak about -32 dBFS) and does no
 count as output or enter hearing evidence. Whether an iPhone microphone picks
 it up needs a listening test on the device.
 
+### Done sound
+
+A short sound says that something was passed on, while the voice stays silent after
+success. The server sends `{"type":"done"}` on the audio channel, without the model,
+once a call of this voice call is confirmed:
+
+- a tool of an MCP server that does not declare `readOnlyHint: true` succeeded, or
+  its server accepted it as a remote task
+- an own agent accepted a task (`agent_submit`)
+
+A failed, denied, cancelled or unknown call sends nothing, and neither does a call
+that still waits for approval. Tools that only read and `call_control` send nothing.
+There is no second signal when the answer of a remote task arrives later, when the
+model repeats a request, after a reconnect or after a restart. A request that OVH
+repeats by itself after a lost reply stays silent too.
+
+The browser plays the `done` sound at once. While the caller or the voice speaks, it
+waits for the next pause and drops the sound after 5 seconds. Confirmations within
+2 seconds are one sound. With sound off or a lost connection nothing plays. The sound
+is two rising notes (A4 and D5, peak about -20 dBFS), above the single low working
+tone. Settings, Sounds, "Request passed on" or `profile.earcon_assets.done` replace
+it or switch it off.
+
 ### Call and connection sounds
 
 The first successful connection plays `ready`. Normal hang-up stops microphone
@@ -1034,6 +1057,7 @@ lost = ""
 | `standby`  | Standby or silence timeout     |
 | `wake`     | Return from standby            |
 | `working`  | The model works on a request   |
+| `done`     | A request was passed on        |
 
 Relative file paths resolve from the global OVH directory (`~/.ovh` by default),
 so the example reads `~/.ovh/earcons/my-connect.wav`. `~/` expands to the user's

@@ -1,0 +1,114 @@
+import { afterEach, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import type { JsonValue } from '@ovh/core/contracts';
+import { startTestRuntime as start } from '../fixtures/runtime';
+import { client, provider } from './live-tool-helper';
+import { cleanup, httpPeer, outcome, put, workspace } from './mcp-helpers';
+import { taskServer } from './mcp-task-peer';
+
+afterEach(() => {
+  for (const close of cleanup.splice(0).reverse()) close();
+});
+
+const profile = `[profile.approvals]
+mode="auto"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="test"
+voice="nuri"
+responsesModel="test"
+[profile.agents.desk]
+backend="pull"
+sender="desk"
+`;
+const inputSchema = { type: 'object', properties: {}, required: [], additionalProperties: false };
+const tool = (name: string, readOnly = false) => ({
+  name,
+  inputSchema,
+  ...(readOnly ? { annotations: { readOnlyHint: true } } : {}),
+});
+
+async function app(mcp: string) {
+  const options = workspace(profile);
+  put(join(options.home, 'mcp.toml'), `config_version=1\n${mcp}`);
+  const peer = provider();
+  const runtime = start(options, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  const voice = await client(runtime.url, cleanup);
+  const dones = () => voice.received.filter(({ type }) => type === 'done').length;
+  const call = async (id: string, name: string, input: JsonValue) => {
+    const output = peer.result(id);
+    peer.call(id, name, input);
+    const { item } = await output;
+    const { external } = JSON.parse(item.output) as { external: { text: string } };
+    return outcome(external);
+  };
+  /** Everything the server sent before this sound has arrived once it has. */
+  const sounded = async (count: number) => {
+    for (let tries = 0; dones() < count && tries < 400; tries++) await Bun.sleep(5);
+    await Bun.sleep(20);
+    return dones();
+  };
+  const mcpCall = (id: string, name: string, args: JsonValue = {}) =>
+    call(id, 'mcp_call', { name, arguments: JSON.stringify(args) });
+  return { runtime, peer, call, mcpCall, sounded };
+}
+
+async function plain() {
+  const remote = httpPeer({
+    tools: [tool('send'), tool('look', true), tool('refuse'), tool('crash')],
+    result: (name) => {
+      // A reply that is no tool result leaves open whether the tool ran.
+      if (name === 'crash') return { content: 'broken' };
+      return { content: [{ type: 'text', text: 'ok' }], isError: name === 'refuse' };
+    },
+  });
+  const f = await app(`[servers.remote]\ntransport="http"\nurl="${remote.url}"`);
+  await f.runtime.mcp.load('remote');
+  return f;
+}
+
+test('a confirmed write sounds once; reading, failing and an unknown outcome stay silent', async () => {
+  const f = await plain();
+  expect(await f.mcpCall('read', 'remote__look')).toMatchObject({ status: 'succeeded' });
+  expect(await f.mcpCall('refused', 'remote__refuse')).toMatchObject({ status: 'failed' });
+  expect(await f.mcpCall('lost', 'remote__crash')).toMatchObject({ status: 'unknown' });
+  expect(await f.mcpCall('sent', 'remote__send')).toMatchObject({ status: 'succeeded' });
+  expect(await f.sounded(1)).toBe(1);
+  // The provider repeating its request runs nothing and confirms nothing again.
+  f.peer.call('sent', 'mcp_call', { name: 'remote__send', arguments: '{}' });
+  await f.mcpCall('after', 'remote__look');
+  expect(await f.sounded(1)).toBe(1);
+});
+
+test('an accepted remote task sounds, and its later answer does not', async () => {
+  const server = taskServer();
+  const f = await app(
+    `[servers.sessions]\ntransport="http"\nidempotency_keys={ask_session="request_id"}\nurl="${server.url}mcp"`,
+  );
+  await f.runtime.mcp.load('sessions');
+  await f.mcpCall('asked', 'sessions__ask_session', { name: 'research', text: 'Which build?' });
+  expect(await f.sounded(1)).toBe(1);
+  const id = f.runtime.messages.ports.sessionId;
+  const answered = Promise.withResolvers<void>();
+  cleanup.push(
+    f.runtime.store.subscribe(() => {
+      if (!f.runtime.store.remoteMcp.pending(id).length) answered.resolve();
+    }),
+  );
+  server.set('completed');
+  await answered.promise;
+  expect(await f.sounded(1)).toBe(1);
+});
+
+test('an accepted task of an own agent sounds', async () => {
+  const f = await plain();
+  const result = await f.call('job', 'agent_submit', {
+    agent: 'desk',
+    prompt: 'Sum up the notes.',
+    idempotency_key: 'notes',
+  });
+  expect(result).toMatchObject({ status: 'succeeded', result: { state: 'accepted' } });
+  expect(await f.sounded(1)).toBe(1);
+});

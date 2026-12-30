@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { earcon } from './earcon-synthesis';
+import { doneSound, earcon } from './earcon-synthesis';
 import { wav } from './wav';
 import { workingSound } from './working-synthesis';
 
@@ -128,8 +128,9 @@ async function main(): Promise<void> {
       const actual = await master(raw, join(output, `${name}.wav`));
       console.log(`${name}: ${actual.input_i} LUFS, ${actual.input_tp} dBTP`);
     }
-    // The working tone keeps its own low level. Loudness mastering would raise it.
+    // The working tone and the done sound keep their own levels. Loudness mastering would raise them.
     await Bun.write(join(output, 'working.wav'), wav(workingSound('drop')));
+    await Bun.write(join(output, 'done.wav'), wav(doneSound()));
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

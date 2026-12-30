@@ -416,7 +416,7 @@
           "type": "boolean"
         },
         "name": {
-          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
+          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working", "done"]
         },
         "outcome": {
           "enum": ["started", "ended", "timed_out", "skipped", "loaded", "load_failed"]
@@ -4138,6 +4138,13 @@
       "additionalProperties": false,
       "properties": { "type": { "const": "work" }, "active": { "type": "boolean" } },
       "required": ["type", "active"]
+    },
+    "AudioDone": {
+      "description": "A tool call of this voice call that does not only read, or a task of an own agent, is confirmed as passed on. The client plays the done sound. Sent once per call, never for a later answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "type": { "const": "done" } },
+      "required": ["type"]
     },
     "AudioContext": {
       "description": "Latest context reading for the logical provider session on the audio channel.",
@@ -11112,7 +11119,7 @@
             "$ref": "#/$defs/EarconChoice"
           },
           "propertyNames": {
-            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
+            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working", "done"]
           }
         }
       },

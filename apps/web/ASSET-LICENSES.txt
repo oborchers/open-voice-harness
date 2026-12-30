@@ -56,7 +56,8 @@ bun run generate:earcons. FFmpeg is a development tool, not distributed here.
 Dialing uses a decaying stereo echo. Lost and restored resolve a tritone
 to a D-major third. Standby and wake form a descending/ascending pair. The
 working tone (working.wav) is one quiet low A from scripts/working-synthesis.ts,
-in the voice and room of the other sounds.
+in the voice and room of the other sounds. The done sound (done.wav) is two
+short rising notes, A4 and D5, in the same voice and room.
 
 ElevenLabs assessment, checked 2026-12-12: no ElevenLabs audio is shipped.
 The Sound Effects terms permit incorporation into applications but restrict

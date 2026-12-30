@@ -1,5 +1,6 @@
 import type {
   AudioContext,
+  AudioDone,
   AudioKey,
   AudioWelcome,
   AudioSignal,
@@ -14,10 +15,11 @@ import { power } from './controller-power';
 
 export async function receive(c: ClientContext, value: string, token: number): Promise<void> {
   const event = JSON.parse(value) as
-    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork | AudioKey;
+    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork | AudioDone | AudioKey;
   if (event.type === 'welcome') return acceptWelcome(c, event, token);
   if (event.type === 'connection') return connection(c, event, token);
   if (event.type === 'work') return c.working.work(event.active);
+  if (event.type === 'done') return c.done.confirm();
   if (event.type === 'key') return c.ports.key?.(event.action);
   if (event.type !== 'ready') return liveEvent(c, event, token);
   if (c.welcome && event.providerGen !== c.welcome.providerGen) return;

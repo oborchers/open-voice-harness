@@ -18,6 +18,7 @@ import type {
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
+type Confirm = (name: string, input: JsonValue, result: ExternalEnvelope) => void;
 function correlation(event: ToolRequest) {
   return { scope: `live:${event.callScope}`, providerCallId: event.callId };
 }
@@ -30,6 +31,10 @@ interface PendingCall {
   sent?: true;
   /** The model withdrew a sent call. Its result goes to the conversation, not to the model. */
   cancelled?: true;
+  /** This request ran and its outcome was recorded now. A repeated request never does. */
+  finished?: true;
+  /** Reports the recorded outcome into the voice call that requested it. */
+  confirm?: Confirm | undefined;
   approvalReceipt?: true;
   slot: { promise: Promise<void>; resolve(): void };
   clearTimers?: () => void;
@@ -62,6 +67,8 @@ export class ToolDispatcher {
       canonical?(): boolean;
       /** The result of a call was handed to the live model. */
       delivered?(name: string): void;
+      /** Taken when a tool is requested, so that a later voice call hears nothing about it. */
+      confirmation?(): Confirm;
     },
   ) {
     this.unsubscribers = [
@@ -137,6 +144,7 @@ export class ToolDispatcher {
       event,
       abort: new AbortController(),
       slot: Promise.withResolvers<void>(),
+      confirm: this.options.confirmation?.(),
     };
     this.pending.set(key, pending);
     if (!event.batchSize) {
@@ -179,6 +187,7 @@ export class ToolDispatcher {
         try {
           const denied = preview && event.name === 'agent_submit';
           const result = await this.dispatch(entry, call, schedule, toolRoundId, denied);
+          if (result && entry.finished) entry.confirm?.(event.name, input, result);
           if (result && !entry.approvalReceipt && !entry.deferred && !abort.signal.aborted)
             this.deliver(entry, input, result);
         } finally {
@@ -248,6 +257,7 @@ export class ToolDispatcher {
           entry.sent = true;
         },
         onFinished: (result) => {
+          entry.finished = true;
           if (entry.deferred || entry.approvalReceipt)
             this.options.background?.result(voiceToolName(event.name, input), result);
         },

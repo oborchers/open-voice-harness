@@ -177,6 +177,9 @@ function fixture(
           stops++;
         },
         setDialing: (active) => void dialing.push(active),
+        doneTone() {
+          plays.push('done');
+        },
         workingTone() {
           working.played++;
           return () => void working.cut++;
@@ -1796,6 +1799,24 @@ async function workingCall() {
   const send = (message: object) => f.network.data(JSON.stringify(message));
   return { ...f, send, work: (active: boolean) => send({ type: 'work', active }) };
 }
+
+test('a done signal plays its sound at the next pause and a lost link drops it', async () => {
+  const f = await workingCall();
+  const done = () => f.plays.filter((name) => name === 'done').length;
+  f.send({ type: 'done' });
+  expect(done()).toBe(1);
+  f.time.advance(2000);
+  f.audio.speech({ speaking: true, mode: 'barge-in', probability: 1, time: 0 });
+  f.send({ type: 'done' });
+  expect(done()).toBe(1);
+  f.audio.speech({ speaking: false, mode: 'barge-in', probability: 0, time: 1 });
+  expect(done()).toBe(2);
+  f.time.advance(2000);
+  f.audio.speech({ speaking: true, mode: 'barge-in', probability: 1, time: 2 });
+  f.send({ type: 'done' });
+  await f.client.finish();
+  expect(done()).toBe(2);
+});
 
 test('a work signal plays the tone after the delay and its result ends it', async () => {
   const f = await workingCall();

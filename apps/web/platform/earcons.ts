@@ -212,9 +212,17 @@ export class Earcons {
     detail?: Pick<BrowserObservation, 'reason' | 'lostMs'>,
   ): void {
     if (
-      !['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].includes(
-        name,
-      )
+      ![
+        'dialing',
+        'ready',
+        'ended',
+        'lost',
+        'restored',
+        'standby',
+        'wake',
+        'working',
+        'done',
+      ].includes(name)
     )
       return;
     this.diagnostic?.({

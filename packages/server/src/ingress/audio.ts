@@ -18,6 +18,7 @@ import {
   recordPlaybackControl,
   VoiceReadyWaiters,
   recordStartFailure,
+  doneSignal,
 } from './relay-output';
 import { VoiceRefresh } from './voice-refresh';
 import { isTaskUpdates } from './voice-task-progress';
@@ -219,6 +220,7 @@ export class VoiceRelay implements AudioRelay {
     if (accepted && action !== 'hang_up' && !isTaskUpdates(action)) this.keys.pressed(action);
     return accepted;
   }
+  readonly doneSound = () => doneSignal(this.guard, () => this.callActive, this.channel);
   /** The model has the result of its call control, so a requested hang-up may take effect. */
   toolResultDelivered(): void {
     this.idle.hangUp.delivered();
