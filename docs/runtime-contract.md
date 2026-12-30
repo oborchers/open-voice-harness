@@ -958,8 +958,8 @@ channel. `active` says that the model works, which is true while one of these is
   `running` and the model waits for it
 - the delegated model behind the voice model thinks between those calls
 
-`waiting` says that work started in this call continues in the background and its
-answer is outstanding:
+`waiting` says that work started during this call, spoken or typed in its
+conversation, continues in the background and its answer is outstanding:
 
 - an agent task that is queued, accepted, starting or running, also one that a
   session takes itself
@@ -968,8 +968,9 @@ answer is outstanding:
 
 Neither counts a call or task that ends, fails, is cancelled or is being
 cancelled, waits for approval or an answer or has an unknown outcome. A task with
-an open question or approval does not count while it is open. Work of earlier
-calls and of other conversations does not count. A delegation that reports no step
+an open question or approval does not count while it is open. An agent task that
+another client submitted does not count. Work of earlier calls and of other
+conversations does not count. A delegation that reports no step
 for 3 minutes counts as hung. A browser that reconnects receives the state again.
 The message costs no model request.
 

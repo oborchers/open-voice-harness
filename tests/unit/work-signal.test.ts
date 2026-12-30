@@ -180,6 +180,29 @@ test('work started before this call makes no signal', async () => {
   f.done();
 });
 
+test('typed work of this conversation during the call is waited for too', async () => {
+  const f = connected();
+  f.time.advance(1000);
+  const typed = call(f, 'succeeded', { remote: 'working', scope: 'typed:test' });
+  const data = typed.data as { startedAt?: string; remoteTask: RemoteMcpTask };
+  // A typed call records no start, and the server names the time in its own notation.
+  delete data.startedAt;
+  data.remoteTask.createdAt = data.remoteTask.createdAt.replace('Z', '+00:00');
+  f.store.putRecord(typed);
+  await settle();
+  expect(f.signals()).toEqual(['waiting']);
+  f.done();
+});
+
+test('an agent task that another client submitted is not waited for', async () => {
+  const f = connected();
+  const submitted = task(f, 'running');
+  f.store.putRecord({ ...submitted, data: { ...submitted.data, requester: 'mcp:client' } });
+  await settle();
+  expect(f.signals()).toEqual([]);
+  f.done();
+});
+
 test('a returning browser learns about work that is still waited for', async () => {
   const f = connected();
   const token = f.browser.controls()[0]!.resumeToken;

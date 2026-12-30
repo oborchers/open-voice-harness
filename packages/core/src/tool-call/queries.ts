@@ -63,8 +63,8 @@ export class ToolCallQueries {
            AND json_extract(value,'$.data.startedAt')>=?
          UNION ALL SELECT 1 FROM records WHERE session_id=? AND kind='call'
            AND json_extract(value,'$.data.remoteTask.state') IN ('dispatching','working')
-           AND coalesce(json_extract(value,'$.data.startedAt'),
-             json_extract(value,'$.data.remoteTask.createdAt'))>=?
+           AND julianday(coalesce(json_extract(value,'$.data.startedAt'),
+             json_extract(value,'$.data.remoteTask.createdAt')))>=julianday(?)
          LIMIT 1`,
       )
       .get(id, since, id, since);
