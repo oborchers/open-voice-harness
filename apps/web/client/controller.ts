@@ -45,12 +45,16 @@ export class VoiceClient implements ClientContext {
       now: () => ports.startupClock?.() ?? Date.now(),
       ready: () => this.phase === 'active' && this.providerReady,
       play: () => this.device?.workingTone?.(),
+      report: (wait) => this.device?.workingWaited?.(wait),
     });
     this.done = new DoneTone({
       scheduler: ports.scheduler,
       now: () => ports.startupClock?.() ?? Date.now(),
       ready: () => this.phase === 'active' && this.providerReady,
-      play: () => this.device?.doneTone?.(),
+      play: () => {
+        const sounding = this.device?.doneTone?.();
+        if (sounding) this.working.cover(sounding);
+      },
     });
     this.startup = new CallStartup(ports.startupClock, (mark) =>
       this.send({ type: 'call_start', ...this.generations(), mark }),

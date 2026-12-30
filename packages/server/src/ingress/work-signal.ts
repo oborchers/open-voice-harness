@@ -1,5 +1,6 @@
 import type { Store } from '@ovh/core';
 import type { AudioWork, LiveAdapter, LiveEvent, Scheduler, SessionId } from '@ovh/core/contracts';
+import { awaitsAnswer } from './awaited-work';
 
 /** A delegation that reports no step for this long hangs, so silence hands the turn back. */
 export const delegationHangMs = 180_000;
@@ -11,12 +12,12 @@ export interface WorkingSoundSetting {
 }
 
 /**
- * Tells the attached client whether the caller is waiting for the model: a delegation thinks or
- * one of its tool calls runs. Work that continues in the background after the answer (agent
- * tasks, remote MCP tasks, detached calls) and waits for the caller do not count.
+ * Tells the attached client what the caller is waiting for. `active`: the model works, so a
+ * delegation thinks or one of its tool calls runs. `waiting`: work of this call continues in the
+ * background and its answer is outstanding. Waits for the caller do not count.
  */
 export class WorkSignal {
-  private reported = false;
+  private reported = { active: false, waiting: false };
   private queued = false;
   private progressAt: number | undefined;
   private cancelHang: (() => void) | undefined;
@@ -43,7 +44,7 @@ export class WorkSignal {
 
   /** A new client knows nothing yet. */
   attach(): void {
-    this.reported = false;
+    this.reported = { active: false, waiting: false };
     this.stop();
     this.refresh();
   }
@@ -84,10 +85,12 @@ export class WorkSignal {
     const { store, sessionId, setting } = this.options;
     const calls = store.toolCallQueries.hasRunningVoiceCalls(sessionId);
     const thinking = this.thinking(calls);
-    const active = (setting?.enabled() ?? true) && (calls || thinking);
-    if (active === this.reported) return;
-    this.reported = active;
-    const message: AudioWork = { type: 'work', active };
+    const enabled = setting?.enabled() ?? true;
+    const active = enabled && (calls || thinking);
+    const waiting = enabled && awaitsAnswer(store, sessionId);
+    if (active === this.reported.active && waiting === this.reported.waiting) return;
+    this.reported = { active, waiting };
+    const message: AudioWork = { type: 'work', active, waiting };
     this.options.send(JSON.stringify(message));
   }
 

@@ -80,6 +80,16 @@ export class ConversationCalls {
     if (attached) this.attached.delete(session);
   }
 
+  /** When the call began, also across later connections of it. */
+  startedAt(session: SessionId, call: string): string | undefined {
+    const { started } = this.db
+      .query(
+        'SELECT min(started_ms) AS started FROM conversation_calls WHERE session_id=? AND call_id=?',
+      )
+      .get(session, call) as { started: number | null };
+    return started === null ? undefined : new Date(started).toISOString();
+  }
+
   /** A call is open until it ends, also while its client is away. */
   running(session: SessionId): boolean {
     return Boolean(

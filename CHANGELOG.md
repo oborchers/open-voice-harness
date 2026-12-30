@@ -9,6 +9,13 @@
 - **Settings > Sounds > Request passed on** switches it off. `profile.earcon_assets.done` replaces it.
 - **Going back:** an older OVH refuses a browser setting that names the `done` sound.
 
+### The working tone goes on while you wait for an answer
+
+- After the assistant has passed work on, for example to an agent or a session, the call no longer falls silent. A quiet tone sounds every 10 seconds until the answer is there. Silence now means that nothing is outstanding and it is your turn.
+- It counts work started during this call, spoken or typed: agent tasks, remote MCP tasks and calls moved to the background. Work that waits for your answer or approval, work with an unknown outcome, agent tasks that another client submitted and work of earlier calls stay silent.
+- The model's own work keeps its gaps. The switch **Working sound** covers both.
+- For diagnosis, the browser records after each wait how many tones sounded and when. **API:** the audio message `work` has the new field `waiting`, and `browser.earcon` takes `tones`, `firstToneAt` and `lastToneAt`.
+
 ### "What is new in the inbox?" reads the Inbox of the app
 
 - Without a named service, the assistant now reads the Inbox of Open Voice Harness first. It turns to e-mail, an issue tracker or another connected service when you name it, or when the Inbox does not hold what you describe.

@@ -74,8 +74,10 @@ export interface VoiceDevice {
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void>;
   /** One quiet working tone. Returns how to cut it off, or nothing when it stays silent. */
   workingTone?(): (() => void) | undefined;
-  /** The short sound for something passed on. */
-  doneTone?(): void;
+  /** The short sound for something passed on. Returns how long it sounds, unless it stays silent. */
+  doneTone?(): number | undefined;
+  /** Records for diagnosis how the working tone sounded during one wait. */
+  workingWaited?(wait: import('./working-tone').WaitSummary): void;
   close(): Promise<void>;
 }
 export interface ClientPorts {

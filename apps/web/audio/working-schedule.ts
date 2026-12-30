@@ -1,6 +1,9 @@
 /** Quick calls finish inside this delay and stay silent. */
 export const workingDelayMs = 2000;
 
+/** The even gap while only an answer from background work is outstanding. It has no end. */
+export const waitingGapMs = 10_000;
+
 /** Work that resumes within this pause continues the same wait, as between two model steps. */
 export const workingChainGapMs = 3000;
 

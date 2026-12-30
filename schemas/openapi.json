@@ -12053,6 +12053,19 @@
             "description": "Wall time the audio clock did not render while a call sound played.",
             "type": "number",
             "minimum": 0
+          },
+          "tones": {
+            "description": "Working tones that sounded during one wait. 0 when none could sound.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "firstToneAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastToneAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -16737,7 +16750,7 @@
         ]
       },
       "AudioWork": {
-        "description": "Whether the caller is waiting for the model right now: delegated thinking or a tool call of this voice call runs. Background tasks, detached calls and waits for the caller do not count, and nothing counts while the working sound is off.",
+        "description": "What the caller is waiting for right now. active: the model works, so delegated thinking or a tool call of this voice call runs. waiting: work started in this call continues in the background and its answer is outstanding (agent task, remote MCP task or call moved to the background). Waits for the caller do not count, and both are false while the working sound is off.",
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -16746,11 +16759,15 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "waiting": {
+            "type": "boolean"
           }
         },
         "required": [
           "type",
-          "active"
+          "active",
+          "waiting"
         ]
       },
       "AudioDone": {

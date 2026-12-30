@@ -179,6 +179,7 @@ function fixture(
         setDialing: (active) => void dialing.push(active),
         doneTone() {
           plays.push('done');
+          return 1200;
         },
         workingTone() {
           working.played++;
@@ -1797,7 +1798,11 @@ async function workingCall() {
   const f = fixture(false, undefined, { connected: true, playTone: false });
   await f.start();
   const send = (message: object) => f.network.data(JSON.stringify(message));
-  return { ...f, send, work: (active: boolean) => send({ type: 'work', active }) };
+  return {
+    ...f,
+    send,
+    work: (active: boolean, waiting = false) => send({ type: 'work', active, waiting }),
+  };
 }
 
 test('a done signal plays its sound at the next pause and a lost link drops it', async () => {
@@ -1845,6 +1850,22 @@ test('a done sound that waits for a pause is dropped when the provider is lost',
     expect(f.plays).not.toContain('done');
     await f.client.finish();
   }
+});
+
+test('the done sound fades the working tone, swallows a due one and keeps the rhythm', async () => {
+  const f = await workingCall();
+  f.work(true);
+  f.time.advance(2000);
+  f.send({ type: 'done' });
+  expect(f.working).toEqual({ played: 1, cut: 1 });
+  f.time.advance(4500);
+  f.send({ type: 'done' });
+  // The tone due at 7 s falls into the done sound, the next one comes on time at 12 s.
+  f.time.advance(5499);
+  expect(f.working.played).toBe(1);
+  f.time.advance(1);
+  expect(f.working.played).toBe(2);
+  await f.client.finish();
 });
 
 test('a work signal plays the tone after the delay and its result ends it', async () => {

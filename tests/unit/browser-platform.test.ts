@@ -216,10 +216,10 @@ test('the sound key and switched off sounds keep the done sound silent', async (
   try {
     await device.configure(sounds);
     await Bun.sleep(0);
-    device.doneTone();
+    expect(device.doneTone()).toBe(200);
     expect(played).toBe(1);
     device.setSound(true);
-    device.doneTone();
+    expect(device.doneTone()).toBeUndefined();
     device.setSound(false);
   } finally {
     await device.close();
@@ -229,7 +229,7 @@ test('the sound key and switched off sounds keep the done sound silent', async (
   try {
     await muted.configure({ ...sounds, earcons: false });
     await Bun.sleep(0);
-    muted.doneTone();
+    expect(muted.doneTone()).toBeUndefined();
     expect(played).toBe(1);
   } finally {
     await muted.close();
@@ -252,6 +252,27 @@ test('the sound key keeps the working tone silent', async () => {
     await device.close();
   }
   expect(device.workingTone()).toBeUndefined();
+});
+
+test('one wait of the working tone is one diagnostic with its first and last tone', async () => {
+  const f = fixture();
+  const reports: Parameters<NonNullable<typeof f.events.browserDiagnostic>>[0][] = [];
+  f.events.browserDiagnostic = (event) => reports.push(event);
+  const device = new BrowserDevice(f.events, f.environment);
+  try {
+    device.workingWaited({ tones: 3, firstAgoMs: 20_000, lastAgoMs: 0 });
+    device.workingWaited({ tones: 0 });
+  } finally {
+    await device.close();
+  }
+  const waits = reports.filter(({ tones }) => tones !== undefined);
+  expect(waits.map(({ outcome, tones }) => [outcome, tones])).toEqual([
+    ['ended', 3],
+    ['skipped', 0],
+  ]);
+  const { firstToneAt, lastToneAt } = waits[0]!;
+  expect(Date.parse(lastToneAt!) - Date.parse(firstToneAt!)).toBeCloseTo(20_000, -2);
+  expect(waits[1]!.firstToneAt).toBeUndefined();
 });
 
 test('the silent track starts in the tap, outlives a connection and is named with the answer', async () => {

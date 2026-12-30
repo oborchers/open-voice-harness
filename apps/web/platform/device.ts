@@ -9,6 +9,7 @@ import type { WorkletEvent } from '../audio/bridge';
 import type { AudioPaths, DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { deviceState, observeContext } from './device-state';
 import { Earcons } from './earcons';
+import type { WaitSummary } from '../client/working-tone';
 import { assetURL } from './assets';
 import { RtcMedia, rtcEnvironment } from './rtc';
 import { DeviceLog } from './device-log';
@@ -333,8 +334,23 @@ export class BrowserDevice implements VoiceDevice {
     this.silenceWorking = this.earcons.pulse('working');
     return this.silenceWorking;
   }
-  doneTone(): void {
-    if (!this.soundOff && !this.closed) void this.earcons.play('done').catch(() => {});
+  doneTone(): number | undefined {
+    if (this.soundOff || this.closed) return;
+    const sounding = this.earcons.lengthMs('done');
+    void this.earcons.play('done').catch(() => {});
+    return sounding;
+  }
+  workingWaited({ tones, firstAgoMs, lastAgoMs }: WaitSummary): void {
+    const at = (ago: number) => new Date(Date.now() - ago).toISOString();
+    this.events.browserDiagnostic?.({
+      kind: 'earcon',
+      name: 'working',
+      outcome: tones ? 'ended' : 'skipped',
+      audioState: this.context.state,
+      tones,
+      ...(firstAgoMs === undefined ? {} : { firstToneAt: at(firstAgoMs) }),
+      ...(lastAgoMs === undefined ? {} : { lastToneAt: at(lastAgoMs) }),
+    });
   }
   rtcConnected(): boolean {
     return this.rtc?.connected() ?? false;
