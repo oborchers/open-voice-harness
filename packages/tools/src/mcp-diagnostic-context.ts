@@ -9,7 +9,7 @@ import {
 export const operationIdKey = 'io.github.oborchers.open-voice-harness/operationId';
 export const conversationIdKey = 'io.github.oborchers.open-voice-harness/conversationId';
 export const attachmentsKey = 'io.github.oborchers.open-voice-harness/attachments';
-export const callerWordsKey = 'io.github.oborchers.open-voice-harness/callerWords';
+const callerWordsKey = 'io.github.oborchers.open-voice-harness/callerWords';
 /** The protocol allows at most this many references. */
 export const attachmentLimit = 10;
 
