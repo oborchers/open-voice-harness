@@ -77,6 +77,7 @@ export const desk: ReplacementServer = {
     tool('cancel_event', 'Cancel a calendar entry.', { title: 'Title of the entry.' }),
     tool('create_reminder', 'Set a reminder.', { text: 'What to remember.', time: 'ISO time.' }),
     tool('list_reminders', 'List open reminders.'),
+    tool('list_mails', 'List the newest messages in the e-mail inbox.'),
     tool(
       'get_weather',
       'Weather forecast for a place.',
