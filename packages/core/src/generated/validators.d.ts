@@ -215,6 +215,7 @@ export function TranscriptToolEvent(data: unknown): data is import('../contracts
 export function TranscriptInput(data: unknown): data is import('../contracts/generated').TranscriptInput;
 export function TranscriptEntry(data: unknown): data is import('../contracts/generated').TranscriptEntry;
 export function McpToolRequestMeta(data: unknown): data is import('../contracts/generated').McpToolRequestMeta;
+export function CallerWord(data: unknown): data is import('../contracts/generated').CallerWord;
 export function ForwardedAttachment(data: unknown): data is import('../contracts/generated').ForwardedAttachment;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
 export function InboxKind(data: unknown): data is import('../contracts/generated').InboxKind;

@@ -100,7 +100,12 @@ export class McpCall {
   }
   attempt(scope?: CallScope): DiagnosticAttempt | undefined {
     if (this.port.source.config.diagnostic_context !== true || !scope?.callId) return undefined;
-    return this.diagnostics.attempt(scope.callId, scope.conversationId, scope.attachments?.());
+    return this.diagnostics.attempt(
+      scope.callId,
+      scope.conversationId,
+      scope.attachments?.(),
+      scope.callerWords?.(),
+    );
   }
   toolParams(name: string, input: JsonValue, attempt?: DiagnosticAttempt) {
     return withMeta({ name, arguments: input as Record<string, JsonValue> }, attempt?.meta);

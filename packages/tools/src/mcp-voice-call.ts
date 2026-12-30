@@ -1,5 +1,4 @@
 import type {
-  ForwardedAttachment,
   JsonValue,
   McpTaskPort,
   McpTaskTarget,
@@ -7,21 +6,17 @@ import type {
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt } from './mcp-july';
 import { retryableArguments } from './mcp-recovery';
-import { ownership } from './mcp-client-support';
+import { ownership, type CallScope } from './mcp-client-support';
 import type { McpRoute } from './mcp-projection';
 
 export function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-interface TrackedCall {
+interface TrackedCall extends CallScope {
   callId: string;
   input: JsonValue;
   signal?: AbortSignal | undefined;
-  /** Public conv_ ID of the conversation that owns the call. */
-  conversationId?: string | undefined;
-  /** The user's recent attachments, read only for a server with diagnostic context. */
-  attachments?: (() => ForwardedAttachment[]) | undefined;
   /** Synchronous last check before the request leaves. False means nothing may be sent. */
   handOver?: (() => boolean) | undefined;
 }
@@ -38,8 +33,9 @@ const repeating =
 async function callTracked(
   journal: McpTaskPort,
   route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate' | 'readOnly'>,
-  { callId, input, signal, conversationId, attachments, handOver }: TrackedCall,
+  { input, signal, handOver, ...scope }: TrackedCall,
 ): Promise<JsonValue> {
+  const { callId } = scope;
   let target: McpTaskTarget | undefined;
   let settled = false;
   let sent = false;
@@ -49,9 +45,7 @@ async function callTracked(
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
     const result = await route.server.call(route.tool, input, signal, {
-      callId,
-      conversationId,
-      attachments,
+      ...scope,
       readOnly: route.readOnly,
       handOver: () => (sent = handOver?.() ?? true),
       dispatching(supported, account) {

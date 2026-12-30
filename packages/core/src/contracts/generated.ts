@@ -2639,7 +2639,7 @@ export interface McpServerConfig {
   url?: string;
   bearer_token_env_var?: string;
   /**
-   * Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments.
+   * Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments and what the user last said or typed, verbatim.
    */
   diagnostic_context?: boolean;
   /**
@@ -5483,6 +5483,34 @@ export interface McpToolRequestMeta {
         ForwardedAttachment,
         ForwardedAttachment
       ];
+  /**
+   * What the user of the owning conversation last said or typed, oldest first, verbatim from the transcript. At most 10 contributions and 4000 characters together. Empty when there is none. Never text of a model, a session, a message or a tool. Only tools/call carries it.
+   *
+   * @maxItems 10
+   */
+  "io.github.oborchers.open-voice-harness/callerWords"?:
+    | []
+    | [CallerWord]
+    | [CallerWord, CallerWord]
+    | [CallerWord, CallerWord, CallerWord]
+    | [CallerWord, CallerWord, CallerWord, CallerWord]
+    | [CallerWord, CallerWord, CallerWord, CallerWord, CallerWord]
+    | [CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord]
+    | [CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord]
+    | [CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord]
+    | [CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord, CallerWord]
+    | [
+        CallerWord,
+        CallerWord,
+        CallerWord,
+        CallerWord,
+        CallerWord,
+        CallerWord,
+        CallerWord,
+        CallerWord,
+        CallerWord,
+        CallerWord
+      ];
   [k: string]: unknown;
 }
 /**
@@ -5500,6 +5528,24 @@ export interface ForwardedAttachment {
    * Absolute path of the stored file.
    */
   path: string;
+}
+/**
+ * One contribution of the user. Fragments of a spoken turn are joined as the shown conversation joins them.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallerWord".
+ */
+export interface CallerWord {
+  /**
+   * When the contribution began.
+   */
+  time: string;
+  source: "voice" | "typed";
+  text: string;
+  /**
+   * The start of the text is cut because of the character limit.
+   */
+  truncated?: true;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### A connected server can check what you really said
+
+- A model writes the text of a request and can add instructions of its own. An MCP server with `diagnostic_context = true` now gets, with every tool call, what you last said or typed, word for word: at most the last 10 contributions and 4000 characters.
+- **This sends your words to that server.** Servers without the switch get nothing new. The words approve nothing and block nothing. See [correlate a tool call](docs/mcp-clients.md#correlate-a-tool-call-with-the-other-sides-observation).
+
 ### Cancelling a request of an MCP server reaches it
 
 - OVH no longer sends cancellations for requests that were already answered. A server with sessions rejected them, mostly once a minute after each status check of a waiting task, and they filled the log.

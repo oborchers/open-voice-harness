@@ -15,6 +15,7 @@ import {
   PromptListChangedNotificationSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import type {
+  CallerWord,
   ForwardedAttachment,
   JsonValue,
   McpContextInput,
@@ -221,11 +222,13 @@ export interface CallScope {
   conversationId?: string | undefined;
   /** The user's recent attachments, read only for a server with diagnostic context. */
   attachments?: (() => ForwardedAttachment[]) | undefined;
+  /** What the user last said or typed, sent with tools/call to the same servers. */
+  callerWords?: (() => CallerWord[]) | undefined;
 }
 
 /** The ownership part of a tool context. */
-export function ownership({ conversationId, attachments }: CallScope): CallScope {
-  return { conversationId, attachments };
+export function ownership({ conversationId, attachments, callerWords }: CallScope): CallScope {
+  return { conversationId, attachments, callerWords };
 }
 
 export interface DispatchOptions extends CallScope {

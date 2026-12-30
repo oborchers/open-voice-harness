@@ -2,7 +2,6 @@ import type {
   Call,
   ExternalEnvelope,
   FetchedContent,
-  ForwardedAttachment,
   JsonValue,
   ResultImageKeeper,
   TaskId,
@@ -20,7 +19,7 @@ interface ExecutionContext {
   model?: boolean;
   voice?: boolean;
   typed?: boolean;
-  owner?: { conversationId?: string; attachments?: () => ForwardedAttachment[] };
+  owner?: Pick<ToolExecutionContext, 'conversationId' | 'attachments' | 'callerWords'>;
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
