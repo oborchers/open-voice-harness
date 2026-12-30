@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A new call uses your current rules
+
+- Every new call reads `AGENTS.md` and the other rule files again. Until now, OVH read them only when it started or when you pressed **Reload rules**, so a changed rule could stay unused for days. A running call keeps its rules.
+
 ### Clearer call sounds
 
 - A connection loss now sounds like three falling notes. The return starts on the last of those notes and rises over four notes.

@@ -167,6 +167,38 @@ ${gpt ? 'responsesModel="fixture"' : ''}`,
   },
 );
 
+test('a new call reads changed rule files without a reload', async () => {
+  const opts = workspace(
+    `[profile]
+prompt="Test assistant"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+responsesModel="fixture"`,
+  );
+  const rule = join(opts.cwd, 'AGENTS.md');
+  put(rule, 'RULE_AT_SERVER_START');
+  trust(opts);
+  const peer = provider();
+  const setups = () => peer.requests.filter((frame) => frame['type'] === 'session.start');
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  put(rule, 'RULE_OF_FIRST_CALL');
+  const first = await client(runtime.url, cleanup);
+  expect(JSON.stringify(setups().at(-1))).toContain('RULE_OF_FIRST_CALL');
+  expect(JSON.stringify(setups().at(-1))).not.toContain('RULE_AT_SERVER_START');
+  put(rule, 'RULE_OF_SECOND_CALL');
+  const settings = await fetch(new URL('/v1/settings/instructions', runtime.url));
+  const { active, next } = (await settings.json()) as InstructionSettings;
+  expect(active).toEqual(next);
+  first.ws.send(JSON.stringify({ type: 'finish' }));
+  await first.closed;
+  await client(runtime.url, cleanup);
+  expect(setups()).toHaveLength(2);
+  expect(JSON.stringify(setups().at(-1))).toContain('RULE_OF_SECOND_CALL');
+});
+
 test('builtin tasks retain the rules accepted for running and queued work across reload', async () => {
   const release = Promise.withResolvers<void>();
   const peer = modelPeer(
@@ -960,8 +992,8 @@ ${gpt ? 'responsesModel="fixture"' : ''}`);
       const instructions = JSON.stringify(setups().at(-1));
       expect(instructions).toContain('CATALOG_AFTER_SCAN');
       expect(instructions).toContain('EXTRA_CATALOG_ENTRY');
-      expect(instructions).toContain('RULE_BEFORE_SCAN');
-      expect(instructions).not.toMatch(/CATALOG_BEFORE_SCAN|RULE_AFTER_SCAN|AFTER_CONTENT/);
+      expect(instructions).toContain('RULE_AFTER_SCAN');
+      expect(instructions).not.toMatch(/CATALOG_BEFORE_SCAN|RULE_BEFORE_SCAN|AFTER_CONTENT/);
       const result = await getSkill(next);
       expect(result).toContain(alternative);
       expect(result).toContain('AFTER_CONTENT');
