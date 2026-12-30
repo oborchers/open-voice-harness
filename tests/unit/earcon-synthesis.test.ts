@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { callEarcon, duration } from '../../scripts/earcon-synthesis';
+import { callEarcon, doneSound, duration } from '../../scripts/earcon-synthesis';
 import { workingSound } from '../../scripts/working-synthesis';
 
 test('original stereo synthesis is reproducible and leaves the room to decay naturally', () => {
@@ -42,4 +42,13 @@ test('the working tone is reproducible, far below the call sounds and ends in si
     expect(peak(left.subarray(left.length - 1600)) / peak(left)).toBeLessThan(0.001);
     expect(workingSound(name, 16000)[0]).toEqual(left);
   }
+});
+
+test('the done sound is reproducible, peaks at -20 dBFS and ends in silence', () => {
+  const [left, right] = doneSound(16000);
+  const peak = (samples: Float64Array) =>
+    samples.reduce((value, sample) => Math.max(value, Math.abs(sample)), 0);
+  expect(Math.max(peak(left), peak(right))).toBeCloseTo(0.1, 6);
+  expect(peak(left.subarray(left.length - 1600)) / peak(left)).toBeLessThan(0.001);
+  expect(doneSound(16000)[0]).toEqual(left);
 });

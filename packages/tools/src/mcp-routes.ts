@@ -230,6 +230,10 @@ export class McpRoutes {
   displayName(name: string): string | undefined {
     return this.knownRoute(name)?.displayName;
   }
+  /** Whether the tool of this name is one of a server that does not declare `readOnlyHint`. */
+  writes(name: string): boolean {
+    return this.knownRoute(name)?.readOnly === false;
+  }
   knownRoute(name: string): Route | undefined {
     return this.port.routes.get(name) ?? this.port.invalidated.get(name);
   }

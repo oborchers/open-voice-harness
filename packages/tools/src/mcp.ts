@@ -258,6 +258,9 @@ export class McpTools implements McpCall {
   displayName(name: string): string | undefined {
     return this.routeCatalog.displayName(name);
   }
+  writes(name: string): boolean {
+    return this.routeCatalog.writes(name);
+  }
   async accepts(name: string, input: JsonValue): Promise<boolean> {
     const route = await this.routeCatalog.complete(name);
     return route !== undefined && this.validation.get(route)?.(input) === true;

@@ -21,3 +21,9 @@ DR-2124 GET /v1/settings/capabilities added the new `desk` enum value to the `ag
 DR-2124 PUT /v1/settings/capabilities added the new `desk` enum value to the `agents/items/name` response property for the response status `200`
 DR-2124 POST /v1/settings/capabilities/apply added the new `desk` enum value to the `agents/items/name` response property for the response status `200`
 DR-2124 POST /v1/settings/coding-agents added the new `desk` enum value to the `settings/agents/items/name` response property for the response status `200`
+# DR-2179 (Nach bestätigter Weitergabe im Anruf genau einmal hörbar bestätigen)
+# https://github.com/oborchers/open-voice-harness/pull/448
+# OVH is Alpha. The sound settings list one more sound, `done`. A client treats a name it does not
+# know like any other sound of the list.
+DR-2179 GET /v1/settings/earcons added the new `done` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
+DR-2179 PUT /v1/settings/earcons added the new `done` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)

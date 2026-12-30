@@ -33,6 +33,8 @@ export class WorkingTone {
   /** An answer from background work is outstanding. */
   private waiting = false;
   private silentSince = 0;
+  /** Until then another call sound plays, so no tone sounds. */
+  private coveredUntil = 0;
   private lastTone: number | undefined;
   private sounded: { tones: number; first?: number; last?: number } | undefined;
   private userSpeaking = false;
@@ -76,6 +78,16 @@ export class WorkingTone {
     if (spoke !== speaking) this.gate(speaking);
   }
 
+  /**
+   * Another call sound plays for this long. A sounding tone fades, and a tone that is due
+   * meanwhile is left out. The rhythm goes on.
+   */
+  cover(ms: number): void {
+    this.silence?.();
+    this.silence = undefined;
+    this.coveredUntil = this.options.now() + ms;
+  }
+
   /** The call stops listening for a moment. A sounding tone ends, the wait goes on. */
   interrupt(): void {
     this.quiet();
@@ -86,6 +98,7 @@ export class WorkingTone {
   /** A new, finished or lost call keeps nothing of the last one. */
   reset(): void {
     this.userSpeaking = this.modelSpeaking = this.waiting = false;
+    this.coveredUntil = 0;
     this.chain = this.lastTone = undefined;
     this.end();
   }
@@ -161,6 +174,7 @@ export class WorkingTone {
     const now = this.options.now();
     this.lastTone = now;
     if (this.chain) this.chain.lastTone = now;
+    if (now < this.coveredUntil) return;
     this.silence = this.options.play();
     const wait = (this.sounded ??= { tones: 0 });
     if (!this.silence) return;

@@ -1,5 +1,6 @@
 import type {
   AudioContext,
+  AudioDone,
   AudioKey,
   AudioWelcome,
   AudioSignal,
@@ -14,10 +15,11 @@ import { power } from './controller-power';
 
 export async function receive(c: ClientContext, value: string, token: number): Promise<void> {
   const event = JSON.parse(value) as
-    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork | AudioKey;
+    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork | AudioDone | AudioKey;
   if (event.type === 'welcome') return acceptWelcome(c, event, token);
   if (event.type === 'connection') return connection(c, event, token);
   if (event.type === 'work') return c.working.work(event.active, event.waiting);
+  if (event.type === 'done') return c.done.confirm();
   if (event.type === 'key') return c.ports.key?.(event.action);
   if (event.type !== 'ready') return liveEvent(c, event, token);
   if (c.welcome && event.providerGen !== c.welcome.providerGen) return;
@@ -55,6 +57,8 @@ async function liveEvent(
   else if (event.type === 'error') await c.finish('lost');
 }
 function peerGone(c: ClientContext, type: 'rtc.disconnected' | 'rtc.close_requested'): void {
+  // Before the device closes its peer, which reports that the voice stopped.
+  c.done.interrupt();
   if (type === 'rtc.close_requested') {
     c.rtcReady = false;
     c.device?.disconnect?.();
@@ -114,6 +118,7 @@ function connectionNotice(c: ClientContext, event: AudioSignal): boolean {
 function recover(c: ClientContext): void {
   c.providerReady = false;
   c.working.interrupt();
+  c.done.interrupt();
   c.reconnecting = true;
   if (c.phase !== 'waking') c.phase = 'reconnecting';
   c.ports.status('reconnecting');
@@ -123,6 +128,7 @@ async function generation(c: ClientContext, event: AudioSignal, token: number): 
     c.rtcReady = false;
     c.providerReady = false;
     c.working.interrupt();
+    c.done.interrupt();
     c.startup.newProvider();
     c.ports.context?.(undefined);
     c.exchange?.reset();

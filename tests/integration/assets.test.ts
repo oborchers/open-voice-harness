@@ -119,6 +119,7 @@ test('manifest ships all selected stock WAVs unchanged through the static route'
       'standby',
       'wake',
       'working',
+      'done',
     ]) {
       const response = await webAsset(new Request(`http://localhost/earcons/${name}.wav`), root);
       expect(response?.status).toBe(200);

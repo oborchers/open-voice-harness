@@ -66,6 +66,7 @@ export function AudioControl(data: unknown): data is import('../contracts/genera
 export function LiveEvent(data: unknown): data is import('../contracts/generated').LiveEvent;
 export function ContextReading(data: unknown): data is import('../contracts/generated').ContextReading;
 export function AudioWork(data: unknown): data is import('../contracts/generated').AudioWork;
+export function AudioDone(data: unknown): data is import('../contracts/generated').AudioDone;
 export function AudioContext(data: unknown): data is import('../contracts/generated').AudioContext;
 export function AudioWelcome(data: unknown): data is import('../contracts/generated').AudioWelcome;
 export function AudioKey(data: unknown): data is import('../contracts/generated').AudioKey;

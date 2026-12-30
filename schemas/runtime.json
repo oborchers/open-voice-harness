@@ -416,7 +416,17 @@
           "type": "boolean"
         },
         "name": {
-          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
+          "enum": [
+            "dialing",
+            "ready",
+            "ended",
+            "lost",
+            "restored",
+            "standby",
+            "wake",
+            "working",
+            "done"
+          ]
         },
         "outcome": {
           "enum": ["started", "ended", "timed_out", "skipped", "loaded", "load_failed"]
@@ -4149,6 +4159,13 @@
         "waiting": { "type": "boolean" }
       },
       "required": ["type", "active", "waiting"]
+    },
+    "AudioDone": {
+      "description": "The writing calls of one request of this voice call are confirmed as passed on: MCP tools without readOnlyHint true and tasks of own agents. Sent once when the request is finished, never for a later answer. The client plays the done sound.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "type": { "const": "done" } },
+      "required": ["type"]
     },
     "AudioContext": {
       "description": "Latest context reading for the logical provider session on the audio channel.",
@@ -11123,7 +11140,17 @@
             "$ref": "#/$defs/EarconChoice"
           },
           "propertyNames": {
-            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
+            "enum": [
+              "dialing",
+              "ready",
+              "ended",
+              "lost",
+              "restored",
+              "standby",
+              "wake",
+              "working",
+              "done"
+            ]
           }
         }
       },

@@ -119,6 +119,7 @@ function assembleVoice(
     timers: ports.liveScheduler,
     resolveToolInput: toolInputs(store, sessionId, services.mcp, provider.preferredAgent),
     delivered: callResultPort(() => owned.audio),
+    doneSound: () => owned.audio.doneSound(),
   });
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(

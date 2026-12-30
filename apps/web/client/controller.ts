@@ -9,6 +9,7 @@ import type { ClientContext } from './controller-context';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { WorkingTone } from './working-tone';
+import { DoneTone } from './done-tone';
 import type { AudioPaths, ClientPorts, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
@@ -29,6 +30,7 @@ export class VoiceClient implements ClientContext {
   rtcReady = false;
   localCapture = false;
   readonly working: WorkingTone;
+  readonly done: DoneTone;
   /** The connection whose audio was last waited for. */
   private heard: { generation: string; running: Promise<void> } | undefined;
   lastSpeech: SpeechEvent | undefined;
@@ -44,6 +46,14 @@ export class VoiceClient implements ClientContext {
       ready: () => this.phase === 'active' && this.providerReady,
       play: () => this.device?.workingTone?.(),
       report: (wait) => this.device?.workingWaited?.(wait),
+    });
+    this.done = new DoneTone({
+      scheduler: ports.scheduler,
+      ready: () => this.phase === 'active' && this.providerReady,
+      play: () => {
+        const sounding = this.device?.doneTone?.();
+        if (sounding) this.working.cover(sounding);
+      },
     });
     this.startup = new CallStartup(ports.startupClock, (mark) =>
       this.send({ type: 'call_start', ...this.generations(), mark }),
@@ -61,6 +71,7 @@ export class VoiceClient implements ClientContext {
     this.everReady = false;
     this.heard = undefined;
     this.working.reset();
+    this.done.reset();
     this.providerReady = false;
     this.ports.status('starting');
     this.stopDiagnostics =
@@ -96,6 +107,7 @@ export class VoiceClient implements ClientContext {
           if (token !== this.token) return;
           this.socketReady = false;
           this.working.reset();
+          this.done.reset();
           this.output(false);
           this.device?.rtcProviderReady?.(false);
           this.providerReady = false;
@@ -137,6 +149,7 @@ export class VoiceClient implements ClientContext {
         if (token !== this.token || !this.welcome) return;
         this.lastSpeech = event;
         this.working.user(event.speaking);
+        this.done.user(event.speaking);
         if (event.speaking && this.phase === 'standby') {
           this.send({ type: 'power', state: 'wake', ...this.generations() });
           power(this, 'waking');
@@ -178,6 +191,7 @@ export class VoiceClient implements ClientContext {
   }
   output(playing: boolean): void {
     this.working.model(playing);
+    this.done.model(playing);
     this.ports.output?.(playing);
   }
   audioPaths(): AudioPaths | undefined {
@@ -286,6 +300,7 @@ export class VoiceClient implements ClientContext {
     this.device?.reportReception?.();
     const token = ++this.token;
     this.working.reset();
+    this.done.reset();
     this.exchange = undefined;
     this.phase = 'idle';
     this.stopDiagnostics();

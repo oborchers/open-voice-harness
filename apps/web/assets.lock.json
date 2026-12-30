@@ -84,5 +84,13 @@
     "sha256": "b49d2111d035fc296929ae76f3b9399d920c49cf880e17e32dfaf72fca0c63b4",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
+  },
+  {
+    "version": "1",
+    "source": "earcons/done.wav",
+    "target": "earcons/done.wav",
+    "sha256": "6340fda7505f546eb25d72d9307e4d89012bdee1894563321ce784e4d6460330",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
   }
 ]

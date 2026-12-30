@@ -177,6 +177,10 @@ function fixture(
           stops++;
         },
         setDialing: (active) => void dialing.push(active),
+        doneTone() {
+          plays.push('done');
+          return 1200;
+        },
         workingTone() {
           working.played++;
           return () => void working.cut++;
@@ -1800,6 +1804,69 @@ async function workingCall() {
     work: (active: boolean, waiting = false) => send({ type: 'work', active, waiting }),
   };
 }
+
+test('a done signal plays its sound at the next pause and a lost link drops it', async () => {
+  const f = await workingCall();
+  const done = () => f.plays.filter((name) => name === 'done').length;
+  f.send({ type: 'done' });
+  expect(done()).toBe(1);
+  f.time.advance(2000);
+  f.audio.speech({ speaking: true, mode: 'barge-in', probability: 1, time: 0 });
+  f.send({ type: 'done' });
+  expect(done()).toBe(1);
+  f.audio.speech({ speaking: false, mode: 'barge-in', probability: 0, time: 1 });
+  expect(done()).toBe(2);
+  f.time.advance(2000);
+  f.audio.speech({ speaking: true, mode: 'barge-in', probability: 1, time: 2 });
+  f.send({ type: 'done' });
+  f.network.closed();
+  f.audio.speech({ speaking: false, mode: 'barge-in', probability: 0, time: 3 });
+  expect(done()).toBe(2);
+  await f.client.finish();
+});
+
+test('a done sound that waits for a pause is dropped when the provider is lost', async () => {
+  for (const loss of [
+    { type: 'connection', reason: 'reconnecting', providerGen: 1 },
+    { type: 'rtc.disconnected', providerGen: 1 },
+    { type: 'rtc.close_requested', providerGen: 1 },
+    { type: 'connection', reason: 'power', power: 'standby', providerGen: 1 },
+  ]) {
+    const f = await workingCall();
+    const playing = (value: boolean) =>
+      f.audio.control!({
+        type: 'media_output',
+        clientGen: 1,
+        providerGen: 1,
+        playbackEpoch: 1,
+        time: 0,
+        playing: value,
+      });
+    playing(true);
+    f.send({ type: 'done' });
+    f.send(loss);
+    await settle();
+    playing(false);
+    expect(f.plays).not.toContain('done');
+    await f.client.finish();
+  }
+});
+
+test('the done sound fades the working tone, swallows a due one and keeps the rhythm', async () => {
+  const f = await workingCall();
+  f.work(true);
+  f.time.advance(2000);
+  f.send({ type: 'done' });
+  expect(f.working).toEqual({ played: 1, cut: 1 });
+  f.time.advance(4500);
+  f.send({ type: 'done' });
+  // The tone due at 7 s falls into the done sound, the next one comes on time at 12 s.
+  f.time.advance(5499);
+  expect(f.working.played).toBe(1);
+  f.time.advance(1);
+  expect(f.working.played).toBe(2);
+  await f.client.finish();
+});
 
 test('a work signal plays the tone after the delay and its result ends it', async () => {
   const f = await workingCall();

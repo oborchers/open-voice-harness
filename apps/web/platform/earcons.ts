@@ -77,6 +77,12 @@ export class Earcons {
     this.report(name, 'started');
     this.loopSource = { source, gain };
   }
+  /** How long a sound plays now, or nothing while it would stay silent. */
+  lengthMs(name: string): number | undefined {
+    const buffer = this.buffers.get(name);
+    if (!this.enabled || !buffer || this.context.state !== 'running') return;
+    return Math.ceil(buffer.duration * 1000);
+  }
   /** A single short sound without diagnostics, because work repeats it. */
   pulse(name: string): (() => void) | undefined {
     const buffer = this.buffers.get(name);
@@ -212,9 +218,17 @@ export class Earcons {
     detail?: Pick<BrowserObservation, 'reason' | 'lostMs'>,
   ): void {
     if (
-      !['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].includes(
-        name,
-      )
+      ![
+        'dialing',
+        'ready',
+        'ended',
+        'lost',
+        'restored',
+        'standby',
+        'wake',
+        'working',
+        'done',
+      ].includes(name)
     )
       return;
     this.diagnostic?.({

@@ -50,6 +50,15 @@ export class ToolCallQueries {
       )
       .get(id);
   }
+  /** A voice call that is journalled and still waits for its turn to run. */
+  hasQueuedVoiceCalls(id: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}
+           AND state='requested' AND json_extract(value,'$.data.scope') LIKE 'live:%' LIMIT 1`,
+      )
+      .get(id);
+  }
   /**
    * A call started since then whose answer is still outstanding: moved to the background, or a
    * remote MCP task that works. A task that asks the caller or has an unknown outcome is not.

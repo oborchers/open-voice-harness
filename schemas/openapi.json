@@ -12022,7 +12022,8 @@
               "restored",
               "standby",
               "wake",
-              "working"
+              "working",
+              "done"
             ]
           },
           "outcome": {
@@ -16767,6 +16768,19 @@
           "type",
           "active",
           "waiting"
+        ]
+      },
+      "AudioDone": {
+        "description": "The writing calls of one request of this voice call are confirmed as passed on: MCP tools without readOnlyHint true and tasks of own agents. Sent once when the request is finished, never for a later answer. The client plays the done sound.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "done"
+          }
+        },
+        "required": [
+          "type"
         ]
       },
       "AudioContext": {
@@ -25986,7 +26000,8 @@
                 "restored",
                 "standby",
                 "wake",
-                "working"
+                "working",
+                "done"
               ]
             }
           }

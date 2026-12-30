@@ -993,7 +993,7 @@ export interface BrowserDiagnostic {
   audioState?: "running" | "suspended" | "interrupted" | "closed";
   trackState?: "live" | "ended";
   muted?: boolean;
-  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake" | "working";
+  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake" | "working" | "done";
   outcome?: "started" | "ended" | "timed_out" | "skipped" | "loaded" | "load_failed";
   reason?:
     | "disabled"
@@ -3270,6 +3270,15 @@ export interface AudioWork {
   type: "work";
   active: boolean;
   waiting: boolean;
+}
+/**
+ * The writing calls of one request of this voice call are confirmed as passed on: MCP tools without readOnlyHint true and tasks of own agents. Sent once when the request is finished, never for a later answer. The client plays the done sound.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioDone".
+ */
+export interface AudioDone {
+  type: "done";
 }
 /**
  * Latest context reading for the logical provider session on the audio channel.

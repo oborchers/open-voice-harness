@@ -334,6 +334,12 @@ export class BrowserDevice implements VoiceDevice {
     this.silenceWorking = this.earcons.pulse('working');
     return this.silenceWorking;
   }
+  doneTone(): number | undefined {
+    if (this.soundOff || this.closed) return;
+    const sounding = this.earcons.lengthMs('done');
+    void this.earcons.play('done').catch(() => {});
+    return sounding;
+  }
   workingWaited({ tones, firstAgoMs, lastAgoMs }: WaitSummary): void {
     const at = (ago: number) => new Date(Date.now() - ago).toISOString();
     this.events.browserDiagnostic?.({
