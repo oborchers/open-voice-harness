@@ -1,5 +1,5 @@
 /** One scored run: one request into a fresh call, everything it did. */
-import { catalogNames, replacementServers } from './catalog';
+import { catalogNames, replacementServers, workingServers } from './catalog';
 import type { ProbeCase } from './cases';
 import { evaluate, type Observation, type Verdict } from './evaluate';
 import type { ProviderId } from './providers';
@@ -26,12 +26,14 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
 }
 
 export async function runOnce(request: RunRequest): Promise<RunResult> {
+  const { opening } = request.probe;
   const { turns, ...call } = await runCall(request, {
-    servers: replacementServers,
+    servers: opening ? workingServers : replacementServers,
     ...(request.probe.kind === 'skill' ? { skills: probeSkills } : {}),
-    turns: 1,
+    turns: opening ? 2 : 1,
     zone: request.probe.zone,
     async talk(caller) {
+      if (opening) await caller.say(opening);
       await caller.say(request.probe);
     },
   });
@@ -45,10 +47,13 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
     spokeMs: null,
     handoffMs: null,
   };
-  const spoken = turns[0] ?? none;
+  const spoken = turns[opening ? 1 : 0] ?? none;
+  // Only what follows the opening is scored, so its one request is left out.
+  const opened = opening ? call.effects.findIndex(({ tool }) => tool === 'desk__ask_session') : -1;
   const observation: Observation = {
     calls: spoken.calls,
-    effects: call.effects,
+    ...(opening ? { opened: opened >= 0 } : {}),
+    effects: call.effects.filter((_, index) => index !== opened),
     offered: call.offered,
     answer: spoken.answer,
     finished: spoken.finished,

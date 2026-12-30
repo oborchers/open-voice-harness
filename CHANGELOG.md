@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### What you add to a passed-on request is sent
+
+- You add something to a request that already went to a session through an MCP tool: the voice now sends the new part to that session at once. Before, it could announce this, only check the status and then say that the running request cannot be changed.
+
 ### A connected server can check what you really said
 
 - A model writes the text of a request and can add instructions of its own. An MCP server with `diagnostic_context = true` now gets, with every tool call, what you last said or typed, word for word: at most the last 10 contributions and 4000 characters.

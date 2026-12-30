@@ -169,13 +169,13 @@ async function answered(
   seen: Recording,
   timing: Timing,
   known: number,
-  silent: boolean,
+  silent: boolean | 'may',
 ) {
   const deadline = performance.now() + timing.maxMs;
   for (;;) {
     if (seen.calls.size - known > timing.maxCalls) return false;
     const state = {
-      spoken: seen.answer !== '' || (silent && seen.calls.size > known),
+      spoken: silent === 'may' || seen.answer !== '' || (silent && seen.calls.size > known),
       busy: Boolean(
         seen.open.size ||
         handingOff(seen) ||
@@ -241,13 +241,16 @@ export async function turn(
   seen.listening = true;
   const id = await send(runtime, seen, caller, utterance);
   const asked = performance.now();
+  // Where no words are due, the quiet counts from the request on.
+  if (utterance.mayBeSilent) seen.workedAt = asked;
   if (meanwhile) {
     await meanwhile(during(seen, caller));
     // What happened meanwhile counts as work, so the silence after it does not end the turn.
     seen.workedAt = performance.now();
   }
   const waiting = meanwhile ? performance.now() : asked;
-  const finished = await answered(runtime, seen, timing, known, utterance.silent === true);
+  const silent = utterance.mayBeSilent ? 'may' : utterance.silent === true;
+  const finished = await answered(runtime, seen, timing, known, silent);
   const timedOut = performance.now() - waiting >= timing.maxMs;
   const message = id && runtime.store.typed.get(id);
   if (message && message.error) seen.errors.push(message.error);

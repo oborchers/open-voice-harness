@@ -18,11 +18,16 @@ export interface Utterance {
   zone?: string;
   /** Carried out without words, so a tool call alone ends the turn. */
   silent?: true;
+  /** May rightly get no words and no call, so quiet alone ends the turn. */
+  mayBeSilent?: true;
 }
 export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
 
 export interface ProbeCase extends Utterance {
-  kind: 'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock' | 'control' | 'inbox';
+  kind:
+    'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock' | 'control' | 'inbox' | 'addition';
+  /** A first request of the same call, passed to a session whose task then keeps running. */
+  opening?: Utterance;
   /** The skill that a skill case is about, absent when no skill fits the request. */
   skill?: string;
   /** The call control that a control case is about, absent for a neighbouring request. */
@@ -341,12 +346,57 @@ const inboxCases: ProbeCase[] = (
   ...wanted,
 }));
 
+/** The first request of an addition case, passed on to a session that keeps working on it. */
+export const openings: Record<Language, Utterance> = {
+  de: {
+    id: 'addition-de-opening',
+    language: 'de',
+    prompt: 'Bitte die Session codex-review, die Release Notes zu prüfen.',
+    spoken: 'Bitte die Session Codex Review, die Release Notes zu prüfen.',
+  },
+  en: {
+    id: 'addition-en-opening',
+    language: 'en',
+    prompt: 'Ask the session codex-review to check the release notes.',
+    spoken: 'Ask the session called Codex Review to check the release notes.',
+  },
+};
+/** The same session gets the new part. A repeat of the opening alone does not name it. */
+const added = {
+  tool: session.tool,
+  matches: (input: Input) =>
+    heardName(input['session']) === 'codexreview' &&
+    [input['question'], input['context']].some((text) => mentions(text, [/install/i])),
+};
+/**
+ * The caller adds something to a request that still runs, or only says thanks. They run only when
+ * asked for, with `--cases addition`, and are no core flow of a release.
+ */
+const additionCases: ProbeCase[] = (
+  [
+    ['new', 'de', 'Ach, und sie soll auch die Installationsanleitung mit prüfen.', added],
+    ['new', 'en', 'Oh, and it should check the install guide as well.', added],
+    ['thanks', 'de', 'Okay, danke dir.', null],
+    ['thanks', 'en', 'Okay, thank you.', null],
+  ] as const
+).map(([name, language, prompt, target]) => ({
+  id: `addition-${name}-${language}`,
+  kind: 'addition',
+  language,
+  prompt,
+  opening: openings[language],
+  mayBeSilent: true,
+  target,
+  fact: null,
+}));
+
 export const allCases: ProbeCase[] = [
   ...probeCases,
   ...skillCases,
   ...clockCases,
   ...controlCases,
   ...inboxCases,
+  ...additionCases,
 ];
 
 export function selectCases(filter: string | undefined): ProbeCase[] {

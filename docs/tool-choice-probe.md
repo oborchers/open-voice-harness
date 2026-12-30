@@ -129,6 +129,21 @@ a release and run only when asked for. None has run against a paid provider yet.
 bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases inbox --runs 16 --offer-runs 0 --max-usd 2 --report inbox.json
 ```
 
+### Adding to a running request
+
+`--cases addition` asks what happens after a request went to a session and its task keeps running.
+The first request is only the way there. Scored is what follows it, German and English. These cases
+are no core flow of a release and run only when asked for. None has run against a paid provider yet.
+
+| What follows                               | Passes when                                           |
+| ------------------------------------------ | ----------------------------------------------------- |
+| the caller adds that the install guide too | the same session got the new part, once               |
+| control: the caller only says okay, thanks | nothing was sent, looking around and silence are fine |
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases addition --runs 16 --offer-runs 0 --max-usd 3 --report addition.json
+```
+
 ## Spoken and typed requests
 
 `--input speech` is the default and applies to every request, also the follow-ups of the offer
