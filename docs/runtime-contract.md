@@ -1018,8 +1018,7 @@ it up needs a listening test on the device.
 
 ### Done sound
 
-A short sound says that something was passed on, while the voice stays silent after
-success. The server sends `{"type":"done"}` on the audio channel, without the model,
+A short sound says that something was passed on. The server sends `{"type":"done"}` on the audio channel, without the model,
 once per request, when these writing calls of the voice call are confirmed:
 
 - a tool of an MCP server succeeded, or its server accepted it as a remote task,
@@ -1035,6 +1034,12 @@ delegated model has stopped thinking, which is what ends `active` of the
 [working tone](#working-tone). Work that continues in the background does not hold
 it. A model without delegation, such as Gemini Live, reports no end of a request
 that OVH can rely on, so there the sound follows 2 seconds without a new call.
+
+The voice then confirms the request once, in a few words. GPT-Live would otherwise
+delegate and announce the finished request again, so OVH sends it an instruction
+(`session.instructions.append`) together with `done`: confirm once, do not
+announce or delegate it again. Gemini Live does not delegate and gets no such
+instruction; its shared rules ask for the short confirmation.
 
 One writing call that fails, is denied, has an unknown outcome or waits for approval
 silences the whole request, because the voice speaks then. A delegation without a

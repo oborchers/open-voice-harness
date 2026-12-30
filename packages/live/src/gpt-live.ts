@@ -22,7 +22,7 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import { number, object, settledNote, text } from './protocol';
+import { handoffNote, number, object, settledNote, text } from './protocol';
 import { Responses } from './responses';
 import { GptInput } from './gpt-input';
 import { GptEvents } from './gpt-events';
@@ -337,6 +337,9 @@ export class GptLive implements Omit<LiveAdapter, 'negotiate'> {
     const note = this.responses && settledNote(envelope);
     if (note) this.textInput.settle(note);
     this.responses?.result(callId, envelope);
+  }
+  confirmHandoff(): void {
+    if (this.ready && this.active) this.textInput.instruct(handoffNote);
   }
   protected toolEvidence(
     callId: string,

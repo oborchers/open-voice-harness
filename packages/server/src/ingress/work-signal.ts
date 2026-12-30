@@ -27,7 +27,7 @@ export interface WorkingSoundSetting {
  * background and its answer is outstanding. Waits for the caller do not count.
  *
  * The same view of the model's work ends a request: the done sound for the writes of a request
- * is held until no call of it is open and no delegation thinks.
+ * is held until no call of it is open and no delegation thinks. The model learns it then too.
  */
 export class WorkSignal {
   private reported = { active: false, waiting: false };
@@ -150,7 +150,7 @@ export class WorkSignal {
     return true;
   }
 
-  /** Sends the done sound once the request is finished. Background work does not hold it. */
+  /** Reports the finished request once. Background work does not hold it. */
   private conclude(working: boolean): void {
     if (!this.done) return;
     const { store, sessionId, live, scheduler } = this.options;
@@ -168,5 +168,6 @@ export class WorkSignal {
     if (!confirmed || !this.options.attached()) return;
     const message: AudioDone = { type: 'done' };
     this.options.send(JSON.stringify(message));
+    this.options.live.confirmHandoff?.();
   }
 }

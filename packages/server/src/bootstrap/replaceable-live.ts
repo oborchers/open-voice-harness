@@ -80,6 +80,8 @@ function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
   else delete adapter.appendAssistant;
   if (current.sendText) adapter.sendText = current.sendText.bind(current);
   else delete adapter.sendText;
+  if (current.confirmHandoff) adapter.confirmHandoff = current.confirmHandoff.bind(current);
+  else delete adapter.confirmHandoff;
   if (current.toolProgress) adapter.toolProgress = current.toolProgress.bind(current);
   else delete adapter.toolProgress;
   if (current.providerEvent) adapter.providerEvent = current.providerEvent.bind(current);

@@ -87,6 +87,11 @@ export interface LiveAdapter {
   ): boolean;
   subscribe(listener: (event: LiveEvent) => void): () => void;
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
+  /**
+   * What the caller asked to pass on is accepted and the request is finished. An adapter whose
+   * model cannot tell has it confirm that once.
+   */
+  confirmHandoff?(): void;
   cancelResponse(): void;
   /** Confirmed local speech boundaries, used only when the adapter selects local detection. */
   activity?(speaking: boolean): void;

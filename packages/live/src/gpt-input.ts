@@ -93,6 +93,10 @@ export class GptInput {
   settle(note: string): void {
     this.append([note], 'silent');
   }
+  /** An instruction of OVH itself, which may make the voice model speak. */
+  instruct(note: string): void {
+    this.append([], 'silent', undefined, { instructions: [note] });
+  }
   /**
    * The backend model answers typed words, as it acts on spoken ones. An empty reply leaves
    * them to the text model.

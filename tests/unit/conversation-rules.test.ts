@@ -130,11 +130,11 @@ test('GPT-Live reads the shared rules in both models, with a persona of its own 
     Delegate to the backend at once when a request needs any of that, when the caller answers or decides something the backend asked, or when they correct work already running.
     Announcing it starts nothing: delegate in the same turn in which you say that you do it. Say that something is done only after the backend has returned that result.
     Do not delegate greetings, simple questions or arithmetic that you can answer yourself, repeating a result you already have, or a request that is already running. When you cannot tell what the caller wants, ask briefly first.
-    When a delegation returns only "Done, nothing to say.", the request is settled. Say nothing about it and do not delegate it again unless the caller asks."
+    When a delegation returns only "Done, nothing to say.", the request is settled. Say nothing about it, unless you are told that it is passed on and confirmed, and do not delegate it again unless the caller asks."
   `);
   expect(plain.backend.slice(0, core.length)).toEqual(core);
   expect(plain.backend.slice(core.length).join('\n')).toMatchInlineSnapshot(
-    `"A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request. Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: Done, nothing to say."`,
+    `"A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request. Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. OVH confirms a successful handoff aloud, so leave that out. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: Done, nothing to say."`,
   );
   const own = gpt({ backend_prompt: '<backend_prompt>' });
   expect(own.voice).toEqual(plain.voice);
