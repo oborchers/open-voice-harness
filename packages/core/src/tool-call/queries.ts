@@ -50,6 +50,25 @@ export class ToolCallQueries {
       )
       .get(id);
   }
+  /**
+   * A call started since then whose answer is still outstanding: moved to the background, or a
+   * remote MCP task that works. A task that asks the caller or has an unknown outcome is not.
+   */
+  awaitsAnswerSince(id: SessionId, since: string): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}
+           AND state='running' AND json_extract(value,'$.data.scope') LIKE 'live:%'
+           AND json_extract(value,'$.data.deferred') IS NOT NULL
+           AND json_extract(value,'$.data.startedAt')>=?
+         UNION ALL SELECT 1 FROM records WHERE session_id=? AND kind='call'
+           AND json_extract(value,'$.data.remoteTask.state') IN ('dispatching','working')
+           AND coalesce(json_extract(value,'$.data.startedAt'),
+             json_extract(value,'$.data.remoteTask.createdAt'))>=?
+         LIMIT 1`,
+      )
+      .get(id, since, id, since);
+  }
   activeTools(id: SessionId): ActiveVoiceTool[] {
     const rows = this.db
       .query(

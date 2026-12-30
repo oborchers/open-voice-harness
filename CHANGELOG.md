@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The working tone goes on while you wait for an answer
+
+- After the assistant has passed work on, for example to an agent or a session, the call no longer falls silent. A quiet tone sounds every 10 seconds until the answer is there. Silence now means that nothing is outstanding and it is your turn.
+- It counts work started in this call: agent tasks, remote MCP tasks and calls moved to the background. Work that waits for your answer or approval, work with an unknown outcome and work of earlier calls stay silent.
+- The model's own work keeps its gaps. The switch **Working sound** covers both.
+- For diagnosis, the browser records after each wait how many tones sounded and when. **API:** the audio message `work` has the new field `waiting`, and `browser.earcon` takes `tones`, `firstToneAt` and `lastToneAt`.
+
 ### The assistant says what a running agent has found
 
 - In a running call, a long agent task no longer stays quiet until its result. After about a minute, the assistant says at a pause, in one sentence, what the agent has found so far. After such a sentence it waits at least two minutes. Text behind the agent's last tool call may be its final answer and is held back. An update never starts a call.

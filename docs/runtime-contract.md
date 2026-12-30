@@ -947,24 +947,34 @@ inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
 
 ### Working tone
 
-The working tone answers one question during a call: is the model still working
-on what you said? A tone means yes. Lasting silence means it is your turn.
+The working tone answers one question during a call: is anything you asked for
+still outstanding? A tone means yes. Lasting silence means that nothing is
+outstanding and it is your turn.
 
-The server sends `{"type":"work","active":true}` on the audio channel while one of
-these is true for the call:
+The server sends `{"type":"work","active":true,"waiting":false}` on the audio
+channel. `active` says that the model works, which is true while one of these is:
 
 - a tool or Model Context Protocol (MCP) call of this voice call is in state
   `running` and the model waits for it
 - the delegated model behind the voice model thinks between those calls
 
-`active: false` ends it. A call that ends, fails, is cancelled, waits for
-approval or an answer or has an unknown outcome does not count. Neither does work
-that continues after the model has answered: agent tasks, remote MCP tasks and
-calls moved to the background after `profile.tools.live_wait_ms`. A delegation
-that reports no step for 3 minutes counts as hung. A browser that reconnects
-receives the state again. The message costs no model request.
+`waiting` says that work started in this call continues in the background and its
+answer is outstanding:
 
-The browser plays the `working` sound, waits and repeats it:
+- an agent task that is queued, accepted, starting or running, also one that a
+  session takes itself
+- a remote MCP task that is being sent or works
+- a call moved to the background after `profile.tools.live_wait_ms`
+
+Neither counts a call or task that ends, fails, is cancelled or is being
+cancelled, waits for approval or an answer or has an unknown outcome. A task with
+an open question or approval does not count while it is open. Work of earlier
+calls and of other conversations does not count. A delegation that reports no step
+for 3 minutes counts as hung. A browser that reconnects receives the state again.
+The message costs no model request.
+
+The browser plays the `working` sound, waits and repeats it. While the model
+works, the gaps grow:
 
 | Time since the wait began | Gap between tones |
 | ------------------------- | ----------------- |
@@ -973,24 +983,31 @@ The browser plays the `working` sound, waits and repeats it:
 | 20 s to 60 s              | 10 s              |
 | After 60 s                | 20 s              |
 
-The tone does not end while the work runs. Delegation, thinking and several
-calls are one wait: a pause of up to 3 seconds between them neither starts the
-first delay again nor resets the gaps, and nothing sounds during the pause.
+While only an answer is outstanding, a tone sounds every 10 seconds, without a
+limit, until it arrives. Both are one tone: the change from the model working to
+waiting adds none, and the model's own work starts on its own gaps again.
+Delegation, thinking and several calls are one wait: a pause of up to 3 seconds
+between them neither starts the first delay again nor resets the gaps.
 
 The tone stays silent while the caller or the voice speaks, with sound off, in
 standby, while the connection is lost or recovering and after hang-up. After
 speech, such as a short interim sentence, it waits for 2 seconds of silence and
 continues on the gaps it had reached. Speech, sound off, a lost connection,
-hang-up and the end of the work cut a sounding tone with a 25 ms fade. Failures
-and questions need no tone of their own, because the voice announces them. With
-`profile.detector = "manual"` the browser gets no speech events from the caller,
-so the tone can sound while they speak.
+hang-up and the end of everything outstanding cut a sounding tone with a 25 ms
+fade. Failures and questions need no tone of their own, because the voice
+announces them. With `profile.detector = "manual"` the browser gets no speech
+events from the caller, so the tone can sound while they speak.
+
+After each wait in which a tone was due, the browser records one
+`browser.earcon` diagnostic for `working` with the number of tones that sounded
+and the times of the first and the last one. It is `skipped` with 0 tones when
+none could sound.
 
 The switch "Working sound" in the model panel and the same row in Settings under
-Sounds save one setting. Unlike the other sounds, switching the tone on or off
-applies to the running call at once. A call therefore loads the working sound
-even while it or all call sounds are off. A different sound file applies from
-the next call.
+Sounds save one setting for both kinds of wait. Unlike the other sounds,
+switching the tone on or off applies to the running call at once. A call
+therefore loads the working sound even while it or all call sounds are off. A
+different sound file applies from the next call.
 
 The tone plays through the same Web Audio context as the other call sounds. On
 iPhone, a second media element could pause the remote voice or change the audio

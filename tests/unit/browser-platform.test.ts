@@ -220,6 +220,27 @@ test('the sound key keeps the working tone silent', async () => {
   expect(device.workingTone()).toBeUndefined();
 });
 
+test('one wait of the working tone is one diagnostic with its first and last tone', async () => {
+  const f = fixture();
+  const reports: Parameters<NonNullable<typeof f.events.browserDiagnostic>>[0][] = [];
+  f.events.browserDiagnostic = (event) => reports.push(event);
+  const device = new BrowserDevice(f.events, f.environment);
+  try {
+    device.workingWaited({ tones: 3, firstAgoMs: 20_000, lastAgoMs: 0 });
+    device.workingWaited({ tones: 0 });
+  } finally {
+    await device.close();
+  }
+  const waits = reports.filter(({ tones }) => tones !== undefined);
+  expect(waits.map(({ outcome, tones }) => [outcome, tones])).toEqual([
+    ['ended', 3],
+    ['skipped', 0],
+  ]);
+  const { firstToneAt, lastToneAt } = waits[0]!;
+  expect(Date.parse(lastToneAt!) - Date.parse(firstToneAt!)).toBeCloseTo(20_000, -2);
+  expect(waits[1]!.firstToneAt).toBeUndefined();
+});
+
 test('the silent track starts in the tap, outlives a connection and is named with the answer', async () => {
   const f = fixture();
   const rtc = rtcFixture(f.stream);
