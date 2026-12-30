@@ -82,23 +82,93 @@ function headerName(value: string): string {
   return `=?base64?${btoa(Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join(''))}?=`;
 }
 
-/** The SDK transports JSON-RPC and SSE. Supply July routing headers for July requests only. */
-export function julyHeaders(fetch: McpRuntime['fetch']): McpRuntime['fetch'] {
+type Exchange = {
+  id?: number;
+  method?: string;
+  params?: {
+    _meta?: Record<string, unknown>;
+    name?: string;
+    taskId?: string;
+    requestId?: number;
+  };
+};
+
+/**
+ * The SDK transports JSON-RPC and SSE for the classic protocol. Supply what July differs in: its
+ * routing headers, and a cancellation that closes the request's response. A July server takes no
+ * cancellation notification, so none leaves a July transport.
+ */
+export function julyExchange(fetch: McpRuntime['fetch']): McpRuntime['fetch'] {
+  const open = new Map<number | undefined, AbortController>();
+  let july = false;
   return (url, init, limits) => {
     if (typeof init?.body !== 'string') return fetch(url, init, limits);
-    const request = JSON.parse(init.body) as {
-      method?: string;
-      params?: { _meta?: Record<string, unknown>; name?: string; taskId?: string };
-    };
+    const request = JSON.parse(init.body) as Exchange;
+    if (july && request.method === 'notifications/cancelled') {
+      open.get(request.params?.requestId)?.abort();
+      return Promise.resolve(new Response(null, { status: 202 }));
+    }
     if (request.params?._meta?.[versionKey] !== version || !request.method)
       return fetch(url, init, limits);
+    july = true;
     const headers = new Headers(init.headers);
     headers.set('Mcp-Protocol-Version', version);
     headers.set('Mcp-Method', request.method);
     const name = request.params.taskId ?? request.params.name;
     if (typeof name === 'string') headers.set('Mcp-Name', headerName(name));
-    return fetch(url, { ...init, headers }, limits);
+    const closed = new AbortController();
+    open.set(request.id, closed);
+    return closable(
+      (signal) => fetch(url, { ...init, headers, signal }, limits),
+      init.signal ? AbortSignal.any([init.signal, closed.signal]) : closed.signal,
+      closed.signal,
+      () => open.delete(request.id),
+    );
   };
+}
+
+/**
+ * One response that can be closed on its own. After that it stays silent: the SDK has ended the
+ * request already, and an error here would be recorded as a lost connection.
+ */
+async function closable(
+  send: (signal: AbortSignal) => Promise<Response>,
+  signal: AbortSignal,
+  closed: AbortSignal,
+  done: () => void,
+): Promise<Response> {
+  let response: Response;
+  try {
+    response = await send(signal);
+  } catch (error) {
+    done();
+    if (closed.aborted) return new Response(null, { status: 202 });
+    throw error;
+  }
+  if (!response.ok || !response.body) {
+    done();
+    return response;
+  }
+  const reader = response.body.getReader();
+  const silent = () => new Promise<never>(() => {});
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const part = await reader.read().catch((error: unknown) => {
+        done();
+        if (closed.aborted) return undefined;
+        throw error;
+      });
+      if (!part || closed.aborted) {
+        done();
+        return silent();
+      }
+      if (!part.done) return controller.enqueue(part.value);
+      done();
+      controller.close();
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  return new Response(body, response);
 }
 
 /** A classic stdio server keeps the same child after declining July discovery. */

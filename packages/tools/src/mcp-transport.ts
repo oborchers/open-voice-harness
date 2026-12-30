@@ -8,7 +8,7 @@ import type { McpObservationPort } from './mcp-client-port';
 import { mcpMessageBytes } from './mcp-limits';
 import { mcpHttpDiagnostics } from './mcp-http-diagnostics';
 import type { McpOAuth } from './mcp-oauth';
-import { julyHeaders } from './mcp-july';
+import { julyExchange } from './mcp-july';
 
 export class McpTransport {
   secrets: string[] = [];
@@ -47,7 +47,7 @@ export class McpTransport {
     }
     return new StreamableHTTPClientTransport(new URL(config.url), {
       requestInit: { headers },
-      fetch: julyHeaders(
+      fetch: julyExchange(
         sessionAwareFetch(
           mcpHttpDiagnostics(oauth ? oauth.fetch : this.requestFetch, {
             scheduler: this.runtime.scheduler,
