@@ -330,14 +330,20 @@ export function providerStartFailure(
   return hint ? ['rejected', hint] : [rejected ? 'rejected' : 'provider_start_failed'];
 }
 
-/** Reports outcomes to the done sound of the voice call that runs now, never to a later one. */
+/**
+ * Reports outcomes to the done sound of the voice call that runs now, never to a later one. A
+ * provider connection that replaced the requesting one does not know the request.
+ */
 export function doneSignal(
   call: { readonly id: string | undefined },
   active: () => boolean,
-  work: { outcome(confirmed: boolean): void },
+  state: { readonly session: { readonly providerGen: number } },
+  work: { outcome(confirmed: boolean, sameConnection: boolean): void },
 ): (confirmed: boolean) => void {
   const id = active() ? call.id : undefined;
+  const requested = state.session.providerGen;
   return (confirmed) => {
-    if (id && active() && call.id === id) work.outcome(confirmed);
+    if (id && active() && call.id === id)
+      work.outcome(confirmed, state.session.providerGen === requested);
   };
 }

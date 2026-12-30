@@ -100,6 +100,9 @@ test('a confirmed write is reported once; reading, failing and an unknown outcom
   await f.finish();
   expect(await f.sounded(1)).toBe(1);
   expect(f.notes()).toBe(1);
+  // GPT-Live delegates the finished request again, and nothing is reported twice.
+  await f.finish();
+  expect(f.notes()).toBe(1);
   // The provider repeating its request runs nothing and confirms nothing again.
   f.peer.call('sent', 'mcp_call', { name: 'remote__send', arguments: '{}' });
   await f.mcpCall('after', 'remote__look');
@@ -140,6 +143,28 @@ test('a write of a lost provider session is not confirmed into the next one', as
   await restarted(f.peer.requests);
   await f.finish();
   expect(await f.sounded(0)).toBe(0);
+  expect(f.notes()).toBe(0);
+});
+
+test('a write that ends after its provider session was replaced is not confirmed there', async () => {
+  const gate = Promise.withResolvers<void>();
+  const called = Promise.withResolvers<void>();
+  const remote = httpPeer({
+    tools: [tool('send')],
+    callGate: gate.promise,
+    onCall: () => called.resolve(),
+    result: { content: [{ type: 'text', text: 'ok' }] },
+  });
+  const f = await app(`[servers.remote]\ntransport="http"\nurl="${remote.url}"`);
+  await f.runtime.mcp.load('remote');
+  f.peer.event({ type: 'response.created', response: { id: 'response_slow' } });
+  f.peer.call('slow', 'mcp_call', { name: 'remote__send', arguments: '{}' });
+  await called.promise;
+  f.peer.disconnect();
+  await restarted(f.peer.requests);
+  gate.resolve();
+  // The sound still says that it went out.
+  expect(await f.sounded(1)).toBe(1);
   expect(f.notes()).toBe(0);
 });
 

@@ -36,6 +36,8 @@ export class WorkSignal {
   private cancelHang: (() => void) | undefined;
   /** What the writing calls of the running request came to. One failure silences all. */
   private done: 'confirmed' | 'spoiled' | undefined;
+  /** The provider connection that asked for one of those calls still runs. */
+  private tellModel = false;
   private cancelQuiet: (() => void) | undefined;
   private readonly unsubscribe: (() => void)[];
 
@@ -66,9 +68,10 @@ export class WorkSignal {
   }
 
   /** A writing call of this voice call was confirmed, or it failed or still waits. */
-  outcome(confirmed: boolean): void {
+  outcome(confirmed: boolean, sameConnection = true): void {
     if (!confirmed) this.done = 'spoiled';
     else this.done ??= 'confirmed';
+    this.tellModel ||= sameConnection;
     this.quietOver();
     this.changed();
   }
@@ -106,6 +109,7 @@ export class WorkSignal {
   private forget(): void {
     this.quietOver();
     this.done = undefined;
+    this.tellModel = false;
   }
 
   private quietOver(): void {
@@ -164,10 +168,11 @@ export class WorkSignal {
 
   private release(): void {
     const confirmed = this.done === 'confirmed';
+    const { tellModel } = this;
     this.forget();
     if (!confirmed || !this.options.attached()) return;
     const message: AudioDone = { type: 'done' };
     this.options.send(JSON.stringify(message));
-    this.options.live.confirmHandoff?.();
+    if (tellModel) this.options.live.confirmHandoff?.();
   }
 }
