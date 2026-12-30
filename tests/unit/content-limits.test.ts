@@ -86,7 +86,7 @@ test('startup below model rollover preserves the bridge headroom even at 95 perc
 
 test('a long recent turn uses the remaining startup window without splitting Unicode', () => {
   const text = 'ä😀 '.repeat(1000) + 'recent question';
-  const limit = 500;
+  const limit = 540;
   const { event, used, omitted } = startupContext(
     {
       ...connection,

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { JsonValue } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { client, provider } from './live-tool-helper';
+import { client, provider, restarted } from './live-tool-helper';
 import { cleanup, httpPeer, outcome, put, workspace } from './mcp-helpers';
 import { taskServer } from './mcp-task-peer';
 
@@ -46,6 +46,13 @@ async function app(mcp: string) {
     const { external } = JSON.parse(item.output) as { external: { text: string } };
     return outcome(external);
   };
+  /** The notes that tell the voice model to confirm a passed on request. */
+  const notes = () =>
+    peer.requests.filter(
+      ({ type, content }) =>
+        type === 'session.instructions.append' &&
+        String(content).startsWith('The request is passed on and confirmed.'),
+    ).length;
   /** Everything the server sent before this sound has arrived once it has. */
   const sounded = async (count: number) => {
     for (let tries = 0; dones() < count && tries < 400; tries++) await Bun.sleep(5);
@@ -63,7 +70,7 @@ async function app(mcp: string) {
     // Two requests never share a tick: the signal reads the state in between.
     await Bun.sleep(5);
   };
-  return { runtime, peer, call, mcpCall, sounded, finish };
+  return { runtime, peer, call, mcpCall, sounded, notes, finish };
 }
 
 async function plain() {
@@ -80,24 +87,31 @@ async function plain() {
   return f;
 }
 
-test('a confirmed write sounds once; reading, failing and an unknown outcome stay silent', async () => {
+test('a confirmed write is reported once; reading, failing and an unknown outcome are not', async () => {
   const f = await plain();
   expect(await f.mcpCall('read', 'remote__look')).toMatchObject({ status: 'succeeded' });
   expect(await f.mcpCall('refused', 'remote__refuse')).toMatchObject({ status: 'failed' });
   expect(await f.mcpCall('lost', 'remote__crash')).toMatchObject({ status: 'unknown' });
   await f.finish();
   expect(await f.sounded(0)).toBe(0);
+  expect(f.notes()).toBe(0);
   expect(await f.mcpCall('sent', 'remote__send')).toMatchObject({ status: 'succeeded' });
+  expect(f.notes()).toBe(0);
   await f.finish();
   expect(await f.sounded(1)).toBe(1);
+  expect(f.notes()).toBe(1);
+  // GPT-Live delegates the finished request again, and nothing is reported twice.
+  await f.finish();
+  expect(f.notes()).toBe(1);
   // The provider repeating its request runs nothing and confirms nothing again.
   f.peer.call('sent', 'mcp_call', { name: 'remote__send', arguments: '{}' });
   await f.mcpCall('after', 'remote__look');
   await f.finish();
   expect(await f.sounded(1)).toBe(1);
+  expect(f.notes()).toBe(1);
 });
 
-test('several writes of one request sound once, and only after the last', async () => {
+test('several writes of one request are reported once, and only after the last', async () => {
   const f = await plain();
   for (const id of ['one', 'two', 'three']) {
     await f.mcpCall(id, 'remote__send');
@@ -105,6 +119,7 @@ test('several writes of one request sound once, and only after the last', async 
   }
   await f.finish();
   expect(await f.sounded(1)).toBe(1);
+  expect(f.notes()).toBe(1);
 });
 
 test.each(['remote__refuse', 'remote__crash'])(
@@ -117,8 +132,41 @@ test.each(['remote__refuse', 'remote__crash'])(
     expect(await f.sounded(0)).toBe(0);
     await f.finish();
     expect(await f.sounded(0)).toBe(0);
+    expect(f.notes()).toBe(0);
   },
 );
+
+test('a write of a lost provider session is not confirmed into the next one', async () => {
+  const f = await plain();
+  await f.mcpCall('sent', 'remote__send');
+  f.peer.disconnect();
+  await restarted(f.peer.requests);
+  await f.finish();
+  expect(await f.sounded(0)).toBe(0);
+  expect(f.notes()).toBe(0);
+});
+
+test('a write that ends after its provider session was replaced is not confirmed there', async () => {
+  const gate = Promise.withResolvers<void>();
+  const called = Promise.withResolvers<void>();
+  const remote = httpPeer({
+    tools: [tool('send')],
+    callGate: gate.promise,
+    onCall: () => called.resolve(),
+    result: { content: [{ type: 'text', text: 'ok' }] },
+  });
+  const f = await app(`[servers.remote]\ntransport="http"\nurl="${remote.url}"`);
+  await f.runtime.mcp.load('remote');
+  f.peer.event({ type: 'response.created', response: { id: 'response_slow' } });
+  f.peer.call('slow', 'mcp_call', { name: 'remote__send', arguments: '{}' });
+  await called.promise;
+  f.peer.disconnect();
+  await restarted(f.peer.requests);
+  gate.resolve();
+  // The sound still says that it went out.
+  expect(await f.sounded(1)).toBe(1);
+  expect(f.notes()).toBe(0);
+});
 
 test('an accepted remote task sounds, and its later answer does not', async () => {
   const server = taskServer();
@@ -152,4 +200,5 @@ test('an accepted task of an own agent sounds', async () => {
   expect(result).toMatchObject({ status: 'succeeded', result: { state: 'accepted' } });
   await f.finish();
   expect(await f.sounded(1)).toBe(1);
+  expect(f.notes()).toBe(1);
 });

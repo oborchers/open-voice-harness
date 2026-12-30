@@ -26,7 +26,7 @@ test('session failure text stops, asks and forbids a silent replacement', () => 
 
 test('the success rule no longer applies after a failed ask', () => {
   expect(strings['session_reply_instructions']).toContain(
-    'After a successful result, say nothing more about the sending',
+    'Once everything asked for has succeeded, confirm once in a few words that it is passed on',
   );
 });
 

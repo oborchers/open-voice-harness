@@ -17,6 +17,7 @@ function fixture(delegated: boolean | undefined) {
   const time = virtualTime();
   const state = { delegated, running: false, queued: false, attached: true, unsent: false };
   const sent: string[] = [];
+  const confirmed: string[] = [];
   const work = new WorkSignal({
     store: {
       subscribe: () => () => {},
@@ -40,6 +41,7 @@ function fixture(delegated: boolean | undefined) {
       get immediateWork() {
         return state.unsent;
       },
+      confirmHandoff: () => confirmed.push('confirmed'),
     } as never,
     scheduler: time.scheduler,
     attached: () => state.attached,
@@ -57,7 +59,7 @@ function fixture(delegated: boolean | undefined) {
     work.outcome(confirmed);
     await settle();
   };
-  return { time, work, step, outcome, sent };
+  return { time, work, step, outcome, sent, confirmed };
 }
 
 test('three calls one after another sound once, after the delegation has finished', async () => {
@@ -71,6 +73,7 @@ test('three calls one after another sound once, after the delegation has finishe
   expect(f.sent).toEqual([]);
   await f.step({ delegated: false });
   expect(f.sent).toEqual(['done']);
+  expect(f.confirmed).toHaveLength(1);
 });
 
 test('a result the model has not been given yet holds the sound', async () => {
@@ -117,6 +120,7 @@ test('a hung delegation and a lost provider drop the sound', async () => {
   f.work.observe({ type: 'closed', providerGen: 1, reason: 'expired' });
   await f.step({ delegated: false });
   expect(f.sent).toEqual([]);
+  expect(f.confirmed).toEqual([]);
 });
 
 test('a model without delegation sounds after a quiet with no new call', async () => {

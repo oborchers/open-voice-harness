@@ -52,7 +52,7 @@ function voiceOutput(voice: string | undefined) {
 const settled = 'Done, nothing to say.';
 /** The backend gets typed words as this quote. Without the note it could take them for data. */
 const typedNote = `A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request.`;
-const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: ${settled}`;
+const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. OVH confirms a successful handoff aloud, so leave that out. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: ${settled}`;
 /** For the voice model after typed words that went to the backend, so only one of them answers. */
 export const typedHandoffNote =
   'The caller typed the newest message in your context. The backend already has it and works on it. Do not delegate it and do not answer it yourself. Say its answer when it arrives.';
@@ -68,7 +68,7 @@ Delegate to the backend at once when a request needs any of that, when the calle
 Announcing it starts nothing: delegate in the same turn in which you say that you do it. Say that something is done only after the backend has returned that result.
 Do not delegate ${answeredDirectly}, repeating a result you already have, or a request that is already running. When you cannot tell what the caller wants, ask briefly first.`;
 export const voiceNote = `${delegationPolicy}
-When a delegation returns only "${settled}", the request is settled. Say nothing about it and do not delegate it again unless the caller asks.`;
+When a delegation returns only "${settled}", the request is settled. Say nothing about it, unless you are told that it is passed on and confirmed, and do not delegate it again unless the caller asks.`;
 
 /**
  * After a carried out call control GPT-Live keeps delegating the same request, because it cannot
@@ -76,6 +76,9 @@ When a delegation returns only "${settled}", the request is settled. Say nothing
  */
 const callControlNote =
   'The request to control the call is carried out and in effect. It is settled: do not confirm it, do not try again and do not delegate it again. Wait silently for the caller.';
+/** A request that was passed on is delegated and announced again in the same way. */
+export const handoffNote =
+  'The request is passed on and confirmed. Unless you have already confirmed it, say once, in a few words, that it is out. Do not announce it again, try it again or delegate it again unless the caller asks. This confirms only that it was passed on, not what its receiver does or answers, so claim no outcome of it. Report answers and other results you were given as usual.';
 export function settledNote({ source, text }: ExternalEnvelope): string | undefined {
   if (source === 'tool:call_control' && text.includes('"accepted":true')) return callControlNote;
 }
