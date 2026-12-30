@@ -1057,9 +1057,9 @@ or `profile.earcon_assets.done` replace it or switch it off.
 The first successful connection plays `ready`. Normal hang-up stops microphone
 capture immediately, then lets `ended` finish before closing the audio context.
 The built-in sounds are 48 kHz stereo WAV files in D major. Start and hang-up
-last 2.2 seconds each at about -20 LUFS. Dialing loops four evenly spaced A4
-pulses every 2 seconds without an added echo. It loads first after the welcome
-while the call is connecting.
+last 2.2 seconds each at about -20 LUFS. Dialing plays four A4 pulses 140 ms
+apart, then a pause, in a 2-second loop without an added echo. It loads first
+after the welcome while the call is connecting.
 
 On connection loss, F#5, C#5 and G4 descend over a 1.8-second file. On return,
 G4, A4, C#5 and D5 rise over 1.7 seconds. Standby falls from F#4 to two D4

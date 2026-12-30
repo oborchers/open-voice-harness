@@ -4,7 +4,7 @@
 
 ### Clearer call sounds
 
-- A connection loss now sounds like three falling notes. The return starts on the last of those notes and rises in four steps.
+- A connection loss now sounds like three falling notes. The return starts on the last of those notes and rises over four notes.
 - Dialing loses its echo. Standby ends with two quiet pulses, and wake rises more gently. The confirmation is shorter with less reverb.
 - Start, hang-up and the working tone stay the same.
 
