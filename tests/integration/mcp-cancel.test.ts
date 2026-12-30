@@ -186,14 +186,18 @@ test.each([
   ['while the server streams', true],
 ] as const)('a timeout %s closes the July request', async (_, stream) => {
   const server = julyServer();
-  const { client } = connect(server.url, 100);
+  const { client, events } = connect(server.url, 100);
   await client.freshCatalog(new AbortController().signal);
   server.held.on = true;
   server.held.stream = stream;
-  expect(await client.call('wait', {})).toMatchObject({ status: 'unknown' });
+  expect(await client.call('wait', {})).toMatchObject({
+    status: 'unknown',
+    reason: 'idle_timeout',
+  });
   await delivered();
   expect(server.disconnected).toEqual(['tools/call']);
   expect(server.refused).toEqual([]);
+  expect(events.filter(({ phase }) => phase === 'transport')).toEqual([]);
 });
 
 test('a classic server with an ended session gets no cancellation of answered requests', async () => {
