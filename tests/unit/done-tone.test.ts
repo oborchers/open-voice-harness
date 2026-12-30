@@ -10,21 +10,18 @@ function fixture() {
   const state = { ready: true };
   const tone = new DoneTone({
     scheduler: time.scheduler,
-    now,
     ready: () => state.ready,
     play: () => plays.push((now() - start) / 1000),
   });
   return { time, tone, plays, state };
 }
 
-test('confirmations within two seconds are one sound, a later one sounds again', () => {
+test('a confirmation sounds at once while nobody speaks', () => {
   const f = fixture();
   f.tone.confirm();
-  f.time.advance(1999);
+  f.time.advance(100);
   f.tone.confirm();
-  f.time.advance(1);
-  f.tone.confirm();
-  expect(f.plays).toEqual([0, 2]);
+  expect(f.plays).toEqual([0, 0.1]);
   expect(f.time.pending).toBe(0);
 });
 
@@ -41,17 +38,6 @@ test('a sound waits until neither side speaks, and two waiting ones are one', ()
   f.tone.model(false);
   expect(f.plays).toEqual([3]);
   expect(f.time.pending).toBe(0);
-});
-
-test('a late sound does not swallow a confirmation that came long after its own', () => {
-  const f = fixture();
-  f.tone.user(true);
-  f.tone.confirm();
-  f.time.advance(4000);
-  f.tone.user(false);
-  f.time.advance(1000);
-  f.tone.confirm();
-  expect(f.plays).toEqual([4, 5]);
 });
 
 test('a sound that finds no pause within five seconds is dropped', () => {
@@ -75,15 +61,13 @@ test('a call that is not ready neither sounds nor keeps a waiting sound', () => 
   expect(f.time.pending).toBe(0);
 });
 
-test('a reset forgets a waiting sound and the last one', () => {
+test('a reset forgets a waiting sound', () => {
   const f = fixture();
-  f.tone.confirm();
   f.tone.user(true);
-  f.time.advance(2000);
   f.tone.confirm();
   f.tone.reset();
-  expect(f.plays).toEqual([0]);
+  expect(f.plays).toEqual([]);
   expect(f.time.pending).toBe(0);
   f.tone.confirm();
-  expect(f.plays).toEqual([0, 2]);
+  expect(f.plays).toEqual([0]);
 });

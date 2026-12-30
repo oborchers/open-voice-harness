@@ -63,7 +63,8 @@ export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
   readonly immediateWork?: boolean;
   /** A delegated backend works for the voice model, without a journaled call to show for it. */
-  readonly delegatedWork?: boolean;
+  /** Undefined for a model without delegated work, which reports no end of a request. */
+  readonly delegatedWork?: boolean | undefined;
   connect(input: LiveConnect, recording?: LiveRecording): void;
   /** Deferred sends check admit immediately before sending. */
   inject(

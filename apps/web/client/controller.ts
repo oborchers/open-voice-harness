@@ -49,7 +49,6 @@ export class VoiceClient implements ClientContext {
     });
     this.done = new DoneTone({
       scheduler: ports.scheduler,
-      now: () => ports.startupClock?.() ?? Date.now(),
       ready: () => this.phase === 'active' && this.providerReady,
       play: () => {
         const sounding = this.device?.doneTone?.();

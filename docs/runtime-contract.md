@@ -1020,28 +1020,37 @@ it up needs a listening test on the device.
 
 A short sound says that something was passed on, while the voice stays silent after
 success. The server sends `{"type":"done"}` on the audio channel, without the model,
-once a call of this voice call is confirmed:
+once per request, when these writing calls of the voice call are confirmed:
 
 - a tool of an MCP server succeeded, or its server accepted it as a remote task,
   unless the server explicitly reports `readOnlyHint: true` for it
 - an own agent accepted a task (`agent_submit`)
 
-A failed, denied, cancelled or unknown call sends nothing, and neither does a call
-that still waits for approval. A tool without that hint counts as writing, even if it
-only reads. `call_control` sends nothing.
+A tool without that hint counts as writing, even if it only reads. `call_control`
+sends nothing.
+
+The sound comes after the last call of the request, not after each one. The server
+holds it until no call of this voice call runs or waits for its turn and the
+delegated model has stopped thinking, which is what ends `active` of the
+[working tone](#working-tone). Work that continues in the background does not hold
+it. A model without delegation, such as Gemini Live, reports no end of a request
+that OVH can rely on, so there the sound follows 2 seconds without a new call.
+
+One writing call that fails, is denied, has an unknown outcome or waits for approval
+silences the whole request, because the voice speaks then. A delegation without a
+step for 3 minutes, a lost provider or client and a hang-up drop a held sound.
 There is no second signal when the answer of a remote task arrives later, when the
-model repeats a request, after a reconnect or after a restart. A request that OVH
-repeats by itself after a lost reply stays silent too.
+same call ID is repeated, after a reconnect or after a restart. A request that OVH
+repeats by itself after a lost reply counts as unknown and stays silent.
 
 The browser plays the `done` sound at once. While the caller or the voice speaks, it
-waits for the next pause and drops the sound after 5 seconds. Confirmations within
-2 seconds are one sound. Like the working tone it plays only in an active call with a
-connected provider. With sound off, in standby or while a connection is lost nothing
-plays, and a waiting sound is dropped. The done sound fades a sounding working tone.
-A working tone that falls due while it plays is left out, and the gaps go on. The sound
-is two rising notes (A4 and D5, peak about -20 dBFS), above the single low working
-tone. Settings, Sounds, "Request passed on" or `profile.earcon_assets.done` replace
-it or switch it off.
+waits for the next pause and drops the sound after 5 seconds. Like the working tone
+it plays only in an active call with a connected provider. With sound off, in standby
+or while a connection is lost nothing plays, and a waiting sound is dropped. The done
+sound fades a sounding working tone. A working tone that falls due while it plays is
+left out, and the gaps go on. The sound is two rising notes (A4 and D5, peak about
+-20 dBFS), above the single low working tone. Settings, Sounds, "Request passed on"
+or `profile.earcon_assets.done` replace it or switch it off.
 
 ### Call and connection sounds
 
@@ -1099,7 +1108,7 @@ sounds. To restore a stock sound, use its built-in path, for example
 `ready = "/earcons/ready.wav"` or `ended = "/earcons/ended.wav"`.
 
 The MIT generator is `scripts/generate-earcons.ts`, with its synthesis in
-`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces all eight
+`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces all nine
 committed WAV files with Bun 1.4.5 and FFmpeg 9.0.2. An optional output directory
 allows comparison without replacing them, for example
 `bun run generate:earcons /tmp/ovh-earcons`. The build verifies SHA-256 values

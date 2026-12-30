@@ -3272,7 +3272,7 @@ export interface AudioWork {
   waiting: boolean;
 }
 /**
- * A call of this voice call to an MCP tool without readOnlyHint true, or a task of an own agent, is confirmed as passed on. The client plays the done sound. Sent once per call, never for a later answer.
+ * The writing calls of one request of this voice call are confirmed as passed on: MCP tools without readOnlyHint true and tasks of own agents. Sent once when the request is finished, never for a later answer. The client plays the done sound.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioDone".

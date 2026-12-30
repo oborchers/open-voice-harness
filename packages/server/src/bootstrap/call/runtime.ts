@@ -30,8 +30,8 @@ export function voiceDispatcher(
     timers: Scheduler | undefined;
     resolveToolInput: ToolInputResolver;
     delivered(name: string): void;
-    /** Returns the done sound of the voice call that runs now. */
-    doneSound(): () => void;
+    /** Returns where outcomes for the done sound of the running voice call go. */
+    doneSound(): (confirmed: boolean) => void;
   },
 ) {
   return new ToolDispatcher({
@@ -55,7 +55,8 @@ export function voiceDispatcher(
     confirmation: () => {
       const done = options.doneSound();
       return (name, input, result) => {
-        if (passedOn(name, input, result, (tool) => services.mcp.writes(tool))) done();
+        const passed = passedOn(name, input, result, (tool) => services.mcp.writes(tool));
+        if (passed !== undefined) done(passed);
       };
     },
     tools: () => services.tools.modelDefinitions(),

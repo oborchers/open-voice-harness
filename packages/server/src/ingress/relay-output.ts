@@ -6,7 +6,6 @@ import type {
   ClientLease,
   HearingCapture,
   AudioControl,
-  AudioDone,
   AudioSignal,
   AudioWelcome,
   LiveEvent,
@@ -331,16 +330,14 @@ export function providerStartFailure(
   return hint ? ['rejected', hint] : [rejected ? 'rejected' : 'provider_start_failed'];
 }
 
-/** The done sound of the voice call that runs now. It never sounds in a later one. */
+/** Reports outcomes to the done sound of the voice call that runs now, never to a later one. */
 export function doneSignal(
   call: { readonly id: string | undefined },
   active: () => boolean,
-  channel: { send(data: string): boolean },
-): () => void {
+  work: { outcome(confirmed: boolean): void },
+): (confirmed: boolean) => void {
   const id = active() ? call.id : undefined;
-  return () => {
-    if (!id || !active() || call.id !== id) return;
-    const message: AudioDone = { type: 'done' };
-    channel.send(JSON.stringify(message));
+  return (confirmed) => {
+    if (id && active() && call.id === id) work.outcome(confirmed);
   };
 }

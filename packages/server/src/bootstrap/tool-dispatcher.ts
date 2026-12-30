@@ -250,6 +250,7 @@ export class ToolDispatcher {
             : (run) => schedule(run, entry.slot.promise),
         onApprovalOpened: (receipt) => {
           entry.approvalReceipt = true;
+          entry.confirm?.(event.name, input, receipt);
           this.submit(event, receipt);
         },
         onStarted: () => this.watch(entry),

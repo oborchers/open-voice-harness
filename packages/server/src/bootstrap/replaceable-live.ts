@@ -136,7 +136,7 @@ export function replaceableLive(
       return current.adapter.immediateWork ?? false;
     },
     get delegatedWork() {
-      return current.adapter.delegatedWork ?? false;
+      return current.adapter.delegatedWork;
     },
 
     connect(input, recording) {

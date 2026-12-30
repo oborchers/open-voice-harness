@@ -52,7 +52,14 @@ async function app(mcp: string) {
   };
   const mcpCall = (id: string, name: string, args: JsonValue = {}) =>
     call(id, 'mcp_call', { name, arguments: JSON.stringify(args) });
-  return { runtime, peer, call, mcpCall, sounded };
+  let rounds = 0;
+  /** The delegated model answers without another call, so the request is finished. */
+  const finish = () => {
+    const response = { id: `answer_${++rounds}` };
+    peer.event({ type: 'response.created', response });
+    peer.event({ type: 'response.completed', response });
+  };
+  return { runtime, peer, call, mcpCall, sounded, finish };
 }
 
 async function plain() {
@@ -73,14 +80,35 @@ test('a confirmed write sounds once; reading, failing and an unknown outcome sta
   const f = await plain();
   expect(await f.mcpCall('read', 'remote__look')).toMatchObject({ status: 'succeeded' });
   expect(await f.mcpCall('refused', 'remote__refuse')).toMatchObject({ status: 'failed' });
-  expect(await f.mcpCall('lost', 'remote__crash')).toMatchObject({ status: 'unknown' });
+  f.finish();
   expect(await f.mcpCall('sent', 'remote__send')).toMatchObject({ status: 'succeeded' });
+  f.finish();
   expect(await f.sounded(1)).toBe(1);
   // The provider repeating its request runs nothing and confirms nothing again.
   f.peer.call('sent', 'mcp_call', { name: 'remote__send', arguments: '{}' });
   await f.mcpCall('after', 'remote__look');
+  f.finish();
   expect(await f.sounded(1)).toBe(1);
 });
+
+test('several writes of one request sound once, and only after the last', async () => {
+  const f = await plain();
+  for (const id of ['one', 'two', 'three']) await f.mcpCall(id, 'remote__send');
+  expect(await f.sounded(0)).toBe(0);
+  f.finish();
+  expect(await f.sounded(1)).toBe(1);
+});
+
+test.each(['remote__refuse', 'remote__crash'])(
+  'a write that ends with %s silences the request',
+  async (name) => {
+    const f = await plain();
+    await f.mcpCall('first', 'remote__send');
+    await f.mcpCall('last', name);
+    f.finish();
+    expect(await f.sounded(0)).toBe(0);
+  },
+);
 
 test('an accepted remote task sounds, and its later answer does not', async () => {
   const server = taskServer();
@@ -89,6 +117,8 @@ test('an accepted remote task sounds, and its later answer does not', async () =
   );
   await f.runtime.mcp.load('sessions');
   await f.mcpCall('asked', 'sessions__ask_session', { name: 'research', text: 'Which build?' });
+  // The task still works in the background, which does not hold the sound.
+  f.finish();
   expect(await f.sounded(1)).toBe(1);
   const id = f.runtime.messages.ports.sessionId;
   const answered = Promise.withResolvers<void>();
@@ -110,5 +140,6 @@ test('an accepted task of an own agent sounds', async () => {
     idempotency_key: 'notes',
   });
   expect(result).toMatchObject({ status: 'succeeded', result: { state: 'accepted' } });
+  f.finish();
   expect(await f.sounded(1)).toBe(1);
 });
