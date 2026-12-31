@@ -56,6 +56,8 @@ export interface CallRequest {
   language?: 'de' | 'en';
   /** Compares another model with the one of a new setup. */
   model?: string;
+  /** The speech eagerness of GPT-Live 1.2 instead of the provider's default. */
+  speechEagerness?: string;
   /** The replacement also sends audio, to a page that records what it receives. */
   media?: boolean;
   /** Receives every request that reaches a replacement MCP server. */
@@ -92,12 +94,14 @@ export function profileToml(
   maxCallMs: number,
   chosen?: { voice: string; language: 'de' | 'en' },
   model: string = probeProviders[provider].model,
+  speechEagerness?: string,
 ): string {
   const { key, settings } = probeProviders[provider];
   const values = {
     model,
     ...settings,
     ...(chosen && { voice: chosen.voice }),
+    ...(speechEagerness && { speechEagerness }),
     maxSessionSeconds: Math.ceil(maxCallMs / 1000) + 15,
     // Zero means unlimited, which the probe never wants.
     ...(maxCostUsd > 0 ? { maxCostUsd } : {}),
@@ -248,6 +252,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
         plan.turns * request.timing.maxMs,
         request.voice ? { voice: request.voice, language: request.language ?? 'de' } : undefined,
         model,
+        request.speechEagerness,
       ),
     );
     let sources = 'config_version=1\n';
