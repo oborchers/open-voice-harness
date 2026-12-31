@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A typed question in a call uses no needless tool
+
+- GPT-Live answered a simple typed question, such as a sum, sometimes only after an unneeded tool call. The rule that already held for spoken words now holds for typed ones too.
+
 ### A connected server can check what you really said
 
 - A model writes the text of a request and can add instructions of its own. An MCP server with `diagnostic_context = true` now gets, with every tool call, what you last said or typed, word for word: at most the last 10 contributions and 4000 characters.
