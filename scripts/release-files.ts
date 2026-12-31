@@ -168,6 +168,7 @@ const everyFlow = [
     'speech',
     'turn',
   ),
+  'tests/fixtures/mcp-tasks.json',
   'tests/live/browser-voice.ts',
   'tests/live/pcm-wave.ts',
   'tests/live/transport.ts',

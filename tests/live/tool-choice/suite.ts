@@ -75,7 +75,7 @@ interface Spent extends Charge {
 }
 export interface Job {
   /** Which runs share a dearest cost, and what one sets aside. */
-  kind: 'case' | 'offer' | 'first-answer' | 'disturbed';
+  kind: 'case' | 'addition' | 'offer' | 'first-answer' | 'disturbed';
   run(request: CallRequest): Promise<Spent & { answered: boolean }>;
 }
 
@@ -85,7 +85,8 @@ export interface Job {
  */
 export function runCost(provider: ProviderId, kind: Job['kind']) {
   const { reserveUsd, offerReserveUsd } = probeProviders[provider];
-  if (kind === 'offer') return { callUsd: offerReserveUsd, extraUsd: 0 };
+  // Both speak more than one turn.
+  if (kind === 'offer' || kind === 'addition') return { callUsd: offerReserveUsd, extraUsd: 0 };
   // A disturbed run takes longer than another one, so it may not end at the cap of one.
   if (kind === 'disturbed') return { callUsd: 0.1, extraUsd: 0.04 };
   return { callUsd: reserveUsd, extraUsd: kind === 'first-answer' ? 0.012 : 0 };
@@ -93,7 +94,7 @@ export function runCost(provider: ProviderId, kind: Job['kind']) {
 
 export function caseJob(suite: Suite, probe: ProbeCase, results: RunResult[]): Job {
   return {
-    kind: 'case',
+    kind: probe.opening ? 'addition' : 'case',
     async run(request) {
       const result = await (suite.run ?? runOnce)({ ...request, probe });
       results.push(result);

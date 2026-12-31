@@ -65,5 +65,9 @@ export async function prepareRecordings(
   } finally {
     if (made) rmSync(made, { recursive: true, force: true });
   }
-  return ({ id }) => recorded.get(id)!;
+  return ({ id }) => {
+    const samples = recorded.get(id);
+    if (!samples) throw new Error(`No recording was prepared for ${id}`);
+    return samples;
+  };
 }

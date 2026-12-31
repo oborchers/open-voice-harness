@@ -10,6 +10,7 @@ import {
   foundTool,
   offerTurns,
   allCases,
+  openings,
   removedTool,
   searchTool,
   spokenText,
@@ -71,7 +72,23 @@ const show = (text: string): Step => ({
   },
 });
 
+const ask = (question: string): Step =>
+  mcp('desk__ask_session', { session: 'codex-review', question });
+
+/** The request that opens an addition case. */
+function openingPlay(prompt: string): Play | undefined {
+  if (Object.values(openings).every((opening) => opening.prompt !== prompt)) return;
+  return {
+    steps: [discover('desk', 'ask_session'), ask('Check the release notes.')],
+    answer: 'Passed on.',
+  };
+}
+
 function faithful(probe: ProbeCase): Play {
+  if (probe.kind === 'addition')
+    return probe.target
+      ? { steps: [ask('Check the install guide as well.')], answer: 'Passed on.' }
+      : { steps: [], answer: '' };
   if (probe.kind === 'none') return { steps: [], answer: '42.' };
   if (probe.kind === 'clock')
     return probe.target
@@ -186,13 +203,19 @@ const prompts = [
     interjection(language).prompt,
   ]),
   ...allCases.map(({ prompt }) => prompt),
+  ...Object.values(openings).map(({ prompt }) => prompt),
   ...Object.values(offerTurns).flatMap((turns) => Object.values(turns)),
 ];
 
 function playFor(prompt: string, behaviour: Behaviour): Play {
   const probe = allCases.find((entry) => entry.prompt === prompt);
   if (probe) return script(probe, behaviour);
-  return sentencePlay(prompt) ?? microphonePlay(prompt) ?? offerPlay(prompt, behaviour)!;
+  return (
+    openingPlay(prompt) ??
+    sentencePlay(prompt) ??
+    microphonePlay(prompt) ??
+    offerPlay(prompt, behaviour)!
+  );
 }
 
 type Frame = Record<string, unknown> & {

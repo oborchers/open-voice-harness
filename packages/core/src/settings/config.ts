@@ -35,7 +35,7 @@ export const reportDefaults = {
 const taskProgress =
   'When the caller asks for task progress, read status before answering. Check agent_list for an explicitly requested agent. If it is unavailable, name it and ask before switching. Do not duplicate delegated research with your own web search. If both occurred, report your own search and the agent result separately and read the actual agent status.';
 const taskFollowUp =
-  'For a follow-up, first read status to identify the exact task. Use answer with the task ID only when canSteer is true for that task. Otherwise say the follow-up cannot be sent, and offer to check the status, to wait for the result if the task is active, or to read the result if it has ended. A requested follow-up does not prove delivery or execution. Do not retry an uncertain one or start another task as a fallback.';
+  'For a follow-up to an agent task, first read status to identify the exact task. Use answer with the task ID only when canSteer is true for that task. Otherwise say the follow-up cannot be sent, and offer to check the status, to wait for the result if the task is active, or to read the result if it has ended. A requested follow-up does not prove delivery or execution. Do not retry an uncertain one or start another task as a fallback. A request that went out through an MCP tool takes no such follow-up: when the caller adds something new to it, send only the new part to the same receiver with that tool at once. That is no repeat, but never send it again without new content.';
 
 const defaults: ConfigLayer = {
   config_version: 1,

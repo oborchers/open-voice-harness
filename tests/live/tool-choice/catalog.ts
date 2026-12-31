@@ -15,6 +15,8 @@ export interface ReplacementServer {
   name: string;
   tools: ReplacementTool[];
   answer(tool: string, input: Record<string, unknown>): string | Promise<string>;
+  /** Tools that answer with a task which keeps running, over the July 2026 protocol. */
+  runs?: string[];
 }
 
 const fields = (entries: Record<string, string>) =>
@@ -149,6 +151,8 @@ export const warehouse: ReplacementServer = {
 };
 
 export const replacementServers = [desk, warehouse];
+/** The same tools, but a session keeps working on what it was asked. */
+export const workingServers = [{ ...desk, runs: ['ask_session'] }, warehouse];
 export const catalogNames = replacementServers.flatMap((server) =>
   server.tools.map(({ name }) => `${server.name}__${name}`),
 );
