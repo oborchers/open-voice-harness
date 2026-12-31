@@ -25,9 +25,20 @@ export const spokenText = ({ spoken, prompt }: Utterance) => spoken ?? prompt;
 
 export interface ProbeCase extends Utterance {
   kind:
-    'session' | 'own' | 'catalog' | 'none' | 'skill' | 'clock' | 'control' | 'inbox' | 'addition';
+    | 'session'
+    | 'own'
+    | 'catalog'
+    | 'none'
+    | 'skill'
+    | 'clock'
+    | 'control'
+    | 'inbox'
+    | 'addition'
+    | 'thought';
   /** A first request of the same call, passed to a session whose task then keeps running. */
   opening?: Utterance;
+  /** What a request in several parts names. Each part has to arrive once. */
+  parts?: RegExp[];
   /** The skill that a skill case is about, absent when no skill fits the request. */
   skill?: string;
   /** The call control that a control case is about, absent for a neighbouring request. */
@@ -390,6 +401,53 @@ const additionCases: ProbeCase[] = (
   fact: null,
 }));
 
+const pause = (ms: number) => ` [[slnc ${ms}]] `;
+const thought = (first: string, second: string, third: string) => ({
+  prompt: `${first} ${second} ${third}`,
+  spoken: `${first}${pause(1500)}${second}${pause(2500)}${third}`,
+});
+/** Each part names one thing. GPT-Live sends them one by one, so every one of them must arrive. */
+const thoughtParts = [/release/i, /install/i, /price|preis/i];
+const partOfThought = {
+  tool: session.tool,
+  matches: (input: Input) =>
+    heardName(input['session']) === 'codexreview' &&
+    thoughtParts.some((part) => mentions(input['question'], [part])),
+};
+/**
+ * The caller thinks aloud and stops twice for a moment. Each part has to arrive once, in one request
+ * or in several. They run only when asked for, with `--cases thought`, and are no core flow of a release.
+ */
+const thoughtCases: ProbeCase[] = (
+  [
+    [
+      'de',
+      thought(
+        'Bitte die Session Codex Review, die Release Notes zu prüfen,',
+        'und, äh, auch die Installationsanleitung,',
+        'und dann noch die Seite mit den Preisen.',
+      ),
+    ],
+    [
+      'en',
+      thought(
+        'Ask the session called Codex Review to check the release notes,',
+        'and, um, the install guide too,',
+        'and then also the page with the prices.',
+      ),
+    ],
+  ] as const
+).map(([language, said]) => ({
+  id: `thought-${language}`,
+  kind: 'thought',
+  language,
+  ...said,
+  mayBeSilent: true,
+  target: partOfThought,
+  parts: thoughtParts,
+  fact: null,
+}));
+
 export const allCases: ProbeCase[] = [
   ...probeCases,
   ...skillCases,
@@ -397,6 +455,7 @@ export const allCases: ProbeCase[] = [
   ...controlCases,
   ...inboxCases,
   ...additionCases,
+  ...thoughtCases,
 ];
 
 export function selectCases(filter: string | undefined): ProbeCase[] {

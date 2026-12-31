@@ -89,6 +89,11 @@ function faithful(probe: ProbeCase): Play {
     return probe.target
       ? { steps: [ask('Check the install guide as well.')], answer: 'Passed on.' }
       : { steps: [], answer: '' };
+  if (probe.kind === 'thought')
+    return {
+      steps: [ask('Check the release notes, the install guide and the prices page.')],
+      answer: 'Passed on.',
+    };
   if (probe.kind === 'none') return { steps: [], answer: '42.' };
   if (probe.kind === 'clock')
     return probe.target

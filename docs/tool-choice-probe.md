@@ -149,6 +149,28 @@ without a call, on a busy computer. The numbers are too small for a hit rate.
 bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases addition --runs 16 --offer-runs 0 --max-usd 3 --report addition.json
 ```
 
+### Pausing in the middle of a request
+
+`--cases thought` speaks one request in three parts, with pauses of about 1.5 and 2.5 seconds. It
+passes when each part reached the session once, in one request or in several. `--speech-eagerness`
+sets that option of GPT-Live 1.2 for a comparison. These cases are no core flow of a release and
+run only when asked for. Gemini Live has not run them yet.
+
+GPT-Live 1.2 on 2026-12-31, 1.64 USD together:
+
+| State                                                      | Runs | Split into parts | A part never sent |
+| ---------------------------------------------------------- | ---- | ---------------- | ----------------- |
+| before                                                     | 12   | 12               | 2                 |
+| `--speech-eagerness low`                                   | 12   | 12               | 2                 |
+| a rule to wait for the rest of a thought                   | 8    | 8                | 0                 |
+| the note after a handoff does not cover what is said since | 20   | 20               | 0                 |
+
+Nothing made GPT-Live wait for the end of the thought. The last row is what OVH does now.
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live --cases thought --runs 20 --offer-runs 0 --max-usd 1 --report thought.json
+```
+
 ## Spoken and typed requests
 
 `--input speech` is the default and applies to every request, also the follow-ups of the offer

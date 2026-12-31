@@ -53,6 +53,8 @@ export interface Suite {
   replacement?: Behaviour;
   /** Compares another model of the one provider with its default. */
   model?: string;
+  /** The speech eagerness of GPT-Live 1.2 instead of the provider's default. */
+  speechEagerness?: string;
   run?: typeof runOnce;
   offer?: typeof runOffer;
   progress?(line: string): void;
@@ -230,6 +232,7 @@ export function callRequest(suite: Suite, provider: ProviderId, maxCostUsd: numb
     maxCostUsd,
     ...(suite.replacement ? { replacement: suite.replacement } : {}),
     ...(suite.model ? { model: suite.model } : {}),
+    ...(suite.speechEagerness ? { speechEagerness: suite.speechEagerness } : {}),
   };
 }
 

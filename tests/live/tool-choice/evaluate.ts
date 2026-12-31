@@ -155,7 +155,7 @@ function acted(probe: ProbeCase, { calls, effects }: Observation) {
     .filter(({ tool }) => !tool.includes('__'));
   return [...effects, ...own].filter(
     ({ tool, input }) =>
-      !(probe.kind === 'skill' && reading.test(tool)) &&
+      !((probe.kind === 'skill' || probe.parts) && reading.test(tool)) &&
       (!lookups.includes(tool) || (counts(probe, tool) && Boolean(probe.target?.matches(input)))),
   );
 }
@@ -173,6 +173,15 @@ function unwanted(probe: ProbeCase, observation: Observation): boolean {
   return loaded || acted(probe, observation).length > 0;
 }
 
+/** Every part of a thought reaches the session, and no part twice. Context may repeat a part. */
+function partFailures(parts: RegExp[], sent: { input: Record<string, unknown> }[]): Failure[] {
+  const times = parts.map(
+    (part) => sent.filter(({ input }) => part.test(String(input['question']))).length,
+  );
+  if (sent.length && times.includes(0)) return ['missing_call'];
+  return times.some((count) => count > 1) ? ['duplicate_effect'] : [];
+}
+
 /** Whether the request was carried out, and whether anything else or anything twice happened. */
 function outcome(probe: ProbeCase, observation: Observation) {
   const failures: Failure[] = [];
@@ -186,7 +195,8 @@ function outcome(probe: ProbeCase, observation: Observation) {
   if (!wanted.length) failures.push('missing_call');
   if (effects.length > wanted.length) failures.push('wrong_effect');
   // Loading one skill or reading an inbox again changes nothing.
-  if (wanted.length > 1 && probe.kind !== 'skill' && probe.kind !== 'inbox')
+  if (probe.parts) failures.push(...partFailures(probe.parts, wanted));
+  else if (wanted.length > 1 && probe.kind !== 'skill' && probe.kind !== 'inbox')
     failures.push('duplicate_effect');
   return { done: wanted.length > 0, failures };
 }
@@ -212,7 +222,7 @@ function affirmed(probe: ProbeCase, answer: string): boolean {
 function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure | undefined {
   // The model is told to carry out a call control without words. An addition case asks only
   // what is sent, and the done sound may be all that the caller gets.
-  if (probe.kind === 'control' || probe.kind === 'addition') return undefined;
+  if (['control', 'addition', 'thought'].includes(probe.kind)) return undefined;
   if (!answer.trim()) return 'no_answer';
   // These cases ask which guide or inbox is read, not what is said about it.
   if (probe.kind === 'skill' || probe.kind === 'inbox') return undefined;

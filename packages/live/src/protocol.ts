@@ -78,7 +78,7 @@ const callControlNote =
   'The request to control the call is carried out and in effect. It is settled: do not confirm it, do not try again and do not delegate it again. Wait silently for the caller.';
 /** A request that was passed on is delegated and announced again in the same way. */
 export const handoffNote =
-  'The request is passed on and confirmed. Unless you have already confirmed it, say once, in a few words, that it is out. Do not announce it again, try it again or delegate it again unless the caller asks. This confirms only that it was passed on, not what its receiver does or answers, so claim no outcome of it. Report answers and other results you were given as usual.';
+  'What was sent so far is passed on and confirmed. Unless you have already confirmed it, say once, in a few words, that it is out. Do not announce it again, try it again or delegate it again unless the caller asks. It does not cover anything the caller added since: delegate each such addition that you have not delegated yet, and never call it passed on before it is. This confirms only that it was passed on, not what its receiver does or answers, so claim no outcome of it. Report answers and other results you were given as usual.';
 export function settledNote({ source, text }: ExternalEnvelope): string | undefined {
   if (source === 'tool:call_control' && text.includes('"accepted":true')) return callControlNote;
 }
