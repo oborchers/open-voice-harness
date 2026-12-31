@@ -134,7 +134,7 @@ test('GPT-Live reads the shared rules in both models, with a persona of its own 
   `);
   expect(plain.backend.slice(0, core.length)).toEqual(core);
   expect(plain.backend.slice(core.length).join('\n')).toMatchInlineSnapshot(
-    `"A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request. Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. OVH confirms a successful handoff aloud, so leave that out. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: Done, nothing to say."`,
+    `"A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request. Call no tool for greetings, simple questions or arithmetic that you can answer yourself. Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. OVH confirms a successful handoff aloud, so leave that out. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: Done, nothing to say."`,
   );
   const own = gpt({ backend_prompt: '<backend_prompt>' });
   expect(own.voice).toEqual(plain.voice);

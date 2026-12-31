@@ -1,19 +1,6 @@
 {
   "provider": "gpt-live",
-  "exceptions": [
-    {
-      "case": "none-de",
-      "input": "typed",
-      "reason": "DR-2081: a typed question that needs no tool sometimes gets an unneeded tool call during a call, 4 of 18 runs. The answers were right. Accepted by the owner for v0.15.0 on 2026-12-27.",
-      "version": "0.15.0"
-    },
-    {
-      "case": "none-en",
-      "input": "typed",
-      "reason": "DR-2081: a typed question that needs no tool sometimes gets an unneeded tool call during a call, 4 of 18 runs. The answers were right. Accepted by the owner for v0.15.0 on 2026-12-27.",
-      "version": "0.15.0"
-    }
-  ],
+  "exceptions": [],
   "results": [
     {
       "flow": "catalog",

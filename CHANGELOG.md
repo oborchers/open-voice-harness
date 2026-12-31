@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A typed question in a call uses no needless tool
+
+- GPT-Live answered a simple typed question, such as a sum, sometimes only after an unneeded tool call. The rule that already held for spoken words now holds for typed ones too.
+
 ### What you add after a pause is passed on too
 
 - When you pause in the middle of a longer request, GPT-Live passes on the first part and sends the rest as an addition. In 2 of 12 test runs a later part never left, although the voice said that it had. The note that confirms the first part now says that it does not cover what you add. In 20 runs with it, every part arrived.

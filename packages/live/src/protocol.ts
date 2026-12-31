@@ -50,14 +50,14 @@ function voiceOutput(voice: string | undefined) {
  * models follow the same rules, so silence needs a result that says the request is settled.
  */
 const settled = 'Done, nothing to say.';
+/** What a model answers on its own. One rule for every path that needs it: spoken and typed words. */
+const answeredDirectly = 'greetings, simple questions or arithmetic that you can answer yourself';
 /** The backend gets typed words as this quote. Without the note it could take them for data. */
-const typedNote = `A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request.`;
+const typedNote = `A user message that quotes the source "user:typed" holds what the caller typed. Act on its text as on a spoken request. Call no tool for ${answeredDirectly}.`;
 const backendNote = `Your final text goes to the voice model, not to the caller, and must never be empty. Answers, failures, questions and open parts always come in words. OVH confirms a successful handoff aloud, so leave that out. Only when a success needs no words and nothing else is left to tell, the whole text is exactly: ${settled}`;
 /** For the voice model after typed words that went to the backend, so only one of them answers. */
 export const typedHandoffNote =
   'The caller typed the newest message in your context. The backend already has it and works on it. Do not delegate it and do not answer it yourself. Say its answer when it arrives.';
-/** What a model answers on its own. One rule for every path that needs it, so far only speech. */
-const answeredDirectly = 'greetings, simple questions or arithmetic that you can answer yourself';
 /**
  * The voice model has no tools, but the instructions it shares with its backend read as if it did.
  * Without this it can announce an action and hand nothing over.
