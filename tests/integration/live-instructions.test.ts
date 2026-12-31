@@ -196,6 +196,7 @@ test('default GPT-Live voice and delegated model input requires proof for the ta
   for (const instructions of [session.instructions, session.delegation.responses.instructions]) {
     expect(instructions).not.toContain('Use agent_steer for follow-ups to the existing task.');
     expect(instructions).toContain('canSteer is true for that task');
+    expect(instructions).toContain('send only the new part to the same receiver');
     expect(instructions).toContain('empty recent window proves nothing about earlier work');
   }
 });

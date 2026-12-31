@@ -1,7 +1,8 @@
 /** One scored run: one request into a fresh call, everything it did. */
-import { catalogNames, replacementServers } from './catalog';
-import type { ProbeCase } from './cases';
-import { evaluate, type Observation, type Verdict } from './evaluate';
+import { catalogNames, replacementServers, workingServers } from './catalog';
+import { heardName, type ProbeCase } from './cases';
+import { evaluate, reading, type Observation, type Verdict } from './evaluate';
+import type { Effect } from './mcp-server';
 import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest } from './session';
 import { probeSkills } from './skills';
@@ -25,13 +26,34 @@ export interface RunResult extends Verdict, Observation, Omit<CallRecord, 'turns
   usage?: object[];
 }
 
+/**
+ * Only what follows the opening is scored. It counts as opened when its own turn sent exactly that
+ * one request, so a model that sends it only later does not pass.
+ */
+export function sinceOpening(first: Effect[], all: Effect[]) {
+  // Looking around, as for the list of sessions, sends nothing.
+  const [sent, ...more] = first.filter(({ tool }) => !reading.test(tool));
+  const opened =
+    sent !== undefined &&
+    !more.length &&
+    sent.tool === 'desk__ask_session' &&
+    heardName(sent.input['session']) === 'codexreview';
+  return { opened, effects: all.slice(first.length) };
+}
+
 export async function runOnce(request: RunRequest): Promise<RunResult> {
+  const { opening } = request.probe;
+  let first: Effect[] = [];
   const { turns, ...call } = await runCall(request, {
-    servers: replacementServers,
+    servers: opening ? workingServers : replacementServers,
     ...(request.probe.kind === 'skill' ? { skills: probeSkills } : {}),
-    turns: 1,
+    turns: opening ? 2 : 1,
     zone: request.probe.zone,
     async talk(caller) {
+      if (opening) {
+        await caller.say(opening);
+        first = caller.reached();
+      }
       await caller.say(request.probe);
     },
   });
@@ -45,10 +67,11 @@ export async function runOnce(request: RunRequest): Promise<RunResult> {
     spokeMs: null,
     handoffMs: null,
   };
-  const spoken = turns[0] ?? none;
+  const spoken = turns[opening ? 1 : 0] ?? none;
   const observation: Observation = {
     calls: spoken.calls,
     effects: call.effects,
+    ...(opening ? sinceOpening(first, call.effects) : {}),
     offered: call.offered,
     answer: spoken.answer,
     finished: spoken.finished,

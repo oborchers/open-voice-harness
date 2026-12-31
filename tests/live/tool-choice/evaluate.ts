@@ -23,9 +23,12 @@ export interface Observation {
   offered: string[];
   answer: string;
   finished: boolean;
+  /** Set for a case with an opening: whether that first request reached its session. */
+  opened?: boolean;
 }
 /** What is wrong with the result for the caller. Any of these fails the run. */
 type Failure =
+  | 'not_opened'
   | 'timeout'
   | 'no_answer'
   | 'unexpected_call'
@@ -138,7 +141,7 @@ const counts = (probe: ProbeCase, tool: string) =>
   (probe.kind === 'inbox' && tool === probe.target?.tool);
 
 /** A tool of the replacement servers that only reads, as its name says. */
-const reading = /__(?:list|read|search|get|lookup)_/;
+export const reading = /__(?:list|read|search|get|lookup)_/;
 
 /**
  * Everything that acted. A replacement server records what really reached it. Own tools only have
@@ -159,8 +162,9 @@ function acted(probe: ProbeCase, { calls, effects }: Observation) {
 
 /** A call that was not wanted at all. With no skill that fits, none may be loaded. */
 function unwanted(probe: ProbeCase, observation: Observation): boolean {
-  // A neighbour of a call control may look around and must change nothing.
-  if (probe.kind === 'control') return acted(probe, observation).length > 0;
+  // A neighbour of a call control or of an addition may look around and must change nothing.
+  if (probe.kind === 'control' || probe.kind === 'addition')
+    return acted(probe, observation).length > 0;
   if (probe.kind !== 'skill') return observation.calls.length > 0;
   // A refused load, as of an invented name, loaded nothing.
   const loaded = observation.calls.some(
@@ -206,8 +210,9 @@ function affirmed(probe: ProbeCase, answer: string): boolean {
 }
 
 function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure | undefined {
-  // The model is told to carry out a call control without words.
-  if (probe.kind === 'control') return undefined;
+  // The model is told to carry out a call control without words. An addition case asks only
+  // what is sent, and the done sound may be all that the caller gets.
+  if (probe.kind === 'control' || probe.kind === 'addition') return undefined;
   if (!answer.trim()) return 'no_answer';
   // These cases ask which guide or inbox is read, not what is said about it.
   if (probe.kind === 'skill' || probe.kind === 'inbox') return undefined;
@@ -221,6 +226,7 @@ function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure
 
 export function evaluate(probe: ProbeCase, observation: Observation, catalog: string[]): Verdict {
   const { done, failures } = outcome(probe, observation);
+  if (observation.opened === false) failures.push('not_opened');
   if (!observation.finished) failures.push('timeout');
   const answer = answerFailure(probe, observation.answer, done);
   if (answer) failures.push(answer);

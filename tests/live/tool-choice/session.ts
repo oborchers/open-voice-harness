@@ -143,6 +143,8 @@ interface Talk {
   speak(utterance: Utterance): Promise<void>;
   /** The tool names that the provider was offered so far. */
   offered(): string[];
+  /** The calls that reached a replacement server so far. */
+  reached(): Effect[];
   /** What the page recorded of the call so far. */
   capture(): Promise<Capture | undefined>;
 }
@@ -166,6 +168,7 @@ async function converse(
   runtime: Runtime,
   plan: CallPlan,
   offered: Set<string>,
+  effects: Effect[],
   hear: ((utterance: Utterance) => void) | undefined,
 ) {
   const { seen, readiness } = record(runtime);
@@ -183,6 +186,7 @@ async function converse(
     await Bun.sleep(request.timing.pauseMs);
     await plan.talk({
       offered: () => [...offered].sort(),
+      reached: () => [...effects],
       capture: async () => client!.capture?.(),
       async speak(utterance) {
         await client!.speak(request.recording(utterance));
@@ -292,7 +296,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     let outcome: Awaited<ReturnType<typeof converse>>;
     try {
       const hear = replacement?.hear.bind(replacement);
-      outcome = await converse(request, runtime, plan, offered, hear);
+      outcome = await converse(request, runtime, plan, offered, effects, hear);
     } finally {
       runtime.close();
     }
