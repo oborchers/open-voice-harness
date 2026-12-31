@@ -191,7 +191,9 @@ async function recordings({
   );
   return prepareRecordings(
     [
-      ...cases.slice(0, runs).flatMap((probe) => (probe.opening ? [probe.opening, probe] : [probe])),
+      ...cases
+        .slice(0, runs)
+        .flatMap((probe) => (probe.opening ? [probe.opening, probe] : [probe])),
       ...languages.flatMap((language) =>
         (['ask', 'again', 'gone'] as const).map((turn) => offerUtterance(language, turn)),
       ),
