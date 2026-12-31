@@ -35,6 +35,7 @@ const usage = `Usage: bun tests/live/tool-choice-probe.ts --max-usd <0..5> --rep
   [--offer-runs 5] [--first-answer-runs 0] [--first-answer-language de|en]
   [--interrupt-runs 0] [--reconnect-runs 0] [--disturbed-language de|en]
   [--voices <ids of one provider>] [--model <model of one provider>]
+  [--speech-eagerness low|medium|high, GPT-Live only]
   [--input ${inputModes.join('|')}] [--recordings <folder>]
   [--quiet <seconds>] [--replacement ${behaviours.join('|')}] [--target <version>]
    or: bun tests/live/tool-choice-probe.ts --release --provider <id> --target <version>
@@ -61,6 +62,7 @@ function options(argv: string[]) {
       'disturbed-language': { type: 'string' },
       voices: { type: 'string' },
       model: { type: 'string' },
+      'speech-eagerness': { type: 'string' },
       'max-usd': { type: 'string' },
       report: { type: 'string' },
       replacement: { type: 'string' },
@@ -100,6 +102,7 @@ function options(argv: string[]) {
     runs + offerRuns + listened === 0 ||
     !voicesFit(values.voices, voices, providers, answerRuns) ||
     !modelFits(values.model, providers) ||
+    !eagernessFits(values['speech-eagerness'], providers) ||
     // The flows that listen are spoken only.
     (input === 'typed' && listened > 0) ||
     // The stand-in sends no audio to record, so they need the real provider.
@@ -119,6 +122,7 @@ function options(argv: string[]) {
     ...(answerLanguage ? { answerLanguage } : {}),
     voices,
     ...(values.model ? { model: values.model } : {}),
+    ...(values['speech-eagerness'] ? { speechEagerness: values['speech-eagerness'] } : {}),
     input,
     folder: values.recordings,
     maxUsd: Number(values['max-usd']),
@@ -143,6 +147,12 @@ function voicesFit(
 /** A model belongs to one provider. */
 function modelFits(model: string | undefined, providers: ProviderId[]): boolean {
   return model === undefined || (model.length > 0 && providers.length === 1);
+}
+
+/** Only GPT-Live has this setting. */
+function eagernessFits(given: string | undefined, providers: ProviderId[]): boolean {
+  if (given === undefined) return true;
+  return ['low', 'medium', 'high'].includes(given) && providers.join() === 'gpt-live';
 }
 
 /** `--quiet` waits longer for a late handoff, and a turn may then last that much longer. */

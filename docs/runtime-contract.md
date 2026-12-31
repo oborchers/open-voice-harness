@@ -1038,7 +1038,8 @@ that OVH can rely on, so there the sound follows 2 seconds without a new call.
 The voice then confirms the request once, in a few words. GPT-Live would otherwise
 delegate and announce the finished request again, so OVH sends it an instruction
 (`session.instructions.append`) together with `done`: confirm once, do not
-announce or delegate it again. Gemini Live does not delegate and gets no such
+announce or delegate it again. What the caller added since is not covered and is
+still delegated. Gemini Live does not delegate and gets no such
 instruction; its shared rules ask for the short confirmation.
 
 One writing call that fails, is denied, has an unknown outcome or waits for approval

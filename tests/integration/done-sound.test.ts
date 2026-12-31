@@ -51,7 +51,7 @@ async function app(mcp: string) {
     peer.requests.filter(
       ({ type, content }) =>
         type === 'session.instructions.append' &&
-        String(content).startsWith('The request is passed on and confirmed.'),
+        String(content).startsWith('What was sent so far is passed on and confirmed.'),
     ).length;
   /** Everything the server sent before this sound has arrived once it has. */
   const sounded = async (count: number) => {

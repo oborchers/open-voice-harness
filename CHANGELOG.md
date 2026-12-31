@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### What you add after a pause is passed on too
+
+- When you pause in the middle of a longer request, GPT-Live passes on the first part and sends the rest as an addition. In 2 of 12 test runs a later part never left, although the voice said that it had. The note that confirms the first part now says that it does not cover what you add. In 20 runs with it, every part arrived.
+
 ### What you add to a passed-on request is sent
 
 - You add something to a request that already went to a session through an MCP tool: the voice now sends the new part to that session at once. Before, it could announce this, only check the status and then say that the running request cannot be changed.
