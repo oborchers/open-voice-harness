@@ -152,7 +152,7 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases addi
 ### Pausing in the middle of a request
 
 `--cases thought` speaks one request in three parts, with pauses of about 1.5 and 2.5 seconds. It
-passes when each part reached the session once, in one request or in several. `--speech-eagerness`
+passes when every part reached the session, in one request or in several, and none only repeated another. `--speech-eagerness`
 sets that option of GPT-Live 1.2 for a comparison. These cases are no core flow of a release and
 run only when asked for. Gemini Live has not run them yet.
 

@@ -26,7 +26,9 @@ test('a thought with pauses passes when every part arrives once', () => {
   // The observed mistake: a later part never leaves.
   expect(failures('Check the release notes.', 'Also the install guide.')).toEqual(['missing_call']);
   expect(failures()).toEqual(['missing_call']);
-  expect(failures('Check the release notes.', whole)).toEqual(['duplicate_effect']);
+  expect(failures(whole, 'Check the release notes.')).toEqual(['duplicate_effect']);
+  const refers = 'Also check the install guide for that release and the prices.';
+  expect(failures('Check the release notes.', refers)).toEqual([]);
   expect(failures(whole, 'Say hello.')).toEqual(['wrong_effect']);
   expect(spokenText(probe)).toContain('[[slnc 2500]]');
   expect(probe.prompt).not.toContain('slnc');

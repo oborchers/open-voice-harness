@@ -173,13 +173,20 @@ function unwanted(probe: ProbeCase, observation: Observation): boolean {
   return loaded || acted(probe, observation).length > 0;
 }
 
-/** Every part of a thought reaches the session, and no part twice. Context may repeat a part. */
+/**
+ * Every part of a thought reaches the session, and no request only repeats what an earlier one
+ * named. A later request may refer to an earlier part beside its own.
+ */
 function partFailures(parts: RegExp[], sent: { input: Record<string, unknown> }[]): Failure[] {
-  const times = parts.map(
-    (part) => sent.filter(({ input }) => part.test(String(input['question']))).length,
-  );
-  if (sent.length && times.includes(0)) return ['missing_call'];
-  return times.some((count) => count > 1) ? ['duplicate_effect'] : [];
+  const missing = new Set(parts);
+  let repeated = false;
+  for (const { input } of sent) {
+    const added = [...missing].filter((part) => part.test(String(input['question'])));
+    if (!added.length) repeated = true;
+    for (const part of added) missing.delete(part);
+  }
+  if (sent.length && missing.size) return ['missing_call'];
+  return repeated ? ['duplicate_effect'] : [];
 }
 
 /** Whether the request was carried out, and whether anything else or anything twice happened. */
