@@ -5,6 +5,7 @@
 ### A typed question in a call uses no needless tool
 
 - GPT-Live answered a simple typed question, such as a sum, sometimes only after an unneeded tool call. The rule that already held for spoken words now holds for typed ones too.
+
 ### What you add to a passed-on request is sent
 
 - You add something to a request that already went to a session through an MCP tool: the voice now sends the new part to that session at once. Before, it could announce this, only check the status and then say that the running request cannot be changed.
