@@ -12545,7 +12545,13 @@
         },
         "type": {
           "type": "string",
-          "enum": ["decision.changed", "canvas.changed", "canvas.present", "senders.changed"]
+          "enum": [
+            "decision.changed",
+            "document.changed",
+            "canvas.changed",
+            "canvas.present",
+            "senders.changed"
+          ]
         },
         "folder": {
           "type": "string"
@@ -13855,21 +13861,21 @@
       "properties": {
         "series": {
           "type": "string",
-          "description": "Stable name of the series, such as morning-brief.",
+          "description": "Stable name of the series, such as morning-brief, whose issues replace each other. Omit for a sheet of its own.",
           "minLength": 1,
           "maxLength": 200
         },
         "edition": {
           "type": "string",
-          "description": "This issue of the series, such as a date. A newer issue replaces the older one.",
+          "description": "This issue of the series, such as a date. Omit for a new issue: the reply names it.",
           "minLength": 1,
           "maxLength": 200
         },
         "title": {
           "type": "string",
-          "description": "Short heading.",
+          "description": "Short heading. Omit to show the name of the series, else the first line.",
           "minLength": 1,
-          "maxLength": 160
+          "maxLength": 1000
         },
         "text": {
           "type": "string",
@@ -13890,6 +13896,12 @@
           "$ref": "#/$defs/Topic",
           "description": "A short, stable name of the subject. Omit without one."
         },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The part of the user's life or work that this belongs to, such as Business or Private. Use a name that the reply lists beside a topic. Omit without one."
+        },
         "sender": {
           "type": "string",
           "description": "Your name, shown with what you send. Omit to use the name of your credential.",
@@ -13907,7 +13919,7 @@
           "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
         }
       },
-      "required": ["series", "edition", "title", "text"]
+      "required": ["text"]
     },
     "DocumentFinish": {
       "type": "object",
@@ -13915,17 +13927,17 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/DocumentId",
-          "description": "The document. Omit over REST, where the path names it."
+          "description": "The document. Over REST the path names it. Omit with series and edition."
         },
         "series": {
           "type": "string",
-          "description": "Series of the document.",
+          "description": "Series of the document. Omit with id.",
           "minLength": 1,
           "maxLength": 200
         },
         "edition": {
           "type": "string",
-          "description": "Issue that is done. A newer issue stays.",
+          "description": "Issue that is done. A newer issue stays. Omit with id.",
           "minLength": 1,
           "maxLength": 200
         },
@@ -13933,8 +13945,7 @@
           "$ref": "#/$defs/ClientRequestKey",
           "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
         }
-      },
-      "required": ["series", "edition"]
+      }
     },
     "Document": {
       "type": "object",
@@ -13971,6 +13982,16 @@
         "topic": {
           "$ref": "#/$defs/Topic"
         },
+        "area": {
+          "type": "string"
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DocumentDecision"
+          },
+          "description": "What refs name, with its state now. Only for the user."
+        },
         "sender": {
           "type": "string"
         },
@@ -14001,6 +14022,85 @@
         "created_at",
         "updated_at"
       ]
+    },
+    "DocumentDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/DecisionId"
+        },
+        "question": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/DecisionState"
+        }
+      },
+      "required": ["ref"]
+    },
+    "DocumentPutResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "document": {
+          "$ref": "#/$defs/Document"
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionTopic"
+          },
+          "description": "At most ten topics in use in the working folder, the closest name first."
+        }
+      },
+      "required": ["document", "topics"]
+    },
+    "DocumentRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DocumentId",
+          "description": "Read this one document. Omit to list."
+        },
+        "series": {
+          "type": "string",
+          "description": "List the newest issue of this series, whatever its state. Omit to list every current document.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "edition": {
+          "type": "string",
+          "description": "With series: list this issue. Omit for the newest one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cursor": {
+          "type": "string",
+          "description": "next of the last reply. Omit to start at the newest.",
+          "maxLength": 80
+        }
+      }
+    },
+    "DocumentList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "documents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Document"
+          }
+        },
+        "next": {
+          "type": "string"
+        }
+      },
+      "required": ["documents"]
     },
     "SessionReport": {
       "type": "object",
@@ -14304,6 +14404,53 @@
       "post": {
         "request": "UserRequestAnswer",
         "response": "RequestAnswer"
+      }
+    },
+    "/v1/documents": {
+      "get": {
+        "response": "DocumentList",
+        "description": "Every current document of the working folder for the user, a sender's own for a sender.",
+        "parameters": [
+          { "in": "query", "name": "series", "schema": { "type": "string", "maxLength": 200 } },
+          { "in": "query", "name": "edition", "schema": { "type": "string", "maxLength": 200 } },
+          { "in": "query", "name": "cursor", "schema": { "type": "string", "maxLength": 80 } }
+        ]
+      },
+      "post": {
+        "request": "DocumentPut",
+        "response": "DocumentPutResult",
+        "description": "Publish an issue of a series, or change the current one with the same edition.",
+        "errors": { "409": "Error" }
+      }
+    },
+    "/v1/documents/{id}": {
+      "get": {
+        "response": "Document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/DocumentId" }
+          }
+        ],
+        "errors": { "404": "Error" }
+      }
+    },
+    "/v1/documents/{id}/finish": {
+      "post": {
+        "request": "DocumentFinish",
+        "response": "Document",
+        "description": "Finish this issue. The user finishes any, a sender its own. A newer issue stays.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/DocumentId" }
+          }
+        ],
+        "errors": { "404": "Error", "409": "Error" }
       }
     },
     "/v1/decisions": {
@@ -15647,6 +15794,20 @@
     "artifact_delete": {
       "input": "McpArtifactLookup",
       "description": "Delete a shown text or file for good, only when the user asked for it. Images that a text shows stay. Deleting a file artifact deletes the file everywhere."
+    }
+  },
+  "x-document-tools": {
+    "document_put": {
+      "input": "DocumentPut",
+      "description": "Publish a sheet for the user to read, such as a morning briefing, in Markdown, that belongs to no conversation. Only text is required. Give it a series when later issues should replace it; without edition you get a new one. It shows on the canvas and stays until you or the user finish it. A new edition of the series replaces the current one. The same edition with new content changes it; a finished or replaced edition cannot be published again. Name decisions in refs instead of copying their questions: the user sees their state. To ask something, use decision_put."
+    },
+    "document_read": {
+      "input": "DocumentRead",
+      "description": "Read the documents that you published, for example whether the user has seen one: state finished. With id: that document. With series: its newest issue. Without both: every current one."
+    },
+    "document_finish": {
+      "input": "DocumentFinish",
+      "description": "Take a document that you published away everywhere, once it is done with. Name its id, or its series and edition: a newer issue stays."
     }
   },
   "x-decision-tools": {

@@ -1,7 +1,8 @@
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Skeleton } from '../skeleton';
-import { Detail } from './detail';
+import { Detail, partEntries, Steps } from './detail';
+import { DocumentRows, SheetCard } from './documents';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
 import { scopeName } from './scope';
@@ -27,9 +28,15 @@ function LoadFailed({ retry }: { retry: () => void }) {
 
 /** Nothing is left: of the part that was walked through, or at all. */
 function Done({ stack }: { stack: Stack }) {
-  const { scope, total, narrowTo } = stack;
+  const { scope, total, narrowTo, documents } = stack;
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-4 text-center">
+      {documents.isError && (
+        <p role="alert" className="flex items-center gap-2 text-sm text-warn">
+          The sheets could not be loaded.
+          <Button onClick={() => void documents.refetch()}>Try again</Button>
+        </p>
+      )}
       <p className="text-2xl text-muted">
         {scope && total ? `${scopeName(scope)} is done.` : 'Nothing is waiting for you.'}
       </p>
@@ -44,13 +51,14 @@ function Done({ stack }: { stack: Stack }) {
 
 /** Every question, whatever part is walked through. A phone picks the part here. */
 function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
-  const { value, now, open, total, scope, narrowTo, overview } = stack;
+  const { value, now, open, total, scope, narrowTo, overview, documents } = stack;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="mx-auto max-w-2xl">
         {narrow && <OverviewLines value={overview} total={total} scope={scope} choose={narrowTo} />}
         {/* The list opens from the counter, which is there once the questions are. */}
         <DecisionList lists={value!} choose={(decision) => open(decision.id)} now={now} />
+        <DocumentRows query={documents} choose={open} />
       </div>
     </div>
   );
@@ -58,8 +66,23 @@ function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
 
 /** The middle of the canvas: one card, the full list or the word that nothing is left. */
 export function Stage({ ports, answers, stack, narrow, inCall }: StageProps) {
-  const { decision, query, listed } = stack;
+  const { decision, sheet, query, listed, documents, parts, scope, narrowTo, order } = stack;
+  const showAll = () => stack.list(true);
   if (listed) return <FullList stack={stack} narrow={narrow} />;
+  if (sheet)
+    return (
+      <SheetCard
+        key={sheet.id}
+        ports={ports}
+        sheet={sheet}
+        narrow={narrow}
+        focus={stack.asked}
+        steps={<Steps order={order} id={sheet.id} choose={stack.choose} />}
+        menu={[partEntries({ parts, scope, narrowTo, showAll })]}
+        open={stack.open}
+        seen={() => stack.answered(sheet.id, order)}
+      />
+    );
   if (decision)
     return (
       <Detail
@@ -67,7 +90,7 @@ export function Stage({ ports, answers, stack, narrow, inCall }: StageProps) {
         ports={ports}
         decision={decision}
         all={stack.all}
-        order={stack.order}
+        order={order}
         answers={answers}
         now={stack.now}
         inCall={inCall}
@@ -75,20 +98,18 @@ export function Stage({ ports, answers, stack, narrow, inCall }: StageProps) {
         choose={stack.choose}
         focus={stack.asked}
         answered={stack.answered}
-        parts={stack.parts}
-        scope={stack.scope}
-        narrowTo={stack.narrowTo}
-        showAll={() => stack.list(true)}
+        parts={parts}
+        scope={scope}
+        narrowTo={narrowTo}
+        showAll={showAll}
       />
     );
-  if (!query.data)
+  if (query.isError && !query.data) return <LoadFailed retry={() => void query.refetch()} />;
+  // Nothing is said about being done before both have answered.
+  if (!query.data || documents.isPending)
     return (
       <div className="flex-1">
-        {query.isError ? (
-          <LoadFailed retry={() => void query.refetch()} />
-        ) : (
-          <Skeleton className="m-4 h-12 w-2/3" />
-        )}
+        <Skeleton className="m-4 h-12 w-2/3" />
       </div>
     );
   return <Done stack={stack} />;

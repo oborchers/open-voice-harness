@@ -16,6 +16,7 @@ import type {
   ConversationId,
   ConversationSelection,
   Decision,
+  Document as Sheet,
   DecisionAnswer,
   SessionId,
 } from '@ovh/core/contracts';
@@ -357,6 +358,8 @@ export interface Fakes {
   /** The questions the server lists, the ones it holds beside that and the answers it got. */
   decisions: Decision[];
   carriedOut: Decision[];
+  /** The current sheets of the server. */
+  documents: Sheet[];
   answered: { id: string; answer: DecisionAnswer }[];
   /** What the server does with an answer. Unset, it takes it. */
   take: Api['answerDecision'] | undefined;
@@ -428,6 +431,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     artifacts: {},
     decisions: [],
     carriedOut: [],
+    documents: [],
     answered: [],
     take: undefined,
     canvasPreview: false,
@@ -774,6 +778,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       return { accepted: true, decision };
     },
     referencedArtifact: (id) => run(`reference ${id}`, () => value.artifacts[id]!),
+    documents: () => run('documents', () => structuredClone(value.documents)),
+    finishDocument: ({ id, series, edition }) =>
+      run(`finish ${series} ${edition}`, () => {
+        value.documents = value.documents.filter((one) => one.id !== id);
+      }),
     upload: (id, file, key) =>
       run(`upload ${id.at(-1)} ${file.name} ${file.mediaType}`, () => {
         value.keys.push(key);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Briefings that belong to no conversation
+
+- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).
+
 ### The canvas over MCP and REST
 
 - With the canvas preview on, a sender reads and arranges the canvas with the MCP tool `canvas`, or with `GET /v1/canvas` and `POST /v1/canvas/commands`. Both take the same command. A retry with the same `Idempotency-Key` never acts twice. No screen shows the canvas yet.

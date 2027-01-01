@@ -23,8 +23,8 @@ export interface DecisionPorts {
   once<T>(scope: string, key: string, fingerprint: string, work: () => T): T;
   announce(folder: string, type: FolderEvent['type'], refs: string[]): void;
   record(id: string): StateRecord | undefined;
-  /** Topics that other things of the working folder carry. */
-  topics(folder: string): string[];
+  /** Topics that other things of the working folder carry, with the area where they say one. */
+  topics(folder: string): { topic: string; area?: string | null }[];
   /** Tells of a stored change, with the decision as it was before. */
   saved(prior: DecisionRow | undefined, next: DecisionRow): void;
 }

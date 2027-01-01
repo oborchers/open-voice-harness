@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Decision } from '@ovh/core/contracts';
 import type { Ports } from '../hooks';
+import { useDocuments } from './documents';
 import { following, lists, undoable, walk } from './model';
-import { inScope, overview, placing, type Scope } from './scope';
+import { inScope, overview, placing, things, type Placed, type Scope } from './scope';
 import { useDecisions, useSelectedDecision, type Answers } from './use-decisions';
 
 /** Deadlines and "Later" move on their own, so the view reads the time again now and then. */
@@ -12,31 +13,70 @@ function useNow({ env }: Ports): number {
   return now;
 }
 
+/** The decisions and sheets of the folder: in the order of the stack, and where each belongs. */
+function useWaiting(ports: Ports, signedIn: boolean) {
+  const query = useDecisions(ports, signedIn);
+  const documents = useDocuments(ports, signedIn);
+  const now = useNow(ports);
+  const all = query.data ?? [];
+  const sheets = [...(documents.data ?? [])].sort((a, b) =>
+    a.created_at.localeCompare(b.created_at),
+  );
+  const value = query.data && lists(query.data, now);
+  const everything = things(all, sheets, now);
+  const place = placing(everything);
+  const within = (id: string, part: Scope | undefined) => {
+    const found = everything.find((thing) => thing.id === id);
+    return !part || (!!found && inScope(place(found), part));
+  };
+  // Decisions come first, then the sheets to read.
+  const total = value ? [...walk(value), ...sheets.map(({ id }) => id)] : [];
+  const placeOf = (id: string) => {
+    const found = everything.find((thing) => thing.id === id);
+    return found && place(found);
+  };
+  return {
+    query,
+    documents,
+    now,
+    all,
+    sheets,
+    value,
+    total,
+    within,
+    placeOf,
+    overview: overview(everything),
+  };
+}
+
+/** The parts that a card belongs to: its area, if it has one, and its topic. */
+function partsOf(place: Placed | undefined): Scope[] {
+  if (!place) return [];
+  return place.area === undefined ? [place] : [{ area: place.area }, place];
+}
+
 /**
  * The cards in their order: which part of them is walked through, which one is shown and whether
  * the full list is open instead. A shown card stays until the user moves on.
  */
 export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
-  const query = useDecisions(ports, signedIn);
-  const now = useNow(ports);
-  const all = query.data ?? [];
-  const value = query.data && lists(query.data, now);
+  const waiting = useWaiting(ports, signedIn);
+  const { query, documents, all, sheets, total, within, placeOf } = waiting;
   const [scope, setScope] = useState<Scope>();
   const [chosen, setChosen] = useState<{ id: string; asked: boolean }>();
   const [listed, setListed] = useState(false);
   const [given, setGiven] = useState<string[]>([]);
-  const place = placing(all);
-  const within = (id: string, part: Scope | undefined) => {
-    const found = all.find((decision) => decision.id === id);
-    return !part || (!!found && inScope(place(found), part));
-  };
-  const total = value ? walk(value) : [];
   const order = total.filter((id) => within(id, scope));
-  if (!chosen && !listed && order[0]) setChosen({ id: order[0], asked: false });
-  const decision = useSelectedDecision(ports, query.data, chosen?.id);
+  const sheet = sheets.find(({ id }) => id === chosen?.id);
+  // A sheet that was finished elsewhere or taken back leaves its card.
+  const gone = !!documents.data && !!chosen?.id.startsWith('doc_') && !sheet;
+  if (gone) setChosen(undefined);
+  else if (!chosen && !listed && order[0]) setChosen({ id: order[0], asked: false });
+  const asDecision = chosen?.id.startsWith('dec_') ? chosen.id : undefined;
+  const decision = useSelectedDecision(ports, query.data, asDecision);
   const choose = (id: string | undefined) => setChosen(id ? { id, asked: true } : undefined);
 
-  /** Opens a question from the list, also one outside the part that is walked through. */
+  /** Opens a card from the list, also one outside the part that is walked through. */
   const open = (id: string) => {
     if (!within(id, scope)) setScope(undefined);
     setListed(false);
@@ -49,39 +89,34 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
     // A card that belongs to the part stays; else the first of the part comes.
     setChosen((current) => (current && within(current.id, part) ? current : undefined));
   };
-  /** After an answer the next question comes, unless the user has already moved on. */
+  /** After an answer the next card comes, unless the user has already moved on. */
   const answered = (id: string, walked: string[]) => {
     const next = following(walked, id);
     setGiven((ids) => [...ids.filter((other) => other !== id), id]);
     setChosen((current) => {
-      if (current?.id !== id) return current;
+      if (current && current.id !== id) return current;
       return next ? { id: next, asked: true } : undefined;
     });
   };
-  const last = all.find(({ id }) => id === given.at(-1));
+  const lastGiven = [...given].reverse().find((id) => id.startsWith('dec_'));
+  const last = all.find(({ id }) => id === lastGiven);
   const undo = (target: Decision) => {
     open(target.id);
     void answers.send(target.id, target.revision, { kind: 'revoke' }).then((accepted) => {
       if (accepted) setGiven((ids) => ids.filter((id) => id !== target.id));
     });
   };
-  const parts = decision
-    ? [place(decision)].flatMap(({ area, topic }) =>
-        [area === undefined ? [] : [{ area }], [{ area, topic }]].flat(),
-      )
-    : [];
+  const shown = decision ?? sheet;
+  const parts = partsOf(shown && placeOf(shown.id));
   return {
-    query,
-    now,
-    all,
-    value,
+    ...waiting,
     order,
     total: total.length,
     decision,
+    sheet,
     asked: !!chosen?.asked,
     parts,
     scope,
-    overview: overview(all, now),
     listed,
     given: given.length,
     choose,

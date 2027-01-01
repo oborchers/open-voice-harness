@@ -7,7 +7,14 @@ import type { Locator, Page } from 'playwright';
 import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
-import { answersRead, askMany, askQuestions, askUrgent } from './canvas-fixture';
+import {
+  answersRead,
+  askMany,
+  askQuestions,
+  askUrgent,
+  finishBriefing,
+  putBriefing,
+} from './canvas-fixture';
 
 const config = `config_version=1
 [profile.live]
@@ -172,6 +179,37 @@ test('on a phone the cards are answered with one thumb, also over a lost connect
       await heading(page, 'Send the invitation to the team?').waitFor();
       // What was taken back unread never reaches the sender: only the tiles were answered.
       expect((await answersRead(url)).map(({ kind }) => kind)).toEqual(['answer']);
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
+test('a sender puts a briefing down, it is a card after the decisions, and "Seen" ends it', async () => {
+  await withCanvas(async (url, open) => {
+    const browser = await chromium.launch();
+    try {
+      const issue = await putBriefing(url);
+      const { page } = await open(browser, url, phoneSize);
+      await counter(page).getByText('5 left').waitFor();
+      const read = async () => {
+        await counter(page).click();
+        await page.getByRole('navigation', { name: 'To read' }).getByRole('button').click();
+      };
+      await read();
+      const sheet = page.getByRole('region', { name: 'Sheet' });
+      await sheet.getByRole('button', { name: /Which floor tiles/ }).waitFor();
+      await shot(page, '390-sheet');
+      await finishBriefing(url, issue);
+      await sheet.waitFor({ state: 'detached' });
+      await heading(page, 'Which floor tiles do we order?').waitFor();
+
+      await putBriefing(url, '2027-01-03');
+      await counter(page).getByText('5 left').waitFor();
+      await read();
+      await key(page, 'Seen').click();
+      await sheet.waitFor({ state: 'detached' });
+      await counter(page).getByText('4 left').waitFor();
     } finally {
       await browser.close();
     }

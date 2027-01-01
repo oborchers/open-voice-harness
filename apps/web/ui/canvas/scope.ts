@@ -1,4 +1,4 @@
-import { topicKey, type Decision } from '@ovh/core/contracts';
+import { topicKey, type Decision, type Document as Sheet } from '@ovh/core/contracts';
 import { needsAnswer } from './model';
 
 /** A part of the open questions: one area, or one topic with or without an area. */
@@ -36,12 +36,42 @@ export const scopeName = ({ area, topic }: Scope): string =>
 
 const key = (name: string | undefined) => (name === undefined ? undefined : topicKey(name));
 
-/** Where a decision belongs. Without an area it takes the one that its topic was last used with. */
-export function placing(decisions: Decision[]) {
+/** What the overview counts: a decision or a sheet. */
+export interface Thing {
+  id: string;
+  area?: string | undefined;
+  topic?: string | undefined;
+  created_at: string;
+  /** Whether it waits for the user. */
+  waiting: boolean;
+}
+
+export function things(decisions: Decision[], sheets: Sheet[], now: number): Thing[] {
+  return [
+    ...decisions.map((decision) => {
+      const { id, created_at, content } = decision;
+      const { area, topic } = content;
+      return { id, created_at, area, topic, waiting: needsAnswer(decision, now) };
+    }),
+    ...sheets.map(({ id, created_at, area, topic }) => ({
+      id,
+      created_at,
+      area,
+      topic,
+      waiting: true,
+    })),
+  ];
+}
+
+const oldestFirst = (all: Thing[]) =>
+  [...all].sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+/** Where a thing belongs. Without an area it takes the one that its topic was last used with. */
+export function placing(all: Thing[]) {
   const areas = new Map<string, string>();
-  for (const { content } of [...decisions].sort((a, b) => a.created_at.localeCompare(b.created_at)))
-    if (content.area && content.topic) areas.set(topicKey(content.topic), content.area);
-  return ({ content: { area, topic = '' } }: Decision): Placed => ({
+  for (const { area, topic } of oldestFirst(all))
+    if (area && topic) areas.set(topicKey(topic), area);
+  return ({ area, topic = '' }: Thing): Placed => ({
     area: area ?? (topic ? areas.get(topicKey(topic)) : undefined),
     topic,
   });
@@ -59,14 +89,13 @@ export const sameScope = (a: Scope | undefined, b: Scope | undefined): boolean =
  * One line for each area and topic, in the order in which they first appeared, so that a new
  * arrival moves no line above it.
  */
-export function overview(decisions: Decision[], now: number): Overview {
-  const place = placing(decisions);
+export function overview(all: Thing[]): Overview {
+  const place = placing(all);
   const areas = new Map<string, AreaGroup>();
   const topics = new Map<string, Group>();
-  const oldest = [...decisions].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  for (const decision of oldest) {
-    const { area, topic } = place(decision);
-    const count = needsAnswer(decision, now) ? 1 : 0;
+  for (const thing of oldestFirst(all)) {
+    const { area, topic } = place(thing);
+    const count = thing.waiting ? 1 : 0;
     let parent: AreaGroup | undefined;
     if (area !== undefined) {
       parent = areas.get(topicKey(area));

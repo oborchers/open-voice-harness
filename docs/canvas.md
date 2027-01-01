@@ -1,9 +1,9 @@
 # Canvas
 
-Status: this page describes what other programs can already use of the canvas: its items and the
-decisions. Everything here needs the setting **Canvas preview** (Settings, Advanced). While it is
-off, every route below answers 404 with `code: canvas_off`, the tools do not exist and nothing
-enters the inbox. Stored items and decisions stay.
+Status: this page describes what other programs can already use of the canvas: its items, the
+decisions and the documents. Everything here needs the setting **Canvas preview** (Settings,
+Advanced). While it is off, every route below answers 404 with `code: canvas_off`, the tools do not
+exist and nothing enters the inbox. Stored items, decisions and documents stay.
 
 ## Canvas
 
@@ -11,7 +11,7 @@ The **canvas** holds the things that the user keeps in view in one working folde
 conversations and restarts. Each item has a short number. The user and other programs name it by that
 number. No screen shows the canvas yet.
 
-A new artifact or decision waits in the **inbox** with a number, whoever created it. It stays there
+A new artifact, decision or document waits in the **inbox** with a number, whoever created it. It stays there
 until someone opens it. The decisions of one edition of a series are one item, named `key#edition`.
 Open an item only when the user wanted to see it. Nothing on the canvas answers, approves,
 sends or deletes anything: `close` takes an item off and leaves a question open.
@@ -286,3 +286,50 @@ Answers of the user per day, from a copy of the database:
 SELECT date(time) AS day, json_extract(value,'$.channel') AS channel, count(*) AS answers
 FROM decision_entries WHERE kind='answer' GROUP BY day, channel ORDER BY day;
 ```
+
+## Documents
+
+A **document** is a sheet to read, such as a morning briefing. It belongs to the working folder, not
+to a conversation, so deleting a conversation leaves it. It is one **edition** of a **series**. Ask
+the user with a decision; a document asks nothing.
+
+| MCP               | REST                             | Who          |
+| ----------------- | -------------------------------- | ------------ |
+| `document_put`    | `POST /v1/documents`             | Sender       |
+| `document_read`   | `GET /v1/documents`, `…/{id}`    | Sender, user |
+| `document_finish` | `POST /v1/documents/{id}/finish` | Sender, user |
+
+Only `text` is required. `series` names sheets that replace each other, `edition` the issue. A sheet
+without a `series` stands on its own. Without an `edition` the issue is new and gets one; the reply
+names `series`, `edition` and `id`. Without a `title` the series name or the first line of the text
+shows. Send `request_id` when you may retry, so that a repeat makes no second sheet.
+
+A series belongs to the sender that started it. Only that sender publishes, reads and finishes it;
+the user reads and finishes every document.
+
+```sh
+curl -sS http://127.0.0.1:4766/v1/documents \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"series":"morning-brief","edition":"2027-01-02","title":"Morning briefing",
+       "text":"## Today\n\nThe tiler starts at nine.","refs":["kitchen/tiles"],"sender":"chief"}'
+```
+
+`text` is Markdown. `topic` and `area` work as with decisions, and the reply lists the topics in use.
+`refs` names decisions by `key` or `dec_` ID. The user gets each with its question and state as it
+stands when they read, so the text does not copy questions.
+
+- **A new edition** replaces the current one, which is then `superseded`. It takes over the number
+  and place that the old one holds on the canvas.
+- **The same edition** with new content changes the current document and raises `revision`.
+- **A finished or superseded edition** cannot be published again. Sending it unchanged returns it and
+  opens nothing; sending other content answers 409.
+- **Finish** names the `id`, or `series` and `edition`, and ends exactly that one, so a late call never takes a newer
+  edition away. The document leaves the canvas, and no undo brings it back.
+
+`GET /v1/documents` lists every current document, newest first, 100 per page (`cursor` takes
+`next`). With `series` it returns the newest edition of it in any state, with `edition` also that
+one: a sender sees there whether the user has finished it. `document_read` takes the same, or an
+`id`. The event `document.changed` says to read again.
+
+On `/canvas` every current document stands under "To read". The user opens one and presses "Seen",
+which finishes it.

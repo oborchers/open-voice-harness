@@ -12,19 +12,20 @@ test('a decision without an area takes the one that its topic was last used with
     decision(4, { topic: 'Garden' }),
     decision(5),
   ];
-  const place = scope.placing(all);
-  expect(all.map(place).map(({ area }) => area)).toEqual([
+  const found = scope.things(all, [], now);
+  const place = (n: number) => scope.placing(found)(found[n]!);
+  expect(found.map((_, n) => place(n).area)).toEqual([
     'Business',
     'Private',
     'Private',
     undefined,
     undefined,
   ]);
-  expect(scope.inScope(place(all[2]!), { area: 'private' })).toBe(true);
-  expect(scope.inScope(place(all[2]!), { area: 'Private', topic: 'Fair' })).toBe(true);
-  expect(scope.inScope(place(all[3]!), { topic: 'Garden' })).toBe(true);
-  expect(scope.inScope(place(all[4]!), { topic: '' })).toBe(true);
-  expect(scope.inScope(place(all[0]!), { topic: 'Fair' })).toBe(false);
+  expect(scope.inScope(place(2), { area: 'private' })).toBe(true);
+  expect(scope.inScope(place(2), { area: 'Private', topic: 'Fair' })).toBe(true);
+  expect(scope.inScope(place(3), { topic: 'Garden' })).toBe(true);
+  expect(scope.inScope(place(4), { topic: '' })).toBe(true);
+  expect(scope.inScope(place(0), { topic: 'Fair' })).toBe(false);
 });
 
 test('the overview has one line for each area and topic, in the order of their first arrival', () => {
@@ -33,7 +34,7 @@ test('the overview has one line for each area and topic, in the order of their f
     decision(1, { topic: 'Garden' }),
     decision(2, { area: 'Private', topic: 'Kitchen' }, { state: 'answered' }),
   ];
-  const { areas, topics } = scope.overview(all, now);
+  const { areas, topics } = scope.overview(scope.things(all, [], now));
   expect(areas.map(({ name, count }) => [name, count])).toEqual([['Private', 1]]);
   expect(areas[0]!.topics.map(({ name, count }) => [name, count])).toEqual([
     ['Kitchen', 0],

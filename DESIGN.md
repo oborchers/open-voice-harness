@@ -127,6 +127,7 @@ The page `/canvas` with what waits for the user. It exists while "Canvas preview
 - **Approval:** one tap approves, without a second question and without anything to open or scroll first. A reference that cannot be loaded is a quiet line ("One attachment could not be shown"), never a lock. Everything it covers, unshortened. Only stated parts have a line, the sender's `details` in their order; one quiet line "Not stated: account, recipients" names what is missing of account, recipients and attachments. Above the keys: "Once your answer reaches the agent, there is no way back." Until then "Undo" or "Cancel before it is sent on". No other approval answer can be taken back or changed; other answers offer "Change answer".
 - **Nothing left:** "Nothing is waiting for you."
 - **Lost connection:** "Not received yet" with "Try again", which sends the same answer once.
+- **Sheets:** a sheet to read is a card of the same stack, after the decisions: its text, then the questions it names with their state, and the one filled key "Seen", which takes it away everywhere. It counts in the overview by its area and topic, and "To read" lists the sheets in the full list.
 - **Call bar:** the call bar at the bottom with one more key, "Text", between Interrupt and End. It opens the input row of the conversation; Escape closes it and keeps the draft. Without a call the bar has "Text" and "Call".
 
 ## Canvas and macOS conventions

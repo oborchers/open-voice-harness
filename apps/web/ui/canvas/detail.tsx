@@ -1,11 +1,11 @@
 import type { Decision } from '@ovh/core/contracts';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../button';
-import { cn } from '../cn';
 import type { Ports } from '../hooks';
 import { Controls, type Panel } from './answers';
 import { Basis, hasBasis, Head, Reason } from './card';
+import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
 import { inSeries, laterTimes, neighbours, referenced } from './model';
 import { useUnshown } from './refs';
@@ -83,7 +83,11 @@ function Delivery({ answers, id, taken }: { answers: Answers; id: string; taken:
   );
 }
 
-function Steps({ order, id, choose }: Pick<DetailProps, 'order' | 'choose'> & { id: string }) {
+export function Steps({
+  order,
+  id,
+  choose,
+}: Pick<DetailProps, 'order' | 'choose'> & { id: string }) {
   const { previous, next } = neighbours(order, id);
   return (
     <div className="ml-auto flex">
@@ -179,9 +183,24 @@ function Keys(props: DetailProps & Version & Acting) {
   );
 }
 
+/** The entries that walk through a part of the cards or show all of them. */
+export function partEntries({
+  parts,
+  scope,
+  narrowTo,
+  showAll,
+}: Pick<DetailProps, 'parts' | 'scope' | 'narrowTo' | 'showAll'>): MenuEntry[] {
+  return [
+    ...parts
+      .filter((part) => !scope || !sameScope(scope, part))
+      .map((part) => ({ label: `Only ${scopeName(part)}`, run: () => narrowTo(part) })),
+    { label: 'Show all questions', run: showAll },
+  ];
+}
+
 /** What is rarely wanted: the other ways to not answer, and what to look at. */
 function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
-  const { shown, busy, send, setPanel, parts, scope, narrowTo, showAll } = props;
+  const { shown, busy, send, setPanel } = props;
   const open = shown.state === 'open' || shown.state === 'clarifying';
   const later = [...laterTimes(Date.now()), { label: 'Without a time', until: undefined }];
   return [
@@ -193,49 +212,8 @@ function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
           run: () => send({ kind: 'later', ...(until ? { until } : {}) }),
         }))
       : [],
-    [
-      ...parts
-        .filter((part) => !scope || !sameScope(scope, part))
-        .map((part) => ({ label: `Only ${scopeName(part)}`, run: () => narrowTo(part) })),
-      { label: 'Show all questions', run: showAll },
-    ],
+    partEntries(props),
   ];
-}
-
-const column = 'min-h-0 overflow-y-auto overscroll-contain';
-
-/** The card of a large screen: the question and its answers, and beside them what they rest on. */
-function Wide({
-  head,
-  reason,
-  keys,
-  basis,
-}: Record<'head' | 'reason' | 'keys' | 'basis', ReactNode>) {
-  return (
-    <div className={cn(column, 'flex flex-1 flex-col px-6 pb-6')}>
-      <div
-        className={cn(
-          // It hangs from the top, so that content which loads later moves nothing above it.
-          'decision-card @container mx-auto w-full shrink-0 rounded-3xl border border-line bg-raise p-6',
-          basis ? 'mt-2 max-w-[110rem]' : 'mt-[10vh] max-w-xl',
-        )}
-      >
-        <div
-          className={cn(
-            'grid gap-x-8 gap-y-5',
-            basis && '@3xl:grid-cols-[minmax(20rem,5fr)_minmax(0,8fr)]',
-          )}
-        >
-          <div className="sticky top-0 flex max-h-[calc(100dvh-16rem)] min-w-0 flex-col gap-3 self-start overflow-y-auto">
-            {head}
-            {reason}
-            {keys}
-          </div>
-          {basis && <div className="min-w-0 @3xl:border-l @3xl:border-line @3xl:pl-8">{basis}</div>}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /** One question in full, as a card. */
@@ -266,22 +244,5 @@ export function Detail(props: DetailProps) {
     <Basis ports={ports} decision={shown} inCall={inCall} open={open} />
   ) : null;
   const keys = <Keys {...acting} />;
-  return (
-    <section aria-label="Question" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {narrow ? (
-        <>
-          <div className={cn(column, 'flex flex-1 flex-col gap-3 px-4 py-3')}>
-            {head}
-            {reason}
-            {basis}
-          </div>
-          <div className={cn(column, 'max-h-[55%] shrink-0 border-t border-line px-4 py-3')}>
-            {keys}
-          </div>
-        </>
-      ) : (
-        <Wide {...{ head, reason, basis, keys }} />
-      )}
-    </section>
-  );
+  return <CardLayout label="Question" {...{ narrow, head, reason, basis, keys }} />;
 }

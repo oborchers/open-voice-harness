@@ -27,3 +27,8 @@ DR-2124 POST /v1/settings/coding-agents added the new `desk` enum value to the `
 # know like any other sound of the list.
 DR-2179 GET /v1/settings/earcons added the new `done` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
 DR-2179 PUT /v1/settings/earcons added the new `done` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
+# DR-2228 (Artefakte ohne Gespräch in Reihen veröffentlichen und erledigen)
+# https://github.com/oborchers/open-voice-harness/pull/468
+# OVH is Alpha. The event stream of the browser gains `document.changed`, sent only with the canvas
+# preview on. A client ignores an event type that it does not know.
+DR-2228 GET /v1/events added the new `document.changed` enum value to the `oneOf[#/components/schemas/FolderEvent]/type` response property for the response status `200`

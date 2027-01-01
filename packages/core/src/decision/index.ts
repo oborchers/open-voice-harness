@@ -1,6 +1,7 @@
 import type { FolderEvent } from '../contracts';
 
 export { Decisions } from './decisions';
+export { stable } from './rules';
 export { DecisionMissing, DecisionRefused, type Author, type Reader } from './base';
 export type { DecisionRow } from './records';
 
