@@ -3,11 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
-import type { Locator, Page, Route } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
-import { decision } from '../unit/web-canvas-fixtures';
+import { answersRead, askQuestions } from './canvas-fixture';
 
 const config = `config_version=1
 [profile.live]
@@ -43,85 +43,13 @@ function simulatedAudio() {
     Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
 }
 
-const draft = 'art_00000000000000000000000001';
-/** Invented questions of invented agents. */
-const questions = () => [
-  decision(1, {
-    question: 'Which floor tiles do we order?',
-    sender: 'kitchen-agent',
-    topic: 'Kitchen renovation',
-    context: 'Both fit the budget. The delivery date differs.',
-    options: [
-      { id: 'A', label: 'Grey', detail: 'In stock' },
-      { id: 'B', label: 'White', detail: 'Two weeks longer' },
-    ],
-    recommendation: 'A, because it is in stock.',
-  }),
-  decision(
-    2,
-    {
-      question: 'Send the invitation to the team?',
-      sender: 'office-agent',
-      form: 'approval',
-      options: [
-        { id: 'A', label: 'Send it' },
-        { id: 'B', label: 'Do not send' },
-      ],
-      approval: {
-        action: 'Send this mail',
-        account: 'office@example.test',
-        recipients: ['team@example.test'],
-        subject: 'Summer party',
-        text: 'Hello all,\nthe summer party is on Friday at five. Bring a friend.\nSee you there.',
-      },
-      deadline: '2030-07-01T15:00:00.000Z',
-    },
-    { fingerprint: 'print-1' },
-  ),
-  decision(3, {
-    question: 'Which headline goes on the start page?',
-    sender: 'website-agent',
-    refs: [draft],
-    series: { key: 'site', edition: '1', title: 'Start page' },
-  }),
-  decision(4, {
-    question: 'Which picture goes on the start page?',
-    sender: 'website-agent',
-    series: { key: 'site', edition: '1', title: 'Start page' },
-  }),
-];
-
-const artifact = {
-  id: draft,
-  sessionId: 'ses_00000000000000000000000001',
-  kind: 'artifact',
-  state: 'closed',
-  data: {
-    title: 'Two headlines',
-    text: '- **A** Fresh bread every morning\n- **B** Your bakery around the corner',
-    revision: 1,
-    changedBy: 'client',
-  },
-};
-
-/** The decision routes come with their own change, so the browser gets them from here. */
-async function decisions(page: Page) {
-  const held = questions();
+/** The answers of the browser can be made to get lost on their way. */
+async function connection(page: Page) {
   const network = { lost: false };
-  const answers: unknown[] = [];
-  await page.route(/\/v1\/artifacts\/art_/, (route) => route.fulfill({ json: artifact }));
-  await page.route(/\/v1\/decisions/, async (route: Route) => {
-    const request = route.request();
-    const id = /\/v1\/decisions\/([^/?]+)/.exec(request.url())?.[1];
-    if (request.method() === 'GET') return route.fulfill({ json: { decisions: held } });
-    if (network.lost) return route.abort();
-    const answer = request.postDataJSON() as { kind: string };
-    answers.push(answer);
-    const at = held.findIndex((one) => one.id === id);
-    held[at] = { ...held[at]!, state: 'answered' };
-    return route.fulfill({ json: held[at] });
-  });
-  return { network, answers };
+  await page.route(/\/v1\/decisions\/[^/]+\/answer$/, (route) =>
+    network.lost ? route.abort() : route.continue(),
+  );
+  return network;
 }
 
 const rect = async (locator: Locator) => (await locator.boundingBox())!;
@@ -146,6 +74,7 @@ async function withCanvas(run: (url: string, open: typeof openPage) => Promise<v
       body: JSON.stringify({ enabled: true }),
     });
     expect(response.status).toBe(200);
+    await askQuestions(runtime.url);
     await run(runtime.url, openPage);
   } finally {
     runtime.close();
@@ -163,11 +92,11 @@ async function openPage(
   page.setDefaultTimeout(7500);
   await localMediaPeer(page);
   await page.addInitScript(simulatedAudio);
-  const server = await decisions(page);
+  const network = await connection(page);
   await page.goto('/');
   await page.waitForURL('**/canvas');
   await row(page, 'Which floor tiles').waitFor();
-  return { page, server };
+  return { page, network };
 }
 
 const shot = async (page: Page, name: string) => {
@@ -178,7 +107,7 @@ test('on a phone the questions are answered with one thumb, also over a lost con
   await withCanvas(async (url, open) => {
     const browser = await chromium.launch();
     try {
-      const { page, server } = await open(browser, url, { width: 390, height: 844 });
+      const { page, network } = await open(browser, url, { width: 390, height: 844 });
       for (const name of ['Which floor tiles', 'Send the invitation', 'Start page']) {
         const box = await rect(row(page, name));
         expect(box.height).toBeGreaterThanOrEqual(60);
@@ -193,11 +122,11 @@ test('on a phone the questions are answered with one thumb, also over a lost con
       }
       await shot(page, '390-choice');
 
-      server.network.lost = true;
+      network.lost = true;
       await question(page).getByRole('button', { name: 'A Grey In stock' }).click();
       await page.getByText('Not received yet').waitFor();
       await shot(page, '390-not-received');
-      server.network.lost = false;
+      network.lost = false;
       await key(page, 'Try again').click();
 
       await page.getByRole('heading', { name: 'Send the invitation to the team?' }).waitFor();
@@ -207,7 +136,7 @@ test('on a phone the questions are answered with one thumb, also over a lost con
       await page.getByRole('heading', { name: 'Which headline goes' }).waitFor();
       await page.getByRole('region', { name: 'Two headlines' }).waitFor();
       await shot(page, '390-series');
-      expect(server.answers).toHaveLength(2);
+      expect((await answersRead(url)).map(({ kind }) => kind)).toEqual(['answer', 'answer']);
 
       // The browser's Back closes the question and nothing else.
       await page.goBack();
