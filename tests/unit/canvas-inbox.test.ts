@@ -37,6 +37,18 @@ test('a new artifact waits in the inbox with a number', () => {
   ]);
 });
 
+test('an artifact of an unnamed writer enters under the kind of writer', () => {
+  const { store, session, text, run } = watched();
+  text();
+  const id = `art_${'9'.repeat(26)}` as ArtifactId;
+  const made = { id, title: 'Note', text: '', changedBy: { kind: 'model' as const } };
+  store.artifacts.create(session().id, made);
+  expect(run({ action: 'list', since: 0 }, user).changes?.map(({ author }) => author)).toEqual([
+    'planner',
+    'model',
+  ]);
+});
+
 test('with the preview off nothing enters, also not later', () => {
   const { store, text, list, preview, write } = watched();
   preview(false);

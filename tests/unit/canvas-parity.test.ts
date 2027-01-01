@@ -222,6 +222,18 @@ test.each([
   expect(await outcome(ways.mcp, command)).toEqual(core);
 });
 
+test('a request_id of another command is refused alike by every way', async () => {
+  for (const way of Object.values(ways)) {
+    const at = scene();
+    await way(at, { action: 'close', item: 1, request_id: 'once' });
+    const before = state(at);
+    const again = way(at, { action: 'close', item: 2, request_id: 'once' });
+    const refused = await again.catch((error: Error) => error.message);
+    expect(refused).toBe('Idempotency key reused for a different request');
+    expect(state(at)).toEqual(before);
+  }
+});
+
 test('REST and MCP take the command schema that the core takes', () => {
   const [tool] = canvasTools;
   const { properties } = schema.$defs.CanvasCommand;
