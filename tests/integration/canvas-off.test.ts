@@ -197,10 +197,12 @@ interface Declared {
 }
 function offered(server: ReturnType<typeof serve>, adapter: 'gpt' | 'gemini'): string[] {
   if (adapter === 'gemini') {
-    const setup = server.google.frames.find((frame) => frame.setup)!.setup!;
+    const setup = server.google.frames.filter((frame) => frame.setup).at(-1)!.setup!;
     return (setup.tools as Declared[]).map(({ name }) => name);
   }
-  const started = server.openai.requests.find((frame) => frame['type'] === 'session.start') as {
+  const started = server.openai.requests
+    .filter((frame) => frame['type'] === 'session.start')
+    .at(-1) as {
     session: { delegation: { responses: { tools: Declared[] } } };
   };
   return started.session.delegation.responses.tools.map(({ name }) => name);
@@ -254,6 +256,8 @@ test.each(['gpt', 'gemini'] as const)(
       expect(await voiceCall(server, adapter, name, input)).not.toContain('succeeded');
     await expectOff(server);
     expect(ws.readyState).toBe(WebSocket.OPEN);
+    // What the model is still offered, from the last declaration the server sent.
+    expect(offered(server, adapter)).toEqual(voiceTools);
     const later = sent(server, adapter).slice(frames);
     // The refused calls above name their tools, so only their own answers may.
     expect(
