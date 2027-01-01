@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
 import { ActiveCall, LocalCallEndStatus, useActiveCall } from './active-call';
 import { ArtifactCallBar } from './artifact-call-bar';
@@ -107,11 +107,36 @@ function workspaceDock(ws: Workspace, reading: Reading) {
   );
 }
 
+/** Every way to a conversation leaves a view that lies over it. */
+function useWayBack(
+  { env }: Ports,
+  ws: Workspace,
+  { inSettings, onCanvas }: { inSettings: boolean; onCanvas: boolean },
+) {
+  const open = (id: string) => {
+    ws.open(id);
+    if (inSettings || onCanvas) env.route.home();
+  };
+  // The call bar's own "Go to call" has to leave the canvas, which settings does not show.
+  return { open, dockWs: onCanvas ? { ...ws, open } : ws };
+}
+
+/** The call bar, and the same bar with a further key while there is a call. */
+function dockViews(
+  model: ReturnType<typeof workspaceDock>,
+  props: Omit<ComponentProps<typeof CallDock>, 'model' | 'extra'>,
+) {
+  if (!model) return { dock: <LocalCallEndStatus status={props.status} />, dockWith: undefined };
+  const dockWith = (extra: ReactNode) => <CallDock {...props} model={model} extra={extra} />;
+  return { dock: dockWith(undefined), dockWith };
+}
+
 export function useCallDock({
   ports,
   ws,
   auth,
   inSettings,
+  onCanvas,
   costSettingsOpen,
   openCostSettings,
   showTasks,
@@ -120,6 +145,7 @@ export function useCallDock({
   ws: Workspace;
   auth: HomeAuth;
   inSettings: boolean;
+  onCanvas: boolean;
   costSettingsOpen: boolean;
   openCostSettings: (path: string) => void;
   showTasks: () => void;
@@ -133,13 +159,11 @@ export function useCallDock({
   const fitted = ws.calling || !!reported;
   const workspace = useFittedWorkspace();
   const local = ws.calling && !!reported && reported.conversationId === ws.live;
-  const open = (id: string) => {
-    ws.open(id);
-    if (inSettings) ports.env.route.home();
-  };
+  const { open, dockWs } = useWayBack(ports, ws, { inSettings, onCanvas });
   const model = workspaceDock(ws, activeCall);
   const requests = model ? waitingRequests(ws, model.conversationId, showTasks) : undefined;
   const notice = <CostWarningNotice reading={costs} open={openCostSettings} />;
+  const bars = dockViews(model, { requests, status: activeCall, ws: dockWs, env: ports.env });
   const fullscreen = useFullscreenCall({
     model,
     status: activeCall,
@@ -166,11 +190,7 @@ export function useCallDock({
       </>
     ),
     finishLocal: () => finishCall(null, activeCall, ws, true),
-    dock: model ? (
-      <CallDock model={model} status={activeCall} ws={ws} env={ports.env} requests={requests} />
-    ) : (
-      <LocalCallEndStatus status={activeCall} />
-    ),
+    ...bars,
     ...fullscreen,
     /** The call under a text that covers the phone, and a request of a call elsewhere. */
     sheet: {

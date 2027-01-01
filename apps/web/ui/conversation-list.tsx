@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { DropdownMenu } from 'radix-ui';
-import { Archive, ArrowLeft, PanelLeftClose, Plus, Settings, UserRound, X } from 'lucide-react';
+import {
+  Archive,
+  ArrowLeft,
+  ListChecks,
+  PanelLeftClose,
+  Plus,
+  Settings,
+  UserRound,
+  X,
+} from 'lucide-react';
 import type { Conversation, ConversationFolder, ConversationSearchHit } from '@ovh/core/contracts';
 import {
   ConversationSearchField,
@@ -34,6 +43,8 @@ export interface ConversationListProps {
   settingsButton?: Ref<HTMLButtonElement>;
   open: (id: string) => void;
   home: () => void;
+  /** Opens the canvas. Absent while its preview is off. */
+  canvas?: (() => void) | undefined;
   loadMore: () => void;
   retry: () => void;
   later: Ports['env']['later'];
@@ -113,6 +124,11 @@ function ListHeader({ props }: { props: ConversationListProps }) {
         )}
       </div>
       <div className="px-2">
+        {props.canvas && (
+          <button type="button" className={row} onClick={props.canvas}>
+            <ListChecks className="size-4" /> Canvas
+          </button>
+        )}
         <button type="button" className={row} onClick={props.home}>
           <Plus className="size-4" /> New conversation
         </button>

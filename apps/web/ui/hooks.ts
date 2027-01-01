@@ -66,6 +66,7 @@ function readAgain(client: QueryClient) {
   refresh(client, 'conversations');
   refresh(client, 'settings');
   refresh(client, 'texts');
+  refresh(client, 'decisions');
 }
 
 /** A text appeared or changed. Another conversation's text shows only as an inbox change. */
@@ -105,8 +106,12 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       },
       reconnected: () => active && readAgain(client),
       event: (event) => {
-        // No view shows anything of the folder itself yet.
-        if (!active || !('sessionId' in event)) return;
+        if (!active) return;
+        // Of the folder itself only the questions are shown.
+        if (!('sessionId' in event)) {
+          if (event.type === 'decision.changed') refresh(client, 'decisions');
+          return;
+        }
         if (textsChanged(event)) refresh(client, 'texts');
         if (event.type === 'inbox.changed') return refresh(client, 'inbox');
         const callChanged = callStatusEvents.has(event.type) || event.type.startsWith('idle.');

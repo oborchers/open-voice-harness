@@ -1,4 +1,5 @@
 import { type HistoryRead } from './history-read';
+import { type CanvasApi } from './api-canvas';
 import { type InboxAccess } from './inbox-api';
 import type {
   AgentCheck,
@@ -64,7 +65,7 @@ import type {
   TranscriptEntry,
 } from '@ovh/core/contracts';
 
-export interface Api {
+export interface Api extends CanvasApi {
   capabilities(): Promise<CapabilitySettings>;
   clientAccess(): Promise<ClientAccessSettings>;
   changeCapabilities(change: CapabilityChange): Promise<CapabilitySettings>;

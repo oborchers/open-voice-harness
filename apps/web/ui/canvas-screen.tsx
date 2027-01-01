@@ -1,0 +1,84 @@
+import { ShieldQuestion } from 'lucide-react';
+import { AudioRecovery } from './device-options';
+import { requestInView } from './artifact-sheet';
+import { Button } from './button';
+import { CanvasView } from './canvas/canvas-view';
+import type { Answers } from './canvas/use-decisions';
+import { Composer } from './composer';
+import { ConnectionLine } from './connection-line';
+import { CallWarning, callInView, type MessageInput } from './conversation-content';
+import type { Ports } from './hooks';
+import type { useCallDock } from './use-call-dock';
+import type { Workspace } from './workspace';
+import type { Panels } from './workspace-panels';
+
+export interface CanvasScreenProps {
+  ports: Ports;
+  ws: Workspace;
+  panels: Panels;
+  answers: Answers;
+  signedIn: boolean;
+  callView: ReturnType<typeof useCallDock>;
+  message: MessageInput;
+  leave: () => void;
+}
+
+/** The input row of the conversation in view, and the way to start a call with it. */
+function useBar({ ws, message, callView }: CanvasScreenProps) {
+  const { here, writable } = callInView(ws, callView.activeConversation);
+  const { viewed, currentTyped } = ws;
+  const idle = !callView.activeConversation && !ws.calling;
+  const start = idle && writable ? () => (viewed ? ws.resume(viewed) : ws.start()) : undefined;
+  const composer = writable ? (
+    <Composer {...message.input} inCall={here} {...(start ? { start } : {})} />
+  ) : null;
+  return {
+    dock: callView.dockWith,
+    composer,
+    start: currentTyped ? undefined : start,
+  };
+}
+
+/** What must not wait stays in sight: the connection, the call and an open request. */
+function CanvasStatus({ ws, panels, callView, leave }: CanvasScreenProps) {
+  const request = requestInView(ws, panels);
+  return (
+    <>
+      <ConnectionLine ws={ws} />
+      {callView.notice}
+      <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
+      <CallWarning state={ws.state} keepCall={ws.call.keepCall} />
+      {request && (
+        <Button
+          variant="ghost"
+          className="self-center text-warn"
+          onClick={() => {
+            leave();
+            request.open();
+          }}
+        >
+          <ShieldQuestion className="size-4" aria-hidden="true" /> {request.label}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** The canvas with everything it shares with the conversation underneath. */
+export function CanvasScreen(props: CanvasScreenProps) {
+  const { ports, ws, panels, answers, signedIn, callView, leave } = props;
+  const bar = useBar(props);
+  return (
+    <CanvasView
+      ports={ports}
+      answers={answers}
+      narrow={panels.narrow}
+      signedIn={signedIn}
+      inCall={ws.calling}
+      leave={leave}
+      status={<CanvasStatus {...props} />}
+      bar={bar}
+      callBar={callView.sheet.callBar}
+    />
+  );
+}

@@ -15,6 +15,8 @@ import type {
   UserRequestAnswer,
   ConversationId,
   ConversationSelection,
+  Decision,
+  DecisionAnswer,
   SessionId,
 } from '@ovh/core/contracts';
 import type { Api } from '../../apps/web/platform/api';
@@ -195,7 +197,7 @@ function fakeRoute(): FakeRoute {
   let last = '/';
   const watchers = new Set<() => void>();
   const layers: (() => void)[] = [];
-  const settings = (path: string) => /^\/settings(\/|$)/.test(path);
+  const settings = (path: string) => /^\/(settings|canvas)(\/|$)/.test(path);
   const here = () => entries[at]!;
   const changed = () => {
     if (!settings(here().path)) last = here().path;
@@ -352,6 +354,13 @@ export interface Fakes {
   histories: Record<string, TranscriptEntry[]>;
   /** Shown texts by their ID. */
   artifacts: Record<string, Artifact>;
+  /** The questions the server lists, the ones it holds beside that and the answers it got. */
+  decisions: Decision[];
+  carriedOut: Decision[];
+  answered: { id: string; answer: DecisionAnswer }[];
+  /** What the server does with an answer. Unset, it takes it. */
+  take: Api['answerDecision'] | undefined;
+  canvasPreview: boolean;
   events: () => EventConsumer;
   /** The device reporting whether provider audio is audible. */
   playing: (playing: boolean) => void;
@@ -417,6 +426,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     states: {},
     histories,
     artifacts: {},
+    decisions: [],
+    carriedOut: [],
+    answered: [],
+    take: undefined,
+    canvasPreview: false,
     policy: { maxBytes: 100, maxPerMessage: 2, mediaTypes: ['image/png', 'text/plain'] },
     fail: new Set(),
     busy: [],
@@ -599,7 +613,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         periods: [],
       }),
     saveCostWarnings: () => Promise.reject(new Error('Unexpected cost warnings save')),
-    canvasPreview: () => Promise.resolve({ enabled: false }),
+    canvasPreview: () => run('canvas preview', () => ({ enabled: value.canvasPreview })),
     saveCanvasPreview: () => Promise.reject(new Error('Unexpected canvas preview save')),
     updateSettings: () =>
       Promise.resolve({ enabled: true, runningVersion: '0.9.0', status: 'current' }),
@@ -744,6 +758,22 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         return {};
       }),
     answer: (answer) => run('answer', () => void value.answers.push(answer)),
+    decisions: () => run('decisions', () => structuredClone(value.decisions)),
+    decision: (id) =>
+      run(`decision ${id}`, () =>
+        structuredClone([...value.decisions, ...value.carriedOut].find((one) => one.id === id)!),
+      ),
+    answerDecision: async (id, answer) => {
+      value.log.push(`answer ${answer.kind}`);
+      value.answered.push({ id, answer });
+      if (value.take) return value.take(id, answer);
+      const held = value.decisions.find((one) => one.id === id)!;
+      const state = { answer: 'answered', question: 'clarifying', later: 'open', revoke: 'open' };
+      const decision: Decision = { ...held, state: state[answer.kind] as Decision['state'] };
+      value.decisions = value.decisions.map((one) => (one.id === id ? decision : one));
+      return { accepted: true, decision };
+    },
+    referencedArtifact: (id) => run(`reference ${id}`, () => value.artifacts[id]!),
     upload: (id, file, key) =>
       run(`upload ${id.at(-1)} ${file.name} ${file.mediaType}`, () => {
         value.keys.push(key);
