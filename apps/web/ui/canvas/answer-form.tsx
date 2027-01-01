@@ -141,8 +141,19 @@ function Choices(props: FormProps) {
   const { form, options } = props.decision.content;
   if (form === 'multiple') return <Several {...props} />;
   if (form === 'fields') return <Fields {...props} />;
-  if (options?.length) return <Options {...props} />;
   const { draft, send, busy } = props;
+  if (options?.length)
+    return (
+      <>
+        <Options {...props} />
+        {/* A choice may also be answered in the user's own words. */}
+        {form === 'choice' && draft.note.trim() && (
+          <SendKey disabled={busy} onClick={() => send(withNote(draft.note))}>
+            Send the note without an option
+          </SendKey>
+        )}
+      </>
+    );
   const done = form === 'action';
   return (
     <SendKey

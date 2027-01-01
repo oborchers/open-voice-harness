@@ -161,7 +161,7 @@ export function useCallDock({
   const local = ws.calling && !!reported && reported.conversationId === ws.live;
   const { open, dockWs } = useWayBack(ports, ws, { inSettings, onCanvas });
   const model = workspaceDock(ws, activeCall);
-  const requests = model ? waitingRequests(ws, model.conversationId, showTasks) : undefined;
+  const requests = model ? waitingRequests(dockWs, model.conversationId, showTasks) : undefined;
   const notice = <CostWarningNotice reading={costs} open={openCostSettings} />;
   const bars = dockViews(model, { requests, status: activeCall, ws: dockWs, env: ports.env });
   const fullscreen = useFullscreenCall({

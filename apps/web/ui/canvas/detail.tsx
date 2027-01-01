@@ -4,7 +4,8 @@ import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Controls } from './answers';
 import { Card } from './card';
-import { inSeries, neighbours } from './model';
+import { inSeries, neighbours, referenced } from './model';
+import { useReferencesReady } from './refs';
 import type { Shown } from './model';
 import type { Answering, Answers } from './use-decisions';
 
@@ -25,19 +26,23 @@ export interface DetailProps {
   answered: (id: string, order: string[]) => void;
   /** The narrow call bar below a decision that covers the phone. */
   callBar: ReactNode;
+  /** The user opened this question, so the reader starts at it. */
+  focus: boolean;
 }
 
 /**
  * The shown question stays as it was until the user asks for the new version, so that nothing
  * changes under a finger and an answer always names what was read.
  */
-function useShownVersion({ env }: Ports, decision: Shown) {
+function useShownVersion(ports: Ports, decision: Shown) {
+  const { env } = ports;
   const [held, setHeld] = useState(decision);
-  // When this version was first on a visible page. An approval names that moment.
+  // When this version was first on a visible page with all it points to. An approval names it.
   const [seen, setSeen] = useState<{ revision: number; at: string }>();
+  const ready = useReferencesReady(ports, referenced(held.content));
   useEffect(() => {
     const see = () => {
-      if (!env.pageVisible()) return;
+      if (!ready || !env.pageVisible()) return;
       setSeen((last) =>
         last?.revision === held.revision
           ? last
@@ -46,7 +51,7 @@ function useShownVersion({ env }: Ports, decision: Shown) {
     };
     see();
     return env.watchPage(see);
-  }, [env, held.revision]);
+  }, [env, ready, held.revision]);
   const newer = decision.revision !== held.revision;
   if (!newer && held !== decision) setHeld(decision);
   const { revision, content, fingerprint } = held;
@@ -164,8 +169,11 @@ export function Detail(props: DetailProps) {
   const { ports, decision, all, order, now, inCall, back, choose, callBar } = props;
   const version = useShownVersion(ports, decision);
   const heading = useRef<HTMLHeadingElement>(null);
-  // Opening a question is the user's own step, so the reader starts at the question.
-  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  // A question that opens by itself beside the list takes no focus from what the user writes.
+  const asked = useRef(props.focus);
+  useEffect(() => {
+    if (asked.current) heading.current?.focus({ preventScroll: true });
+  }, []);
   const at = order.indexOf(decision.id);
   const open = (id: string) =>
     all.some((other) => other.id === id) ? () => choose(id) : undefined;

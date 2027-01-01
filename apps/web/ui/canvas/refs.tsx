@@ -1,24 +1,34 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { Button } from '../button';
 import { FileBody } from '../file-sheet';
 import type { Ports } from '../hooks';
 import { Markdown } from '../markdown';
 import { Skeleton } from '../skeleton';
+import type { Reference } from './model';
 
-interface RefProps {
+interface RefProps extends Reference {
   ports: Ports;
-  id: string;
   inCall: boolean;
 }
 
+const artifactQuery = ({ api }: Ports, id: string) => ({
+  queryKey: ['texts', 'decision-ref', id],
+  queryFn: () => api.referencedArtifact(id),
+  refetchOnMount: 'always' as const,
+  retry: false,
+});
+
+/** True once every artifact among these references is there to be read. */
+export function useReferencesReady(ports: Ports, refs: Reference[]): boolean {
+  const ids = refs.map(({ id }) => id).filter((id) => id.startsWith('art_'));
+  const queries = useQueries({ queries: ids.map((id) => artifactQuery(ports, id)) });
+  return queries.every((query) => query.data !== undefined);
+}
+
 /** One artifact that the question points to, as it is now. Reading it here changes nothing. */
-function ReferencedArtifact({ ports: { api, env }, id, inCall }: RefProps) {
-  const { data, isError, refetch } = useQuery({
-    queryKey: ['texts', 'decision-ref', id],
-    queryFn: () => api.referencedArtifact(id),
-    refetchOnMount: 'always',
-    retry: false,
-  });
+function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
+  const { api, env } = ports;
+  const { data, isError, refetch } = useQuery(artifactQuery(ports, id));
   if (isError && !data)
     return (
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -36,7 +46,7 @@ function ReferencedArtifact({ ports: { api, env }, id, inCall }: RefProps) {
       className="overflow-hidden rounded-2xl border border-line bg-side"
     >
       <h3 className="border-b border-line px-3 py-2 text-sm font-semibold break-words">
-        {data.data.title}
+        {option ? `${option}: ${data.data.title}` : data.data.title}
       </h3>
       {data.data.file ? (
         <div className="flex h-[60dvh] min-h-64 flex-col overflow-auto">
@@ -65,14 +75,15 @@ export function Refs({
   open,
 }: {
   ports: Ports;
-  refs: string[];
+  refs: Reference[];
   inCall: boolean;
   /** Returns the way to another listed question, if there is one. */
   open: (id: string) => (() => void) | undefined;
 }) {
-  return refs.map((id) => {
+  return refs.map((reference) => {
+    const { id } = reference;
     if (id.startsWith('art_'))
-      return <ReferencedArtifact key={id} ports={ports} id={id} inCall={inCall} />;
+      return <ReferencedArtifact key={id} ports={ports} {...reference} inCall={inCall} />;
     const show = open(id);
     return show ? (
       <Button key={id} className="self-start" onClick={show}>

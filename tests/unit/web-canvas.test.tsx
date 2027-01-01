@@ -156,6 +156,89 @@ test('previous, next and back move without answering, and a note stays with its 
   expect(title()).toBeUndefined();
 });
 
+test('a choice can also be answered in own words, without an option', async () => {
+  const value = app();
+  await render(value);
+  await click('Question 1?');
+  expect(has('Send the note without an option')).toBe(false);
+  await click('Add a note');
+  await write(field('Note')!, 'Neither, ask again in May');
+  await click('Send the note without an option');
+  expect(value.answered[0]!.answer).toMatchObject({ text: 'Neither, ask again in May' });
+  expect(value.answered[0]!.answer.option_ids).toBeUndefined();
+});
+
+const drafts = ['art_00000000000000000000000001', 'art_00000000000000000000000002'];
+const held = (id: string, title: string) =>
+  ({
+    id,
+    sessionId: 'ses_00000000000000000000000001',
+    state: 'closed',
+    data: { title, text: title, revision: 1 },
+  }) as unknown as Artifact;
+
+test('options show what they point to, and an approval waits for all of it', async () => {
+  const value = app([
+    decision(
+      1,
+      {
+        form: 'approval',
+        options: [
+          { id: 'A', label: 'Send it', ref: drafts[0] },
+          { id: 'B', label: 'Do not send' },
+        ],
+        approval: { action: 'Send', text: `The file ${drafts[1]} goes with it.` },
+      },
+      { fingerprint: 'print-1' },
+    ),
+  ]);
+  value.artifacts[drafts[0]!] = held(drafts[0]!, 'Invitation');
+  value.artifacts[drafts[1]!] = held(drafts[1]!, 'Agenda');
+  value.fail.add(`reference ${drafts[1]}`);
+  await render(value);
+  await click('Question 1?');
+  expect(document.querySelector('section[aria-label="Invitation"] h3')!.textContent).toBe(
+    'A Send it: Invitation',
+  );
+  expect(button('ASend it').disabled).toBe(true);
+  value.fail.clear();
+  await click('Try again');
+  expect(document.querySelector('section[aria-label="Agenda"]')).not.toBeNull();
+  await click('ASend it');
+  expect(value.answered).toHaveLength(1);
+});
+
+test('a question that opens by itself takes no focus from the message', async () => {
+  const value = app([], false);
+  await render(value);
+  await click('Write a message');
+  expect(document.activeElement).toBe(field('Message'));
+  value.decisions = [decision(1), decision(2)];
+  await changed(value, 1);
+  expect(title()).toBe('Question 1?');
+  expect(document.activeElement).toBe(field('Message'));
+  await click('Next');
+  expect(document.activeElement?.textContent).toBe('Question 2?');
+});
+
+test('a menu entry of the input row leads to the conversation that it opens beside', async () => {
+  const value = app();
+  await render(value);
+  await click('Write a message');
+  await act(async () => {
+    const more = button('Add attachment');
+    more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await Promise.resolve();
+  });
+  await settle();
+  const items = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')];
+  expect(items.map((item) => item.textContent.trim())).toContain('Show tasks');
+  const entry = items.find((item) => item.textContent.trim() === 'Show tasks')!;
+  await click(entry);
+  expect(value.env.route.path()).not.toBe('/canvas');
+  expect(text()).toContain('Tasks');
+});
+
 test('every form of question sends what it asks for', async () => {
   const value = app([
     decision(1, { form: 'multiple' }),

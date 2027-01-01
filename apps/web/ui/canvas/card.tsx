@@ -3,7 +3,8 @@ import type { Ports } from '../hooks';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
 import { Refs } from './refs';
-import { answerWords, overdue, senderName, stamp, standing, type Shown } from './model';
+import { answerWords, overdue, referenced, senderName, stamp, standing } from './model';
+import type { Shown } from './model';
 
 type Series = { title: string; at: number; of: number } | undefined;
 
@@ -70,7 +71,7 @@ export function Card({
   heading: Ref<HTMLHeadingElement>;
   open: (id: string) => (() => void) | undefined;
 }) {
-  const { question, context, recommendation, refs, approval } = decision.content;
+  const { question, context, recommendation, approval } = decision.content;
   return (
     <div className="flex flex-col gap-3">
       <Facts decision={decision} series={series} now={now} />
@@ -80,7 +81,7 @@ export function Card({
       <Standing decision={decision} now={now} />
       {context && <Markdown text={context} />}
       {approval && <Approval approval={approval} />}
-      {refs && <Refs ports={ports} refs={refs} inCall={inCall} open={open} />}
+      <Refs ports={ports} refs={referenced(decision.content)} inCall={inCall} open={open} />
       {recommendation && (
         <p className="text-base break-words">
           <span className="font-semibold">Recommended:</span> {recommendation}

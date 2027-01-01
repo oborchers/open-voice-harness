@@ -24,13 +24,21 @@ export interface CanvasScreenProps {
 }
 
 /** The input row of the conversation in view, and the way to start a call with it. */
-function useBar({ ws, message, callView }: CanvasScreenProps) {
+function useBar({ ws, message, callView, leave }: CanvasScreenProps) {
   const { here, writable } = callInView(ws, callView.activeConversation);
   const { viewed, currentTyped } = ws;
   const idle = !callView.activeConversation && !ws.calling;
   const start = idle && writable ? () => (viewed ? ws.resume(viewed) : ws.start()) : undefined;
+  // Tasks and the inbox open beside the conversation, so their entries lead back to it first.
+  const actions = message.input.actions.map((action) => ({
+    ...action,
+    run: () => {
+      leave();
+      action.run();
+    },
+  }));
   const composer = writable ? (
-    <Composer {...message.input} inCall={here} {...(start ? { start } : {})} />
+    <Composer {...message.input} actions={actions} inCall={here} {...(start ? { start } : {})} />
   ) : null;
   return {
     dock: callView.dockWith,

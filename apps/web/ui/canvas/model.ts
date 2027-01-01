@@ -1,4 +1,4 @@
-import type { Decision, DecisionState } from '@ovh/core/contracts';
+import type { Decision, DecisionOption, DecisionState } from '@ovh/core/contracts';
 
 /** `passed_on`: a sender has read the current answer, so it cannot be cancelled any more. */
 export type Shown = Decision & { passed_on?: boolean };
@@ -163,6 +163,28 @@ export function laterTimes(now: number) {
     { label: 'Tomorrow 9:00', until: atNine(1) },
     { label: 'Monday 9:00', until: atNine(untilMonday) },
   ];
+}
+
+export interface Reference {
+  id: string;
+  /** The options that point to it, such as "A Grey". */
+  option?: string;
+}
+
+const artifactIds = /\bart_[0-9A-HJKMNP-TV-Z]{26}\b/g;
+
+/** Everything a question points to: its references, its options and what an approved text names. */
+export function referenced({ refs = [], approval, ...content }: Shown['content']): Reference[] {
+  const options: readonly DecisionOption[] = content.options ?? [];
+  const named: readonly string[] = approval?.text.match(artifactIds) ?? [];
+  const ids = [...options.flatMap(({ ref }) => (ref ? [ref] : [])), ...refs, ...named];
+  return [...new Set(ids)].map((id) => {
+    const option = options
+      .filter(({ ref }) => ref === id)
+      .map((one) => `${one.id} ${one.label}`)
+      .join(', ');
+    return { id, ...(option ? { option } : {}) };
+  });
 }
 
 /** The one line that says where a decision stands. A new open question has none. */

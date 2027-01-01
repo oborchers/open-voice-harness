@@ -1,5 +1,6 @@
 import { PanelLeft } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { fitVisualViewport } from '../../platform/visual-viewport';
 import { Button } from '../button';
 import { CanvasBar, type BarProps } from './bar';
 import type { Ports } from '../hooks';
@@ -39,14 +40,28 @@ function useCanvasState({ ports, narrow, signedIn }: CanvasViewProps) {
   const now = useNow(ports);
   const value = query.data && lists(query.data, now);
   const order = value ? walk(value) : [];
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState<{ id: string; asked: boolean }>();
   // Beside the list one question is always open. It then stays until the user moves on.
-  if (!narrow && !chosen && order[0]) setChosen(order[0]);
-  const decision = useSelectedDecision(ports, query.data, chosen);
+  if (!narrow && !chosen && order[0]) setChosen({ id: order[0], asked: false });
+  const decision = useSelectedDecision(ports, query.data, chosen?.id);
+  const choose = (id: string | undefined) => setChosen(id ? { id, asked: true } : undefined);
   /** After an answer the next question comes, unless the user has already moved on. */
-  const answered = (id: string, walked: string[]) =>
-    setChosen((current) => (current === id ? following(walked, id) : current));
-  return { query, now, value, order, decision, setChosen, answered };
+  const answered = (id: string, walked: string[]) => {
+    const next = following(walked, id);
+    setChosen((current) => {
+      if (current?.id !== id) return current;
+      return next ? { id: next, asked: true } : undefined;
+    });
+  };
+  const asked = !!chosen?.asked;
+  return { query, now, value, order, decision, choose, answered, asked };
+}
+
+/** The canvas follows the visible area, so an open phone keyboard never covers its keys. */
+function useFittedCanvas() {
+  const canvas = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (canvas.current ? fitVisualViewport(canvas.current) : undefined), []);
+  return canvas;
 }
 
 function Head({ leave }: { leave: () => void }) {
@@ -63,9 +78,10 @@ function Head({ leave }: { leave: () => void }) {
 /** What waits for the user: the list of open questions and the one that is open. */
 export function CanvasView(props: CanvasViewProps) {
   const { ports, answers, narrow, inCall, leave, status, bar, callBar } = props;
-  const { query, now, value, order, decision, setChosen, answered } = useCanvasState(props);
+  const { query, now, value, order, decision, choose, answered, asked } = useCanvasState(props);
+  const canvas = useFittedCanvas();
   const covering = narrow && !!decision;
-  const back = () => setChosen(undefined);
+  const back = () => choose(undefined);
   useLayer(back, covering);
   const detail = (shown: Shown) => (
     <Detail
@@ -78,13 +94,17 @@ export function CanvasView(props: CanvasViewProps) {
       now={now}
       inCall={inCall}
       back={narrow ? back : undefined}
-      choose={setChosen}
+      choose={choose}
+      focus={asked}
       answered={answered}
       callBar={narrow ? callBar : null}
     />
   );
   return (
-    <div className="fixed inset-x-0 top-[var(--visible-top,0px)] flex h-[var(--visible-height,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink">
+    <div
+      ref={canvas}
+      className="fixed inset-x-0 top-[var(--visible-top,0px)] flex h-[var(--visible-height,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink"
+    >
       {!covering && <Head leave={leave} />}
       {status}
       <div className="flex min-h-0 flex-1">
@@ -95,7 +115,7 @@ export function CanvasView(props: CanvasViewProps) {
               failed={query.isError}
               retry={() => void query.refetch()}
               selected={narrow ? undefined : decision?.id}
-              choose={(next) => setChosen(next.id)}
+              choose={(next) => choose(next.id)}
               now={now}
             />
           </div>
