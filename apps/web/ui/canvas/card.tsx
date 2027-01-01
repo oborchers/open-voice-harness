@@ -109,13 +109,11 @@ export function Basis({
   ports,
   decision,
   inCall,
-  drawn,
   open,
 }: {
   ports: Ports;
   decision: Decision;
   inCall: boolean;
-  drawn: (id: string) => void;
   open: (id: string) => (() => void) | undefined;
 }) {
   const { report } = decision;
@@ -131,7 +129,7 @@ export function Basis({
       {approval && <Approval approval={approval} />}
       {/* What the options point to stands side by side. */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-start gap-3 empty:hidden">
-        <Refs refs={referenced(decision.content)} {...{ ports, inCall, drawn, open }} />
+        <Refs refs={referenced(decision.content)} {...{ ports, inCall, open }} />
       </div>
     </div>
   );

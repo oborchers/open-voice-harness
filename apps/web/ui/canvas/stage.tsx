@@ -2,7 +2,7 @@ import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Skeleton } from '../skeleton';
 import { Detail } from './detail';
-import { DecisionList, LoadFailed } from './list';
+import { DecisionList } from './list';
 import { OverviewLines } from './overview';
 import { scopeName } from './scope';
 import type { Answers } from './use-decisions';
@@ -14,6 +14,15 @@ interface StageProps {
   stack: Stack;
   narrow: boolean;
   inCall: boolean;
+}
+
+function LoadFailed({ retry }: { retry: () => void }) {
+  return (
+    <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
+      The questions could not be loaded.
+      <Button onClick={retry}>Try again</Button>
+    </p>
+  );
 }
 
 /** Nothing is left: of the part that was walked through, or at all. */
@@ -35,15 +44,14 @@ function Done({ stack }: { stack: Stack }) {
 
 /** Every question, whatever part is walked through. A phone picks the part here. */
 function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
-  const { value, query, now, open, total, scope, narrowTo, overview } = stack;
+  const { value, now, open, total, scope, narrowTo, overview } = stack;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="mx-auto max-w-2xl">
         {narrow && <OverviewLines value={overview} total={total} scope={scope} choose={narrowTo} />}
+        {/* The list opens from the counter, which is there once the questions are. */}
         <DecisionList
-          lists={value}
-          failed={query.isError}
-          retry={() => void query.refetch()}
+          lists={value!}
           selected={undefined}
           choose={(decision) => open(decision.id)}
           now={now}

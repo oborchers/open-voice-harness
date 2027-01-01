@@ -1,8 +1,6 @@
 import type { Decision } from '@ovh/core/contracts';
 import type { ReactNode } from 'react';
-import { Button } from '../button';
 import { cn } from '../cn';
-import { Skeleton } from '../skeleton';
 import { needsAnswer, overdue, senderName, stamp, standing } from './model';
 import type { Lists, Row } from './model';
 
@@ -67,39 +65,22 @@ function Folded({ title, rows, ...pick }: Picking & { title: string; rows: Row[]
   );
 }
 
-export function LoadFailed({ retry }: { retry: () => void }) {
-  return (
-    <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
-      The questions could not be loaded.
-      <Button onClick={retry}>Try again</Button>
-    </p>
-  );
-}
-
 export interface ListProps extends Picking {
-  lists: Lists | undefined;
-  failed: boolean;
-  retry: () => void;
+  lists: Lists;
 }
 
-export function DecisionList({ lists, failed, retry, ...pick }: ListProps): ReactNode {
+export function DecisionList({ lists, ...pick }: ListProps): ReactNode {
   return (
     <nav aria-label="Questions">
-      {failed && <LoadFailed retry={retry} />}
-      {!lists && !failed && <Skeleton className="m-4 h-12 w-2/3" />}
-      {lists && (
-        <>
-          <h2 className="px-4 py-2 text-sm font-semibold text-muted">To decide</h2>
-          {lists.toDecide.length ? (
-            <Rows rows={lists.toDecide} {...pick} />
-          ) : (
-            <p className="px-4 py-2 text-base">Nothing to decide.</p>
-          )}
-          <Folded title="Asked back" rows={lists.asked} {...pick} />
-          <Folded title="Later" rows={lists.later} {...pick} />
-          <Folded title="Sent" rows={lists.sent} {...pick} />
-        </>
+      <h2 className="px-4 py-2 text-sm font-semibold text-muted">To decide</h2>
+      {lists.toDecide.length ? (
+        <Rows rows={lists.toDecide} {...pick} />
+      ) : (
+        <p className="px-4 py-2 text-base">Nothing to decide.</p>
       )}
+      <Folded title="Asked back" rows={lists.asked} {...pick} />
+      <Folded title="Later" rows={lists.later} {...pick} />
+      <Folded title="Sent" rows={lists.sent} {...pick} />
     </nav>
   );
 }

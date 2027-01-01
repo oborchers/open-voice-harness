@@ -9,11 +9,9 @@ import type { Reference } from './model';
 interface RefProps extends Reference {
   ports: Ports;
   inCall: boolean;
-  /** Called once the content of a file is on screen. */
-  drawn: (id: string) => void;
 }
 
-/** An HTML page starts at once. */
+/** An HTML page starts at once, and nothing waits for a file to be drawn. */
 const nothing = () => {};
 
 const artifactQuery = ({ api }: Ports, id: string) => ({
@@ -23,19 +21,15 @@ const artifactQuery = ({ api }: Ports, id: string) => ({
   retry: false,
 });
 
-/** True once every artifact among these references is there to be read, a file also drawn. */
-export function useReferencesReady(
-  ports: Ports,
-  refs: Reference[],
-  drawn: ReadonlySet<string>,
-): boolean {
+/** How many of the artifacts among these references could not be loaded. */
+export function useUnshown(ports: Ports, refs: Reference[]): number {
   const ids = refs.map(({ id }) => id).filter((id) => id.startsWith('art_'));
   const queries = useQueries({ queries: ids.map((id) => artifactQuery(ports, id)) });
-  return queries.every(({ data }) => data && (!data.data.file || drawn.has(data.id)));
+  return queries.filter(({ data, isError }) => isError && !data).length;
 }
 
 /** One artifact that the question points to, as it is now. Reading it here changes nothing. */
-function ReferencedArtifact({ ports, id, option, inCall, drawn }: RefProps) {
+function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
   const { api, env } = ports;
   const { data, isError, refetch } = useQuery(artifactQuery(ports, id));
   if (isError && !data)
@@ -64,7 +58,7 @@ function ReferencedArtifact({ ports, id, option, inCall, drawn }: RefProps) {
             artifact={data}
             held={false}
             start={nothing}
-            shown={() => drawn(data.id)}
+            shown={nothing}
           />
         </div>
       ) : (
@@ -79,20 +73,18 @@ export function Refs({
   ports,
   refs,
   inCall,
-  drawn,
   open,
 }: {
   ports: Ports;
   refs: Reference[];
   inCall: boolean;
-  drawn: (id: string) => void;
   /** Returns the way to another listed question, if there is one. */
   open: (id: string) => (() => void) | undefined;
 }) {
   return refs.map((reference) => {
     const { id } = reference;
     if (id.startsWith('art_'))
-      return <ReferencedArtifact key={id} {...{ ports, inCall, drawn }} {...reference} />;
+      return <ReferencedArtifact key={id} {...{ ports, inCall }} {...reference} />;
     const show = open(id);
     return show ? (
       <Button key={id} className="self-start" onClick={show}>

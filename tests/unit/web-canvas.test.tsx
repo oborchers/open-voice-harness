@@ -180,7 +180,7 @@ const held = (id: string, title: string) =>
     data: { title, text: title, revision: 1 },
   }) as unknown as Artifact;
 
-test('options show what they point to, and an approval waits for all of it', async () => {
+test('options show what they point to, and a missing part never blocks an approval', async () => {
   const value = app([
     decision(
       1,
@@ -202,10 +202,12 @@ test('options show what they point to, and an approval waits for all of it', asy
   expect(document.querySelector('section[aria-label="Invitation"] h3')!.textContent).toBe(
     'A Send it: Invitation',
   );
-  expect(button('ASend it').disabled).toBe(true);
+  expect(text()).toContain('One attachment could not be shown.');
+  expect(button('ASend it').disabled).toBe(false);
   value.fail.clear();
   await click('Try again');
   expect(document.querySelector('section[aria-label="Agenda"]')).not.toBeNull();
+  expect(text()).not.toContain('could not be shown');
   await click('ASend it');
   expect(value.answered).toHaveLength(1);
 });
@@ -239,13 +241,8 @@ test('an approval names its account and subject, and a referenced page is shown'
   expect(text()).toContain('Accountshop@example.test');
   expect(text()).toContain('SubjectSpring sale');
   expect(text()).toContain('Not stated: recipients, attachments');
-  const page = document.querySelector('section[aria-label="Poster"] iframe')!;
-  // The approval waits until the page itself is on screen.
-  await act(async () => {
-    page.dispatchEvent(new Event('load'));
-    await Promise.resolve();
-  });
-  await settle();
+  expect(document.querySelector('section[aria-label="Poster"] iframe')).not.toBeNull();
+  // One tap approves, also while the page itself still loads.
   expect(button('AFirst').disabled).toBe(false);
 });
 
@@ -457,22 +454,6 @@ test('a payment shows its facts in the order of the sender', async () => {
   await render(value);
   expect(text()).toContain('Amount120.00 EURIBANDE00 0000 0000 0000 0000 00');
   expect(text()).not.toContain('Not stated');
-});
-
-test('an approval cannot be answered before it was on a visible page', async () => {
-  const value = app([approval]);
-  let visible = false;
-  value.env.pageVisible = () => visible;
-  await render(value);
-  expect(button('ASend it').disabled).toBe(true);
-  visible = true;
-  await act(async () => {
-    value.env.refreshPage();
-    await Promise.resolve();
-  });
-  await settle();
-  await click('ASend it');
-  expect(value.answered[0]!.answer).toMatchObject({ shown_by: 'screen', shown_revision: 1 });
 });
 
 test('an approval can be cancelled only until the agent has it, and is never changed', async () => {

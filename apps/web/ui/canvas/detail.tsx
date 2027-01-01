@@ -1,6 +1,6 @@
 import type { Decision } from '@ovh/core/contracts';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../button';
 import { cn } from '../cn';
 import type { Ports } from '../hooks';
@@ -8,7 +8,7 @@ import { Controls, type Panel } from './answers';
 import { Basis, hasBasis, Head, Reason } from './card';
 import { CardMenu, type MenuEntry } from './card-menu';
 import { inSeries, laterTimes, neighbours, referenced } from './model';
-import { useReferencesReady } from './refs';
+import { useUnshown } from './refs';
 import { sameScope, scopeName, type Scope } from './scope';
 import type { Answering, Answers } from './use-decisions';
 
@@ -40,36 +40,13 @@ export interface DetailProps {
  * The shown question stays as it was until the user asks for the new version, so that nothing
  * changes under a finger and an answer always names what was read.
  */
-function useShownVersion(ports: Ports, decision: Decision) {
-  const { env } = ports;
+function useShownVersion(decision: Decision) {
   const [held, setHeld] = useState(decision);
-  // When this version was first on a visible page with all it points to. An approval names it.
-  const [seen, setSeen] = useState<{ revision: number; at: string }>();
-  const [drawn, setDrawn] = useState<ReadonlySet<string>>(new Set<string>());
-  const draw = useCallback(
-    (id: string) => setDrawn((all) => (all.has(id) ? all : new Set([...all, id]))),
-    [],
-  );
-  const ready = useReferencesReady(ports, referenced(held.content), drawn);
-  useEffect(() => {
-    const see = () => {
-      if (!ready || !env.pageVisible()) return;
-      setSeen((last) =>
-        last?.revision === held.revision
-          ? last
-          : { revision: held.revision, at: new Date().toISOString() },
-      );
-    };
-    see();
-    return env.watchPage(see);
-  }, [env, ready, held.revision]);
   const newer = decision.revision !== held.revision;
   if (!newer && held !== decision) setHeld(decision);
   const { revision, content, fingerprint } = held;
   return {
     newer,
-    draw,
-    seenAt: seen?.revision === revision ? seen.at : undefined,
     shown: newer
       ? { ...decision, revision, content, ...(fingerprint ? { fingerprint } : {}) }
       : decision,
@@ -135,21 +112,22 @@ function Steps({ order, id, choose }: Pick<DetailProps, 'order' | 'choose'> & { 
 type Version = ReturnType<typeof useShownVersion>;
 
 /** Sends answers for the shown version of the question. */
-function useSend({ decision, shown, seenAt, answers, order, answered }: DetailProps & Version) {
+function useSend({ decision, shown, answers, order, answered }: DetailProps & Version) {
   const { id } = decision;
-  const approval = shown.content.form === 'approval';
-  return {
-    waitsForSight: approval && !seenAt,
-    send: (answer: Answering) => {
-      const walked = order;
-      const proof =
-        approval && answer.kind === 'answer'
-          ? { shown_by: 'screen' as const, shown_revision: shown.revision, shown_at: seenAt! }
-          : {};
-      void answers.send(id, shown.revision, { ...answer, ...proof }).then((accepted) => {
-        if (accepted && answer.kind !== 'revoke') answered(id, walked);
-      });
-    },
+  return (answer: Answering) => {
+    const walked = order;
+    // An approval is one tap: the tap itself says that this version was on the screen.
+    const proof =
+      shown.content.form === 'approval' && answer.kind === 'answer'
+        ? {
+            shown_by: 'screen' as const,
+            shown_revision: shown.revision,
+            shown_at: new Date().toISOString(),
+          }
+        : {};
+    void answers.send(id, shown.revision, { ...answer, ...proof }).then((accepted) => {
+      if (accepted && answer.kind !== 'revoke') answered(id, walked);
+    });
   };
 }
 
@@ -158,6 +136,8 @@ interface Acting {
   busy: boolean;
   panel: Panel;
   setPanel: (panel: Panel) => void;
+  /** How much of what an approval points to is not on the card. */
+  unshown: number;
 }
 
 /** What the user can do with the question, beside it or at the bottom of a phone. */
@@ -178,6 +158,12 @@ function Keys(props: DetailProps & Version & Acting) {
         </p>
       )}
       <Delivery answers={answers} id={id} taken={() => answered(id, order)} />
+      {shown.content.form === 'approval' && props.unshown > 0 && (
+        <p className="text-sm text-muted">
+          {props.unshown === 1 ? 'One attachment' : `${props.unshown} attachments`} could not be
+          shown.
+        </p>
+      )}
       <Controls
         key={`${shown.state} ${shown.answer?.seq ?? 0}`}
         decision={shown}
@@ -254,11 +240,12 @@ function Wide({
 /** One question in full, as a card. */
 export function Detail(props: DetailProps) {
   const { ports, decision, all, now, inCall, narrow, choose } = props;
-  const version = useShownVersion(ports, decision);
+  const version = useShownVersion(decision);
   const { shown } = version;
   const [panel, setPanel] = useState<Panel>();
-  const { send, waitsForSight } = useSend({ ...props, ...version });
-  const busy = version.newer || !!props.answers.state(decision.id).outgoing || waitsForSight;
+  const send = useSend({ ...props, ...version });
+  const busy = version.newer || !!props.answers.state(decision.id).outgoing;
+  const unshown = useUnshown(ports, referenced(shown.content));
   const heading = useRef<HTMLHeadingElement>(null);
   // A question that opens by itself takes no focus from what the user writes.
   const asked = useRef(props.focus);
@@ -267,7 +254,7 @@ export function Detail(props: DetailProps) {
   }, []);
   const open = (id: string) =>
     all.some((other) => other.id === id) ? () => choose(id) : undefined;
-  const acting = { ...props, ...version, send, busy, panel, setPanel };
+  const acting = { ...props, ...version, send, busy, panel, setPanel, unshown };
   const head = (
     <CardMenu groups={menu(acting)}>
       <Head decision={shown} series={inSeries(all, decision)} now={now} heading={heading} />
@@ -275,7 +262,7 @@ export function Detail(props: DetailProps) {
   );
   const reason = <Reason decision={shown} now={now} />;
   const basis = hasBasis(shown) ? (
-    <Basis ports={ports} decision={shown} inCall={inCall} drawn={version.draw} open={open} />
+    <Basis ports={ports} decision={shown} inCall={inCall} open={open} />
   ) : null;
   const keys = <Keys {...acting} />;
   return (

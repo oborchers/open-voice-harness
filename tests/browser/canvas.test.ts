@@ -170,7 +170,8 @@ test('on a phone the cards are answered with one thumb, also over a lost connect
       // The browser's Back closes the list and nothing else.
       await page.goBack();
       await heading(page, 'Send the invitation to the team?').waitFor();
-      expect((await answersRead(url)).map(({ kind }) => kind)).toContain('revoke');
+      // What was taken back unread never reaches the sender: only the tiles were answered.
+      expect((await answersRead(url)).map(({ kind }) => kind)).toEqual(['answer']);
     } finally {
       await browser.close();
     }
