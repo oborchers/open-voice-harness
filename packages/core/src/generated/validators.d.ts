@@ -415,6 +415,7 @@ export function DecisionField(data: unknown): data is import('../contracts/gener
 export function DecisionSeries(data: unknown): data is import('../contracts/generated').DecisionSeries;
 export function IntentRef(data: unknown): data is import('../contracts/generated').IntentRef;
 export function ApprovalAttachment(data: unknown): data is import('../contracts/generated').ApprovalAttachment;
+export function DecisionDetail(data: unknown): data is import('../contracts/generated').DecisionDetail;
 export function DecisionApproval(data: unknown): data is import('../contracts/generated').DecisionApproval;
 export function DecisionPut(data: unknown): data is import('../contracts/generated').DecisionPut;
 export function Decision(data: unknown): data is import('../contracts/generated').Decision;

@@ -108,23 +108,42 @@ curl -sS http://127.0.0.1:4766/v1/decisions \
 
 Over MCP, `decision_put` takes the same object as its arguments.
 
-`topic` names the subject and `area`, at most 40 characters, the part of life or work, such as
+`topic` names the subject and `area` the part of life or work, such as
 Business or Private. You sort both yourself and reuse the names in the reply. A change of either asks
 for no new answer.
 
 `key` is your stable name. The same key changes the same decision. A change of the question, its
-context, options, fields, recommendation, references, approval or `needs_confirmation` raises
+context, details, options, fields, recommendation, references, approval or `needs_confirmation` raises
 `revision`, opens the decision and asks for a new answer. A change of anything else, such as the
 topic or `source_revision`, is stored without that. Identical content changes nothing, unless the
 decision was closed: then the same key asks again.
 
+Only `key` and `question` are required, except for an approval. A question without options is an
+open question that the user answers in words:
+
+```json
+{ "key": "hall/colour", "question": "Which colour should the hall get?" }
+```
+
+Without `form`, OVH stores `approval` when `approval` is there, `fields` when there are `fields` and
+no `options`, and `choice` otherwise.
+
 | `form`     | Needs                                 | The user's answer holds                                |
 | ---------- | ------------------------------------- | ------------------------------------------------------ |
-| `choice`   | `options`                             | one `option_ids`, or `text`                            |
-| `multiple` | `options`                             | `option_ids`, `text` or both                           |
+| `choice`   | nothing                               | at most one `option_ids`                               |
+| `multiple` | nothing                               | any number of `option_ids`                             |
 | `fields`   | `fields`                              | `values` by field ID                                   |
 | `approval` | `approval` and at least two `options` | one `option_ids`, the `fingerprint` and what was shown |
 | `action`   | nothing                               | nothing more: the user did it                          |
+
+`options` and `fields` can stand in one question, and every answer can hold `text`, the words of the
+user, beside or instead of them. An answer to `choice`, `multiple` or `fields` holds at least one of
+the three. An approval always takes one option.
+
+An option ID is your own name, such as `A` or `white-matt`, up to 100 characters, and comes back in
+the answer. There is no fixed number of options. `details` holds facts for the user as `label` and
+`value`, such as an amount or a date, in your order. `question` takes up to 4,000 characters,
+`topic` and `area` up to 200.
 
 The reply holds the `decision`, the `topics` in use (at most ten, the closest name first, each with
 the `area` last used with it) and, for a
@@ -228,6 +247,23 @@ An approval covers everything in `approval`: `action`, `account`, `recipients`, 
 the entry returns it with the `revision`. Act only when both still match the decision: any change
 needs a new approval. When a named artifact changed after an approval, put the same decision again:
 it opens with a new `revision`.
+
+Mark the option that gives the approval with `"approves": true`. At least one option must stay
+unmarked, the no. Once you marked one, any other chosen option approves nothing, also when it comes
+with words:
+
+```json
+{
+  "options": [
+    { "id": "send", "label": "Send it", "approves": true },
+    { "id": "change", "label": "Do not send yet" }
+  ]
+}
+```
+
+The answer `{"option_ids": ["change"], "text": "change: shorter"}` asks for a shorter text: change
+`approval` and put it again. The `fingerprint` does not cover `details`, so put into `approval` what
+the user approves. Without a mark, you decide which of your options means yes, as before.
 
 Every `answer` on an approval also says how the user knew the content, and the entry returns it:
 `shown_by` (`screen` or `read_aloud`), `shown_revision` (equal to `revision`) and `shown_at`. The

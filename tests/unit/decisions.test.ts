@@ -1,6 +1,6 @@
 /** Decisions of a working folder: versions, answers, approvals, what is sent on and what is similar. */
 import { expect, test } from 'bun:test';
-import { DecisionMissing, DecisionRefused } from '@ovh/core';
+import { DecisionMissing, DecisionRefused, parseDecisionPut } from '@ovh/core';
 import {
   parseId,
   type DecisionAnswer,
@@ -66,9 +66,6 @@ const refusal = (work: () => unknown) => {
 };
 
 test.each<[string, Record<string, unknown>]>([
-  ['choice needs options', { options: undefined }],
-  ['multiple needs options', { form: 'multiple', options: undefined }],
-  ['options do not fit this form', { form: 'fields', fields: [{ id: 'a', label: 'A' }] }],
   [
     'Option IDs must differ',
     {
@@ -78,8 +75,7 @@ test.each<[string, Record<string, unknown>]>([
       ],
     },
   ],
-  ['fields belong to the form fields', { form: 'fields', options: undefined }],
-  ['fields belong to the form fields', { fields: [{ id: 'a', label: 'A' }] }],
+  ['The form fields needs fields', { form: 'fields', options: undefined }],
   [
     'Field IDs must differ',
     {
@@ -94,6 +90,16 @@ test.each<[string, Record<string, unknown>]>([
   ['approval belongs to the form approval', { form: 'approval' }],
   ['approval belongs to the form approval', { approval: approval.approval! }],
   ['at least two options', { ...approval, options: [{ id: 'A', label: 'Send' }] }],
+  [
+    'an option that does not approve',
+    {
+      ...approval,
+      options: [
+        { id: 'A', label: 'Send', approves: true },
+        { id: 'B', label: 'Send later', approves: true },
+      ],
+    },
+  ],
 ])('a decision that lacks what its form needs is rejected: %s', (message, change) => {
   const { put } = setup();
   expect(() => put({ ...choice, ...change })).toThrow(message);
@@ -552,4 +558,86 @@ test('a similar fields decision shows what was filled in', () => {
   read();
   const again = put({ ...input, key: 'size-again' });
   expect(again.similar).toMatchObject([{ id, answer: 'size: 60 cm' }]);
+});
+
+test('a question without form and options is open and takes words', () => {
+  const { put, answer } = setup();
+  const input: DecisionPut = { key: 'colour', question: 'Which colour should the hall get?' };
+  const first = put(input).decision;
+  expect(first.content.form).toBe('choice');
+  expect(put(input).decision).toEqual(first);
+  expect(() => answer(first.id, { revision: 1, kind: 'answer' })).toThrow('Write an answer');
+  const words = { revision: 1, kind: 'answer' as const, text: 'A warm white' };
+  expect(answer(first.id, words).answer).toMatchObject({ text: 'A warm white' });
+});
+
+test('a question without form takes the form that its content needs', () => {
+  const { put } = setup();
+  const form = (input: Omit<DecisionPut, 'question'>) =>
+    put({ question: 'Which one?', ...input }).decision.content.form;
+  const fields: DecisionPut['fields'] = [{ id: 'amount', label: 'Amount' }];
+  expect(form({ key: 'a', options: approval.options!, approval: approval.approval! })).toBe(
+    'approval',
+  );
+  expect(form({ key: 'b', fields })).toBe('fields');
+  expect(form({ key: 'c', fields, options: choice.options! })).toBe('choice');
+});
+
+test('options, fields and words combine in one question and one answer', () => {
+  const { put, answer, read } = setup();
+  const input: DecisionPut = {
+    ...choice,
+    details: [{ label: 'Budget', value: '900 EUR' }],
+    fields: [{ id: 'amount', label: 'Amount in EUR' }] as NonNullable<DecisionPut['fields']>,
+  };
+  const { id } = put(input).decision;
+  const both = { revision: 1, kind: 'answer' as const, option_ids: ['A', 'B'] };
+  expect(() => answer(id, both)).toThrow('Choose one option');
+  const given = { option_ids: ['B'], values: { amount: '850' }, text: 'Deliver in May' };
+  answer(id, { revision: 1, kind: 'answer', ...given });
+  expect(read()).toMatchObject([given]);
+  // Other facts are another question.
+  const changed = put({ ...input, details: [{ label: 'Budget', value: '700 EUR' }] }).decision;
+  expect(changed).toMatchObject({ revision: 2, state: 'open' });
+  expect(answer(id, { revision: 2, kind: 'answer', values: { amount: '650' } }).state).toBe(
+    'answered',
+  );
+});
+
+test('thirty options with names of the sender are answered by their names', () => {
+  const { put, answer } = setup();
+  const options = Array.from({ length: 30 }, (_, index) => ({
+    id: `tile-sample-${index + 1}`,
+    label: `Sample ${index + 1}`,
+  })) as NonNullable<DecisionPut['options']>;
+  const { id } = put({ ...choice, form: 'multiple', options }).decision;
+  const chosen = { option_ids: ['tile-sample-1', 'tile-sample-30'] };
+  expect(answer(id, { revision: 1, kind: 'answer', ...chosen }).answer).toMatchObject(chosen);
+});
+
+test('a long question with a long topic and area is kept whole', () => {
+  const question = 'Which of these floor plans do we take? '.repeat(110).slice(0, 4000);
+  const input = { key: 'plan', question, topic: 'T'.repeat(200), area: 'A'.repeat(200) };
+  expect(setup().put(parseDecisionPut(input)).decision.content).toMatchObject(input);
+  expect(() => parseDecisionPut({ ...input, question: `${question}?` })).toThrow();
+});
+
+test('a request for changes on an approval is a no with words beside it', () => {
+  const { put, answer, read } = setup();
+  const options: DecisionPut['options'] = [
+    { id: 'send', label: 'Send', approves: true },
+    { id: 'change', label: 'Change it first' },
+  ];
+  const { id, fingerprint } = put({ ...approval, options }).decision;
+  const given = { option_ids: ['change'], text: 'change: shorter' };
+  answer(id, {
+    revision: 1,
+    kind: 'answer',
+    ...given,
+    fingerprint: fingerprint!,
+    shown_by: 'screen',
+    shown_revision: 1,
+    shown_at: clock.now(),
+  });
+  expect(read()).toMatchObject([given]);
 });

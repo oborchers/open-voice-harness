@@ -6,6 +6,13 @@
 
 - With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).
 
+### Open questions as decisions
+
+- A decision needs only a `key` and a `question`. Without options it is an open question that you answer in words. Options, fields and words combine in one question and one answer.
+- Senders name options freely and send any number of them. New `details` holds facts such as an amount, and a new `approves` mark names the option of an approval that says yes.
+- A question takes up to 4,000 characters, its topic and area up to 200.
+- API: `form` is optional in `DecisionPut`, and option IDs are no longer limited to the letters A to T. A program that reads decisions must accept any option ID and an open question without options.
+
 ### The canvas over MCP and REST
 
 - With the canvas preview on, a sender reads and arranges the canvas with the MCP tool `canvas`, or with `GET /v1/canvas` and `POST /v1/canvas/commands`. Both take the same command. A retry with the same `Idempotency-Key` never acts twice. No screen shows the canvas yet.
