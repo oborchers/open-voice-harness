@@ -301,6 +301,7 @@ export function Navigation({
   settings,
   settingsButton,
   ports,
+  canvas,
 }: NavigationProps) {
   const download = useConversationDownload(ws.download);
   const search = useConversationSearch(ports);
@@ -330,6 +331,7 @@ export function Navigation({
       settingsButton={settingsButton}
       open={(id) => then(() => ws.open(id))()}
       home={newConversation(ws, panels)}
+      canvas={canvas && then(canvas)}
       loadMore={ws.conversations.loadMore}
       retry={ws.conversations.retry}
       later={ports.env.later}
@@ -354,4 +356,5 @@ interface NavigationProps {
   signedIn: boolean;
   settings: () => void;
   settingsButton: Ref<HTMLButtonElement>;
+  canvas?: (() => void) | undefined;
 }

@@ -3,8 +3,8 @@ import type { BrowserEnv } from '../platform/browser';
 import {
   conversationAt,
   conversationPath,
+  coversWorkingView,
   isConversationId,
-  isSettingsPath,
 } from '../platform/paths';
 import type { HistoryTarget } from './history';
 
@@ -26,7 +26,8 @@ const same = (a: Shown, b: Shown) =>
 
 /**
  * The conversation in view and its address. A visit, a reload and the back and forward
- * buttons only restore the view; they open no call and change no rights. Settings keep it.
+ * buttons only restore the view; they open no call and change no rights. Settings and the canvas
+ * keep it.
  */
 export function useConversationRoute(route: Route) {
   const [shown, setShown] = useState<Shown>(() => read(route));
@@ -42,7 +43,7 @@ export function useConversationRoute(route: Route) {
   useEffect(
     () =>
       route.watch(() => {
-        if (isSettingsPath(route.path())) return;
+        if (coversWorkingView(route.path())) return;
         const next = read(route);
         if (same(next, current.current)) return;
         current.current = next;

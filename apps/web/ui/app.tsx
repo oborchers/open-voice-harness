@@ -10,18 +10,20 @@ import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { ConnectionLine } from './connection-line';
 import { DeleteDialog } from './delete-dialog';
-import { type HomeAuth } from './home';
 import { useAuth } from './hooks';
 import { EnvContext } from './env-context';
 import { LayerContext } from './layers';
 import type { Ports } from './hooks';
-import { useLivePreferences, type LivePreferences } from './live-preferences';
+import { useLivePreferences } from './live-preferences';
 import { SetupGate, type Theme } from './setup';
 import { SetupAgents } from './setup-agents';
 import { sectionOf } from './settings/pages';
 import { SettingsPage } from './settings/settings-page';
 import { WorkspaceSetup } from './setup-call';
-import { Content } from './conversation-content';
+import { CanvasScreen } from './canvas-screen';
+import { useCanvas } from './canvas/use-canvas';
+import { useAnswers } from './canvas/use-decisions';
+import { Content, useMessageInput } from './conversation-content';
 import { useCallDock } from './use-call-dock';
 import type { Workspace } from './workspace';
 import { Navigation, usePanels, type Panels } from './workspace-panels';
@@ -119,8 +121,11 @@ function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>)
   );
 }
 
-function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
+function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels, settingUp: boolean) {
   const auth = useAuth(ports);
+  const signedIn = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
+  const canvas = useCanvas(ports, { ready: signedIn && !settingUp });
+  const answers = useAnswers(ports);
   const settings = useSettingsEntry(ports, panels.close);
   const inSettings = settings.section !== undefined;
   const answerFeedback = useAnswerFeedback(ports, panels.close, ws.viewed);
@@ -131,6 +136,7 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     ws,
     auth,
     inSettings,
+    onCanvas: canvas.shown,
     costSettingsOpen: settings.section === 'cost-warnings',
     showTasks: panels.showTasks,
     openCostSettings: inSettings ? ports.env.route.replace : ports.env.route.go,
@@ -140,7 +146,11 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     section: settings.section,
     displayedCall: callView.displayedCall,
   });
-  return { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView };
+  const message = useMessageInput({ ports, ws, answer, panels, auth, livePreferences });
+  return {
+    ...{ auth, signedIn, settings, inSettings, livePreferences, answerFeedback, answer },
+    ...{ callView, canvas, answers, message },
+  };
 }
 
 interface WorkspaceViewProps {
@@ -151,49 +161,56 @@ interface WorkspaceViewProps {
   finishAgents: (() => void) | undefined;
 }
 
-function WorkspaceSettings({
+/** What lies over the working view: the canvas, the full screen call and the settings. */
+function CoveringViews({
   ports,
   ws,
-  auth,
-  settings,
-  livePreferences,
-  settingsStatus,
-  activeConversation,
-  finishLocal,
+  panels,
   theme,
+  view,
 }: {
-  theme: Theme;
   ports: Ports;
   ws: Workspace;
-  auth: HomeAuth;
-  settings: ReturnType<typeof useSettingsEntry>;
-  livePreferences: LivePreferences;
-  settingsStatus: ReactNode;
-  activeConversation: string | undefined;
-  finishLocal: () => void;
+  panels: Panels;
+  theme: Theme;
+  view: ReturnType<typeof useWorkspaceView>;
 }) {
-  if (settings.section === undefined) return null;
+  const { auth, settings, inSettings, livePreferences, callView, canvas, message } = view;
+  const { settingsStatus, activeConversation, fullscreenView, finishLocal } = callView;
   return (
-    <SettingsPage
-      page={settings.section}
-      ports={ports}
-      auth={auth}
-      calling={ws.calling}
-      folder={ws.folder}
-      livePreferences={livePreferences}
-      theme={theme}
-      status={
-        <>
-          {settingsStatus}
-          <SettingsStatus
-            ws={ws}
-            leave={ports.env.route.home}
-            reported={activeConversation !== undefined}
-            finishLocal={finishLocal}
-          />
-        </>
-      }
-    />
+    <>
+      {canvas.shown && (
+        <CanvasScreen
+          {...{ ports, ws, panels, callView, message }}
+          answers={view.answers}
+          signedIn={view.signedIn && canvas.ready}
+          leave={canvas.leave}
+        />
+      )}
+      {!inSettings && fullscreenView}
+      {settings.section !== undefined && (
+        <SettingsPage
+          page={settings.section}
+          ports={ports}
+          auth={auth}
+          calling={ws.calling}
+          folder={ws.folder}
+          livePreferences={livePreferences}
+          theme={theme}
+          status={
+            <>
+              {settingsStatus}
+              <SettingsStatus
+                ws={ws}
+                leave={ports.env.route.home}
+                reported={activeConversation !== undefined}
+                finishLocal={finishLocal}
+              />
+            </>
+          }
+        />
+      )}
+    </>
   );
 }
 
@@ -202,10 +219,12 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const type = open?.data.file?.mediaType ?? '';
   const panels = usePanels(ports, open?.id, type === 'text/html' || playableMedia(type));
   const tasksButton = useRef<HTMLButtonElement>(null);
-  const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
-    useWorkspaceView(ports, ws, panels);
-  const { settingsStatus, notice, dock, activeConversation, fitted, workspace } = callView;
-  const { fullscreenView, fullscreenOpen } = callView;
+  const view = useWorkspaceView(ports, ws, panels, !!finishAgents);
+  const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } = view;
+  const { canvas, message } = view;
+  // Another view lies over the conversation.
+  const hidden = inSettings || canvas.shown;
+  const { notice, dock, activeConversation, fitted, workspace, fullscreenOpen } = callView;
   const side = useAreas({ ports, ws, panels, auth, activeConversation });
   const setupPanel = finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />;
   // On a phone the shown text covers the whole conversation, which waits underneath.
@@ -217,7 +236,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
       <div
         ref={workspace}
         className={`flex h-[var(--visible-height,100dvh)] overflow-clip bg-bg text-ink workspace-box fixed inset-x-0 top-[var(--visible-top,0px)] ${fitted ? 'call-workspace' : ''}`}
-        inert={inSettings || fullscreenOpen}
+        inert={hidden || fullscreenOpen}
       >
         <div className="contents" inert={!!covering}>
           <Navigation
@@ -227,6 +246,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
             signedIn={auth === 'signed-in'}
             settingsButton={settings.settingsButton}
             settings={settings.show}
+            canvas={canvas.open}
           />
           <main className="flex min-w-0 flex-1 flex-col">
             <WorkspaceHeader
@@ -242,8 +262,10 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
             <AnswerNotice {...answerFeedback} />
             <Content
               {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
-              textCovered={fullscreenOpen || inSettings}
-              dock={inSettings ? null : dock}
+              {...message}
+              textCovered={fullscreenOpen || hidden}
+              dock={hidden ? null : dock}
+              covered={canvas.shown}
               setupPanel={setupPanel}
             />
           </main>
@@ -255,20 +277,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
         <ArtifactSheet {...{ ports, ws, panels }} artifact={covering} {...callView.sheet} />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
-      {!inSettings && fullscreenView}
-      <WorkspaceSettings
-        {...{
-          ports,
-          ws,
-          auth,
-          settings,
-          livePreferences,
-          settingsStatus,
-          activeConversation,
-          finishLocal: callView.finishLocal,
-          theme,
-        }}
-      />
+      <CoveringViews {...{ ports, ws, panels, theme, view }} />
     </Tooltip.Provider>
   );
 }
