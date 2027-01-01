@@ -118,7 +118,6 @@ for (const name of ['claude', 'pi'] as const) {
       'answer',
       'call_control',
       'conversation_updates',
-      'recall',
       'status',
     ]);
     expect(f.runtime.config.values.profile.agent_jobs?.agents).toEqual([]);
@@ -186,7 +185,6 @@ test('connecting an agent shows the token once and keeps its questions answerabl
     'conversation_updates',
     'message_defer',
     'message_resume',
-    'recall',
     'status',
   ]);
   expect(JSON.stringify(await f.settings())).not.toContain(result.token);

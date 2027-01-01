@@ -392,7 +392,8 @@ are the question itself.
 A `recall` result is handed to the model and not stored, like one of `status`, so deleting a
 conversation or a text leaves no copy behind.
 
-An explicit `profile.tools.enabled` list offers `recall` only when it names it.
+An explicit `profile.tools.enabled` list offers `recall` only when it names it. Adding an agent in
+Settings writes it there with the other tools of OVH; connecting a session does not.
 
 ## Optional topic titles
 

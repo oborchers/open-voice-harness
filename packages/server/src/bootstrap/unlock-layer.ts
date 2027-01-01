@@ -34,7 +34,6 @@ export const answerTools = [
   'message_defer',
   'message_resume',
   'conversation_updates',
-  'recall',
 ];
 
 /** `answers` follows from connecting an agent and is not part of the wire change. */
@@ -103,7 +102,7 @@ function removeAgent(draft: Draft, state: UnlockState, name: CodingAgentKind): v
   if (others.length || Object.keys(draft.agents).length) return;
   for (const tool of agentTools)
     if (
-      !['conversation_updates', 'status', 'answer', 'call_control', 'recall'].includes(tool) &&
+      !['conversation_updates', 'status', 'answer', 'call_control'].includes(tool) &&
       !(state.connected && answerTools.includes(tool))
     )
       toggle(draft, state, tool, false);
