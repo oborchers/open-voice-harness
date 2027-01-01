@@ -34,6 +34,7 @@ interface ItemRow {
   pinned: number;
   set_name: string | null;
   used_at: string;
+  released_at: string | null;
 }
 interface ViewRow {
   item_id: CanvasItemId;
@@ -53,6 +54,21 @@ function viewFrom({ x, y, w, h, z, shelved, folded, zoom }: ViewRow): View {
   return { ...place, z, shelved: !!shelved, folded: !!folded, zoom };
 }
 
+function itemFrom(row: ItemRow, views: readonly ViewRow[]): Item {
+  return {
+    id: row.id,
+    ref: row.ref,
+    number: row.number,
+    state: row.released_at === null ? (row.on_canvas ? 'canvas' : 'inbox') : 'gone',
+    pinned: !!row.pinned,
+    set: row.set_name,
+    usedAt: row.used_at,
+    views: Object.fromEntries(
+      views.filter((view) => view.item_id === row.id).map((view) => [view.class, viewFrom(view)]),
+    ),
+  };
+}
+
 /** Every item of the folder that is not gone, with its views. */
 export function loadItems(db: DatabasePort, folder: string): Item[] {
   const views = db
@@ -64,18 +80,33 @@ export function loadItems(db: DatabasePort, folder: string): Item[] {
   const items = db
     .query('SELECT * FROM canvas_items WHERE folder=? AND released_at IS NULL ORDER BY number,id')
     .all(folder) as ItemRow[];
-  return items.map((row) => ({
-    id: row.id,
-    ref: row.ref,
-    number: row.number,
-    state: row.on_canvas ? 'canvas' : 'inbox',
-    pinned: !!row.pinned,
-    set: row.set_name,
-    usedAt: row.used_at,
-    views: Object.fromEntries(
-      views.filter((view) => view.item_id === row.id).map((view) => [view.class, viewFrom(view)]),
-    ),
-  }));
+  return items.map((row) => itemFrom(row, views));
+}
+
+/** Items that left the canvas, which undo and redo may bring back. */
+export function loadGone(db: DatabasePort, folder: string, ids: readonly string[]): Item[] {
+  const list = JSON.stringify(ids);
+  const views = db
+    .query('SELECT * FROM canvas_views WHERE item_id IN (SELECT value FROM json_each(?))')
+    .all(list) as ViewRow[];
+  const items = db
+    .query(
+      `SELECT * FROM canvas_items WHERE folder=? AND released_at IS NOT NULL
+        AND id IN (SELECT value FROM json_each(?))`,
+    )
+    .all(folder, list) as ItemRow[];
+  return items.map((row) => itemFrom(row, views));
+}
+
+/** Releases everything that names a reference. Says which items were still there. */
+export function releaseItems(db: DatabasePort, folder: string, ref: string, now: string) {
+  const found = db
+    .query('SELECT id, released_at IS NULL AS live FROM canvas_items WHERE folder=? AND ref=?')
+    .all(folder, ref) as { id: CanvasItemId; live: number }[];
+  db.query(
+    'UPDATE canvas_items SET released_at=coalesce(released_at,?3) WHERE folder=?1 AND ref=?2',
+  ).run(folder, ref, now);
+  return found;
 }
 
 export function saveItem(db: DatabasePort, folder: string, item: Item, now: string): void {
@@ -84,7 +115,7 @@ export function saveItem(db: DatabasePort, folder: string, item: Item, now: stri
   db.query(
     `INSERT INTO canvas_items(id,folder,ref,number,on_canvas,pinned,set_name,used_at,opened_at,released_at)
     VALUES(?1,?2,?3,?4,?5,?6,?7,?8,iif(?5,?9,NULL),?10)
-    ON CONFLICT(id) DO UPDATE SET on_canvas=?5, pinned=?6, set_name=?7, used_at=?8,
+    ON CONFLICT(id) DO UPDATE SET number=?4, on_canvas=?5, pinned=?6, set_name=?7, used_at=?8,
       opened_at=coalesce(opened_at,iif(?5,?9,NULL)), released_at=?10`,
   ).run(
     item.id,

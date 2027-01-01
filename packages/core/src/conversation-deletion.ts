@@ -1,5 +1,6 @@
 import type { DatabasePort, SessionId } from './contracts';
 import type { Kernel } from './kernel';
+import type { Workspace } from './composition/workspace';
 import { conversationId } from './backend-contracts';
 import {
   removeConversationHistory,
@@ -18,6 +19,7 @@ export class ConversationDeletion {
       'removeSessionRecords' | 'removeSessionEvents' | 'removeSession'
     >,
     private readonly conversations: Pick<Conversations, 'discardRecording'>,
+    private readonly workspace: Pick<Workspace, 'releaseArtifacts'>,
   ) {}
   /** Nothing to keep yet. A call that left nothing behind does not count. */
   unused(id: SessionId): boolean {
@@ -39,6 +41,7 @@ export class ConversationDeletion {
   remove(id: SessionId): void {
     this.conversations.discardRecording(id);
     this.retireExternalRetries(id);
+    this.workspace.releaseArtifacts(id);
     this.db
       .query(
         'DELETE FROM idempotency WHERE EXISTS (SELECT 1 FROM records WHERE session_id=? AND instr(idempotency.result,records.id)>0)',
@@ -71,7 +74,7 @@ export class ConversationDeletion {
 
   private retireExternalRetries(id: SessionId): void {
     // Keep only the scoped key. An empty result marks an accepted request whose content was erased.
-    // What the canvas items refer to stays on the canvas, so a repeated command must not run again.
+    // Its items leave the canvas, and a repeated command must not bring them back or act on others.
     this.db
       .query(
         `UPDATE idempotency SET fingerprint='', result='' WHERE substr(scope,1,10)='["canvas",'

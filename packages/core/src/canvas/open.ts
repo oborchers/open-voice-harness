@@ -5,7 +5,7 @@ import { coveredBy, raise, rectOf, shownOn } from './layers';
 import { freePlace, type Wanted } from './placement';
 
 /** The size of a window that never had one, in cells. The screen may then fit it to its content. */
-const sizes: Record<CanvasItem['kind'], Size> = {
+export const sizes: Record<CanvasItem['kind'], Size> = {
   decision: { w: 24, h: 18 },
   series: { w: 24, h: 20 },
   document: { w: 36, h: 32 },
@@ -22,6 +22,8 @@ export interface Opening {
   user: boolean;
   /** The window that the user works with. It never moves to make room. */
   active?: string | undefined;
+  /** Windows that are opened in the same command. They make no room for each other. */
+  together: readonly Item[];
 }
 
 const taken = (items: readonly Item[], without: readonly Item[]) =>
@@ -30,9 +32,10 @@ const taken = (items: readonly Item[], without: readonly Item[]) =>
     .flatMap((item) => rectOf(item, 'desk') ?? []);
 
 /** Puts the longest unused windows into the shelf until there is room for the wanted one. */
-function makeRoom({ items, target, active }: Opening, wanted: Wanted) {
+function makeRoom({ items, target, active, together }: Opening, wanted: Wanted) {
   const candidates = shownOn(items, 'desk')
-    .filter((item) => item !== target && !item.pinned && item.id !== active)
+    .filter((item) => item !== target && !together.includes(item))
+    .filter((item) => !item.pinned && item.id !== active)
     .sort((a, b) => a.usedAt.localeCompare(b.usedAt) || (a.number ?? 0) - (b.number ?? 0));
   const removed: Item[] = [target];
   for (const candidate of candidates) {
