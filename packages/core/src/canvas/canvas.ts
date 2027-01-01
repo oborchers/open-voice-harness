@@ -72,13 +72,21 @@ export class Canvas {
    * What replaces something takes over its number and place. A closed one is forgotten, so that no
    * undo brings the old one back.
    */
-  replace(folder: string, from: string, to: string): void {
+  replace(folder: string, sender: CanvasSender, from: string, to: string): void {
     this.ports.transaction(() => {
-      const id = renameItem(this.ports.db, folder, from, to);
-      if (id)
-        this.ports.announce(folder, 'canvas.changed', [id], {
-          seq: latestSeq(this.ports.db, folder),
+      const item = loadItems(this.ports.db, folder).find((one) => one.ref === from);
+      if (item) {
+        renameItem(this.ports.db, folder, from, to);
+        const { principal, name = principal } = sender;
+        // Logged as an arrival: a list with since names the item, and no undo takes it back.
+        this.record(folder, [item.id], {
+          time: this.ports.clock.now(),
+          author: { principal, name, user: false },
+          action: 'receive',
+          input: { ref: to },
+          changes: [{ item: item.id, property: 'on_canvas', from: item.state, to: item.state }],
         });
+      }
       this.release(folder, from);
     });
   }

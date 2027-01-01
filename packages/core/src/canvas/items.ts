@@ -106,18 +106,12 @@ export function itemNumber(db: DatabasePort, folder: string, ref: string): numbe
 }
 
 /** Points the item of one reference at another, which keeps its number and place. */
-export function renameItem(
-  db: DatabasePort,
-  folder: string,
-  from: string,
-  to: string,
-): CanvasItemId | undefined {
-  const found = db
-    .query(
-      'UPDATE canvas_items SET ref=?3 WHERE folder=?1 AND ref=?2 AND released_at IS NULL RETURNING id',
-    )
-    .get(folder, from, to) as { id: CanvasItemId } | null;
-  return found?.id;
+export function renameItem(db: DatabasePort, folder: string, from: string, to: string): void {
+  db.query('UPDATE canvas_items SET ref=?3 WHERE folder=?1 AND ref=?2 AND released_at IS NULL').run(
+    folder,
+    from,
+    to,
+  );
 }
 
 /** Releases everything that names a reference. Says which items were still there. */

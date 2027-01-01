@@ -170,7 +170,12 @@ test('a new edition takes the number and place of the old one, and finishing rem
   expect(placed).toMatchObject({ kind: 'document', title: brief.title, sender: 'chief' });
   run({ action: 'move', item: placed.number!, x: 40, y: 20 }, user);
   const where = rect(item(first.id));
+  const { seq } = run({ action: 'list' }, user);
   const second = put(next);
+  // A reader that only asks for what others changed learns of the new issue.
+  expect(run({ action: 'list', since: seq }, user).items.map(({ ref }) => ref)).toEqual([
+    second.id,
+  ]);
   expect(second.number).toBe(placed.number);
   expect(rect(item(second.id))).toEqual(where);
   expect(desk(item(second.id))).toBeDefined();

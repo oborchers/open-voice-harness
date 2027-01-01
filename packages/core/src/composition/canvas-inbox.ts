@@ -48,8 +48,9 @@ export function documentPublished(
   replaced: string | undefined,
   receiving: boolean,
 ): void {
-  if (replaced) canvas.replace(folder, replaced, id);
-  if (receiving) canvas.receive(folder, { principal, name: sender }, id);
+  const from = { principal, name: sender };
+  if (replaced) canvas.replace(folder, from, replaced, id);
+  if (receiving) canvas.receive(folder, from, id);
 }
 
 /** A decision in one of these states asks for nothing any more. */
