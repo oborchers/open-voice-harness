@@ -78,9 +78,9 @@ export const canvasTools = [
         ref: {
           type: 'string',
           description:
-            'With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.',
+            'With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.',
           minLength: 1,
-          maxLength: 200,
+          maxLength: 401,
         },
         beside: {
           description:

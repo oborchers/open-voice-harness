@@ -28,7 +28,8 @@ const queries = {
 } as const;
 
 const series = `SELECT json_extract(value,'$.content.series.title') AS title, sender
-  FROM decisions WHERE folder=?1 AND series_key=?2 ORDER BY updated_at DESC LIMIT 1`;
+  FROM decisions WHERE folder=?1 AND series_key || coalesce('#' || series_edition,'')=?2
+  ORDER BY updated_at DESC LIMIT 1`;
 
 /** What a reference of the canvas names: a fixed window, a text, a decision, a sheet or a series. */
 export function canvasSubject(

@@ -108,12 +108,26 @@ test('the decisions of a series are one item until the last of them is finished'
   const series = { key: 'mails', edition: '1', title: 'Mails' };
   const first = put({ key: 'a', series }).id;
   const second = put({ key: 'b', question: 'Send the second?', series }).id;
-  expect(items()).toMatchObject([{ ref: 'mails', kind: 'series', title: 'Mails', number: 1 }]);
+  expect(items()).toMatchObject([{ ref: 'mails#1', kind: 'series', title: 'Mails', number: 1 }]);
   answer(first);
   report(first, 'done');
   expect(items()).toHaveLength(1);
   report(second, 'closed', { reason: 'withdrawn' });
   expect(items()).toEqual([]);
+});
+
+test('each edition of a series is its own item and leaves on its own', () => {
+  const { put, answer, report, shown } = asked();
+  const edition = (day: string) => ({ key: 'mails', edition: day, title: 'Mails' });
+  put({ key: 'a', series: edition('Monday') });
+  const later = put({ key: 'b', question: 'Send today?', series: edition('Tuesday') }).id;
+  expect(shown()).toEqual([
+    ['mails#Monday', false],
+    ['mails#Tuesday', false],
+  ]);
+  answer(later);
+  report(later, 'done');
+  expect(shown()).toEqual([['mails#Monday', false]]);
 });
 
 test('a decision that moves out of its series leaves the series behind', () => {

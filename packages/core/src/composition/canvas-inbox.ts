@@ -41,8 +41,11 @@ export function artifactStored(
 /** A decision in one of these states asks for nothing any more. */
 const finished: readonly DecisionState[] = ['done', 'failed', 'closed'];
 
-/** The decisions of a series are one item under the key of the series. */
-const refOf = ({ id, value }: DecisionRow): string => value.content.series?.key ?? id;
+/** The decisions of one edition of a series are one item. */
+const refOf = ({ id, value }: DecisionRow): string => {
+  const { series } = value.content;
+  return series ? `${series.key}#${series.edition}` : id;
+};
 
 /**
  * Whether the decision newly wants the user: it is new, asks another question, is open again or
@@ -59,7 +62,8 @@ const asksAgain = (prior: DecisionRow | undefined, next: DecisionRow): boolean =
 function settle({ db, canvas }: Inbox, folder: string, ref: string): void {
   const waiting = db
     .query(
-      `SELECT 1 FROM decisions WHERE folder=? AND coalesce(series_key,id)=?
+      `SELECT 1 FROM decisions
+      WHERE folder=? AND coalesce(series_key || coalesce('#' || series_edition,''),id)=?
       AND state NOT IN (SELECT value FROM json_each(?))`,
     )
     .get(folder, ref, JSON.stringify(finished));

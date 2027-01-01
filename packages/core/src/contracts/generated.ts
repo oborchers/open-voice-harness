@@ -8117,7 +8117,7 @@ export interface CanvasCommand {
    */
   name?: string;
   /**
-   * With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.
+   * With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.
    */
   ref?: string;
   /**
@@ -8282,7 +8282,7 @@ export interface CanvasItem {
    */
   name?: string;
   /**
-   * dec_, doc_ or art_ ID, series key or fixed name of what the item shows.
+   * dec_, doc_ or art_ ID, series as key#edition or fixed name of what the item shows.
    */
   ref: string;
   kind: "decision" | "series" | "document" | "artifact" | "window";

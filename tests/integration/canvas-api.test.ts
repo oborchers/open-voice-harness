@@ -63,6 +63,15 @@ test('a new artifact waits in the inbox, and a sender opens it over REST and clo
   expect((await post({ ...command, request_id: 'other' }, 'open-2')).status).toBe(400);
   expect((await post({ action: 'move' }, 'move-1')).status).toBe(400);
 
+  // Over MCP a used key is a refusal that the agent reads, not a fault of the protocol.
+  const keyed = { action: 'list', request_id: 'unused' };
+  expect((await tool('canvas', keyed)).isError).toBe(false);
+  await tool('canvas', { action: 'open', item: 1, request_id: 'open-mcp' });
+  expect(await tool('canvas', { action: 'close', item: 1, request_id: 'open-mcp' })).toMatchObject({
+    isError: true,
+    structuredContent: { error: 'Idempotency key reused for a different request' },
+  });
+
   // The user sees who changed what; the command of the sender is not the user's own.
   const seen = await read('/v1/canvas?since=0&class=desk');
   expect(seen.changes?.map(({ action, author }) => [action, author])).toContainEqual([

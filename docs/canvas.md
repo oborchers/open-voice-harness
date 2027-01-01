@@ -12,11 +12,12 @@ conversations and restarts. Each item has a short number. The user and other pro
 number. No screen shows the canvas yet.
 
 A new artifact or decision waits in the **inbox** with a number, whoever created it. It stays there
-until someone opens it. The decisions of one series are one item. Open an item only when the user wanted to see it. Nothing on the canvas answers, approves,
+until someone opens it. The decisions of one edition of a series are one item, named `key#edition`.
+Open an item only when the user wanted to see it. Nothing on the canvas answers, approves,
 sends or deletes anything: `close` takes an item off and leaves a question open.
 
-A decision leaves the canvas by itself once it is `done`, `failed` or `closed`, a series once all of
-its decisions are. A decision that asks again comes back to the inbox: a new question, a report that
+A decision leaves the canvas by itself once it is `done`, `failed` or `closed`, an edition of a series
+once all of its decisions are. A decision that asks again comes back to the inbox: a new question, a report that
 opens it, or another answer after `done`.
 
 | MCP tool `canvas`           | REST                       |

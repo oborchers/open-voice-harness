@@ -1,3 +1,4 @@
+import { Conflict } from '@ovh/core';
 import { InputError } from '@ovh/core/contracts';
 import { runCanvas, type CanvasDesk } from './canvas-api';
 import { reply } from './mcp-artifacts';
@@ -13,7 +14,9 @@ export function callCanvasTool(
     const source = { ...author, user: false };
     return reply(runCanvas(desk, source, object(params['arguments']), key));
   } catch (error) {
-    if (error instanceof InputError) return reply({ error: error.message }, true);
+    // A used retry key reads like any other refusal, not like a fault of the protocol.
+    if (error instanceof InputError || error instanceof Conflict)
+      return reply({ error: error.message }, true);
     throw error;
   }
 }
