@@ -176,7 +176,7 @@ function events(db: Database) {
         db
           .query(
             `SELECT id FROM records WHERE kind='call'
-              AND json_extract(value,'$.data.name') NOT IN ('status','conversation_updates')
+              AND json_extract(value,'$.data.name') NOT IN ('status','conversation_updates','recall')
             ORDER BY rowid DESC LIMIT ?`,
           )
           .all(limit) as { id: string }[]

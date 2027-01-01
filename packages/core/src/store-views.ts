@@ -1,8 +1,8 @@
-import type { Clock, DatabasePort, Digest } from './contracts';
+import type { Clock, DatabasePort, Digest, RecallIndex } from './contracts';
 import { ConversationDeletion } from './conversation-deletion';
 import type { Kernel } from './kernel';
 import { Conversations } from './conversation';
-import { InboxRows, type ReadStateStorePort } from './inbox';
+import { InboxRows, Recall, type ReadStateStorePort } from './inbox';
 import { ModelHistory, MessageRouting, acceptRetrievedMessages } from './message';
 import { ToolCallQueries } from './tool-call';
 import { VoiceState } from './call';
@@ -21,6 +21,7 @@ export function storeViews(
     | 'removeSession'
   >,
   store: ReadStateStorePort & Parameters<typeof acceptRetrievedMessages>[0],
+  recallIndex?: () => RecallIndex,
 ) {
   const inbox = new InboxRows(db, store, (ids, time) => acceptRetrievedMessages(store, ids, time));
   const modelHistory = new ModelHistory(db, digest, clock);
@@ -32,6 +33,17 @@ export function storeViews(
     unused: deletion.unused.bind(deletion),
     remove: deletion.remove.bind(deletion),
     inbox,
+    // Without an index nothing can be searched by words.
+    recall:
+      recallIndex &&
+      new Recall(
+        {
+          db,
+          conversations: conversation,
+          matchRecords: (id, predicate) => records.matchRecords(id, predicate),
+        },
+        recallIndex,
+      ),
     modelHistory,
     voiceHistory: modelHistory.voiceHistory.bind(modelHistory),
     hasOwner: messageRouting.hasOwner.bind(messageRouting),

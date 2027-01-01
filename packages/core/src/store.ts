@@ -11,6 +11,7 @@ import { parseId, type RuntimeFailure } from './contracts';
 import type {
   Artifact,
   AttachmentId,
+  RecallIndex,
   Call,
   Attempt,
   Message,
@@ -56,6 +57,8 @@ interface StoreOptions {
   fileKind?: FileKind | undefined;
   /** Removes the bytes and the extracted text of a file for good. */
   removeFile?: ((session: SessionId, id: AttachmentId) => void) | undefined;
+  /** The word index for recall, built in memory on its first search. */
+  recallIndex?: (() => RecallIndex) | undefined;
 }
 
 export class Store {
@@ -93,7 +96,7 @@ export class Store {
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
-    const views = storeViews(db, clock, options.digest, this.kernel, this);
+    const views = storeViews(db, clock, options.digest, this.kernel, this, options.recallIndex);
     this.conversations = views.conversations;
     this.inbox = views.inbox;
     this.modelHistory = views.modelHistory;

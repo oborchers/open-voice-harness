@@ -305,7 +305,7 @@ function occurrences(events: readonly Event[]): Occurrence[] {
 function work(source: CallSource, events: readonly Event[]): CallWork[] {
   return events.filter(is('tool.requested')).flatMap((event) => {
     const { id, name } = fields(event.data);
-    if (name === 'status' || name === 'conversation_updates') return [];
+    if (['status', 'conversation_updates', 'recall'].includes(String(name))) return [];
     const record = source.record(String(id));
     const data = fields(record?.data);
     if (!record || !String(data['scope']).startsWith('live:')) return [];

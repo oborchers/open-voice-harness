@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Ask what you talked about before
+
+- In a call or in a typed message you can now ask what you discussed or wrote earlier, such as "What did we say about the trade fair stand?". The model searches the earlier conversations and shown texts of the working folder with the new tool `recall`, by a few words and optionally a time span. When nothing fits, it should say so. Files, task results and notices are not searched; the inbox stays with `status`.
+- The index stays in memory and is built again after a restart. Nothing new is stored, and no database step is needed.
+- A `profile.tools.enabled` list that names `status` or `recall` offers the tool.
+
 ### A typed question in a call uses no needless tool
 
 - GPT-Live answered a simple typed question, such as a sum, sometimes only after an unneeded tool call. The rule that already held for spoken words now holds for typed ones too.
