@@ -14,6 +14,7 @@ import {
   createOwnedRuntime,
 } from '../../packages/server/src/bootstrap/runtime/owned-runtime';
 import { serverApi } from '../../packages/server/src/bootstrap/runtime/server-api';
+import { canvasPreview } from '../../packages/server/src/platform/canvas-preview';
 import { digest, identity } from '../../packages/server/src/platform/runtime';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { harness } from './helpers';
@@ -129,6 +130,7 @@ test('server settings audit the initial conversation without a voice runtime and
       preferredAgent: { name: null },
       mcpConnections: workspaceMcpConnections(loaded),
       hasProgram: () => false,
+      canvas: canvasPreview(loaded.home),
     },
     { loaded, state, registry, browserAuth: undefined, origins: new Set() },
     holder,

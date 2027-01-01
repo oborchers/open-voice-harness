@@ -39,6 +39,8 @@ test('settings routes use their documented method and path', async () => {
   await api.secrets();
   await api.callLimits();
   await api.saveCallLimits({});
+  await api.canvasPreview();
+  await api.saveCanvasPreview({ enabled: false });
   await api.updateSettings();
   await api.saveUpdateSettings({} as never);
   await api.updateNotice();
@@ -69,6 +71,8 @@ test('settings routes use their documented method and path', async () => {
     'GET /v1/settings/secrets',
     'GET /v1/settings/call-limits',
     'PUT /v1/settings/call-limits',
+    'GET /v1/settings/canvas',
+    'PUT /v1/settings/canvas',
     'GET /v1/settings/updates',
     'PUT /v1/settings/updates',
     'GET /v1/settings/updates/notice',

@@ -21,6 +21,7 @@ import { telemetryEndpoint } from '../platform/telemetry';
 import { activation } from './runtime/assembly';
 import { createVoiceCache } from './live-voices';
 import { serverApi } from './runtime/server-api';
+import { canvasPreview } from '../platform/canvas-preview';
 import { runtimeState } from './runtime/state';
 import { runtimeView } from './runtime/view';
 
@@ -66,6 +67,7 @@ function startLocked(
     hearingCapture,
     preferredAgent,
     mcpConnections: workspaceMcpConnections(loaded),
+    canvas: canvasPreview(loaded.home),
   };
   const prepare = activation({
     loaded,

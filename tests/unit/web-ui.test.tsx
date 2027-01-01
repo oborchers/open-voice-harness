@@ -5939,6 +5939,26 @@ test('Updates shows the running build during checks and saves the opt-out', asyn
   expect(checks).toBe(2);
 });
 
+test('Advanced shows the canvas preview as off and saves the switch', async () => {
+  const app = fakes();
+  const saved: boolean[] = [];
+  app.ports.api.saveCanvasPreview = ({ enabled }) =>
+    saved.push(enabled) === 1
+      ? Promise.reject(new Error('Save unavailable'))
+      : Promise.resolve({ enabled });
+  await settings(app);
+  await click('Advanced');
+  expect(page()).toContain('there is nothing to see');
+  const checkbox = activePanel().querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  expect(checkbox.checked).toBe(false);
+  await push(() => checkbox.click());
+  expect(page()).toContain('Canvas preview setting could not be saved.');
+  expect(checkbox.checked).toBe(false);
+  await push(() => checkbox.click());
+  expect(checkbox.checked).toBe(true);
+  expect(saved).toEqual([true, true]);
+});
+
 test.each(['capture', 'denial'] as const)(
   'Device ignores a late microphone %s after the user stops the check',
   async (outcome) => {

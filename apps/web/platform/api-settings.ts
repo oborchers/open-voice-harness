@@ -111,6 +111,8 @@ export function voiceSettingsApi(
   | 'liveVoices'
   | 'callLimits'
   | 'saveCallLimits'
+  | 'canvasPreview'
+  | 'saveCanvasPreview'
   | 'updateSettings'
   | 'saveUpdateSettings'
   | 'updateNotice'
@@ -118,6 +120,8 @@ export function voiceSettingsApi(
   return {
     callLimits: () => json('/v1/settings/call-limits'),
     saveCallLimits: (value) => json('/v1/settings/call-limits', 'PUT', value),
+    canvasPreview: () => json('/v1/settings/canvas'),
+    saveCanvasPreview: (value) => json('/v1/settings/canvas', 'PUT', value),
     updateSettings: () => json('/v1/settings/updates'),
     saveUpdateSettings: (value) => json('/v1/settings/updates', 'PUT', value),
     updateNotice: () => json('/v1/settings/updates/notice'),

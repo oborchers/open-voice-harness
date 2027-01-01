@@ -1,4 +1,5 @@
 import { version as buildVersion } from '../version';
+import { canvasOff, type CanvasGate } from '../platform/canvas-preview';
 import { allowedMcpTool } from './access';
 import { agentJobTools } from './generated/agent-job-tools';
 import { mailboxTools } from './generated/mailbox-tools';
@@ -52,6 +53,7 @@ export interface SharedTools {
   files?: ClientFiles;
   controlCall?: ControlCall;
   mailbox?: AgentMailbox | undefined;
+  canvas?: CanvasGate | undefined;
 }
 
 export class McpDispatch {
@@ -110,7 +112,10 @@ export class McpDispatch {
             inputSchema: tool.parameters,
           })) ?? [])
         : []),
-    ].filter((tool) => allowedMcpTool(tool.name, access));
+    ].filter((tool) => allowedMcpTool(tool.name, access) && this.offered(tool.name));
+  }
+  private offered(name: unknown): boolean {
+    return typeof name !== 'string' || this.shared.canvas?.offers(name) !== false;
   }
   private async taskCall(
     method: string,
@@ -139,6 +144,12 @@ export class McpDispatch {
     params: Record<string, unknown>,
     context: ToolContext,
   ): Promise<Record<string, unknown>> {
+    if (!this.offered(params['name']))
+      return complete({
+        content: [{ type: 'text', text: JSON.stringify(canvasOff) }],
+        structuredContent: canvasOff,
+        isError: true,
+      });
     if (!allowedMcpTool(params['name'], context.access)) {
       if (params['name'] === 'agent_submit') throw new JobAccessError(403);
       throw new McpError(-32602, 'Unknown tool');
