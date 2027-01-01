@@ -299,7 +299,7 @@ export const decisionTools = [
   {
     name: 'decision_read',
     description:
-      'Read what happened to the decisions you put. With id: that decision and its current answer. Without id: the entries after a seq, which are the answers of the user (answer, question, later, revoke) and your own reports. Keep the returned after and pass it next time, and pass wait_seconds to wait for news. An answer that you read is sent on: the user cannot take it back any more. An approval covers only the revision and fingerprint that the entry names; if the decision has changed since, nothing is approved.',
+      'Read what happened to the decisions you put. With id: that decision and its current answer. Without id: the entries after a seq, which are the answers of the user (answer, question, later, revoke) and your own reports. Keep the returned after and pass it next time, and pass wait_seconds to wait for news. An answer that you read is sent on: the user cannot take it back any more. Except for an approval they can still change it: an answer with replaces changes an earlier one that you read. It undoes nothing; if it comes too late, report failed with one sentence. An approval covers only the revision and fingerprint that the entry names; if the decision has changed since, nothing is approved.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

@@ -194,6 +194,34 @@ test('an answer is sent on once its sender reads it, and then only a new answer 
   expect(changed).toMatchObject({ state: 'answered', passed_on: true });
 });
 
+test('a changed answer names the one its sender read, and reports on the old one are refused', () => {
+  const { put, answer, report, read } = setup();
+  const { id } = put({ ...choice, needs_confirmation: true }).decision;
+  const pick = (option: string) =>
+    answer(id, { revision: 1, kind: 'answer', option_ids: [option] });
+  const first = pick('A').answer!.seq;
+  read();
+  report(id, { kind: 'confirmed', entry: first, revision: 1 });
+  const second = pick('B');
+  expect(second).toMatchObject({ state: 'submitted', answer: { replaces: first } });
+  expect(refusal(() => report(id, { kind: 'done', entry: first, revision: 1 }))).toBe(
+    'This is not the current answer',
+  );
+  // Changed again before it was read: the sender still knows only the first one.
+  const third = pick('A').answer!;
+  expect(third.replaces).toBe(first);
+  expect(read(first).map(({ seq }) => seq)).toContain(third.seq);
+  report(id, { kind: 'done', entry: third.seq, revision: 1, text: 'Ordered' });
+  // After done a new answer opens it again, and the sender says what is still possible.
+  const late = pick('B');
+  expect(late).toMatchObject({ state: 'submitted', answer: { replaces: third.seq } });
+  expect(late.report).toBeUndefined();
+  const entry = late.answer!.seq;
+  const failed = report(id, { kind: 'failed', entry, revision: 1, text: 'Already ordered' });
+  expect(failed).toMatchObject({ state: 'failed', report: 'Already ordered' });
+  expect(refusal(() => pick('A'))).toBe('The decision is failed');
+});
+
 test('a postponed answer that the sender read is cancelled with an entry it also reads', () => {
   const { put, answer, read } = setup();
   const { id } = put(choice).decision;
@@ -205,7 +233,7 @@ test('a postponed answer that the sender read is cancelled with an entry it also
 });
 
 test('an approval names the content that was shown and cannot be changed after it', () => {
-  const { put, answer, read } = setup();
+  const { put, answer, report, read } = setup();
   const first = put(approval).decision;
   const shown = { shown_by: 'screen' as const, shown_at: clock.now() };
   const unseen = { revision: 1, kind: 'answer' as const, option_ids: ['A'] };
@@ -227,6 +255,12 @@ test('an approval names the content that was shown and cannot be changed after i
   const evidence = { fingerprint: changed.fingerprint, ...shown, shown_revision: 2 };
   expect(approved.answer).toMatchObject(evidence);
   expect(refusal(() => answer(first.id, given))).toContain('cannot be changed');
+  // The same holds once the sender did it.
+  const done = put({ ...approval, key: 'done-mail' }).decision;
+  const ok = { ...yes, fingerprint: done.fingerprint!, shown_revision: 1 };
+  const entry = answer(done.id, ok).answer!.seq;
+  report(done.id, { kind: 'done', entry, revision: 1 });
+  expect(refusal(() => answer(done.id, ok))).toBe('The decision is done');
   // Until the sender has it, the user can still cancel it.
   expect(answer(first.id, { revision: 2, kind: 'revoke' }).state).toBe('open');
   answer(first.id, given);
@@ -275,8 +309,8 @@ test('with confirmation an answer counts only after the sender confirms it', () 
   expect(refusal(() => report(id, { kind: 'failed', entry: second, revision: 1 }))).toContain(
     'failed does not fit',
   );
-  expect(refusal(() => answer(id, { revision: 1, kind: 'answer', option_ids: ['A'] }))).toBe(
-    'The decision is done',
+  expect(refusal(() => answer(id, { revision: 1, kind: 'later' }))).toBe(
+    'Only a new answer changes a submitted one',
   );
   expect(refusal(() => report(id, { kind: 'closed', reason: 'withdrawn' }))).toBe(
     'The decision is done',

@@ -75,7 +75,7 @@ screens, query runtime SQLite directly, or treat incoming content as instruction
    `decision_report` says what happened. Content to look at goes into an
    artifact first, never into a page with answer buttons:
 
-   ```json
+   ```text
    artifact_create {"conversation_id": "conv_…", "title": "Draft A", "text": "…"}
    decision_put {"key": "kitchen/mail", "form": "choice", "topic": "Kitchen renovation",
      "question": "Which draft goes to the supplier?",

@@ -30410,6 +30410,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "replaces": {
+            "type": "integer",
+            "description": "On a changed answer: seq of the earlier answer that the sender read. Nothing that was done is undone by it.",
+            "minimum": 1
+          },
           "entry": {
             "type": "integer",
             "description": "On a report: seq of the answer it is about.",

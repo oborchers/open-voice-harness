@@ -9264,6 +9264,10 @@ export interface DecisionEntry {
   shown_revision?: number;
   shown_at?: string;
   /**
+   * On a changed answer: seq of the earlier answer that the sender read. Nothing that was done is undone by it.
+   */
+  replaces?: number;
+  /**
    * On a report: seq of the answer it is about.
    */
   entry?: number;
@@ -9474,6 +9478,10 @@ export interface DecisionEntry1 {
   shown_by?: "screen" | "read_aloud";
   shown_revision?: number;
   shown_at?: string;
+  /**
+   * On a changed answer: seq of the earlier answer that the sender read. Nothing that was done is undone by it.
+   */
+  replaces?: number;
   /**
    * On a report: seq of the answer it is about.
    */

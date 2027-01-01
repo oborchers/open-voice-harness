@@ -5,6 +5,8 @@ import { checkAnswer, stable } from './rules';
 
 const waiting: DecisionState[] = ['open', 'clarifying'];
 const submitted: DecisionState[] = ['submitted', 'answered'];
+/** An approval is final once submitted. Every other answer can be changed, also when done. */
+const changeable: DecisionState[] = [...submitted, 'done'];
 
 function refuse(storage: DecisionStorage, row: DecisionRow, message: string): never {
   throw new DecisionRefused(message, storage.view(row));
@@ -15,7 +17,8 @@ function admit(storage: DecisionStorage, row: DecisionRow, input: DecisionAnswer
   const { form } = row.value.content;
   if (input.revision !== row.revision) refuse(storage, row, 'The question has changed');
   if (waiting.includes(row.state)) return;
-  if (!submitted.includes(row.state)) refuse(storage, row, `The decision is ${row.state}`);
+  const open = form === 'approval' ? submitted : changeable;
+  if (!open.includes(row.state)) refuse(storage, row, `The decision is ${row.state}`);
   if (input.kind === 'revoke') return;
   if (form === 'approval') refuse(storage, row, 'A submitted approval cannot be changed');
   if (input.kind !== 'answer') refuse(storage, row, 'Only a new answer changes a submitted one');
@@ -77,14 +80,28 @@ function submit(storage: DecisionStorage, row: DecisionRow, input: DecisionAnswe
   const approving = input.kind === 'answer' && content.form === 'approval';
   if (approving && input.fingerprint !== storage.fingerprint(content))
     refuse(storage, row, 'The content to approve has changed');
+  const replaces = replaced(storage, row, input);
   storage.drop(row);
-  const answer = storage.records.append(row, storage.now(), entryOf(storage, row, input));
+  const answer = storage.records.append(row, storage.now(), {
+    ...entryOf(storage, row, input),
+    ...(replaces ? { replaces } : {}),
+  });
   return storage.save({
     ...without(row, 'snoozedUntil'),
     state: nextState(row, input.kind),
     ...(input.kind === 'later' && input.until ? { snoozedUntil: input.until } : {}),
-    value: { ...row.value, answer },
+    // A report on the answer before says nothing about this one.
+    value: { ...without(row.value, 'report'), answer },
   });
+}
+
+/** The answer that the sender knows and that this one changes. */
+function replaced(storage: DecisionStorage, row: DecisionRow, input: DecisionAnswer) {
+  const { answer } = row.value;
+  if (input.kind !== 'answer' || answer === undefined) return;
+  const before = storage.records.entry(answer);
+  if (before?.kind !== 'answer') return;
+  return before.read ? before.seq : before.replaces;
 }
 
 /** The answer of the user, who alone answers. */

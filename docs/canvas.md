@@ -24,7 +24,8 @@ create the drafts with `artifact_create` and put a decision whose options name t
 | none                         | `POST /v1/decisions/{id}/answer` | User         |
 
 A sender uses its agent token, as for a notice. It reads, changes and reports only the decisions
-that it put itself. An MCP client without a token on this computer counts as one sender.
+that it put itself, which holds across a rotation of the token but not for a newly created one. An MCP
+client without a token on this computer counts as one sender.
 
 ## Put a decision
 
@@ -107,6 +108,12 @@ The log also holds your reports.
 **Sent on.** Once a sender reads an answer, the decision shows `passed_on: true` and nobody can take
 that answer back. Before that, the user can cancel it or choose again, and a cancelled or replaced
 answer never reaches you. The user reading their own decisions sends nothing on.
+
+**Changing an answer.** Except for an approval, the user can still answer anew after that, also when
+the decision is `done`, but not once it is `failed` or `closed`. The new `answer` has a higher `seq`
+and `replaces`, the `seq` of the answer you read. The decision is `submitted` or `answered` again,
+and a report on the old `seq` gets a 409. A changed answer undoes nothing that is done: when it is
+too late, report `failed` and say so in one sentence.
 
 ## Report
 
