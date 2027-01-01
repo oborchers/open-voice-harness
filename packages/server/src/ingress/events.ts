@@ -3,7 +3,8 @@ import type { EffectiveConfig, Scheduler } from '@ovh/core/contracts';
 import { principal, type RequestIdentity } from './credentials';
 import { CursorExpired, ownsResource } from '@ovh/core';
 import type { EventScope, Store } from '@ovh/core';
-import { textPage, type Event, type JsonValue, type SessionId } from '@ovh/core/contracts';
+import { textPage, type Event, type FolderEvent } from '@ovh/core/contracts';
+import type { JsonValue, SessionId } from '@ovh/core/contracts';
 
 interface StreamOptions {
   limit?: number;
@@ -59,7 +60,7 @@ function project(event: Event, own: NonNullable<EventScope['own']>): Event | und
     };
 }
 
-function eventFrame(event: Event): string {
+function eventFrame(event: Event | FolderEvent): string {
   return `id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
@@ -143,12 +144,16 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
   let closed = false;
   const waiter = wakeable();
   const unsubscribe = store.subscribe(waiter.wake);
+  const unsubscribeFolder = options.scope?.folderEvents
+    ? store.workspace.subscribe(waiter.wake)
+    : undefined;
   let unwatch: (() => void) | undefined;
   let abort: (() => void) | undefined;
   const cleanup = () => {
     if (closed) return;
     closed = true;
     unsubscribe();
+    unsubscribeFolder?.();
     unwatch?.();
     if (abort) signal.removeEventListener('abort', abort);
     waiter.wake();
@@ -157,14 +162,15 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
     closed: () => closed,
     read() {
       for (;;) {
-        const event = store.events(cursor, 1, session(), options.scope)[0];
+        const event = store.workspace.feed(cursor, 1, session(), options.scope)[0];
         if (!event) {
           cursor = store.watermark();
           return;
         }
         cursor = event.seq;
         const own = options.scope?.own;
-        const visible = own ? project(event, own) : event;
+        // A scope of the sender's own records takes no folder events, so each one is projected.
+        const visible = own && 'sessionId' in event ? project(event, own) : event;
         if (visible) return eventFrame(visible);
       }
     },
@@ -241,7 +247,7 @@ export function readEvents(
     scope: {
       folder,
       ...(options.conversations && identity.kind === 'operator'
-        ? { conversations: true, inbox: true }
+        ? { conversations: true, inbox: true, folderEvents: true }
         : {}),
       ...(own ? { own } : {}),
     },

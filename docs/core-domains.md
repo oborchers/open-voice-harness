@@ -23,6 +23,8 @@ composition. `agent-task` and `tool-call` are separate domains at rank 5.
 | 3    | call                         | Call, Connection, recovery and generations: `voice_state`, `conversation_calls`, `conversation_call_gaps`. Owns the meaning of generation counters in `sessions`.                                                                                                                                                                                     |
 | 3    | artifact                     | Texts and files shown beside a conversation, at most one open: `art_` records.                                                                                                                                                                                                                                                                        |
 | 4    | request                      | Open requests, answers and Approval: `req_` records and `approval_modes`.                                                                                                                                                                                                                                                                             |
+| 4    | decision                     | Decisions, their answers and senders: `senders`, `decisions`, `decision_entries`.                                                                                                                                                                                                                                                                     |
+| 5    | canvas                       | Items, arrangement, command log and sheets: `canvas_items`, `canvas_views`, `canvas_commands`, `documents`.                                                                                                                                                                                                                                           |
 | 5    | agent-task                   | Agent task and Result: `task_` records, `acp_output`, `acp_output_text`, `acp_result_files`.                                                                                                                                                                                                                                                          |
 | 5    | tool-call                    | Tool call, remote Model Context Protocol (MCP) tasks and effect execution: `call_` records and `hosted_results`.                                                                                                                                                                                                                                      |
 | 6    | message                      | Notice, Question, Delivery attempt, relevance, forwarding and routing queries: `msg_` and `att_` records.                                                                                                                                                                                                                                             |
@@ -63,16 +65,16 @@ including Store and composition, import through that entry. An owner may import
 its own private modules directly. Tests outside core may inspect private modules.
 Cross-package code uses package exports.
 
-| Owner                                 | Paths relative to `packages/core/src`                                                                                                                                                                                     |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel                                | `kernel/`, `backend-contracts.ts`, `deleted-file.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts` |
-| contracts                             | `contracts/`                                                                                                                                                                                                              |
-| generated                             | `generated/`                                                                                                                                                                                                              |
-| schema                                | `migrations/`                                                                                                                                                                                                             |
-| usage, access, settings, diagnostics  | Each owner's named folder                                                                                                                                                                                                 |
-| conversation, call, artifact, request | Each owner's named folder                                                                                                                                                                                                 |
-| agent-task, tool-call, message, inbox | Each owner's named folder                                                                                                                                                                                                 |
-| composition                           | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`                              |
+| Owner                                           | Paths relative to `packages/core/src`                                                                                                                                                              |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| kernel                                          | `kernel/`, `backend-contracts.ts`, `deleted-file.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `result-images.ts`, `sqlite-schema.ts`, `validation.ts` |
+| contracts                                       | `contracts/`                                                                                                                                                                                       |
+| generated                                       | `generated/`                                                                                                                                                                                       |
+| schema                                          | `migrations/`                                                                                                                                                                                      |
+| usage, access, settings, diagnostics            | Each owner's named folder                                                                                                                                                                          |
+| conversation, call, artifact, request, decision | Each owner's named folder                                                                                                                                                                          |
+| canvas, agent-task, tool-call, message, inbox   | Each owner's named folder                                                                                                                                                                          |
+| composition                                     | `composition/`, `index.ts`, `store.ts`, `store-views.ts`, `conversation-deletion.ts`, `artifact-deletion.ts`, `file-deletion.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`       |
 
 Folders include files recursively, including declarations. Unknown folders and
 zero or multiple module assignments fail. Contracts, generated validation and
@@ -80,6 +82,10 @@ schema are infrastructure roles rather than domain entry points.
 
 `migrations/021.ts` creates the complete baseline schema. Later steps follow it
 from 022. Keep published steps stable.
+
+The event log holds events of a session and, with `folder` instead of
+`session_id`, events of the working folder itself. Only the kernel's `feed` returns
+both; `events` returns session events.
 
 ## Ports, composition and writes
 

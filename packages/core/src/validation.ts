@@ -7,6 +7,7 @@ import type {
   RuntimeConfig,
   ConnectionRequest,
   Event,
+  FolderEvent,
   ExternalInput,
   Record,
   Session,
@@ -76,6 +77,8 @@ export const parseMcpSelectionInput = (value: unknown) =>
 export const parseMcpConnectionPreferences = (value: unknown) =>
   assertValid(validators.McpConnectionPreferences, value, 'saved MCP connections');
 export const parseEvent = (value: unknown): Event => assertValid(validators.Event, value, 'event');
+export const parseFolderEvent = (value: unknown): FolderEvent =>
+  assertValid(validators.FolderEvent, value, 'folder event');
 export const parseSession = (value: unknown): Session =>
   assertValid(validators.Session, value, 'session');
 export const parseRecord = (value: unknown): Record =>

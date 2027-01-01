@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Storage for decisions and the canvas
+
+- The database gains the tables and events for the coming canvas. Nothing of it shows yet, and no route or tool uses it.
+- **The first start upgrades the database and older versions cannot open it afterwards.** OVH saves a copy in `<database>.backups` first. To go back, stop OVH and restore that copy.
+
 ### A typed question in a call uses no needless tool
 
 - GPT-Live answered a simple typed question, such as a sum, sometimes only after an unneeded tool call. The rule that already held for spoken words now holds for typed ones too.

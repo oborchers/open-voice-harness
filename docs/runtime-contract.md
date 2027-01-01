@@ -1195,6 +1195,11 @@ local agent tokens receive only updates for their own messages and submitted
 tasks. Both replay and live updates use that projection. Task events carry an
 output excerpt. Retrieve the full output through the paginated result endpoint.
 
+Changes of the working folder itself, which no conversation owns, are `FolderEvent`s:
+`decision.changed`, `canvas.changed`, `canvas.present` and `senders.changed`. They have a
+`folder` instead of a `sessionId` and share the sequence with all other events. Only the
+signed-in user of the browser receives them on `/v1/events`.
+
 After 410, a browser loads a fresh snapshot. An agent opens a stream without a
 cursor, then retrieves its known message and job IDs through their direct
 endpoints. Use the stream to reconcile changes during those lookups. The browser

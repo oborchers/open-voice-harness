@@ -1,4 +1,5 @@
 import { migration21 } from './021';
+import { migration22 } from './022';
 import type { DatabasePort } from '../contracts';
 
 export interface Migration {
@@ -9,4 +10,4 @@ export interface Migration {
 
 // The first step creates the whole schema at its version. Published steps are immutable.
 // Append the next numbered module here, one version above the last.
-export const migrations: readonly Migration[] = [migration21];
+export const migrations: readonly Migration[] = [migration21, migration22];
