@@ -94,7 +94,6 @@ test.each<[string, Record<string, unknown>]>([
   ['approval belongs to the form approval', { form: 'approval' }],
   ['approval belongs to the form approval', { approval: approval.approval! }],
   ['at least two options', { ...approval, options: [{ id: 'A', label: 'Send' }] }],
-  ['recommended names one of the options', { recommended: 'C' }],
 ])('a decision that lacks what its form needs is rejected: %s', (message, change) => {
   const { put } = setup();
   expect(() => put({ ...choice, ...change })).toThrow(message);

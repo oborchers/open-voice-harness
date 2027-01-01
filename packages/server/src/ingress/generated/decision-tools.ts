@@ -117,8 +117,7 @@ export const decisionTools = [
         recommended: {
           type: 'string',
           description:
-            'The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. Omit unless you recommend exactly one option.',
-          pattern: '^[A-T]$',
+            'The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option.',
         },
         refs: {
           type: 'array',
@@ -230,21 +229,13 @@ export const decisionTools = [
                   label: {
                     type: 'string',
                     description: 'What the value is, such as Amount, IBAN or Time.',
-                    minLength: 1,
-                    maxLength: 100,
                   },
-                  value: {
-                    type: 'string',
-                    description: 'The value as it is used.',
-                    minLength: 1,
-                    maxLength: 500,
-                  },
+                  value: { type: 'string', description: 'The value as it is used.' },
                 },
                 required: ['label', 'value'],
               },
               description:
                 'Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.',
-              maxItems: 20,
             },
           },
           required: ['action', 'text'],

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Decision, DecisionOption } from '@ovh/core/contracts';
+import type { Decision, DecisionField, DecisionOption } from '@ovh/core/contracts';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { recommendedOption } from './model';
@@ -19,11 +19,13 @@ export interface FormProps {
 export const inputStyle =
   'w-full rounded-xl border border-line bg-raise px-3 py-2.5 text-base text-ink placeholder:text-muted';
 
-/** One option of the sender: its letter, its name and what it means. */
+/** One option of the sender: its name for the answer, its label and what it means. */
 function OptionText({ option, main }: { option: DecisionOption; main?: boolean }) {
   return (
     <>
-      <span className="w-5 shrink-0 font-semibold">{option.id}</span>
+      <span className="max-w-[35%] min-w-5 shrink-0 font-semibold break-words whitespace-normal">
+        {option.id}
+      </span>
       <span className="min-w-0 flex-1 text-left break-words whitespace-normal">
         {option.label}
         {main && <span className="sr-only"> (recommended)</span>}
@@ -42,11 +44,26 @@ function withNote(note: string): Answering {
   return { kind: 'answer', ...(text ? { text } : {}) };
 }
 
+/** What the fields hold now, and whether anything is in them. */
+function entered({ content }: Decision, draft: Draft) {
+  const fields: readonly DecisionField[] = content.fields ?? [];
+  const values = Object.fromEntries(
+    fields.map((field) => [field.id, draft.values[field.id] ?? field.value ?? '']),
+  );
+  return { values, filled: Object.values(values).some((text) => text.trim()) };
+}
+
+/** What an answer takes along besides what was chosen: the words and the filled fields. */
+function gathered(decision: Decision, draft: Draft): Answering {
+  const { values, filled } = entered(decision, draft);
+  return { ...withNote(draft.note), ...(filled ? { values } : {}) };
+}
+
 /** One tap on an option answers. An approval names the content that was shown. */
 function Options({ decision, draft, send, busy }: FormProps) {
   const { options = [], form } = decision.content;
   const answer = (id: string): Answering => ({
-    ...withNote(draft.note),
+    ...gathered(decision, draft),
     option_ids: [id],
     ...(form === 'approval' && decision.fingerprint ? { fingerprint: decision.fingerprint } : {}),
   });
@@ -108,52 +125,36 @@ function Several({ decision, draft, write, send, busy }: FormProps) {
       ))}
       <SendKey
         disabled={busy || (!picked.length && !draft.note.trim())}
-        onClick={() => send({ ...withNote(draft.note), option_ids: picked })}
+        onClick={() => send({ ...gathered(decision, draft), option_ids: picked })}
       />
     </>
   );
 }
 
-function Fields({ decision, draft, write, send, busy }: FormProps) {
+function Fields({ decision, draft, write }: FormProps) {
   const { fields = [] } = decision.content;
-  const value = (id: string, start = '') => draft.values[id] ?? start;
-  const values = Object.fromEntries(
-    fields.map((field) => [field.id, value(field.id, field.value)]),
-  );
-  const filled = Object.values(values).some((text) => text.trim());
-  return (
-    <>
-      {fields.map((field) => (
-        <label key={field.id} className="block text-sm font-medium">
-          {field.label}
-          {field.detail && <span className="block font-normal text-muted">{field.detail}</span>}
-          <textarea
-            rows={1}
-            className={`mt-1 field-sizing-content ${inputStyle}`}
-            value={values[field.id]}
-            onChange={(event) =>
-              write({
-                ...draft,
-                values: { ...draft.values, [field.id]: event.currentTarget.value },
-              })
-            }
-          />
-        </label>
-      ))}
-      <SendKey
-        disabled={busy || !filled}
-        onClick={() => send({ ...withNote(draft.note), values })}
+  const { values } = entered(decision, draft);
+  return fields.map((field) => (
+    <label key={field.id} className="block text-sm font-medium">
+      {field.label}
+      {field.detail && <span className="block font-normal text-muted">{field.detail}</span>}
+      <textarea
+        rows={1}
+        className={`mt-1 field-sizing-content ${inputStyle}`}
+        value={values[field.id]}
+        onChange={(event) =>
+          write({ ...draft, values: { ...draft.values, [field.id]: event.currentTarget.value } })
+        }
       />
-    </>
-  );
+    </label>
+  ));
 }
 
-/** What the form of the question asks for. */
-function Choices(props: FormProps) {
-  const { form, options } = props.decision.content;
+/** The keys that send, by what the question offers. */
+function Sending(props: FormProps) {
+  const { decision, draft, send, busy } = props;
+  const { form, options, fields } = decision.content;
   if (form === 'multiple') return <Several {...props} />;
-  if (form === 'fields') return <Fields {...props} />;
-  const { draft, send, busy } = props;
   if (options?.length)
     return (
       <>
@@ -161,9 +162,9 @@ function Choices(props: FormProps) {
         {/* A choice may also be answered in the user's own words. */}
         {form === 'choice' && draft.note.trim() && (
           <SendKey
-            variant={recommendedOption(props.decision.content) ? 'outline' : 'primary'}
+            variant={recommendedOption(decision.content) ? 'outline' : 'primary'}
             disabled={busy}
-            onClick={() => send(withNote(draft.note))}
+            onClick={() => send(gathered(decision, draft))}
           >
             Send the note without an option
           </SendKey>
@@ -171,22 +172,30 @@ function Choices(props: FormProps) {
       </>
     );
   const done = form === 'action';
+  const empty = fields?.length ? !entered(decision, draft).filled : !done && !draft.note.trim();
   return (
-    <SendKey
-      disabled={busy || (!done && !draft.note.trim())}
-      onClick={() => send(withNote(draft.note))}
-    >
+    <SendKey disabled={busy || empty} onClick={() => send(gathered(decision, draft))}>
       {done ? 'Mark as done' : 'Send answer'}
     </SendKey>
+  );
+}
+
+/** What the question asks for. It may offer options and fields at once. */
+function Choices(props: FormProps) {
+  return (
+    <>
+      <Fields {...props} />
+      <Sending {...props} />
+    </>
   );
 }
 
 /** The answer to a question, with words of the user beside it where they want to add some. */
 export function AnswerForm(props: FormProps) {
   const { decision, draft, write, adding: asked } = props;
-  const { form, options } = decision.content;
-  // Without options the words are the answer, so the field is there at once.
-  const needed = form === 'choice' && !options?.length;
+  const { form, options, fields } = decision.content;
+  // With nothing else to answer with, the words are the answer, so the field is there at once.
+  const needed = form === 'choice' && !options?.length && !fields?.length;
   const [added, setAdding] = useState(false);
   const shown = needed || added || asked || !!draft.note;
   return (

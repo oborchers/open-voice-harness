@@ -32,6 +32,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-message-tools': Record<string, { input: string; description: string }>;
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mailbox-tools': Record<string, { input: string; description: string }>;
+  'x-canvas-tools': Record<string, { input: string; description: string }>;
   'x-decision-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
@@ -174,6 +175,24 @@ await output(
     {
       ...(await resolveConfig('packages/server/src/ingress/generated/decision-tools.ts')),
       filepath: 'packages/server/src/ingress/generated/decision-tools.ts',
+    },
+  ),
+);
+await output(
+  'packages/server/src/ingress/generated/canvas-tools.ts',
+  await format(
+    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const canvasTools = ' +
+      JSON.stringify(
+        Object.entries(schema['x-canvas-tools']).map(([name, entry]) => ({
+          name,
+          description: entry.description,
+          inputSchema: messageSchema(schema.$defs[entry.input]),
+        })),
+      ) +
+      ';\n',
+    {
+      ...(await resolveConfig('packages/server/src/ingress/generated/canvas-tools.ts')),
+      filepath: 'packages/server/src/ingress/generated/canvas-tools.ts',
     },
   ),
 );

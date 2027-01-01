@@ -8117,7 +8117,7 @@ export interface CanvasCommand {
    */
   name?: string;
   /**
-   * With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.
+   * With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.
    */
   ref?: string;
   /**
@@ -8282,7 +8282,7 @@ export interface CanvasItem {
    */
   name?: string;
   /**
-   * dec_, doc_ or art_ ID, series key or fixed name of what the item shows.
+   * dec_, doc_ or art_ ID, series as key#edition or fixed name of what the item shows.
    */
   ref: string;
   kind: "decision" | "series" | "document" | "artifact" | "window";
@@ -8555,226 +8555,8 @@ export interface DecisionApproval {
   attachments?: ApprovalAttachment[];
   /**
    * Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.
-   *
-   * @maxItems 20
    */
-  details?:
-    | []
-    | [ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ];
+  details?: ApprovalDetail[];
 }
 /**
  * A question for the user that stays until it is answered or closed. Send content to look at as an artifact, never answer buttons inside a page.
@@ -9040,7 +8822,7 @@ export interface DecisionPut {
    */
   recommendation?: string;
   /**
-   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. Omit unless you recommend exactly one option.
+   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option.
    */
   recommended?: string;
   /**
@@ -9154,226 +8936,8 @@ export interface DecisionApproval1 {
   attachments?: ApprovalAttachment[];
   /**
    * Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.
-   *
-   * @maxItems 20
    */
-  details?:
-    | []
-    | [ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail, ApprovalDetail]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ]
-    | [
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail,
-        ApprovalDetail
-      ];
+  details?: ApprovalDetail[];
 }
 /**
  * Omit without one.
@@ -9691,7 +9255,7 @@ export interface DecisionPut1 {
    */
   recommendation?: string;
   /**
-   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. Omit unless you recommend exactly one option.
+   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option.
    */
   recommended?: string;
   /**

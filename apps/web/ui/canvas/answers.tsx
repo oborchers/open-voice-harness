@@ -61,9 +61,9 @@ const quiet = 'h-11 px-2.5';
 /** The form with the quiet ways to add words or to not answer yet. */
 function Open(props: ControlsProps) {
   const { decision, draft, panel, setPanel, steps } = props;
-  const { form, options } = decision.content;
-  // Without options the words are the answer, and their field is there anyway.
-  const noted = (form === 'choice' && !options?.length) || !!draft.note;
+  const { form, options, fields } = decision.content;
+  // Where the words are the answer, their field is there anyway.
+  const noted = (form === 'choice' && !options?.length && !fields?.length) || !!draft.note;
   const key = (name: NonNullable<Panel>, label: string) => (
     <Button
       variant="ghost"

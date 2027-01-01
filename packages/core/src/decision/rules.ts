@@ -19,10 +19,6 @@ export function checkPut(input: DecisionPut): void {
   must(!options || optionForms.has(form), 'options do not fit this form');
   must(!options || unique(options.map(({ id }) => id)), 'Option IDs must differ');
   must(
-    !input.recommended || options?.some(({ id }) => id === input.recommended),
-    'recommended names one of the options',
-  );
-  must(
     (form === 'fields') === Boolean(fields),
     'fields belong to the form fields, which needs them',
   );

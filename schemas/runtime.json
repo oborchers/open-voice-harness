@@ -12655,9 +12655,9 @@
         },
         "ref": {
           "type": "string",
-          "description": "With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.",
+          "description": "With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.",
           "minLength": 1,
-          "maxLength": 200
+          "maxLength": 401
         },
         "beside": {
           "$ref": "#/$defs/CanvasItemRef",
@@ -12866,7 +12866,7 @@
         },
         "ref": {
           "type": "string",
-          "description": "dec_, doc_ or art_ ID, series key or fixed name of what the item shows."
+          "description": "dec_, doc_ or art_ ID, series as key#edition or fixed name of what the item shows."
         },
         "kind": {
           "type": "string",
@@ -13214,15 +13214,11 @@
       "properties": {
         "label": {
           "type": "string",
-          "description": "What the value is, such as Amount, IBAN or Time.",
-          "minLength": 1,
-          "maxLength": 100
+          "description": "What the value is, such as Amount, IBAN or Time."
         },
         "value": {
           "type": "string",
-          "description": "The value as it is used.",
-          "minLength": 1,
-          "maxLength": 500
+          "description": "The value as it is used."
         }
       },
       "required": ["label", "value"]
@@ -13275,8 +13271,7 @@
           "items": {
             "$ref": "#/$defs/ApprovalDetail"
           },
-          "description": "Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.",
-          "maxItems": 20
+          "description": "Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none."
         }
       },
       "required": ["action", "text"]
@@ -13339,8 +13334,7 @@
         },
         "recommended": {
           "type": "string",
-          "description": "The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. Omit unless you recommend exactly one option.",
-          "pattern": "^[A-T]$"
+          "description": "The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option."
         },
         "refs": {
           "type": "array",
@@ -15376,6 +15370,37 @@
         "response": "UpdateNotice"
       }
     },
+    "/v1/canvas": {
+      "get": {
+        "response": "CanvasResult",
+        "description": "Every item of the canvas and the inbox of the working folder, as the command list gives it.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "schema": { "type": "integer", "minimum": 0 }
+          },
+          { "in": "query", "name": "after", "schema": { "type": "string" } },
+          { "in": "query", "name": "class", "schema": { "$ref": "#/$defs/CanvasClass" } },
+          { "in": "query", "name": "sender", "schema": { "type": "string" } }
+        ]
+      }
+    },
+    "/v1/canvas/commands": {
+      "post": {
+        "request": "CanvasCommand",
+        "response": "CanvasResult",
+        "description": "Run one command on the canvas of the working folder. It answers no decision and approves nothing. An Idempotency-Key is the request_id of the command.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": { "type": "string", "minLength": 1 }
+          }
+        ]
+      }
+    },
     "/v1/settings/canvas": {
       "get": {
         "response": "CanvasPreview"
@@ -15562,6 +15587,12 @@
     "mcp_auth": {
       "input": "McpServerInput",
       "description": "Explicitly begin OAuth login for a server. Authorization completes through its loopback callback."
+    }
+  },
+  "x-canvas-tools": {
+    "canvas": {
+      "input": "CanvasCommand",
+      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored."
     }
   },
   "x-message-tools": {

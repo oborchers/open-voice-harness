@@ -25,6 +25,8 @@ export interface DecisionPorts {
   record(id: string): StateRecord | undefined;
   /** Topics that other things of the working folder carry. */
   topics(folder: string): string[];
+  /** Tells of a stored change, with the decision as it was before. */
+  saved(prior: DecisionRow | undefined, next: DecisionRow): void;
 }
 
 /** The authenticated sender of a call and the name it goes by. */
@@ -108,7 +110,9 @@ export class DecisionStorage {
   }
   save(row: DecisionRow): DecisionRow {
     const next = { ...row, updatedAt: this.now() };
+    const prior = this.records.find(next.folder, next.id);
     this.records.save(next);
+    this.ports.saved(prior, next);
     this.ports.announce(next.folder, 'decision.changed', [next.id]);
     return next;
   }

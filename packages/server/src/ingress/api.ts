@@ -10,6 +10,7 @@ import { acceptAgentEvent, jobsRoute } from './agent-job-routes';
 import { messagesRoute } from './message-routes';
 import { inboxApi } from './inbox-api';
 import { artifactApi } from './artifact-api';
+import { canvasApi, canvasDesk } from './canvas-api';
 import { decisionApi, decisionDesk } from './decision-api';
 import { fileApi, transferApi } from './file-api';
 import { localOperatorRequest } from './security';
@@ -128,10 +129,12 @@ function viewApi(options: ApiOptions, folder: string) {
     decisionDesk(options.store, folder, options.eventScheduler),
     (request) => operatorRequest(request, options),
   );
+  const canvas = canvasApi(canvasDesk(options.store, folder));
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) =>
     (await inbox?.(request, valid)) ??
     (await files(request, identity, valid)) ??
     (await decisions(request, identity, valid)) ??
+    (await canvas(request, identity, valid)) ??
     (await callAction(request, options.controlCall, identity)) ??
     artifacts(request, identity, valid);
 }

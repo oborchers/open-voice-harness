@@ -167,6 +167,18 @@ test('a fresh installation has the canvas preview off', async () => {
   await expectOff(serve(workspace()));
 });
 
+test('with the preview off a new artifact leaves the canvas empty, also after switching on', async () => {
+  const server = serve(workspace());
+  const { session } = (await (await server.request('GET', '/v1/session')).json()) as Snapshot;
+  const made = await rpc(server.app.url, 'tools/call', {
+    name: 'artifact_create',
+    arguments: { conversation_id: session.conversationId, title: 'Plan', text: 'Draft' },
+  });
+  expect(made.result['isError']).toBe(false);
+  await server.preview(true);
+  expect(await (await server.request('GET', '/v1/canvas')).json()).toMatchObject({ items: [] });
+});
+
 test('the canvas address is a page of the app only with the preview on', async () => {
   const server = serve(workspace());
   expect((await server.request('GET', '/canvas')).status).toBe(404);

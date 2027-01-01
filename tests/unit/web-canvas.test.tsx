@@ -363,6 +363,31 @@ test('every form of question sends what it asks for', async () => {
   ]);
 });
 
+test('options have names of any length and may stand beside fields', async () => {
+  const value = app([
+    decision(1, {
+      options: [
+        { id: 'next_week', label: 'Next week' },
+        { id: 'next_month', label: 'Next month' },
+      ],
+      recommended: 'next_month',
+      fields: [{ id: 'room', label: 'Room' }],
+    }),
+    decision(2, { form: 'multiple', fields: [{ id: 'room', label: 'Room' }] }),
+  ]);
+  await render(value);
+  const room = () => document.querySelector('label textarea') as HTMLTextAreaElement;
+  await write(room(), 'Attic');
+  await click('next_month');
+  await write(room(), 'Cellar');
+  await click(document.querySelector<HTMLInputElement>('input[type=checkbox]')!);
+  await click('Send answer');
+  expect(value.answered.map(({ answer }) => answer)).toMatchObject([
+    { option_ids: ['next_month'], values: { room: 'Attic' } },
+    { option_ids: ['A'], values: { room: 'Cellar' } },
+  ]);
+});
+
 const approval = decision(
   1,
   {
