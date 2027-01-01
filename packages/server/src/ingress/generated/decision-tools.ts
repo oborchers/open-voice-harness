@@ -34,7 +34,7 @@ export const decisionTools = [
           type: 'string',
           maxLength: 200,
           pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
-          description: 'A short, stable name of the subject. Omit without one.',
+          description: 'A short, stable name of the subject, on one line. Omit without one.',
         },
         area: {
           type: 'string',

@@ -6025,7 +6025,7 @@
     },
     "Topic": {
       "type": "string",
-      "maxLength": 200,
+      "maxLength": 80,
       "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
       "description": "A sender's short, stable name for a subject, on one line."
     },
@@ -13146,21 +13146,6 @@
       },
       "required": ["id", "label"]
     },
-    "DecisionDetail": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "label": {
-          "type": "string",
-          "description": "What the value is, such as Amount, IBAN or Time."
-        },
-        "value": {
-          "type": "string",
-          "description": "The value as it is used."
-        }
-      },
-      "required": ["label", "value"]
-    },
     "DecisionSeries": {
       "description": "Decisions with the same key and edition are one item with one number.",
       "type": "object",
@@ -13227,6 +13212,21 @@
         }
       },
       "required": ["name", "sha256"]
+    },
+    "DecisionDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "What the value is, such as Amount, IBAN or Time."
+        },
+        "value": {
+          "type": "string",
+          "description": "The value as it is used."
+        }
+      },
+      "required": ["label", "value"]
     },
     "DecisionApproval": {
       "description": "Everything that an approval covers. Any change asks for a new approval.",
@@ -13296,8 +13296,10 @@
           "maxLength": 4000
         },
         "topic": {
-          "$ref": "#/$defs/Topic",
-          "description": "A short, stable name of the subject. Omit without one."
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "A short, stable name of the subject, on one line. Omit without one."
         },
         "area": {
           "type": "string",

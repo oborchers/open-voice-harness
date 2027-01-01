@@ -8459,20 +8459,6 @@ export interface DecisionField {
   value?: string;
 }
 /**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "DecisionDetail".
- */
-export interface DecisionDetail {
-  /**
-   * What the value is, such as Amount, IBAN or Time.
-   */
-  label: string;
-  /**
-   * The value as it is used.
-   */
-  value: string;
-}
-/**
  * Decisions with the same key and edition are one item with one number.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -8523,6 +8509,20 @@ export interface ApprovalAttachment {
    * SHA-256 of the file, in hex.
    */
   sha256: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionDetail".
+ */
+export interface DecisionDetail {
+  /**
+   * What the value is, such as Amount, IBAN or Time.
+   */
+  label: string;
+  /**
+   * The value as it is used.
+   */
+  value: string;
 }
 /**
  * Everything that an approval covers. Any change asks for a new approval.
@@ -8578,9 +8578,9 @@ export interface DecisionPut {
    */
   question: string;
   /**
-   * A short, stable name of the subject. Omit without one.
+   * A short, stable name of the subject, on one line. Omit without one.
    */
-  topic?: Topic;
+  topic?: string;
   /**
    * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
    */
@@ -8791,9 +8791,9 @@ export interface DecisionPut1 {
    */
   question: string;
   /**
-   * A short, stable name of the subject. Omit without one.
+   * A short, stable name of the subject, on one line. Omit without one.
    */
-  topic?: Topic;
+  topic?: string;
   /**
    * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
    */

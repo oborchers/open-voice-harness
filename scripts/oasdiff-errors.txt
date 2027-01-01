@@ -27,3 +27,76 @@ DR-2124 POST /v1/settings/coding-agents added the new `desk` enum value to the `
 # know like any other sound of the list.
 DR-2179 GET /v1/settings/earcons added the new `done` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
 DR-2179 PUT /v1/settings/earcons added the new `done` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
+# DR-2251 (Eingaben für Entscheidungen offener gestalten: freie Kennungen, Angaben und Mischformen)
+# https://github.com/oborchers/open-voice-harness/pull/470
+# OVH is Alpha. A decision takes longer texts, any option ID and any number of options, and `form`
+# may be left out of the request. OVH still stores and returns it. A client reads option IDs as free
+# names. The new bounds on option IDs are wider than the former pattern of one letter A to T.
+DR-2251 GET /v1/decisions the response property `decisions/items/content/form` became optional for the status `200`
+DR-2251 GET /v1/decisions the `decisions/items/content/options` response property's maxItems was unset from `20` for the response status `200`
+DR-2251 GET /v1/decisions the `decisions/items/content/area` response property's maxLength was increased from `40` to `200` for the response status `200`
+DR-2251 GET /v1/decisions the `decisions/items/content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 GET /v1/decisions the `decisions/items/content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 GET /v1/decisions the `decisions/items/content/question` response property's maxLength was increased from `300` to `4000` for the response status `200`
+DR-2251 GET /v1/decisions the `decisions/items/content/topic` response property's maxLength was increased from `80` to `200` for the response status `200`
+DR-2251 GET /v1/decisions the `decisions/items/content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `200`
+DR-2251 POST /v1/decisions the `options/items/id` request property's maxLength was set to `100`
+DR-2251 POST /v1/decisions the `options/items/id` request property's minLength was set to `1`
+DR-2251 POST /v1/decisions the response property `decision/content/form` became optional for the status `200`
+DR-2251 POST /v1/decisions the response property `oneOf[#/components/schemas/DecisionRefusal]/decision/content/form` became optional for the status `409`
+DR-2251 POST /v1/decisions the `decision/content/options` response property's maxItems was unset from `20` for the response status `200`
+DR-2251 POST /v1/decisions the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options` response property's maxItems was unset from `20` for the response status `409`
+DR-2251 POST /v1/decisions the `decision/content/area` response property's maxLength was increased from `40` to `200` for the response status `200`
+DR-2251 POST /v1/decisions the `decision/content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 POST /v1/decisions the `decision/content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 POST /v1/decisions the `decision/content/question` response property's maxLength was increased from `300` to `4000` for the response status `200`
+DR-2251 POST /v1/decisions the `decision/content/topic` response property's maxLength was increased from `80` to `200` for the response status `200`
+DR-2251 POST /v1/decisions the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/area` response property's maxLength was increased from `40` to `200` for the response status `409`
+DR-2251 POST /v1/decisions the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `409`
+DR-2251 POST /v1/decisions the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `409`
+DR-2251 POST /v1/decisions the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/question` response property's maxLength was increased from `300` to `4000` for the response status `409`
+DR-2251 POST /v1/decisions the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/topic` response property's maxLength was increased from `80` to `200` for the response status `409`
+DR-2251 POST /v1/decisions the `decision/content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `200`
+DR-2251 POST /v1/decisions the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `409`
+DR-2251 GET /v1/decisions/{id} the response property `content/form` became optional for the status `200`
+DR-2251 GET /v1/decisions/{id} the `content/options` response property's maxItems was unset from `20` for the response status `200`
+DR-2251 GET /v1/decisions/{id} the `content/area` response property's maxLength was increased from `40` to `200` for the response status `200`
+DR-2251 GET /v1/decisions/{id} the `content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 GET /v1/decisions/{id} the `content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 GET /v1/decisions/{id} the `content/question` response property's maxLength was increased from `300` to `4000` for the response status `200`
+DR-2251 GET /v1/decisions/{id} the `content/topic` response property's maxLength was increased from `80` to `200` for the response status `200`
+DR-2251 GET /v1/decisions/{id} the `content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `option_ids/items` request property's maxLength was set to `100`
+DR-2251 POST /v1/decisions/{id}/answer the `option_ids/items` request property's minLength was set to `1`
+DR-2251 POST /v1/decisions/{id}/answer the response property `content/form` became optional for the status `200`
+DR-2251 POST /v1/decisions/{id}/answer the response property `oneOf[#/components/schemas/DecisionRefusal]/decision/content/form` became optional for the status `409`
+DR-2251 POST /v1/decisions/{id}/answer the `content/options` response property's maxItems was unset from `20` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options` response property's maxItems was unset from `20` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/answer the `content/area` response property's maxLength was increased from `40` to `200` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `content/question` response property's maxLength was increased from `300` to `4000` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `content/topic` response property's maxLength was increased from `80` to `200` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/area` response property's maxLength was increased from `40` to `200` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/answer the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/answer the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/answer the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/question` response property's maxLength was increased from `300` to `4000` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/answer the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/topic` response property's maxLength was increased from `80` to `200` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/answer the `content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `200`
+DR-2251 POST /v1/decisions/{id}/answer the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `409`
+DR-2251 POST /v1/decisions/{id}/report the response property `content/form` became optional for the status `200`
+DR-2251 POST /v1/decisions/{id}/report the response property `oneOf[#/components/schemas/DecisionRefusal]/decision/content/form` became optional for the status `409`
+DR-2251 POST /v1/decisions/{id}/report the `content/options` response property's maxItems was unset from `20` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options` response property's maxItems was unset from `20` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/report the `content/area` response property's maxLength was increased from `40` to `200` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/report the `content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/report the `content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/report the `content/question` response property's maxLength was increased from `300` to `4000` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/report the `content/topic` response property's maxLength was increased from `80` to `200` for the response status `200`
+DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/area` response property's maxLength was increased from `40` to `200` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/fields/items/label` response property's maxLength was increased from `200` to `1000` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options/items/label` response property's maxLength was increased from `200` to `1000` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/question` response property's maxLength was increased from `300` to `4000` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/topic` response property's maxLength was increased from `80` to `200` for the response status `409`
+DR-2251 POST /v1/decisions/{id}/report the `content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `200`
+DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionRefusal]/decision/content/options/items/id` response's property pattern `^[A-T]$` was removed for the status `409`

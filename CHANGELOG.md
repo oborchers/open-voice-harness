@@ -6,7 +6,7 @@
 
 - A decision needs only a `key` and a `question`. Without options it is an open question that you answer in words. Options, fields and words combine in one question and one answer.
 - Senders name options freely and send any number of them. New `details` holds facts such as an amount, and a new `approves` mark names the option of an approval that says yes.
-- A question takes up to 4,000 characters and an area up to 200. A topic takes up to 200 characters everywhere, also in notices and questions.
+- A question takes up to 4,000 characters, its topic and area up to 200.
 - API: `form` is optional in `DecisionPut`, and option IDs are no longer limited to the letters A to T. A program that reads decisions must accept any option ID and an open question without options.
 
 ### The canvas over MCP and REST
