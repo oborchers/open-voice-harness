@@ -74,6 +74,9 @@ const operations = new Map<string, Operation>([
   ['GET /v1/settings/approvals', 'operator'],
   ['PUT /v1/settings/approvals', 'operator'],
   ['POST /v1/requests/answer', 'operator'],
+  // The user in the browser and a sender with its own credential give the same canvas commands.
+  ['GET /v1/canvas', 'artifact'],
+  ['POST /v1/canvas/commands', 'artifact'],
   ['GET /v1/decisions', 'operator'],
   ['POST /v1/decisions', 'agent'],
   ['GET /v1/documents', 'artifact'],
@@ -297,6 +300,7 @@ const agentTools = new Set([
   'decision_put',
   'decision_read',
   'decision_report',
+  'canvas',
   'document_put',
   'document_read',
   'document_finish',

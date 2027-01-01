@@ -88,6 +88,32 @@ test('a sender reads, changes and finishes only its own series', () => {
   ).toThrow('The ID belongs to another issue');
 });
 
+test('a new issue waits in the inbox and a finished or replaced one leaves it', () => {
+  const { put, finish, run, store } = setup();
+  store.workspace.followPreview(() => true);
+  const listed = () => run({ action: 'list' }, user).items;
+  const first = put(brief);
+  expect(first.number).toBe(1);
+  expect(listed()).toMatchObject([{ ref: first.id, number: 1, on_canvas: false, sender: 'chief' }]);
+  const second = put(next);
+  expect(listed()).toMatchObject([{ ref: second.id, number: 1 }]);
+  run({ action: 'close', items: [1] }, user);
+  expect(put({ ...next, text: 'Changed.' }).revision).toBe(2);
+  expect(listed()).toEqual([]);
+  const third = put({ ...brief, edition: '2027-01-04' });
+  expect(listed()).toMatchObject([{ ref: third.id }]);
+  finish('2027-01-04');
+  expect(listed()).toEqual([]);
+});
+
+test('without a title a sheet goes by the name of its series', () => {
+  const { put, place } = setup();
+  const { series, edition, text } = brief;
+  const sheet = put({ series, edition, text });
+  expect(sheet.title).toBe(brief.series);
+  expect(place(sheet.id).title).toBe(brief.series);
+});
+
 test('refs follow the state of the decision and only the user sees them resolved', () => {
   const { put, documents, decisions } = setup();
   const { decision } = decisions.put(

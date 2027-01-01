@@ -12695,6 +12695,252 @@
         }
       }
     },
+    "/v1/canvas": {
+      "get": {
+        "operationId": "get__v1_canvas",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "class",
+            "schema": {
+              "$ref": "#/components/schemas/CanvasClass"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sender",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/canvas/commands": {
+      "post": {
+        "operationId": "post__v1_canvas_commands",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanvasResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/canvas": {
       "get": {
         "operationId": "get__v1_settings_canvas",
@@ -29668,9 +29914,9 @@
           },
           "ref": {
             "type": "string",
-            "description": "With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.",
+            "description": "With open: dec_, doc_ or art_ ID, series as key#edition or fixed name of what to put on the canvas. Omit when item names it.",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 401
           },
           "beside": {
             "$ref": "#/components/schemas/CanvasItemRef",
@@ -29898,7 +30144,7 @@
           },
           "ref": {
             "type": "string",
-            "description": "dec_, doc_ or art_ ID, series key or fixed name of what the item shows."
+            "description": "dec_, doc_ or art_ ID, series as key#edition or fixed name of what the item shows."
           },
           "kind": {
             "type": "string",
@@ -31056,9 +31302,9 @@
           },
           "title": {
             "type": "string",
-            "description": "Short heading.",
+            "description": "Short heading. Omit to show the name of the series.",
             "minLength": 1,
-            "maxLength": 160
+            "maxLength": 1000
           },
           "text": {
             "type": "string",
@@ -31082,7 +31328,7 @@
           "area": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40,
+            "maxLength": 200,
             "description": "The part of the user's life or work that this belongs to, such as Business or Private. Use a name that the reply lists beside a topic. Omit without one."
           },
           "sender": {
@@ -31105,7 +31351,6 @@
         "required": [
           "series",
           "edition",
-          "title",
           "text"
         ]
       },

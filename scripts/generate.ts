@@ -32,6 +32,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-message-tools': Record<string, { input: string; description: string }>;
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mailbox-tools': Record<string, { input: string; description: string }>;
+  'x-canvas-tools': Record<string, { input: string; description: string }>;
   'x-decision-tools': Record<string, { input: string; description: string }>;
   'x-document-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
@@ -160,7 +161,7 @@ await output(
     },
   ),
 );
-for (const domain of ['decision', 'document'] as const) {
+for (const domain of ['canvas', 'decision', 'document'] as const) {
   const path = `packages/server/src/ingress/generated/${domain}-tools.ts`;
   await output(
     path,

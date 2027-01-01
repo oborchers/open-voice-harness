@@ -29,14 +29,22 @@ export interface DocumentPorts {
   announce(folder: string, refs: string[]): void;
   /** The number of what a reference names on the canvas. */
   number(folder: string, ref: string): number | undefined;
-  /** Gives the place of one reference on the canvas to another. */
-  replace(folder: string, from: string, to: string): void;
+  /** Tells of a new issue and of the one that it replaces. */
+  published(sheet: PublishedSheet, replaced: string | undefined): void;
   /** Takes a reference off the canvas for good. */
   release(folder: string, ref: string): void;
   /** What a dec_ ID or a decision key names now. */
   decision(folder: string, ref: string): Omit<DocumentDecision, 'ref'> | undefined;
   /** The topics in use in the working folder, the closest name first. */
   topics(folder: string, name: string): DecisionTopic[];
+}
+
+/** A new issue and who published it. */
+export interface PublishedSheet {
+  folder: string;
+  id: string;
+  principal: string;
+  sender: string;
 }
 
 export class DocumentMissing extends Error {
@@ -122,7 +130,7 @@ export class Documents {
     const newest = this.records.newest(folder, series);
     if (newest && newest.value.principal !== author.principal)
       throw new Conflict('Another sender uses this series');
-    const topics = this.ports.topics(folder, content.topic ?? content.title);
+    const topics = this.ports.topics(folder, content.topic ?? content.title ?? series);
     const prior = this.records.issue(folder, series, edition);
     const row = prior
       ? this.revise(prior, value)
@@ -158,7 +166,8 @@ export class Documents {
       updatedAt: now,
       value,
     });
-    if (replaced) this.ports.replace(folder, replaced.id, row.id);
+    const { principal, sender } = value;
+    this.ports.published({ folder, id: row.id, principal, sender }, replaced?.id);
     return row;
   }
 
@@ -171,7 +180,7 @@ export class Documents {
 
   /** The user also gets what refs name, as it stands now. */
   private view(row: DocumentRow, { principal }: Reader): Document {
-    const { title, text, refs = [], topic, area, sender } = row.value;
+    const { title = row.series, text, refs = [], topic, area, sender } = row.value;
     const number = this.ports.number(row.folder, row.id);
     const decisions = refs.map((ref) => ({ ref, ...this.ports.decision(row.folder, ref) }));
     return {

@@ -1,9 +1,77 @@
-# Canvas: decisions and documents
+# Canvas
 
-Status: this page describes decisions and documents, the parts of the canvas that other programs
-can use. Everything here needs the setting **Canvas preview** (Settings, Advanced). While it is off,
-every route below answers 404 with `code: canvas_off` and the tools do not exist. Stored decisions
-and documents stay.
+Status: this page describes what other programs can already use of the canvas: its items, the
+decisions and the documents. Everything here needs the setting **Canvas preview** (Settings,
+Advanced). While it is off, every route below answers 404 with `code: canvas_off`, the tools do not
+exist and nothing enters the inbox. Stored items, decisions and documents stay.
+
+## Canvas
+
+The **canvas** holds the things that the user keeps in view in one working folder, across
+conversations and restarts. Each item has a short number. The user and other programs name it by that
+number. No screen shows the canvas yet.
+
+A new artifact, decision or document waits in the **inbox** with a number, whoever created it. It stays there
+until someone opens it. The decisions of one edition of a series are one item, named `key#edition`.
+Open an item only when the user wanted to see it. Nothing on the canvas answers, approves,
+sends or deletes anything: `close` takes an item off and leaves a question open.
+
+A decision leaves the canvas by itself once it is `done`, `failed` or `closed`, an edition of a series
+once all of its decisions are. A decision that asks again comes back to the inbox: a new question, a report that
+opens it, or another answer after `done`.
+
+| MCP tool `canvas`           | REST                       |
+| --------------------------- | -------------------------- |
+| `{"action": "list"}`        | `GET /v1/canvas`           |
+| any command, `list` as well | `POST /v1/canvas/commands` |
+
+Both take the same command (`CanvasCommand`) and return the same result. A sender uses its agent
+token, as for a notice.
+
+```sh
+curl -sS http://127.0.0.1:4766/v1/canvas/commands \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: open-plan-1' \
+  -d '{"action":"open","item":3,"beside":1}'
+```
+
+Over MCP, `canvas` takes the same object as its arguments:
+
+```json
+canvas {"action": "open", "item": 3, "beside": 1}
+```
+
+| `action`                         | Input                                                 | Effect                                                 |
+| -------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
+| `list`                           | `since`, `after`, `class`                             | Items, counts; with `since` only what others changed   |
+| `open`                           | `item`, `ref` or `set`, `beside`                      | Lays it into a free place, also from the shelf         |
+| `close`                          | `item`, `items` or `set`                              | Takes it off the canvas                                |
+| `move`                           | `item` or `set` with `x` and `y`, `edge` or `beside`  | New place; may cover another window                    |
+| `resize`                         | `item` with `w` and `h`, `scale` or `fit`             | New size                                               |
+| `tile`                           | `item` with `zone` or `restore`                       | Fills a part of the canvas, or goes back               |
+| `swap`                           | two `items`                                           | They trade places and sizes                            |
+| `raise`, `lower`                 | `item`, `over` or `under`                             | Order of the windows                                   |
+| `fold`, `unfold`, `pin`, `unpin` | `item`, `items` or `set`                              | Only the head shows; keeps its place on tidy           |
+| `group`, `ungroup`               | `items` with `name`; `ungroup` also `name` alone      | Makes or dissolves a named set                         |
+| `shelve`                         | `item`, `items` or `set`; `others` for all the others | Minimizes into the shelf                               |
+| `zoom`                           | `item` with `percent`, `step` or `by_percent`         | Size of the content                                    |
+| `tidy`                           | `sizes`                                               | Arranges everything without a pin, without overlap     |
+| `undo`, `redo`                   | `by`, `since`                                         | Takes back arrangements and restores them              |
+| `focus`, `enlarge`, `restore`    | `item`, `screen`                                      | Changes how a screen looks; not stored, not undone     |
+| `overview`                       | `show`, `screen`                                      | Shows all windows side by side; not stored, not undone |
+
+The desk screen has 96 columns and 54 rows; a window is at least 12 by 8. With `class: "phone"` only
+`list`, `open`, `close`, `pin`, `unpin`, `zoom`, `focus`, `enlarge`, `restore`, `undo` and `redo`
+work. `undo` never touches the answer to a question.
+
+A `list` result holds `seq`. Pass it as `since` to read only what other authors changed after it.
+`next` means that more follow: pass it as `after`. A retry is safe with the same `Idempotency-Key`
+(REST) or `request_id`. The same key with another command answers 409.
+
+The event `canvas.changed` says to read again. It also comes when the text of an artifact on the
+canvas changes.
+
+## Decisions
 
 A **decision** is a question for the user that belongs to the working folder. It stays until it is
 answered or closed, across calls, conversations and restarts. Only the user answers it.
@@ -12,7 +80,7 @@ Show content as an artifact and answer it with a decision. To let the user pick 
 create the drafts with `artifact_create` and put a decision whose options name the `art_` IDs in
 `ref`. Buttons or forms inside a page reach nobody.
 
-## Calls
+### Calls
 
 | MCP                          | REST                             | Who          |
 | ---------------------------- | -------------------------------- | ------------ |
@@ -27,7 +95,7 @@ A sender uses its agent token, as for a notice. It reads, changes and reports on
 that it put itself, which holds across a rotation of the token but not for a newly created one. An MCP
 client without a token on this computer counts as one sender.
 
-## Put a decision
+### Put a decision
 
 ```sh
 curl -sS http://127.0.0.1:4766/v1/decisions \
@@ -68,7 +136,7 @@ refused. You can change your own question under its key, put both into one `seri
 Decisions with the same `series.key` and `series.edition` are one series. Without `position` a new one
 goes to the end.
 
-## Read the answers
+### Read the answers
 
 Read the log in a loop and keep `after`. `wait_seconds` (at most 25) waits for the first new entry.
 
@@ -125,7 +193,7 @@ A sender gets an answer only by reading it: the replies to `decision_put` and `d
 out an answer that it has not read, and `similar` shows the wording of an answer only once it was
 read. The seven days of `similar` count from the answer.
 
-## Report
+### Report
 
 Every report except `closed` names `entry` (the `seq` of the current answer) and `revision`. If either
 is no longer current, OVH answers 409 with the decision as it is now and changes nothing.
@@ -146,13 +214,13 @@ curl -sS http://127.0.0.1:4766/v1/decisions/$ID/report \
 
 `request_id` on put, answer and report makes a retry safe: the same value never runs a call twice.
 
-## States
+### States
 
 `open`, `clarifying` (the user asked back), `submitted` (answered, waiting for `confirmed`),
 `answered`, `done`, `failed`, `closed`. `later` keeps a decision `open` and sets `snoozed_until` if it
 names a time. A `deadline` closes nothing.
 
-## Approvals
+### Approvals
 
 An approval covers everything in `approval`: `action`, `account`, `recipients`, `subject`, `text` and
 `attachments`. OVH builds a `fingerprint` over them and over the versions of the artifacts that
@@ -167,6 +235,27 @@ user interface sends `screen` only when that version was open on a visible page.
 
 A submitted approval cannot be changed. Until a sender has read it, the user can cancel it. After
 that there is no way back.
+
+### For the user interface
+
+Without sign-in (`auth.mode = "none"`) OVH tells the user from a program by what a browser sends with a
+request. A local program that imitates those headers counts as the user, as for the approval of a
+request. Use sign-in where that matters.
+
+`GET /v1/decisions` lists every decision, newest first, 100 per page (`cursor` takes `next`), and
+`state` narrows it; repeat it for several. `POST /v1/decisions/{id}/answer` takes `revision`, `kind`
+(`answer`, `question`, `later`, `revoke`), `request_id` and what the form needs. Only the user may
+call it: with an agent token or from outside the browser it answers 403. A refused answer is a 409
+with `{error, decision}`. The event `decision.changed` says to read again.
+
+### Numbers
+
+Answers of the user per day, from a copy of the database:
+
+```sql
+SELECT date(time) AS day, json_extract(value,'$.channel') AS channel, count(*) AS answers
+FROM decision_entries WHERE kind='answer' GROUP BY day, channel ORDER BY day;
+```
 
 ## Documents
 
@@ -209,24 +298,3 @@ one: a sender sees there whether the user has finished it. `document_read` takes
 
 On `/canvas` every current document stands under "To read". The user opens one and presses "Seen",
 which finishes it.
-
-## For the user interface
-
-Without sign-in (`auth.mode = "none"`) OVH tells the user from a program by what a browser sends with a
-request. A local program that imitates those headers counts as the user, as for the approval of a
-request. Use sign-in where that matters.
-
-`GET /v1/decisions` lists every decision, newest first, 100 per page (`cursor` takes `next`), and
-`state` narrows it; repeat it for several. `POST /v1/decisions/{id}/answer` takes `revision`, `kind`
-(`answer`, `question`, `later`, `revoke`), `request_id` and what the form needs. Only the user may
-call it: with an agent token or from outside the browser it answers 403. A refused answer is a 409
-with `{error, decision}`. The event `decision.changed` says to read again.
-
-## Numbers
-
-Answers of the user per day, from a copy of the database:
-
-```sql
-SELECT date(time) AS day, json_extract(value,'$.channel') AS channel, count(*) AS answers
-FROM decision_entries WHERE kind='answer' GROUP BY day, channel ORDER BY day;
-```

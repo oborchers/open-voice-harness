@@ -2,7 +2,7 @@ import type { FolderEvent } from '../contracts';
 
 export { Canvas } from './canvas';
 export type { CanvasSubject } from './ports';
-export { DocumentMissing, Documents } from './documents';
+export { DocumentMissing, Documents, type PublishedSheet } from './documents';
 export { DocumentRecords } from './document-records';
 
 /** The folder events that this domain announces. */

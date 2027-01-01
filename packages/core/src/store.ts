@@ -120,7 +120,7 @@ export class Store {
       {
         record: (id) => this.record(id),
         matchRecords: (session, predicate) => this.kernel.matchRecords(session, predicate),
-        putRecord: (record) => this.putRecord(record),
+        putRecord: (record) => this.workspace.storeArtifact(record, () => this.putRecord(record)),
         transaction: (work) => this.transaction(work),
       },
       clock,

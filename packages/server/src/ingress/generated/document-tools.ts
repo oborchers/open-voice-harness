@@ -22,7 +22,12 @@ export const documentTools = [
           minLength: 1,
           maxLength: 200,
         },
-        title: { type: 'string', description: 'Short heading.', minLength: 1, maxLength: 160 },
+        title: {
+          type: 'string',
+          description: 'Short heading. Omit to show the name of the series.',
+          minLength: 1,
+          maxLength: 1000,
+        },
         text: { type: 'string', description: 'Markdown text.', minLength: 1 },
         refs: {
           type: 'array',
@@ -44,7 +49,7 @@ export const documentTools = [
         area: {
           type: 'string',
           minLength: 1,
-          maxLength: 40,
+          maxLength: 200,
           description:
             "The part of the user's life or work that this belongs to, such as Business or Private. Use a name that the reply lists beside a topic. Omit without one.",
         },
@@ -69,7 +74,7 @@ export const documentTools = [
           maxLength: 200,
         },
       },
-      required: ['series', 'edition', 'title', 'text'],
+      required: ['series', 'edition', 'text'],
     },
   },
   {

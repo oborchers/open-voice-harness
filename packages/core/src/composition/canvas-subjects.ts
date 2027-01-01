@@ -22,13 +22,15 @@ const queries = {
   },
   doc_: {
     kind: 'document',
-    sql: `SELECT json_extract(value,'$.title') AS title, json_extract(value,'$.sender') AS sender
+    sql: `SELECT coalesce(json_extract(value,'$.title'),series) AS title,
+        json_extract(value,'$.sender') AS sender
       FROM documents WHERE folder=?1 AND id=?2`,
   },
 } as const;
 
 const series = `SELECT json_extract(value,'$.content.series.title') AS title, sender
-  FROM decisions WHERE folder=?1 AND series_key=?2 ORDER BY updated_at DESC LIMIT 1`;
+  FROM decisions WHERE folder=?1 AND series_key || coalesce('#' || series_edition,'')=?2
+  ORDER BY updated_at DESC LIMIT 1`;
 
 /** What a dec_ ID or a decision key names, as a document shows it beside its text. */
 export function decisionLine(db: DatabasePort, folder: string, ref: string) {

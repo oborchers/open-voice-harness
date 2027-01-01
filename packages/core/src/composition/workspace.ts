@@ -1,4 +1,5 @@
 import type {
+  Artifact,
   Clock,
   DatabasePort,
   Digest,
@@ -8,9 +9,10 @@ import type {
   SessionId,
 } from '../contracts';
 import { Canvas, DocumentRecords, Documents } from '../canvas';
-import { Decisions } from '../decision';
+import { Decisions, type DecisionRow } from '../decision';
 import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
+import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
 import { canvasSubject, decisionLine } from './canvas-subjects';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
@@ -28,6 +30,7 @@ export class Workspace {
   readonly canvas: Canvas;
   readonly decisions: Decisions;
   readonly documents: Documents;
+  private canvasOn = () => false;
   private readonly db: DatabasePort;
   private readonly clock: Clock;
   constructor(
@@ -58,6 +61,7 @@ export class Workspace {
         ...recordTopics(db, folder).map((topic) => ({ topic })),
         ...documentRecords.topics(folder),
       ],
+      saved: (prior, next) => this.decisionSaved(prior, next),
     });
     this.documents = new Documents({
       db,
@@ -67,11 +71,36 @@ export class Workspace {
       once: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
       announce: (folder, refs) => void this.announce(folder, 'document.changed', refs, {}),
       number: (folder, ref) => this.canvas.number(folder, ref),
-      replace: (folder, from, to) => this.canvas.replace(folder, from, to),
+      published: (sheet, replaced) =>
+        documentPublished(this.inbox(), sheet, replaced, this.canvasOn()),
       release: (folder, ref) => this.canvas.release(folder, ref),
       decision: (folder, ref) => decisionLine(db, folder, ref),
       topics: (folder, name) => this.decisions.topics(folder, name),
     });
+  }
+  /** The server says whether the canvas preview is on. While it is off, nothing enters an inbox. */
+  followPreview(on: () => boolean): void {
+    this.canvasOn = on;
+  }
+  /** Stores an artifact through `put` and tells the canvas of its folder. */
+  storeArtifact(record: Artifact, put: () => void): void {
+    this.kernel.transaction(() => {
+      const prior = this.kernel.record(record.id) as Artifact | undefined;
+      put();
+      if (!this.canvasOn()) return;
+      artifactStored(this.inbox(), this.kernel.session(record.sessionId).folder, prior, record);
+    });
+  }
+  private decisionSaved(prior: DecisionRow | undefined, next: DecisionRow): void {
+    decisionStored(this.inbox(), prior, next, this.canvasOn());
+  }
+  private inbox() {
+    return {
+      db: this.db,
+      canvas: this.canvas,
+      announce: (folder: string, refs: string[]) =>
+        void this.announce(folder, 'canvas.changed', refs, {}),
+    };
   }
   private callSince(folder: string): string | undefined {
     const { started } = this.db

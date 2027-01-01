@@ -6,6 +6,11 @@
 
 - With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).
 
+### The canvas over MCP and REST
+
+- With the canvas preview on, a sender reads and arranges the canvas with the MCP tool `canvas`, or with `GET /v1/canvas` and `POST /v1/canvas/commands`. Both take the same command. A retry with the same `Idempotency-Key` never acts twice. No screen shows the canvas yet.
+- A new artifact or decision waits in the inbox of the canvas with a number. A decision leaves the canvas once it is done, failed or closed and comes back when it asks again. A change of an artifact on the canvas sends `canvas.changed`.
+
 ### Answer what waits for you on the canvas
 
 - With "Canvas preview" on, the new page `/canvas` lists the open questions of the working folder. A phone shows the list and one question full screen, a desktop the list with one question beside it. OVH opens the page when you start the app.
@@ -31,7 +36,7 @@
 
 ### Windows of the canvas
 
-- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses these commands yet.
+- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No screen uses these commands yet.
 - Undo takes back the latest command, the latest of one author (`by`) or everything others did since a point (`since`). It puts back only what nobody else changed afterwards and names the rest as a conflict. Redo restores it until something new is arranged.
 - It can also tile into a zone and back to the earlier size, swap, fold, pin, zoom the content, tidy without overlap, and group windows into a set that moves, opens, shelves and closes as one.
 - `focus`, `enlarge`, `restore` and `overview` only announce how a screen looks at the canvas. They are not stored, logged or undone.
@@ -46,7 +51,7 @@
 
 ### Storage for decisions and the canvas
 
-- The database gains the tables and events for the coming canvas. Nothing of it shows yet, and no route or tool uses it.
+- The database gains the tables and events for the coming canvas. No screen shows it yet.
 - **The first start upgrades the database and older versions cannot open it afterwards.** OVH saves a copy in `<database>.backups` first. To go back, stop OVH and restore that copy.
 
 ### A typed question in a call uses no needless tool

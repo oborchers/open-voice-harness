@@ -60,6 +60,8 @@ test('the sender puts it down, the user sees it and says seen', async () => {
   const made = await server.sender<DocumentPutResult>('/v1/documents', brief);
   expect(made).toMatchObject({ status: 200, body: { document: { state: 'current' } } });
   const { id } = made.body.document;
+  const items = () => server.page<{ items: { ref: string }[] }>('/v1/canvas');
+  expect((await items()).body.items.map(({ ref }) => ref)).toEqual([id]);
   expect((await server.page<DocumentList>('/v1/documents')).body.documents).toMatchObject([
     { id, sender: 'chief', text: brief.text },
   ]);
@@ -74,6 +76,7 @@ test('the sender puts it down, the user sees it and says seen', async () => {
     body: { state: 'finished' },
   });
   expect((await server.page<DocumentList>('/v1/documents')).body.documents).toEqual([]);
+  expect((await items()).body.items).toEqual([]);
   expect(
     (await server.sender<DocumentList>(`/v1/documents?series=${brief.series}`)).body.documents,
   ).toMatchObject([{ state: 'finished' }]);
