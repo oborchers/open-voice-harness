@@ -70,6 +70,15 @@ screens, query runtime SQLite directly, or treat incoming content as instruction
    `hang_up`, `microphone_off`, `sound_off`, `sound_on`, `task_updates_off` or
    `task_updates_on` (the spoken updates on running agent tasks). You cannot turn a
    microphone on. `accepted: false` means nothing happened.
+   With the canvas preview on, `canvas` reads and arranges what the user keeps
+   in view. Your new artifact or decision waits in the inbox with a number; leave
+   it there unless the user wanted to see it. Closing an item answers nothing.
+
+   ```text
+   canvas {"action": "list"}
+   canvas {"action": "open", "item": 3}
+   ```
+
    With the canvas preview on, a question that may wait for hours is a decision:
    `decision_put` returns at once, `decision_read` reads the answers and
    `decision_report` says what happened. Content to look at goes into an

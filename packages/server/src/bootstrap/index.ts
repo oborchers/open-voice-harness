@@ -68,6 +68,7 @@ function startLocked(
   const resources = [telemetry, retention, browserAuth, registry, store];
   const hearingCapture = optionalHearingCapture(loaded.home, seconds);
   const voicePorts = { ...ports, hearingCapture, ...serverParts(loaded) };
+  store.workspace.followPreview(voicePorts.canvas.enabled);
   const prepare = activation({
     loaded,
     ports,

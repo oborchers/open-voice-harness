@@ -1,0 +1,88 @@
+import type { Artifact, DatabasePort, DecisionState } from '../contracts';
+import type { Canvas } from '../canvas';
+import type { DecisionRow } from '../decision';
+
+interface Inbox {
+  db: DatabasePort;
+  canvas: Canvas;
+  announce: (folder: string, refs: string[]) => void;
+}
+
+/** The item of the canvas, not of the inbox, that shows a reference. */
+function shownItem(db: DatabasePort, folder: string, ref: string): string | undefined {
+  const row = db
+    .query(
+      `SELECT id FROM canvas_items WHERE folder=? AND ref=? AND on_canvas=1 AND released_at IS NULL`,
+    )
+    .get(folder, ref) as { id: string } | null;
+  return row?.id;
+}
+
+/**
+ * A new artifact waits in the inbox. A change of one on the canvas is announced for the folder,
+ * because a screen ignores the events of conversations that it does not show.
+ */
+export function artifactStored(
+  { db, canvas, announce }: Inbox,
+  folder: string,
+  prior: Artifact | undefined,
+  next: Artifact,
+): void {
+  const { kind, name } = next.data.changedBy;
+  if (!prior) {
+    canvas.receive(folder, { principal: name ?? kind }, next.id);
+    return;
+  }
+  if (prior.data.revision === next.data.revision) return;
+  const item = shownItem(db, folder, next.id);
+  if (item) announce(folder, [item]);
+}
+
+/** A decision in one of these states asks for nothing any more. */
+const finished: readonly DecisionState[] = ['done', 'failed', 'closed'];
+
+/** The decisions of one edition of a series are one item. */
+const refOf = ({ id, value }: DecisionRow): string => {
+  const { series } = value.content;
+  return series ? `${series.key}#${series.edition}` : id;
+};
+
+/**
+ * Whether the decision newly wants the user: it is new, asks another question, is open again or
+ * takes another answer after it was finished. Any other change leaves a closed window closed.
+ */
+const asksAgain = (prior: DecisionRow | undefined, next: DecisionRow): boolean =>
+  !prior ||
+  refOf(prior) !== refOf(next) ||
+  prior.revision !== next.revision ||
+  finished.includes(prior.state) ||
+  (next.state === 'open' && prior.state !== 'open');
+
+/** Takes a reference off the canvas once every decision under it is finished or gone. */
+function settle({ db, canvas }: Inbox, folder: string, ref: string): void {
+  const waiting = db
+    .query(
+      `SELECT 1 FROM decisions
+      WHERE folder=? AND coalesce(series_key || coalesce('#' || series_edition,''),id)=?
+      AND state NOT IN (SELECT value FROM json_each(?))`,
+    )
+    .get(folder, ref, JSON.stringify(finished));
+  if (!waiting) canvas.release(folder, ref);
+}
+
+/** Keeps the canvas in step with a stored decision. `receiving` is the canvas preview. */
+export function decisionStored(
+  inbox: Inbox,
+  prior: DecisionRow | undefined,
+  next: DecisionRow,
+  receiving: boolean,
+): void {
+  const { folder, value } = next;
+  const ref = refOf(next);
+  if (prior && refOf(prior) !== ref) settle(inbox, folder, refOf(prior));
+  if (finished.includes(next.state)) settle(inbox, folder, ref);
+  else if (receiving && asksAgain(prior, next)) {
+    const { principal, content } = value;
+    inbox.canvas.receive(folder, { principal, name: content.sender }, ref);
+  }
+}

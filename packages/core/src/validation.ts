@@ -200,6 +200,8 @@ export const parseSkillSettingsInput = (value: unknown) =>
 
 export const parseCallLimitsInput = (value: unknown): import('./contracts').CallLimitsInput =>
   assertValid(validators.CallLimitsInput, value, 'call limits');
+export const parseCanvasCommand = (value: unknown) =>
+  assertValid(validators.CanvasCommand, value, 'canvas command');
 export const parseCanvasPreview = (value: unknown) =>
   assertValid(validators.CanvasPreview, value, 'canvas preview setting');
 export const parseUpdateCheckPreference = (value: unknown) =>

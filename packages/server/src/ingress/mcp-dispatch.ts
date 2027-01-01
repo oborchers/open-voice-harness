@@ -27,6 +27,9 @@ import { parseCallControlInput } from '@ovh/core';
 import type { DecisionDesk } from './decision-api';
 import { callDecisionTool, decisionToolName } from './mcp-decisions';
 import { decisionTools } from './generated/decision-tools';
+import type { CanvasDesk } from './canvas-api';
+import { callCanvasTool } from './mcp-canvas';
+import { canvasTools } from './generated/canvas-tools';
 import { McpError, complete, requireTasks, taskState, tasksExtension } from './mcp-task';
 
 interface ToolContext {
@@ -57,6 +60,7 @@ export interface SharedTools {
   controlCall?: ControlCall;
   mailbox?: AgentMailbox | undefined;
   canvas?: CanvasGate | undefined;
+  canvasDesk?: CanvasDesk | undefined;
   decisions?: DecisionDesk | undefined;
 }
 
@@ -109,6 +113,7 @@ export class McpDispatch {
       ...messageTools,
       ...(this.jobs ? agentJobTools : this.agentStatus && !access.remote ? [agentStatusTool] : []),
       ...(this.shared.mailbox ? mailboxTools : []),
+      ...(this.shared.canvasDesk ? canvasTools : []),
       ...(this.shared.decisions ? decisionTools : []),
       ...(access.loopback
         ? (this.http?.definitions().map((tool) => ({
@@ -183,6 +188,7 @@ export class McpDispatch {
     if (artifactToolName(name)) return this.callArtifact(params, context);
     if (fileToolName(name)) return this.callFile(params, context);
     if (decisionToolName(name)) return this.callDecision(params, context);
+    if (name === 'canvas') return this.callCanvas(params, context);
     if (name === 'call_control') return this.controlCall(params);
     return this.callMailbox(name, params, context);
   }
@@ -225,6 +231,13 @@ export class McpDispatch {
       author: this.author(context),
       signal: context.signal,
       valid: () => context.access.valid?.() !== false,
+    });
+  }
+  private callCanvas(params: Record<string, unknown>, context: ToolContext) {
+    if (!this.shared.canvasDesk) throw new McpError(-32602, 'Unknown tool');
+    return callCanvasTool(this.shared.canvasDesk, params, {
+      author: this.author(context),
+      key: context.key,
     });
   }
   private author(context: ToolContext) {
