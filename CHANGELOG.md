@@ -8,6 +8,18 @@
 - An answer that an agent has read cannot be taken back. An approval holds only for the content that you saw.
 - A new decision tells the agent about similar ones. The comparison runs inside OVH and calls no model. See [canvas](docs/canvas.md).
 
+### Ask what you talked about before
+
+- In a call or in a typed message you can now ask what you discussed or wrote earlier, such as "What did we say about the trade fair stand?". The model searches the earlier conversations and shown texts of the working folder with the new tool `recall`, by a few words and optionally a time span. When nothing fits, it should say so. Files, task results and notices are not searched; the inbox stays with `status`.
+- The index stays in memory and is built again after a restart. Nothing new is stored, and no database step is needed.
+- An installation with its own `profile.tools.enabled` list needs `recall` in it. Adding an agent in Settings adds it with the other tools.
+
+### Windows of the canvas
+
+- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses it yet.
+- What a sender brings without being asked waits in the inbox. Only `open` lays it into a gap, and no automatic placement covers another window.
+- The canvas wire types gain `fit` for `resize` (the measured height of the content), `others` for `shelve`, and `sender`, `where`, `size`, `covered_by` and `selected` for an item of `list`.
+
 ### A switch for the canvas preview
 
 - Settings → Advanced has a new switch, "Canvas preview". It is off after a fresh installation and survives a restart. The canvas is not built yet, so switching it on shows nothing.

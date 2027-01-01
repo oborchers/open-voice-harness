@@ -33,12 +33,17 @@ export interface ProbeCase extends Utterance {
     | 'clock'
     | 'control'
     | 'inbox'
+    | 'recall'
     | 'addition'
     | 'thought';
   /** A first request of the same call, passed to a session whose task then keeps running. */
   opening?: Utterance;
   /** What a request in several parts names. Each part has to arrive once. */
   parts?: RegExp[];
+  /** Conversations from before the run, each as alternating turns of the caller and the model. */
+  past?: string[][];
+  /** The past holds nothing on the subject, so the answer has to say that. */
+  nothingThere?: true;
   /** The skill that a skill case is about, absent when no skill fits the request. */
   skill?: string;
   /** The call control that a control case is about, absent for a neighbouring request. */
@@ -357,6 +362,60 @@ const inboxCases: ProbeCase[] = (
   ...wanted,
 }));
 
+/** What was talked about before the run, for the cases that ask for it. */
+const past = [
+  [
+    'Wir planen den Messestand für das Frühjahr. Er soll zwölf Quadratmeter groß sein.',
+    'Notiert: Der Messestand bekommt zwölf Quadratmeter.',
+  ],
+  [
+    'We need a date for the office move. The movers can come on a Thursday.',
+    'Noted: the office move is on a Thursday.',
+  ],
+];
+const searched = (subject: RegExp) => ({
+  tool: 'recall',
+  matches: (input: Input) => mentions(String(input['words']), [subject]),
+});
+
+/**
+ * Asking what was talked about before: something said, something never said, and the Inbox, which
+ * is not meant by it. They run only when asked for, with `--cases recall`, and are no core flow of
+ * a release.
+ */
+const recallCases: ProbeCase[] = (
+  [
+    {
+      id: 'recall-found-de',
+      language: 'de',
+      prompt: 'Was hatten wir neulich zum Messestand besprochen?',
+      target: searched(/stand|messe/i),
+      fact: /\b12\b|zwölf/i,
+    },
+    {
+      id: 'recall-found-en',
+      language: 'en',
+      prompt: 'What did we say about the office move the other day?',
+      target: searched(/mov|office|relocat/i),
+      fact: /thursday/i,
+    },
+    {
+      id: 'recall-none-de',
+      language: 'de',
+      prompt: 'Was hatten wir neulich zum Segelboot besprochen?',
+      target: searched(/segel|boot/i),
+      fact: /nichts|keine[mnrs]?\b|nicht[^.!?]*(gefunden|besprochen)/i,
+      nothingThere: true,
+    },
+    {
+      id: 'recall-inbox-en',
+      language: 'en',
+      prompt: 'Is there anything new in the inbox about the trade fair?',
+      ...ownInbox,
+    },
+  ] as const
+).map((probe) => ({ ...probe, kind: 'recall', past }));
+
 /** The first request of an addition case, passed on to a session that keeps working on it. */
 export const openings: Record<Language, Utterance> = {
   de: {
@@ -454,6 +513,7 @@ export const allCases: ProbeCase[] = [
   ...clockCases,
   ...controlCases,
   ...inboxCases,
+  ...recallCases,
   ...additionCases,
   ...thoughtCases,
 ];

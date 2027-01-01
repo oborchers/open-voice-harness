@@ -1,5 +1,8 @@
 import type { FolderEvent } from '../contracts';
 
+export { Canvas } from './canvas';
+export type { CanvasSubject } from './ports';
+
 /** The folder events that this domain announces. */
 export const canvasEvents = [
   'canvas.changed',

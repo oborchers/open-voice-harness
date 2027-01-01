@@ -227,7 +227,8 @@ export class EffectExecution {
       [status, result] = this.failed(entry, error, internal);
     }
     this.checkpoint(epoch, context);
-    const transient = name === 'status';
+    // A stored copy would outlive the deletion of what it quotes.
+    const transient = name === 'status' || name === 'recall';
     const quote = {
       id,
       source: resultSource(entry, input, result, context, { name, source }),

@@ -66,7 +66,7 @@ function snippet(text: string, matchText: RegExp): ConversationSearchHit['snippe
 
 const workPerTurn = 2048;
 
-function* contributions(
+export function* contributions(
   visible: TranscriptEntry[],
   blocks: ReadonlyMap<number, TranscriptEntry[]>,
   after = 0,

@@ -172,7 +172,8 @@ export function removeArtifact(
   // Only the key stays: a retry of the create cannot bring the text back.
   db.query(
     `UPDATE idempotency SET fingerprint='', result=''
-      WHERE (scope GLOB 'artifact-create:*' OR scope GLOB 'artifact-change:*') AND instr(result,?)>0`,
+      WHERE (scope GLOB 'artifact-create:*' OR scope GLOB 'artifact-change:*'
+        OR substr(scope,1,10)='["canvas",') AND instr(result,?)>0`,
   ).run(id);
   db.query('DELETE FROM records WHERE id=?').run(id);
   ports.conversations.discardRecording(sessionId);

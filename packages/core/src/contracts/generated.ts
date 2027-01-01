@@ -4149,6 +4149,28 @@ export interface AnswerInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RecallInput".
+ */
+export interface RecallInput {
+  /**
+   * Three to five search words for the subject, in the language it was talked about. Add synonyms and compound words, such as Messestand, Messe, Stand, Ausstellung. Single words, not a sentence.
+   */
+  words: string[];
+  /**
+   * First day to search, as YYYY-MM-DD. Omit when the caller named no time.
+   */
+  from?: string;
+  /**
+   * Last day to search, as YYYY-MM-DD, included. Omit when the caller named no time.
+   */
+  to?: string;
+  /**
+   * nextOffset of the previous result, for more sections. Omit for the first page.
+   */
+  offset?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "StatusInput".
  */
 export interface StatusInput {
@@ -8135,17 +8157,25 @@ export interface CanvasCommand {
     | "all"
     | "center";
   /**
-   * With resize: width in columns, at least 12. Omit with scale.
+   * With resize: width in columns, at least 12. Omit with scale or fit.
    */
   w?: number;
   /**
-   * With resize: height in rows, at least 8. Omit with scale.
+   * With resize: height in rows, at least 8. Omit with scale or fit.
    */
   h?: number;
   /**
-   * With resize: factor for width and height, such as 1.25. Omit with w and h.
+   * With resize: factor for width and height, such as 1.25. Omit with w, h and fit.
    */
   scale?: number;
+  /**
+   * With resize: measured height of the content in rows; the window takes it at its width. Omit with w, h and scale.
+   */
+  fit?: number;
+  /**
+   * With shelve: put everything into the shelf except the named items or set. Omit to shelve the named ones.
+   */
+  others?: true;
   /**
    * With tile: return to the size before tiling. Omit with zone.
    */
@@ -8269,6 +8299,26 @@ export interface CanvasItem {
    * Name of the set that the item belongs to. Absent without one.
    */
   set?: string;
+  /**
+   * Who brought what the item shows. Absent if unknown.
+   */
+  sender?: string;
+  /**
+   * Place of the window in words, such as top left. Absent unless it shows as a window.
+   */
+  where?: string;
+  /**
+   * Size of the window in words. Absent unless it shows as a window.
+   */
+  size?: "small" | "medium" | "large";
+  /**
+   * Number of the window in front that covers part of this one. Absent if none does.
+   */
+  covered_by?: number;
+  /**
+   * The item that the user last clicked, opened or changed. Absent for others.
+   */
+  selected?: true;
   views: CanvasView[];
 }
 /**

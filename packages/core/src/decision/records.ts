@@ -117,7 +117,7 @@ export class DecisionRecords {
         decision.id,
         decision.folder,
         content.key,
-        content.reply_to ?? content.sender ?? '',
+        content.sender ?? '',
         decision.state,
         decision.revision,
         content.series?.key ?? null,
@@ -194,7 +194,7 @@ export class DecisionRecords {
     const conditions = ['d.folder=?', 'e.seq>?'];
     const values: (string | number)[] = [folder, filter.after];
     if (filter.replyTo !== undefined) {
-      conditions.push('d.sender=?');
+      conditions.push("coalesce(json_extract(d.value,'$.content.reply_to'),d.sender)=?");
       values.push(filter.replyTo);
     }
     if (filter.principal !== undefined) {
