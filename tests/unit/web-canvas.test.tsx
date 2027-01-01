@@ -2,7 +2,7 @@ import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import type { Artifact, FolderEvent } from '@ovh/core/contracts';
 import { decision, decisionId } from './web-canvas-fixtures';
-import { fakes } from './web-fakes';
+import { fakes, permission, record, task } from './web-fakes';
 import type { Fakes } from './web-fakes';
 
 afterAll(unregisterDom);
@@ -208,6 +208,64 @@ test('options show what they point to, and an approval waits for all of it', asy
   expect(value.answered).toHaveLength(1);
 });
 
+test('an approval names its account and subject, and a referenced page is shown', async () => {
+  const id = 'art_00000000000000000000000003';
+  const value = app([
+    decision(
+      1,
+      {
+        form: 'approval',
+        refs: [id],
+        approval: {
+          action: 'Publish',
+          account: 'shop@example.test',
+          subject: 'Spring sale',
+          text: 'Everything is ten percent off.',
+        },
+      },
+      { fingerprint: 'print-2' },
+    ),
+  ]);
+  value.artifacts[id] = {
+    ...held(id, 'Poster'),
+    data: {
+      ...held(id, 'Poster').data,
+      file: { id: 'upl_00000000000000000000000001', name: 'poster.html', mediaType: 'text/html' },
+    },
+  } as Artifact;
+  await render(value);
+  await click('Question 1?');
+  expect(text()).toContain('Accountshop@example.test');
+  expect(text()).toContain('SubjectSpring sale');
+  expect(text()).toContain('RecipientsNot stated');
+  expect(text()).toContain('AttachmentsNot stated');
+  expect(document.querySelector('section[aria-label="Poster"] iframe')).not.toBeNull();
+});
+
+test('a waiting approval of the conversation stays in sight and leads back to it', async () => {
+  const value = app();
+  await render(value);
+  await click('Conversations');
+  await click('Show conversations');
+  await click('Import test');
+  await act(async () => {
+    value.events().event(record(task()));
+    value.events().event(record(permission()));
+    await Promise.resolve();
+  });
+  await settle();
+  await click('Show conversations');
+  await click('Canvas');
+  // The covered conversation shows its own line first; the one of the canvas comes after it.
+  await click(
+    buttons()
+      .filter((one) => label(one) === 'Waiting for approval')
+      .at(-1)!,
+  );
+  expect(value.env.route.path()).not.toBe('/canvas');
+  expect(text()).toContain('Run a command?');
+});
+
 test('a question that opens by itself takes no focus from the message', async () => {
   const value = app([], false);
   await render(value);
@@ -379,6 +437,20 @@ test('another answer can be changed, and later and asking back do not answer', a
   await click('Change answer');
   await click('BSecond');
   expect(value.answered.at(-1)!.answer.option_ids).toEqual(['B']);
+
+  // Also after the work is done; a closed question takes nothing more.
+  const chosen = { seq: 1, kind: 'answer', option_ids: ['A'] };
+  value.decisions = [decision(1, {}, { state: 'answered', answer: chosen })];
+  await render(value);
+  await click('Question 1?');
+  value.carriedOut = [decision(1, {}, { state: 'done', answer: chosen })];
+  value.decisions = [];
+  await changed(value, 2);
+  expect(text()).toContain('Done');
+  expect(has('Change answer')).toBe(true);
+  value.carriedOut = [decision(1, {}, { state: 'closed' })];
+  await changed(value, 3);
+  expect(has('Change answer')).toBe(false);
 });
 
 test('a lost answer is sent again under the same key', async () => {

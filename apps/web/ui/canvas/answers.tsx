@@ -91,8 +91,10 @@ function Answered(props: FormProps) {
 
 /** The keys that fit where the decision stands. */
 export function Controls(props: FormProps) {
-  const { state, content } = props.decision;
+  const { state, content, answer } = props.decision;
   if (state === 'submitted' || state === 'answered') return <Answered {...props} />;
+  // Work that is done may still get another answer. An approval is over.
+  if (state === 'done' && answer && content.form !== 'approval') return <Answered {...props} />;
   if (state !== 'open' && state !== 'clarifying') return null;
   return (
     <>

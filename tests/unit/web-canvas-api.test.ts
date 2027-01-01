@@ -1,0 +1,60 @@
+import { expect, test } from 'bun:test';
+import { ApiError } from '../../apps/web/platform/api';
+import { canvasApi } from '../../apps/web/platform/api-canvas';
+import { decision, decisionId } from './web-canvas-fixtures';
+
+function server(answers: Response[]) {
+  const asked: { path: string; body?: unknown }[] = [];
+  const fetch = ((path: string, init?: RequestInit) => {
+    asked.push({
+      path,
+      ...(init?.body ? { body: JSON.parse(init.body as string) as unknown } : {}),
+    });
+    return Promise.resolve(answers.shift()!);
+  }) as typeof globalThis.fetch;
+  const api = canvasApi(fetch, async <T>(path: string) => (await fetch(path)).json() as Promise<T>);
+  return { api, asked };
+}
+const states = 'state=open&state=clarifying&state=submitted&state=answered&state=failed';
+
+test('every page of the listed decisions is read', async () => {
+  const { api, asked } = server([
+    Response.json({ decisions: [decision(1)], next: 'a b' }),
+    Response.json({ decisions: [decision(2)] }),
+    Response.json(decision(3)),
+    Response.json({ id: 'art_1' }),
+  ]);
+  expect((await api.decisions()).map(({ id }) => id)).toEqual([decisionId(1), decisionId(2)]);
+  expect((await api.decision(decisionId(3))).id).toBe(decisionId(3));
+  await api.referencedArtifact('art_1');
+  expect(asked.map(({ path }) => path)).toEqual([
+    `/v1/decisions?${states}`,
+    `/v1/decisions?${states}&cursor=a%20b`,
+    `/v1/decisions/${decisionId(3)}`,
+    '/v1/artifacts/art_1',
+  ]);
+});
+
+const answer = { revision: 1, kind: 'answer' as const, request_id: 'key-1' };
+
+test('an answer is taken, refused with the reason, or not known to have arrived', async () => {
+  const newer = decision(1, {}, { revision: 2 });
+  const { api, asked } = server([
+    Response.json(decision(1)),
+    Response.json({ error: 'The question changed', decision: newer }, { status: 409 }),
+    Response.json({ error: 'Only the user answers' }, { status: 403 }),
+    new Response('no', { status: 400 }),
+    new Response('down', { status: 503 }),
+  ]);
+  const send = () => api.answerDecision(decisionId(1), answer);
+  expect(await send()).toMatchObject({ accepted: true, decision: { id: decisionId(1) } });
+  expect(await send()).toMatchObject({
+    accepted: false,
+    reason: 'The question changed',
+    decision: { revision: 2 },
+  });
+  expect(await send()).toEqual({ accepted: false, reason: 'Only the user answers' });
+  expect(await send()).toEqual({ accepted: false, reason: 'Request failed with status 400' });
+  expect(send()).rejects.toBeInstanceOf(ApiError);
+  expect(asked[0]).toEqual({ path: `/v1/decisions/${decisionId(1)}/answer`, body: answer });
+});

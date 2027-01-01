@@ -11,6 +11,9 @@ interface RefProps extends Reference {
   inCall: boolean;
 }
 
+/** An HTML page starts at once, and reading it here is not reported. */
+const nothing = () => {};
+
 const artifactQuery = ({ api }: Ports, id: string) => ({
   queryKey: ['texts', 'decision-ref', id],
   queryFn: () => api.referencedArtifact(id),
@@ -56,8 +59,8 @@ function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
             inCall={inCall}
             artifact={data}
             held={false}
-            start={() => {}}
-            shown={() => {}}
+            start={nothing}
+            shown={nothing}
           />
         </div>
       ) : (
