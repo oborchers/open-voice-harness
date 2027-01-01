@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Neutral colours
+
+- The interface is now plain grey in light and dark instead of green. The main button is black, or white in the dark. Blue marks what is selected, running or just changed, red errors and ending a call. The logo in the app is black and white.
+
 ### Windows of the canvas
 
 - The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses it yet.
