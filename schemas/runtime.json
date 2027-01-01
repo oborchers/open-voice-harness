@@ -12585,6 +12585,8 @@
             "unfold",
             "pin",
             "unpin",
+            "group",
+            "ungroup",
             "shelve",
             "zoom",
             "enlarge",
@@ -12606,8 +12608,20 @@
           "items": {
             "$ref": "#/$defs/CanvasItemRef"
           },
-          "description": "The items for close, shelve, fold, unfold, pin, unpin and the two items for swap. Omit for other actions.",
+          "description": "The items for close, shelve, fold, unfold, pin, unpin, group and ungroup, and the two items for swap. Omit for other actions.",
           "minItems": 1
+        },
+        "set": {
+          "type": "string",
+          "description": "A named group of items to act on, instead of item or items. Omit otherwise.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "description": "With group: name of the set that the items form. With ungroup: the set to dissolve. Omit otherwise.",
+          "minLength": 1,
+          "maxLength": 80
         },
         "ref": {
           "type": "string",
@@ -12632,7 +12646,29 @@
         "edge": {
           "type": "string",
           "enum": ["left", "right", "top", "bottom"],
-          "description": "With move: the edge to move to. With tile: the half to fill. Omit otherwise."
+          "description": "With move: the edge to move to. Omit otherwise."
+        },
+        "zone": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom",
+            "top_left",
+            "top_right",
+            "bottom_left",
+            "bottom_right",
+            "left_third",
+            "center_third",
+            "right_third",
+            "left_two_thirds",
+            "center_two_thirds",
+            "right_two_thirds",
+            "all",
+            "center"
+          ],
+          "description": "With tile: the part of the canvas to fill. Omit with restore."
         },
         "w": {
           "type": "integer",
@@ -12651,7 +12687,7 @@
         },
         "restore": {
           "const": true,
-          "description": "With tile: return to the size before tiling. Omit with edge."
+          "description": "With tile: return to the size before tiling. Omit with zone."
         },
         "over": {
           "$ref": "#/$defs/CanvasItemRef",
@@ -12666,6 +12702,10 @@
           "description": "With zoom: size of the content in percent. Omit with step.",
           "minimum": 75,
           "maximum": 300
+        },
+        "by_percent": {
+          "type": "integer",
+          "description": "With zoom: make the content this many percent larger than it is now, or smaller with a negative number. Omit with percent and step."
         },
         "step": {
           "type": "integer",
@@ -12804,6 +12844,10 @@
           "type": "boolean",
           "description": "Keeps its place when the canvas is tidied."
         },
+        "set": {
+          "type": "string",
+          "description": "Name of the set that the item belongs to. Absent without one."
+        },
         "views": {
           "type": "array",
           "items": {
@@ -12827,7 +12871,17 @@
         },
         "property": {
           "type": "string",
-          "enum": ["on_canvas", "place", "size", "layer", "shelved", "folded", "pinned", "zoom"]
+          "enum": [
+            "on_canvas",
+            "place",
+            "size",
+            "layer",
+            "shelved",
+            "folded",
+            "pinned",
+            "zoom",
+            "set"
+          ]
         },
         "by": {
           "type": "string",

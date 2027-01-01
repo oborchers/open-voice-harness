@@ -45,7 +45,7 @@ export const migration22 = {
   -- A released item is gone from the canvas for good. Its number and reference are free again.
   CREATE TABLE canvas_items (id TEXT PRIMARY KEY, folder TEXT NOT NULL, ref TEXT NOT NULL,
     number INTEGER, on_canvas INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
-    used_at TEXT NOT NULL, opened_at TEXT, released_at TEXT);
+    set_name TEXT, used_at TEXT NOT NULL, opened_at TEXT, released_at TEXT);
   CREATE UNIQUE INDEX canvas_items_ref ON canvas_items(folder,ref) WHERE released_at IS NULL;
   CREATE UNIQUE INDEX canvas_items_number ON canvas_items(folder,number) WHERE released_at IS NULL;
   CREATE TABLE canvas_views (item_id TEXT NOT NULL REFERENCES canvas_items(id) ON DELETE CASCADE,

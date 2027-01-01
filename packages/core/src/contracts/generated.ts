@@ -8065,6 +8065,8 @@ export interface CanvasCommand {
     | "unfold"
     | "pin"
     | "unpin"
+    | "group"
+    | "ungroup"
     | "shelve"
     | "zoom"
     | "enlarge"
@@ -8079,11 +8081,19 @@ export interface CanvasCommand {
    */
   item?: CanvasItemRef;
   /**
-   * The items for close, shelve, fold, unfold, pin, unpin and the two items for swap. Omit for other actions.
+   * The items for close, shelve, fold, unfold, pin, unpin, group and ungroup, and the two items for swap. Omit for other actions.
    *
    * @minItems 1
    */
   items?: [CanvasItemRef, ...CanvasItemRef[]];
+  /**
+   * A named group of items to act on, instead of item or items. Omit otherwise.
+   */
+  set?: string;
+  /**
+   * With group: name of the set that the items form. With ungroup: the set to dissolve. Omit otherwise.
+   */
+  name?: string;
   /**
    * With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.
    */
@@ -8101,9 +8111,29 @@ export interface CanvasCommand {
    */
   y?: number;
   /**
-   * With move: the edge to move to. With tile: the half to fill. Omit otherwise.
+   * With move: the edge to move to. Omit otherwise.
    */
   edge?: "left" | "right" | "top" | "bottom";
+  /**
+   * With tile: the part of the canvas to fill. Omit with restore.
+   */
+  zone?:
+    | "left"
+    | "right"
+    | "top"
+    | "bottom"
+    | "top_left"
+    | "top_right"
+    | "bottom_left"
+    | "bottom_right"
+    | "left_third"
+    | "center_third"
+    | "right_third"
+    | "left_two_thirds"
+    | "center_two_thirds"
+    | "right_two_thirds"
+    | "all"
+    | "center";
   /**
    * With resize: width in columns, at least 12. Omit with scale.
    */
@@ -8117,7 +8147,7 @@ export interface CanvasCommand {
    */
   scale?: number;
   /**
-   * With tile: return to the size before tiling. Omit with edge.
+   * With tile: return to the size before tiling. Omit with zone.
    */
   restore?: true;
   /**
@@ -8132,6 +8162,10 @@ export interface CanvasCommand {
    * With zoom: size of the content in percent. Omit with step.
    */
   percent?: number;
+  /**
+   * With zoom: make the content this many percent larger than it is now, or smaller with a negative number. Omit with percent and step.
+   */
+  by_percent?: number;
   /**
    * With zoom: one step smaller (-1) or larger (1). Omit with percent.
    */
@@ -8231,6 +8265,10 @@ export interface CanvasItem {
    * Keeps its place when the canvas is tidied.
    */
   pinned: boolean;
+  /**
+   * Name of the set that the item belongs to. Absent without one.
+   */
+  set?: string;
   views: CanvasView[];
 }
 /**
@@ -8242,7 +8280,7 @@ export interface CanvasItem {
 export interface CanvasConflict {
   item: CanvasItemId;
   number?: number;
-  property: "on_canvas" | "place" | "size" | "layer" | "shelved" | "folded" | "pinned" | "zoom";
+  property: "on_canvas" | "place" | "size" | "layer" | "shelved" | "folded" | "pinned" | "zoom" | "set";
   /**
    * Who changed the property later.
    */
