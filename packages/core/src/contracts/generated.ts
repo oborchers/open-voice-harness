@@ -8057,7 +8057,7 @@ export interface FolderEvent {
   schemaVersion: 1;
   seq: number;
   time: string;
-  type: "decision.changed" | "canvas.changed" | "canvas.present" | "senders.changed";
+  type: "decision.changed" | "document.changed" | "canvas.changed" | "canvas.present" | "senders.changed";
   folder: string;
   source: string;
   refs: string[];
@@ -9655,6 +9655,10 @@ export interface DocumentPut {
    */
   topic?: Topic;
   /**
+   * The part of the user's life or work that this belongs to, such as Business or Private. Use a name that the reply lists beside a topic. Omit without one.
+   */
+  area?: string;
+  /**
    * Your name, shown with what you send. Omit to use the name of your credential.
    */
   sender?: string;
@@ -9703,6 +9707,11 @@ export interface Document {
   text: string;
   refs: string[];
   topic?: Topic;
+  area?: string;
+  /**
+   * What refs name, with its state now. Only for the user.
+   */
+  decisions?: DocumentDecision[];
   sender: string;
   /**
    * Its number on the canvas.
@@ -9710,6 +9719,57 @@ export interface Document {
   number?: number;
   created_at: string;
   updated_at: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentDecision".
+ */
+export interface DocumentDecision {
+  ref: string;
+  id?: DecisionId;
+  question?: string;
+  state?: DecisionState;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentPutResult".
+ */
+export interface DocumentPutResult {
+  document: Document;
+  /**
+   * At most ten topics in use in the working folder, the closest name first.
+   */
+  topics: DecisionTopic[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentRead".
+ */
+export interface DocumentRead {
+  /**
+   * Read this one document. Omit to list.
+   */
+  id?: DocumentId;
+  /**
+   * List the newest issue of this series, whatever its state. Omit to list every current document.
+   */
+  series?: string;
+  /**
+   * With series: list this issue. Omit for the newest one.
+   */
+  edition?: string;
+  /**
+   * next of the last reply. Omit to start at the newest.
+   */
+  cursor?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentList".
+ */
+export interface DocumentList {
+  documents: Document[];
+  next?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

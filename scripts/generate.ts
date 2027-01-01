@@ -33,6 +33,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mailbox-tools': Record<string, { input: string; description: string }>;
   'x-decision-tools': Record<string, { input: string; description: string }>;
+  'x-document-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
   'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
@@ -159,24 +160,24 @@ await output(
     },
   ),
 );
-await output(
-  'packages/server/src/ingress/generated/decision-tools.ts',
-  await format(
-    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const decisionTools = ' +
-      JSON.stringify(
-        Object.entries(schema['x-decision-tools']).map(([name, entry]) => ({
-          name,
-          description: entry.description,
-          inputSchema: messageSchema(schema.$defs[entry.input]),
-        })),
-      ) +
-      ';\n',
-    {
-      ...(await resolveConfig('packages/server/src/ingress/generated/decision-tools.ts')),
-      filepath: 'packages/server/src/ingress/generated/decision-tools.ts',
-    },
-  ),
-);
+for (const domain of ['decision', 'document'] as const) {
+  const path = `packages/server/src/ingress/generated/${domain}-tools.ts`;
+  await output(
+    path,
+    await format(
+      `/* Generated from schemas/runtime.json. Do not edit. */\nexport const ${domain}Tools = ` +
+        JSON.stringify(
+          Object.entries(schema[`x-${domain}-tools`]).map(([name, entry]) => ({
+            name,
+            description: entry.description,
+            inputSchema: messageSchema(schema.$defs[entry.input]),
+          })),
+        ) +
+        ';\n',
+      { ...(await resolveConfig(path)), filepath: path },
+    ),
+  );
+}
 const ids = Object.entries(schema.$defs).filter(([name]) => name.endsWith('Id'));
 const idFields = ids.map(([name, value]) => {
   const prefix = /^\^([a-z]+)_/.exec(value.pattern ?? '')?.[1];

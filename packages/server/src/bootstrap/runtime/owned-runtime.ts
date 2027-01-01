@@ -44,6 +44,7 @@ export function createOwnedRuntime(
         files,
         canvas: ports.canvas,
         decisions: decisionDesk(store, loaded.cwd, ports.liveScheduler ?? scheduler),
+        documents: { documents: store.workspace.documents, folder: loaded.cwd },
         controlCall: (action) => voice.audio.controlCall(action),
       },
     );

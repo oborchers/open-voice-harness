@@ -1,9 +1,9 @@
-# Canvas: decisions
+# Canvas: decisions and documents
 
-Status: this page describes decisions, the first part of the canvas that other programs can use.
-Everything here needs the setting **Canvas preview** (Settings, Advanced). While it is off, every
-route below answers 404 with `code: canvas_off` and the three tools do not exist. Stored decisions
-stay.
+Status: this page describes decisions and documents, the parts of the canvas that other programs
+can use. Everything here needs the setting **Canvas preview** (Settings, Advanced). While it is off,
+every route below answers 404 with `code: canvas_off` and the tools do not exist. Stored decisions
+and documents stay.
 
 A **decision** is a question for the user that belongs to the working folder. It stays until it is
 answered or closed, across calls, conversations and restarts. Only the user answers it.
@@ -167,6 +167,45 @@ user interface sends `screen` only when that version was open on a visible page.
 
 A submitted approval cannot be changed. Until a sender has read it, the user can cancel it. After
 that there is no way back.
+
+## Documents
+
+A **document** is a sheet to read, such as a morning briefing. It belongs to the working folder, not
+to a conversation, so deleting a conversation leaves it. It is one **edition** of a **series**. Ask
+the user with a decision; a document asks nothing.
+
+| MCP               | REST                             | Who          |
+| ----------------- | -------------------------------- | ------------ |
+| `document_put`    | `POST /v1/documents`             | Sender       |
+| `document_read`   | `GET /v1/documents`, `…/{id}`    | Sender, user |
+| `document_finish` | `POST /v1/documents/{id}/finish` | Sender, user |
+
+A series belongs to the sender that started it. Only that sender publishes, reads and finishes it;
+the user reads and finishes every document.
+
+```sh
+curl -sS http://127.0.0.1:4766/v1/documents \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"series":"morning-brief","edition":"2027-01-02","title":"Morning briefing",
+       "text":"## Today\n\nThe tiler starts at nine.","refs":["kitchen/tiles"],"sender":"chief"}'
+```
+
+`text` is Markdown. `topic` and `area` work as with decisions, and the reply lists the topics in use.
+`refs` names decisions by `key` or `dec_` ID. The user gets each with its question and state as it
+stands when they read, so the text does not copy questions.
+
+- **A new edition** replaces the current one, which is then `superseded`. It takes over the number
+  and place that the old one holds on the canvas.
+- **The same edition** with new content changes the current document and raises `revision`.
+- **A finished or superseded edition** cannot be published again. Sending it unchanged returns it and
+  opens nothing; sending other content answers 409.
+- **Finish** names `series` and `edition` and ends exactly that one, so a late call never takes a newer
+  edition away. The document leaves the canvas, and no undo brings it back.
+
+`GET /v1/documents` lists every current document, newest first, 100 per page (`cursor` takes
+`next`). With `series` it returns the newest edition of it in any state, with `edition` also that
+one: a sender sees there whether the user has finished it. `document_read` takes the same, or an
+`id`. The event `document.changed` says to read again.
 
 ## For the user interface
 

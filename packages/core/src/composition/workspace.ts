@@ -7,11 +7,11 @@ import type {
   JsonValue,
   SessionId,
 } from '../contracts';
-import { Canvas } from '../canvas';
+import { Canvas, DocumentRecords, Documents } from '../canvas';
 import { Decisions } from '../decision';
 import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
-import { canvasSubject } from './canvas-subjects';
+import { canvasSubject, decisionLine } from './canvas-subjects';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
 const staleCallMs = 60 * 60 * 1000;
@@ -27,6 +27,7 @@ interface WorkspacePorts {
 export class Workspace {
   readonly canvas: Canvas;
   readonly decisions: Decisions;
+  readonly documents: Documents;
   private readonly db: DatabasePort;
   private readonly clock: Clock;
   constructor(
@@ -36,6 +37,7 @@ export class Workspace {
     const { db, clock, ids } = ports;
     this.db = db;
     this.clock = clock;
+    const documentRecords = new DocumentRecords(db);
     this.canvas = new Canvas({
       db,
       clock,
@@ -52,7 +54,23 @@ export class Workspace {
       once: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
       announce: (folder, type, refs) => void this.announce(folder, type, refs, {}),
       record: (id) => kernel.record(id),
-      topics: (folder) => recordTopics(db, folder),
+      topics: (folder) => [
+        ...recordTopics(db, folder).map((topic) => ({ topic })),
+        ...documentRecords.topics(folder),
+      ],
+    });
+    this.documents = new Documents({
+      db,
+      clock,
+      ids,
+      transaction: (work) => kernel.transaction(work),
+      once: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
+      announce: (folder, refs) => void this.announce(folder, 'document.changed', refs, {}),
+      number: (folder, ref) => this.canvas.number(folder, ref),
+      replace: (folder, from, to) => this.canvas.replace(folder, from, to),
+      release: (folder, ref) => this.canvas.release(folder, ref),
+      decision: (folder, ref) => decisionLine(db, folder, ref),
+      topics: (folder, name) => this.decisions.topics(folder, name),
     });
   }
   private callSince(folder: string): string | undefined {

@@ -20,6 +20,7 @@ const folderWide = new Set([
   'inbox.changed',
   'artifact.deleted',
   'decision.changed',
+  'document.changed',
   'canvas.changed',
   'canvas.present',
   'senders.changed',

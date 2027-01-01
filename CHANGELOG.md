@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Briefings that belong to no conversation
+
+- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. There is no screen for it yet. See [canvas](docs/canvas.md#documents).
+
 ### Decisions that wait for your answer
 
 - With the canvas preview on, agents can put a question that stays until you answer it: a choice, several choices, fields, an approval of exact content, or something only you can do. They use `decision_put`, `decision_read` and `decision_report`, or `/v1/decisions`. There is no screen for it yet.

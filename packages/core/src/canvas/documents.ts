@@ -1,0 +1,193 @@
+import {
+  InputError,
+  parseId,
+  type Clock,
+  type DatabasePort,
+  type DecisionTopic,
+  type Document,
+  type DocumentDecision,
+  type DocumentFinish,
+  type DocumentList,
+  type DocumentPut,
+  type DocumentPutResult,
+  type DocumentRead,
+  type Identity,
+} from '../contracts';
+import { stable, type Author, type Reader } from '../decision';
+import { Conflict } from '../kernel-errors';
+import { DocumentRecords, type DocumentRow, type DocumentValue } from './document-records';
+
+const page = 100;
+
+export interface DocumentPorts {
+  db: DatabasePort;
+  clock: Clock;
+  ids: Identity;
+  transaction<T>(work: () => T): T;
+  /** Runs the work once for a key and returns the first result to a repeat. */
+  once<T>(scope: string, key: string, fingerprint: string, work: () => T): T;
+  announce(folder: string, refs: string[]): void;
+  /** The number of what a reference names on the canvas. */
+  number(folder: string, ref: string): number | undefined;
+  /** Gives the place of one reference on the canvas to another. */
+  replace(folder: string, from: string, to: string): void;
+  /** Takes a reference off the canvas for good. */
+  release(folder: string, ref: string): void;
+  /** What a dec_ ID or a decision key names now. */
+  decision(folder: string, ref: string): Omit<DocumentDecision, 'ref'> | undefined;
+  /** The topics in use in the working folder, the closest name first. */
+  topics(folder: string, name: string): DecisionTopic[];
+}
+
+export class DocumentMissing extends Error {
+  constructor() {
+    super('Document not found');
+  }
+}
+
+/** Sheets of a series that belong to the working folder, not to a conversation. */
+export class Documents {
+  private readonly records: DocumentRecords;
+  constructor(private readonly ports: DocumentPorts) {
+    this.records = new DocumentRecords(ports.db);
+  }
+
+  /** Publishes an issue. A new edition replaces the current one of its series. */
+  put(folder: string, input: DocumentPut, author: Author): DocumentPutResult {
+    const work = () => this.ports.transaction(() => this.store(folder, input, author));
+    if (!input.request_id) return work();
+    const scope = `document:put:${author.principal}:${folder}`;
+    return this.ports.once(scope, input.request_id, stable(input), work);
+  }
+
+  /** Finishes exactly this issue, so a late call never takes a newer one away. */
+  finish(folder: string, input: DocumentFinish, reader: Reader = {}): Document {
+    const work = () =>
+      this.ports.transaction(() => {
+        const row = input.id
+          ? this.records.find(folder, input.id)
+          : this.records.issue(folder, input.series, input.edition);
+        const found = this.own(row, reader);
+        if (found.series !== input.series || found.edition !== input.edition)
+          throw new Conflict('The ID belongs to another issue');
+        if (found.state !== 'current') return this.view(found, reader);
+        const finished = this.save({ ...found, state: 'finished' });
+        this.ports.release(folder, finished.id);
+        return this.view(finished, reader);
+      });
+    if (!input.request_id) return work();
+    const scope = `document:finish:${reader.principal ?? ''}:${folder}`;
+    return this.ports.once(scope, input.request_id, stable(input), work);
+  }
+
+  get(folder: string, id: string, reader: Reader = {}): Document {
+    return this.ports.transaction(() =>
+      this.view(this.own(this.records.find(folder, id), reader), reader),
+    );
+  }
+
+  list(folder: string, query: Omit<DocumentRead, 'id'>, reader: Reader = {}): DocumentList {
+    const before = query.cursor === undefined ? Number.MAX_SAFE_INTEGER : Number(query.cursor);
+    if (!Number.isSafeInteger(before) || before < 1) throw new InputError('Invalid cursor');
+    if (query.edition !== undefined && query.series === undefined)
+      throw new InputError('edition needs series');
+    return this.ports.transaction(() => {
+      const found = this.records.page(folder, {
+        series: query.series,
+        edition: query.edition,
+        principal: reader.principal,
+        before,
+        limit: page + 1,
+      });
+      const shown = found.slice(0, page);
+      return {
+        documents: shown.map(({ document }) => this.view(document, reader)),
+        ...(found.length > page ? { next: String(shown.at(-1)!.cursor) } : {}),
+      };
+    });
+  }
+
+  /** A sender reads and finishes only what it published. */
+  private own(row: DocumentRow | undefined, { principal }: Reader): DocumentRow {
+    if (!row || (principal !== undefined && row.value.principal !== principal))
+      throw new DocumentMissing();
+    return row;
+  }
+
+  private store(folder: string, input: DocumentPut, author: Author): DocumentPutResult {
+    const { series, edition, request_id: _request, sender, ...content } = input;
+    const value = { ...content, sender: sender ?? author.name, principal: author.principal };
+    const newest = this.records.newest(folder, series);
+    if (newest && newest.value.principal !== author.principal)
+      throw new Conflict('Another sender uses this series');
+    const topics = this.ports.topics(folder, content.topic ?? content.title);
+    const prior = this.records.issue(folder, series, edition);
+    const row = prior
+      ? this.revise(prior, value)
+      : this.publish(folder, { series, edition }, value, newest);
+    return { document: this.view(row, author), topics };
+  }
+
+  /** The same issue again. A finished or replaced one opens nothing. */
+  private revise(prior: DocumentRow, value: DocumentValue): DocumentRow {
+    if (stable(value) === stable(prior.value)) return prior;
+    if (prior.state !== 'current')
+      throw new Conflict(`This issue is ${prior.state}. Publish a new edition`);
+    return this.save({ ...prior, revision: prior.revision + 1, value });
+  }
+
+  /** Only the newest issue of a series can be current. */
+  private publish(
+    folder: string,
+    issue: { series: string; edition: string },
+    value: DocumentValue,
+    before: DocumentRow | undefined,
+  ): DocumentRow {
+    const replaced = before?.state === 'current' ? before : undefined;
+    if (replaced) this.save({ ...replaced, state: 'superseded' });
+    const now = this.ports.clock.now();
+    const row = this.save({
+      id: parseId('doc', this.ports.ids.next('doc')),
+      folder,
+      ...issue,
+      state: 'current',
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+      value,
+    });
+    if (replaced) this.ports.replace(folder, replaced.id, row.id);
+    return row;
+  }
+
+  private save(row: DocumentRow): DocumentRow {
+    const next = { ...row, updatedAt: this.ports.clock.now() };
+    this.records.save(next);
+    this.ports.announce(next.folder, [next.id]);
+    return next;
+  }
+
+  /** The user also gets what refs name, as it stands now. */
+  private view(row: DocumentRow, { principal }: Reader): Document {
+    const { title, text, refs = [], topic, area, sender } = row.value;
+    const number = this.ports.number(row.folder, row.id);
+    const decisions = refs.map((ref) => ({ ref, ...this.ports.decision(row.folder, ref) }));
+    return {
+      id: row.id,
+      series: row.series,
+      edition: row.edition,
+      state: row.state,
+      revision: row.revision,
+      title,
+      text,
+      refs,
+      ...(topic ? { topic } : {}),
+      ...(area ? { area } : {}),
+      sender,
+      ...(number ? { number } : {}),
+      ...(principal === undefined && decisions.length ? { decisions } : {}),
+      created_at: row.createdAt,
+      updated_at: row.updatedAt,
+    };
+  }
+}

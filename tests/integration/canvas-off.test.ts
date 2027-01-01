@@ -21,7 +21,10 @@ const routes = [
   ['GET', '/v1/decisions/dec_00000000000000000000000001'],
   ['POST', '/v1/decisions/dec_00000000000000000000000001/answer'],
   ['POST', '/v1/decisions/dec_00000000000000000000000001/report'],
+  ['GET', '/v1/documents'],
   ['POST', '/v1/documents'],
+  ['GET', '/v1/documents/doc_00000000000000000000000001'],
+  ['POST', '/v1/documents/doc_00000000000000000000000001/finish'],
   ['POST', '/v1/sessions/report'],
 ] as const;
 /** Each tool with arguments it would accept with the preview on, filled in when it is built. */
@@ -31,13 +34,15 @@ const tools: [string, Record<string, string>][] = [
   ['decision_read', {}],
   ['decision_report', {}],
   ['document_put', {}],
+  ['document_read', {}],
   ['document_finish', {}],
   ['session_report', {}],
 ];
 /** Stored and streamed events of the canvas. */
 const canvasEvent = /^(?:canvas|decision|document|session_report)\./;
 /** What only the canvas would put into a call: its tool names, instructions and context. */
-const context = /canvas|decision_|\bdec_|document_put|document_finish|session_report/i;
+const context =
+  /canvas|decision_|\bdec_|document_put|document_read|document_finish|session_report/i;
 
 // The tools before the canvas. Neither list grows with a canvas tool while the preview is off.
 const mcpTools = [

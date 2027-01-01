@@ -98,6 +98,28 @@ export function loadGone(db: DatabasePort, folder: string, ids: readonly string[
   return items.map((row) => itemFrom(row, views));
 }
 
+export function itemNumber(db: DatabasePort, folder: string, ref: string): number | undefined {
+  const found = db
+    .query('SELECT number FROM canvas_items WHERE folder=? AND ref=? AND released_at IS NULL')
+    .get(folder, ref) as { number: number | null } | null;
+  return found?.number ?? undefined;
+}
+
+/** Points the item of one reference at another, which keeps its number and place. */
+export function renameItem(
+  db: DatabasePort,
+  folder: string,
+  from: string,
+  to: string,
+): CanvasItemId | undefined {
+  const found = db
+    .query(
+      'UPDATE canvas_items SET ref=?3 WHERE folder=?1 AND ref=?2 AND released_at IS NULL RETURNING id',
+    )
+    .get(folder, from, to) as { id: CanvasItemId } | null;
+  return found?.id;
+}
+
 /** Releases everything that names a reference. Says which items were still there. */
 export function releaseItems(db: DatabasePort, folder: string, ref: string, now: string) {
   const found = db

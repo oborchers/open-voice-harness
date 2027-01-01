@@ -1,7 +1,7 @@
 import type { CanvasClass, CanvasCommand, CanvasResult } from '../contracts';
 import { InputError } from '../contracts';
 import { forgetItem } from './history';
-import { loadItems, releaseItems, saveItem, type Item } from './items';
+import { itemNumber, loadItems, releaseItems, renameItem, saveItem, type Item } from './items';
 import { appendCommand, changesByOthers, changesOf, latestSeq, selectedItem } from './log';
 import type { Entry } from './log';
 import { createItem, perform } from './perform';
@@ -66,6 +66,25 @@ export class Canvas {
       });
       return item.number ?? undefined;
     });
+  }
+
+  /**
+   * What replaces something takes over its number and place. A closed one is forgotten, so that no
+   * undo brings the old one back.
+   */
+  replace(folder: string, from: string, to: string): void {
+    this.ports.transaction(() => {
+      const id = renameItem(this.ports.db, folder, from, to);
+      if (id)
+        this.ports.announce(folder, 'canvas.changed', [id], {
+          seq: latestSeq(this.ports.db, folder),
+        });
+      this.release(folder, from);
+    });
+  }
+
+  number(folder: string, ref: string): number | undefined {
+    return itemNumber(this.ports.db, folder, ref);
   }
 
   /**

@@ -259,6 +259,12 @@ export const parseDecisionAnswer = (value: unknown) =>
   assertValid(validators.DecisionAnswer, value, 'decision answer');
 export const parseDecisionReport = (value: unknown) =>
   assertValid(validators.DecisionReport, value, 'decision report');
+export const parseDocumentPut = (value: unknown) =>
+  assertValid(validators.DocumentPut, value, 'document');
+export const parseDocumentFinish = (value: unknown) =>
+  assertValid(validators.DocumentFinish, value, 'document finish');
+export const parseDocumentRead = (value: unknown) =>
+  assertValid(validators.DocumentRead, value, 'document lookup');
 export const parseDecisionRead = (value: unknown) =>
   assertValid(validators.DecisionRead, value, 'decision lookup');
 export const parseArtifactRead = (value: unknown) =>

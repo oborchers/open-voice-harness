@@ -27,6 +27,9 @@ import { parseCallControlInput } from '@ovh/core';
 import type { DecisionDesk } from './decision-api';
 import { callDecisionTool, decisionToolName } from './mcp-decisions';
 import { decisionTools } from './generated/decision-tools';
+import type { DocumentDesk } from './document-api';
+import { callDocumentTool, documentToolName } from './mcp-documents';
+import { documentTools } from './generated/document-tools';
 import { McpError, complete, requireTasks, taskState, tasksExtension } from './mcp-task';
 
 interface ToolContext {
@@ -58,6 +61,7 @@ export interface SharedTools {
   mailbox?: AgentMailbox | undefined;
   canvas?: CanvasGate | undefined;
   decisions?: DecisionDesk | undefined;
+  documents?: DocumentDesk | undefined;
 }
 
 export class McpDispatch {
@@ -110,6 +114,7 @@ export class McpDispatch {
       ...(this.jobs ? agentJobTools : this.agentStatus && !access.remote ? [agentStatusTool] : []),
       ...(this.shared.mailbox ? mailboxTools : []),
       ...(this.shared.decisions ? decisionTools : []),
+      ...(this.shared.documents ? documentTools : []),
       ...(access.loopback
         ? (this.http?.definitions().map((tool) => ({
             name: tool.name,
@@ -183,6 +188,7 @@ export class McpDispatch {
     if (artifactToolName(name)) return this.callArtifact(params, context);
     if (fileToolName(name)) return this.callFile(params, context);
     if (decisionToolName(name)) return this.callDecision(params, context);
+    if (documentToolName(name)) return this.callDocument(params, context);
     if (name === 'call_control') return this.controlCall(params);
     return this.callMailbox(name, params, context);
   }
@@ -203,6 +209,10 @@ export class McpDispatch {
       structuredContent: result,
       isError: false,
     });
+  }
+  private callDocument(params: Record<string, unknown>, context: ToolContext) {
+    if (!this.shared.documents) throw new McpError(-32602, 'Unknown tool');
+    return callDocumentTool(this.shared.documents, params, this.author(context));
   }
   private callArtifact(params: Record<string, unknown>, context: ToolContext) {
     if (!this.shared.artifacts) throw new McpError(-32602, 'Unknown tool');
