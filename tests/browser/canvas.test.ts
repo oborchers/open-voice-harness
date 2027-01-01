@@ -301,6 +301,17 @@ test('forty questions with a very long text stay calm, and a part is walked thro
         await counter(desktop).click();
         await desktop.getByRole('navigation', { name: 'Questions' }).waitFor();
         await shot(desktop, '1440-forty-list');
+        await counter(desktop).click();
+
+        // The part is walked through alone, and what lies outside it stays open.
+        for (let left = 19; left >= 0; left--) {
+          await option(desktop, /^A Yes/).click();
+          await counter(desktop).getByText(`${left} left in Private`).waitFor();
+        }
+        await desktop.getByText('Private is done.').waitFor();
+        await shot(desktop, '1440-private-done');
+        await key(desktop, 'Continue with everything else, 21 left').click();
+        await counter(desktop).getByText('21 left').waitFor();
       } finally {
         await browser.close();
       }

@@ -114,7 +114,7 @@ A fenced or indented block of a text is a card of its own. It looks the same in 
 
 The page `/canvas` with what waits for the user. It exists while "Canvas preview" is on. A fresh start of the app then opens it; "New conversation" still shows the start page.
 
-- **One card:** the canvas opens on the next open question, never on an empty area. The order is fixed: the nearest deadline first, then the arrival; a series counts as one. The shown card never changes or moves by itself: what arrives changes only numbers, and a new version is announced and asked for.
+- **One card:** the canvas opens on the next open question, never on an empty area. The order is fixed: the nearest deadline first, then the arrival; a series stays together, and each of its questions counts. The shown card never changes or moves by itself: what arrives changes only numbers, and a new version is announced and asked for.
 - **Card:** question, the sender's reason and the answers; beside them its basis: the sender's reply, context, what an approval covers, and the referenced content itself, side by side. Without a basis the card stays narrow and centred. A phone shows the basis under the question and keeps the answers at the bottom. A screen of 120rem or wider uses larger type.
 - **Main button:** only the option that the sender names in `recommended` is filled. Nothing is read from wording, and an approval has no filled option.
 - **Progress:** a thin line with "N left" and "Undo". "Undo" takes the last answer back until its sender has read it, and keeps its room while it is not offered. The counter opens the full list.

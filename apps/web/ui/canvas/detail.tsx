@@ -215,8 +215,9 @@ function Wide({
     <div className={cn(column, 'flex flex-1 flex-col px-6 pb-6')}>
       <div
         className={cn(
-          'decision-card @container m-auto w-full shrink-0 rounded-3xl border border-line bg-raise p-6',
-          basis ? 'max-w-[110rem]' : 'max-w-xl',
+          // It hangs from the top, so that content which loads later moves nothing above it.
+          'decision-card @container mx-auto w-full shrink-0 rounded-3xl border border-line bg-raise p-6',
+          basis ? 'mt-2 max-w-[110rem]' : 'mt-[10vh] max-w-xl',
         )}
       >
         <div

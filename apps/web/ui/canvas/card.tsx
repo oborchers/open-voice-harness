@@ -73,8 +73,9 @@ export function Head({
       <Facts decision={decision} series={series} now={now} />
       <h2
         ref={heading}
-        tabIndex={-1}
-        className="text-lg font-semibold break-words outline-none md:text-2xl"
+        // A Tab stop, so the keyboard reaches the menu of the card.
+        tabIndex={0}
+        className="rounded-md text-lg font-semibold break-words md:text-2xl"
       >
         {lead}
       </h2>
