@@ -1,4 +1,6 @@
 export { Store, Conflict, CursorExpired } from './store';
+export { decisionEvents } from './decision';
+export { canvasEvents } from './canvas';
 export type { EventScope } from './store';
 export type { FileKind, PlaceProblem, Spot } from './artifact';
 export { findSpot } from './artifact';

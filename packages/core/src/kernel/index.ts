@@ -4,16 +4,20 @@ import type {
   Clock,
   DatabasePort,
   Event,
+  FolderEvent,
+  JsonValue,
+  StreamEvent,
   Record as StateRecord,
   Session,
   SessionId,
 } from '../contracts';
-import { parseEvent, parseRecord, parseSession } from '../validation';
+import { parseEvent, parseFolderEvent, parseRecord, parseSession } from '../validation';
 import { eventQuery, type EventScope } from '../event-scope';
 import { eventCount } from '../event-versions';
 import { Conflict, CursorExpired } from '../kernel-errors';
 
 type Row = { value: string };
+export type LoggedEvent = StreamEvent;
 interface KernelOptions {
   scrub?: { text(value: string): string; data(value: unknown): unknown };
 }
@@ -22,6 +26,7 @@ export class Kernel {
   private depth = 0;
   private publishing = false;
   private readonly listeners = new Set<(event: Event) => void>();
+  private readonly folderListeners = new Set<(event: FolderEvent) => void>();
   constructor(
     private readonly db: DatabasePort,
     private readonly clock: Clock,
@@ -40,8 +45,8 @@ export class Kernel {
     return parseSession(JSON.parse(row.value));
   }
   transaction<T>(work: () => T): T {
-    const before =
-      this.depth === 0 && !this.publishing && this.listeners.size ? this.watermark() : undefined;
+    const heard = this.listeners.size + this.folderListeners.size;
+    const before = this.depth === 0 && !this.publishing && heard ? this.watermark() : undefined;
     this.depth++;
     let result: T;
     try {
@@ -56,23 +61,24 @@ export class Kernel {
     this.publishing = true;
     try {
       for (;;) {
-        const events = this.events(cursor, 64);
+        const events = this.feed(cursor, 64);
         if (!events.length) return;
         for (const event of events) {
           cursor = event.seq;
-          this.notify(event);
+          if ('sessionId' in event) this.notify(this.listeners, event);
+          else this.notify(this.folderListeners, event);
         }
       }
     } finally {
       this.publishing = false;
     }
   }
-  private notify(event: Event): void {
-    for (const listener of this.listeners) {
+  private notify<T>(listeners: Set<(event: T) => void>, event: T): void {
+    for (const listener of listeners) {
       try {
         listener(event);
       } catch {
-        this.listeners.delete(listener);
+        listeners.delete(listener);
       }
     }
   }
@@ -92,6 +98,30 @@ export class Kernel {
       refs,
       clientGen: session.clientGen,
       providerGen: session.providerGen,
+      data: this.options.scrub?.data(data) ?? data,
+    });
+    this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
+    return event;
+  }
+  /** Logs a change of the working folder. It shares the cursor of the conversation events. */
+  appendFolder(
+    folder: string,
+    type: FolderEvent['type'],
+    source: string,
+    refs: string[],
+    data: JsonValue,
+  ): FolderEvent {
+    const time = this.clock.now();
+    this.db.query('INSERT INTO events(folder,time,value) VALUES(?,?,?)').run(folder, time, '{}');
+    const { seq } = this.db.query('SELECT last_insert_rowid() AS seq').get() as { seq: number };
+    const event = parseFolderEvent({
+      schemaVersion: 1,
+      seq,
+      time,
+      type,
+      folder,
+      source: this.options.scrub?.text(source) ?? source,
+      refs,
       data: this.options.scrub?.data(data) ?? data,
     });
     this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
@@ -174,25 +204,44 @@ export class Kernel {
     if (after < floor) throw new CursorExpired('Event cursor expired; take a new snapshot');
   }
   replayExceeds(after: number, limit: number, sessionId?: SessionId, scope?: EventScope): boolean {
-    const { where, values } = eventQuery(after, sessionId, scope);
+    const { where, values } = eventQuery(after, sessionId, scope, true);
     return Boolean(
       this.db
         .query(`SELECT 1 FROM events WHERE ${where} ORDER BY seq LIMIT 1 OFFSET ?`)
         .get(...values, limit),
     );
   }
+  /** Events of conversations only. Folder events need `feed`. */
   events(
     after: number,
     limit = Number.MAX_SAFE_INTEGER,
     sessionId?: SessionId,
     scope?: EventScope,
   ): Event[] {
+    return this.rows(after, limit, eventQuery(after, sessionId, scope)).map(parseEvent);
+  }
+  /**
+   * Conversation and folder events in the order of the log. A scope takes folder events with
+   * `folderEvents`; without scope and conversation the feed holds everything.
+   */
+  feed(
+    after: number,
+    limit = Number.MAX_SAFE_INTEGER,
+    sessionId?: SessionId,
+    scope?: EventScope,
+  ): LoggedEvent[] {
+    return this.rows(after, limit, eventQuery(after, sessionId, scope, true)).map((value) =>
+      typeof value === 'object' && value !== null && 'folder' in value
+        ? parseFolderEvent(value)
+        : parseEvent(value),
+    );
+  }
+  private rows(after: number, limit: number, query: ReturnType<typeof eventQuery>): unknown[] {
     this.validateCursor(after);
-    const { where, values } = eventQuery(after, sessionId, scope);
     const rows = this.db
-      .query(`SELECT value FROM events WHERE ${where} ORDER BY seq LIMIT ?`)
-      .all(...values, limit) as Row[];
-    return rows.map((row) => parseEvent(JSON.parse(row.value)));
+      .query(`SELECT value FROM events WHERE ${query.where} ORDER BY seq LIMIT ?`)
+      .all(...query.values, limit) as Row[];
+    return rows.map((row): unknown => JSON.parse(row.value));
   }
   prune(limit = 512): boolean {
     const cutoff = new Date(Date.parse(this.clock.now()) - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -215,6 +264,12 @@ export class Kernel {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+  subscribeFolder(listener: (event: FolderEvent) => void): () => void {
+    this.folderListeners.add(listener);
+    return () => {
+      this.folderListeners.delete(listener);
     };
   }
   insertSession(session: Session, folder: string): void {
@@ -268,6 +323,7 @@ export class Kernel {
   }
   clearListeners(): void {
     this.listeners.clear();
+    this.folderListeners.clear();
   }
   close(): void {
     this.db.close();

@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { runtimeSchemaVersion } from '@ovh/core';
+import { oldestSchemaVersion, runtimeSchemaVersion } from '@ovh/core';
 import { createReleasedDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { nextVersion, openNextRelease } from '../fixtures/next-schema';
 
@@ -79,7 +79,7 @@ test('an upgrade backs up the database with its committed WAL content', () => {
     expect(statSync(backups[0]!).mode & 0o777).toBe(0o600);
     const restored = join(restore, `restored-${i}.sqlite`);
     copyFileSync(backups[0]!, restored);
-    expect(version(restored)).toEqual({ user_version: runtimeSchemaVersion });
+    expect(version(restored)).toEqual({ user_version: oldestSchemaVersion });
     expect(transcript(restored)).toEqual([{ text: 'Last committed message' }]);
     expect(existsSync(restored + '-wal')).toBe(false);
   }
@@ -98,7 +98,7 @@ test('parallel opens publish one backup even across several migration steps', as
   expect(version(path)).toEqual({ user_version: nextVersion });
   const backups = migrationBackups(path);
   expect(backups).toHaveLength(1);
-  expect(version(backups[0]!)).toEqual({ user_version: runtimeSchemaVersion });
+  expect(version(backups[0]!)).toEqual({ user_version: oldestSchemaVersion });
 });
 
 test('a concurrent writer at the journal switch does not restart the upgrade', () => {
@@ -136,7 +136,7 @@ test('a concurrent writer at the journal switch does not restart the upgrade', (
   expect(version(path)).toEqual({ user_version: nextVersion });
   const backups = migrationBackups(path);
   expect(backups).toHaveLength(1);
-  expect(version(backups[0]!)).toEqual({ user_version: runtimeSchemaVersion });
+  expect(version(backups[0]!)).toEqual({ user_version: oldestSchemaVersion });
 });
 
 test('an unwritable backup directory stops migration and a later start can retry', () => {
@@ -150,7 +150,7 @@ test('an unwritable backup directory stops migration and a later start can retry
     expect(() => openNextRelease(path)).toThrow(
       'Ensure this location is writable and has free space',
     );
-    expect(version(path)).toEqual({ user_version: runtimeSchemaVersion });
+    expect(version(path)).toEqual({ user_version: oldestSchemaVersion });
     expect(readFileSync(path)).toEqual(original);
     expect(migrationBackups(path)).toEqual([]);
   } finally {
@@ -166,6 +166,7 @@ test('a process killed inside a step leaves the old version and a new process co
   createReleasedDatabase(path).close();
   const child = upgrade(args, { OVH_TEST_INTERRUPT_STEP: '1' });
   expect(child.signalCode).toBe('SIGKILL');
+  // The released steps before the interrupted one are committed.
   expect(version(path)).toEqual({ user_version: runtimeSchemaVersion });
   {
     using db = new Database(path, { create: false });
@@ -192,12 +193,12 @@ test('an interrupted snapshot stays unpublished and a new process completes the 
   );
   const child = upgrade([args[0]!, '--preload', preload, ...args.slice(1)]);
   expect(child.signalCode).toBe('SIGKILL');
-  expect(version(path)).toEqual({ user_version: runtimeSchemaVersion });
+  expect(version(path)).toEqual({ user_version: oldestSchemaVersion });
   expect(migrationBackups(path)).toEqual([]);
   const partial = readdirSync(path + '.backups').find((name) => name.startsWith('.partial-'));
   expect(partial).toBeDefined();
   expect(version(join(path + '.backups', partial!, 'snapshot.sqlite'))).toEqual({
-    user_version: runtimeSchemaVersion,
+    user_version: oldestSchemaVersion,
   });
   checkUpgrade(args);
   expect(version(path)).toEqual({ user_version: nextVersion });

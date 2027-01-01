@@ -5,29 +5,40 @@ export interface EventScope {
   /** Changes anywhere in the folder: titles, the lists they appear in, settings and deletions. */
   conversations?: boolean;
   inbox?: boolean;
+  /** Events of the folder itself, which no conversation owns. Only the feed returns them. */
+  folderEvents?: boolean;
   own?: { owner: string; principal: string };
 }
 
-export function eventQuery(after: number, sessionId?: SessionId, scope?: EventScope) {
-  const conditions = ['events.seq>?'];
+/** The session of the reader, and what else of the folder it follows. */
+function sessionCondition(scope: EventScope | undefined) {
+  const types = [
+    ...(scope?.conversations
+      ? [
+          "'conversation.title'",
+          "'conversations.changed'",
+          "'config.changed'",
+          "'artifact.deleted'",
+        ]
+      : []),
+    ...(scope?.inbox ? ["'inbox.changed'"] : []),
+  ];
+  return types.length
+    ? `(events.session_id=? OR json_extract(events.value,'$.type') IN (${types.join(',')}))`
+    : 'events.session_id=?';
+}
+
+/** Events of conversations. With `mixed`, the events of folders that the reader follows as well. */
+export function eventQuery(
+  after: number,
+  sessionId?: SessionId,
+  scope?: EventScope,
+  mixed = false,
+) {
+  const conditions = ['events.session_id IS NOT NULL'];
   const values: (string | number)[] = [after];
   if (sessionId) {
-    const types = [
-      ...(scope?.conversations
-        ? [
-            "'conversation.title'",
-            "'conversations.changed'",
-            "'config.changed'",
-            "'artifact.deleted'",
-          ]
-        : []),
-      ...(scope?.inbox ? ["'inbox.changed'"] : []),
-    ];
-    conditions.push(
-      types.length
-        ? `(events.session_id=? OR json_extract(events.value,'$.type') IN (${types.join(',')}))`
-        : 'events.session_id=?',
-    );
+    conditions.push(sessionCondition(scope));
     values.push(sessionId);
   }
   if (scope) {
@@ -45,5 +56,10 @@ export function eventQuery(after: number, sessionId?: SessionId, scope?: EventSc
     `);
     values.push(scope.own.owner, scope.own.principal);
   }
-  return { where: conditions.join(' AND '), values };
+  let where = conditions.join(' AND ');
+  if (mixed && scope?.folderEvents) {
+    where = `(${where}) OR events.folder=?`;
+    values.push(scope.folder);
+  } else if (mixed && !scope && !sessionId) where = '1';
+  return { where: `events.seq>? AND (${where})`, values };
 }

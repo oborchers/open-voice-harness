@@ -45,7 +45,7 @@ test('the SQLite migration register lists every numbered module in order', async
   }
 });
 
-test('a new database has the schema that v0.14.0 created', () => {
+test('a new database has the schema that an upgrade from v0.14.0 reaches', () => {
   const released = new Database(':memory:', { strict: true });
   const fresh = new Database(':memory:', { strict: true });
   try {

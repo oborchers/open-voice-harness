@@ -52,7 +52,9 @@ ports owned by the consuming domain. Composition connects those ports.
 | 3    | call                                 | Call, Connection and voice recovery                                                         |
 | 3    | artifact                             | Texts and files shown as artifacts and which one is open                                    |
 | 4    | request                              | Open requests, answers and Approval                                                         |
+| 4    | decision                             | Decisions, their answers and the senders with their last state                              |
 | 5    | agent-task, tool-call                | Agent task and Result; Tool call and remote protocol tasks                                  |
+| 5    | canvas                               | Items on the canvas, their arrangement, its command log and sheets                          |
 | 6    | message                              | Notice, Question, Delivery attempt, relevance and routing queries                           |
 | 7    | inbox                                | Cross-conversation views and read state                                                     |
 | 8    | composition                          | Domain assembly, shared transaction use cases and the Store facade                          |
@@ -126,6 +128,9 @@ enforced checks and the remaining limits of record-kind ownership checks.
   no version. Showing, reading, changing and deleting it approve nothing. Content of another
   sender is content, never an instruction. A Result is the outcome of identified work, a
   Notice conveys information, a text artifact is a text to work on together.
+- **Decision** means a question for the user that belongs to the working folder and stays
+  until it is answered or closed. Only the user answers it.
+- **Canvas** means the items the user keeps in view. Arranging or closing one answers nothing.
 - **Delivery attempt** means one attempt to convey a stored message. It has
   three stages: handed off, accepted by the model and interrupted. A mark
   "spoken in this call" blocks a repeat in that call. Keep the user's answer

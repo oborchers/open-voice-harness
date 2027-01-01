@@ -54,9 +54,9 @@ test('a slow event reader keeps one cursor and can catch up from durable events'
   const { id } = store.create('/test');
   const controller = new AbortController();
   const reader = eventStream(store, 0, controller.signal).body!.getReader();
-  const read = store.events.bind(store);
+  const read = store.workspace.feed.bind(store.workspace);
   const sizes: number[] = [];
-  store.events = (cursor, limit, session) => {
+  store.workspace.feed = (cursor, limit, session) => {
     const events = read(cursor, limit, session);
     sizes.push(events.length);
     return events;
@@ -139,10 +139,10 @@ test('a stream checks the credential before pulling and again before putting sto
     const reader = stream.body!.getReader();
     await reader.read();
     if (expiresDuringRead) {
-      const events = store.events.bind(store);
-      store.events = (...args) => {
+      const feed = store.workspace.feed.bind(store.workspace);
+      store.workspace.feed = (...args) => {
         valid = false;
-        return events(...args);
+        return feed(...args);
       };
     } else {
       valid = false;

@@ -366,13 +366,16 @@ test('the compiled archive opens a v0.14.0 database and rejects an older one', (
       user_version: runtimeSchemaVersion,
     });
 
+    const upgradeBackups = migrationBackups(path);
+    expect(upgradeBackups).toHaveLength(1);
+
     db.exec('PRAGMA journal_mode=DELETE; PRAGMA user_version=20');
     const before = readFileSync(path);
     const older = list();
     expect(older.exitCode).toBe(1);
     expect(older.stderr.toString()).toContain('Start OVH v0.14.0 once');
     expect(readFileSync(path)).toEqual(before);
-    expect(migrationBackups(path)).toEqual([]);
+    expect(migrationBackups(path)).toEqual(upgradeBackups);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

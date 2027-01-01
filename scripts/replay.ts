@@ -12,7 +12,9 @@ if (mode === 'capture') {
   const db = new Database(copy, { readonly: true, strict: true });
   try {
     const sessions = db
-      .query('SELECT DISTINCT session_id FROM events WHERE seq BETWEEN ? AND ?')
+      .query(
+        'SELECT DISTINCT session_id FROM events WHERE seq BETWEEN ? AND ? AND session_id IS NOT NULL',
+      )
       .all(Number(from), Number(to)) as { session_id: string }[];
     if (!session && sessions.length !== 1) throw new Error('Choose exactly one session');
     const rows = db
