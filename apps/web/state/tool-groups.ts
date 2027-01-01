@@ -62,6 +62,14 @@ const descriptions: ReadonlyMap<string, Forms> = new Map([
   ['skills_list', ['List skills', 'Listing skills', 'Listed skills']],
   ['artifact', ['Update the shown text', 'Updating the shown text', 'Updated the shown text']],
   ['agent_list', ['List agents', 'Listing agents', 'Listed agents']],
+  [
+    'recall',
+    [
+      'Search earlier conversations',
+      'Searching earlier conversations',
+      'Searched earlier conversations',
+    ],
+  ],
   ['agent_submit', ['Assign a task to', 'Assigning a task to', 'Assigned a task to']],
   ['agent_steer', ['Send instructions to', 'Sending instructions to', 'Sent instructions to']],
 ]);

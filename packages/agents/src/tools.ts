@@ -11,6 +11,7 @@ import type {
   Fetched,
   InboxReadInput,
   ArtifactInput,
+  RecallInput,
   CallControlInput,
   ToolExecutionContext,
   ToolRegistration,
@@ -62,6 +63,7 @@ export function agentToolCatalog(options: {
   workingFolder?: boolean;
   artifacts?: boolean;
   calls?: boolean;
+  recall?: boolean;
 }) {
   // A tool that needs a part of the runtime is offered only with it.
   const needs: { [name: string]: boolean | undefined } = {
@@ -72,6 +74,7 @@ export function agentToolCatalog(options: {
     message_defer: options.backchannel,
     message_resume: options.backchannel,
     call_control: options.calls,
+    recall: options.recall,
   };
   return agentDefinitions.filter(({ name }) => !(name in needs) || needs[name]);
 }
@@ -89,6 +92,8 @@ interface AgentToolPorts {
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: NonNullable<StatusPorts['mcp']>;
   artifacts?: ArtifactToolPorts;
+  /** Word search in earlier conversations and shown texts. */
+  recall?: (input: RecallInput) => JsonValue;
   /** `spoken` marks a request of the voice model, whose hang-up waits for its last words. */
   controlCall?: (action: CallControlInput['action'], spoken: boolean) => boolean;
   backchannel?: {
@@ -114,6 +119,7 @@ function agentHandlers(ports: AgentToolPorts): {
         accepted: ports.controlCall!(action, Boolean(context?.voiceCallId)),
       });
     },
+    recall: (args) => Promise.resolve(ports.recall!(args as unknown as RecallInput)),
     agent_list: () => Promise.resolve(ports.agents.list()),
     agent_start: (args) => {
       const agent = text(args['agent']);
@@ -166,6 +172,7 @@ export function registerAgentTools(ports: AgentToolPorts): void {
     workingFolder: Boolean(ports.workingFolder),
     artifacts: Boolean(ports.artifacts),
     calls: Boolean(ports.controlCall),
+    recall: Boolean(ports.recall),
   }))
     ports.registry.register(
       offeringAgents(definition, ports.agents),

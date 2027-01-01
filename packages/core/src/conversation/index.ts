@@ -4,6 +4,7 @@ export {
   removeConversationMetadata,
 } from './conversations';
 export { ConversationMissing } from './transcript';
+export { contributions } from './search';
 export { ConversationFolderConflict, ConversationFolderMissing } from './folders';
 export { ConversationMemory } from './memory';
 export { ConversationTextModels } from './text-models';

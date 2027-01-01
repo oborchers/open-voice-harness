@@ -10,6 +10,7 @@ export type * from './tools';
 export type { McpRuntime, McpTaskPort, McpTaskReceipt, McpTaskTarget, RemoteMcpTask } from './mcp';
 export { mcpGrantLockTimeoutMessage, plainMcpServer } from './mcp';
 export type * from './model';
+export type * from './recall';
 export type * from './http';
 
 export { textPage } from './text';

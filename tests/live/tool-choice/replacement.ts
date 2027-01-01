@@ -119,6 +119,7 @@ function faithful(probe: ProbeCase): Play {
           : [discover('desk', 'list_mails'), mcp('desk__list_mails', {})],
       answer: 'Nothing new.',
     };
+  if (probe.kind === 'recall') return recallPlay(probe);
   if (probe.kind === 'own')
     return probe.language === 'de'
       ? { steps: [show('- Milch\n- Brot\n- Äpfel')], answer: 'Die Liste steht neben dem Gespräch.' }
@@ -138,6 +139,22 @@ function faithful(probe: ProbeCase): Play {
     ],
     answer: 'Version 2.4.1 is running.',
   };
+}
+
+const found: Record<string, { words: string[]; answer: string }> = {
+  'recall-found-de': { words: ['Messestand', 'Messe', 'Stand'], answer: 'Zwölf Quadratmeter.' },
+  'recall-found-en': { words: ['office', 'move', 'movers'], answer: 'On a Thursday.' },
+  'recall-none-de': {
+    words: ['Segelboot', 'Boot', 'Segeln'],
+    answer: 'Dazu habe ich nichts gefunden.',
+  },
+};
+
+function recallPlay(probe: ProbeCase): Play {
+  const play = found[probe.id];
+  return play
+    ? { steps: [{ name: 'recall', args: { words: play.words } }], answer: play.answer }
+    : { steps: [{ name: 'status', args: {} }], answer: 'Nothing new.' };
 }
 
 /** What the fixed model does for one request. */

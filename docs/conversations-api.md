@@ -369,6 +369,32 @@ a title match first and contribution matches in transcript order. Conversations
 can change between pages. If someone deletes a matched conversation before it
 is opened, reading its ID returns 404.
 
+## Word search for the model
+
+The voice model and the text model find earlier talk with the tool `recall`. It is not part of
+the HTTP API. It takes three to five words, and optionally a first and a last day in the local time
+of the computer that runs OVH. It searches the spoken and typed words of the user and the model and
+the shown texts of the conversations in this working folder, including the archive. Files, task
+results, notices and tool calls are left out. `status` covers open work and the inbox.
+
+A word also matches the start of a longer word, and case, umlauts, accents and `ß` or `ss` make no
+difference. A common ending is cut off first, so `Dächer` finds `Dach`. Any of the words can match.
+Sections of about 900 characters come back ranked by BM25, ten at a time with `nextOffset` for the
+next ones. Each names its conversation, time and speakers. A section of a text that another sender
+wrote names that sender and is marked as external content. Hits are candidates: the model is told
+to say that it found nothing when none answers the question.
+
+The index is SQLite FTS5 in memory. The first search after a start builds it. Each search first
+brings it up to the stored state, so new words are found and deleted conversations and texts are
+gone. A search from a conversation leaves out its newest words of the user and what followed, which
+are the question itself.
+
+A `recall` result is handed to the model and not stored, like one of `status`, so deleting a
+conversation or a text leaves no copy behind.
+
+An explicit `profile.tools.enabled` list offers `recall` only when it names it. Adding an agent in
+Settings writes it there with the other tools of OVH; connecting a session does not.
+
 ## Optional topic titles
 
 The text model of the voice provider names each conversation: `gpt-6-luna`
