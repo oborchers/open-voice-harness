@@ -1,5 +1,5 @@
 /**
- * A sender's short name for a subject. The rule is the `Topic` schema (one line, at most 80
+ * A sender's short name for a subject. The rule is the `Topic` schema (one line, at most 200
  * characters) plus the spacing and comparison here, so that every part of OVH reads it alike.
  */
 export function normalizeTopic(topic: string): string {

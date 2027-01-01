@@ -184,7 +184,7 @@ busy with something else knows what a message is about:
 
 | Field     | Content                                                                       | Limit                    |
 | --------- | ----------------------------------------------------------------------------- | ------------------------ |
-| `topic`   | A short, stable name of the subject, the same words in every message about it | One line, 80 characters  |
+| `topic`   | A short, stable name of the subject, the same words in every message about it | One line, 200 characters |
 | `context` | One sentence that says what this is about and what was decided last           | One line, 300 characters |
 
 ```json
@@ -512,7 +512,7 @@ can now send without one. `ovh message-access` no longer exists.
 | -------------------------------------- | ------------------------------------------------------------------------------------ |
 | Text or question                       | 1 to 32000 characters                                                                |
 | Sender, replace key or idempotency key | 1 to 200 characters                                                                  |
-| Topic, context sentence                | One line each, 80 and 300 characters                                                 |
+| Topic, context sentence                | One line each, 200 and 300 characters                                                |
 | Options                                | At most 20, each with an exact ID and label, optional open-string kind               |
 | `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
 | `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive             |

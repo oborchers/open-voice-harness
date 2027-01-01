@@ -412,6 +412,7 @@ export function DecisionState(data: unknown): data is import('../contracts/gener
 export function DecisionCloseReason(data: unknown): data is import('../contracts/generated').DecisionCloseReason;
 export function DecisionOption(data: unknown): data is import('../contracts/generated').DecisionOption;
 export function DecisionField(data: unknown): data is import('../contracts/generated').DecisionField;
+export function DecisionDetail(data: unknown): data is import('../contracts/generated').DecisionDetail;
 export function DecisionSeries(data: unknown): data is import('../contracts/generated').DecisionSeries;
 export function IntentRef(data: unknown): data is import('../contracts/generated').IntentRef;
 export function ApprovalAttachment(data: unknown): data is import('../contracts/generated').ApprovalAttachment;

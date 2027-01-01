@@ -52,7 +52,7 @@ export const messageTools = [
       properties: {
         topic: {
           type: 'string',
-          maxLength: 80,
+          maxLength: 200,
           pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
           description:
             "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.",
@@ -139,7 +139,7 @@ export const messageTools = [
       properties: {
         topic: {
           type: 'string',
-          maxLength: 80,
+          maxLength: 200,
           pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
           description:
             "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for every message about that subject. It is shown above the message. Omit without one.",
@@ -328,7 +328,7 @@ export const messageTools = [
       properties: {
         topic: {
           type: 'string',
-          maxLength: 80,
+          maxLength: 200,
           pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
           description:
             "A short, stable name of the subject, on one line, such as 'Kitchen renovation'. Use the same words for everything about that subject. It is shown above the text or file. Omit without one.",

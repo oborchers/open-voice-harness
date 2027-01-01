@@ -190,6 +190,19 @@ test('the adapter puts a point, waits for the answer, confirms and closes the wo
   expect(server.openai.requests).toEqual([]);
 });
 
+test('an open question without form or options is put over MCP and answered in words', async () => {
+  const server = await ready();
+  const question = { key: 'hall', question: 'Which colour should the hall get?' };
+  const made = await server.tool('decision_put', {
+    ...question,
+    details: [{ label: 'Area', value: '12 square metres' }],
+  });
+  const { decision } = made.content as DecisionPutResult;
+  expect(decision.content.form).toBe('choice');
+  expect((await server.answer(decision.id, { text: 'A warm white' })).body.state).toBe('answered');
+  expect((await server.entries(0)).entries).toMatchObject([{ text: 'A warm white' }]);
+});
+
 test('only the user answers, and a sender reads only its own decisions', async () => {
   const server = await ready();
   const { id } = (await put(server, release)).body.decision;
@@ -337,7 +350,7 @@ test('an agent puts, reads and reports the same decisions over MCP', async () =>
 
   expect(await server.tool('decision_put', { ...point, form: 'fields' })).toMatchObject({
     isError: true,
-    content: { error: 'options do not fit this form' },
+    content: { error: 'The form fields needs fields' },
   });
   expect(await server.tool('decision_report', { id, kind: 'closed' })).toMatchObject({
     isError: true,
