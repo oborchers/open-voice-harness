@@ -1,5 +1,5 @@
 import type { CanvasChange, CanvasClass, CanvasItemId, DatabasePort } from '../contracts';
-import type { Item, View } from './items';
+import { viewOf, type Item, type View } from './items';
 
 /** One property of one item, as it was and as a command left it. Undo reads these. */
 export interface Change {
@@ -18,16 +18,74 @@ export interface Author {
   user: boolean;
 }
 
-const viewProperties: Record<string, (view: View | undefined) => unknown> = {
-  place: (view) => (view?.x === undefined ? null : [view.x, view.y]),
-  size: (view) => (view?.w === undefined ? null : [view.w, view.h]),
-  layer: (view) => view?.z ?? 0,
-  shelved: (view) => view?.shelved ?? false,
-  folded: (view) => view?.folded ?? false,
-  zoom: (view) => view?.zoom ?? 100,
+type ViewProperty = Exclude<Change['property'], 'on_canvas' | 'pinned' | 'set'>;
+type Pair = [number, number] | null;
+
+interface Access {
+  read: (view: View | undefined) => unknown;
+  write: (view: View, value: unknown) => void;
+}
+
+const viewProperties: Record<ViewProperty, Access> = {
+  place: {
+    read: (view) => (view?.x === undefined ? null : [view.x, view.y]),
+    write: (view, value) => {
+      const pair = value as Pair;
+      if (pair) [view.x, view.y] = pair;
+      else {
+        delete view.x;
+        delete view.y;
+      }
+    },
+  },
+  size: {
+    read: (view) => (view?.w === undefined ? null : [view.w, view.h]),
+    write: (view, value) => {
+      const pair = value as Pair;
+      if (pair) [view.w, view.h] = pair;
+      else {
+        delete view.w;
+        delete view.h;
+      }
+    },
+  },
+  layer: {
+    read: (view) => view?.z ?? 0,
+    write: (view, value) => (view.z = value as number),
+  },
+  shelved: {
+    read: (view) => view?.shelved ?? false,
+    write: (view, value) => (view.shelved = value as boolean),
+  },
+  folded: {
+    read: (view) => view?.folded ?? false,
+    write: (view, value) => (view.folded = value as boolean),
+  },
+  zoom: {
+    read: (view) => view?.zoom ?? 100,
+    write: (view, value) => (view.zoom = value as number),
+  },
 };
 
-const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+type Key = Pick<Change, 'property' | 'class'>;
+
+/** The value that a property of an item has now, in the form of the log. */
+export function valueOf(item: Item, { property, class: screen }: Key): unknown {
+  if (property === 'on_canvas') return item.state;
+  if (property === 'pinned') return item.pinned;
+  if (property === 'set') return item.set;
+  return viewProperties[property].read(item.views[screen!]);
+}
+
+export function setValue(item: Item, { property, class: screen }: Key, value: unknown): void {
+  // An item that no command had brought yet was nowhere, so it is gone again.
+  if (property === 'on_canvas') item.state = (value ?? 'gone') as Item['state'];
+  else if (property === 'pinned') item.pinned = value as boolean;
+  else if (property === 'set') item.set = value as string | null;
+  else viewProperties[property].write(viewOf(item, screen!), value);
+}
 
 /** What differs between an item before and after a command. A new item was nowhere before. */
 export function changesOf(before: Item | undefined, after: Item): Change[] {
@@ -40,10 +98,10 @@ export function changesOf(before: Item | undefined, after: Item): Change[] {
     .filter(({ from, to }) => from !== to)
     .map((change) => ({ item: after.id, ...change }));
   for (const screen of ['desk', 'phone'] as const)
-    for (const [property, read] of Object.entries(viewProperties)) {
+    for (const [property, { read }] of Object.entries(viewProperties)) {
       const from = read(before?.views[screen]);
       const to = read(after.views[screen]);
-      if (differs(from, to))
+      if (!same(from, to))
         changes.push({
           item: after.id,
           class: screen,

@@ -15,50 +15,84 @@ const watcher = { principal: 'user', user: true };
 const actions = schema.$defs.CanvasCommand.properties.action.enum as CanvasCommand['action'][];
 const fresh = 'the new text';
 
-/** Every variant of every built action, on the scene below. */
-const variants: Partial<Record<CanvasCommand['action'], Omit<CanvasCommand, 'action'>[]>> = {
-  list: [{}, { since: 0 }, { class: 'phone' }],
+interface Variant {
+  command: object;
+  /** Commands that the scene needs before, run as the caller of the variant unless as the user. */
+  given?: CanvasCommand[];
+  asUser?: true;
+}
+const plain = (command: object): Variant => ({ command });
+const after = (command: object, ...given: CanvasCommand[]): Variant => ({
+  command,
+  given,
+});
+const plan: CanvasCommand = { action: 'group', items: [1, 2], name: 'plan' };
+const moved: CanvasCommand = { action: 'move', item: 1, x: 10, y: 5 };
+
+/** Every variant of every action, on the scene below. */
+const variants: Record<CanvasCommand['action'], Variant[]> = {
+  list: [{}, { since: 0 }, { class: 'phone' as const }].map(plain),
   open: [
-    { ref: fresh },
-    { ref: 'inbox' },
-    { item: 4 },
-    { item: 4, beside: 1 },
-    { item: 4, class: 'phone' },
+    ...[
+      { ref: fresh },
+      { ref: 'inbox' },
+      { item: 4 },
+      { item: 4, beside: 1 },
+      { item: 4, class: 'phone' as const },
+    ].map(plain),
+    after({ set: 'plan' }, plan, { action: 'shelve', set: 'plan' }),
   ],
-  close: [{ item: 1 }, { items: [1, 2] }],
+  close: [...[{ item: 1 }, { items: [1, 2] }].map(plain), after({ set: 'plan' }, plan)],
   move: [
-    { item: 1, x: 10, y: 5 },
-    { item: 1, edge: 'right' },
-    { item: 3, beside: 1 },
+    ...[
+      { item: 1, x: 10, y: 5 },
+      { item: 1, edge: 'right' as const },
+      { item: 3, beside: 1 },
+    ].map(plain),
+    after({ set: 'plan', x: 20, y: 10 }, plan),
   ],
   resize: [
     { item: 1, w: 30, h: 20 },
     { item: 1, scale: 0.5 },
     { item: 1, fit: 40 },
+  ].map(plain),
+  tile: [
+    ...[
+      { item: 1, zone: 'right' as const },
+      { item: 1, zone: 'center' as const },
+    ].map(plain),
+    after({ item: 1, restore: true }, { action: 'tile', item: 1, zone: 'left' }),
   ],
-  raise: [{ item: 1 }, { item: 1, over: 2 }],
-  lower: [{ item: 2 }, { item: 2, under: 1 }],
-  shelve: [{ item: 1 }, { items: [1, 2] }, { items: [1], others: true }],
+  swap: [{ items: [1, 2] }].map(plain),
+  raise: [{ item: 1 }, { item: 1, over: 2 }].map(plain),
+  lower: [{ item: 2 }, { item: 2, under: 1 }].map(plain),
+  fold: [...[{ items: [1] }].map(plain), after({ set: 'plan' }, plan)],
+  unfold: [after({ items: [1] }, { action: 'fold', items: [1] })],
+  pin: [{ items: [1, 2] }].map(plain),
+  unpin: [after({ items: [1] }, { action: 'pin', items: [1] })],
+  group: [{ items: [1, 2], name: 'plan' }].map(plain),
+  ungroup: [after({ name: 'plan' }, plan), after({ items: [1] }, plan)],
+  shelve: [
+    ...[{ item: 1 }, { items: [1, 2] }, { items: [1], others: true as const }].map(plain),
+    after({ set: 'plan' }, plan),
+  ],
+  zoom: [
+    { item: 1, percent: 150 },
+    { item: 1, step: 1 as const },
+    { item: 1, by_percent: 20 },
+  ].map(plain),
+  enlarge: [{ item: 1 }, { item: 1, screen: 'call' }].map(plain),
+  restore: [{}, { item: 1 }].map(plain),
+  focus: [{ item: 1 }, {}].map(plain),
+  overview: [{}, { show: false }].map(plain),
+  tidy: [after({}, moved), after({ sizes: 'default' as const }, moved)],
+  undo: [
+    after({}, moved),
+    after({ by: 'local' }, moved),
+    { command: { since: 0 }, given: [moved], asUser: true },
+  ],
+  redo: [after({}, moved, { action: 'undo' })],
 };
-/** Not built in the core yet. An action leaves this list with its variants above. */
-const notBuilt: CanvasCommand['action'][] = [
-  'tile',
-  'swap',
-  'fold',
-  'unfold',
-  'pin',
-  'unpin',
-  'group',
-  'ungroup',
-  'zoom',
-  'enlarge',
-  'restore',
-  'focus',
-  'overview',
-  'tidy',
-  'undo',
-  'redo',
-];
 /** Actions that the hand and the voice cannot reach yet. This list only gets shorter. */
 const unreached = [
   'list',
@@ -133,46 +167,57 @@ const state = ({ store }: Scene) => [
   store.workspace.canvas.run(folder, watcher, { action: 'list', since: 0 }),
 ];
 
-async function outcome(way: Way, command: CanvasCommand) {
+/** One command over one way on a fresh scene: its answer, the state and what screens are told. */
+async function outcome(way: Way, command: CanvasCommand, variant?: Variant) {
   const at = scene();
-  const given = command.ref === fresh ? { ...command, ref: at.ref } : command;
+  for (const step of variant?.given ?? [])
+    at.store.workspace.canvas.run(
+      folder,
+      { principal: sender.principal, user: false },
+      { sender: sender.name, ...step },
+    );
+  // Undo since a point takes back what others did, so the one who undoes is someone else.
+  const given = {
+    ...command,
+    ...(command.ref === fresh && { ref: at.ref }),
+    ...(variant?.asUser && { sender: 'someone' }),
+  };
   const before = state(at);
+  const told: unknown[] = [];
+  at.store.workspace.subscribe(({ type, refs, data }) => told.push({ type, refs, data }));
   const result = await way(at, given).catch((error: Error) => ({ refused: error.message }));
-  return { result, before, after: state(at) };
+  return { result, before, after: state(at), told };
 }
 
-const cases = Object.entries(variants).flatMap(([action, inputs]) =>
-  inputs.map((input) => ({ action, ...input }) as CanvasCommand),
+const cases = Object.entries(variants).flatMap(([action, list]) =>
+  list.map((variant) => {
+    const command = { action, ...variant.command } as CanvasCommand;
+    return [JSON.stringify(command), command, variant] as const;
+  }),
 );
 
-test.each(cases.map((command) => [JSON.stringify(command), command] as const))(
-  '%s does the same over the core, REST and MCP',
-  async (_, command) => {
-    const core = await outcome(ways.core, command);
-    expect(core.result).not.toHaveProperty('refused');
-    if (command.action !== 'list') expect(core.after).not.toEqual(core.before);
-    expect(await outcome(ways.rest, command)).toEqual(core);
-    expect(await outcome(ways.mcp, command)).toEqual(core);
-  },
-);
+test.each(cases)('%s does the same over the core, REST and MCP', async (_, command, variant) => {
+  const core = await outcome(ways.core, command, variant);
+  expect(core.result).not.toHaveProperty('refused');
+  // A command arranges or tells the screens something. Only list does neither.
+  if (command.action !== 'list') expect([core.after, core.told]).not.toEqual([core.before, []]);
+  expect(await outcome(ways.rest, command, variant)).toEqual(core);
+  expect(await outcome(ways.mcp, command, variant)).toEqual(core);
+});
 
-test('an action that is not built yet is refused alike by every way', async () => {
-  expect(actions.filter((action) => !(action in variants))).toEqual(notBuilt);
-  for (const action of notBuilt)
-    for (const way of Object.values(ways)) {
-      const { result, before, after } = await outcome(way, { action, item: 1 });
-      expect(result).toEqual({ refused: `${action} is not available yet` });
-      expect(after).toEqual(before);
-    }
+test('every action of the schema has its variants here', () => {
+  expect(Object.keys(variants).sort()).toEqual([...actions].sort());
 });
 
 test.each([
   { action: 'move' },
   { action: 'close', item: 99 },
   { action: 'move', item: 1, class: 'phone' },
+  { action: 'redo' },
 ] as CanvasCommand[])('a refused command says the same everywhere: %o', async (command) => {
   const core = await outcome(ways.core, command);
   expect(core.result).toHaveProperty('refused');
+  expect(core.after).toEqual(core.before);
   expect(await outcome(ways.rest, command)).toEqual(core);
   expect(await outcome(ways.mcp, command)).toEqual(core);
 });

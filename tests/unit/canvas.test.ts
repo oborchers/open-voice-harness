@@ -390,13 +390,13 @@ test('a list with since shows what newly waits in the inbox', () => {
 });
 
 test('a retry after the conversation of a text was deleted does not act again', () => {
-  const { run, store, open, session, item } = canvas();
+  const { run, store, open, session } = canvas();
   open();
   const command = { action: 'resize', item: 1, scale: 0.5, request_id: 'r1' } as const;
   run(command);
   store.conversations.remove(session().id);
   expect(() => run(command)).toThrow('deleted content');
-  expect(item(1).views[0]).toMatchObject({ w: 18 });
+  expect(run({ action: 'list' }).items).toEqual([]);
 });
 
 test('a command that names nothing usable changes nothing', () => {
@@ -413,7 +413,6 @@ test('a command that names nothing usable changes nothing', () => {
     [{ action: 'move', x: 1 }, 'needs item'],
     [{ action: 'move', item: 2, x: 1 }, 'not on the canvas'],
     [{ action: 'shelve', item: 2 }, 'in the inbox'],
-    [{ action: 'tidy' }, 'not available yet'],
   ] as const;
   for (const [command, reason] of refused) expect(() => run(command)).toThrow(reason);
   expect(run({ action: 'list' })).toEqual(before);
