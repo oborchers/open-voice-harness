@@ -509,3 +509,32 @@ test('an artifact that only an option refers to is part of what is approved', ()
   store.artifacts.change(made, { revision: 1, text: 'Second' }, { kind: 'user' });
   expect(decisions.get(folder, id).fingerprint).not.toBe(fingerprint);
 });
+
+test('a named artifact that changes after the approval lets the sender ask again', () => {
+  const { store, put, answer, read } = setup();
+  const session = store.create(folder);
+  const made = store.artifacts.create(session.id, {
+    id: artifactId,
+    title: 'Order',
+    text: 'First',
+    changedBy: { kind: 'model' },
+  });
+  const input = { ...approval, approval: { ...approval.approval!, text: `See ${made.id}` } };
+  const { id, fingerprint } = put(input).decision;
+  const yes = (revision: number, shown: string) => ({
+    revision,
+    kind: 'answer' as const,
+    option_ids: ['A'],
+    fingerprint: shown,
+    shown_by: 'screen' as const,
+    shown_revision: revision,
+    shown_at: clock.now(),
+  });
+  answer(id, yes(1, fingerprint!));
+  read();
+  expect(put(input).decision).toMatchObject({ revision: 1, state: 'answered' });
+  store.artifacts.change(made, { revision: 1, text: 'Second' }, { kind: 'user' });
+  const again = put(input).decision;
+  expect(again).toMatchObject({ revision: 2, state: 'open' });
+  expect(answer(id, yes(2, again.fingerprint!)).state).toBe('answered');
+});

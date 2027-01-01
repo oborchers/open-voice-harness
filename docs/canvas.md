@@ -110,9 +110,10 @@ that more wait.
 
 The log also holds your reports.
 
-**Sent on.** Once a sender reads an answer, the decision shows `passed_on: true` and nobody can take
-that answer back. Before that, the user can cancel it or choose again, and a cancelled or replaced
-answer never reaches you. The user reading their own decisions sends nothing on.
+**Sent on.** Once a sender reads an answer, the decision shows `passed_on: true` until its question
+changes, and no answer to that version can be cancelled any more. Until the first read the user can
+cancel or choose again, and a cancelled or replaced answer that you had not read never reaches you.
+The user reading their own decisions sends nothing on.
 
 **Changing an answer.** Except for an approval, the user can still answer anew after that, also when
 the decision is `done`, but not once it is `failed` or `closed`. The new `answer` has a higher `seq`
@@ -157,7 +158,8 @@ An approval covers everything in `approval`: `action`, `account`, `recipients`, 
 `attachments`. OVH builds a `fingerprint` over them and over the versions of the artifacts that
 `approval.text` or `refs` name. Every `answer` names the fingerprint that was shown, also a no, and
 the entry returns it with the `revision`. Act only when both still match the decision: any change
-needs a new approval.
+needs a new approval. When a named artifact changed after an approval, put the same decision again:
+it opens with a new `revision`.
 
 Every `answer` on an approval also says how the user knew the content, and the entry returns it:
 `shown_by` (`screen` or `read_aloud`), `shown_revision` (equal to `revision`) and `shown_at`. The
@@ -167,6 +169,10 @@ A submitted approval cannot be changed. Until a sender has read it, the user can
 that there is no way back.
 
 ## For the user interface
+
+Without sign-in (`auth.mode = "none"`) OVH tells the user from a program by what a browser sends with a
+request. A local program that imitates those headers counts as the user, as for the approval of a
+request. Use sign-in where that matters.
 
 `GET /v1/decisions` lists every decision, newest first, 100 per page (`cursor` takes `next`), and
 `state` narrows it; repeat it for several. `POST /v1/decisions/{id}/answer` takes `revision`, `kind`

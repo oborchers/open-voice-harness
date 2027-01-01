@@ -97,6 +97,13 @@ function create(
   });
 }
 
+/** Whether an approval was given for content that has changed since, such as a named artifact. */
+function outdated(storage: DecisionStorage, prior: DecisionRow, next: DecisionPut): boolean {
+  const { answer } = prior.value;
+  const approved = answer === undefined ? undefined : storage.records.entry(answer)?.fingerprint;
+  return approved !== undefined && approved !== storage.fingerprint(next);
+}
+
 /** The same key again. Only a new question opens the decision for a new answer. */
 function revise(
   storage: DecisionStorage,
@@ -107,7 +114,10 @@ function revise(
   // Nothing of the other sender's decision goes with the refusal.
   if (prior.value.principal !== principal) throw new Conflict('Another sender uses this key');
   const next = placed(storage, prior.folder, content, prior);
-  const renewed = prior.state === 'closed' || asked(next) !== asked(prior.value.content);
+  const renewed =
+    prior.state === 'closed' ||
+    asked(next) !== asked(prior.value.content) ||
+    outdated(storage, prior, next);
   if (!renewed) {
     if (stable(next) === stable(prior.value.content)) return prior;
     return storage.save({ ...prior, value: { ...prior.value, content: next } });
