@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Refusals that name the field
+
+- A rejected request over REST, MCP or a voice tool says which field breaks which rule, never the value. Status and error codes are as before.
+- `ovh report` lists refused requests with route or tool and field, without content. Refused setup requests and key forms are not kept.
+- `artifact_create` and `file_upload` no longer need `conversation_id`. Without it they go where a notice of the same sender goes: the conversation of its open tasks, else the selected one. With open tasks in several conversations they ask for it.
+- API: `FileUploadTicket` and the MCP answer of `artifact_create` now name the `conversation_id`.
+
 ### Briefings that belong to no conversation
 
 - With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).

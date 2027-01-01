@@ -9,7 +9,7 @@ import { InputError, parseId } from '@ovh/core/contracts';
 import type { Artifact, ArtifactAction } from '@ovh/core/contracts';
 import { revoked, ServiceUnavailable } from './api-errors';
 import { artifactMissing, type ArtifactSender, type ClientArtifacts } from './artifact-client';
-import { principal, senderName, type RequestIdentity } from './credentials';
+import { clientSender, type RequestIdentity } from './credentials';
 import { withKey } from './message-api';
 import { readJson } from './request-json';
 
@@ -106,7 +106,7 @@ export function artifactApi(store: Store, folder: string, clients?: ClientArtifa
     if (id && request.method === 'DELETE') return remove(clients, id, identity);
     const write = {
       clients,
-      sender: { principal: principal(identity), name: senderName(identity) },
+      sender: clientSender(identity),
       body: withKey(body, request.headers.get('idempotency-key') ?? ''),
     };
     return id ? change(write, id) : add(write);

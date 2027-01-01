@@ -160,6 +160,17 @@ export function reportToolInformation(events: Event[]) {
   return [...tools, ...initial];
 }
 
+/** Which field of a request was refused. It is the sender's mistake, so the status stays. */
+export function reportRejectedInput(events: Event[]) {
+  return events
+    .filter(({ type }) => type === 'input.rejected')
+    .map((event) => {
+      const { route, tool, error } = eventData(event);
+      const where = String(tool ?? route);
+      return { check: 'rejected_input', seq: event.seq, detail: `${where}: ${String(error)}` };
+    });
+}
+
 export function reportFailures(events: Event[]) {
   return [
     ...events.map(internalFailure).filter((finding) => finding !== undefined),

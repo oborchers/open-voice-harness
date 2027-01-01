@@ -9,6 +9,7 @@ import type {
 } from '@ovh/core/contracts';
 import { identity } from '../platform/runtime';
 import { createClientArtifact, type ClientArtifactOptions } from './client-artifact-create';
+import { senderConversation } from './message-routing';
 import type { ArtifactSender, ClientArtifacts } from '../ingress/artifact-client';
 
 const documentPage = 16_000;
@@ -67,7 +68,9 @@ export function clientArtifacts(options: ClientArtifactOptions): ClientArtifacts
     const fallbackKey = identity.next('art');
     const request = JSON.stringify(content);
     const made = store.mutate(scope('create', sender), key ?? fallbackKey, request, () => {
-      const session = store.conversations.get(folder, content.conversation_id).sessionId;
+      const session = content.conversation_id
+        ? store.conversations.get(folder, content.conversation_id).sessionId
+        : senderConversation(options, sender, 'conversation_id');
       const created = createClientArtifact(options, session, content, sender);
       announce = created.announce;
       return created.artifact.id;

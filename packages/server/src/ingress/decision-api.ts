@@ -11,6 +11,7 @@ import {
 } from '@ovh/core';
 import {
   InputError,
+  InvalidInput,
   parseId,
   type DecisionEntries,
   type DecisionRead,
@@ -101,7 +102,8 @@ function list(call: Call): Response {
   if (!ownPage(call)) return json({ error: 'Only the user lists all decisions' }, 403);
   const { desk, url } = call;
   const wanted = url.searchParams.getAll('state');
-  if (!wanted.every((state) => states.has(state))) throw new InputError('Invalid state');
+  if (!wanted.every((state) => states.has(state)))
+    throw new InvalidInput(`Invalid state: field state must be one of: ${[...states].join(', ')}`);
   const cursor = url.searchParams.get('cursor') ?? undefined;
   return json(desk.decisions.list(desk.folder, wanted as DecisionState[], cursor));
 }

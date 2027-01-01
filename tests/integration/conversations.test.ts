@@ -13,6 +13,8 @@ import { conversationId, messageScope } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { rpc } from './mcp-helper';
 import type {
+  Artifact,
+  FileUploadTicket,
   AgentEvent,
   AgentStatus,
   AgentSubmission,
@@ -741,6 +743,89 @@ test('messages and task status keep their principal and owner across selection, 
     expect((await read(await post('/v1/messages/notify', notice))).message.id).toBe(
       originalNotice.message.id,
     );
+  } finally {
+    f.close();
+  }
+});
+
+test('a text or file without a conversation goes where a notice of the same sender would', async () => {
+  const f = fixture(2);
+  const options = { cwd: f.cwd, home: join(f.cwd, 'home') };
+  const worker = createToken(options, 'worker');
+  const send = async <T>(path: string, body: unknown, token = worker) => {
+    const response = await fetch(new URL(path, f.runtime.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const parsed = (await response.json()) as T;
+    return { status: response.status, body: parsed };
+  };
+  const text = (key: string) => ({ title: key, text: key, idempotency_key: key });
+  const file = (key: string) => ({
+    name: 'note.txt',
+    media_type: 'text/plain',
+    size: 4,
+    sha256: 'a'.repeat(64),
+    idempotency_key: key,
+  });
+  /** The conversation that gets a text and a file of this sender now. */
+  const lands = async (key: string) => {
+    const made = await send<Artifact>('/v1/artifacts', text(key));
+    const ticket = await send<FileUploadTicket>('/v1/files', file(key));
+    return [made.body.sessionId.replace('ses_', 'conv_'), ticket.body.conversation_id];
+  };
+  const submit = (key: string) =>
+    f.runtime.tools.invoke('agent_submit', {
+      agent: 'worker',
+      prompt: key,
+      idempotency_key: key,
+    });
+  try {
+    const first = ((await (await f.request('/v1/session')).json()) as Snapshot).session.id;
+    await submit('a');
+    const b = (await (
+      await f.request('/v1/conversations', 'POST', 'b')
+    ).json()) as ConversationSelection;
+
+    // A sender without a task reaches the selected conversation, the owner of one that task.
+    const observer = createToken(options, 'observer');
+    const other = await send<Artifact>('/v1/artifacts', text('other'), observer);
+    expect(other.body.sessionId.replace('ses_', 'conv_')).toBe(b.conversation.id);
+    const own = conversationId(first);
+    expect(await lands('one')).toEqual([own, own]);
+
+    await submit('b');
+    const ambiguous = 'Target conversation is ambiguous; supply conversation_id';
+    for (const [path, body] of [
+      ['/v1/artifacts', text('two')],
+      ['/v1/files', file('two')],
+    ] as const) {
+      const refused = await send<{ error: string }>(path, body);
+      expect(refused).toEqual({ status: 409, body: { error: ambiguous } });
+    }
+    // A retry keeps its first destination, although the choice is ambiguous now.
+    expect(await lands('one')).toEqual([own, own]);
+    const named = { ...file('named'), conversation_id: b.conversation.id };
+    const ticket = await send<FileUploadTicket>('/v1/files', named);
+    expect(ticket.body.conversation_id).toBe(b.conversation.id);
+  } finally {
+    f.close();
+  }
+});
+
+test('a refused voice tool call names the field, not its value', async () => {
+  const f = fixture();
+  try {
+    const call = await f.runtime.tools.invoke('agent_submit', {
+      agent: 'worker',
+      prompt: 'Look',
+      idempotency_key: 'k',
+      urgency: 'SECRET-CONTENT',
+    });
+    expect(call.text).toContain('Invalid tool arguments: unknown field');
+    expect(call.text).toContain('urgency');
+    expect(call.text).not.toContain('SECRET-CONTENT');
   } finally {
     f.close();
   }

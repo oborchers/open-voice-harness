@@ -19,6 +19,7 @@ interface DecisionContext {
   author: Author;
   signal: AbortSignal;
   valid: () => boolean;
+  rejected(error: unknown): void;
 }
 
 async function run(
@@ -56,6 +57,7 @@ export async function callDecisionTool(
   try {
     return await run(desk, params['name'], object(params['arguments']), context);
   } catch (error) {
+    context.rejected(error);
     if (error instanceof DecisionMissing)
       return reply({ code: 'not_found', error: error.message }, true);
     if (error instanceof DecisionRefused)

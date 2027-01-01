@@ -265,7 +265,10 @@ test('a repeat with the same key names one file, after a lost answer and after a
   const stored: unknown = await (await send(again.upload_url, png)).json();
   // The answer got lost: sending again and asking again both find the one file.
   expect(await (await send(again.upload_url, png)).json()).toEqual(stored);
-  expect(await restarted.tool('file_upload', input)).toEqual({ file_id: first.file_id });
+  expect(await restarted.tool('file_upload', input)).toEqual({
+    file_id: first.file_id,
+    conversation_id: conversation,
+  });
   expect(restarted.stored(conversation)).toEqual([first.file_id, `${first.file_id}.json`]);
 });
 

@@ -341,21 +341,34 @@ conversation. A sender that owns open work in several conversations must send
 permission does not grant transcript access or job submission. It does grant
 [call control](runtime-contract.md#call-control).
 
+`artifact_create` and `file_upload` choose the conversation the same way when
+`conversation_id` is left out. A retry with the same `idempotency_key` keeps its first
+destination.
+
+#### Rejected input
+
+A rejection of a request whose shape is wrong names the field and the rule, never the value,
+such as `Invalid notification: missing required field "text" in arguments`. REST answers
+HTTP 400 and MCP error `-32602` or, for the canvas, decisions and documents, a tool result
+with `isError`. The diagnostics keep the route or tool name and this text as
+`input.rejected`, and `ovh report` lists it. Refused setup requests and key forms are not
+kept.
+
 #### Files
 
 A sender with a valid credential puts a file into a conversation and fetches one from it.
 The server assumes nothing about where the sender runs, so bytes travel only over HTTP and
 never through a model. A local file path is never accepted.
 
-| Step    | MCP             | REST                                        | Returns                                                |
-| ------- | --------------- | ------------------------------------------- | ------------------------------------------------------ |
-| Declare | `file_upload`   | `POST /v1/files`                            | `file_id`, `upload_url`, `expires_at`                  |
-| Send    |                 | `POST <upload_url>` with the raw bytes      | `file_id`, `name`, `media_type`, `size`                |
-| Look up | `file_download` | `GET /v1/files/{file_id}?conversation_id=…` | name, type, size, sender, `download_url`, `expires_at` |
-| Fetch   |                 | `GET <download_url>`                        | the raw bytes as an attachment                         |
+| Step    | MCP             | REST                                        | Returns                                                  |
+| ------- | --------------- | ------------------------------------------- | -------------------------------------------------------- |
+| Declare | `file_upload`   | `POST /v1/files`                            | `file_id`, `conversation_id`, `upload_url`, `expires_at` |
+| Send    |                 | `POST <upload_url>` with the raw bytes      | `file_id`, `name`, `media_type`, `size`                  |
+| Look up | `file_download` | `GET /v1/files/{file_id}?conversation_id=…` | name, type, size, sender, `download_url`, `expires_at`   |
+| Fetch   |                 | `GET <download_url>`                        | the raw bytes as an attachment                           |
 
-`file_upload` takes `conversation_id`, `name`, `media_type`, `size`, `sha256` (lowercase
-hexadecimal), and optionally `sender` and `idempotency_key`. The type must be in
+`file_upload` takes `name`, `media_type`, `size`, `sha256` (lowercase hexadecimal), and
+optionally `conversation_id`, `sender` and `idempotency_key`. The type must be in
 `profile.attachments.mediaTypes` and the size within `profile.attachments.maxBytes`. The
 received bytes must match size and SHA-256. A PNG, JPEG, GIF or WebP must also be what it
 claims to be. A rejected attempt stores nothing and the same address takes another one until
@@ -405,8 +418,8 @@ key is refused. `ask` and the webhook take no files.
 #### Texts on screen
 
 The same permission, a valid credential and an ID, lets a sender put a text on screen
-instead of having it spoken: `artifact_create` with `conversation_id`, `title` and
-`text`, and the optional [`topic`](#topic-of-a-task-a-text-or-a-file). `artifact_read` and `artifact_edit` take the `artifact_id` that the model passes
+instead of having it spoken: `artifact_create` with `title` and `text`, and the optional
+`conversation_id` and [`topic`](#topic-of-a-task-a-text-or-a-file). `artifact_read` and `artifact_edit` take the `artifact_id` that the model passes
 along when it asks another session to revise a text. **Here a token reads content:** with
 the ID it reads and changes that one text of the working folder, including what the user
 or the model wrote into it, shows it and deletes it. It lists and searches nothing, closes nothing and

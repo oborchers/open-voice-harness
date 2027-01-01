@@ -168,6 +168,8 @@ An authenticated sender with its own credential creates and changes texts, with 
 serves it too. `POST /v1/artifacts` accepts
 `{ "conversation_id": "conv_…", "title": "…", "text": "…" }`, with an optional
 [`topic`](backchannel.md#topic-of-a-task-a-text-or-a-file), and returns the artifact.
+`conversation_id` may be left out;
+[the conversation is chosen as for a notice](backchannel.md#messages-without-a-task).
 `PATCH /v1/artifacts/{id}` accepts the revision that was read with either
 `"edits": [{ "old": "…", "new": "…" }]` or `"text": "…"`. All edits apply or none. A
 stale revision or a passage that is missing, repeated or overlapping returns 409 with

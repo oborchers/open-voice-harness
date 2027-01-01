@@ -26079,7 +26079,7 @@
           },
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId",
-            "description": "Conversation to show it in, as named in the request."
+            "description": "Conversation to show it in, as named in the request. Omit it to use the conversation of your open tasks, else the selected one."
           },
           "title": {
             "type": "string",
@@ -26109,7 +26109,6 @@
           }
         },
         "required": [
-          "conversation_id",
           "title"
         ]
       },
@@ -26564,7 +26563,7 @@
         "properties": {
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId",
-            "description": "Conversation that gets the file, as named in the request."
+            "description": "Conversation that gets the file, as named in the request. Omit it to use the conversation of your open tasks, else the selected one."
           },
           "name": {
             "type": "string",
@@ -26602,7 +26601,6 @@
           }
         },
         "required": [
-          "conversation_id",
           "name",
           "media_type",
           "size",
@@ -26617,6 +26615,10 @@
           "file_id": {
             "$ref": "#/components/schemas/AttachmentId"
           },
+          "conversation_id": {
+            "$ref": "#/components/schemas/ConversationId",
+            "description": "Conversation that gets the file."
+          },
           "upload_url": {
             "type": "string"
           },
@@ -26626,7 +26628,8 @@
           }
         },
         "required": [
-          "file_id"
+          "file_id",
+          "conversation_id"
         ]
       },
       "UploadedFile": {

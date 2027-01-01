@@ -92,7 +92,7 @@ function fileArtifact(
   const found = sheetFile(files, session, named);
   if (!found)
     throw new InputError(
-      `This conversation has no PDF, HTML, audio or video file ${named}. Store it there with file_upload first.`,
+      `This conversation has no PDF, HTML, audio or video file ${named}. Store it there with file_upload first, or name the conversation_id that file_upload returned.`,
     );
   const { title, text, topic } = content;
   const artifact = createFileArtifact({ store, files, session }, found, {

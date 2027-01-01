@@ -1,4 +1,4 @@
-import { InputError, localAttachmentId } from '@ovh/core/contracts';
+import { InputError, InvalidInput, localAttachmentId } from '@ovh/core/contracts';
 import { artifactTopic, Conflict, conversationId, withTaskTopic } from '@ovh/core';
 import type { Store, TranscriptRequest } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
@@ -80,7 +80,7 @@ function transcriptRequest(url: URL): TranscriptRequest {
   const { searchParams: query } = url;
   const latest = query.get('latest');
   if (latest !== null && latest !== 'true' && latest !== 'false')
-    throw new InputError('Invalid latest');
+    throw new InvalidInput('Invalid latest: field latest must be true or false');
   const named = ['cursor', 'before', 'around'].filter((name) => query.has(name));
   if (latest !== null) named.push('latest');
   if (named.length > 1) throw new InputError('Use only one of cursor, before, around and latest');
@@ -152,7 +152,8 @@ async function searchConversations(
   allowed: () => boolean,
 ): Promise<Response> {
   const text = url.searchParams.get('q');
-  if (text === null || Array.from(text).length > 200) throw new InputError('Invalid search query');
+  if (text === null || Array.from(text).length > 200)
+    throw new InvalidInput('Invalid search query: field q is required, up to 200 characters');
   const limit = integer(url, 'limit', 20, 100);
   const after = searchCursor(url.searchParams.get('cursor'));
   const page = await store.conversations.search(folder, { text, limit, after }, async () => {
@@ -290,7 +291,8 @@ function mutateConversation(
 function archiveFilter(url: URL): boolean {
   const archived = url.searchParams.get('archived');
   if (archived === null || archived === 'false') return false;
-  if (archived !== 'true') throw new InputError('Invalid archived filter');
+  if (archived !== 'true')
+    throw new InvalidInput('Invalid archived filter: field archived must be true or false');
   return true;
 }
 
