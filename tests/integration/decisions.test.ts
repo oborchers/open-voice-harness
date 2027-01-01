@@ -199,6 +199,17 @@ test('only the user answers, and a sender reads only its own decisions', async (
   // A local program without a token is no user either: it does not come from the browser.
   expect((await server.call(path, yes)).status).toBe(403);
   expect((await server.agent('/v1/decisions')).status).toBe(403);
+  expect((await server.call('/v1/decisions')).status).toBe(403);
+  // A page of OVH without sign-in reads from its own server without naming an origin.
+  const page = { 'sec-fetch-site': 'same-origin' };
+  expect((await server.call('/v1/decisions', undefined, page)).status).toBe(200);
+  // Another sender that hits the key learns nothing of the decision.
+  const taken = { error: 'Another sender uses this key' };
+  expect(await server.other('/v1/decisions', release)).toEqual({ status: 409, body: taken });
+  expect(await server.tool('decision_put', release, server.tokens.stranger)).toEqual({
+    isError: true,
+    content: taken as never,
+  });
   // There is no tool to answer with.
   const call = { name: 'decision_answer', arguments: { id, ...yes } };
   const refused = await rpc(

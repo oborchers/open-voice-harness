@@ -155,8 +155,9 @@ export class DecisionRecords {
   recent(folder: string, since: string): DecisionRow[] {
     const rows = this.db
       .query(
-        `SELECT * FROM decisions WHERE folder=? AND (state IN ('open','clarifying','submitted')
-          OR (state IN ('answered','done') AND updated_at>=?))`,
+        `SELECT * FROM decisions d WHERE folder=? AND (state IN ('open','clarifying','submitted')
+          OR (state IN ('answered','done') AND EXISTS (SELECT 1 FROM decision_entries e
+            WHERE e.seq=json_extract(d.value,'$.answer') AND e.time>=?)))`,
       )
       .all(folder, since) as RawRow[];
     return rows.map(row);

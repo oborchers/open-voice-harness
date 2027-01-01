@@ -6,7 +6,8 @@ import {
   type DecisionSimilar,
   type DecisionTopic,
 } from '../contracts';
-import { DecisionRefused, type Author, type DecisionStorage } from './base';
+import { Conflict } from '../kernel-errors';
+import type { Author, DecisionStorage } from './base';
 import { without, type DecisionRow } from './records';
 import { asked, checkPut, stable } from './rules';
 import { closest, orderedTopics } from './similar';
@@ -38,7 +39,8 @@ function wording(storage: DecisionStorage, row: DecisionRow): string | undefined
   if (row.state !== 'answered' && row.state !== 'done') return;
   const entry =
     row.value.answer === undefined ? undefined : storage.records.entry(row.value.answer);
-  if (!entry) return;
+  // An answer that its sender has not read can still be taken back and is shown to no other.
+  if (!entry?.read) return;
   const labels = new Map(row.value.content.options?.map(({ id, label }) => [id, label]));
   const chosen = entry.option_ids?.map((id) => labels.get(id) ?? id) ?? [];
   const filled = Object.entries(entry.values ?? {}).map(([id, value]) => `${id}: ${value}`);
@@ -102,8 +104,8 @@ function revise(
   content: DecisionPut,
   principal: string,
 ): DecisionRow {
-  if (prior.value.principal !== principal)
-    throw new DecisionRefused('Another sender uses this key', storage.view(prior));
+  // Nothing of the other sender's decision goes with the refusal.
+  if (prior.value.principal !== principal) throw new Conflict('Another sender uses this key');
   const next = placed(storage, prior.folder, content, prior);
   const renewed = prior.state === 'closed' || asked(next) !== asked(prior.value.content);
   if (!renewed) {
@@ -134,7 +136,11 @@ function store(
   const row = prior
     ? revise(storage, prior, content, author.principal)
     : create(storage, folder, content, author.principal);
-  return { decision: storage.view(row), ...(near.length ? { similar: near, hint } : {}), topics };
+  return {
+    decision: storage.view(row, true),
+    ...(near.length ? { similar: near, hint } : {}),
+    topics,
+  };
 }
 
 /** Asks the user, or changes the question that the same key asked before. */

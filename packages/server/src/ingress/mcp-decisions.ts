@@ -1,4 +1,5 @@
 import {
+  Conflict,
   DecisionMissing,
   DecisionRefused,
   parseDecisionPut,
@@ -59,7 +60,8 @@ export async function callDecisionTool(
       return reply({ code: 'not_found', error: error.message }, true);
     if (error instanceof DecisionRefused)
       return reply({ error: error.message, decision: error.decision }, true);
-    if (error instanceof InputError) return reply({ error: error.message }, true);
+    if (error instanceof InputError || error instanceof Conflict)
+      return reply({ error: error.message }, true);
     throw error;
   }
 }

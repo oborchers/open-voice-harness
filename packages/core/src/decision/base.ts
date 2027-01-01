@@ -74,18 +74,21 @@ export class DecisionStorage {
     return row;
   }
   /** Over every field of an approval and the versions of the artifacts that it names. */
-  fingerprint({ approval, refs }: DecisionPut): string | undefined {
+  fingerprint({ approval, refs, options }: DecisionPut): string | undefined {
     if (!approval) return;
-    const named = new Set(`${approval.text} ${(refs ?? []).join(' ')}`.match(artifactId) ?? []);
+    const places = [approval.text, ...(refs ?? []), ...(options ?? []).map(({ ref }) => ref ?? '')];
+    const named = new Set(places.join(' ').match(artifactId) ?? []);
     const versions = [...named].sort().map((id) => {
       const data = this.ports.record(id)?.data as { revision?: number } | undefined;
       return [id, data?.revision ?? null];
     });
     return this.ports.digest.hash(stable({ approval, versions }));
   }
-  view(row: DecisionRow): Decision {
+  /** A sender gets an answer only by reading it, so a reply to its other calls leaves it out. */
+  view(row: DecisionRow, forSender = false): Decision {
     const { content, principal, answer, sent, closed_reason, superseded_by, report } = row.value;
-    const entry = answer === undefined ? undefined : this.records.entry(answer);
+    const current = answer === undefined ? undefined : this.records.entry(answer);
+    const entry = forSender && !current?.read ? undefined : current;
     const fingerprint = this.fingerprint(content);
     return {
       id: row.id,

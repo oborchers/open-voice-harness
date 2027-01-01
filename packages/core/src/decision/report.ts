@@ -7,7 +7,7 @@ type Kind = DecisionReport['kind'];
 const live: DecisionState[] = ['open', 'clarifying', 'submitted', 'answered'];
 
 function refuse(storage: DecisionStorage, row: DecisionRow, message: string): never {
-  throw new DecisionRefused(message, storage.view(row));
+  throw new DecisionRefused(message, storage.view(row, true));
 }
 
 /** The sender takes its question back. This is never an answer and never an approval. */
@@ -102,7 +102,7 @@ export function reportDecision(
       const row = storage.require(folder, id, author.principal);
       const next =
         input.kind === 'closed' ? close(storage, row, input) : outcome(storage, row, input);
-      return storage.view(next);
+      return storage.view(next, true);
     });
   if (!input.request_id) return work();
   const scope = `decision:report:${author.principal}:${folder}`;

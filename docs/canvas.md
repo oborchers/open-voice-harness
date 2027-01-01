@@ -120,6 +120,10 @@ and `replaces`, the `seq` of the answer you read. The decision is `submitted` or
 and a report on the old `seq` gets a 409. A changed answer undoes nothing that is done: when it is
 too late, report `failed` and say so in one sentence.
 
+A sender gets an answer only by reading it: the replies to `decision_put` and `decision_report` leave
+out an answer that it has not read, and `similar` shows the wording of an answer only once it was
+read. The seven days of `similar` count from the answer.
+
 ## Report
 
 Every report except `closed` names `entry` (the `seq` of the current answer) and `revision`. If either

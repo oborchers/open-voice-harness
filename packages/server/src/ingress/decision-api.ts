@@ -107,12 +107,21 @@ interface Call {
   isUser: () => boolean;
 }
 
-/** The user in the browser reads without sending an answer on; every other reader is a sender. */
-function reader({ identity, request }: Call): Reader {
-  const browser =
+/**
+ * The signed-in user, or without sign-in a page of OVH itself: a browser names no origin when it
+ * reads from its own server, but says that the request is of the same origin.
+ */
+function ownPage({ identity, request, isUser }: Call): boolean {
+  if (identity.kind === 'operator') return true;
+  return (
     identity.kind === 'local' &&
-    (request.headers.has('origin') || request.headers.has('sec-fetch-site'));
-  return identity.kind === 'operator' || browser ? {} : { principal: principal(identity) };
+    (request.headers.get('sec-fetch-site') === 'same-origin' || isUser())
+  );
+}
+
+/** The user reads without sending an answer on; every other reader is a sender. */
+function reader(call: Call): Reader {
+  return ownPage(call) ? {} : { principal: principal(call.identity) };
 }
 
 const author = ({ identity }: Call) => ({
@@ -120,7 +129,9 @@ const author = ({ identity }: Call) => ({
   name: senderName(identity),
 });
 
-function list({ desk, url }: Call): Response {
+function list(call: Call): Response {
+  if (!ownPage(call)) return json({ error: 'Only the user lists all decisions' }, 403);
+  const { desk, url } = call;
   const wanted = url.searchParams.getAll('state');
   if (!wanted.every((state) => states.has(state))) throw new InputError('Invalid state');
   const cursor = url.searchParams.get('cursor') ?? undefined;

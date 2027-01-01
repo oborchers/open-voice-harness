@@ -9401,7 +9401,7 @@ export interface DecisionAnswer {
    */
   revision: number;
   /**
-   * question asks back, later puts it off, revoke takes back an answer that no agent has read yet.
+   * question asks back, later puts it off, revoke takes back the current one: an answer only while no sender has read it, a question or a later also after.
    */
   kind: "answer" | "question" | "later" | "revoke";
   /**

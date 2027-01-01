@@ -146,7 +146,7 @@ test('the same key changes the decision and only a new question opens it again',
   expect(refusal(() => answer(first.id, { revision: 1, kind: 'answer', option_ids: ['A'] }))).toBe(
     'The question has changed',
   );
-  expect(refusal(() => put(choice, other))).toBe('Another sender uses this key');
+  expect(() => put(choice, other)).toThrow('Another sender uses this key');
 });
 
 test('a question back waits for the reply of the sender, and later keeps the decision open', () => {
@@ -379,7 +379,7 @@ test('a series numbers its decisions and keeps the place of one that changes', (
 });
 
 test('a new decision shows similar ones and the topics in use, the closest name first', () => {
-  const { store, put, answer, later } = setup();
+  const { store, put, answer, report, read, later } = setup();
   const session = store.create(folder);
   store.artifacts.create(session.id, {
     id: artifactId,
@@ -391,6 +391,11 @@ test('a new decision shows similar ones and the topics in use, the closest name 
   const open = put({ ...choice, key: 'open' }).decision;
   const answered = put({ ...choice, key: 'answered' }).decision;
   answer(answered.id, { revision: 1, kind: 'answer', option_ids: ['A'], text: 'Matt' });
+  // The wording of an unread answer is still the user's alone.
+  const unread = put({ ...choice, key: 'probe' }).similar;
+  expect(unread?.find(({ key }) => key === 'answered')?.answer).toBeUndefined();
+  read();
+  report(put({ ...choice, key: 'probe' }).decision.id, { kind: 'closed', reason: 'withdrawn' });
   put({ ...choice, key: 'unrelated', question: 'Book the flights?', topic: 'Holiday' });
   const result = put(
     { ...choice, key: 'again', question: 'Order floor tiles for the kitchen?', topic: 'Kitchen' },
@@ -425,6 +430,8 @@ test('a new decision shows similar ones and the topics in use, the closest name 
   // A change of an existing decision lists none, and an old answer is no longer near.
   expect(put({ ...choice, key: 'open' }).similar).toBeUndefined();
   later(8);
+  // A later change of an old answered decision does not make its answer new again.
+  put({ ...choice, key: 'answered', topic: 'Kitchen' });
   const much = put({ ...choice, key: 'much-later' });
   expect(much.similar?.map(({ key }) => key)).not.toContain('answered');
 });
@@ -451,4 +458,54 @@ test('the list of the user and the log come in packets, and a sender reads only 
   expect(() => decisions.get(folder, ids[0]!, other)).toThrow(DecisionMissing);
   expect(() => decisions.get('/elsewhere', ids[0]!)).toThrow(DecisionMissing);
   expect(decisions.get(folder, ids[0]!, agent).passed_on).toBe(true);
+});
+
+test('a sender gets an answer only by reading it, whatever else it calls', () => {
+  const { put, answer, decisions, report, read } = setup();
+  const first = put(approval).decision;
+  const yes = {
+    revision: 1,
+    kind: 'answer' as const,
+    option_ids: ['A'],
+    fingerprint: first.fingerprint!,
+    shown_by: 'screen' as const,
+    shown_revision: 1,
+    shown_at: clock.now(),
+  };
+  answer(first.id, yes);
+  const again = put(approval).decision;
+  expect(again).toMatchObject({ state: 'answered' });
+  expect(again.answer).toBeUndefined();
+  // Still unread, so the user can cancel it.
+  expect(answer(first.id, { revision: 1, kind: 'revoke' }).state).toBe('open');
+  const given = answer(first.id, yes).answer!.seq;
+  const wrong = { kind: 'done' as const, entry: given + 1, revision: 1 };
+  try {
+    report(first.id, wrong);
+  } catch (error) {
+    expect((error as DecisionRefused).decision.answer).toBeUndefined();
+  }
+  const closed = report(first.id, { kind: 'closed', reason: 'withdrawn' });
+  expect(closed.answer).toBeUndefined();
+  expect(decisions.get(folder, first.id).answer?.seq).toBe(given);
+  expect(read().map(({ kind }) => kind)).toContain('answer');
+  expect(put(approval).decision.revision).toBe(2);
+});
+
+test('an artifact that only an option refers to is part of what is approved', () => {
+  const { store, put, decisions } = setup();
+  const session = store.create(folder);
+  const made = store.artifacts.create(session.id, {
+    id: artifactId,
+    title: 'Order',
+    text: 'First',
+    changedBy: { kind: 'model' },
+  });
+  const options: DecisionPut['options'] = [
+    { id: 'A', label: 'Send', ref: made.id },
+    { id: 'B', label: 'Do not send' },
+  ];
+  const { id, fingerprint } = put({ ...approval, options }).decision;
+  store.artifacts.change(made, { revision: 1, text: 'Second' }, { kind: 'user' });
+  expect(decisions.get(folder, id).fingerprint).not.toBe(fingerprint);
 });
