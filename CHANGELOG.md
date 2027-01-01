@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Decisions that wait for your answer
+
+- With the canvas preview on, agents can put a question that stays until you answer it: a choice, several choices, fields, an approval of exact content, or something only you can do. They use `decision_put`, `decision_read` and `decision_report`, or `/v1/decisions`. There is no screen for it yet.
+- An answer that an agent has read cannot be taken back. An approval holds only for the content that you saw.
+- A new decision tells the agent about similar ones. The comparison runs inside OVH and calls no model. See [canvas](docs/canvas.md).
+
 ### A switch for the canvas preview
 
 - Settings → Advanced has a new switch, "Canvas preview". It is off after a fresh installation and survives a restart. The canvas is not built yet, so switching it on shows nothing.

@@ -1,0 +1,404 @@
+/** Decisions of a working folder: versions, answers, approvals, what is sent on and what is similar. */
+import { expect, test } from 'bun:test';
+import { DecisionMissing, DecisionRefused } from '@ovh/core';
+import {
+  parseId,
+  type DecisionAnswer,
+  type DecisionPut,
+  type DecisionReport,
+} from '@ovh/core/contracts';
+import { clock, harness } from './helpers';
+
+const folder = '/project';
+const artifactId = parseId('art', `art_${'1'.repeat(26)}`);
+const agent = { principal: 'agent-a', name: 'website' };
+const other = { principal: 'agent-b', name: 'shop' };
+
+const choice: DecisionPut = {
+  key: 'tiles',
+  form: 'choice',
+  question: 'Which floor tiles do we order for the kitchen?',
+  topic: 'Kitchen renovation',
+  options: [
+    { id: 'A', label: 'Grey' },
+    { id: 'B', label: 'White' },
+  ],
+};
+const approval: DecisionPut = {
+  key: 'order-mail',
+  form: 'approval',
+  question: 'Send the order to the supplier?',
+  options: [
+    { id: 'A', label: 'Send' },
+    { id: 'B', label: 'Do not send' },
+  ],
+  approval: { action: 'send this mail', recipients: ['supplier@example.com'], text: 'Hello' },
+};
+
+function setup() {
+  let now = Date.parse(clock.now());
+  const { store } = harness(undefined, { now: () => new Date(now).toISOString() });
+  const { decisions } = store.workspace;
+  let requests = 0;
+  return {
+    store,
+    decisions,
+    later: (days: number) => {
+      now += days * 24 * 60 * 60 * 1000;
+    },
+    put: (input: DecisionPut, by = agent) => decisions.put(folder, input, by),
+    answer: (id: string, input: Omit<DecisionAnswer, 'request_id'>) =>
+      decisions.answer(folder, id, { request_id: `r${++requests}`, ...input }),
+    report: (id: string, input: DecisionReport, by = agent) =>
+      decisions.report(folder, id, input, by),
+    /** What the sender reads, which sends it on. */
+    read: (after = 0, by = agent) => decisions.entries(folder, { after }, by).entries,
+  };
+}
+const refusal = (work: () => unknown) => {
+  try {
+    work();
+  } catch (error) {
+    if (error instanceof DecisionRefused) return error.message;
+    throw error;
+  }
+  throw new Error('Nothing was refused');
+};
+
+test.each<[string, Record<string, unknown>]>([
+  ['choice needs options', { options: undefined }],
+  ['multiple needs options', { form: 'multiple', options: undefined }],
+  ['options do not fit this form', { form: 'fields', fields: [{ id: 'a', label: 'A' }] }],
+  [
+    'Option IDs must differ',
+    {
+      options: [
+        { id: 'A', label: 'x' },
+        { id: 'A', label: 'y' },
+      ],
+    },
+  ],
+  ['fields belong to the form fields', { form: 'fields', options: undefined }],
+  ['fields belong to the form fields', { fields: [{ id: 'a', label: 'A' }] }],
+  [
+    'Field IDs must differ',
+    {
+      form: 'fields',
+      options: undefined,
+      fields: [
+        { id: 'a', label: 'A' },
+        { id: 'a', label: 'B' },
+      ],
+    },
+  ],
+  ['approval belongs to the form approval', { form: 'approval' }],
+  ['approval belongs to the form approval', { approval: approval.approval! }],
+  ['at least two options', { ...approval, options: [{ id: 'A', label: 'Send' }] }],
+])('a decision that lacks what its form needs is rejected: %s', (message, change) => {
+  const { put } = setup();
+  expect(() => put({ ...choice, ...change })).toThrow(message);
+});
+
+test.each<[DecisionPut, Partial<DecisionAnswer>, Partial<DecisionAnswer>, string]>([
+  [choice, { option_ids: ['A', 'B'] }, { option_ids: ['B'] }, 'Choose one option'],
+  [{ ...choice, form: 'multiple' }, {}, { option_ids: ['A', 'B'] }, 'Choose options'],
+  [
+    { key: 'f', form: 'fields', question: 'Which size?', fields: [{ id: 'size', label: 'Size' }] },
+    { values: {} },
+    { values: { size: '60' } },
+    'Fill in the fields',
+  ],
+  [
+    { key: 'g', form: 'fields', question: 'Which size?', fields: [{ id: 'size', label: 'Size' }] },
+    { values: { colour: 'red' } },
+    { values: { size: '60' } },
+    'Unknown field',
+  ],
+  [
+    { key: 'a', form: 'action', question: 'Sign the offer.' },
+    { option_ids: ['A'] },
+    {},
+    'Unknown option',
+  ],
+])('each form takes its own answer: %#', (input, wrong, right, message) => {
+  const { put, answer } = setup();
+  const { id } = put(input).decision;
+  expect(() => answer(id, { revision: 1, kind: 'answer', ...wrong })).toThrow(message);
+  const answered = answer(id, { revision: 1, kind: 'answer', ...right });
+  expect(answered).toMatchObject({
+    state: 'answered',
+    passed_on: false,
+    answer: { kind: 'answer', channel: 'hand', ...right },
+  });
+});
+
+test('the same key changes the decision and only a new question opens it again', () => {
+  const { put, answer } = setup();
+  const first = put(choice).decision;
+  expect(put(choice).decision).toEqual(first);
+  answer(first.id, { revision: 1, kind: 'answer', option_ids: ['A'] });
+  // A label of the sender changes nothing that the user answered.
+  const moved = put({ ...choice, topic: 'Kitchen', source_revision: '7' }).decision;
+  expect(moved).toMatchObject({ id: first.id, revision: 1, state: 'answered' });
+  const renewed = put({ ...choice, question: 'Which tiles for the hall?' }).decision;
+  expect(renewed).toMatchObject({ id: first.id, revision: 2, state: 'open' });
+  expect(renewed.answer).toBeUndefined();
+  expect(refusal(() => answer(first.id, { revision: 1, kind: 'answer', option_ids: ['A'] }))).toBe(
+    'The question has changed',
+  );
+  expect(refusal(() => put(choice, other))).toBe('Another sender uses this key');
+});
+
+test('a question back waits for the reply of the sender, and later keeps the decision open', () => {
+  const { put, answer, report, read } = setup();
+  const { id } = put(choice).decision;
+  expect(() => answer(id, { revision: 1, kind: 'question' })).toThrow('A question needs text');
+  expect(answer(id, { revision: 1, kind: 'question', text: 'What do they cost?' }).state).toBe(
+    'clarifying',
+  );
+  const [asked] = read();
+  const replied = report(id, { kind: 'reply', entry: asked!.seq, revision: 1, text: '40 each' });
+  expect(replied).toMatchObject({ state: 'open', report: '40 each' });
+  expect(replied.answer).toBeUndefined();
+  const until = '2026-12-12T08:00:00.000Z';
+  const postponed = answer(id, { revision: 1, kind: 'later', until });
+  expect(postponed).toMatchObject({ state: 'open', snoozed_until: until, answer: { until } });
+  const entry = postponed.answer!.seq;
+  expect(report(id, { kind: 'confirmed', entry, revision: 1 }).snoozed_until).toBe(until);
+  const refused = report(id, { kind: 'rejected', entry, revision: 1, text: 'Too late' });
+  expect(refused.snoozed_until).toBeUndefined();
+});
+
+test('an answer is sent on once its sender reads it, and then only a new answer changes it', () => {
+  const { put, answer, read, decisions } = setup();
+  const { id } = put(choice).decision;
+  answer(id, { revision: 1, kind: 'answer', option_ids: ['A'] });
+  // The user reading sends nothing on.
+  expect(decisions.entries(folder, {}).entries).toHaveLength(1);
+  expect(decisions.get(folder, id).passed_on).toBe(false);
+  // Neither an answer that was replaced nor one that was cancelled reaches the sender.
+  answer(id, { revision: 1, kind: 'answer', option_ids: ['B'] });
+  expect(answer(id, { revision: 1, kind: 'revoke' }).state).toBe('open');
+  expect(read()).toEqual([]);
+  expect(decisions.entries(folder, {}).entries.map(({ kind }) => kind)).toEqual([
+    'answer',
+    'answer',
+    'revoke',
+  ]);
+  answer(id, { revision: 1, kind: 'answer', option_ids: ['A'] });
+  expect(read().map(({ option_ids }) => option_ids)).toEqual([['A']]);
+  expect(decisions.get(folder, id).passed_on).toBe(true);
+  expect(refusal(() => answer(id, { revision: 1, kind: 'revoke' }))).toContain('sent on');
+  expect(refusal(() => answer(id, { revision: 1, kind: 'later' }))).toContain('new answer');
+  const changed = answer(id, { revision: 1, kind: 'answer', option_ids: ['B'] });
+  expect(changed).toMatchObject({ state: 'answered', passed_on: true });
+});
+
+test('a postponed answer that the sender read is cancelled with an entry it also reads', () => {
+  const { put, answer, read } = setup();
+  const { id } = put(choice).decision;
+  expect(refusal(() => answer(id, { revision: 1, kind: 'revoke' }))).toContain('no answer');
+  answer(id, { revision: 1, kind: 'later' });
+  read();
+  answer(id, { revision: 1, kind: 'revoke' });
+  expect(read().map(({ kind }) => kind)).toEqual(['later', 'revoke']);
+});
+
+test('an approval names the content that was shown and cannot be changed after it', () => {
+  const { put, answer, read } = setup();
+  const first = put(approval).decision;
+  const shown = { shown_by: 'screen' as const, shown_at: clock.now() };
+  const unseen = { revision: 1, kind: 'answer' as const, option_ids: ['A'] };
+  const yes = { ...unseen, ...shown, shown_revision: 1 };
+  expect(() => answer(first.id, unseen)).toThrow('how this version was shown');
+  expect(() => answer(first.id, { ...yes, shown_revision: 2 })).toThrow('how this version');
+  expect(() => answer(first.id, { revision: 1, kind: 'answer' })).toThrow('takes one option');
+  expect(refusal(() => answer(first.id, yes))).toContain('content to approve has changed');
+  const changed = put({
+    ...approval,
+    approval: { ...approval.approval!, recipients: ['other@example.com'] },
+  }).decision;
+  expect(changed.revision).toBe(2);
+  expect(changed.fingerprint).not.toBe(first.fingerprint);
+  const old = { ...yes, revision: 2, shown_revision: 2, fingerprint: first.fingerprint! };
+  expect(refusal(() => answer(first.id, old))).toContain('content to approve');
+  const given = { ...yes, revision: 2, shown_revision: 2, fingerprint: changed.fingerprint! };
+  const approved = answer(first.id, given);
+  const evidence = { fingerprint: changed.fingerprint, ...shown, shown_revision: 2 };
+  expect(approved.answer).toMatchObject(evidence);
+  expect(refusal(() => answer(first.id, given))).toContain('cannot be changed');
+  // Until the sender has it, the user can still cancel it.
+  expect(answer(first.id, { revision: 2, kind: 'revoke' }).state).toBe('open');
+  answer(first.id, given);
+  read();
+  expect(refusal(() => answer(first.id, { revision: 2, kind: 'revoke' }))).toContain(
+    'cannot be taken back',
+  );
+});
+
+test('the fingerprint of an approval covers the version of an artifact that it names', () => {
+  const { store, put, decisions } = setup();
+  const session = store.create(folder);
+  const made = store.artifacts.create(session.id, {
+    id: artifactId,
+    title: 'Order',
+    text: 'First',
+    changedBy: { kind: 'model' },
+  });
+  const named = { ...approval, approval: { ...approval.approval!, text: `See ${made.id}` } };
+  const { id, fingerprint } = put(named).decision;
+  store.artifacts.change(made, { revision: 1, text: 'Second' }, { kind: 'user' });
+  expect(decisions.get(folder, id).fingerprint).not.toBe(fingerprint);
+});
+
+test('with confirmation an answer counts only after the sender confirms it', () => {
+  const { put, answer, report, read } = setup();
+  const { id } = put({ ...choice, needs_confirmation: true, source_revision: 'v1' }).decision;
+  const first = answer(id, { revision: 1, kind: 'answer', option_ids: ['A'] });
+  expect(first).toMatchObject({ state: 'submitted', answer: { source_revision: 'v1' } });
+  const entry = first.answer!.seq;
+  expect(refusal(() => report(id, { kind: 'confirmed', entry: entry + 1, revision: 1 }))).toBe(
+    'This is not the current answer',
+  );
+  expect(refusal(() => report(id, { kind: 'confirmed', entry, revision: 2 }))).toBe(
+    'This is not the current answer',
+  );
+  expect(refusal(() => report(id, { kind: 'reply', entry, revision: 1, text: 'x' }))).toContain(
+    'reply does not fit',
+  );
+  const rejected = report(id, { kind: 'rejected', entry, revision: 1, text: 'Changed meanwhile' });
+  expect(rejected).toMatchObject({ state: 'open', report: 'Changed meanwhile' });
+  const second = answer(id, { revision: 1, kind: 'answer', option_ids: ['B'] }).answer!.seq;
+  expect(report(id, { kind: 'confirmed', entry: second, revision: 1 }).state).toBe('answered');
+  expect(report(id, { kind: 'confirmed', entry: second, revision: 1 }).state).toBe('answered');
+  expect(report(id, { kind: 'done', entry: second, revision: 1 }).state).toBe('done');
+  expect(refusal(() => report(id, { kind: 'failed', entry: second, revision: 1 }))).toContain(
+    'failed does not fit',
+  );
+  expect(refusal(() => answer(id, { revision: 1, kind: 'answer', option_ids: ['A'] }))).toBe(
+    'The decision is done',
+  );
+  expect(refusal(() => report(id, { kind: 'closed', reason: 'withdrawn' }))).toBe(
+    'The decision is done',
+  );
+  expect(read().map(({ kind }) => kind)).toEqual([
+    'answer',
+    'rejected',
+    'answer',
+    'confirmed',
+    'confirmed',
+    'done',
+  ]);
+});
+
+test('a sender closes its own decision with a reason, which is never an answer', () => {
+  const { put, answer, report } = setup();
+  const first = put(choice).decision;
+  const second = put({ ...choice, key: 'tiles-hall', question: 'Which tiles for the hall?' });
+  const id = first.id;
+  expect(() => report(id, { kind: 'closed' })).toThrow('closed needs a reason');
+  expect(() => report(id, { kind: 'closed', reason: 'superseded' })).toThrow('superseded_by');
+  expect(() => report(id, { kind: 'closed', reason: 'answered_elsewhere' })).toThrow('in text');
+  expect(() => report(id, { kind: 'done' })).toThrow('names the entry');
+  expect(() => report(id, { kind: 'closed', reason: 'withdrawn' }, other)).toThrow(DecisionMissing);
+  expect(
+    refusal(() => report(id, { kind: 'closed', reason: 'superseded', superseded_by: id })),
+  ).toContain('itself');
+  const closed = report(id, {
+    kind: 'closed',
+    reason: 'superseded',
+    superseded_by: second.decision.id,
+  });
+  expect(closed).toMatchObject({ state: 'closed', superseded_by: second.decision.id });
+  expect(report(id, { kind: 'closed', reason: 'withdrawn' })).toEqual(closed);
+  expect(refusal(() => answer(id, { revision: 1, kind: 'answer', option_ids: ['A'] }))).toBe(
+    'The decision is closed',
+  );
+  // The sender asks again under the same key.
+  expect(put(choice).decision).toMatchObject({ state: 'open', revision: 2 });
+});
+
+test('a repeated request key does a call once', () => {
+  const { put, decisions, report } = setup();
+  const first = put({ ...choice, request_id: 'k1' });
+  expect(put({ ...choice, request_id: 'k1' })).toEqual(first);
+  expect(() => put({ ...choice, question: 'Other?', request_id: 'k1' })).toThrow('reused');
+  const id = first.decision.id;
+  const input = { revision: 1, kind: 'answer' as const, option_ids: ['A'], request_id: 'k2' };
+  const answered = decisions.answer(folder, id, input);
+  expect(decisions.answer(folder, id, input)).toEqual(answered);
+  const done = { kind: 'done' as const, entry: answered.answer!.seq, revision: 1 };
+  const reported = report(id, { ...done, request_id: 'k3' });
+  expect(report(id, { ...done, request_id: 'k3' })).toEqual(reported);
+  expect(decisions.entries(folder, {}).entries).toHaveLength(2);
+});
+
+test('a series numbers its decisions and keeps the place of one that changes', () => {
+  const { put } = setup();
+  const series = { key: 'review', edition: 'monday', title: 'Review' };
+  const place = (key: string, extra: Partial<DecisionPut> = {}) =>
+    put({ ...choice, key, series, ...extra }).decision.content.series?.position;
+  expect([place('a'), place('b')]).toEqual([1, 2]);
+  expect(place('a', { question: 'Again?' })).toBe(1);
+  expect(place('a', { series: { ...series, edition: 'friday' } })).toBe(1);
+  expect(place('c', { series: { ...series, position: 7 } })).toBe(7);
+});
+
+test('a new decision shows similar ones and the topics in use, the closest name first', () => {
+  const { store, put, answer, later } = setup();
+  const session = store.create(folder);
+  store.artifacts.create(session.id, {
+    id: artifactId,
+    title: 'Plan',
+    text: 'Plan',
+    topic: 'Garden',
+    changedBy: { kind: 'model' },
+  });
+  const open = put({ ...choice, key: 'open' }).decision;
+  const answered = put({ ...choice, key: 'answered' }).decision;
+  answer(answered.id, { revision: 1, kind: 'answer', option_ids: ['A'], text: 'Matt' });
+  put({ ...choice, key: 'unrelated', question: 'Book the flights?', topic: 'Holiday' });
+  const result = put(
+    { ...choice, key: 'again', question: 'Order floor tiles for the kitchen?', topic: 'Kitchen' },
+    other,
+  );
+  expect(result.similar?.map(({ key }) => key).sort()).toEqual(['answered', 'open']);
+  expect(result.similar?.find(({ key }) => key === 'answered')).toMatchObject({
+    sender: 'website',
+    state: 'answered',
+    answer: 'Grey, Matt',
+  });
+  expect(result.similar?.find(({ key }) => key === 'open')?.id).toBe(open.id);
+  expect(result.hint).toContain('superseded');
+  expect(result.topics[0]).toBe('Kitchen renovation');
+  expect([...result.topics].sort()).toEqual(['Garden', 'Holiday', 'Kitchen renovation']);
+  // A change of an existing decision lists none, and an old answer is no longer near.
+  expect(put({ ...choice, key: 'open' }).similar).toBeUndefined();
+  later(8);
+  const much = put({ ...choice, key: 'much-later' });
+  expect(much.similar?.map(({ key }) => key)).not.toContain('answered');
+});
+
+test('the list of the user and the log come in packets, and a sender reads only its own', () => {
+  const { put, answer, decisions, read } = setup();
+  const ids = Array.from(
+    { length: 101 },
+    (_, index) =>
+      put({ ...choice, key: `k${index}`, reply_to: index ? 'main' : 'side' }).decision.id,
+  );
+  for (const id of ids) answer(id, { revision: 1, kind: 'answer', option_ids: ['A'] });
+  const first = decisions.list(folder);
+  expect(first.decisions).toHaveLength(100);
+  expect(first.decisions[0]!.id).toBe(ids[100]!);
+  expect(decisions.list(folder, [], first.next).decisions.map(({ id }) => id)).toEqual([ids[0]!]);
+  expect(decisions.list(folder, ['open', 'closed']).decisions).toEqual([]);
+  expect(() => decisions.list(folder, [], 'x')).toThrow('Invalid cursor');
+  const page = decisions.entries(folder, {}, agent);
+  expect(page).toMatchObject({ more: true, after: page.entries.at(-1)!.seq });
+  expect(read(page.after)).toHaveLength(1);
+  expect(read(0, other)).toEqual([]);
+  expect(decisions.entries(folder, { reply_to: 'side' }, agent).entries).toHaveLength(1);
+  expect(() => decisions.get(folder, ids[0]!, other)).toThrow(DecisionMissing);
+  expect(() => decisions.get('/elsewhere', ids[0]!)).toThrow(DecisionMissing);
+  expect(decisions.get(folder, ids[0]!, agent).passed_on).toBe(true);
+});
