@@ -15150,6 +15150,37 @@
         "response": "UpdateNotice"
       }
     },
+    "/v1/canvas": {
+      "get": {
+        "response": "CanvasResult",
+        "description": "Every item of the canvas and the inbox of the working folder, as the command list gives it.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "schema": { "type": "integer", "minimum": 0 }
+          },
+          { "in": "query", "name": "after", "schema": { "type": "string" } },
+          { "in": "query", "name": "class", "schema": { "$ref": "#/$defs/CanvasClass" } },
+          { "in": "query", "name": "sender", "schema": { "type": "string" } }
+        ]
+      }
+    },
+    "/v1/canvas/commands": {
+      "post": {
+        "request": "CanvasCommand",
+        "response": "CanvasResult",
+        "description": "Run one command on the canvas of the working folder. It answers no decision and approves nothing. An Idempotency-Key is the request_id of the command.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": { "type": "string", "minLength": 1 }
+          }
+        ]
+      }
+    },
     "/v1/settings/canvas": {
       "get": {
         "response": "CanvasPreview"
@@ -15331,6 +15362,12 @@
     "mcp_auth": {
       "input": "McpServerInput",
       "description": "Explicitly begin OAuth login for a server. Authorization completes through its loopback callback."
+    }
+  },
+  "x-canvas-tools": {
+    "canvas": {
+      "input": "CanvasCommand",
+      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. An artifact or decision that you bring without being asked waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, raise, lower and shelve act on the windows of the desk screen. An action that this server does not have yet answers with an error that says so."
     }
   },
   "x-message-tools": {

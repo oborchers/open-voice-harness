@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### The canvas over MCP and REST
+
+- With the canvas preview on, a sender reads and arranges the canvas with the MCP tool `canvas`, or with `GET /v1/canvas` and `POST /v1/canvas/commands`. Both take the same command. A retry with the same `Idempotency-Key` never acts twice. No screen shows the canvas yet.
+- A new artifact waits in the inbox of the canvas with a number. A change of an artifact on the canvas sends `canvas.changed`.
+
 ### Windows of the canvas
 
 - The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses it yet.

@@ -1,4 +1,5 @@
 import type {
+  Artifact,
   Clock,
   DatabasePort,
   FolderEvent,
@@ -9,6 +10,7 @@ import type {
 import { Canvas } from '../canvas';
 import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
+import { artifactStored } from './canvas-inbox';
 import { canvasSubject } from './canvas-subjects';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
@@ -17,6 +19,7 @@ const staleCallMs = 60 * 60 * 1000;
 /** What belongs to a working folder rather than to one conversation. */
 export class Workspace {
   readonly canvas: Canvas;
+  private canvasOn = () => false;
   constructor(
     private readonly kernel: Kernel,
     private readonly db: DatabasePort,
@@ -32,6 +35,25 @@ export class Workspace {
       announce: (folder, type, refs, data) => void this.announce(folder, type, refs, data),
       subject: (folder, ref) => canvasSubject(db, folder, ref),
       callSince: (folder) => this.callSince(folder),
+    });
+  }
+  /** The server says whether the canvas preview is on. While it is off, nothing enters an inbox. */
+  followPreview(on: () => boolean): void {
+    this.canvasOn = on;
+  }
+  /** Stores an artifact through `put` and tells the canvas of its folder. */
+  storeArtifact(record: Artifact, put: () => void): void {
+    this.kernel.transaction(() => {
+      const prior = this.kernel.record(record.id) as Artifact | undefined;
+      put();
+      if (!this.canvasOn()) return;
+      const inbox = {
+        db: this.db,
+        canvas: this.canvas,
+        announce: (folder: string, refs: string[]) =>
+          void this.announce(folder, 'canvas.changed', refs, {}),
+      };
+      artifactStored(inbox, this.kernel.session(record.sessionId).folder, prior, record);
     });
   }
   private callSince(folder: string): string | undefined {
