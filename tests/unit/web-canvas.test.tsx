@@ -230,7 +230,8 @@ test('an approval shows everything, warns and names what was shown', async () =>
     shown_by: 'screen',
     shown_revision: 1,
   });
-  expect(Date.parse((answer as { shown_at: string }).shown_at)).toBeLessThanOrEqual(Date.now());
+  const { shown_at } = answer as typeof answer & { shown_at: string };
+  expect(Date.parse(shown_at)).toBeLessThanOrEqual(Date.now());
 });
 
 test('an approval cannot be answered before it was on a visible page', async () => {
