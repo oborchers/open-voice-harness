@@ -68,11 +68,12 @@ function similar(
 }
 
 /** The topics in use, closest name first, each with the area that it was last used with. */
-function inUse(storage: DecisionStorage, folder: string, name: string): DecisionTopic[] {
+export function inUse(storage: DecisionStorage, folder: string, name: string): DecisionTopic[] {
   const used = storage.records.topics(folder);
+  const others = storage.ports.topics(folder);
   const areas = new Map<string, string>();
-  for (const { topic, area } of used) if (area) areas.set(topicKey(topic), area);
-  const names = [...used.map(({ topic }) => topic), ...storage.ports.topics(folder)];
+  for (const { topic, area } of [...others, ...used]) if (area) areas.set(topicKey(topic), area);
+  const names = [...used, ...others].map(({ topic }) => topic);
   return orderedTopics(name, names).map((topic) => {
     const area = areas.get(topicKey(topic));
     return { topic, ...(area ? { area } : {}) };

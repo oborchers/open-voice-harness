@@ -78,6 +78,26 @@ export async function askQuestions(url: string): Promise<void> {
   }
 }
 
+/** An invented morning briefing that names one of the questions. */
+export async function putBriefing(url: string, edition = '2027-01-02') {
+  const issue = { series: 'morning-brief', edition };
+  await call(url, '/v1/documents', 'POST', {
+    ...issue,
+    title: 'Morning briefing',
+    text: '## Today\n\n- The tiler starts at nine.\n- The paint arrives after noon.',
+    refs: ['tiles'],
+    sender: 'chief-agent',
+  });
+  return issue;
+}
+
+/** The sender takes its briefing away again. */
+export async function finishBriefing(url: string, issue: { series: string; edition: string }) {
+  const found = await call(url, `/v1/documents?series=${issue.series}`);
+  const [sheet] = found['documents'] as { id: string }[];
+  await call(url, `/v1/documents/${sheet!.id}/finish`, 'POST', issue);
+}
+
 /** The answers that reached the log, as a sender reads them. */
 export async function answersRead(url: string): Promise<{ kind: string }[]> {
   const { entries } = await call(url, '/v1/decisions/entries?after=0');

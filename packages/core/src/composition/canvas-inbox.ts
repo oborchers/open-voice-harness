@@ -1,5 +1,5 @@
 import type { Artifact, DatabasePort, DecisionState } from '../contracts';
-import type { Canvas } from '../canvas';
+import type { Canvas, PublishedSheet } from '../canvas';
 import type { DecisionRow } from '../decision';
 
 interface Inbox {
@@ -36,6 +36,21 @@ export function artifactStored(
   if (prior.data.revision === next.data.revision) return;
   const item = shownItem(db, folder, next.id);
   if (item) announce(folder, [item]);
+}
+
+/**
+ * A new issue of a series takes over the item of the one that it replaces, and with it its number
+ * and place. Without one it waits in the inbox.
+ */
+export function documentPublished(
+  { canvas }: Inbox,
+  { folder, id, principal, sender }: PublishedSheet,
+  replaced: string | undefined,
+  receiving: boolean,
+): void {
+  const from = { principal, name: sender };
+  if (replaced) canvas.replace(folder, from, replaced, id);
+  if (receiving) canvas.receive(folder, from, id);
 }
 
 /** A decision in one of these states asks for nothing any more. */

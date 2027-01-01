@@ -17,9 +17,8 @@ import {
   type DecisionState,
   type Scheduler,
 } from '@ovh/core/contracts';
-import { revoked } from './api-errors';
-import { principal, senderName, type RequestIdentity } from './credentials';
-import { readJson } from './request-json';
+import type { RequestIdentity } from './credentials';
+import { author, body, deskRequest, json, ownPage, reader, type DeskCall } from './desk-call';
 
 /** The decisions of the working folder that a server works in, as REST and MCP reach them. */
 export interface DecisionDesk {
@@ -94,40 +93,9 @@ const states = new Set<string>([
   'closed',
 ] satisfies DecisionState[]);
 
-const json = (value: unknown, status = 200) =>
-  Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
-
-interface Call {
+interface Call extends DeskCall {
   desk: DecisionDesk;
-  request: Request;
-  url: URL;
-  identity: RequestIdentity;
-  valid: () => boolean;
-  /** Whether the request is the user's own. */
-  isUser: () => boolean;
 }
-
-/**
- * The signed-in user, or without sign-in a page of OVH itself: a browser names no origin when it
- * reads from its own server, but says that the request is of the same origin.
- */
-function ownPage({ identity, request, isUser }: Call): boolean {
-  if (identity.kind === 'operator') return true;
-  return (
-    identity.kind === 'local' &&
-    (request.headers.get('sec-fetch-site') === 'same-origin' || isUser())
-  );
-}
-
-/** The user reads without sending an answer on; every other reader is a sender. */
-function reader(call: Call): Reader {
-  return ownPage(call) ? {} : { principal: principal(call.identity) };
-}
-
-const author = ({ identity }: Call) => ({
-  principal: principal(identity),
-  name: senderName(identity),
-});
 
 function list(call: Call): Response {
   if (!ownPage(call)) return json({ error: 'Only the user lists all decisions' }, 403);
@@ -153,13 +121,6 @@ async function entries(call: Call): Promise<Response> {
   const waiting = { reader: reader(call), signal: request.signal, valid: call.valid };
   return json(await readEntries(desk, query, waiting));
 }
-
-async function body(call: Call): Promise<unknown> {
-  const value = await readJson(call.request);
-  if (!call.valid()) throw new Revoked();
-  return value;
-}
-class Revoked extends Error {}
 
 async function put(call: Call): Promise<Response> {
   const input = parseDecisionPut(await body(call));
@@ -198,17 +159,19 @@ function dispatch(call: Call): Response | Promise<Response> | undefined {
 
 /** Senders put, read and report decisions; only the user lists all of them and answers. */
 export function decisionApi(desk: DecisionDesk, isUser: (request: Request) => boolean) {
-  return async (request: Request, identity: RequestIdentity, valid: () => boolean) => {
+  return (request: Request, identity: RequestIdentity, valid: () => boolean) => {
     const url = new URL(request.url);
-    const user = () => identity.kind === 'operator' || isUser(request);
-    try {
-      return await dispatch({ desk, request, url, identity, valid, isUser: user });
-    } catch (error) {
-      if (error instanceof Revoked) return revoked();
-      if (error instanceof DecisionMissing) return json({ error: error.message }, 404);
-      if (error instanceof DecisionRefused)
-        return json({ error: error.message, decision: error.decision }, 409);
-      throw error;
-    }
+    // Any other path is answered at once, without another step of the promise chain.
+    if (!url.pathname.startsWith('/v1/decisions')) return;
+    return deskRequest({ request, url, identity, valid }, isUser, async (call) => {
+      try {
+        return await dispatch({ ...call, desk });
+      } catch (error) {
+        if (error instanceof DecisionMissing) return json({ error: error.message }, 404);
+        if (error instanceof DecisionRefused)
+          return json({ error: error.message, decision: error.decision }, 409);
+        throw error;
+      }
+    });
   };
 }

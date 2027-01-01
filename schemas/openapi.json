@@ -3252,6 +3252,458 @@
         }
       }
     },
+    "/v1/documents": {
+      "get": {
+        "operationId": "get__v1_documents",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "series",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "edition",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__v1_documents",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentPut"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPutResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{id}": {
+      "get": {
+        "operationId": "get__v1_documents_{id}",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DocumentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{id}/finish": {
+      "post": {
+        "operationId": "post__v1_documents_{id}_finish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DocumentId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentFinish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/decisions": {
       "get": {
         "operationId": "get__v1_decisions",
@@ -29336,6 +29788,7 @@
             "type": "string",
             "enum": [
               "decision.changed",
+              "document.changed",
               "canvas.changed",
               "canvas.present",
               "senders.changed"
@@ -30868,21 +31321,21 @@
         "properties": {
           "series": {
             "type": "string",
-            "description": "Stable name of the series, such as morning-brief.",
+            "description": "Stable name of the series, such as morning-brief, whose issues replace each other. Omit for a sheet of its own.",
             "minLength": 1,
             "maxLength": 200
           },
           "edition": {
             "type": "string",
-            "description": "This issue of the series, such as a date. A newer issue replaces the older one.",
+            "description": "This issue of the series, such as a date. Omit for a new issue: the reply names it.",
             "minLength": 1,
             "maxLength": 200
           },
           "title": {
             "type": "string",
-            "description": "Short heading.",
+            "description": "Short heading. Omit to show the name of the series, else the first line.",
             "minLength": 1,
-            "maxLength": 160
+            "maxLength": 1000
           },
           "text": {
             "type": "string",
@@ -30903,6 +31356,12 @@
             "$ref": "#/components/schemas/Topic",
             "description": "A short, stable name of the subject. Omit without one."
           },
+          "area": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The part of the user's life or work that this belongs to, such as Business or Private. Use a name that the reply lists beside a topic. Omit without one."
+          },
           "sender": {
             "type": "string",
             "description": "Your name, shown with what you send. Omit to use the name of your credential.",
@@ -30921,9 +31380,6 @@
           }
         },
         "required": [
-          "series",
-          "edition",
-          "title",
           "text"
         ]
       },
@@ -30933,17 +31389,17 @@
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DocumentId",
-            "description": "The document. Omit over REST, where the path names it."
+            "description": "The document. Over REST the path names it. Omit with series and edition."
           },
           "series": {
             "type": "string",
-            "description": "Series of the document.",
+            "description": "Series of the document. Omit with id.",
             "minLength": 1,
             "maxLength": 200
           },
           "edition": {
             "type": "string",
-            "description": "Issue that is done. A newer issue stays.",
+            "description": "Issue that is done. A newer issue stays. Omit with id.",
             "minLength": 1,
             "maxLength": 200
           },
@@ -30951,11 +31407,7 @@
             "$ref": "#/components/schemas/ClientRequestKey",
             "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
           }
-        },
-        "required": [
-          "series",
-          "edition"
-        ]
+        }
       },
       "Document": {
         "type": "object",
@@ -30992,6 +31444,16 @@
           "topic": {
             "$ref": "#/components/schemas/Topic"
           },
+          "area": {
+            "type": "string"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentDecision"
+            },
+            "description": "What refs name, with its state now. Only for the user."
+          },
           "sender": {
             "type": "string"
           },
@@ -31021,6 +31483,92 @@
           "sender",
           "created_at",
           "updated_at"
+        ]
+      },
+      "DocumentDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/DecisionId"
+          },
+          "question": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DecisionState"
+          }
+        },
+        "required": [
+          "ref"
+        ]
+      },
+      "DocumentPutResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionTopic"
+            },
+            "description": "At most ten topics in use in the working folder, the closest name first."
+          }
+        },
+        "required": [
+          "document",
+          "topics"
+        ]
+      },
+      "DocumentRead": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DocumentId",
+            "description": "Read this one document. Omit to list."
+          },
+          "series": {
+            "type": "string",
+            "description": "List the newest issue of this series, whatever its state. Omit to list every current document.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "edition": {
+            "type": "string",
+            "description": "With series: list this issue. Omit for the newest one.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "cursor": {
+            "type": "string",
+            "description": "next of the last reply. Omit to start at the newest.",
+            "maxLength": 80
+          }
+        }
+      },
+      "DocumentList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "documents"
         ]
       },
       "SessionReport": {

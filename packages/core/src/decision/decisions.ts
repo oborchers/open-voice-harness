@@ -8,10 +8,11 @@ import {
   type DecisionPutResult,
   type DecisionReport,
   type DecisionState,
+  type DecisionTopic,
 } from '../contracts';
 import { answerDecision } from './answer';
 import { DecisionStorage, publicEntry, type Author, type DecisionPorts, type Reader } from './base';
-import { putDecision } from './put';
+import { inUse, putDecision } from './put';
 import type { StoredEntry } from './records';
 import { reportDecision } from './report';
 
@@ -31,6 +32,10 @@ export class Decisions {
   }
   put(folder: string, input: DecisionPut, author: Author): DecisionPutResult {
     return putDecision(this.storage, folder, input, author);
+  }
+  /** The topics in use in the working folder, the closest name first. */
+  topics(folder: string, name: string): DecisionTopic[] {
+    return inUse(this.storage, folder, name);
   }
   answer(folder: string, id: string, input: DecisionAnswer): Decision {
     return answerDecision(this.storage, folder, id, input);

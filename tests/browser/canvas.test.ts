@@ -7,7 +7,7 @@ import type { Locator, Page } from 'playwright';
 import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
-import { answersRead, askQuestions } from './canvas-fixture';
+import { answersRead, askQuestions, finishBriefing, putBriefing } from './canvas-fixture';
 
 const config = `config_version=1
 [profile.live]
@@ -142,6 +142,29 @@ test('on a phone the questions are answered with one thumb, also over a lost con
       await page.goBack();
       await row(page, 'Start page').waitFor();
       expect(await question(page).count()).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  });
+}, 60_000);
+
+test('a sender puts a briefing down, the user sees it, and it is gone', async () => {
+  await withCanvas(async (url, open) => {
+    const browser = await chromium.launch();
+    try {
+      const issue = await putBriefing(url);
+      const { page } = await open(browser, url, { width: 390, height: 844 });
+      await page.getByRole('navigation', { name: 'To read' }).getByRole('button').click();
+      const sheet = page.getByRole('region', { name: 'Sheet' });
+      await sheet.getByRole('button', { name: /Which floor tiles/ }).waitFor();
+      await shot(page, '390-sheet');
+      await finishBriefing(url, issue);
+      await sheet.waitFor({ state: 'detached' });
+      await putBriefing(url, '2027-01-03');
+      await page.getByRole('navigation', { name: 'To read' }).getByRole('button').click();
+      await key(page, 'Seen').click();
+      await row(page, 'Which floor tiles').waitFor();
+      expect(await page.getByRole('navigation', { name: 'To read' }).count()).toBe(0);
     } finally {
       await browser.close();
     }

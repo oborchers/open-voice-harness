@@ -1,4 +1,4 @@
-import type { DatabasePort } from '../contracts';
+import type { DatabasePort, DecisionId, DecisionState } from '../contracts';
 import type { CanvasSubject } from '../canvas';
 
 const windows: Record<string, string> = { inbox: 'Inbox', sessions: 'Sessions' };
@@ -23,13 +23,25 @@ const queries = {
   doc_: {
     kind: 'document',
     sql: `SELECT json_extract(value,'$.title') AS title, json_extract(value,'$.sender') AS sender
-      FROM documents WHERE folder=?1 AND id=?2`,
+      FROM documents WHERE folder=?1 AND id=?2 AND state='current'`,
   },
 } as const;
 
 const series = `SELECT json_extract(value,'$.content.series.title') AS title, sender
   FROM decisions WHERE folder=?1 AND series_key || coalesce('#' || series_edition,'')=?2
   ORDER BY updated_at DESC LIMIT 1`;
+
+/** What a dec_ ID or a decision key names, as a document shows it beside its text. */
+export function decisionLine(db: DatabasePort, folder: string, ref: string) {
+  const column = ref.startsWith('dec_') ? 'id' : 'key';
+  const found = db
+    .query(
+      `SELECT id,state,json_extract(value,'$.content.question') AS question
+      FROM decisions WHERE folder=? AND ${column}=?`,
+    )
+    .get(folder, ref) as { id: DecisionId; state: DecisionState; question: string } | null;
+  return found ?? undefined;
+}
 
 /** What a reference of the canvas names: a fixed window, a text, a decision, a sheet or a series. */
 export function canvasSubject(

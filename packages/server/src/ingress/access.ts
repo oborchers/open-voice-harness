@@ -79,6 +79,8 @@ const operations = new Map<string, Operation>([
   ['POST /v1/canvas/commands', 'artifact'],
   ['GET /v1/decisions', 'operator'],
   ['POST /v1/decisions', 'agent'],
+  ['GET /v1/documents', 'artifact'],
+  ['POST /v1/documents', 'agent'],
   ['GET /v1/inbox', 'operator'],
   ['GET /v1/inbox/status', 'operator'],
   ['POST /v1/inbox/read-all', 'operator'],
@@ -172,6 +174,9 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/v1\/decisions\/[^/]+$/, 'artifact'],
   [/^POST \/v1\/decisions\/[^/]+\/answer$/, 'operator'],
   [/^POST \/v1\/decisions\/[^/]+\/report$/, 'agent'],
+  // The user and the sender of a document both read and finish it.
+  [/^GET \/v1\/documents\/[^/]+$/, 'artifact'],
+  [/^POST \/v1\/documents\/[^/]+\/finish$/, 'artifact'],
   [/^GET \/v1\/files\/[^/]+$/, 'agent'],
   // The secret in the path is the permission, so every listener takes these without sign-in.
   [/^(GET|POST) \/v1\/file-transfers\/[^/]+$/, 'transfer'],
@@ -296,6 +301,9 @@ const agentTools = new Set([
   'decision_read',
   'decision_report',
   'canvas',
+  'document_put',
+  'document_read',
+  'document_finish',
 ]);
 
 export function allowedMcpTool(

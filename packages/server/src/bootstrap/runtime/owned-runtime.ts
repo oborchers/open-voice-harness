@@ -46,6 +46,7 @@ export function createOwnedRuntime(
         canvas: ports.canvas,
         canvasDesk: canvasDesk(store, loaded.cwd),
         decisions: decisionDesk(store, loaded.cwd, ports.liveScheduler ?? scheduler),
+        documents: { documents: store.workspace.documents, folder: loaded.cwd },
         controlCall: (action) => voice.audio.controlCall(action),
       },
     );

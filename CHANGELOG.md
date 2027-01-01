@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Briefings that belong to no conversation
+
+- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).
+
 ### Open questions as decisions
 
 - A decision needs only a `key` and a `question`. Without options it is an open question that you answer in words. Options, fields and words combine in one question and one answer.
