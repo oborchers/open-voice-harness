@@ -207,7 +207,8 @@ function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
     open ? [{ label: 'Ask back', run: () => setPanel('ask') }] : [],
     open
       ? later.map(({ label, until }) => ({
-          label: `Later: ${label.toLowerCase()}`,
+          // A weekday keeps its capital letter.
+          label: `Later: ${label.replace(/^(In|Tomorrow|Without)/, (word) => word.toLowerCase())}`,
           disabled: busy,
           run: () => send({ kind: 'later', ...(until ? { until } : {}) }),
         }))

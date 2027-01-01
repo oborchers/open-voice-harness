@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import type { DecisionDetail } from '@ovh/core/contracts';
 
+/** One list of facts: the names share a column that is as wide as the longest of them. */
+export const facts = 'grid grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-4 gap-y-1.5';
+
 export function Line({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3">
+    <div className="contents">
       <dt className="break-words text-muted">{name}</dt>
       <dd className="min-w-0 break-words whitespace-pre-wrap">{children}</dd>
     </div>

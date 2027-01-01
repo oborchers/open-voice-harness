@@ -835,7 +835,7 @@ test('the head of the card has a menu for what is rarely wanted', async () => {
     'Ask back',
     'Later: in 1 hour',
     'Later: tomorrow 9:00',
-    'Later: monday 9:00',
+    'Later: Monday 9:00',
     'Later: without a time',
     'Only Business',
     'Only Fair',

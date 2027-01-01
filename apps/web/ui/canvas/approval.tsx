@@ -1,5 +1,5 @@
 import type { DecisionApproval } from '@ovh/core/contracts';
-import { Details, Line } from './facts';
+import { Details, facts, Line } from './facts';
 
 /** Everything that an approval covers, as the sender gave it. Nothing is shortened. */
 export function Approval({ approval }: { approval: DecisionApproval }) {
@@ -12,7 +12,7 @@ export function Approval({ approval }: { approval: DecisionApproval }) {
   ].filter(Boolean);
   return (
     <section aria-label="What you approve" className="rounded-2xl border border-line bg-raise p-3">
-      <dl className="space-y-1.5 text-sm">
+      <dl className={`${facts} text-sm`}>
         <Line name="Action">{action}</Line>
         {account && <Line name="Account">{account}</Line>}
         {recipients.length > 0 && <Line name="Recipients">{recipients.join(', ')}</Line>}

@@ -1,7 +1,11 @@
+import type { ReactNode } from 'react';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Skeleton } from '../skeleton';
 import { Detail, partEntries, Steps } from './detail';
+import { Frame } from './frame';
+import { referenced } from './model';
+import { useSettled } from './refs';
 import { DocumentRows, SheetCard } from './documents';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
@@ -15,6 +19,11 @@ interface StageProps {
   stack: Stack;
   narrow: boolean;
   inCall: boolean;
+}
+
+/** The counter of a large screen, which stands above whatever the middle shows. */
+interface Placing {
+  counter: ReactNode;
 }
 
 function LoadFailed({ retry }: { retry: () => void }) {
@@ -53,7 +62,7 @@ function Done({ stack }: { stack: Stack }) {
 function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
   const { value, now, open, total, scope, narrowTo, overview, documents } = stack;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div data-list className={narrow ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : ''}>
       <div className="mx-auto max-w-2xl">
         {narrow && <OverviewLines value={overview} total={total} scope={scope} choose={narrowTo} />}
         {/* The list opens from the counter, which is there once the questions are. */}
@@ -64,8 +73,8 @@ function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
   );
 }
 
-/** The middle of the canvas: one card, the full list or the word that nothing is left. */
-export function Stage({ ports, answers, stack, narrow, inCall }: StageProps) {
+/** What the middle of the canvas holds: one card, the full list or that nothing is left. */
+function Middle({ ports, answers, stack, narrow, inCall }: StageProps) {
   const { decision, sheet, query, listed, documents, parts, scope, narrowTo, order } = stack;
   const showAll = () => stack.list(true);
   if (listed) return <FullList stack={stack} narrow={narrow} />;
@@ -113,4 +122,17 @@ export function Stage({ ports, answers, stack, narrow, inCall }: StageProps) {
       </div>
     );
   return <Done stack={stack} />;
+}
+
+/** The middle of the canvas. A large screen places it and keeps the counter with it. */
+export function Stage({ counter, ...props }: StageProps & Placing) {
+  const { decision, sheet, listed } = props.stack;
+  const shown = sheet ?? decision;
+  const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
+  if (props.narrow) return <Middle {...props} />;
+  return (
+    <Frame counter={counter} place={listed ? '' : `${shown?.id ?? 'none'} ${settled}`}>
+      <Middle {...props} />
+    </Frame>
+  );
 }

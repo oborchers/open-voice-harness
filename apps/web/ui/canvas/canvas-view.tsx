@@ -34,7 +34,7 @@ function useFittedCanvas() {
   return canvas;
 }
 
-function Counter({ stack }: { stack: Stack }) {
+function Counter({ stack, above }: { stack: Stack; above: boolean }) {
   const { order, scope, given, listed, list, undo, query } = stack;
   if (!query.data) return null;
   return (
@@ -45,6 +45,7 @@ function Counter({ stack }: { stack: Stack }) {
       listed={listed}
       toggle={() => list(!listed)}
       undo={undo}
+      above={above}
     />
   );
 }
@@ -55,7 +56,7 @@ export function CanvasView(props: CanvasViewProps) {
   const stack = useStack(ports, answers, signedIn);
   const canvas = useFittedCanvas();
   useLayer(() => stack.list(false), stack.listed);
-  const counter = <Counter stack={stack} />;
+  const counter = <Counter stack={stack} above={!narrow} />;
   return (
     <div
       ref={canvas}
@@ -82,8 +83,7 @@ export function CanvasView(props: CanvasViewProps) {
           </div>
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!narrow && <div className="mx-auto flex w-full max-w-xl px-6 pb-2">{counter}</div>}
-          <Stage {...{ ports, answers, stack, narrow, inCall }} />
+          <Stage {...{ ports, answers, stack, narrow, inCall, counter }} />
         </div>
       </div>
       <CanvasBar {...bar} />

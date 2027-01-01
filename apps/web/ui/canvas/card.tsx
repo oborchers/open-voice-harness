@@ -1,14 +1,16 @@
 import type { Decision } from '@ovh/core/contracts';
 import type { Ref } from 'react';
 import type { Ports } from '../hooks';
+import { cn } from '../cn';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
-import { Details } from './facts';
+import { Details, facts } from './facts';
 import { Refs } from './refs';
 import {
   answerWords,
   overdue,
   questionParts,
+  recommendedOption,
   referenced,
   senderName,
   stamp,
@@ -85,25 +87,34 @@ export function Head({
   );
 }
 
+/** Up to this length a context alone stands under the question instead of beside it. */
+const short = 300;
+
+/** Whether the sender gave anything to look at beside the question. */
+export function hasBasis({ content, report }: Decision): boolean {
+  const { context = '', details, approval } = content;
+  const beside = report || details?.length || approval || referenced(content).length;
+  return !!beside || context.length > short;
+}
+
 /** Why the sender asks and what they would do. */
 export function Reason({ decision, now }: { decision: Decision; now: number }) {
-  const { recommendation } = decision.content;
+  const { recommendation, context, options = [] } = decision.content;
+  const main = recommendedOption(decision.content);
+  // A filled button already says which one is recommended.
+  const marked = options.some(({ id }) => id === main);
   return (
     <>
       {recommendation && (
         <p className="text-base break-words text-muted">
-          <span className="font-semibold">Recommended:</span> {recommendation}
+          {!marked && <span className="font-semibold">Recommended: </span>}
+          {recommendation}
         </p>
       )}
+      {context && !hasBasis(decision) && <Markdown text={context} />}
       <Standing decision={decision} now={now} />
     </>
   );
-}
-
-/** Whether the sender gave anything to look at beside the question. */
-export function hasBasis({ content, report }: Decision): boolean {
-  const { context, details, approval } = content;
-  return !!(report || details?.length || context || approval || referenced(content).length);
 }
 
 /** What the sender wants the user to look at before answering. OVH adds nothing to it. */
@@ -128,14 +139,14 @@ export function Basis({
         </p>
       )}
       {details.length > 0 && (
-        <dl aria-label="Facts" className="space-y-1.5 text-base">
+        <dl aria-label="Facts" className={cn(facts, 'text-base')}>
           <Details details={details} />
         </dl>
       )}
       {context && <Markdown text={context} />}
       {approval && <Approval approval={approval} />}
-      {/* What the options point to stands side by side. */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-start gap-3 empty:hidden">
+      {/* Side by side; a part that needs more room than its share has a row of its own. */}
+      <div className="flex flex-wrap items-start gap-3 empty:hidden [&>*]:max-w-full [&>*]:flex-[1_1_18rem]">
         <Refs refs={referenced(decision.content)} {...{ ports, inCall, open }} />
       </div>
     </div>

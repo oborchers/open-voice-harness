@@ -21,6 +21,13 @@ const artifactQuery = ({ api }: Ports, id: string) => ({
   retry: false,
 });
 
+/** True once every artifact among these references has arrived or failed. */
+export function useSettled(ports: Ports, refs: Reference[]): boolean {
+  const ids = refs.map(({ id }) => id).filter((id) => id.startsWith('art_'));
+  const queries = useQueries({ queries: ids.map((id) => artifactQuery(ports, id)) });
+  return queries.every(({ isPending }) => !isPending);
+}
+
 /** How many of the artifacts among these references could not be loaded. */
 export function useUnshown(ports: Ports, refs: Reference[]): number {
   const ids = refs.map(({ id }) => id).filter((id) => id.startsWith('art_'));
@@ -44,7 +51,8 @@ function ReferencedArtifact({ ports, id, option, inCall }: RefProps) {
   return (
     <section
       aria-label={data.data.title}
-      className="overflow-hidden rounded-2xl border border-line bg-side"
+      // Clipped, not scrolled, so that it is never narrower than what it holds.
+      className="overflow-clip rounded-2xl border border-line bg-side"
     >
       <h3 className="border-b border-line px-3 py-2 text-sm font-semibold break-words">
         {option ? `${option}: ${data.data.title}` : data.data.title}
