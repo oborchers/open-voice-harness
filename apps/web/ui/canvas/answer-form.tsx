@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Decision, DecisionField, DecisionOption } from '@ovh/core/contracts';
 import { Button } from '../button';
 import { cn } from '../cn';
@@ -12,8 +11,6 @@ export interface FormProps {
   send: (answer: Answering) => void;
   /** An answer is on its way, or the shown question is out of date. */
   busy: boolean;
-  /** The note field was asked for from outside the form, which then has no key of its own for it. */
-  adding?: boolean;
 }
 
 export const inputStyle =
@@ -123,6 +120,7 @@ function Several({ decision, draft, write, send, busy }: FormProps) {
           <OptionText option={option} />
         </label>
       ))}
+      <Words decision={decision} draft={draft} write={write} send={send} busy={busy} />
       <SendKey
         disabled={busy || (!picked.length && !draft.note.trim())}
         onClick={() => send({ ...gathered(decision, draft), option_ids: picked })}
@@ -150,6 +148,22 @@ function Fields({ decision, draft, write }: FormProps) {
   ));
 }
 
+/** The words of the user: the answer itself, or what goes with a chosen option. */
+function Words({ decision, draft, write }: FormProps) {
+  const { options, fields } = decision.content;
+  const main = !options?.length && !fields?.length;
+  return (
+    <textarea
+      rows={main ? 3 : 1}
+      aria-label="Your words"
+      placeholder={main ? 'Your answer' : 'Your own words, sent with your answer'}
+      className={`field-sizing-content ${inputStyle}`}
+      value={draft.note}
+      onChange={(event) => write({ ...draft, note: event.currentTarget.value })}
+    />
+  );
+}
+
 /** The keys that send, by what the question offers. */
 function Sending(props: FormProps) {
   const { decision, draft, send, busy } = props;
@@ -159,8 +173,9 @@ function Sending(props: FormProps) {
     return (
       <>
         <Options {...props} />
-        {/* A choice may also be answered in the user's own words. */}
-        {form === 'choice' && draft.note.trim() && (
+        <Words {...props} />
+        {/* Only an approval needs one of its options; else the words may stand alone. */}
+        {form !== 'approval' && draft.note.trim() && (
           <SendKey
             variant={recommendedOption(decision.content) ? 'outline' : 'primary'}
             disabled={busy}
@@ -174,49 +189,21 @@ function Sending(props: FormProps) {
   const done = form === 'action';
   const empty = fields?.length ? !entered(decision, draft).filled : !done && !draft.note.trim();
   return (
-    <SendKey disabled={busy || empty} onClick={() => send(gathered(decision, draft))}>
-      {done ? 'Mark as done' : 'Send answer'}
-    </SendKey>
-  );
-}
-
-/** What the question asks for. It may offer options and fields at once. */
-function Choices(props: FormProps) {
-  return (
     <>
-      <Fields {...props} />
-      <Sending {...props} />
+      <Words {...props} />
+      <SendKey disabled={busy || empty} onClick={() => send(gathered(decision, draft))}>
+        {done ? 'Mark as done' : 'Send answer'}
+      </SendKey>
     </>
   );
 }
 
-/** The answer to a question, with words of the user beside it where they want to add some. */
+/** What the question asks for, with words of the user beside it. It may offer options and fields. */
 export function AnswerForm(props: FormProps) {
-  const { decision, draft, write, adding: asked } = props;
-  const { form, options, fields } = decision.content;
-  // With nothing else to answer with, the words are the answer, so the field is there at once.
-  const needed = form === 'choice' && !options?.length && !fields?.length;
-  const [added, setAdding] = useState(false);
-  const shown = needed || added || asked || !!draft.note;
   return (
     <div className="flex flex-col gap-2">
-      {shown ? (
-        <textarea
-          rows={2}
-          aria-label="Note"
-          placeholder={needed ? 'Your answer' : 'Note to send with your answer'}
-          className={inputStyle}
-          value={draft.note}
-          onChange={(event) => write({ ...draft, note: event.currentTarget.value })}
-        />
-      ) : (
-        asked === undefined && (
-          <Button variant="ghost" className="self-start" onClick={() => setAdding(true)}>
-            Add a note
-          </Button>
-        )
-      )}
-      <Choices {...props} />
+      <Fields {...props} />
+      <Sending {...props} />
     </div>
   );
 }

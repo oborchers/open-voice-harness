@@ -4,7 +4,15 @@ import type { Ports } from '../hooks';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
 import { Refs } from './refs';
-import { answerWords, overdue, referenced, senderName, stamp, standing } from './model';
+import {
+  answerWords,
+  overdue,
+  questionParts,
+  referenced,
+  senderName,
+  stamp,
+  standing,
+} from './model';
 
 type Series = { title: string; at: number; of: number } | undefined;
 
@@ -59,6 +67,7 @@ export function Head({
   now: number;
   heading: Ref<HTMLHeadingElement>;
 }) {
+  const { lead, rest } = questionParts(decision.content.question);
   return (
     <div className="flex flex-col gap-2">
       <Facts decision={decision} series={series} now={now} />
@@ -67,8 +76,9 @@ export function Head({
         tabIndex={-1}
         className="text-lg font-semibold break-words outline-none md:text-2xl"
       >
-        {decision.content.question}
+        {lead}
       </h2>
+      {rest && <p className="text-base break-words whitespace-pre-wrap">{rest}</p>}
     </div>
   );
 }

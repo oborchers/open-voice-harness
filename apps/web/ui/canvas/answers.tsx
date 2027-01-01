@@ -3,8 +3,8 @@ import { Button } from '../button';
 import { AnswerForm, inputStyle, type FormProps } from './answer-form';
 import { laterTimes } from './model';
 
-/** What is open below the answers: the note, the times of "Later" or the question back. */
-export type Panel = 'note' | 'later' | 'ask' | undefined;
+/** What is open below the answers: the times of "Later" or the question back. */
+export type Panel = 'later' | 'ask' | undefined;
 
 export interface ControlsProps extends FormProps {
   panel: Panel;
@@ -58,12 +58,9 @@ function AskBack({ draft, write, send, busy }: FormProps) {
 
 const quiet = 'h-11 px-2.5';
 
-/** The form with the quiet ways to add words or to not answer yet. */
+/** The form with the quiet ways to not answer yet. */
 function Open(props: ControlsProps) {
-  const { decision, draft, panel, setPanel, steps } = props;
-  const { form, options, fields } = decision.content;
-  // Where the words are the answer, their field is there anyway.
-  const noted = (form === 'choice' && !options?.length && !fields?.length) || !!draft.note;
+  const { panel, setPanel, steps } = props;
   const key = (name: NonNullable<Panel>, label: string) => (
     <Button
       variant="ghost"
@@ -76,9 +73,8 @@ function Open(props: ControlsProps) {
   );
   return (
     <>
-      <AnswerForm {...props} adding={panel === 'note'} />
+      <AnswerForm {...props} />
       <div className="flex flex-wrap items-center">
-        {!noted && key('note', 'Add a note')}
         {key('later', 'Later')}
         {key('ask', 'Ask back')}
         {steps}

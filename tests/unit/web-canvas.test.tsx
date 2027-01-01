@@ -102,7 +102,7 @@ test('a fresh start opens the canvas, and "New conversation" stays the start pag
   expect(title()).toBe('Question 1?');
   expect(counter()).toBe('2 left');
   // The conversation underneath has no second input row or call bar.
-  expect(document.querySelectorAll('textarea')).toHaveLength(0);
+  expect(field('Message')).toBeNull();
 
   await click('Conversations');
   expect(value.env.route.path()).toBe('/');
@@ -150,13 +150,12 @@ test('answering one card brings the next, after the last nothing is waiting', as
 test('previous and next move without answering, and a note stays with its question', async () => {
   const value = app();
   await render(value);
-  await click('Add a note');
-  await write(field('Note')!, 'but without the last line');
+  await write(field('Your words')!, 'but without the last line');
   await click('Next');
   expect(title()).toBe('Question 2?');
   expect(button('Next').disabled).toBe(true);
   await click('Previous');
-  expect(field('Note')!.value).toBe('but without the last line');
+  expect(field('Your words')!.value).toBe('but without the last line');
   await click('AFirst');
   expect(value.answered[0]!.answer.text).toBe('but without the last line');
 });
@@ -165,8 +164,8 @@ test('a choice can also be answered in own words, without an option', async () =
   const value = app();
   await render(value);
   expect(has('Send the note without an option')).toBe(false);
-  await click('Add a note');
-  await write(field('Note')!, 'Neither, ask again in May');
+  expect(field('Your words')).not.toBeNull();
+  await write(field('Your words')!, 'Neither, ask again in May');
   await click('Send the note without an option');
   expect(value.answered[0]!.answer).toMatchObject({ text: 'Neither, ask again in May' });
   expect(value.answered[0]!.answer.option_ids).toBeUndefined();
@@ -353,7 +352,7 @@ test('every form of question sends what it asks for', async () => {
   await click('Send answer');
   await click('Mark as done');
   expect(button('Send answer').disabled).toBe(true);
-  await write(field('Note')!, 'Tomorrow');
+  await write(field('Your words')!, 'Tomorrow');
   await click('Send answer');
   expect(value.answered.map(({ answer }) => answer)).toMatchObject([
     { option_ids: ['A', 'B'] },
@@ -361,6 +360,13 @@ test('every form of question sends what it asks for', async () => {
     { kind: 'answer' },
     { text: 'Tomorrow' },
   ]);
+});
+
+test('a long question is never cut off', async () => {
+  const rest = `${'It lies closer to the entrance than last year. '.repeat(4)}Do we take it?`;
+  await render(app([decision(1, { question: `The stand is free. ${rest}` })]));
+  expect(title()).toBe('The stand is free.');
+  expect(text()).toContain(rest);
 });
 
 test('options have names of any length and may stand beside fields', async () => {
@@ -586,7 +592,7 @@ test('only an option that the sender names stands out, and never in an approval'
 
   value.decisions = [decision(1, { options: undefined, recommended: undefined })];
   await render(value);
-  await write(field('Note')!, 'Yes');
+  await write(field('Your words')!, 'Yes');
   expect(main().map(label)).toEqual(['Send answer']);
 });
 
@@ -739,7 +745,6 @@ test('the head of the card has a menu for what is rarely wanted', async () => {
   expect(items()).toHaveLength(0);
   await openMenu({ key: 'F10', shiftKey: true });
   expect(items().map((one) => one.textContent)).toEqual([
-    'Add a note',
     'Ask back',
     'Later: in 1 hour',
     'Later: tomorrow 9:00',
@@ -754,8 +759,6 @@ test('the head of the card has a menu for what is rarely wanted', async () => {
   expect(counter()).toBe('1 left in Fair');
   await openMenu({ key: 'ContextMenu' });
   expect(items().map((one) => one.textContent)).not.toContain('Only Fair');
-  await choose('Add a note');
-  expect(field('Note')).not.toBeNull();
   await openMenu({ key: 'ContextMenu' });
   await choose('Ask back');
   expect(field('Your question')).not.toBeNull();
@@ -847,7 +850,7 @@ test('the text key opens the one input row, Escape closes it and the draft survi
   await render(value);
   await click('Write a message');
   await write(field('Message')!, 'half a thought');
-  expect(document.querySelectorAll('textarea')).toHaveLength(1);
+  expect(document.querySelectorAll('textarea[aria-label="Message"]')).toHaveLength(1);
   await act(async () => {
     field('Message')!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),

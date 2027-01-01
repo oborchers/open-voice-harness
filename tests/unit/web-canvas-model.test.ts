@@ -42,6 +42,17 @@ test('only a named option is recommended, and never in an approval', () => {
   ).toBeUndefined();
 });
 
+test('a long question is read as its first sentence and the rest, a short one as it is', () => {
+  const short = 'The stand costs 1.900 Euro. Do we take it?';
+  expect(model.questionParts(short)).toEqual({ lead: short, rest: '' });
+  const lead = 'The stand in hall 4 costs 1.900 Euro, e.g. without power.';
+  const rest = `${'It lies closer to the entrance than last year. '.repeat(3)}Do we take it?`;
+  expect(model.questionParts(`${lead} ${rest}`)).toEqual({ lead, rest });
+  expect(model.questionParts(`First line\n${rest}`)).toEqual({ lead: 'First line', rest });
+  const unbroken = 'word '.repeat(60);
+  expect(model.questionParts(unbroken)).toEqual({ lead: unbroken, rest: '' });
+});
+
 test('an answer can be taken back until its sender has read it', () => {
   const answer = (kind: string) => ({ seq: 1, kind });
   const can = (extra: Partial<Record<keyof Decision, unknown>>) =>

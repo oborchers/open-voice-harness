@@ -8508,9 +8508,9 @@ export interface ApprovalAttachment {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ApprovalDetail".
+ * via the `definition` "DecisionDetail".
  */
-export interface ApprovalDetail {
+export interface DecisionDetail {
   /**
    * What the value is, such as Amount, IBAN or Time.
    */
@@ -8556,7 +8556,7 @@ export interface DecisionApproval {
   /**
    * Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.
    */
-  details?: ApprovalDetail[];
+  details?: DecisionDetail[];
 }
 /**
  * A question for the user that stays until it is answered or closed. Send content to look at as an artifact, never answer buttons inside a page.
@@ -8937,7 +8937,7 @@ export interface DecisionApproval1 {
   /**
    * Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.
    */
-  details?: ApprovalDetail[];
+  details?: DecisionDetail[];
 }
 /**
  * Omit without one.

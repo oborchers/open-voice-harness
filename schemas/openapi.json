@@ -30113,7 +30113,7 @@
           "sha256"
         ]
       },
-      "ApprovalDetail": {
+      "DecisionDetail": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -30177,7 +30177,7 @@
           "details": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ApprovalDetail"
+              "$ref": "#/components/schemas/DecisionDetail"
             },
             "description": "Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none."
           }

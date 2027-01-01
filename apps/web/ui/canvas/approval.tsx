@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ApprovalDetail, DecisionApproval } from '@ovh/core/contracts';
+import type { DecisionApproval, DecisionDetail } from '@ovh/core/contracts';
 
 function Line({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -13,7 +13,7 @@ function Line({ name, children }: { name: string; children: ReactNode }) {
 /** Everything that an approval covers, as the sender gave it. Nothing is shortened. */
 export function Approval({ approval }: { approval: DecisionApproval }) {
   const { action, account, recipients = [], subject, text, attachments = [] } = approval;
-  const details: readonly ApprovalDetail[] = approval.details ?? [];
+  const details: readonly DecisionDetail[] = approval.details ?? [];
   const missing = [
     account ? '' : 'account',
     recipients.length ? '' : 'recipients',

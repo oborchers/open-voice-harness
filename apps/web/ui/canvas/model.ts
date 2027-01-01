@@ -200,6 +200,17 @@ export function recommendedOption({ form, recommended }: Decision['content']): s
   return form === 'approval' ? undefined : recommended;
 }
 
+/** A question of this length is read in two parts: what is asked first, then the rest. */
+const long = 160;
+
+/** The first sentence of a long question and what follows it. Nothing is left out. */
+export function questionParts(question: string): { lead: string; rest: string } {
+  const end =
+    question.length > long ? /(?<=[.!?…])\s+(?=[\p{Lu}\p{N}"“„(])|\n+/u.exec(question) : null;
+  if (!end) return { lead: question, rest: '' };
+  return { lead: question.slice(0, end.index), rest: question.slice(end.index + end[0].length) };
+}
+
 /** Whether the user can still take their last answer back. */
 export function undoable({ state, answer, passed_on }: Decision): boolean {
   if (!answer || passed_on) return false;

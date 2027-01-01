@@ -199,12 +199,7 @@ function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
   const open = shown.state === 'open' || shown.state === 'clarifying';
   const later = [...laterTimes(Date.now()), { label: 'Without a time', until: undefined }];
   return [
-    open
-      ? [
-          { label: 'Add a note', run: () => setPanel('note') },
-          { label: 'Ask back', run: () => setPanel('ask') },
-        ]
-      : [],
+    open ? [{ label: 'Ask back', run: () => setPanel('ask') }] : [],
     open
       ? later.map(({ label, until }) => ({
           label: `Later: ${label.toLowerCase()}`,
