@@ -516,6 +516,17 @@ test('another answer can be changed, and later and asking back do not answer', a
   expect(has('Change answer')).toBe(false);
 });
 
+test('own words alone answer a question with fields', async () => {
+  const content = { form: 'fields', options: undefined, fields: [{ id: 'room', label: 'Room' }] };
+  const value = app([decision(1, content)]);
+  await render(value);
+  expect(button('Send answer').disabled).toBe(true);
+  await write(field('Your words')!, 'No room fits');
+  await click('Send answer');
+  expect(value.answered[0]!.answer).toMatchObject({ text: 'No room fits' });
+  expect(value.answered[0]!.answer.values).toBeUndefined();
+});
+
 test('a change of an answer starts from what was answered', async () => {
   const answer = {
     seq: 1,

@@ -167,7 +167,7 @@ function Words({ decision, draft, write }: FormProps) {
 /** The keys that send, by what the question offers. */
 function Sending(props: FormProps) {
   const { decision, draft, send, busy } = props;
-  const { form, options, fields } = decision.content;
+  const { form, options } = decision.content;
   if (form === 'multiple') return <Several {...props} />;
   if (options?.length)
     return (
@@ -187,7 +187,8 @@ function Sending(props: FormProps) {
       </>
     );
   const done = form === 'action';
-  const empty = fields?.length ? !entered(decision, draft).filled : !done && !draft.note.trim();
+  // Words alone answer a question with fields as well.
+  const empty = !done && !draft.note.trim() && !entered(decision, draft).filled;
   return (
     <>
       <Words {...props} />
