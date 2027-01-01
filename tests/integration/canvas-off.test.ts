@@ -1,6 +1,6 @@
 /** With the canvas preview off, OVH is what it was before the canvas: no route, tool or context. */
 import { afterEach, expect, test } from 'bun:test';
-import type { Snapshot } from '@ovh/core/contracts';
+import type { ArtifactId, Snapshot } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { rpc } from './mcp-helper';
@@ -217,6 +217,23 @@ test('the event stream holds events of the working folder only while the preview
   expect(await streamed(server, watermark)).toContain('event: canvas.changed');
   await server.preview(false);
   expect(await streamed(server, watermark)).not.toContain('canvas.changed');
+});
+
+test('deleting a text that never lay on the canvas says nothing about it', async () => {
+  const server = serve(workspace());
+  const { store } = server.app;
+  const { session } = (await (await server.request('GET', '/v1/session')).json()) as Snapshot;
+  const id = `art_${'0'.repeat(25)}1` as ArtifactId;
+  store.artifacts.create(session.id, {
+    id,
+    title: 'Plan',
+    text: '',
+    changedBy: { kind: 'client', name: 'planner' },
+  });
+  const heard: string[] = [];
+  store.workspace.subscribe((event) => heard.push(event.type));
+  store.deleteArtifact(store.artifacts.get(session.id, id)!, 'user');
+  expect(heard).toEqual([]);
 });
 
 interface Declared {

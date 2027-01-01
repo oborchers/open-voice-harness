@@ -4,7 +4,11 @@
 
 ### Windows of the canvas
 
-- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses it yet.
+- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses these commands yet.
+- Undo takes back the latest command, the latest of one author (`by`) or everything others did since a point (`since`). It puts back only what nobody else changed afterwards and names the rest as a conflict. Redo restores it until something new is arranged.
+- It can also tile into a zone and back to the earlier size, swap, fold, pin, zoom the content, tidy without overlap, and group windows into a set that moves, opens, shelves and closes as one.
+- `focus`, `enlarge`, `restore` and `overview` only announce how a screen looks at the canvas. They are not stored, logged or undone.
+- A deleted conversation, text or file leaves the canvas and the command log, so no undo brings it back.
 - What a sender brings without being asked waits in the inbox. Only `open` lays it into a gap, and no automatic placement covers another window.
 - The canvas wire types gain `fit` for `resize` (the measured height of the content), `others` for `shelve`, and `sender`, `where`, `size`, `covered_by` and `selected` for an item of `list`.
 

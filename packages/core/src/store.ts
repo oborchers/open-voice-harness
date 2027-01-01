@@ -162,7 +162,8 @@ export class Store {
     // The bytes go first. A failure there leaves the artifact, so that delete can be repeated.
     const file = artifact.data.file;
     if (file) this.removeFile?.(artifact.sessionId, file.id);
-    this.transaction(() =>
+    this.transaction(() => {
+      this.workspace.releaseArtifacts(artifact.sessionId, artifact.id);
       removeArtifact(
         {
           db: this.db,
@@ -175,8 +176,8 @@ export class Store {
         },
         artifact,
         by,
-      ),
-    );
+      );
+    });
   }
   private append(
     session: Session,

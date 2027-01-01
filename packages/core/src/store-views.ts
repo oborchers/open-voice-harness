@@ -1,6 +1,7 @@
 import type { Clock, DatabasePort, Digest } from './contracts';
 import { ConversationDeletion } from './conversation-deletion';
 import type { Kernel } from './kernel';
+import type { Workspace } from './composition/workspace';
 import { Conversations } from './conversation';
 import { InboxRows, type ReadStateStorePort } from './inbox';
 import { ModelHistory, MessageRouting, acceptRetrievedMessages } from './message';
@@ -20,14 +21,17 @@ export function storeViews(
     | 'removeSessionEvents'
     | 'removeSession'
   >,
-  store: ReadStateStorePort & Parameters<typeof acceptRetrievedMessages>[0],
+  store: ReadStateStorePort &
+    Parameters<typeof acceptRetrievedMessages>[0] & {
+      workspace: Pick<Workspace, 'releaseArtifacts'>;
+    },
 ) {
   const inbox = new InboxRows(db, store, (ids, time) => acceptRetrievedMessages(store, ids, time));
   const modelHistory = new ModelHistory(db, digest, clock);
   const messageRouting = new MessageRouting(db);
   const toolCallQueries = new ToolCallQueries(db, records);
   const conversation = new Conversations(db, clock);
-  const deletion = new ConversationDeletion(db, records, conversation);
+  const deletion = new ConversationDeletion(db, records, conversation, store.workspace);
   const conversations = Object.assign(conversation, {
     unused: deletion.unused.bind(deletion),
     remove: deletion.remove.bind(deletion),

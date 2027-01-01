@@ -45,6 +45,16 @@ export class Workspace {
       .get(folder, Date.parse(this.clock.now()) - staleCallMs) as { started: number | null };
     return started === null ? undefined : new Date(started).toISOString();
   }
+  /** Takes the texts and files of a conversation, or one of them, off the canvas for good. */
+  releaseArtifacts(sessionId: SessionId, id?: string): void {
+    const rows = this.db
+      .query(
+        `SELECT s.folder, r.id FROM records r JOIN sessions s ON s.id=r.session_id
+        WHERE r.session_id=?1 AND r.id GLOB 'art_*' AND (?2 IS NULL OR r.id=?2)`,
+      )
+      .all(sessionId, id ?? null) as { folder: string; id: string }[];
+    for (const row of rows) this.canvas.release(row.folder, row.id);
+  }
   /** Announces a change of the working folder. */
   announce(
     folder: string,

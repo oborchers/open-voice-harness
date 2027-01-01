@@ -3,31 +3,45 @@ import fc from 'fast-check';
 import type { CanvasCommand, CanvasItem } from '@ovh/core/contracts';
 import { agent, canvas, desk, shown, user } from './canvas-helper';
 
-type Step =
-  | { kind: 'open'; pick: number; by: typeof agent }
-  | { kind: 'move'; pick: number; x: number; y: number }
-  | { kind: 'resize'; pick: number; w: number; h: number }
-  | { kind: 'shelve' | 'close'; pick: number };
+const zones = [
+  'left',
+  'bottom',
+  'top_right',
+  'center_third',
+  'right_two_thirds',
+  'all',
+  'center',
+] as const;
+const onMany = ['close', 'shelve', 'pin', 'unpin', 'fold', 'unfold'] as const;
+
+interface Step {
+  kind: CanvasCommand['action'] | 'others' | 'moveSet' | 'openSet';
+  pick: number;
+  second: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  by: typeof agent;
+}
 
 const pick = fc.nat(7);
-const step: fc.Arbitrary<Step> = fc.oneof(
-  {
-    weight: 5,
-    arbitrary: fc.record({
-      kind: fc.constant('open' as const),
-      pick,
-      by: fc.constantFrom(agent, user),
-    }),
-  },
-  fc.record({ kind: fc.constant('move' as const), pick, x: fc.nat(95), y: fc.nat(53) }),
-  fc.record({
-    kind: fc.constant('resize' as const),
-    pick,
-    w: fc.integer({ min: 12, max: 96 }),
-    h: fc.integer({ min: 8, max: 54 }),
-  }),
-  fc.record({ kind: fc.constantFrom('shelve' as const, 'close' as const), pick }),
+const kinds: fc.Arbitrary<Step['kind']> = fc.oneof(
+  { weight: 6, arbitrary: fc.constant('open' as const) },
+  { weight: 3, arbitrary: fc.constant('undo' as const) },
+  fc.constantFrom('redo', 'tidy', 'tile', 'swap', 'group', 'ungroup', 'moveSet', 'openSet'),
+  fc.constantFrom('move', 'resize', 'raise', 'lower', 'zoom', 'others', ...onMany),
 );
+const step: fc.Arbitrary<Step> = fc.record({
+  kind: kinds,
+  pick,
+  second: pick,
+  x: fc.nat(95),
+  y: fc.nat(53),
+  w: fc.integer({ min: 12, max: 96 }),
+  h: fc.integer({ min: 8, max: 54 }),
+  by: fc.constantFrom(agent, user),
+});
 
 /** Which windows on the desk cover each other, as pairs of item IDs. */
 function overlapping(items: CanvasItem[]): Set<string> {
@@ -47,45 +61,138 @@ function overlapping(items: CanvasItem[]): Set<string> {
   return pairs;
 }
 
-function command(step: Step, refs: string[], items: CanvasItem[]): CanvasCommand | undefined {
-  if (step.kind === 'open') return { action: 'open', ref: refs[step.pick % refs.length]! };
+function picked(step: Step, items: CanvasItem[]) {
   const visible = shown({ seq: 0, items });
-  const target = (step.kind === 'close' ? items : visible)[step.pick];
-  if (!target) return;
-  const item = target.number!;
-  if (step.kind === 'move') return { action: 'move', item, x: step.x, y: step.y };
-  if (step.kind === 'resize') return { action: 'resize', item, w: step.w, h: step.h };
-  return { action: step.kind, item };
+  const any = items[step.pick % (items.length || 1)]?.number;
+  const window = visible[step.pick % (visible.length || 1)]?.number;
+  const other = visible[step.second % (visible.length || 1)]?.number;
+  return { any, window, other };
 }
+
+type Make = (step: Step, items: CanvasItem[]) => CanvasCommand | undefined;
+const onWindow =
+  (make: (step: Step, item: number) => CanvasCommand): Make =>
+  (step, items) => {
+    const { window } = picked(step, items);
+    return window === undefined ? undefined : make(step, window);
+  };
+const onPair =
+  (make: (item: number, other: number) => CanvasCommand): Make =>
+  (step, items) => {
+    const { window, other } = picked(step, items);
+    if (window === undefined || other === undefined || window === other) return;
+    return make(window, other);
+  };
+const inSet = (items: CanvasItem[]) => items.some((item) => item.set === 'group');
+
+const makers: Record<Exclude<Step['kind'], 'open' | (typeof onMany)[number]>, Make> = {
+  list: () => undefined,
+  enlarge: () => undefined,
+  restore: () => undefined,
+  focus: () => undefined,
+  overview: () => undefined,
+  undo: () => ({ action: 'undo' }),
+  redo: () => ({ action: 'redo' }),
+  tidy: (step) => ({ action: 'tidy', sizes: step.pick % 2 ? 'keep' : 'default' }),
+  move: onWindow((step, item) => ({ action: 'move', item, x: step.x, y: step.y })),
+  resize: onWindow((step, item) => ({ action: 'resize', item, w: step.w, h: step.h })),
+  zoom: onWindow((step, item) => ({ action: 'zoom', item, step: step.pick % 2 ? 1 : -1 })),
+  tile: onWindow((step, item) => ({ action: 'tile', item, zone: zones[step.second % 7]! })),
+  swap: onPair((item, other) => ({ action: 'swap', items: [item, other] })),
+  raise: onPair((item, over) => ({ action: 'raise', item, over })),
+  lower: onPair((item, under) => ({ action: 'lower', item, under })),
+  group: onPair((item, other) => ({ action: 'group', items: [item, other], name: 'group' })),
+  ungroup: (_, items) => (inSet(items) ? { action: 'ungroup', name: 'group' } : undefined),
+  moveSet: (step, items) =>
+    shown({ seq: 0, items }).some((item) => item.set === 'group')
+      ? { action: 'move', set: 'group', x: step.x, y: step.y }
+      : undefined,
+  openSet: (_, items) => (inSet(items) ? { action: 'open', set: 'group' } : undefined),
+  others: onWindow((_, item) => ({ action: 'shelve', item, others: true })),
+};
+
+function command(step: Step, refs: string[], items: CanvasItem[]): CanvasCommand | undefined {
+  const { kind } = step;
+  if (kind === 'open') return { action: 'open', ref: refs[step.pick % refs.length]! };
+  const many = onMany.find((action) => action === kind);
+  if (!many) return makers[kind as keyof typeof makers](step, items);
+  const { any, window } = picked(step, items);
+  const item = many === 'shelve' ? window : any;
+  const target = items.find((entry) => entry.number === item);
+  if (item === undefined || (many !== 'close' && !target?.on_canvas)) return;
+  return { action: many, items: [item] };
+}
+
+const arrangement = (items: CanvasItem[]) =>
+  items.map(({ ref, number, on_canvas, pinned, set, views }) => ({
+    ref,
+    number,
+    on_canvas,
+    pinned,
+    set,
+    views,
+  }));
+
+/** New overlaps that a command may not make: none by open and tidy, by tile only with itself. */
+function checkOverlap(made: CanvasCommand, before: CanvasItem[], after: CanvasItem[]) {
+  if (!['open', 'tidy', 'tile'].includes(made.action)) return;
+  const old = overlapping(shown({ seq: 0, items: before }));
+  const own = made.action === 'tile' && before.find((item) => item.number === made.item)!.id;
+  for (const pair of overlapping(shown({ seq: 0, items: after })))
+    if (!own || !pair.includes(own)) expect(old).toContain(pair);
+}
+
+function checkGrid(items: CanvasItem[]) {
+  const numbers = items.map((item) => item.number);
+  expect(new Set(numbers).size).toBe(numbers.length);
+  for (const item of shown({ seq: 0, items })) {
+    const { x, y, w, h } = desk(item);
+    expect(x! >= 0 && y! >= 0 && x! + w! <= 96 && y! + h! <= 54).toBe(true);
+  }
+}
+
+const attempt = <T>(work: () => T): T | undefined => {
+  try {
+    return work();
+  } catch (error) {
+    expect((error as Error).message).toMatch(/nothing to (take back|redo)/);
+  }
+};
 
 test('1000 random sequences: no automatic command covers a window, no key acts twice', () => {
   const { workspace, text } = canvas();
   let folder = 0;
   let opened = 0;
   fc.assert(
-    fc.property(fc.array(step, { minLength: 1, maxLength: 14 }), (steps) => {
+    fc.property(fc.array(step, { minLength: 1, maxLength: 20 }), (steps) => {
       const name = `/random-${++folder}`;
       const run = workspace(name);
       const refs = Array.from({ length: 8 }, () => text('Text', name));
+      const list = () => run({ action: 'list' }).items;
       steps.forEach((next, index) => {
-        const items = run({ action: 'list' }).items;
+        const items = list();
         const made = command(next, refs, items);
         if (!made) return;
-        const by = next.kind === 'open' ? next.by : agent;
         const keyed = { ...made, request_id: `r${index}` };
-        const result = run(keyed, by);
-        const after = run({ action: 'list' });
-        expect(run(keyed, by)).toEqual(result);
-        expect(run({ action: 'list' })).toEqual(after);
-        const numbers = after.items.map((item) => item.number);
-        expect(new Set(numbers).size).toBe(numbers.length);
-        if (next.kind !== 'open') return;
-        opened++;
-        const before = overlapping(shown({ seq: 0, items }));
-        for (const pair of overlapping(shown(after))) expect(before).toContain(pair);
+        const result = attempt(() => run(keyed, next.by));
+        if (!result) return;
+        const after = list();
+        expect(run(keyed, next.by)).toEqual(result);
+        expect(list()).toEqual(after);
+        checkGrid(after);
+        checkOverlap(made, items, after);
+        if (made.action === 'open') opened++;
+        // Taking the command back and doing it again ends where it was.
+        if (made.action === 'undo' || made.action === 'redo' || next.x % 4) return;
+        if (!attempt(() => run({ action: 'undo' }, next.by))) return;
+        attempt(() => run({ action: 'redo' }, next.by));
+        expect(arrangement(list())).toEqual(arrangement(after));
       });
+      // Every command taken back, newest first, leaves an empty canvas.
+      while (attempt(() => run({ action: 'undo' })));
+      expect(list()).toEqual([]);
     }),
     { numRuns: 1000 },
   );
   expect(opened).toBeGreaterThan(1000);
-}, 120_000);
+}, 300_000);
