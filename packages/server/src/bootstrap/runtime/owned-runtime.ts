@@ -40,6 +40,7 @@ export function createOwnedRuntime(
         mailbox,
         artifacts,
         files,
+        canvas: ports.canvas,
         controlCall: (action) => voice.audio.controlCall(action),
       },
     );

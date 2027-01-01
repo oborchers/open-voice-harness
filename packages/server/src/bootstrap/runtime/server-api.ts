@@ -13,7 +13,8 @@ import { agentModelControl } from '../agent-model-settings';
 import { agentKeys } from '../agent-keys';
 import { agentModelStore } from '../agent-model-store';
 import { workspaceSecrets } from '../secrets';
-import { settingsEvents } from '../config-audit';
+import { settingsEvents, type Announced } from '../config-audit';
+import type { CanvasGate } from '../../ingress/browser-preferences';
 import { runtimeCapabilities } from '../capabilities';
 import { openSessionWork } from '../addable-agents';
 import { setupControl } from '../setup';
@@ -28,12 +29,15 @@ type Holder = ReturnType<
   typeof activeRuntime<ReturnType<typeof configuration>, ReturnType<typeof activateRuntime>>
 >;
 
+type ServerPorts = RuntimePorts & {
+  preferredAgent: NonNullable<RuntimePorts['preferredAgent']>;
+  mcpConnections: McpConnections;
+  canvas: CanvasGate;
+};
+
 export function serverApi(
   options: LaunchOptions,
-  ports: RuntimePorts & {
-    preferredAgent: NonNullable<RuntimePorts['preferredAgent']>;
-    mcpConnections: McpConnections;
-  },
+  ports: ServerPorts,
   parts: {
     loaded: ReturnType<typeof configuration>;
     state: ReturnType<typeof runtimeState>;
@@ -109,6 +113,18 @@ export function serverApi(
   };
 }
 
+function announcedCanvas(canvas: CanvasGate, announced: Announced): CanvasGate {
+  return {
+    ...canvas,
+    set: (value) =>
+      announced(
+        'canvas',
+        () => String(canvas.enabled()),
+        () => canvas.set(value),
+      ),
+  };
+}
+
 /** The settings pages of the server itself, which every configuration reload keeps. */
 function attachSettings(
   initialApi: ApiOptions,
@@ -122,7 +138,7 @@ function attachSettings(
     usage,
   }: {
     loaded: ReturnType<typeof configuration>;
-    ports: RuntimePorts & { mcpConnections: McpConnections };
+    ports: ServerPorts;
     holder: Holder;
     browserAuth: BrowserResources['browserAuth'];
     capabilities: ReturnType<typeof runtimeCapabilities>;
@@ -151,6 +167,7 @@ function attachSettings(
   );
   initialApi.mcpSettings = mcp.route;
   initialApi.updateSettings = updates;
+  initialApi.canvas = announcedCanvas(ports.canvas, events.announced);
   initialApi.costWarnings = costWarningSettings(loaded, usage);
   const close = () => {
     mcp.close();
