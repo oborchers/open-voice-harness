@@ -69,6 +69,7 @@ const voiceTools = [
   'agent_submit',
   'agent_cancel',
   'answer',
+  'recall',
   'status',
   'message_defer',
   'conversation_updates',
