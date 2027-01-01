@@ -21,7 +21,7 @@ export interface Group {
   count: number;
 }
 
-export interface AreaGroup extends Group {
+interface AreaGroup extends Group {
   topics: Group[];
 }
 
@@ -46,8 +46,6 @@ export function placing(decisions: Decision[]) {
     topic,
   });
 }
-
-export type Place = ReturnType<typeof placing>;
 
 export function inScope(place: Placed, scope: Scope): boolean {
   if (scope.topic === undefined) return key(place.area) === key(scope.area);

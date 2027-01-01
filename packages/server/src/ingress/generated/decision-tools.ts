@@ -221,6 +221,31 @@ export const decisionTools = [
               },
               description: 'Every attached file. Omit if there is none.',
             },
+            details: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  label: {
+                    type: 'string',
+                    description: 'What the value is, such as Amount, IBAN or Time.',
+                    minLength: 1,
+                    maxLength: 100,
+                  },
+                  value: {
+                    type: 'string',
+                    description: 'The value as it is used.',
+                    minLength: 1,
+                    maxLength: 500,
+                  },
+                },
+                required: ['label', 'value'],
+              },
+              description:
+                'Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.',
+              maxItems: 20,
+            },
           },
           required: ['action', 'text'],
         },

@@ -239,8 +239,7 @@ test('an approval names its account and subject, and a referenced page is shown'
   await render(value);
   expect(text()).toContain('Accountshop@example.test');
   expect(text()).toContain('SubjectSpring sale');
-  expect(text()).toContain('RecipientsNot stated');
-  expect(text()).toContain('AttachmentsNot stated');
+  expect(text()).toContain('Not stated: recipients, attachments');
   const page = document.querySelector('section[aria-label="Poster"] iframe')!;
   // The approval waits until the page itself is on screen.
   await act(async () => {
@@ -389,8 +388,8 @@ test('an approval shows everything, warns and names what was shown', async () =>
   expect(text()).toContain('team@example.test');
   expect(text()).toContain('agenda.pdf');
   expect(text()).toContain('a'.repeat(64));
-  expect(text()).toContain('AccountNot stated');
-  expect(text()).toContain('SubjectNot stated');
+  expect(text()).toContain('Not stated: account');
+  expect(text()).not.toContain('Subject');
   expect(text()).toContain('Once your answer reaches the agent, there is no way back.');
   await click('BDo not send');
   const { answer } = value.answered[0]!;
@@ -402,6 +401,31 @@ test('an approval shows everything, warns and names what was shown', async () =>
   });
   const { shown_at } = answer as typeof answer & { shown_at: string };
   expect(Date.parse(shown_at)).toBeLessThanOrEqual(Date.now());
+});
+
+test('a payment shows its facts in the order of the sender', async () => {
+  const value = app([
+    {
+      ...approval,
+      content: {
+        ...approval.content,
+        approval: {
+          action: 'Pay the invoice',
+          account: 'Household account',
+          recipients: ['Example Supplier'],
+          text: 'Invoice 4711',
+          attachments: [{ name: 'invoice.pdf', sha256: 'b'.repeat(64) }],
+          details: [
+            { label: 'Amount', value: '120.00 EUR' },
+            { label: 'IBAN', value: 'DE00 0000 0000 0000 0000 00' },
+          ],
+        },
+      },
+    },
+  ]);
+  await render(value);
+  expect(text()).toContain('Amount120.00 EURIBANDE00 0000 0000 0000 0000 00');
+  expect(text()).not.toContain('Not stated');
 });
 
 test('an approval cannot be answered before it was on a visible page', async () => {

@@ -157,8 +157,35 @@ names a time. A `deadline` closes nothing.
 
 ## Approvals
 
-An approval covers everything in `approval`: `action`, `account`, `recipients`, `subject`, `text` and
-`attachments`. OVH builds a `fingerprint` over them and over the versions of the artifacts that
+An approval covers everything in `approval`: `action`, `account`, `recipients`, `subject`, `text`,
+`attachments` and `details`. `details` holds up to 20 further facts as `label` and `value`, shown
+in your order. A payment, for example:
+
+```json
+{
+  "key": "invoices/4711",
+  "form": "approval",
+  "question": "Pay the invoice of the tile supplier?",
+  "options": [
+    { "id": "A", "label": "Pay it" },
+    { "id": "B", "label": "Do not pay" }
+  ],
+  "approval": {
+    "action": "Send this transfer",
+    "account": "Household account",
+    "recipients": ["Example Tiles GmbH"],
+    "details": [
+      { "label": "Amount", "value": "120.00 EUR" },
+      { "label": "IBAN", "value": "DE00 0000 0000 0000 0000 00" },
+      { "label": "Date", "value": "Friday, 8 January 2027" }
+    ],
+    "text": "Invoice 4711, floor tiles"
+  }
+}
+```
+
+The card shows only what you state and names a missing `account`, `recipients` or `attachments` in
+one line. OVH builds a `fingerprint` over them and over the versions of the artifacts that
 `approval.text` or `refs` name. Every `answer` names the fingerprint that was shown, also a no, and
 the entry returns it with the `revision`. Act only when both still match the decision: any change
 needs a new approval. When a named artifact changed after an approval, put the same decision again:
