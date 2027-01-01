@@ -12,7 +12,7 @@ export type UserAnswer = DecisionAnswer & {
 };
 
 /** What the server made of an answer that it received. A lost answer throws instead. */
-export type AnswerOutcome =
+type AnswerOutcome =
   { accepted: true; decision: Decision } | { accepted: false; reason: string; decision?: Decision };
 
 /** Done and closed decisions leave the list, so they are never asked for. */

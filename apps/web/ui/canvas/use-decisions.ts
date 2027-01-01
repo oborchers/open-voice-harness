@@ -5,7 +5,7 @@ import type { UserAnswer } from '../../platform/api-canvas';
 import type { Ports } from '../hooks';
 import type { Shown } from './model';
 
-export const decisionsKey = ['decisions'] as const;
+const decisionsKey = ['decisions'] as const;
 
 export function useDecisions({ api }: Ports, enabled: boolean) {
   return useQuery({
@@ -40,7 +40,7 @@ export interface Draft {
   picked: string[];
   values: Record<string, string>;
 }
-export const emptyDraft: Draft = { note: '', question: '', picked: [], values: {} };
+const emptyDraft: Draft = { note: '', question: '', picked: [], values: {} };
 
 export type Answering = Omit<UserAnswer, 'request_id' | 'revision'>;
 

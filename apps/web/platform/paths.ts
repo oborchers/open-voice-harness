@@ -1,7 +1,7 @@
 import { parseId } from '@ovh/core/contracts';
 
 /** Settings pages cover the working view; they have their own addresses. */
-export function isSettingsPath(path: string): boolean {
+function isSettingsPath(path: string): boolean {
   return path === '/settings' || path.startsWith('/settings/');
 }
 

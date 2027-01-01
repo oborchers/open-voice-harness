@@ -21,7 +21,7 @@ export interface Lists {
 const waiting: ReadonlySet<DecisionState> = new Set(['open', 'clarifying']);
 const sent: ReadonlySet<DecisionState> = new Set(['submitted', 'answered', 'failed']);
 
-export function putOff(decision: Shown, now: number): boolean {
+function putOff(decision: Shown, now: number): boolean {
   if (decision.state !== 'open' || decision.answer?.kind !== 'later') return false;
   const until = decision.snoozed_until;
   return until === undefined || Date.parse(until) > now;
