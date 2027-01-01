@@ -87,13 +87,20 @@ function Open(props: ControlsProps) {
 
 /** An answer that the sender still has to carry out. An approval is never changed, only cancelled. */
 function Answered(props: FormProps) {
-  const { decision, send, busy } = props;
+  const { decision, draft, write, send, busy } = props;
   const [changing, setChanging] = useState(false);
+  /** The change starts from what was answered, unless something new was already begun. */
+  const change = () => {
+    const { text = '', option_ids: picked = [], values = {} } = decision.answer ?? {};
+    const begun = draft.note || draft.picked.length || Object.keys(draft.values).length;
+    if (!begun) write({ ...draft, note: text, picked: [...picked], values });
+    setChanging(true);
+  };
   if (decision.content.form !== 'approval')
     return changing ? (
       <AnswerForm {...props} />
     ) : (
-      <Button className="self-start" onClick={() => setChanging(true)}>
+      <Button className="self-start" onClick={change}>
         Change answer
       </Button>
     );

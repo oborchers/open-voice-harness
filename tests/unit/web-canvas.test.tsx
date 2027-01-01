@@ -516,6 +516,27 @@ test('another answer can be changed, and later and asking back do not answer', a
   expect(has('Change answer')).toBe(false);
 });
 
+test('a change of an answer starts from what was answered', async () => {
+  const answer = {
+    seq: 1,
+    kind: 'answer',
+    option_ids: ['B'],
+    values: { room: 'Attic' },
+    text: 'but later',
+  };
+  const content = { form: 'multiple', fields: [{ id: 'room', label: 'Room' }] };
+  const value = app([decision(1, content, { state: 'answered', answer })]);
+  await render(value);
+  await openFromList('Question 1?');
+  await click('Change answer');
+  await click('Send answer');
+  expect(value.answered[0]!.answer).toMatchObject({
+    option_ids: ['B'],
+    values: { room: 'Attic' },
+    text: 'but later',
+  });
+});
+
 test('a lost answer is sent again under the same key', async () => {
   const value = app();
   value.take = () => Promise.reject(new TypeError('offline'));
