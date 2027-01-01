@@ -1,10 +1,50 @@
-import type { FolderEvent, JsonValue, SessionId } from '../contracts';
+import type {
+  Clock,
+  DatabasePort,
+  FolderEvent,
+  Identity,
+  JsonValue,
+  SessionId,
+} from '../contracts';
+import { Canvas } from '../canvas';
 import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
+import { canvasSubject } from './canvas-subjects';
+
+/** A call that was last seen longer ago cannot still run, also when its end was never stored. */
+const staleCallMs = 60 * 60 * 1000;
 
 /** What belongs to a working folder rather than to one conversation. */
 export class Workspace {
-  constructor(private readonly kernel: Kernel) {}
+  readonly canvas: Canvas;
+  constructor(
+    private readonly kernel: Kernel,
+    private readonly db: DatabasePort,
+    private readonly clock: Clock,
+    ids: Identity,
+  ) {
+    this.canvas = new Canvas({
+      db,
+      clock,
+      ids,
+      transaction: (work) => kernel.transaction(work),
+      mutate: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
+      announce: (folder, type, refs, data) => void this.announce(folder, type, refs, data),
+      subject: (folder, ref) => canvasSubject(db, folder, ref),
+      callSince: (folder) => this.callSince(folder),
+    });
+  }
+  private callSince(folder: string): string | undefined {
+    const { started } = this.db
+      .query(
+        `SELECT min(c.started_ms) AS started FROM conversation_calls c
+        JOIN sessions s ON s.id=c.session_id
+        WHERE s.folder=? AND EXISTS (SELECT 1 FROM conversation_calls o
+          WHERE o.session_id=c.session_id AND o.call_id=c.call_id AND o.ended=0 AND o.seen_ms>=?)`,
+      )
+      .get(folder, Date.parse(this.clock.now()) - staleCallMs) as { started: number | null };
+    return started === null ? undefined : new Date(started).toISOString();
+  }
   /** Announces a change of the working folder. */
   announce(
     folder: string,

@@ -70,6 +70,7 @@ const voiceTools = [
   'agent_submit',
   'agent_cancel',
   'answer',
+  'recall',
   'status',
   'message_defer',
   'conversation_updates',
@@ -219,7 +220,8 @@ test('the event stream holds events of the working folder only while the preview
   const { session, watermark } = (await (
     await server.request('GET', '/v1/session')
   ).json()) as Snapshot;
-  server.app.store.workspace.announce(session.folder, 'canvas.changed', [], {});
+  const caller = { principal: 'operator', user: true };
+  server.app.store.workspace.canvas.run(session.folder, caller, { action: 'open', ref: 'inbox' });
   server.app.store.recordEvent(session.id, 'test.marker', {});
   expect(await streamed(server, watermark)).toContain('event: canvas.changed');
   await server.preview(false);

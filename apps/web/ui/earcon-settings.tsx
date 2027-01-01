@@ -157,7 +157,7 @@ export function EarconOptions({
           checked={settings.values.enabled ?? true}
           disabled={status.busy}
           onCheckedChange={(enabled) => change({ enabled })}
-          className="inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border border-muted bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=checked]:border-action data-[state=checked]:bg-action disabled:opacity-50"
+          className="inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border border-muted bg-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=checked]:border-action data-[state=checked]:bg-action disabled:opacity-50"
         >
           <Switch.Thumb className="block size-4 translate-x-1 rounded-full bg-muted transition-transform data-[state=checked]:translate-x-5 data-[state=checked]:bg-on-action motion-reduce:transition-none" />
         </Switch.Root>

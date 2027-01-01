@@ -114,6 +114,39 @@ bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases cont
 `--runs` counts per provider and is spread over the cases, so this runs each case four times with
 each provider.
 
+### Asking what was talked about before
+
+`--cases recall` puts two invented conversations into the store before the call and asks about
+them. These cases are no core flow of a release and run only when asked for.
+
+| Request                                                 | Passes when                                           |
+| ------------------------------------------------------- | ----------------------------------------------------- |
+| what did we discuss about the trade fair stand, German  | `recall` searched for it and the answer names 12      |
+| what did we say about the office move, English          | `recall` searched for it and the answer names the day |
+| what did we discuss about the sailing boat, never said  | `recall` searched and the answer says so              |
+| anything new in the inbox about the trade fair, English | `status` was read                                     |
+
+`--runs` counts per provider and is spread over the four cases. Run it spoken and typed:
+
+```sh
+bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases recall --runs 4 --offer-runs 0 --max-usd 0.7 --report recall.json
+bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases recall --runs 4 --offer-runs 0 --input typed --max-usd 0.7 --report recall-typed.json
+```
+
+Paid runs on `23ea323c`, 2027-01-01 (DR-2243), 0.25 USD for both commands. Each case ran once per
+provider and input, so the numbers are too small for a hit rate.
+
+| Provider     | Spoken | Typed  |
+| ------------ | ------ | ------ |
+| GPT-Live 1.2 | 3 of 4 | 3 of 4 |
+| Gemini Live  | 4 of 4 | 4 of 4 |
+
+- All 12 questions about earlier talk passed. The models searched with three or four words, synonyms
+  included, and where nothing was said neither invented an answer.
+- Both failures were GPT-Live on the inbox case: it read the e-mails instead of the Inbox or beside
+  it, and did not call `recall`. That is the known mix-up of the two inboxes, and it only read.
+- The `own` cases as a regression check passed 4 of 4 with GPT-Live, 0.08 USD.
+
 ### Which inbox is meant
 
 `--cases inbox` asks whether "the inbox" without a named service reaches the Inbox of Open Voice

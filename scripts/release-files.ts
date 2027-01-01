@@ -173,7 +173,7 @@ const everyFlow = [
   'tests/live/pcm-wave.ts',
   'tests/live/transport.ts',
 ];
-const scored = [...everyFlow, ...probe('evaluate', 'run')];
+const scored = [...everyFlow, ...probe('evaluate', 'past', 'run')];
 /** Heard and judged by sound. */
 const disturbed = [
   ...everyFlow,

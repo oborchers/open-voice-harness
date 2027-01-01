@@ -161,7 +161,7 @@ export interface CallPlan {
   /** The time zone of the caller's side. */
   zone?: string | undefined;
   /** Runs before the call, when the offer can still be extended. */
-  prepare?(runtime: Runtime): void;
+  prepare?(runtime: Runtime, folder: string): void;
   talk(caller: Talk): Promise<void>;
   /** A provider session was cut off while it answered, so its last report can be missing. */
   cutOff?(): boolean;
@@ -174,12 +174,13 @@ async function converse(
   offered: Set<string>,
   effects: Effect[],
   hear: ((utterance: Utterance) => void) | undefined,
+  folder: string,
 ) {
   const { seen, readiness } = record(runtime);
   const turns: Turn[] = [];
   let client: Awaited<ReturnType<Connect>> | undefined;
   try {
-    plan.prepare?.(runtime);
+    plan.prepare?.(runtime, folder);
     const connecting = request.connect(runtime.url, undefined, plan.zone);
     client = await within(connecting, request.timing.readyMs, 'call').catch((error: unknown) => {
       // A caller that arrives late is closed, so no browser stays behind.
@@ -301,7 +302,7 @@ export async function runCall(request: CallRequest, plan: CallPlan): Promise<Cal
     let outcome: Awaited<ReturnType<typeof converse>>;
     try {
       const hear = replacement?.hear.bind(replacement);
-      outcome = await converse(request, runtime, plan, offered, effects, hear);
+      outcome = await converse(request, runtime, plan, offered, effects, hear, cwd);
     } finally {
       runtime.close();
     }

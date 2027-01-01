@@ -37,7 +37,6 @@ function AskBack({ draft, write, send, busy }: FormProps) {
         onChange={(event) => write({ ...draft, question: event.currentTarget.value })}
       />
       <Button
-        variant="primary"
         disabled={busy || !draft.question.trim()}
         onClick={() => send({ kind: 'question', text: draft.question.trim() })}
       >

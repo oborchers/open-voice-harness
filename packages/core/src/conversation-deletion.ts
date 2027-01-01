@@ -71,6 +71,13 @@ export class ConversationDeletion {
 
   private retireExternalRetries(id: SessionId): void {
     // Keep only the scoped key. An empty result marks an accepted request whose content was erased.
+    // What the canvas items refer to stays on the canvas, so a repeated command must not run again.
+    this.db
+      .query(
+        `UPDATE idempotency SET fingerprint='', result='' WHERE substr(scope,1,10)='["canvas",'
+        AND EXISTS (SELECT 1 FROM records WHERE session_id=? AND instr(idempotency.result,records.id)>0)`,
+      )
+      .run(id);
     this.db
       .query(
         `

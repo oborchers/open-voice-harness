@@ -325,7 +325,8 @@ async function checkDarkContrast(page: Page) {
           return sum + linear * [0.2126, 0.7152, 0.0722][index]!;
         }, 0);
       const { color, backgroundColor } = getComputedStyle(button);
-      return (lightness(color) + 0.05) / (lightness(backgroundColor) + 0.05);
+      const pair = [lightness(color), lightness(backgroundColor)];
+      return (Math.max(...pair) + 0.05) / (Math.min(...pair) + 0.05);
     });
   expect(await ratio()).toBeGreaterThanOrEqual(4.5);
   await primary.hover();
