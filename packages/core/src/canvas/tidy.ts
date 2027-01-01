@@ -37,7 +37,8 @@ export interface Tidying {
  */
 export function tidy({ items, defaults, active }: Tidying): void {
   const onDesk = shownOn(items, 'desk');
-  const fixed = onDesk.filter((item) => item.pinned).flatMap((item) => rectOf(item, 'desk') ?? []);
+  // Every window that shows has a place.
+  const fixed = onDesk.filter((item) => item.pinned).map((item) => rectOf(item, 'desk')!);
   let windows = onDesk
     .filter((item) => !item.pinned)
     .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));

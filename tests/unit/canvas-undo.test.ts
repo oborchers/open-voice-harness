@@ -359,10 +359,33 @@ test('a pinned window that covers everything sends the others into the shelf', (
   const { run, open, item } = canvas();
   open();
   open();
+  open();
+  run({ action: 'open', ref: 'inbox' });
   run({ action: 'pin', items: [1] });
   run({ action: 'tile', item: 1, zone: 'all' });
   run({ action: 'tidy' });
-  expect(desk(item(2)).shelved).toBe(true);
+  expect([desk(item(2)).shelved, desk(item(3)).shelved, desk(item('inbox')).shelved]).toEqual([
+    true,
+    true,
+    true,
+  ]);
+});
+
+test('tidy counts a fixed window and makes room without moving pinned ones', () => {
+  const { run, open, item } = canvas();
+  run({ action: 'open', ref: 'inbox' });
+  run({ action: 'open', ref: 'sessions' });
+  while (open().on_canvas);
+  run({ action: 'pin', items: ['inbox'] });
+  const kept = rect(item('inbox'));
+  const wanted = open(user);
+  expect(wanted.on_canvas).toBe(true);
+  run({ action: 'tidy' });
+  expect(rect(item('inbox'))).toEqual(kept);
+  expect(overlapping(shown(run({ action: 'list' })))).toEqual([]);
+  run({ action: 'unpin', items: ['inbox'] });
+  run({ action: 'tidy', sizes: 'default' });
+  expect(overlapping(shown(run({ action: 'list' })))).toEqual([]);
 });
 
 test('looks at the canvas are announced, not stored and not undone', () => {
