@@ -47,12 +47,15 @@ export function lastStanding(db: DatabasePort, folder: string, by?: string): num
   return row?.seq;
 }
 
-/** The latest undo that can be redone: nothing was arranged since. */
+/**
+ * The latest undo that can be redone: nothing was arranged since. One that changed nothing counts
+ * too, or redo would reach past it to an older undo.
+ */
 export function redoable(db: DatabasePort, folder: string): Logged | undefined {
   const row = db
     .query(
       `SELECT ${columns} FROM canvas_commands u
-      WHERE folder=?1 AND action='undo' AND undone_by IS NULL AND changes<>'[]'
+      WHERE folder=?1 AND action='undo' AND undone_by IS NULL
         AND NOT EXISTS (SELECT 1 FROM canvas_commands
           WHERE folder=?1 AND seq>u.seq AND ${arranging})
       ORDER BY seq DESC LIMIT 1`,

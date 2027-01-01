@@ -84,6 +84,19 @@ test('redo ends when something new was arranged, not when something arrived', ()
   expect(() => run({ action: 'redo' })).toThrow('nothing to redo');
 });
 
+test('redo takes back the latest undo, also one that changed nothing', () => {
+  const { run, open } = canvas();
+  open(user);
+  run({ action: 'move', item: 1, x: 10, y: 5 });
+  run({ action: 'undo', by: 'operator' });
+  // The window is gone, so taking back its move changes nothing that anyone sees.
+  run({ action: 'undo' });
+  run({ action: 'redo' });
+  expect(run({ action: 'list' }).items).toEqual([]);
+  run({ action: 'redo' });
+  expect(run({ action: 'list' }).items).toHaveLength(1);
+});
+
 test('undo since takes back what others did and keeps what the caller did later', () => {
   const { run, open, item } = canvas();
   open(user);
