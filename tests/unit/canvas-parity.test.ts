@@ -59,8 +59,33 @@ const notBuilt: CanvasCommand['action'][] = [
   'undo',
   'redo',
 ];
-/** Actions that the hand and the voice cannot reach yet. These lists only get shorter. */
-const missing = { hand: actions, voice: actions };
+/** Actions that the hand and the voice cannot reach yet. This list only gets shorter. */
+const unreached = [
+  'list',
+  'open',
+  'close',
+  'move',
+  'resize',
+  'tile',
+  'swap',
+  'raise',
+  'lower',
+  'fold',
+  'unfold',
+  'pin',
+  'unpin',
+  'group',
+  'ungroup',
+  'shelve',
+  'zoom',
+  'enlarge',
+  'restore',
+  'focus',
+  'overview',
+  'tidy',
+  'undo',
+  'redo',
+];
 
 /** Items 1 to 3 on the canvas, item 4 in the inbox and one text that the canvas does not know. */
 function scene() {
@@ -169,5 +194,5 @@ test('the lists of missing ways name what really is missing', () => {
   expect(existsSync('apps/web/ui/canvas/gestures.ts')).toBe(false);
   expect(Object.keys(schema['x-agent-tools'])).not.toContain('canvas');
   expect(Object.keys(schema['x-builtins'])).not.toContain('canvas');
-  expect(missing).toEqual({ hand: actions, voice: actions });
+  expect(actions as string[]).toEqual(unreached);
 });

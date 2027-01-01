@@ -52,16 +52,14 @@ test('with the preview off nothing enters, also not later', () => {
 });
 
 test('a change of an artifact on the canvas is announced for the folder', () => {
-  const { store, text, run, artifact, events, write, wait } = watched();
+  const { store, text, run, artifact, events, write } = watched();
   const ref = text();
   const changes = () => events.splice(0).map(({ type, refs }) => [type, ...refs]);
   changes();
-  wait(1000);
   write(ref, 'in the inbox');
   expect(changes()).toEqual([]);
   const [item] = run({ action: 'open', ref }, user).items;
   changes();
-  wait(1000);
   write(ref, 'on the canvas');
   expect(changes()).toEqual([['canvas.changed', item!.id]]);
   // Seeing and closing a text changes nothing that a window shows.

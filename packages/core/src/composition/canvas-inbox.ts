@@ -32,7 +32,7 @@ export function artifactStored(
     canvas.receive(folder, { principal: name ?? kind }, next.id);
     return;
   }
-  if (prior.data.updatedAt === next.data.updatedAt) return;
+  if (prior.data.revision === next.data.revision) return;
   const item = shownItem(db, folder, next.id);
   if (item) announce(folder, [item]);
 }
