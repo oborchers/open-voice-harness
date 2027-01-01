@@ -106,11 +106,11 @@ test('a QuickTime video goes out under the name the provider lists', async () =>
   expect(body).toContain('"mimeType":"video/mov"');
 });
 
-test('a text file that is no UTF-8 goes out as name and type instead of failing', async () => {
-  const latin = { ...source('umsatz.csv', 'text/csv'), load: () => 'R3L832U=' };
-  const body = await payload(openai, latin);
-  expect(body).toContain('umsatz.csv');
-  expect(body).toContain('You cannot hear, see or open this file here.');
+test('a text file that is no UTF-8 is read as UTF-16 or Windows-1252', async () => {
+  for (const data of ['R3L832U=', '//5HAHIA/ADfAGUA']) {
+    const csv = { ...source('umsatz.csv', 'text/csv'), load: () => data };
+    expect(await payload(openai, csv)).toContain('Grüße');
+  }
 });
 
 test('with agent_submit the unread file keeps the ID that hands it to an agent', async () => {

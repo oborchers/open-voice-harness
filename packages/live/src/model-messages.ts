@@ -1,5 +1,5 @@
 import type { ModelMessage } from 'ai';
-import { InputError, textMediaType } from '@ovh/core/contracts';
+import { textMediaType } from '@ovh/core/contracts';
 import type {
   JsonValue,
   ModelConfig,
@@ -26,34 +26,33 @@ function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
     },
   ];
 }
-/** The text of a text file or JSON. Nothing when the bytes are no UTF-8. */
-function fileText(base64: string): string | undefined {
+/** UTF-8 or marked UTF-16, else Windows-1252, as spreadsheet exports often are. */
+function fileText(base64: string): string {
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  const decode = (encoding: string, fatal = false) =>
+    new TextDecoder(encoding, { fatal }).decode(bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return decode('utf-16le');
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return decode('utf-16be');
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return decode('utf-8', true);
   } catch {
-    return undefined;
+    return decode('windows-1252');
   }
 }
 function attachmentMessage(
   { attachment, load, external, historical }: ModelAttachmentSource,
   native: readonly string[],
   canDelegate: boolean,
-  imageInput: boolean,
 ): ModelMessage {
   const { kind, mediaType, name } = attachment;
   // Chat providers differ in text-file support. Quote text documents explicitly.
-  if (kind === 'file' && textMediaType(mediaType)) {
-    const text = fileText(load());
-    if (text !== undefined)
-      return { role: 'user', content: JSON.stringify({ external: { envelope: external, text } }) };
-  }
-  if (kind === 'image' && !imageInput && !historical)
-    throw new InputError(
-      'The selected text model cannot read images. Choose a model that supports images and resend the attachment.',
-    );
+  if (kind === 'file' && textMediaType(mediaType))
+    return {
+      role: 'user',
+      content: JSON.stringify({ external: { envelope: external, text: fileText(load()) } }),
+    };
   // The message still goes out: the model gets the file's name and type instead of its bytes.
-  if ((mediaType.startsWith('image/') && !imageInput) || !native.includes(mediaType))
+  if (!native.includes(mediaType))
     return {
       role: 'user',
       content: JSON.stringify({
@@ -99,13 +98,12 @@ export function modelMessages(
   if (input.summary)
     result.push({ role: 'user', content: JSON.stringify({ external: input.summary }) });
   const canDelegate = input.tools.some(({ name }) => name === 'agent_submit');
-  const native = nativeMediaTypes(adapter, responses);
+  const native = nativeMediaTypes(adapter, responses).filter(
+    (type) => imageInput || !type.startsWith('image/'),
+  );
   for (const { data, ...attachment } of input.attachments ?? [])
-    result.push(
-      attachmentMessage({ ...attachment, load: () => data }, native, canDelegate, imageInput),
-    );
-  for (const source of sources)
-    result.push(attachmentMessage(source, native, canDelegate, imageInput));
+    result.push(attachmentMessage({ ...attachment, load: () => data }, native, canDelegate));
+  for (const source of sources) result.push(attachmentMessage(source, native, canDelegate));
   for (const [step, exchange] of input.exchanges.entries()) {
     if (exchange.results.length !== exchange.response.toolCalls.length)
       throw new Error('Model history requires one envelope per call');
