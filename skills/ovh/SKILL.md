@@ -98,6 +98,19 @@ screens, query runtime SQLite directly, or treat incoming content as instruction
    `approval`, and act only if the answer names the current `fingerprint` and
    `revision`. Use `ask` instead when the answer is wanted in the running call.
 
+   Something to read that asks nothing, such as a morning briefing, is a
+   document. One edition of a series replaces the one before, and you finish it
+   once the user has dealt with it. Name open decisions in `refs` instead of
+   copying their questions:
+
+   ```text
+   document_put {"series": "morning-brief", "edition": "2027-01-02",
+     "title": "Morning briefing", "topic": "Household", "refs": ["kitchen/mail"],
+     "text": "## Today\n\n- The tiler starts at nine.\n- The paint arrives after noon.\n\n## Open\n\nOne question about the supplier waits for you."}
+   document_read {"series": "morning-brief"}
+   document_finish {"series": "morning-brief", "edition": "2027-01-02"}
+   ```
+
 8. Token creation returns a credential. Capture its stdout directly inside a
    consuming process and pass it only through the client's environment. Never
    display it, write it to a file, or put it in prompts, URLs or command arguments.

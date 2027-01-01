@@ -433,6 +433,10 @@ export function DocumentState(data: unknown): data is import('../contracts/gener
 export function DocumentPut(data: unknown): data is import('../contracts/generated').DocumentPut;
 export function DocumentFinish(data: unknown): data is import('../contracts/generated').DocumentFinish;
 export function Document(data: unknown): data is import('../contracts/generated').Document;
+export function DocumentDecision(data: unknown): data is import('../contracts/generated').DocumentDecision;
+export function DocumentPutResult(data: unknown): data is import('../contracts/generated').DocumentPutResult;
+export function DocumentRead(data: unknown): data is import('../contracts/generated').DocumentRead;
+export function DocumentList(data: unknown): data is import('../contracts/generated').DocumentList;
 export function SessionReport(data: unknown): data is import('../contracts/generated').SessionReport;
 export function SenderState(data: unknown): data is import('../contracts/generated').SenderState;
 export function SenderList(data: unknown): data is import('../contracts/generated').SenderList;

@@ -13,6 +13,7 @@ const tools: ReadonlySet<string> = new Set([
   'decision_read',
   'decision_report',
   'document_put',
+  'document_read',
   'document_finish',
   'session_report',
 ]);

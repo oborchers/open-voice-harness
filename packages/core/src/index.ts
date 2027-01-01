@@ -7,7 +7,7 @@ export {
   type Author,
   type Reader,
 } from './decision';
-export { canvasEvents } from './canvas';
+export { canvasEvents, DocumentMissing, type Documents } from './canvas';
 export type { EventScope } from './store';
 export type { FileKind, PlaceProblem, Spot } from './artifact';
 export { findSpot } from './artifact';
@@ -45,6 +45,9 @@ export {
   parseDecisionAnswer,
   parseDecisionReport,
   parseDecisionRead,
+  parseDocumentPut,
+  parseDocumentFinish,
+  parseDocumentRead,
   parseSession,
   parseRecord,
   parseExternal,

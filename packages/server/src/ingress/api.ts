@@ -12,6 +12,7 @@ import { inboxApi } from './inbox-api';
 import { artifactApi } from './artifact-api';
 import { canvasApi, canvasDesk } from './canvas-api';
 import { decisionApi, decisionDesk } from './decision-api';
+import { documentApi } from './document-api';
 import { fileApi, transferApi } from './file-api';
 import { localOperatorRequest } from './security';
 import { oauthRoute, operationFor, type Operation } from './access';
@@ -130,11 +131,16 @@ function viewApi(options: ApiOptions, folder: string) {
     (request) => operatorRequest(request, options),
   );
   const canvas = canvasApi(canvasDesk(options.store, folder));
+  const documents = documentApi(
+    { documents: options.store.workspace.documents, folder },
+    (request) => operatorRequest(request, options),
+  );
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) =>
     (await inbox?.(request, valid)) ??
     (await files(request, identity, valid)) ??
     (await decisions(request, identity, valid)) ??
     (await canvas(request, identity, valid)) ??
+    (await documents(request, identity, valid)) ??
     (await callAction(request, options.controlCall, identity)) ??
     artifacts(request, identity, valid);
 }

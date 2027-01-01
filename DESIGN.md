@@ -119,6 +119,7 @@ The page `/canvas` with what waits for the user. It exists while "Canvas preview
 - **Answers:** below the card, in reach of a thumb. One tap on an option answers; options are at least 56 px high. "Later" and "Ask back" answer nothing. "Previous" and "Next" keep their place. After an answer the next open question comes.
 - **Approval:** everything it covers, unshortened, a missing part as "Not stated". Above the keys: "Once your answer reaches the agent, there is no way back." Until then "Cancel before it is sent on". No other approval answer can be taken back or changed; other answers offer "Change answer".
 - **Lost connection:** "Not received yet" with "Try again", which sends the same answer once.
+- **Sheets:** "To read" above the questions, only while one waits, with title, sender, topic and time. A sheet opens where a question does: its text, then the questions it names with their state, and one key "Seen", which takes it away everywhere.
 - **Call bar:** the call bar at the bottom with one more key, "Text", between Interrupt and End. It opens the input row of the conversation; Escape closes it and keeps the draft. Without a call the bar has "Text" and "Call". Under a question on a phone only the narrow call bar of a text stays.
 
 ## Canvas and macOS conventions

@@ -7,6 +7,7 @@ import { CanvasBar, type BarProps } from './bar';
 import type { Ports } from '../hooks';
 import { useLayer } from '../layers';
 import { Detail } from './detail';
+import { DocumentRows, Reading, useDocuments } from './documents';
 import { following, lists, walk } from './model';
 import { DecisionList } from './list';
 import { useDecisions, useSelectedDecision, type Answers } from './use-decisions';
@@ -44,7 +45,18 @@ function useCanvasState({ ports, narrow, signedIn }: CanvasViewProps) {
   // Beside the list one question is always open. It then stays until the user moves on.
   if (!narrow && !chosen && order[0]) setChosen({ id: order[0], asked: false });
   const decision = useSelectedDecision(ports, query.data, chosen?.id);
-  const choose = (id: string | undefined) => setChosen(id ? { id, asked: true } : undefined);
+  const documents = useDocuments(ports, signedIn);
+  // A sheet that is read covers the chosen question until it is finished or left.
+  const [reading, setReading] = useState<string>();
+  const sheet = documents.data?.find(({ id }) => id === reading);
+  const choose = (id: string | undefined) => {
+    setReading(undefined);
+    setChosen(id ? { id, asked: true } : undefined);
+  };
+  const read = (id: string) => {
+    if (narrow) setChosen(undefined);
+    setReading(id);
+  };
   /** After an answer the next question comes, unless the user has already moved on. */
   const answered = (id: string, walked: string[]) => {
     const next = following(walked, id);
@@ -54,7 +66,7 @@ function useCanvasState({ ports, narrow, signedIn }: CanvasViewProps) {
     });
   };
   const asked = !!chosen?.asked;
-  return { query, now, value, order, decision, choose, answered, asked };
+  return { query, now, value, order, decision, choose, answered, asked, documents, sheet, read };
 }
 
 /** The canvas follows the visible area, so an open phone keyboard never covers its keys. */
@@ -78,9 +90,12 @@ function Head({ leave }: { leave: () => void }) {
 /** What waits for the user: the list of open questions and the one that is open. */
 export function CanvasView(props: CanvasViewProps) {
   const { ports, answers, narrow, inCall, leave, status, bar, callBar } = props;
-  const { query, now, value, order, decision, choose, answered, asked } = useCanvasState(props);
+  const state = useCanvasState(props);
+  const { query, now, value, order, choose, answered, asked, documents, sheet, read } = state;
+  const decision = sheet ? undefined : state.decision;
   const canvas = useFittedCanvas();
-  const covering = narrow && !!decision;
+  const open = !!(decision || sheet);
+  const covering = narrow && open;
   const back = () => choose(undefined);
   useLayer(back, covering);
   const detail = (shown: Decision) => (
@@ -110,6 +125,7 @@ export function CanvasView(props: CanvasViewProps) {
       <div className="flex min-h-0 flex-1">
         {!covering && (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col md:w-[24rem] md:flex-none md:border-r md:border-line">
+            <DocumentRows query={documents} selected={sheet?.id} choose={read} />
             <DecisionList
               lists={value}
               failed={query.isError}
@@ -121,7 +137,14 @@ export function CanvasView(props: CanvasViewProps) {
           </div>
         )}
         {decision && detail(decision)}
-        {!narrow && !decision && <div className="flex-1" />}
+        <Reading
+          ports={ports}
+          sheet={sheet}
+          back={narrow ? back : undefined}
+          open={choose}
+          callBar={narrow ? callBar : null}
+        />
+        {!narrow && !open && <div className="flex-1" />}
       </div>
       {!covering && <CanvasBar {...bar} />}
     </div>

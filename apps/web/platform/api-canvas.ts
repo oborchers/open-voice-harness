@@ -1,4 +1,11 @@
-import type { Artifact, Decision, DecisionAnswer, DecisionList } from '@ovh/core/contracts';
+import type {
+  Artifact,
+  Decision,
+  DecisionAnswer,
+  DecisionList,
+  Document as Sheet,
+  DocumentList,
+} from '@ovh/core/contracts';
 import { ApiError, failure } from './api-http';
 
 /** What the server made of an answer that it received. A lost answer throws instead. */
@@ -17,6 +24,10 @@ export interface CanvasApi {
   answerDecision(id: string, answer: DecisionAnswer): Promise<AnswerOutcome>;
   /** An artifact that a decision points to, read without opening or marking it. */
   referencedArtifact(id: string): Promise<Artifact>;
+  /** Every current document of the working folder, all pages read. */
+  documents(): Promise<Sheet[]>;
+  /** The user has dealt with this issue. */
+  finishDocument(sheet: Sheet): Promise<void>;
 }
 
 type Json = <T>(path: string) => Promise<T>;
@@ -61,5 +72,25 @@ export function canvasApi(fetch: typeof globalThis.fetch, json: Json): CanvasApi
       return refusal(response);
     },
     referencedArtifact: (id) => json(`/v1/artifacts/${encodeURIComponent(id)}`),
+    async documents() {
+      const all: Sheet[] = [];
+      let cursor: string | undefined;
+      do {
+        const from = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+        const page: DocumentList = await json(`/v1/documents${from}`);
+        all.push(...page.documents);
+        cursor = page.next;
+      } while (cursor);
+      return all;
+    },
+    async finishDocument({ id, series, edition }) {
+      const response = await fetch(`/v1/documents/${encodeURIComponent(id)}/finish`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ series, edition }),
+      });
+      if (!response.ok) throw await failure(response);
+    },
   };
 }
