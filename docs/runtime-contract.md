@@ -1198,7 +1198,8 @@ output excerpt. Retrieve the full output through the paginated result endpoint.
 Changes of the working folder itself, which no conversation owns, are `FolderEvent`s:
 `decision.changed`, `canvas.changed`, `canvas.present` and `senders.changed`. They have a
 `folder` instead of a `sessionId` and share the sequence with all other events. Only the
-signed-in user of the browser receives them on `/v1/events`.
+user of the browser, signed in or on an open loopback server, receives them on `/v1/events`, and
+only while the canvas preview is on.
 
 After 410, a browser loads a fresh snapshot. An agent opens a stream without a
 cursor, then retrieves its known message and job IDs through their direct

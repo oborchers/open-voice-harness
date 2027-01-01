@@ -187,7 +187,7 @@ test.each([
     const response = readEvents(
       request,
       new URL(request.url),
-      { store, sessionId: session.id, config, conversations: {} },
+      { store, sessionId: session.id, config, conversations: {}, canvas: { enabled: () => true } },
       who,
       () => session.id,
     );
@@ -201,6 +201,32 @@ test.each([
     store.close();
   },
 );
+
+test('the stream sends folder events only while the canvas preview is on', async () => {
+  const { store } = harness();
+  const session = store.create('/project');
+  const start = store.watermark();
+  let on = false;
+  const request = new Request(`http://local/v1/events?after=${start}`);
+  const response = readEvents(
+    request,
+    new URL(request.url),
+    { store, sessionId: session.id, config, canvas: { enabled: () => on } },
+    { kind: 'local', sender: 'local' },
+    () => session.id,
+  );
+  const reader = response.body!.getReader();
+  await reader.read();
+  const next = async () => new TextDecoder().decode((await reader.read()).value);
+  store.workspace.announce('/project', 'decision.changed', [], {});
+  store.recordEvent(session.id, 'server.started', {});
+  expect(await next()).toContain('event: server.started');
+  on = true;
+  store.workspace.announce('/project', 'canvas.changed', [], {});
+  expect(await next()).toContain('event: canvas.changed');
+  await reader.cancel();
+  store.close();
+});
 
 test('a stream without the folder scope skips folder events', async () => {
   const { store } = harness();

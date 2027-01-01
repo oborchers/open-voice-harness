@@ -144,16 +144,14 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
   let closed = false;
   const waiter = wakeable();
   const unsubscribe = store.subscribe(waiter.wake);
-  const unsubscribeFolder = options.scope?.folderEvents
-    ? store.workspace.subscribe(waiter.wake)
-    : undefined;
+  const unsubscribeFolder = store.workspace.subscribe(waiter.wake);
   let unwatch: (() => void) | undefined;
   let abort: (() => void) | undefined;
   const cleanup = () => {
     if (closed) return;
     closed = true;
     unsubscribe();
-    unsubscribeFolder?.();
+    unsubscribeFolder();
     unwatch?.();
     if (abort) signal.removeEventListener('abort', abort);
     waiter.wake();
@@ -231,10 +229,13 @@ export function readEvents(
     config: EffectiveConfig;
     conversations?: object;
     eventScheduler?: Scheduler | undefined;
+    canvas?: { enabled(): boolean } | undefined;
   },
   identity: RequestIdentity,
   current: () => SessionId,
 ): Response {
+  // The user of the browser, signed in or on an open loopback server. Agents get no folder events.
+  const user = identity.kind === 'operator' || identity.kind === 'local';
   const store = options.store;
   const folder = store.session(options.sessionId).folder;
   const own =
@@ -250,8 +251,10 @@ export function readEvents(
         ? { conversations: true, inbox: true }
         : {}),
       ...(own ? { own } : {}),
-      // The user of the browser, signed in or on an open loopback server. Agents get none.
-      ...(identity.kind === 'operator' || identity.kind === 'local' ? { folderEvents: true } : {}),
+      // All folder events are the canvas's. Switching the preview off also stops open streams.
+      get folderEvents() {
+        return user && options.canvas?.enabled() === true;
+      },
     },
     ...(identity.kind === 'operator'
       ? { currentSession: options.conversations ? current : () => options.sessionId }
