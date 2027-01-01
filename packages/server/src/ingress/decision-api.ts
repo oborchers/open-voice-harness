@@ -159,8 +159,11 @@ function dispatch(call: Call): Response | Promise<Response> | undefined {
 
 /** Senders put, read and report decisions; only the user lists all of them and answers. */
 export function decisionApi(desk: DecisionDesk, isUser: (request: Request) => boolean) {
-  return (request: Request, identity: RequestIdentity, valid: () => boolean) =>
-    deskRequest({ request, identity, valid }, isUser, async (call) => {
+  return (request: Request, identity: RequestIdentity, valid: () => boolean) => {
+    const url = new URL(request.url);
+    // Any other path is answered at once, without another step of the promise chain.
+    if (!url.pathname.startsWith('/v1/decisions')) return;
+    return deskRequest({ request, url, identity, valid }, isUser, async (call) => {
       try {
         return await dispatch({ ...call, desk });
       } catch (error) {
@@ -170,4 +173,5 @@ export function decisionApi(desk: DecisionDesk, isUser: (request: Request) => bo
         throw error;
       }
     });
+  };
 }

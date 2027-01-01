@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Event } from '@ovh/core/contracts';
+import type { Event, FolderEvent } from '@ovh/core/contracts';
 import { darkQuery } from '../platform/browser';
 import { callResume } from '../platform/call-resume';
 import type { Api } from '../platform/api';
@@ -66,12 +66,21 @@ function readAgain(client: QueryClient) {
   refresh(client, 'conversations');
   refresh(client, 'settings');
   refresh(client, 'texts');
+  refresh(client, 'decisions');
+  refresh(client, 'documents');
 }
 
 /** A text appeared or changed. Another conversation's text shows only as an inbox change. */
 function textsChanged({ type, data }: Event) {
   if (type === 'inbox.changed' || type === 'artifact.deleted') return true;
   return type === 'record.changed' && String(fields(data)['id']).startsWith('art_');
+}
+
+/** Of the folder itself only the questions and sheets are shown. */
+function folderChanged(client: QueryClient, { type }: FolderEvent) {
+  if (type === 'decision.changed') refresh(client, 'decisions');
+  // A sheet shows the state of the decisions that it names.
+  if (type === 'decision.changed' || type === 'document.changed') refresh(client, 'documents');
 }
 
 /** `generation` restarts the stream after the selected conversation changed. */
@@ -105,8 +114,8 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       },
       reconnected: () => active && readAgain(client),
       event: (event) => {
-        // No view shows anything of the folder itself yet.
-        if (!active || !('sessionId' in event)) return;
+        if (!active) return;
+        if (!('sessionId' in event)) return folderChanged(client, event);
         if (textsChanged(event)) refresh(client, 'texts');
         if (event.type === 'inbox.changed') return refresh(client, 'inbox');
         const callChanged = callStatusEvents.has(event.type) || event.type.startsWith('idle.');

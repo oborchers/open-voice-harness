@@ -115,7 +115,9 @@ export class Documents {
   }
 
   private store(folder: string, input: DocumentPut, author: Author): DocumentPutResult {
-    const { series, edition, request_id: _request, sender, ...content } = input;
+    const { series, edition, sender, ...content } = input;
+    // The key of a retry is no part of the document.
+    delete content.request_id;
     const value = { ...content, sender: sender ?? author.name, principal: author.principal };
     const newest = this.records.newest(folder, series);
     if (newest && newest.value.principal !== author.principal)

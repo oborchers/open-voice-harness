@@ -1,0 +1,637 @@
+import { unregisterDom, registerDom } from './web-dom';
+import { afterAll, afterEach, expect, test } from 'bun:test';
+import type { Artifact, FolderEvent } from '@ovh/core/contracts';
+import { decision, decisionId } from './web-canvas-fixtures';
+import { conversationId, fakes, permission, record, session, task } from './web-fakes';
+import type { Fakes } from './web-fakes';
+
+afterAll(unregisterDom);
+registerDom();
+const { act } = await import('react');
+const { mountApp } = await import('../../apps/web/ui/mount');
+
+let unmount = () => {};
+async function close() {
+  await act(async () => {
+    unmount();
+    await Promise.resolve();
+  });
+  unmount = () => {};
+  document.body.innerHTML = '';
+}
+afterEach(async () => {
+  sessionStorage.clear();
+  localStorage.clear();
+  await close();
+});
+
+async function settle() {
+  for (let i = 0; i < 5; i++) await act(() => Bun.sleep(1));
+}
+async function render(value: Fakes) {
+  await close();
+  document.body.innerHTML = '<div id="root"></div>';
+  await act(async () => {
+    const root = mountApp(document, value.ports);
+    unmount = () => root.unmount();
+    await Promise.resolve();
+  });
+  await settle();
+}
+function app(decisions = [decision(1), decision(2)], phone = true) {
+  const value = fakes(phone ? ['(max-width: 760px)'] : []);
+  value.canvasPreview = true;
+  value.decisions = decisions;
+  return value;
+}
+const text = () => document.body.textContent ?? '';
+const label = (element: Element) =>
+  element.getAttribute('aria-label') ?? element.textContent?.trim() ?? '';
+const buttons = () => [...document.querySelectorAll('button')];
+/** The button with this name, or whose text starts with it. */
+function button(name: string): HTMLButtonElement {
+  const found =
+    buttons().find((one) => label(one) === name) ??
+    buttons().find((one) => label(one).startsWith(name));
+  if (!found) throw new Error(`No button ${name} in ${text()}`);
+  return found;
+}
+const has = (name: string) => buttons().some((one) => label(one) === name);
+async function click(name: string | HTMLElement) {
+  const control = typeof name === 'string' ? button(name) : name;
+  await act(async () => {
+    control.click();
+    await Promise.resolve();
+  });
+  await settle();
+}
+const field = (name: string) =>
+  document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${name}"]`);
+async function write(element: HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!;
+    set.set!.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    await Promise.resolve();
+  });
+  await settle();
+}
+async function changed(value: Fakes, seq: number) {
+  await act(async () => {
+    const event = { type: 'decision.changed', seq, folder: '/work/inventory' };
+    value.events().event(event as unknown as FolderEvent);
+    await Promise.resolve();
+  });
+  await settle();
+}
+const title = () => document.querySelector('h2[tabindex]')?.textContent;
+
+test('a fresh start opens the canvas, and "New conversation" stays the start page', async () => {
+  const value = app();
+  await render(value);
+  expect(value.env.route.path()).toBe('/canvas');
+  expect(text()).toContain('To decide');
+  expect(text()).toContain('Question 1?');
+  // The conversation underneath has no second input row or call bar.
+  expect(document.querySelectorAll('textarea')).toHaveLength(0);
+
+  await click('Conversations');
+  expect(value.env.route.path()).toBe('/');
+  expect(document.querySelectorAll('textarea')).toHaveLength(1);
+  await click('Show conversations');
+  await click('New conversation');
+  expect(value.env.route.path()).toBe('/');
+  await click('Show conversations');
+  await click('Canvas');
+  expect(value.env.route.path()).toBe('/canvas');
+});
+
+test('without the preview there is no canvas, and its address leads back', async () => {
+  const value = app();
+  value.canvasPreview = false;
+  await render(value);
+  expect(value.env.route.path()).toBe('/');
+  await click('Show conversations');
+  expect(has('Canvas')).toBe(false);
+
+  value.env.route.go('/canvas');
+  await render(value);
+  expect(value.env.route.path()).toBe('/');
+  expect(value.log).not.toContain('decisions');
+});
+
+test('answering one question brings the next, after the last comes the list', async () => {
+  const value = app();
+  await render(value);
+  await click('Question 1?');
+  expect(title()).toBe('Question 1?');
+  expect(text()).toContain('1 of 2');
+  await click('AFirst');
+  expect(title()).toBe('Question 2?');
+  await click('BSecond');
+  expect(title()).toBeUndefined();
+  expect(text()).toContain('Nothing to decide.');
+  expect(
+    value.answered.map(({ answer }) => [answer.kind, answer.option_ids, answer.revision]),
+  ).toEqual([
+    ['answer', ['A'], 1],
+    ['answer', ['B'], 1],
+  ]);
+});
+
+test('previous, next and back move without answering, and a note stays with its question', async () => {
+  const value = app();
+  await render(value);
+  await click('Question 1?');
+  await click('Add a note');
+  await write(field('Note')!, 'but without the last line');
+  await click('Next');
+  expect(title()).toBe('Question 2?');
+  expect(button('Next').disabled).toBe(true);
+  await click('Previous');
+  expect(field('Note')!.value).toBe('but without the last line');
+  await click('AFirst');
+  expect(value.answered[0]!.answer.text).toBe('but without the last line');
+  await click('Back');
+  expect(title()).toBeUndefined();
+});
+
+test('a choice can also be answered in own words, without an option', async () => {
+  const value = app();
+  await render(value);
+  await click('Question 1?');
+  expect(has('Send the note without an option')).toBe(false);
+  await click('Add a note');
+  await write(field('Note')!, 'Neither, ask again in May');
+  await click('Send the note without an option');
+  expect(value.answered[0]!.answer).toMatchObject({ text: 'Neither, ask again in May' });
+  expect(value.answered[0]!.answer.option_ids).toBeUndefined();
+});
+
+const drafts = ['art_00000000000000000000000001', 'art_00000000000000000000000002'];
+const held = (id: string, title: string) =>
+  ({
+    id,
+    sessionId: 'ses_00000000000000000000000001',
+    state: 'closed',
+    data: { title, text: title, revision: 1 },
+  }) as unknown as Artifact;
+
+test('options show what they point to, and an approval waits for all of it', async () => {
+  const value = app([
+    decision(
+      1,
+      {
+        form: 'approval',
+        options: [
+          { id: 'A', label: 'Send it', ref: drafts[0] },
+          { id: 'B', label: 'Do not send' },
+        ],
+        approval: { action: 'Send', text: `The file ${drafts[1]} goes with it.` },
+      },
+      { fingerprint: 'print-1' },
+    ),
+  ]);
+  value.artifacts[drafts[0]!] = held(drafts[0]!, 'Invitation');
+  value.artifacts[drafts[1]!] = held(drafts[1]!, 'Agenda');
+  value.fail.add(`reference ${drafts[1]}`);
+  await render(value);
+  await click('Question 1?');
+  expect(document.querySelector('section[aria-label="Invitation"] h3')!.textContent).toBe(
+    'A Send it: Invitation',
+  );
+  expect(button('ASend it').disabled).toBe(true);
+  value.fail.clear();
+  await click('Try again');
+  expect(document.querySelector('section[aria-label="Agenda"]')).not.toBeNull();
+  await click('ASend it');
+  expect(value.answered).toHaveLength(1);
+});
+
+test('an approval names its account and subject, and a referenced page is shown', async () => {
+  const id = 'art_00000000000000000000000003';
+  const value = app([
+    decision(
+      1,
+      {
+        form: 'approval',
+        refs: [id],
+        approval: {
+          action: 'Publish',
+          account: 'shop@example.test',
+          subject: 'Spring sale',
+          text: 'Everything is ten percent off.',
+        },
+      },
+      { fingerprint: 'print-2' },
+    ),
+  ]);
+  value.artifacts[id] = {
+    ...held(id, 'Poster'),
+    data: {
+      ...held(id, 'Poster').data,
+      file: { id: 'upl_00000000000000000000000001', name: 'poster.html', mediaType: 'text/html' },
+    },
+  } as Artifact;
+  await render(value);
+  await click('Question 1?');
+  expect(text()).toContain('Accountshop@example.test');
+  expect(text()).toContain('SubjectSpring sale');
+  expect(text()).toContain('RecipientsNot stated');
+  expect(text()).toContain('AttachmentsNot stated');
+  const page = document.querySelector('section[aria-label="Poster"] iframe')!;
+  // The approval waits until the page itself is on screen.
+  await act(async () => {
+    page.dispatchEvent(new Event('load'));
+    await Promise.resolve();
+  });
+  await settle();
+  expect(button('AFirst').disabled).toBe(false);
+});
+
+test('a typed reply can be stopped from the canvas', async () => {
+  const value = app();
+  await render(value);
+  await click('Conversations');
+  await click('Show conversations');
+  await click('Import test');
+  await click('Show conversations');
+  await click('Canvas');
+  await click('Write a message');
+  await act(async () => {
+    const data = { id: 'msg_1', state: 'running', conversationId: conversationId(1) };
+    const event = { type: 'conversation.message', sessionId: session(1), data };
+    value.events().event(event as never);
+    await Promise.resolve();
+  });
+  await settle();
+  expect(has('Stop message')).toBe(true);
+  value.fail.add('cancel message 1 msg_1');
+  await click('Stop message');
+  expect(text()).toContain('The message could not be stopped. Try again.');
+});
+
+test('a waiting approval of the conversation stays in sight and leads back to it', async () => {
+  const value = app();
+  await render(value);
+  await click('Conversations');
+  await click('Show conversations');
+  await click('Import test');
+  await act(async () => {
+    value.events().event(record(task()));
+    value.events().event(record(permission()));
+    await Promise.resolve();
+  });
+  await settle();
+  await click('Show conversations');
+  await click('Canvas');
+  // The covered conversation shows its own line first; the one of the canvas comes after it.
+  await click(
+    buttons()
+      .filter((one) => label(one) === 'Waiting for approval')
+      .at(-1)!,
+  );
+  expect(value.env.route.path()).not.toBe('/canvas');
+  expect(text()).toContain('Run a command?');
+});
+
+test('a question that opens by itself takes no focus from the message', async () => {
+  const value = app([], false);
+  await render(value);
+  await click('Write a message');
+  expect(document.activeElement).toBe(field('Message'));
+  value.decisions = [decision(1), decision(2)];
+  await changed(value, 1);
+  expect(title()).toBe('Question 1?');
+  expect(document.activeElement).toBe(field('Message'));
+  await click('Next');
+  expect(document.activeElement?.textContent).toBe('Question 2?');
+});
+
+test('a menu entry of the input row leads to the conversation that it opens beside', async () => {
+  const value = app();
+  await render(value);
+  await click('Write a message');
+  await act(async () => {
+    const more = button('Add attachment');
+    more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await Promise.resolve();
+  });
+  await settle();
+  const items = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')];
+  expect(items.map((item) => item.textContent.trim())).toContain('Show tasks');
+  const entry = items.find((item) => item.textContent.trim() === 'Show tasks')!;
+  await click(entry);
+  expect(value.env.route.path()).not.toBe('/canvas');
+  expect(text()).toContain('Tasks');
+});
+
+test('every form of question sends what it asks for', async () => {
+  const value = app([
+    decision(1, { form: 'multiple' }),
+    decision(2, {
+      form: 'fields',
+      options: undefined,
+      fields: [
+        { id: 'name', label: 'Name', detail: 'As on the sign' },
+        { id: 'place', label: 'Place', value: 'Hall 3' },
+      ],
+    }),
+    decision(3, { form: 'action', options: undefined }),
+    decision(4, { options: undefined }),
+  ]);
+  await render(value);
+  await click('Question 1?');
+  expect(button('Send answer').disabled).toBe(true);
+  const boxes = () => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
+  await click(boxes()[1]!);
+  await click(boxes()[0]!);
+  await click(boxes()[1]!);
+  await click(boxes()[1]!);
+  await click('Send answer');
+  await write(document.querySelector('label textarea') as HTMLTextAreaElement, 'Pat');
+  await click('Send answer');
+  await click('Mark as done');
+  expect(button('Send answer').disabled).toBe(true);
+  await write(field('Note')!, 'Tomorrow');
+  await click('Send answer');
+  expect(value.answered.map(({ answer }) => answer)).toMatchObject([
+    { option_ids: ['A', 'B'] },
+    { values: { name: 'Pat', place: 'Hall 3' } },
+    { kind: 'answer' },
+    { text: 'Tomorrow' },
+  ]);
+});
+
+const approval = decision(
+  1,
+  {
+    form: 'approval',
+    options: [
+      { id: 'A', label: 'Send it' },
+      { id: 'B', label: 'Do not send', detail: 'The draft stays' },
+    ],
+    approval: {
+      action: 'Send this mail',
+      recipients: ['team@example.test'],
+      text: 'The meeting moves to Friday.',
+      attachments: [{ name: 'agenda.pdf', sha256: 'a'.repeat(64) }],
+    },
+  },
+  { fingerprint: 'print-1' },
+);
+
+test('an approval shows everything, warns and names what was shown', async () => {
+  const value = app([approval]);
+  await render(value);
+  await click('Question 1?');
+  expect(text()).toContain('The meeting moves to Friday.');
+  expect(text()).toContain('team@example.test');
+  expect(text()).toContain('agenda.pdf');
+  expect(text()).toContain('a'.repeat(64));
+  expect(text()).toContain('AccountNot stated');
+  expect(text()).toContain('SubjectNot stated');
+  expect(text()).toContain('Once your answer reaches the agent, there is no way back.');
+  await click('BDo not send');
+  const { answer } = value.answered[0]!;
+  expect(answer).toMatchObject({
+    option_ids: ['B'],
+    fingerprint: 'print-1',
+    shown_by: 'screen',
+    shown_revision: 1,
+  });
+  const { shown_at } = answer as typeof answer & { shown_at: string };
+  expect(Date.parse(shown_at)).toBeLessThanOrEqual(Date.now());
+});
+
+test('an approval cannot be answered before it was on a visible page', async () => {
+  const value = app([approval]);
+  let visible = false;
+  value.env.pageVisible = () => visible;
+  await render(value);
+  await click('Question 1?');
+  expect(button('ASend it').disabled).toBe(true);
+  visible = true;
+  await act(async () => {
+    value.env.refreshPage();
+    await Promise.resolve();
+  });
+  await settle();
+  await click('ASend it');
+  expect(value.answered[0]!.answer).toMatchObject({ shown_by: 'screen', shown_revision: 1 });
+});
+
+test('an approval can be cancelled only until the agent has it, and is never changed', async () => {
+  const sent = { seq: 3, kind: 'answer' as const, option_ids: ['A'] };
+  const value = app([{ ...approval, state: 'submitted', answer: sent as never }], false);
+  await render(value);
+  expect(title()).toBeUndefined();
+  await click('Question 1?');
+  expect(text()).toContain('Sent, waiting for confirmation');
+  expect(text()).toContain('Your answer: A Send it');
+  expect(has('Change answer')).toBe(false);
+  await click('Cancel before it is sent on');
+  expect(value.answered[0]!.answer.kind).toBe('revoke');
+
+  value.decisions = [{ ...value.decisions[0]!, state: 'answered', passed_on: true } as never];
+  await changed(value, 1);
+  expect(text()).toContain('The agent has your answer. There is no way back.');
+  expect(has('Cancel before it is sent on')).toBe(false);
+});
+
+test('another answer can be changed, and later and asking back do not answer', async () => {
+  const value = app([decision(1), decision(2), decision(3)]);
+  await render(value);
+  await click('Question 1?');
+  await click('Later');
+  await click('Without a time');
+  expect(title()).toBe('Question 2?');
+  await click('Later');
+  await click('Tomorrow 9:00');
+  await click('Ask back');
+  expect(button('Send question').disabled).toBe(true);
+  await write(field('Your question')!, 'Which budget?');
+  await click('Send question');
+  expect(value.answered.map(({ answer }) => [answer.kind, !!answer.until, answer.text])).toEqual([
+    ['later', false, undefined],
+    ['later', true, undefined],
+    ['question', false, 'Which budget?'],
+  ]);
+
+  value.decisions = [
+    decision(1, {}, { state: 'answered', answer: { seq: 1, kind: 'answer', option_ids: ['A'] } }),
+  ];
+  await render(value);
+  await click('Question 1?');
+  await click('Change answer');
+  await click('BSecond');
+  expect(value.answered.at(-1)!.answer.option_ids).toEqual(['B']);
+
+  // Also after the work is done; a closed question takes nothing more.
+  const chosen = { seq: 1, kind: 'answer', option_ids: ['A'] };
+  value.decisions = [decision(1, {}, { state: 'answered', answer: chosen })];
+  await render(value);
+  await click('Question 1?');
+  value.carriedOut = [decision(1, {}, { state: 'done', answer: chosen })];
+  value.decisions = [];
+  await changed(value, 2);
+  expect(text()).toContain('Done');
+  expect(has('Change answer')).toBe(true);
+  value.carriedOut = [decision(1, {}, { state: 'closed' })];
+  await changed(value, 3);
+  expect(has('Change answer')).toBe(false);
+});
+
+test('a lost answer is sent again under the same key', async () => {
+  const value = app();
+  value.take = () => Promise.reject(new TypeError('offline'));
+  await render(value);
+  await click('Question 1?');
+  await click('AFirst');
+  expect(title()).toBe('Question 1?');
+  expect(text()).toContain('Not received yet');
+  expect(button('AFirst').disabled).toBe(true);
+  // Leaving and coming back keeps the waiting answer.
+  await click('Back');
+  await click('Question 1?');
+  expect(text()).toContain('Not received yet');
+  value.take = undefined;
+  await click('Try again');
+  expect(value.answered[1]!.answer).toEqual(value.answered[0]!.answer);
+  expect(title()).toBe('Question 2?');
+});
+
+test('a refused answer says why and shows the question as it is now', async () => {
+  const value = app();
+  const newer = decision(1, { question: 'Question 1, reworded?' }, { revision: 2 });
+  value.take = () => {
+    value.decisions = [newer, value.decisions[1]!];
+    return Promise.resolve({ accepted: false, reason: 'The question changed', decision: newer });
+  };
+  await render(value);
+  await click('Question 1?');
+  await click('AFirst');
+  expect(text()).toContain('The question changed');
+  expect(title()).toBe('Question 1?');
+  expect(button('AFirst').disabled).toBe(true);
+  await click('Show the new version');
+  expect(title()).toBe('Question 1, reworded?');
+  value.take = undefined;
+  await click('AFirst');
+  expect(value.answered.at(-1)!.answer.revision).toBe(2);
+});
+
+test('a series takes late arrivals without moving the shown question', async () => {
+  const series = { key: 'weekly', edition: '1', title: 'Weekly review' };
+  const value = app([decision(1, { series }), decision(2, { series })]);
+  await render(value);
+  expect(text()).toContain('2 questions');
+  await click('Weekly review');
+  expect(text()).toContain('Weekly review · 1 of 2');
+  value.decisions = [...value.decisions, decision(3, { series }), decision(4, { series })];
+  await changed(value, 1);
+  expect(title()).toBe('Question 1?');
+  expect(text()).toContain('Weekly review · 1 of 4');
+  for (const next of [2, 3, 4]) {
+    await click('AFirst');
+    expect(title()).toBe(`Question ${next}?`);
+  }
+});
+
+test('beside the list a question is open and stays, also when its sender closes it', async () => {
+  const value = app([decision(1, { deadline: '2020-01-01T09:00:00.000Z' }), decision(2)], false);
+  await render(value);
+  expect(title()).toBe('Question 1?');
+  expect(text()).toContain('Overdue since');
+  const closed = decision(1, {}, { state: 'closed', closed_reason: 'answered_elsewhere' });
+  value.decisions = [value.decisions[1]!];
+  value.carriedOut = [{ ...closed, report: 'Yes, Friday' }];
+  await changed(value, 1);
+  expect(text()).toContain('Answered in chat, according to web-agent');
+  expect(text()).toContain('web-agent wrote: Yes, Friday');
+  expect(has('AFirst')).toBe(false);
+  await click('Next');
+  expect(title()).toBe('Question 2?');
+});
+
+test('a question shows what it points to and leads to a related one', async () => {
+  const id = 'art_00000000000000000000000001';
+  const value = app([
+    decision(1, {
+      context: 'Two drafts are ready.',
+      recommendation: 'A, it is shorter.',
+      refs: [id, decisionId(2), 'doc_00000000000000000000000001'],
+    }),
+    decision(2),
+  ]);
+  value.artifacts[id] = {
+    id,
+    sessionId: 'ses_00000000000000000000000001',
+    state: 'closed',
+    data: { title: 'Draft A', text: 'Hello **there**', revision: 1 },
+  } as unknown as Artifact;
+  value.fail.add(`reference ${id}`);
+  await render(value);
+  await click('Question 1?');
+  expect(text()).toContain('Two drafts are ready.');
+  expect(text()).toContain('Recommended: A, it is shorter.');
+  expect(text()).toContain('Not shown here: doc_');
+  expect(text()).toContain('The content could not be loaded.');
+  value.fail.clear();
+  await click('Try again');
+  expect(document.querySelector('section[aria-label="Draft A"] strong')?.textContent).toBe('there');
+  expect(value.log).not.toContain('artifact seen');
+  await click('Open related question');
+  expect(title()).toBe('Question 2?');
+});
+
+test('a list that cannot be read offers to try again', async () => {
+  const value = app();
+  value.fail.add('decisions');
+  await render(value);
+  expect(text()).toContain('The questions could not be loaded.');
+  value.fail.clear();
+  await click('Try again');
+  expect(text()).toContain('Question 1?');
+});
+
+test('the text key opens the one input row, Escape closes it and the draft survives', async () => {
+  const value = app();
+  await render(value);
+  await click('Write a message');
+  await write(field('Message')!, 'half a thought');
+  expect(document.querySelectorAll('textarea')).toHaveLength(1);
+  await act(async () => {
+    field('Message')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+  });
+  expect(field('Message')).toBeNull();
+  await click('Conversations');
+  expect(field('Message')!.value).toBe('half a thought');
+  await click('Show conversations');
+  await click('Canvas');
+  await click('Write a message');
+  expect(field('Message')!.value).toBe('half a thought');
+  await click('Close text');
+  expect(field('Message')).toBeNull();
+});
+
+test('a call started here stays on the canvas with one call bar and survives leaving', async () => {
+  const value = app();
+  await render(value);
+  await click('Start call');
+  expect(value.env.route.path()).toBe('/canvas');
+  expect(document.querySelectorAll('[aria-label="Current call"]')).toHaveLength(1);
+  expect(has('Start call')).toBe(false);
+  expect(has('End call')).toBe(true);
+  // On a phone an open question keeps the narrow bar of the call.
+  await click('Question 1?');
+  expect(has('End call')).toBe(true);
+  expect(has('Write a message')).toBe(false);
+  await click('Back');
+  await click('Conversations');
+  expect(document.querySelectorAll('[aria-label="Current call"]')).toHaveLength(1);
+  expect(value.log).not.toContain('finish');
+});

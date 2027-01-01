@@ -1,5 +1,5 @@
 import { historyLayers, type CloseLayer } from './layers';
-import { isSettingsPath } from './paths';
+import { coversWorkingView } from './paths';
 
 type Layers = ReturnType<typeof historyLayers>;
 
@@ -53,7 +53,7 @@ function historyWrites(view: Window, layers: Layers, changed: () => void) {
     if (layers.busy()) return layers.below(() => go(path));
     const { ovh = 0, home, from } = entry();
     const here = view.location.pathname;
-    const working = !isSettingsPath(here);
+    const working = !coversWorkingView(here);
     const state: Entry = ovh
       ? {
           ovh: ovh + 1,
@@ -89,7 +89,7 @@ export function browserRoute(view: Window): Route {
   const watchers = new Set<() => void>();
   const layers = historyLayers(view);
   const entry = () => (view.history.state as Entry | null) ?? {};
-  const working = (path: string) => !isSettingsPath(path);
+  const working = (path: string) => !coversWorkingView(path);
   // The working view shown last, so leaving settings has one clear place to go.
   let remembered: { path: string; data?: unknown } | undefined;
   // After a reload inside settings the entry still knows where it was opened from.

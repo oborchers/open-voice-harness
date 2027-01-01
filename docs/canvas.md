@@ -207,6 +207,9 @@ stands when they read, so the text does not copy questions.
 one: a sender sees there whether the user has finished it. `document_read` takes the same, or an
 `id`. The event `document.changed` says to read again.
 
+On `/canvas` every current document stands under "To read". The user opens one and presses "Seen",
+which finishes it.
+
 ## For the user interface
 
 Without sign-in (`auth.mode = "none"`) OVH tells the user from a program by what a browser sends with a

@@ -47,14 +47,14 @@ export async function body(call: DeskCall): Promise<unknown> {
 
 /** Runs one request. A credential that was revoked while its body arrived gets nothing done. */
 export async function deskRequest(
-  parts: { request: Request; identity: RequestIdentity; valid: () => boolean },
+  parts: { request: Request; url: URL; identity: RequestIdentity; valid: () => boolean },
   isUser: (request: Request) => boolean,
   run: (call: DeskCall) => Response | Promise<Response | undefined> | undefined,
 ): Promise<Response | undefined> {
   const { request, identity } = parts;
   const user = () => identity.kind === 'operator' || isUser(request);
   try {
-    return await run({ ...parts, url: new URL(request.url), isUser: user });
+    return await run({ ...parts, isUser: user });
   } catch (error) {
     if (error instanceof Revoked) return revoked();
     throw error;

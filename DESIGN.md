@@ -15,7 +15,7 @@ Rules for the web interface (`apps/web`). Load this file before changing UI text
 
 ### Applying them
 
-- Check a new screen at 390 by 844 and at 1440 by 900 in the normal, loading, error and empty state before it ships.
+- Check a new screen at 390 by 844 and at 1440 by 900 in the normal, loading, error and empty state before it ships. Check the canvas at 2560 by 1067 too.
 - A loading or error state keeps the current value visible. It never replaces a valid choice with nothing.
 - Say what a choice applies to in one short label ("Call", "Text"), not in a paragraph.
 
@@ -109,6 +109,31 @@ A fenced or indented block of a text is a card of its own. It looks the same in 
 - **Lines:** they never wrap. The block scrolls sideways on its own, so the page never does.
 - **Drawings:** one font for letters, frames, arrows and triangles, and lines close enough that frames connect.
 - **Enlarged:** the block over the whole screen, scrolling in both directions, with "Copy code" and "Close". Escape and the browser's Back close it and nothing under it.
+
+### Canvas
+
+The page `/canvas` with what waits for the user. It exists while "Canvas preview" is on. A fresh start of the app then opens it; "New conversation" still shows the start page.
+
+- **List:** "To decide", one row per question and one per series, with a title and one line: a deadline, the sender, the topic and where it stands. Rows of one sender and topic stand together. "Later" and "Sent" are folded below. A phone list has no frames and no grid: 16 px to the edge, rows at least 60 px.
+- **One question:** on a phone it fills the screen with "Back"; on a desktop it stands beside the list, and one is always open there. Question, context, the content it points to, the recommendation. The shown question never changes by itself: a new version is announced and asked for.
+- **Answers:** below the card, in reach of a thumb. One tap on an option answers; options are at least 56 px high. "Later" and "Ask back" answer nothing. "Previous" and "Next" keep their place. After an answer the next open question comes.
+- **Approval:** everything it covers, unshortened, a missing part as "Not stated". Above the keys: "Once your answer reaches the agent, there is no way back." Until then "Cancel before it is sent on". No other approval answer can be taken back or changed; other answers offer "Change answer".
+- **Lost connection:** "Not received yet" with "Try again", which sends the same answer once.
+- **Sheets:** "To read" above the questions, only while one waits, with title, sender, topic and time. A sheet opens where a question does: its text, then the questions it names with their state, and one key "Seen", which takes it away everywhere.
+- **Call bar:** the call bar at the bottom with one more key, "Text", between Interrupt and End. It opens the input row of the conversation; Escape closes it and keeps the draft. Without a call the bar has "Text" and "Call". Under a question on a phone only the narrow call bar of a text stays.
+
+## Canvas and macOS conventions
+
+- Apple's Human Interface Guidelines are the reference for the canvas. State every deviation here with its reason.
+- Window controls sit top left: Close, Minimize, Full screen. Own icons, no copied traffic lights. Inactive windows show them grey.
+- One window is active. Nothing moves focus or enters full screen without a user action, also not voice or agents.
+- Automatic placement and tiling never overlap and keep the gap (16 px desktop, 12 px phone). Only a deliberate move overlaps.
+- Every drag has a keyboard and menu way. Escape cancels it. Escape never closes a window.
+- Never take over browser or system shortcuts. Single keys act only while a window frame has focus and can be switched off.
+- Undo names the change and its author and brings the result into view. Only irreversible loss asks first.
+- Content size (75 to 300 percent) is separate from window size and stored per item and device class.
+- The window number is a name in the title, never a badge. Badges count unread items only.
+- Phone: no windows, actions in reach at the bottom, targets of at least 44 px, no gesture as the only way.
 
 ### Messages from other sessions
 

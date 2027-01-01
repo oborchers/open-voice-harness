@@ -75,6 +75,7 @@ function HomeContent({
   attach,
   dock,
   reported,
+  covered,
 }: {
   ws: Workspace;
   ports: Ports;
@@ -83,6 +84,7 @@ function HomeContent({
   attach: ComponentProps<typeof DropZone>['add'];
   dock: ReactNode;
   reported: boolean;
+  covered: boolean;
 }) {
   const connecting =
     ws.state.phase === 'starting' || (ws.state.phase === 'reconnecting' && ws.awaitingCall);
@@ -98,13 +100,14 @@ function HomeContent({
         connecting={connecting}
         busy={busy}
         start={() => ws.start()}
+        covered={covered}
       />
       <DockStack>{dock}</DockStack>
     </DropZone>
   );
 }
 
-function callInView(ws: Workspace, activeConversation: string | undefined) {
+export function callInView(ws: Workspace, activeConversation: string | undefined) {
   const { calling, viewed, live, state } = ws;
   const here = calling && (viewed === live || state.phase === 'starting');
   return {
@@ -115,11 +118,18 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
   };
 }
 
-/** The conversation in view, or a quiet page when it cannot be shown. */
-export function Content(props: ContentProps) {
-  const { ws, ports, answer, livePreferences, setupPanel, panels, auth } = props;
-  const { route } = ports.env;
-  // Every conversation's draft lives here, so the quiet page costs none of them.
+/**
+ * What the input row of the conversation in view works with. It lives above the views, so the
+ * quiet page costs no draft and the canvas writes into the same one.
+ */
+export function useMessageInput({
+  ports,
+  ws,
+  answer,
+  panels,
+  auth,
+  livePreferences,
+}: Pick<ContentProps, 'ports' | 'ws' | 'answer' | 'panels' | 'auth' | 'livePreferences'>) {
   const { draft, attach, asked, sendGuard } = useInput(ports, ws, answer);
   const input = {
     draft,
@@ -130,6 +140,14 @@ export function Content(props: ContentProps) {
     later: ports.env.later,
     livePreferences,
   };
+  return { input, attach };
+}
+export type MessageInput = ReturnType<typeof useMessageInput>;
+
+/** The conversation in view, or a quiet page when it cannot be shown. */
+export function Content(props: ContentProps & MessageInput) {
+  const { ws, ports, setupPanel } = props;
+  const { route } = ports.env;
   if (!setupPanel && ((ws.unavailable && !ws.target) || ws.signInNeeded))
     return (
       <DropZone add={undefined}>
@@ -140,7 +158,22 @@ export function Content(props: ContentProps) {
         <DockStack>{props.dock}</DockStack>
       </DropZone>
     );
-  return <ConversationContent {...props} input={input} attach={attach} />;
+  return <ConversationContent {...props} />;
+}
+
+/** Stops the typed reply that runs in the conversation in view, if one does. */
+export function useStopMessage({ api }: Ports, { viewed, currentTyped }: Workspace) {
+  const [stopError, setStopError] = useState<string>();
+  const stopMessage =
+    viewed && currentTyped
+      ? () => {
+          setStopError(undefined);
+          void api.cancelMessage(viewed, currentTyped.id).catch(() => {
+            setStopError('The message could not be stopped. Try again.');
+          });
+        }
+      : undefined;
+  return { stopError, stopMessage };
 }
 
 function ConversationContent({
@@ -154,20 +187,11 @@ function ConversationContent({
   input,
   attach,
   textCovered,
-}: ContentProps & {
-  input: ComponentProps<typeof Home>['input'];
-  attach: ComponentProps<typeof DropZone>['add'];
-}) {
-  const { state, call, viewed, currentTyped } = ws;
+  covered,
+}: ContentProps & MessageInput) {
+  const { state, call, viewed } = ws;
   const { here, writable } = callInView(ws, activeConversation);
-  const [stopError, setStopError] = useState<string>();
-  const stopMessage = () => {
-    if (!viewed || !currentTyped) return;
-    setStopError(undefined);
-    void ports.api.cancelMessage(viewed, currentTyped.id).catch(() => {
-      setStopError('The message could not be stopped. Try again.');
-    });
-  };
+  const { stopError, stopMessage } = useStopMessage(ports, ws);
   if (setupPanel) return setupPanel;
   const warning = <CallWarning state={state} keepCall={call.keepCall} />;
   if (!viewed)
@@ -175,7 +199,7 @@ function ConversationContent({
       <>
         {warning}
         <HomeContent
-          {...{ ws, ports, auth, input, attach, dock }}
+          {...{ ws, ports, auth, input, attach, dock, covered }}
           reported={activeConversation !== undefined}
         />
       </>
@@ -209,11 +233,11 @@ function ConversationContent({
         />
       </ArtifactLayer>
       <DockStack>
-        {writable && (
+        {writable && !covered && (
           <Composer
             {...input}
             inCall={here}
-            {...(currentTyped ? { stopMessage } : {})}
+            {...(stopMessage ? { stopMessage } : {})}
             {...(!activeConversation ? { start: () => ws.resume(viewed) } : {})}
           />
         )}
@@ -222,7 +246,7 @@ function ConversationContent({
     </DropZone>
   );
 }
-function CallWarning({
+export function CallWarning({
   state,
   keepCall,
 }: {
@@ -259,6 +283,8 @@ export interface ContentProps {
   setupPanel: ReactNode;
   /** The call buttons, kept next to the field whichever view is open. */
   dock: ReactNode;
+  /** The canvas lies over the conversation and holds the one input row. */
+  covered: boolean;
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.destination?.unavailable)

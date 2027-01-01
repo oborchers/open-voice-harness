@@ -116,7 +116,7 @@ test('a new edition takes the number and place of the old one, and finishing rem
   run({ action: 'move', item: placed.number!, x: 40, y: 20 }, user);
   const where = rect(item(first.id));
   const second = put(next);
-  expect(second.number).toBe(placed.number!);
+  expect(second.number).toBe(placed.number);
   expect(rect(item(second.id))).toEqual(where);
   expect(desk(item(second.id))).toBeDefined();
   expect(documents.get(folder, first.id).number).toBeUndefined();

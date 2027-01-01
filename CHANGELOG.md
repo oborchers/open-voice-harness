@@ -4,11 +4,18 @@
 
 ### Briefings that belong to no conversation
 
-- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. There is no screen for it yet. See [canvas](docs/canvas.md#documents).
+- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).
+
+### Answer what waits for you on the canvas
+
+- With "Canvas preview" on, the new page `/canvas` lists the open questions of the working folder. A phone shows the list and one question full screen, a desktop the list with one question beside it. OVH opens the page when you start the app.
+- Every form can be answered there: one or several options, fields, your own action and an approval with its whole content. "Later" and "Ask back" answer nothing. Once an agent has your approval answer, there is no way back.
+- The call bar stays at the bottom, with a new key "Text" for the input row. A running call and a begun message survive the change of page.
+- An answer that the server did not confirm shows "Not received yet" with "Try again".
 
 ### Decisions that wait for your answer
 
-- With the canvas preview on, agents can put a question that stays until you answer it: a choice, several choices, fields, an approval of exact content, or something only you can do. They use `decision_put`, `decision_read` and `decision_report`, or `/v1/decisions`. There is no screen for it yet.
+- With the canvas preview on, agents can put a question that stays until you answer it: a choice, several choices, fields, an approval of exact content, or something only you can do. They use `decision_put`, `decision_read` and `decision_report`, or `/v1/decisions`.
 - An answer that an agent has read cannot be taken back. An approval holds only for the content that you saw.
 - A new decision tells the agent about similar ones. The comparison runs inside OVH and calls no model. See [canvas](docs/canvas.md).
 
@@ -34,7 +41,7 @@
 
 ### A switch for the canvas preview
 
-- Settings → Advanced has a new switch, "Canvas preview". It is off after a fresh installation and survives a restart. The canvas is not built yet, so switching it on shows nothing.
+- Settings → Advanced has a new switch, "Canvas preview". It is off after a fresh installation and survives a restart.
 - While it is off, the routes under `/canvas`, `/v1/canvas`, `/v1/decisions`, `/v1/documents` and `/v1/sessions` answer 404 with `code: canvas_off`, and no canvas tool exists. The switch itself is `GET` and `PUT /v1/settings/canvas`.
 
 ### Storage for decisions and the canvas

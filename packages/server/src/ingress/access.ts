@@ -138,14 +138,19 @@ function isConversationViewPath(path: string): boolean {
   return /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
 }
 
-/** Pages of the app that a browser address can open directly. */
-function isAppViewPath(path: string): boolean {
-  return isSettingsPath(path) || isConversationViewPath(path);
+/** Views without an ID: the settings pages and the canvas. */
+function isFixedViewPath(path: string): boolean {
+  return isSettingsPath(path) || path === '/canvas';
 }
 
-/** Where sign-in may send the browser back to: settings, or one well-formed conversation ID. */
+/** Pages of the app that a browser address can open directly. */
+function isAppViewPath(path: string): boolean {
+  return isFixedViewPath(path) || isConversationViewPath(path);
+}
+
+/** Where sign-in may send the browser back to: a fixed view, or one well-formed conversation ID. */
 export function isReturnPath(path: string): boolean {
-  if (isSettingsPath(path)) return true;
+  if (isFixedViewPath(path)) return true;
   if (!isConversationViewPath(path)) return false;
   try {
     parseId('conv', path.slice(3));
