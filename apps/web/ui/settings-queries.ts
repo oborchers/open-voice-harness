@@ -57,6 +57,12 @@ export const settingsQueries = {
     }),
   textModel: (api: Api, id: string | undefined) =>
     setting(['conversation', id, 'text-model'], () => api.conversationTextModel(id!)),
+  /**
+   * The same answer, kept apart: the start page reads it for the selected conversation, which
+   * may be the new one before its pending choice is saved.
+   */
+  textFiles: (api: Api, id: string | undefined) =>
+    setting(['conversation', id, 'text-files'], () => api.conversationTextModel(id!)),
 };
 
 /**

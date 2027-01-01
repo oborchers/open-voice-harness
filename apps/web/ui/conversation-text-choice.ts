@@ -19,7 +19,7 @@ export function useConversationTextChoice(
   // Every conversation of the folder shares the voice adapter, so the start page asks the
   // selected one which files the text model reads.
   const shared = viewed ?? selected;
-  const files = useQuery({ ...settingsQueries.textModel(api, shared), enabled: !!shared });
+  const files = useQuery({ ...settingsQueries.textFiles(api, shared), enabled: !!shared });
   useEffect(() => {
     if (!viewed) return;
     setPending(null);
