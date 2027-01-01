@@ -24,6 +24,9 @@ import { callFileTool, fileToolName } from './mcp-files';
 import type { ClientFiles } from './file-client';
 import type { ControlCall } from './call-api';
 import { parseCallControlInput } from '@ovh/core';
+import type { DecisionDesk } from './decision-api';
+import { callDecisionTool, decisionToolName } from './mcp-decisions';
+import { decisionTools } from './generated/decision-tools';
 import { McpError, complete, requireTasks, taskState, tasksExtension } from './mcp-task';
 
 interface ToolContext {
@@ -54,6 +57,7 @@ export interface SharedTools {
   controlCall?: ControlCall;
   mailbox?: AgentMailbox | undefined;
   canvas?: CanvasGate | undefined;
+  decisions?: DecisionDesk | undefined;
 }
 
 export class McpDispatch {
@@ -105,6 +109,7 @@ export class McpDispatch {
       ...messageTools,
       ...(this.jobs ? agentJobTools : this.agentStatus && !access.remote ? [agentStatusTool] : []),
       ...(this.shared.mailbox ? mailboxTools : []),
+      ...(this.shared.decisions ? decisionTools : []),
       ...(access.loopback
         ? (this.http?.definitions().map((tool) => ({
             name: tool.name,
@@ -177,6 +182,7 @@ export class McpDispatch {
   private callShared(name: unknown, params: Record<string, unknown>, context: ToolContext) {
     if (artifactToolName(name)) return this.callArtifact(params, context);
     if (fileToolName(name)) return this.callFile(params, context);
+    if (decisionToolName(name)) return this.callDecision(params, context);
     if (name === 'call_control') return this.controlCall(params);
     return this.callMailbox(name, params, context);
   }
@@ -211,6 +217,14 @@ export class McpDispatch {
       sender: this.author(context),
       key: context.key,
       host: context.host ?? '',
+    });
+  }
+  private callDecision(params: Record<string, unknown>, context: ToolContext) {
+    if (!this.shared.decisions) throw new McpError(-32602, 'Unknown tool');
+    return callDecisionTool(this.shared.decisions, params, {
+      author: this.author(context),
+      signal: context.signal,
+      valid: () => context.access.valid?.() !== false,
     });
   }
   private author(context: ToolContext) {

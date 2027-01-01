@@ -2,6 +2,8 @@ import type { Store } from '@ovh/core';
 import { AttachmentFiles } from '../../platform/attachments';
 import { MessageMcp } from '../../ingress/mcp';
 import { mcpTransport } from '../../platform/mcp-transport';
+import { scheduler } from '../../platform/provider';
+import { decisionDesk } from '../../ingress/decision-api';
 import type { AgentJobs } from '../../ingress/mcp-jobs';
 import type { AgentMailbox } from '../../ingress/mailbox-api';
 import type { configuration } from '../configuration';
@@ -41,6 +43,7 @@ export function createOwnedRuntime(
         artifacts,
         files,
         canvas: ports.canvas,
+        decisions: decisionDesk(store, loaded.cwd, ports.liveScheduler ?? scheduler),
         controlCall: (action) => voice.audio.controlCall(action),
       },
     );

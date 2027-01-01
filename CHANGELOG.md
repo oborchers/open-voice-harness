@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Decisions that wait for your answer
+
+- With the canvas preview on, agents can put a question that stays until you answer it: a choice, several choices, fields, an approval of exact content, or something only you can do. They use `decision_put`, `decision_read` and `decision_report`, or `/v1/decisions`. There is no screen for it yet.
+- An answer that an agent has read cannot be taken back. An approval holds only for the content that you saw.
+- A new decision tells the agent about similar ones. The comparison runs inside OVH and calls no model. See [canvas](docs/canvas.md).
+
 ### Neutral colours
 
 - The interface is now plain grey in light and dark instead of green. The main button is black, or white in the dark. Blue marks what is selected, running or just changed, red errors and ending a call. The logo in the app is black and white.

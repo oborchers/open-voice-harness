@@ -17,6 +17,10 @@ const routes = [
   ['POST', '/v1/canvas/commands'],
   ['GET', '/v1/decisions'],
   ['POST', '/v1/decisions'],
+  ['GET', '/v1/decisions/entries'],
+  ['GET', '/v1/decisions/dec_00000000000000000000000001'],
+  ['POST', '/v1/decisions/dec_00000000000000000000000001/answer'],
+  ['POST', '/v1/decisions/dec_00000000000000000000000001/report'],
   ['POST', '/v1/documents'],
   ['POST', '/v1/sessions/report'],
 ] as const;
