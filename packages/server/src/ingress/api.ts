@@ -10,6 +10,7 @@ import { acceptAgentEvent, jobsRoute } from './agent-job-routes';
 import { messagesRoute } from './message-routes';
 import { inboxApi } from './inbox-api';
 import { artifactApi } from './artifact-api';
+import { decisionApi, decisionDesk } from './decision-api';
 import { fileApi, transferApi } from './file-api';
 import { localOperatorRequest } from './security';
 import { oauthRoute, operationFor, type Operation } from './access';
@@ -123,9 +124,14 @@ function viewApi(options: ApiOptions, folder: string) {
     : undefined;
   const artifacts = artifactApi(options.store, folder, options.artifacts);
   const files = fileApi(options.files);
+  const decisions = decisionApi(
+    decisionDesk(options.store, folder, options.eventScheduler),
+    (request) => operatorRequest(request, options),
+  );
   return async (request: Request, identity: RequestIdentity, valid: () => boolean) =>
     (await inbox?.(request, valid)) ??
     (await files(request, identity, valid)) ??
+    (await decisions(request, identity, valid)) ??
     (await callAction(request, options.controlCall, identity)) ??
     artifacts(request, identity, valid);
 }

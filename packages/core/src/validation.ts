@@ -253,6 +253,14 @@ export const parseArtifactChange = (value: unknown) =>
   assertValid(validators.ArtifactChange, value, 'artifact change');
 export const parseArtifactLookup = (value: unknown) =>
   assertValid(validators.McpArtifactLookup, value, 'artifact lookup');
+export const parseDecisionPut = (value: unknown) =>
+  assertValid(validators.DecisionPut, value, 'decision');
+export const parseDecisionAnswer = (value: unknown) =>
+  assertValid(validators.DecisionAnswer, value, 'decision answer');
+export const parseDecisionReport = (value: unknown) =>
+  assertValid(validators.DecisionReport, value, 'decision report');
+export const parseDecisionRead = (value: unknown) =>
+  assertValid(validators.DecisionRead, value, 'decision lookup');
 export const parseArtifactRead = (value: unknown) =>
   assertValid(validators.McpArtifactRead, value, 'artifact lookup');
 

@@ -1,15 +1,15 @@
+import type { Decision } from '@ovh/core/contracts';
 import type { Ref } from 'react';
 import type { Ports } from '../hooks';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
 import { Refs } from './refs';
 import { answerWords, overdue, referenced, senderName, stamp, standing } from './model';
-import type { Shown } from './model';
 
 type Series = { title: string; at: number; of: number } | undefined;
 
 /** Who asks, about what, and until when. */
-function Facts({ decision, series, now }: { decision: Shown; series: Series; now: number }) {
+function Facts({ decision, series, now }: { decision: Decision; series: Series; now: number }) {
   const { topic, deadline } = decision.content;
   const late = overdue(decision, now);
   return (
@@ -31,7 +31,7 @@ function Facts({ decision, series, now }: { decision: Shown; series: Series; now
 }
 
 /** Where the question stands and what came back from its sender. */
-function Standing({ decision, now }: { decision: Shown; now: number }) {
+function Standing({ decision, now }: { decision: Decision; now: number }) {
   const state = standing(decision, now);
   const words = answerWords(decision);
   const { report } = decision;
@@ -65,7 +65,7 @@ export function Card({
   open,
 }: {
   ports: Ports;
-  decision: Shown;
+  decision: Decision;
   series: Series;
   now: number;
   inCall: boolean;

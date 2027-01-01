@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Decision } from '@ovh/core/contracts';
-import type { UserAnswer } from '../../platform/api-canvas';
+import type { Decision, DecisionAnswer } from '@ovh/core/contracts';
 import type { Ports } from '../hooks';
-import type { Shown } from './model';
 
 const decisionsKey = ['decisions'] as const;
 
@@ -19,9 +17,9 @@ export function useDecisions({ api }: Ports, enabled: boolean) {
 /** The selected decision, also after it left the list because it was carried out or closed. */
 export function useSelectedDecision(
   { api }: Ports,
-  listed: Shown[] | undefined,
+  listed: Decision[] | undefined,
   id: string | undefined,
-): Shown | undefined {
+): Decision | undefined {
   const found = listed?.find((decision) => decision.id === id);
   const single = useQuery({
     queryKey: [...decisionsKey, id],
@@ -42,10 +40,10 @@ export interface Draft {
 }
 const emptyDraft: Draft = { note: '', question: '', picked: [], values: {} };
 
-export type Answering = Omit<UserAnswer, 'request_id' | 'revision'>;
+export type Answering = Omit<DecisionAnswer, 'request_id' | 'revision'>;
 
 interface Outgoing {
-  answer: UserAnswer;
+  answer: DecisionAnswer;
   /** The server did not confirm it. Trying again sends the same answer under the same key. */
   lost: boolean;
 }
@@ -69,7 +67,7 @@ export function useAnswers({ api, env }: Ports) {
     );
 
   /** True when the server took the answer. */
-  async function deliver(id: string, answer: UserAnswer): Promise<boolean> {
+  async function deliver(id: string, answer: DecisionAnswer): Promise<boolean> {
     setOutgoing((all) => ({ ...all, [id]: { answer, lost: false } }));
     setRefused((all) => without(all, id));
     try {

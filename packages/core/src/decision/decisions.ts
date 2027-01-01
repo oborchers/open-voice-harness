@@ -1,0 +1,92 @@
+import {
+  InputError,
+  type Decision,
+  type DecisionAnswer,
+  type DecisionEntries,
+  type DecisionList,
+  type DecisionPut,
+  type DecisionPutResult,
+  type DecisionReport,
+  type DecisionState,
+} from '../contracts';
+import { answerDecision } from './answer';
+import { DecisionStorage, publicEntry, type Author, type DecisionPorts, type Reader } from './base';
+import { putDecision } from './put';
+import type { StoredEntry } from './records';
+import { reportDecision } from './report';
+
+/** Entries and decisions are read in packets of this size. */
+const page = 100;
+
+export interface EntryQuery {
+  after?: number | undefined;
+  reply_to?: string | undefined;
+}
+
+/** The decisions of working folders: asked by senders, answered only by the user. */
+export class Decisions {
+  private readonly storage: DecisionStorage;
+  constructor(ports: DecisionPorts) {
+    this.storage = new DecisionStorage(ports);
+  }
+  put(folder: string, input: DecisionPut, author: Author): DecisionPutResult {
+    return putDecision(this.storage, folder, input, author);
+  }
+  answer(folder: string, id: string, input: DecisionAnswer): Decision {
+    return answerDecision(this.storage, folder, id, input);
+  }
+  report(folder: string, id: string, input: DecisionReport, author: Author): Decision {
+    return reportDecision(this.storage, folder, id, input, author);
+  }
+  get(folder: string, id: string, reader: Reader = {}): Decision {
+    const { storage } = this;
+    return storage.ports.transaction(() => {
+      const row = storage.require(folder, id, reader.principal);
+      const { answer } = row.value;
+      const entry = answer === undefined ? undefined : storage.records.entry(answer);
+      const sends = reader.principal !== undefined && entry;
+      return storage.view(sends ? storage.release(row, [entry]) : row);
+    });
+  }
+  /** The log after a seq. Reading it as an agent sends the answers on. */
+  entries(folder: string, query: EntryQuery, reader: Reader = {}): DecisionEntries {
+    const { storage } = this;
+    const after = query.after ?? 0;
+    return storage.ports.transaction(() => {
+      const found = storage.records.entries(folder, {
+        after,
+        replyTo: query.reply_to,
+        principal: reader.principal,
+        limit: page + 1,
+      });
+      const entries = found.slice(0, page);
+      if (reader.principal !== undefined) this.send(folder, entries);
+      return {
+        entries: entries.map(publicEntry),
+        after: entries.at(-1)?.seq ?? after,
+        more: found.length > page,
+      };
+    });
+  }
+  private send(folder: string, entries: StoredEntry[]): void {
+    for (const id of new Set(entries.map((entry) => entry.decision_id)))
+      this.storage.release(
+        this.storage.require(folder, id),
+        entries.filter((entry) => entry.decision_id === id),
+      );
+  }
+  /** Every decision of the folder for the user, newest first. */
+  list(folder: string, states: DecisionState[] = [], cursor?: string): DecisionList {
+    const before = cursor === undefined ? Number.MAX_SAFE_INTEGER : Number(cursor);
+    if (!Number.isSafeInteger(before) || before < 1) throw new InputError('Invalid cursor');
+    const { storage } = this;
+    return storage.ports.transaction(() => {
+      const found = storage.records.page(folder, states, before, page + 1);
+      const shown = found.slice(0, page);
+      return {
+        decisions: shown.map(({ decision }) => storage.view(decision)),
+        ...(found.length > page ? { next: String(shown.at(-1)!.cursor) } : {}),
+      };
+    });
+  }
+}

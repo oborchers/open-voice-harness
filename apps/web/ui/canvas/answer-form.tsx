@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import type { DecisionOption } from '@ovh/core/contracts';
+import type { Decision, DecisionOption } from '@ovh/core/contracts';
 import { Button } from '../button';
-import type { Shown } from './model';
 import type { Answering, Draft } from './use-decisions';
 
 export interface FormProps {
-  decision: Shown;
+  decision: Decision;
   draft: Draft;
   write: (draft: Draft) => void;
   send: (answer: Answering) => void;

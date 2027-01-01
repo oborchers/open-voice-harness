@@ -1,9 +1,10 @@
+import type { Decision } from '@ovh/core/contracts';
 import type { ReactNode } from 'react';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { Skeleton } from '../skeleton';
 import { needsAnswer, overdue, senderName, stamp, standing } from './model';
-import type { Lists, Row, Shown } from './model';
+import type { Lists, Row } from './model';
 
 /** The one line under a title: who asks, about what, and what is pressing or already done. */
 function meta({ members }: Row, now: number): { text: string; late: boolean } {
@@ -20,7 +21,7 @@ function meta({ members }: Row, now: number): { text: string; late: boolean } {
 
 interface Picking {
   selected: string | undefined;
-  choose: (decision: Shown) => void;
+  choose: (decision: Decision) => void;
   now: number;
 }
 

@@ -1,3 +1,4 @@
+import type { Decision } from '@ovh/core/contracts';
 import { PanelLeft } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { fitVisualViewport } from '../../platform/visual-viewport';
@@ -7,7 +8,6 @@ import type { Ports } from '../hooks';
 import { useLayer } from '../layers';
 import { Detail } from './detail';
 import { following, lists, walk } from './model';
-import type { Shown } from './model';
 import { DecisionList } from './list';
 import { useDecisions, useSelectedDecision, type Answers } from './use-decisions';
 
@@ -83,7 +83,7 @@ export function CanvasView(props: CanvasViewProps) {
   const covering = narrow && !!decision;
   const back = () => choose(undefined);
   useLayer(back, covering);
-  const detail = (shown: Shown) => (
+  const detail = (shown: Decision) => (
     <Detail
       key={shown.id}
       ports={ports}

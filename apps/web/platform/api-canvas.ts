@@ -1,16 +1,6 @@
 import type { Artifact, Decision, DecisionAnswer, DecisionList } from '@ovh/core/contracts';
 import { ApiError, failure } from './api-http';
 
-/**
- * An answer as the browser sends it. An approval also says how and when its content was shown.
- * These three fields come to the wire types with the decision routes.
- */
-export type UserAnswer = DecisionAnswer & {
-  shown_by?: 'screen';
-  shown_revision?: number;
-  shown_at?: string;
-};
-
 /** What the server made of an answer that it received. A lost answer throws instead. */
 type AnswerOutcome =
   { accepted: true; decision: Decision } | { accepted: false; reason: string; decision?: Decision };
@@ -24,7 +14,7 @@ export interface CanvasApi {
   /** Every listed decision of the working folder, all pages read. */
   decisions(): Promise<Decision[]>;
   decision(id: string): Promise<Decision>;
-  answerDecision(id: string, answer: UserAnswer): Promise<AnswerOutcome>;
+  answerDecision(id: string, answer: DecisionAnswer): Promise<AnswerOutcome>;
   /** An artifact that a decision points to, read without opening or marking it. */
   referencedArtifact(id: string): Promise<Artifact>;
 }

@@ -1,3 +1,4 @@
+import type { Decision } from '@ovh/core/contracts';
 import { ChevronLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../button';
@@ -6,14 +7,13 @@ import { Controls } from './answers';
 import { Card } from './card';
 import { inSeries, neighbours, referenced } from './model';
 import { useReferencesReady } from './refs';
-import type { Shown } from './model';
 import type { Answering, Answers } from './use-decisions';
 
 export interface DetailProps {
   ports: Ports;
   /** The decision as the server has it now. */
-  decision: Shown;
-  all: Shown[];
+  decision: Decision;
+  all: Decision[];
   /** The open decisions in the order they are walked through. */
   order: string[];
   answers: Answers;
@@ -34,7 +34,7 @@ export interface DetailProps {
  * The shown question stays as it was until the user asks for the new version, so that nothing
  * changes under a finger and an answer always names what was read.
  */
-function useShownVersion(ports: Ports, decision: Shown) {
+function useShownVersion(ports: Ports, decision: Decision) {
   const { env } = ports;
   const [held, setHeld] = useState(decision);
   // When this version was first on a visible page with all it points to. An approval names it.

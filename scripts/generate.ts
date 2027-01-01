@@ -32,6 +32,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-message-tools': Record<string, { input: string; description: string }>;
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mailbox-tools': Record<string, { input: string; description: string }>;
+  'x-decision-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
   'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
@@ -155,6 +156,24 @@ await output(
     {
       ...(await resolveConfig('packages/server/src/ingress/generated/message-tools.ts')),
       filepath: 'packages/server/src/ingress/generated/message-tools.ts',
+    },
+  ),
+);
+await output(
+  'packages/server/src/ingress/generated/decision-tools.ts',
+  await format(
+    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const decisionTools = ' +
+      JSON.stringify(
+        Object.entries(schema['x-decision-tools']).map(([name, entry]) => ({
+          name,
+          description: entry.description,
+          inputSchema: messageSchema(schema.$defs[entry.input]),
+        })),
+      ) +
+      ';\n',
+    {
+      ...(await resolveConfig('packages/server/src/ingress/generated/decision-tools.ts')),
+      filepath: 'packages/server/src/ingress/generated/decision-tools.ts',
     },
   ),
 );

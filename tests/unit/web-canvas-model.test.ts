@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import * as model from '../../apps/web/ui/canvas/model';
 import { decision } from './web-canvas-fixtures';
+import type { Decision } from '@ovh/core/contracts';
 
 const now = Date.parse('2027-01-01T12:00:00.000Z');
 const series = (position?: number) => ({
@@ -67,7 +68,7 @@ test('a passed deadline is overdue while the question is open', () => {
 });
 
 test('one line says where a decision stands', () => {
-  const stands = (extra: Partial<Record<keyof model.Shown, unknown>>) =>
+  const stands = (extra: Partial<Record<keyof Decision, unknown>>) =>
     model.standing(decision(1, {}, extra), now);
   expect(stands({})).toBeUndefined();
   expect(stands({ state: 'clarifying' })).toBe('You asked back. Waiting for a reply.');

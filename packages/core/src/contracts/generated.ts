@@ -8564,11 +8564,15 @@ export interface DecisionPut {
    */
   topic?: Topic;
   /**
+   * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
+   */
+  area?: string;
+  /**
    * What the user needs to know to answer. Omit without more to say.
    */
   context?: string;
   /**
-   * The options to choose from, for choice, multiple, approval and action. Omit otherwise.
+   * The options to choose from. Required for choice, multiple and approval, where approval needs at least two, such as send and do not send. Optional for action. Omit for fields.
    *
    * @minItems 1
    * @maxItems 20
@@ -8790,7 +8794,7 @@ export interface DecisionPut {
         DecisionOption
       ];
   /**
-   * The fields to fill in, for the form fields. Omit otherwise.
+   * The fields to fill in. Required for the form fields. Omit otherwise.
    *
    * @minItems 1
    */
@@ -8943,6 +8947,10 @@ export interface Decision {
    */
   fingerprint?: string;
   /**
+   * An agent has read an answer to this version, so it can no longer be taken back, only changed.
+   */
+  passed_on?: boolean;
+  /**
    * The user put it off until then.
    */
   snoozed_until?: string;
@@ -8981,11 +8989,15 @@ export interface DecisionPut1 {
    */
   topic?: Topic;
   /**
+   * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
+   */
+  area?: string;
+  /**
    * What the user needs to know to answer. Omit without more to say.
    */
   context?: string;
   /**
-   * The options to choose from, for choice, multiple, approval and action. Omit otherwise.
+   * The options to choose from. Required for choice, multiple and approval, where approval needs at least two, such as send and do not send. Optional for action. Omit for fields.
    *
    * @minItems 1
    * @maxItems 20
@@ -9207,7 +9219,7 @@ export interface DecisionPut1 {
         DecisionOption
       ];
   /**
-   * The fields to fill in, for the form fields. Omit otherwise.
+   * The fields to fill in. Required for the form fields. Omit otherwise.
    *
    * @minItems 1
    */
@@ -9304,6 +9316,16 @@ export interface DecisionEntry {
   answered_at?: string;
   fingerprint?: string;
   /**
+   * On an approval: how the user knew the content.
+   */
+  shown_by?: "screen" | "read_aloud";
+  shown_revision?: number;
+  shown_at?: string;
+  /**
+   * On a changed answer: seq of the earlier answer that the sender read. Nothing that was done is undone by it.
+   */
+  replaces?: number;
+  /**
    * On a report: seq of the answer it is about.
    */
   entry?: number;
@@ -9321,6 +9343,53 @@ export interface DecisionList {
   next?: string;
 }
 /**
+ * A decision whose wording is close to the new one.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionSimilar".
+ */
+export interface DecisionSimilar {
+  id: DecisionId;
+  key: string;
+  sender: string;
+  question: string;
+  state: DecisionState;
+  /**
+   * The words or chosen options of the answer, if it has one.
+   */
+  answer?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionTopic".
+ */
+export interface DecisionTopic {
+  topic: string;
+  /**
+   * The area last used with this topic.
+   */
+  area?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionPutResult".
+ */
+export interface DecisionPutResult {
+  decision: Decision;
+  /**
+   * At most three, only on a new decision: close ones that are open or were answered in the last seven days. Nothing is merged or refused.
+   */
+  similar?: DecisionSimilar[];
+  /**
+   * What you can do about the similar ones.
+   */
+  hint?: string;
+  /**
+   * At most ten topics in use in the working folder, the closest name first.
+   */
+  topics: DecisionTopic[];
+}
+/**
  * Only the user answers.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -9332,7 +9401,7 @@ export interface DecisionAnswer {
    */
   revision: number;
   /**
-   * question asks back, later puts it off, revoke takes an answer back.
+   * question asks back, later puts it off, revoke takes back the current one: an answer only while no sender has read it, a question or a later also after.
    */
   kind: "answer" | "question" | "later" | "revoke";
   /**
@@ -9358,6 +9427,18 @@ export interface DecisionAnswer {
    */
   fingerprint?: string;
   /**
+   * Required on an approval: how the user knew the content. screen only when this version was open on a visible page.
+   */
+  shown_by?: "screen" | "read_aloud";
+  /**
+   * Required on an approval: the version that was shown.
+   */
+  shown_revision?: number;
+  /**
+   * Required on an approval: when it was shown.
+   */
+  shown_at?: string;
+  /**
    * Unique value of this answer. Repeat it only to retry the same answer.
    */
   request_id: ClientRequestKey;
@@ -9368,7 +9449,7 @@ export interface DecisionAnswer {
  */
 export interface DecisionReport {
   /**
-   * The decision. Omit over REST, where the path names it.
+   * The decision. Required over MCP. Omit over REST, where the path names it.
    */
   id?: DecisionId;
   /**
@@ -9461,6 +9542,16 @@ export interface DecisionEntry1 {
   answered_at?: string;
   fingerprint?: string;
   /**
+   * On an approval: how the user knew the content.
+   */
+  shown_by?: "screen" | "read_aloud";
+  shown_revision?: number;
+  shown_at?: string;
+  /**
+   * On a changed answer: seq of the earlier answer that the sender read. Nothing that was done is undone by it.
+   */
+  replaces?: number;
+  /**
    * On a report: seq of the answer it is about.
    */
   entry?: number;
@@ -9508,6 +9599,10 @@ export interface Decision1 {
    * Of everything that an approval covers. An approving answer names it.
    */
   fingerprint?: string;
+  /**
+   * An agent has read an answer to this version, so it can no longer be taken back, only changed.
+   */
+  passed_on?: boolean;
   /**
    * The user put it off until then.
    */

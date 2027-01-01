@@ -1,14 +1,11 @@
 import type { Decision, DecisionOption, DecisionState } from '@ovh/core/contracts';
 
-/** `passed_on`: a sender has read the current answer, so it cannot be cancelled any more. */
-export type Shown = Decision & { passed_on?: boolean };
-
 /** One row of the list: a single decision, or all decisions of one series and edition. */
 export interface Row {
   key: string;
   title: string;
   /** Oldest first, a series in the order of its positions. */
-  members: Shown[];
+  members: Decision[];
 }
 
 export interface Lists {
@@ -21,34 +18,34 @@ export interface Lists {
 const waiting: ReadonlySet<DecisionState> = new Set(['open', 'clarifying']);
 const sent: ReadonlySet<DecisionState> = new Set(['submitted', 'answered', 'failed']);
 
-function putOff(decision: Shown, now: number): boolean {
+function putOff(decision: Decision, now: number): boolean {
   if (decision.state !== 'open' || decision.answer?.kind !== 'later') return false;
   const until = decision.snoozed_until;
   return until === undefined || Date.parse(until) > now;
 }
 
-export function needsAnswer(decision: Shown, now: number): boolean {
+export function needsAnswer(decision: Decision, now: number): boolean {
   return waiting.has(decision.state) && !putOff(decision, now);
 }
 
-export function overdue(decision: Shown, now: number): boolean {
+export function overdue(decision: Decision, now: number): boolean {
   const { deadline } = decision.content;
   return !!deadline && waiting.has(decision.state) && Date.parse(deadline) < now;
 }
 
-const seriesKey = ({ content }: Shown) =>
+const seriesKey = ({ content }: Decision) =>
   content.series ? `series:${content.series.key}/${content.series.edition}` : undefined;
 
-const senderName = ({ content, principal }: Shown) => content.sender ?? principal;
+const senderName = ({ content, principal }: Decision) => content.sender ?? principal;
 export { senderName };
 
-const age = (a: Shown, b: Shown) =>
+const age = (a: Decision, b: Decision) =>
   a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
-const place = (a: Shown, b: Shown) =>
+const place = (a: Decision, b: Decision) =>
   (a.content.series?.position ?? Infinity) - (b.content.series?.position ?? Infinity) || age(a, b);
 
-function rows(decisions: Shown[]): Row[] {
-  const byKey = new Map<string, Shown[]>();
+function rows(decisions: Decision[]): Row[] {
+  const byKey = new Map<string, Decision[]>();
   for (const decision of [...decisions].sort(age)) {
     const key = seriesKey(decision) ?? decision.id;
     byKey.set(key, [...(byKey.get(key) ?? []), decision]);
@@ -65,7 +62,7 @@ function rows(decisions: Shown[]): Row[] {
   return list.sort((a, b) => order.indexOf(group(a)) - order.indexOf(group(b)));
 }
 
-export function lists(decisions: Shown[], now: number): Lists {
+export function lists(decisions: Decision[], now: number): Lists {
   return {
     toDecide: rows(decisions.filter((decision) => needsAnswer(decision, now))),
     later: rows(decisions.filter((decision) => putOff(decision, now))),
@@ -91,7 +88,7 @@ export function neighbours(order: string[], id: string) {
 }
 
 /** Where a decision stands in its series, counted over all members that are listed. */
-export function inSeries(decisions: Shown[], decision: Shown) {
+export function inSeries(decisions: Decision[], decision: Decision) {
   const key = seriesKey(decision);
   if (!key) return undefined;
   const members = decisions.filter((other) => seriesKey(other) === key).sort(place);
@@ -111,7 +108,7 @@ const stamp = (iso: string) =>
   });
 export { stamp };
 
-const chosen = (decision: Shown) => {
+const chosen = (decision: Decision) => {
   const { option_ids = [] } = decision.answer ?? {};
   return option_ids
     .map((id) => {
@@ -122,7 +119,7 @@ const chosen = (decision: Shown) => {
 };
 
 /** What the user answered, in one line. */
-export function answerWords(decision: Shown): string | undefined {
+export function answerWords(decision: Decision): string | undefined {
   const { answer } = decision;
   if (!answer) return undefined;
   const values = Object.entries(answer.values ?? {}).map(([id, value]) => {
@@ -132,14 +129,14 @@ export function answerWords(decision: Shown): string | undefined {
   return [chosen(decision), ...values, answer.text].filter(Boolean).join(', ') || 'Done';
 }
 
-const closed = (decision: Shown) => {
+const closed = (decision: Decision) => {
   if (decision.closed_reason === 'answered_elsewhere')
     return `Answered in chat, according to ${senderName(decision)}`;
   if (decision.closed_reason === 'superseded') return 'Replaced by a newer question';
   return `Withdrawn by ${senderName(decision)}`;
 };
 
-const states: Record<DecisionState, (decision: Shown) => string | undefined> = {
+const states: Record<DecisionState, (decision: Decision) => string | undefined> = {
   open: () => undefined,
   clarifying: () => 'You asked back. Waiting for a reply.',
   submitted: () => 'Sent, waiting for confirmation',
@@ -174,7 +171,7 @@ export interface Reference {
 const artifactIds = /\bart_[0-9A-HJKMNP-TV-Z]{26}\b/g;
 
 /** Everything a question points to: its references, its options and what an approved text names. */
-export function referenced({ refs = [], approval, ...content }: Shown['content']): Reference[] {
+export function referenced({ refs = [], approval, ...content }: Decision['content']): Reference[] {
   const options: readonly DecisionOption[] = content.options ?? [];
   const named: readonly string[] = approval?.text.match(artifactIds) ?? [];
   const ids = [...options.flatMap(({ ref }) => (ref ? [ref] : [])), ...refs, ...named];
@@ -188,7 +185,7 @@ export function referenced({ refs = [], approval, ...content }: Shown['content']
 }
 
 /** The one line that says where a decision stands. A new open question has none. */
-export function standing(decision: Shown, now: number): string | undefined {
+export function standing(decision: Decision, now: number): string | undefined {
   if (!putOff(decision, now)) return states[decision.state](decision);
   const until = decision.snoozed_until;
   return until ? `Put off until ${stamp(until)}` : 'Put off';
