@@ -2,6 +2,7 @@
 import { catalogNames, replacementServers, workingServers } from './catalog';
 import { heardName, type ProbeCase } from './cases';
 import { evaluate, reading, type Observation, type Verdict } from './evaluate';
+import { seedPast } from './past';
 import type { Effect } from './mcp-server';
 import type { ProviderId } from './providers';
 import { runCall, type CallRecord, type CallRequest } from './session';
@@ -42,13 +43,14 @@ export function sinceOpening(first: Effect[], all: Effect[]) {
 }
 
 export async function runOnce(request: RunRequest): Promise<RunResult> {
-  const { opening } = request.probe;
+  const { opening, past } = request.probe;
   let first: Effect[] = [];
   const { turns, ...call } = await runCall(request, {
     servers: opening ? workingServers : replacementServers,
     ...(request.probe.kind === 'skill' ? { skills: probeSkills } : {}),
     turns: opening ? 2 : 1,
     zone: request.probe.zone,
+    ...(past ? { prepare: (runtime, folder) => seedPast(runtime, folder, past) } : {}),
     async talk(caller) {
       if (opening) {
         await caller.say(opening);

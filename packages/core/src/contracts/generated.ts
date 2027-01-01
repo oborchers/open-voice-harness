@@ -4149,6 +4149,28 @@ export interface AnswerInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RecallInput".
+ */
+export interface RecallInput {
+  /**
+   * Three to five search words for the subject, in the language it was talked about. Add synonyms and compound words, such as Messestand, Messe, Stand, Ausstellung. Single words, not a sentence.
+   */
+  words: string[];
+  /**
+   * First day to search, as YYYY-MM-DD. Omit when the caller named no time.
+   */
+  from?: string;
+  /**
+   * Last day to search, as YYYY-MM-DD, included. Omit when the caller named no time.
+   */
+  to?: string;
+  /**
+   * nextOffset of the previous result, for more sections. Omit for the first page.
+   */
+  offset?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "StatusInput".
  */
 export interface StatusInput {

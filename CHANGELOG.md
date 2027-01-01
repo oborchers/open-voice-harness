@@ -7,9 +7,15 @@
 - With the canvas preview on, a sender reads and arranges the canvas with the MCP tool `canvas`, or with `GET /v1/canvas` and `POST /v1/canvas/commands`. Both take the same command. A retry with the same `Idempotency-Key` never acts twice. No screen shows the canvas yet.
 - A new artifact waits in the inbox of the canvas with a number. A change of an artifact on the canvas sends `canvas.changed`.
 
+### Ask what you talked about before
+
+- In a call or in a typed message you can now ask what you discussed or wrote earlier, such as "What did we say about the trade fair stand?". The model searches the earlier conversations and shown texts of the working folder with the new tool `recall`, by a few words and optionally a time span. When nothing fits, it should say so. Files, task results and notices are not searched; the inbox stays with `status`.
+- The index stays in memory and is built again after a restart. Nothing new is stored, and no database step is needed.
+- An installation with its own `profile.tools.enabled` list needs `recall` in it. Adding an agent in Settings adds it with the other tools.
+
 ### Windows of the canvas
 
-- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses it yet.
+- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice.
 - What a sender brings without being asked waits in the inbox. Only `open` lays it into a gap, and no automatic placement covers another window.
 - The canvas wire types gain `fit` for `resize` (the measured height of the content), `others` for `shelve`, and `sender`, `where`, `size`, `covered_by` and `selected` for an item of `list`.
 
@@ -20,7 +26,7 @@
 
 ### Storage for decisions and the canvas
 
-- The database gains the tables and events for the coming canvas. Nothing of it shows yet, and no route or tool uses it.
+- The database gains the tables and events for the coming canvas. No screen shows it yet.
 - **The first start upgrades the database and older versions cannot open it afterwards.** OVH saves a copy in `<database>.backups` first. To go back, stop OVH and restore that copy.
 
 ### A typed question in a call uses no needless tool

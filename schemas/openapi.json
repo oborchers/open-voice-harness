@@ -19129,6 +19129,38 @@
           "id"
         ]
       },
+      "RecallInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "description": "Three to five search words for the subject, in the language it was talked about. Add synonyms and compound words, such as Messestand, Messe, Stand, Ausstellung. Single words, not a sentence."
+          },
+          "from": {
+            "type": "string",
+            "description": "First day to search, as YYYY-MM-DD. Omit when the caller named no time."
+          },
+          "to": {
+            "type": "string",
+            "description": "Last day to search, as YYYY-MM-DD, included. Omit when the caller named no time."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "nextOffset of the previous result, for more sections. Omit for the first page."
+          }
+        },
+        "required": [
+          "words"
+        ]
+      },
       "StatusInput": {
         "type": "object",
         "additionalProperties": false,
