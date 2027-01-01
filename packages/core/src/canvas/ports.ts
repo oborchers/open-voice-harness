@@ -1,0 +1,34 @@
+import type {
+  CanvasItem,
+  Clock,
+  DatabasePort,
+  FolderEvent,
+  Identity,
+  JsonValue,
+} from '../contracts';
+
+/** What an item shows, as far as a model needs it to name it. */
+export interface CanvasSubject {
+  kind: CanvasItem['kind'];
+  title: string;
+  sender?: string | undefined;
+}
+
+export interface CanvasPorts {
+  db: DatabasePort;
+  clock: Clock;
+  ids: Identity;
+  transaction<T>(work: () => T): T;
+  mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T;
+  announce(folder: string, type: FolderEvent['type'], refs: string[], data: JsonValue): void;
+  /** Nothing for a reference that names nothing in this folder. */
+  subject(folder: string, ref: string): CanvasSubject | undefined;
+  /** When the running call of the folder began. A number freed since then is not given again. */
+  callSince(folder: string): string | undefined;
+}
+
+/** Who gives a command: the authenticated sender, and whether it is the user at a screen or voice. */
+export interface CanvasCaller {
+  principal: string;
+  user: boolean;
+}
