@@ -682,6 +682,50 @@ test('a line of the overview makes its part the stack and never moves to another
   expect(title()).toBe('Question 1?');
 });
 
+test('a late confirmation leaves the part that was chosen meanwhile', async () => {
+  const sent = { state: 'answered', answer: { seq: 1, kind: 'answer', option_ids: ['A'] } };
+  const value = app(
+    [
+      decision(1, { area: 'Business', topic: 'Fair' }),
+      decision(2, { area: 'Business', topic: 'Fair' }),
+      decision(3, { area: 'Private' }, sent),
+      decision(4, { area: 'Business', topic: 'News' }),
+      decision(5, { area: 'Business', topic: 'Fair' }),
+    ],
+    false,
+  );
+  let confirm = () => {};
+  value.take = (id) =>
+    new Promise((resolve) => {
+      confirm = () => {
+        const taken = { ...value.decisions.find((one) => one.id === id)!, ...sent } as never;
+        value.decisions = value.decisions.map((one) => (one.id === id ? taken : one));
+        resolve({ accepted: true, decision: taken });
+      };
+    });
+  const arrive = async () => {
+    await act(async () => {
+      confirm();
+      await Promise.resolve();
+    });
+    await settle();
+  };
+  await render(value);
+  await click('AFirst');
+  await click('Private');
+  await arrive();
+  expect(text()).toContain('Private is done.');
+  expect(title()).toBeUndefined();
+
+  // The card belongs to the part that is picked meanwhile, so the next one comes from there.
+  await click('Everything');
+  expect(title()).toBe('Question 2?');
+  await click('AFirst');
+  await click('Fair');
+  await arrive();
+  expect(title()).toBe('Question 5?');
+});
+
 test('a phone picks the part in the full list and opens any question from it', async () => {
   const value = app(sorted);
   await render(value);

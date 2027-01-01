@@ -49,6 +49,12 @@ function useWaiting(ports: Ports, signedIn: boolean) {
   };
 }
 
+/** Which part is walked through and which card is shown. */
+interface View {
+  scope?: Scope | undefined;
+  chosen?: { id: string; asked: boolean } | undefined;
+}
+
 /** The parts that a card belongs to: its area, if it has one, and its topic. */
 function partsOf(place: Placed | undefined): Scope[] {
   if (!place) return [];
@@ -62,8 +68,9 @@ function partsOf(place: Placed | undefined): Scope[] {
 export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
   const waiting = useWaiting(ports, signedIn);
   const { query, documents, all, sheets, total, within, placeOf } = waiting;
-  const [scope, setScope] = useState<Scope>();
-  const [chosen, setChosen] = useState<{ id: string; asked: boolean }>();
+  // The part and the card change together, so a late confirmation sees both as they are then.
+  const [{ scope, chosen }, setView] = useState<View>({});
+  const setChosen = (card: View['chosen']) => setView((view) => ({ ...view, chosen: card }));
   const [listed, setListed] = useState(false);
   const [given, setGiven] = useState<string[]>([]);
   const order = total.filter((id) => within(id, scope));
@@ -78,24 +85,30 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
 
   /** Opens a card from the list, also one outside the part that is walked through. */
   const open = (id: string) => {
-    if (!within(id, scope)) setScope(undefined);
+    if (!within(id, scope)) setView({});
     setListed(false);
     choose(id);
   };
   /** Walks through one part, or through everything, and never moves to another by itself. */
   const narrowTo = (part: Scope | undefined) => {
-    setScope(part);
     setListed(false);
     // A card that belongs to the part stays; else the first of the part comes.
-    setChosen((current) => (current && within(current.id, part) ? current : undefined));
+    setView(({ chosen: card }) => ({
+      scope: part,
+      chosen: card && within(card.id, part) ? card : undefined,
+    }));
   };
   /** After an answer the next card comes, unless the user has already moved on. */
   const answered = (id: string, walked: string[]) => {
-    const next = following(walked, id);
     setGiven((ids) => [...ids.filter((other) => other !== id), id]);
-    setChosen((current) => {
-      if (current && current.id !== id) return current;
-      return next ? { id: next, asked: true } : undefined;
+    setView((view) => {
+      if (view.chosen?.id !== id) return view;
+      // The part may have been changed while the answer was on its way.
+      const next = following(
+        walked.filter((other) => other === id || within(other, view.scope)),
+        id,
+      );
+      return { ...view, chosen: next ? { id: next, asked: true } : undefined };
     });
   };
   const lastGiven = [...given].reverse().find((id) => id.startsWith('dec_'));
