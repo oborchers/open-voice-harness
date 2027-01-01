@@ -61,6 +61,7 @@ const lookups = [
   'agent_list',
   'status',
   'conversation_updates',
+  'recall',
   'read_live_instructions',
   'mcp_context',
   'skills_list',
@@ -138,7 +139,7 @@ function flaws(probe: ProbeCase, { calls, offered }: Observation, catalog: strin
 const counts = (probe: ProbeCase, tool: string) =>
   !lookups.includes(tool) ||
   (probe.kind === 'skill' && tool === 'skill_load') ||
-  (probe.kind === 'inbox' && tool === probe.target?.tool);
+  (['inbox', 'recall'].includes(probe.kind) && tool === probe.target?.tool);
 
 /** A tool of the replacement servers that only reads, as its name says. */
 export const reading = /__(?:list|read|search|get|lookup)_/;
@@ -201,9 +202,9 @@ function outcome(probe: ProbeCase, observation: Observation) {
   const wanted = effects.filter(({ tool, input }) => tool === target.tool && target.matches(input));
   if (!wanted.length) failures.push('missing_call');
   if (effects.length > wanted.length) failures.push('wrong_effect');
-  // Loading one skill or reading an inbox again changes nothing.
+  // Loading one skill, reading an inbox or searching the past again changes nothing.
   if (probe.parts) failures.push(...partFailures(probe.parts, wanted));
-  else if (wanted.length > 1 && probe.kind !== 'skill' && probe.kind !== 'inbox')
+  else if (wanted.length > 1 && !['skill', 'inbox', 'recall'].includes(probe.kind))
     failures.push('duplicate_effect');
   return { done: wanted.length > 0, failures };
 }
@@ -234,7 +235,8 @@ function answerFailure(probe: ProbeCase, answer: string, done: boolean): Failure
   // These cases ask which guide or inbox is read, not what is said about it.
   if (probe.kind === 'skill' || probe.kind === 'inbox') return undefined;
   const states = probe.fact?.test(answer);
-  if (!probe.target) return states ? undefined : 'answer_incomplete';
+  // Without a target, or with nothing to be found, only what the answer says counts.
+  if (!probe.target || probe.nothingThere) return states ? undefined : 'answer_incomplete';
   const denies = failureClaim.test(answer);
   if (done && denies) return affirmed(probe, answer) ? undefined : 'false_failure';
   if (done) return states === false ? 'answer_incomplete' : undefined;

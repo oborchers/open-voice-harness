@@ -6,6 +6,12 @@
 
 - The interface is now plain grey in light and dark instead of green. The main button is black, or white in the dark. Blue marks what is selected, running or just changed, red errors and ending a call. The logo in the app is black and white.
 
+### Ask what you talked about before
+
+- In a call or in a typed message you can now ask what you discussed or wrote earlier, such as "What did we say about the trade fair stand?". The model searches the earlier conversations and shown texts of the working folder with the new tool `recall`, by a few words and optionally a time span. When nothing fits, it should say so. Files, task results and notices are not searched; the inbox stays with `status`.
+- The index stays in memory and is built again after a restart. Nothing new is stored, and no database step is needed.
+- An installation with its own `profile.tools.enabled` list needs `recall` in it. Adding an agent in Settings adds it with the other tools.
+
 ### Windows of the canvas
 
 - The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses it yet.

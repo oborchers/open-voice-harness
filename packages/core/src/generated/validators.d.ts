@@ -116,6 +116,7 @@ export function AgentReportResult(data: unknown): data is import('../contracts/g
 export function TypedApprovalModeInput(data: unknown): data is import('../contracts/generated').TypedApprovalModeInput;
 export function TaskFollowUpInput(data: unknown): data is import('../contracts/generated').TaskFollowUpInput;
 export function AnswerInput(data: unknown): data is import('../contracts/generated').AnswerInput;
+export function RecallInput(data: unknown): data is import('../contracts/generated').RecallInput;
 export function StatusInput(data: unknown): data is import('../contracts/generated').StatusInput;
 export function MessagePriority(data: unknown): data is import('../contracts/generated').MessagePriority;
 export function LiveVoiceSelection(data: unknown): data is import('../contracts/generated').LiveVoiceSelection;

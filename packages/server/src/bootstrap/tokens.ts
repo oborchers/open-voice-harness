@@ -7,6 +7,7 @@ import {
   Tokens,
 } from '@ovh/core';
 import { openRuntimeDatabase } from '../platform/database';
+import { memoryRecallIndex } from '../platform/recall-index';
 import { logRuntimeFailure } from '../platform/process-diagnostics';
 import { clock, digest, identity, newToken } from '../platform/runtime';
 import { configuration, type LaunchOptions } from './configuration';
@@ -27,6 +28,7 @@ export function openState(path: string, files: FilePorts = {}) {
         digest,
         scrub: diagnosticSecrets,
         logFailure: logRuntimeFailure,
+        recallIndex: memoryRecallIndex,
         ...files,
       }),
     }));

@@ -219,12 +219,21 @@ function installAgentTools(
           ? messages.answerHere(id, text)
           : inbox.answer({ id, text }, context),
       artifacts: artifactPorts(store, sessionId, ports.documents),
+      ...recallPorts(store, sessionId, ports.cwd),
       ...(ports.controlCall ? { controlCall: ports.controlCall } : {}),
       backchannel: services.delivery,
       updates: conversationUpdates(messages, inputs),
       inbox,
       ...(ports.adapters.mcpStatus ? { mcp: ports.adapters.mcpStatus } : {}),
     });
+}
+function recallPorts(store: Store, sessionId: SessionId, folder: string) {
+  const { recall } = store.conversations;
+  if (!recall) return {};
+  return {
+    recall: (input: Parameters<typeof recall.search>[2]) =>
+      recall.search(folder, sessionId, input) as unknown as JsonValue,
+  };
 }
 function data(value: unknown): { [key: string]: unknown } {
   return value && typeof value === 'object' && !Array.isArray(value)
