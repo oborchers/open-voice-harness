@@ -66,6 +66,6 @@ test('only the four artifact tools exist, and arguments are checked', () => {
   const { call } = setup();
   expect([artifactToolName('artifact_create'), artifactToolName(undefined)]).toEqual([true, false]);
   expect(() => call('artifact_remove', {})).toThrow('Unknown tool');
-  expect(() => call('artifact_create', { title: 'x' })).toThrow();
+  expect(() => call('artifact_create', {})).toThrow('missing required field "title"');
   expect(() => call('artifact_read', undefined)).toThrow();
 });
