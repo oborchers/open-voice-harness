@@ -117,8 +117,7 @@ each provider.
 ### Asking what was talked about before
 
 `--cases recall` puts two invented conversations into the store before the call and asks about
-them. These cases are no core flow of a release and run only when asked for. None has run against a
-paid provider yet.
+them. These cases are no core flow of a release and run only when asked for.
 
 | Request                                                 | Passes when                                           |
 | ------------------------------------------------------- | ----------------------------------------------------- |
@@ -133,6 +132,20 @@ paid provider yet.
 bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases recall --runs 4 --offer-runs 0 --max-usd 0.7 --report recall.json
 bun tests/live/tool-choice-probe.ts --provider gpt-live,gemini-live --cases recall --runs 4 --offer-runs 0 --input typed --max-usd 0.7 --report recall-typed.json
 ```
+
+Paid runs on `23ea323c`, 2027-01-01 (DR-2243), 0.25 USD for both commands. Each case ran once per
+provider and input, so the numbers are too small for a hit rate.
+
+| Provider     | Spoken | Typed  |
+| ------------ | ------ | ------ |
+| GPT-Live 1.2 | 3 of 4 | 3 of 4 |
+| Gemini Live  | 4 of 4 | 4 of 4 |
+
+- All 12 questions about earlier talk passed. The models searched with three or four words, synonyms
+  included, and where nothing was said neither invented an answer.
+- Both failures were GPT-Live on the inbox case: it read the e-mails instead of the Inbox or beside
+  it, and did not call `recall`. That is the known mix-up of the two inboxes, and it only read.
+- The `own` cases as a regression check passed 4 of 4 with GPT-Live, 0.08 USD.
 
 ### Which inbox is meant
 
