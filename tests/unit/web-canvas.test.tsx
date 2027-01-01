@@ -85,13 +85,22 @@ async function changed(value: Fakes, seq: number) {
   await settle();
 }
 const title = () => document.querySelector('h2[tabindex]')?.textContent;
+/** The counter of the card is the way to the full list. */
+const openList = () => click(buttons().find((one) => / left/.test(label(one)))!);
+async function openFromList(name: string) {
+  await openList();
+  await click(name);
+}
+const undo = () => button('Undo');
+const counter = () => buttons().find((one) => / left/.test(label(one)))!.textContent;
+const pressed = (name: string) => button(name).getAttribute('aria-pressed');
 
 test('a fresh start opens the canvas, and "New conversation" stays the start page', async () => {
   const value = app();
   await render(value);
   expect(value.env.route.path()).toBe('/canvas');
-  expect(text()).toContain('To decide');
-  expect(text()).toContain('Question 1?');
+  expect(title()).toBe('Question 1?');
+  expect(counter()).toBe('2 left');
   // The conversation underneath has no second input row or call bar.
   expect(document.querySelectorAll('textarea')).toHaveLength(0);
 
@@ -120,17 +129,16 @@ test('without the preview there is no canvas, and its address leads back', async
   expect(value.log).not.toContain('decisions');
 });
 
-test('answering one question brings the next, after the last comes the list', async () => {
+test('answering one card brings the next, after the last nothing is waiting', async () => {
   const value = app();
   await render(value);
-  await click('Question 1?');
   expect(title()).toBe('Question 1?');
-  expect(text()).toContain('1 of 2');
   await click('AFirst');
   expect(title()).toBe('Question 2?');
+  expect(counter()).toBe('1 left');
   await click('BSecond');
   expect(title()).toBeUndefined();
-  expect(text()).toContain('Nothing to decide.');
+  expect(text()).toContain('Nothing is waiting for you.');
   expect(
     value.answered.map(({ answer }) => [answer.kind, answer.option_ids, answer.revision]),
   ).toEqual([
@@ -139,10 +147,9 @@ test('answering one question brings the next, after the last comes the list', as
   ]);
 });
 
-test('previous, next and back move without answering, and a note stays with its question', async () => {
+test('previous and next move without answering, and a note stays with its question', async () => {
   const value = app();
   await render(value);
-  await click('Question 1?');
   await click('Add a note');
   await write(field('Note')!, 'but without the last line');
   await click('Next');
@@ -152,14 +159,11 @@ test('previous, next and back move without answering, and a note stays with its 
   expect(field('Note')!.value).toBe('but without the last line');
   await click('AFirst');
   expect(value.answered[0]!.answer.text).toBe('but without the last line');
-  await click('Back');
-  expect(title()).toBeUndefined();
 });
 
 test('a choice can also be answered in own words, without an option', async () => {
   const value = app();
   await render(value);
-  await click('Question 1?');
   expect(has('Send the note without an option')).toBe(false);
   await click('Add a note');
   await write(field('Note')!, 'Neither, ask again in May');
@@ -196,7 +200,6 @@ test('options show what they point to, and an approval waits for all of it', asy
   value.artifacts[drafts[1]!] = held(drafts[1]!, 'Agenda');
   value.fail.add(`reference ${drafts[1]}`);
   await render(value);
-  await click('Question 1?');
   expect(document.querySelector('section[aria-label="Invitation"] h3')!.textContent).toBe(
     'A Send it: Invitation',
   );
@@ -234,7 +237,6 @@ test('an approval names its account and subject, and a referenced page is shown'
     },
   } as Artifact;
   await render(value);
-  await click('Question 1?');
   expect(text()).toContain('Accountshop@example.test');
   expect(text()).toContain('SubjectSpring sale');
   expect(text()).toContain('RecipientsNot stated');
@@ -341,7 +343,6 @@ test('every form of question sends what it asks for', async () => {
     decision(4, { options: undefined }),
   ]);
   await render(value);
-  await click('Question 1?');
   expect(button('Send answer').disabled).toBe(true);
   const boxes = () => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
   await click(boxes()[1]!);
@@ -384,7 +385,6 @@ const approval = decision(
 test('an approval shows everything, warns and names what was shown', async () => {
   const value = app([approval]);
   await render(value);
-  await click('Question 1?');
   expect(text()).toContain('The meeting moves to Friday.');
   expect(text()).toContain('team@example.test');
   expect(text()).toContain('agenda.pdf');
@@ -409,7 +409,6 @@ test('an approval cannot be answered before it was on a visible page', async () 
   let visible = false;
   value.env.pageVisible = () => visible;
   await render(value);
-  await click('Question 1?');
   expect(button('ASend it').disabled).toBe(true);
   visible = true;
   await act(async () => {
@@ -426,7 +425,7 @@ test('an approval can be cancelled only until the agent has it, and is never cha
   const value = app([{ ...approval, state: 'submitted', answer: sent as never }], false);
   await render(value);
   expect(title()).toBeUndefined();
-  await click('Question 1?');
+  await openFromList('Question 1?');
   expect(text()).toContain('Sent, waiting for confirmation');
   expect(text()).toContain('Your answer: A Send it');
   expect(has('Change answer')).toBe(false);
@@ -442,7 +441,6 @@ test('an approval can be cancelled only until the agent has it, and is never cha
 test('another answer can be changed, and later and asking back do not answer', async () => {
   const value = app([decision(1), decision(2), decision(3)]);
   await render(value);
-  await click('Question 1?');
   await click('Later');
   await click('Without a time');
   expect(title()).toBe('Question 2?');
@@ -462,7 +460,7 @@ test('another answer can be changed, and later and asking back do not answer', a
     decision(1, {}, { state: 'answered', answer: { seq: 1, kind: 'answer', option_ids: ['A'] } }),
   ];
   await render(value);
-  await click('Question 1?');
+  await openFromList('Question 1?');
   await click('Change answer');
   await click('BSecond');
   expect(value.answered.at(-1)!.answer.option_ids).toEqual(['B']);
@@ -471,7 +469,7 @@ test('another answer can be changed, and later and asking back do not answer', a
   const chosen = { seq: 1, kind: 'answer', option_ids: ['A'] };
   value.decisions = [decision(1, {}, { state: 'answered', answer: chosen })];
   await render(value);
-  await click('Question 1?');
+  await openFromList('Question 1?');
   value.carriedOut = [decision(1, {}, { state: 'done', answer: chosen })];
   value.decisions = [];
   await changed(value, 2);
@@ -486,13 +484,12 @@ test('a lost answer is sent again under the same key', async () => {
   const value = app();
   value.take = () => Promise.reject(new TypeError('offline'));
   await render(value);
-  await click('Question 1?');
   await click('AFirst');
   expect(title()).toBe('Question 1?');
   expect(text()).toContain('Not received yet');
   expect(button('AFirst').disabled).toBe(true);
   // Leaving and coming back keeps the waiting answer.
-  await click('Back');
+  await openList();
   await click('Question 1?');
   expect(text()).toContain('Not received yet');
   value.take = undefined;
@@ -509,7 +506,6 @@ test('a refused answer says why and shows the question as it is now', async () =
     return Promise.resolve({ accepted: false, reason: 'The question changed', decision: newer });
   };
   await render(value);
-  await click('Question 1?');
   await click('AFirst');
   expect(text()).toContain('The question changed');
   expect(title()).toBe('Question 1?');
@@ -521,10 +517,213 @@ test('a refused answer says why and shows the question as it is now', async () =
   expect(value.answered.at(-1)!.answer.revision).toBe(2);
 });
 
+const main = () =>
+  [...document.querySelectorAll('section[aria-label="Question"] button')].filter((one) =>
+    one.className.includes('bg-action '),
+  );
+
+test('only an option that the sender names stands out, and never in an approval', async () => {
+  const value = app([decision(1, { recommendation: 'Second, it is shorter.' }), decision(2)]);
+  await render(value);
+  expect(main()).toHaveLength(0);
+
+  value.decisions = [decision(1, { recommendation: 'Second is shorter.', recommended: 'B' })];
+  await render(value);
+  expect(main().map(label)).toEqual(['BSecond (recommended)']);
+
+  value.decisions = [{ ...approval, content: { ...approval.content, recommended: 'A' } }];
+  await render(value);
+  expect(main()).toHaveLength(0);
+
+  value.decisions = [decision(1, { options: undefined, recommended: undefined })];
+  await render(value);
+  await write(field('Note')!, 'Yes');
+  expect(main().map(label)).toEqual(['Send answer']);
+});
+
+const sorted = [
+  decision(1, { area: 'Business', topic: 'Fair' }),
+  decision(2, { area: 'Private', topic: 'Kitchen' }),
+  decision(3, { topic: 'Kitchen' }),
+  decision(4, { area: 'Private' }),
+  decision(5),
+];
+
+test('a line of the overview makes its part the stack and never moves to another', async () => {
+  const value = app(sorted, false);
+  await render(value);
+  const lines = () =>
+    [...document.querySelectorAll('nav[aria-label="Overview"] button')].map(
+      (one) => one.textContent,
+    );
+  expect(lines()).toEqual([
+    'Everything5',
+    'Business1',
+    'Fair1',
+    'Private3',
+    'Kitchen2',
+    'Other1',
+    'Other1',
+  ]);
+  expect(title()).toBe('Question 1?');
+  await click('Private');
+  expect(counter()).toBe('3 left in Private');
+  expect(title()).toBe('Question 2?');
+  expect(pressed('Private')).toBe('true');
+  for (let i = 0; i < 3; i++) await click('AFirst');
+  expect(title()).toBeUndefined();
+  expect(text()).toContain('Private is done.');
+  await click('Continue with everything else, 2 left');
+  expect(counter()).toBe('2 left');
+  expect(title()).toBe('Question 1?');
+
+  // A card of the chosen part stays when the part is picked.
+  await click('Fair');
+  expect(title()).toBe('Question 1?');
+  await click('Everything');
+  expect(title()).toBe('Question 1?');
+});
+
+test('a phone picks the part in the full list and opens any question from it', async () => {
+  const value = app(sorted);
+  await render(value);
+  expect(document.querySelector('nav[aria-label="Overview"]')).toBeNull();
+  await openList();
+  await click('Fair');
+  expect(counter()).toBe('1 left in Fair');
+  await openFromList('Question 5?');
+  expect(title()).toBe('Question 5?');
+  expect(counter()).toBe('5 left');
+  await openList();
+  await openList();
+  expect(title()).toBe('Question 5?');
+});
+
+test('the last answer can be taken back until its sender has read it', async () => {
+  const value = app();
+  await render(value);
+  expect(undo().disabled).toBe(true);
+  value.take = (_id, answer) => {
+    const taken = decision(1, {}, { state: 'answered', answer: { seq: 1, ...answer } });
+    value.decisions = [taken, decision(2)];
+    return Promise.resolve({ accepted: true, decision: taken });
+  };
+  await click('AFirst');
+  expect(title()).toBe('Question 2?');
+  expect(undo().disabled).toBe(false);
+  value.take = () => {
+    value.decisions = [decision(1), decision(2)];
+    return Promise.resolve({ accepted: true, decision: decision(1) });
+  };
+  await click('Undo');
+  expect(value.answered.at(-1)!.id).toBe(decisionId(1));
+  expect(title()).toBe('Question 1?');
+  expect(value.answered.at(-1)!.answer.kind).toBe('revoke');
+  expect(undo().disabled).toBe(true);
+
+  value.take = (_id, answer) => {
+    const taken = decision(1, {}, { state: 'answered', answer: { seq: 2, ...answer } });
+    value.decisions = [taken, decision(2)];
+    return Promise.resolve({ accepted: true, decision: taken });
+  };
+  await click('AFirst');
+  expect(undo().disabled).toBe(false);
+  value.decisions = [{ ...value.decisions[0]!, passed_on: true }, decision(2)];
+  await changed(value, 4);
+  expect(undo().disabled).toBe(true);
+});
+
+test('after a question back the next card comes, and the reply brings it back on top', async () => {
+  const value = app();
+  await render(value);
+  const asked = decision(1, {}, { state: 'clarifying', answer: { seq: 1, kind: 'question' } });
+  value.take = () => {
+    value.decisions = [asked, decision(2)];
+    return Promise.resolve({ accepted: true, decision: asked });
+  };
+  await click('Ask back');
+  await write(field('Your question')!, 'Which budget?');
+  await click('Send question');
+  expect(title()).toBe('Question 2?');
+  expect(counter()).toBe('1 left');
+  await openList();
+  expect(text()).toContain('Asked back (1)');
+  await openList();
+
+  value.decisions = [
+    decision(1, { context: 'Two offers.' }, { report: 'The one for spring.' }),
+    decision(2),
+  ];
+  await changed(value, 2);
+  expect(counter()).toBe('2 left');
+  expect(title()).toBe('Question 2?');
+  await click('Previous');
+  const words = text();
+  expect(words.indexOf('web-agent wrote: The one for spring.')).toBeGreaterThan(-1);
+  expect(words.indexOf('web-agent wrote:')).toBeLessThan(words.indexOf('Two offers.'));
+});
+
+test('what arrives while a card is read only changes the numbers', async () => {
+  const value = app([decision(2)], false);
+  await render(value);
+  const urgent = decision(3, { deadline: '2030-01-01T00:00:00.000Z' });
+  value.decisions = [decision(2), urgent];
+  await changed(value, 1);
+  expect(title()).toBe('Question 2?');
+  expect(counter()).toBe('2 left');
+});
+
+const items = () => [...document.querySelectorAll<HTMLElement>('[role=menuitem]')];
+async function openMenu(init: KeyboardEventInit) {
+  await act(async () => {
+    const head = document.querySelector('h2[tabindex]')!;
+    head.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    await Promise.resolve();
+  });
+  await settle();
+}
+
+test('the head of the card has a menu for what is rarely wanted', async () => {
+  const value = app(sorted);
+  await render(value);
+  await openMenu({ key: 'a' });
+  expect(items()).toHaveLength(0);
+  await openMenu({ key: 'F10', shiftKey: true });
+  expect(items().map((one) => one.textContent)).toEqual([
+    'Add a note',
+    'Ask back',
+    'Later: in 1 hour',
+    'Later: tomorrow 9:00',
+    'Later: monday 9:00',
+    'Later: without a time',
+    'Only Business',
+    'Only Fair',
+    'Show all questions',
+  ]);
+  const choose = (name: string) => click(items().find((one) => one.textContent === name)!);
+  await choose('Only Fair');
+  expect(counter()).toBe('1 left in Fair');
+  await openMenu({ key: 'ContextMenu' });
+  expect(items().map((one) => one.textContent)).not.toContain('Only Fair');
+  await choose('Add a note');
+  expect(field('Note')).not.toBeNull();
+  await openMenu({ key: 'ContextMenu' });
+  await choose('Ask back');
+  expect(field('Your question')).not.toBeNull();
+  await openMenu({ key: 'ContextMenu' });
+  await choose('Show all questions');
+  expect(text()).toContain('To decide');
+  await openList();
+  await openMenu({ key: 'ContextMenu' });
+  await choose('Later: without a time');
+  expect(value.answered.at(-1)!.answer).toMatchObject({ kind: 'later' });
+});
+
 test('a series takes late arrivals without moving the shown question', async () => {
   const series = { key: 'weekly', edition: '1', title: 'Weekly review' };
   const value = app([decision(1, { series }), decision(2, { series })]);
   await render(value);
+  await openList();
   expect(text()).toContain('2 questions');
   await click('Weekly review');
   expect(text()).toContain('Weekly review · 1 of 2');
@@ -572,7 +771,6 @@ test('a question shows what it points to and leads to a related one', async () =
   } as unknown as Artifact;
   value.fail.add(`reference ${id}`);
   await render(value);
-  await click('Question 1?');
   expect(text()).toContain('Two drafts are ready.');
   expect(text()).toContain('Recommended: A, it is shorter.');
   expect(text()).toContain('Not shown here: doc_');
@@ -626,11 +824,9 @@ test('a call started here stays on the canvas with one call bar and survives lea
   expect(document.querySelectorAll('[aria-label="Current call"]')).toHaveLength(1);
   expect(has('Start call')).toBe(false);
   expect(has('End call')).toBe(true);
-  // On a phone an open question keeps the narrow bar of the call.
-  await click('Question 1?');
+  // The card of a phone keeps the whole call bar.
   expect(has('End call')).toBe(true);
-  expect(has('Write a message')).toBe(false);
-  await click('Back');
+  expect(has('Write a message')).toBe(true);
   await click('Conversations');
   expect(document.querySelectorAll('[aria-label="Current call"]')).toHaveLength(1);
   expect(value.log).not.toContain('finish');

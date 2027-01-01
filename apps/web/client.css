@@ -453,6 +453,19 @@
   }
 }
 
+/* A large screen reads the card of the canvas from further away. */
+.decision-card {
+  font-size: var(--text-base);
+}
+@media (min-width: 120rem) {
+  .decision-card {
+    --text-sm: 1rem;
+    --text-base: 1.1875rem;
+    --text-lg: 1.375rem;
+    --text-2xl: 2.125rem;
+  }
+}
+
 /* Arriving speech: each new word fades in once. */
 @media (prefers-reduced-motion: no-preference) {
   .word {

@@ -7,7 +7,7 @@ import type { Locator, Page } from 'playwright';
 import { chromium } from './engines';
 import { startTestRuntime } from '../fixtures/runtime';
 import { localMediaPeer } from './rtc-peer';
-import { answersRead, askQuestions } from './canvas-fixture';
+import { answersRead, askMany, askQuestions, askUrgent } from './canvas-fixture';
 
 const config = `config_version=1
 [profile.live]
@@ -53,12 +53,25 @@ async function connection(page: Page) {
 }
 
 const rect = async (locator: Locator) => (await locator.boundingBox())!;
-const row = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Questions' }).getByRole('button', { name });
 const question = (page: Page) => page.getByRole('region', { name: 'Question' });
+const heading = (page: Page, name: string) => page.getByRole('heading', { name });
 const key = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const counter = (page: Page) => page.getByRole('button', { name: / left/ });
+const option = (page: Page, name: RegExp) => question(page).getByRole('button', { name }).first();
+const line = (page: Page, name: RegExp) =>
+  page.getByRole('navigation', { name: 'Overview' }).getByRole('button', { name });
 
-async function withCanvas(run: (url: string, open: typeof openPage) => Promise<void>) {
+interface Opening {
+  width: number;
+  height: number;
+  scheme?: 'light' | 'dark';
+  first?: string;
+}
+
+async function withCanvas(
+  run: (url: string, open: typeof openPage) => Promise<void>,
+  ask: (url: string) => Promise<void> = askQuestions,
+) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-canvas-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -74,7 +87,7 @@ async function withCanvas(run: (url: string, open: typeof openPage) => Promise<v
       body: JSON.stringify({ enabled: true }),
     });
     expect(response.status).toBe(200);
-    await askQuestions(runtime.url);
+    await ask(runtime.url);
     await run(runtime.url, openPage);
   } finally {
     runtime.close();
@@ -85,17 +98,21 @@ async function withCanvas(run: (url: string, open: typeof openPage) => Promise<v
 async function openPage(
   browser: Awaited<ReturnType<typeof chromium.launch>>,
   url: string,
-  viewport: { width: number; height: number },
+  { width, height, scheme = 'light', first = 'Which floor tiles do we order?' }: Opening,
 ) {
-  const phone = viewport.width < 700;
-  const page = await browser.newPage({ baseURL: url, viewport, hasTouch: phone });
+  const page = await browser.newPage({
+    baseURL: url,
+    viewport: { width, height },
+    hasTouch: width < 700,
+    colorScheme: scheme,
+  });
   page.setDefaultTimeout(7500);
   await localMediaPeer(page);
   await page.addInitScript(simulatedAudio);
   const network = await connection(page);
   await page.goto('/');
   await page.waitForURL('**/canvas');
-  await row(page, 'Which floor tiles').waitFor();
+  await heading(page, first).waitFor();
   return { page, network };
 }
 
@@ -103,45 +120,57 @@ const shot = async (page: Page, name: string) => {
   if (screenshots) await page.screenshot({ path: join(screenshots, `canvas-${name}.png`) });
 };
 
-test('on a phone the questions are answered with one thumb, also over a lost connection', async () => {
+const phoneSize = { width: 390, height: 844 };
+
+test('on a phone the cards are answered with one thumb, also over a lost connection', async () => {
   await withCanvas(async (url, open) => {
     const browser = await chromium.launch();
     try {
-      const { page, network } = await open(browser, url, { width: 390, height: 844 });
-      for (const name of ['Which floor tiles', 'Send the invitation', 'Start page']) {
-        const box = await rect(row(page, name));
-        expect(box.height).toBeGreaterThanOrEqual(60);
-        expect((await rect(row(page, name).locator('span').first())).x).toBe(16);
-      }
-      await shot(page, '390-list');
-
-      await row(page, 'Which floor tiles').click();
+      const { page, network } = await open(browser, url, phoneSize);
+      expect(await page.getByRole('navigation', { name: 'Overview' }).count()).toBe(0);
       for (const name of [/^A Grey/, /^B White/]) {
-        const option = await rect(question(page).getByRole('button', { name }).first());
-        expect(option.height).toBeGreaterThanOrEqual(56);
+        const box = await rect(option(page, name));
+        expect(box.height).toBeGreaterThanOrEqual(56);
+        expect(box.y).toBeGreaterThan(phoneSize.height / 3);
       }
       await shot(page, '390-choice');
 
       network.lost = true;
-      await question(page).getByRole('button', { name: 'A Grey In stock' }).click();
+      await option(page, /^A Grey/).click();
       await page.getByText('Not received yet').waitFor();
       await shot(page, '390-not-received');
       network.lost = false;
       await key(page, 'Try again').click();
 
-      await page.getByRole('heading', { name: 'Send the invitation to the team?' }).waitFor();
+      await heading(page, 'Send the invitation to the team?').waitFor();
       await page.getByText('Once your answer reaches the agent, there is no way back.').waitFor();
       await shot(page, '390-approval');
-      await question(page).getByRole('button', { name: 'A Send it' }).click();
-      await page.getByRole('heading', { name: 'Which headline goes' }).waitFor();
+      await option(page, /^A Send it/).click();
+      await heading(page, 'Which headline goes on the start page?').waitFor();
       await page.getByRole('region', { name: 'Two headlines' }).waitFor();
       await shot(page, '390-series');
-      expect((await answersRead(url)).map(({ kind }) => kind)).toEqual(['answer', 'answer']);
 
-      // The browser's Back closes the question and nothing else.
+      // Nobody has read the approval yet, so it can be taken back.
+      await key(page, 'Undo').click();
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      await option(page, /^A Send it/)
+        .and(page.locator(':enabled'))
+        .waitFor();
+
+      // The head has a menu on a long press.
+      await heading(page, 'Send the invitation to the team?').dispatchEvent('pointerdown', {
+        pointerType: 'touch',
+        button: 0,
+        bubbles: true,
+      });
+      await page.getByRole('menuitem', { name: 'Show all questions' }).click();
+      await page.getByRole('navigation', { name: 'Questions' }).waitFor();
+      await shot(page, '390-list');
+
+      // The browser's Back closes the list and nothing else.
       await page.goBack();
-      await row(page, 'Start page').waitFor();
-      expect(await question(page).count()).toBe(0);
+      await heading(page, 'Send the invitation to the team?').waitFor();
+      expect((await answersRead(url)).map(({ kind }) => kind)).toContain('revoke');
     } finally {
       await browser.close();
     }
@@ -152,7 +181,7 @@ test('the call and a begun message survive the change of view, with one call bar
   await withCanvas(async (url, open) => {
     const browser = await chromium.launch();
     try {
-      const { page } = await open(browser, url, { width: 390, height: 844 });
+      const { page } = await open(browser, url, phoneSize);
       await key(page, 'Start call').click();
       await page.waitForFunction(() =>
         [...document.querySelectorAll('button')].some(
@@ -166,6 +195,9 @@ test('the call and a begun message survive the change of view, with one call bar
         expect((await rect(bar.getByRole('button', { name, exact: true }))).height).toBeGreaterThan(
           43,
         );
+      const card = await rect(question(page));
+      expect(card.y + card.height).toBeLessThanOrEqual((await rect(bar)).y + 1);
+      await shot(page, '390-call');
 
       await key(page, 'Write a message').click();
       const field = page.getByRole('textbox', { name: 'Message' });
@@ -192,31 +224,86 @@ test('the call and a begun message survive the change of view, with one call bar
   });
 }, 60_000);
 
-test('on a desktop one question stands beside the list', async () => {
+test('on a desktop the card stands beside the overview, its basis beside the answers', async () => {
   await withCanvas(async (url, open) => {
     const browser = await chromium.launch();
     try {
+      const sizes: number[] = [];
       for (const viewport of [
         { width: 1440, height: 900 },
         { width: 2560, height: 1067 },
-      ]) {
-        const { page } = await open(browser, url, viewport);
-        const heading = page.getByRole('heading', { name: 'Which floor tiles do we order?' });
-        await heading.waitFor();
-        const list = await rect(page.getByRole('navigation', { name: 'Questions' }));
-        const detail = await rect(question(page));
-        expect(detail.x).toBeGreaterThanOrEqual(list.x + list.width);
-        expect(detail.y + detail.height).toBeLessThanOrEqual(viewport.height);
-        await shot(page, `${viewport.width}-choice`);
-        await row(page, 'Send the invitation').click();
-        await page.getByRole('region', { name: 'What you approve' }).waitFor();
-        const approve = question(page).getByRole('button', { name: 'A Send it' });
-        await approve.click({ trial: true });
-        await shot(page, `${viewport.width}-approval`);
-        await page.close();
-      }
+      ])
+        for (const scheme of ['light', 'dark'] as const) {
+          const { page } = await open(browser, url, { ...viewport, scheme });
+          const name = `${viewport.width}-${scheme}`;
+          const overview = await rect(page.getByRole('navigation', { name: 'Overview' }));
+          const card = await rect(question(page));
+          expect(card.x).toBeGreaterThanOrEqual(overview.x + overview.width);
+          expect(card.y + card.height).toBeLessThanOrEqual(viewport.height);
+          await shot(page, `${name}-choice`);
+          await heading(page, 'Which floor tiles do we order?').click({ button: 'right' });
+          await page.getByRole('menuitem', { name: 'Show all questions' }).waitFor();
+          await shot(page, `${name}-menu`);
+          await page.keyboard.press('Escape');
+
+          await key(page, 'Next').click();
+          const basis = page.getByRole('region', { name: 'What you approve' });
+          await basis.waitFor();
+          const approve = option(page, /^A Send it/);
+          await approve.click({ trial: true });
+          const answers = await rect(approve);
+          expect((await rect(basis)).x).toBeGreaterThan(answers.x + answers.width);
+          const title = heading(page, 'Send the invitation to the team?');
+          sizes.push(await title.evaluate((node) => parseFloat(getComputedStyle(node).fontSize)));
+          await shot(page, `${name}-approval`);
+          await page.close();
+        }
+      // The large screen writes larger.
+      expect(sizes[2]!).toBeGreaterThan(sizes[0]!);
     } finally {
       await browser.close();
     }
   });
-}, 60_000);
+}, 90_000);
+
+test('forty questions with a very long text stay calm, and a part is walked through alone', async () => {
+  await withCanvas(
+    async (url, open) => {
+      const browser = await chromium.launch();
+      try {
+        const first = 'Invented question number 1?';
+        const pages = [];
+        for (const viewport of [
+          phoneSize,
+          { width: 1440, height: 900 },
+          { width: 2560, height: 1067 },
+        ]) {
+          const { page } = await open(browser, url, { ...viewport, first });
+          await counter(page).getByText('40 left').waitFor();
+          const answer = await rect(option(page, /^A Yes/));
+          expect(answer.y + answer.height).toBeLessThanOrEqual(viewport.height);
+          await shot(page, `${viewport.width}-forty`);
+          pages.push(page);
+        }
+        const [phone, desktop] = pages as [Page, Page];
+
+        // What arrives while a card is read changes only the numbers.
+        const before = await rect(heading(desktop, first));
+        await askUrgent(url);
+        await counter(desktop).getByText('41 left').waitFor();
+        expect(await rect(heading(desktop, first))).toEqual(before);
+        await counter(phone).getByText('41 left').waitFor();
+
+        await line(desktop, /^Private/).click();
+        await counter(desktop).getByText('20 left in Private').waitFor();
+        await shot(desktop, '1440-private');
+        await counter(desktop).click();
+        await desktop.getByRole('navigation', { name: 'Questions' }).waitFor();
+        await shot(desktop, '1440-forty-list');
+      } finally {
+        await browser.close();
+      }
+    },
+    (url) => askMany(url),
+  );
+}, 90_000);

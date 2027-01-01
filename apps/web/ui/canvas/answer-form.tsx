@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Decision, DecisionOption } from '@ovh/core/contracts';
 import { Button } from '../button';
+import { cn } from '../cn';
+import { recommendedOption } from './model';
 import type { Answering, Draft } from './use-decisions';
 
 export interface FormProps {
@@ -10,19 +12,26 @@ export interface FormProps {
   send: (answer: Answering) => void;
   /** An answer is on its way, or the shown question is out of date. */
   busy: boolean;
+  /** The note field was asked for from outside the form, which then has no key of its own for it. */
+  adding?: boolean;
 }
 
 export const inputStyle =
   'w-full rounded-xl border border-line bg-raise px-3 py-2.5 text-base text-ink placeholder:text-muted';
 
 /** One option of the sender: its letter, its name and what it means. */
-function OptionText({ option }: { option: DecisionOption }) {
+function OptionText({ option, main }: { option: DecisionOption; main?: boolean }) {
   return (
     <>
       <span className="w-5 shrink-0 font-semibold">{option.id}</span>
       <span className="min-w-0 flex-1 text-left break-words whitespace-normal">
         {option.label}
-        {option.detail && <span className="block text-sm text-muted">{option.detail}</span>}
+        {main && <span className="sr-only"> (recommended)</span>}
+        {option.detail && (
+          <span className={cn('block text-sm', main ? 'opacity-80' : 'text-muted')}>
+            {option.detail}
+          </span>
+        )}
       </span>
     </>
   );
@@ -41,14 +50,16 @@ function Options({ decision, draft, send, busy }: FormProps) {
     option_ids: [id],
     ...(form === 'approval' && decision.fingerprint ? { fingerprint: decision.fingerprint } : {}),
   });
+  const main = recommendedOption(decision.content);
   return options.map((option) => (
     <Button
       key={option.id}
+      variant={option.id === main ? 'primary' : 'outline'}
       className="h-auto min-h-14 w-full justify-start rounded-2xl px-4 py-2 text-base"
       disabled={busy}
       onClick={() => send(answer(option.id))}
     >
-      <OptionText option={option} />
+      <OptionText option={option} main={option.id === main} />
     </Button>
   ));
 }
@@ -57,14 +68,16 @@ function Options({ decision, draft, send, busy }: FormProps) {
 function SendKey({
   disabled,
   onClick,
+  variant = 'primary',
   children = 'Send answer',
 }: {
   disabled: boolean;
   onClick: () => void;
+  variant?: 'primary' | 'outline';
   children?: string;
 }) {
   return (
-    <Button variant="primary" className="min-h-14 w-full" disabled={disabled} onClick={onClick}>
+    <Button variant={variant} className="min-h-14 w-full" disabled={disabled} onClick={onClick}>
       {children}
     </Button>
   );
@@ -147,7 +160,11 @@ function Choices(props: FormProps) {
         <Options {...props} />
         {/* A choice may also be answered in the user's own words. */}
         {form === 'choice' && draft.note.trim() && (
-          <SendKey disabled={busy} onClick={() => send(withNote(draft.note))}>
+          <SendKey
+            variant={recommendedOption(props.decision.content) ? 'outline' : 'primary'}
+            disabled={busy}
+            onClick={() => send(withNote(draft.note))}
+          >
             Send the note without an option
           </SendKey>
         )}
@@ -166,14 +183,15 @@ function Choices(props: FormProps) {
 
 /** The answer to a question, with words of the user beside it where they want to add some. */
 export function AnswerForm(props: FormProps) {
-  const { decision, draft, write } = props;
+  const { decision, draft, write, adding: asked } = props;
   const { form, options } = decision.content;
   // Without options the words are the answer, so the field is there at once.
   const needed = form === 'choice' && !options?.length;
-  const [adding, setAdding] = useState(false);
+  const [added, setAdding] = useState(false);
+  const shown = needed || added || asked || !!draft.note;
   return (
     <div className="flex flex-col gap-2">
-      {needed || adding || draft.note ? (
+      {shown ? (
         <textarea
           rows={2}
           aria-label="Note"
@@ -183,9 +201,11 @@ export function AnswerForm(props: FormProps) {
           onChange={(event) => write({ ...draft, note: event.currentTarget.value })}
         />
       ) : (
-        <Button variant="ghost" className="self-start" onClick={() => setAdding(true)}>
-          Add a note
-        </Button>
+        asked === undefined && (
+          <Button variant="ghost" className="self-start" onClick={() => setAdding(true)}>
+            Add a note
+          </Button>
+        )
       )}
       <Choices {...props} />
     </div>

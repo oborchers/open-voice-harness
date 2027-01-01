@@ -18,6 +18,9 @@ const questions = (draft: string): object[] => [
       { id: 'B', label: 'White', detail: 'Two weeks longer' },
     ],
     recommendation: 'A, because it is in stock.',
+    recommended: 'A',
+    area: 'Private',
+    deadline: '2030-06-01T09:00:00.000Z',
   },
   {
     key: 'invitation',
@@ -76,6 +79,50 @@ export async function askQuestions(url: string): Promise<void> {
     // The list orders by the time of arrival, so no two arrive in the same millisecond.
     await Bun.sleep(2);
   }
+}
+
+const topics = [
+  ['Business', 'Trade fair'],
+  ['Business', 'Newsletter'],
+  ['Private', 'Garden'],
+  ['Private', 'Kitchen renovation'],
+] as const;
+
+const paragraph =
+  'The offer names the stand, the furniture and the power supply, and it holds until Friday. ';
+
+/** A long day: forty open questions in two areas, the first of them with a very long text. */
+export async function askMany(url: string, count = 40): Promise<void> {
+  for (let n = 1; n <= count; n++) {
+    const [area, topic] = topics[n % topics.length]!;
+    await call(url, '/v1/decisions', 'POST', {
+      key: `many-${n}`,
+      form: 'choice',
+      question: `Invented question number ${n}?`,
+      sender: 'planning-agent',
+      area,
+      topic,
+      options: options('Yes', 'No'),
+      ...(n === 1
+        ? {
+            context: Array.from({ length: 40 }, () => paragraph.repeat(3)).join('\n\n'),
+            deadline: '2030-01-01T09:00:00.000Z',
+          }
+        : {}),
+    });
+    await Bun.sleep(2);
+  }
+}
+
+/** A question that is more urgent than everything else and arrives later. */
+export async function askUrgent(url: string): Promise<void> {
+  await call(url, '/v1/decisions', 'POST', {
+    key: 'urgent',
+    form: 'action',
+    question: 'Please sign the urgent form.',
+    sender: 'office-agent',
+    deadline: '2029-01-01T09:00:00.000Z',
+  });
 }
 
 /** The answers that reached the log, as a sender reads them. */

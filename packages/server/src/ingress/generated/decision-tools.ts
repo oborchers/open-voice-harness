@@ -114,6 +114,12 @@ export const decisionTools = [
           type: 'string',
           description: 'What you recommend and why. Omit without one.',
         },
+        recommended: {
+          type: 'string',
+          description:
+            'The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. Omit unless you recommend exactly one option.',
+          pattern: '^[A-T]$',
+        },
         refs: {
           type: 'array',
           items: {

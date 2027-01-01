@@ -67,6 +67,15 @@ function Folded({ title, rows, ...pick }: Picking & { title: string; rows: Row[]
   );
 }
 
+export function LoadFailed({ retry }: { retry: () => void }) {
+  return (
+    <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
+      The questions could not be loaded.
+      <Button onClick={retry}>Try again</Button>
+    </p>
+  );
+}
+
 export interface ListProps extends Picking {
   lists: Lists | undefined;
   failed: boolean;
@@ -75,13 +84,8 @@ export interface ListProps extends Picking {
 
 export function DecisionList({ lists, failed, retry, ...pick }: ListProps): ReactNode {
   return (
-    <nav aria-label="Questions" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {failed && (
-        <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
-          The questions could not be loaded.
-          <Button onClick={retry}>Try again</Button>
-        </p>
-      )}
+    <nav aria-label="Questions">
+      {failed && <LoadFailed retry={retry} />}
       {!lists && !failed && <Skeleton className="m-4 h-12 w-2/3" />}
       {lists && (
         <>
@@ -91,6 +95,7 @@ export function DecisionList({ lists, failed, retry, ...pick }: ListProps): Reac
           ) : (
             <p className="px-4 py-2 text-base">Nothing to decide.</p>
           )}
+          <Folded title="Asked back" rows={lists.asked} {...pick} />
           <Folded title="Later" rows={lists.later} {...pick} />
           <Folded title="Sent" rows={lists.sent} {...pick} />
         </>

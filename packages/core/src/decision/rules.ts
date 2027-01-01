@@ -19,6 +19,10 @@ export function checkPut(input: DecisionPut): void {
   must(!options || optionForms.has(form), 'options do not fit this form');
   must(!options || unique(options.map(({ id }) => id)), 'Option IDs must differ');
   must(
+    !input.recommended || options?.some(({ id }) => id === input.recommended),
+    'recommended names one of the options',
+  );
+  must(
     (form === 'fields') === Boolean(fields),
     'fields belong to the form fields, which needs them',
   );
@@ -109,7 +113,8 @@ export function stable(value: unknown): string {
  * topic, the place in a series or the version of the sender are not.
  */
 export function asked(content: DecisionPut): string {
-  const { form, question, context, options, fields, recommendation, refs, approval } = content;
+  const { form, question, context, options, fields, refs, approval } = content;
+  const { recommendation, recommended } = content;
   const confirmation = content.needs_confirmation ?? false;
   return stable({
     form,
@@ -118,6 +123,7 @@ export function asked(content: DecisionPut): string {
     options,
     fields,
     recommendation,
+    recommended,
     refs,
     approval,
     confirmation,

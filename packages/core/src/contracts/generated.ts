@@ -8804,6 +8804,10 @@ export interface DecisionPut {
    */
   recommendation?: string;
   /**
+   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. Omit unless you recommend exactly one option.
+   */
+  recommended?: string;
+  /**
    * What the user should look at. Show content as an artifact and name it here. Omit without one.
    *
    * Items: dec_, doc_ or art_ ID.
@@ -9228,6 +9232,10 @@ export interface DecisionPut1 {
    * What you recommend and why. Omit without one.
    */
   recommendation?: string;
+  /**
+   * The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. Omit unless you recommend exactly one option.
+   */
+  recommended?: string;
   /**
    * What the user should look at. Show content as an artifact and name it here. Omit without one.
    *

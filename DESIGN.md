@@ -114,12 +114,18 @@ A fenced or indented block of a text is a card of its own. It looks the same in 
 
 The page `/canvas` with what waits for the user. It exists while "Canvas preview" is on. A fresh start of the app then opens it; "New conversation" still shows the start page.
 
-- **List:** "To decide", one row per question and one per series, with a title and one line: a deadline, the sender, the topic and where it stands. Rows of one sender and topic stand together. "Later" and "Sent" are folded below. A phone list has no frames and no grid: 16 px to the edge, rows at least 60 px.
-- **One question:** on a phone it fills the screen with "Back"; on a desktop it stands beside the list, and one is always open there. Question, context, the content it points to, the recommendation. The shown question never changes by itself: a new version is announced and asked for.
-- **Answers:** below the card, in reach of a thumb. One tap on an option answers; options are at least 56 px high. "Later" and "Ask back" answer nothing. "Previous" and "Next" keep their place. After an answer the next open question comes.
-- **Approval:** everything it covers, unshortened, a missing part as "Not stated". Above the keys: "Once your answer reaches the agent, there is no way back." Until then "Cancel before it is sent on". No other approval answer can be taken back or changed; other answers offer "Change answer".
+- **One card:** the canvas opens on the next open question, never on an empty area. The order is fixed: the nearest deadline first, then the arrival; a series counts as one. The shown card never changes or moves by itself: what arrives changes only numbers, and a new version is announced and asked for.
+- **Card:** question, the sender's reason and the answers; beside them its basis: the sender's reply, context, what an approval covers, and the referenced content itself, side by side. Without a basis the card stays narrow and centred. A phone shows the basis under the question and keeps the answers at the bottom. A screen of 120rem or wider uses larger type.
+- **Main button:** only the option that the sender names in `recommended` is filled. Nothing is read from wording, and an approval has no filled option.
+- **Progress:** a thin line with "N left" and "Undo". "Undo" takes the last answer back until its sender has read it, and keeps its room while it is not offered. The counter opens the full list.
+- **Overview:** on a desktop, beside the card: "Everything", then one line for each area with its topics, then the topics without an area, each with its number; without a topic "Other". A line makes its questions the stack ("3 left in Private"). At its end: "Private is done." with "Continue with everything else". It never moves to another part by itself. A phone picks the part in the full list.
+- **Quiet keys:** "Add a note", "Later", "Ask back", previous and next. "Ask back" takes the card aside and the next one comes; the reply brings it back. A right click, a long press or Shift and F10 on the head of the card opens a menu with these, "Only …" for its area and topic, and "Show all questions". The content keeps the browser's menu.
+- **Full list:** "To decide", one row per question and one per series, with a title and one line: a deadline, the sender, the topic and where it stands. "Asked back", "Later" and "Sent" are folded below. Rows are at least 60 px.
+- **Answers:** one tap on an option answers; options are at least 56 px high.
+- **Approval:** everything it covers, unshortened, a missing part as "Not stated". Above the keys: "Once your answer reaches the agent, there is no way back." Until then "Undo" or "Cancel before it is sent on". No other approval answer can be taken back or changed; other answers offer "Change answer".
+- **Nothing left:** "Nothing is waiting for you."
 - **Lost connection:** "Not received yet" with "Try again", which sends the same answer once.
-- **Call bar:** the call bar at the bottom with one more key, "Text", between Interrupt and End. It opens the input row of the conversation; Escape closes it and keeps the draft. Without a call the bar has "Text" and "Call". Under a question on a phone only the narrow call bar of a text stays.
+- **Call bar:** the call bar at the bottom with one more key, "Text", between Interrupt and End. It opens the input row of the conversation; Escape closes it and keeps the draft. Without a call the bar has "Text" and "Call".
 
 ## Canvas and macOS conventions
 

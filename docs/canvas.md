@@ -35,7 +35,7 @@ curl -sS http://127.0.0.1:4766/v1/decisions \
   -d '{"key":"kitchen/tiles","form":"choice","question":"Which floor tiles do we order?",
        "topic":"Kitchen renovation","sender":"website",
        "options":[{"id":"A","label":"Grey"},{"id":"B","label":"White","detail":"Two weeks longer"}],
-       "recommendation":"A, because it is in stock."}'
+       "recommendation":"A, because it is in stock.","recommended":"A"}'
 ```
 
 Over MCP, `decision_put` takes the same object as its arguments.
@@ -44,8 +44,11 @@ Over MCP, `decision_put` takes the same object as its arguments.
 Business or Private. You sort both yourself and reuse the names in the reply. A change of either asks
 for no new answer.
 
+`recommendation` says in words what you would do and why. `recommended` names that one option by its
+ID. The screen fills only this button, and never one of an approval. It reads nothing from the words.
+
 `key` is your stable name. The same key changes the same decision. A change of the question, its
-context, options, fields, recommendation, references, approval or `needs_confirmation` raises
+context, options, fields, recommendation, `recommended`, references, approval or `needs_confirmation` raises
 `revision`, opens the decision and asks for a new answer. A change of anything else, such as the
 topic or `source_revision`, is stored without that. Identical content changes nothing, unless the
 decision was closed: then the same key asks again.

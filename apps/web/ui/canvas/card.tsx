@@ -30,65 +30,99 @@ function Facts({ decision, series, now }: { decision: Decision; series: Series; 
   );
 }
 
-/** Where the question stands and what came back from its sender. */
+/** Where the question stands and what the user answered. */
 function Standing({ decision, now }: { decision: Decision; now: number }) {
   const state = standing(decision, now);
-  const words = answerWords(decision);
-  const { report } = decision;
-  if (!state && !report) return null;
+  const words = decision.answer?.kind === 'later' ? undefined : answerWords(decision);
+  if (!state && !words) return null;
   return (
     <div role="status" className="rounded-2xl bg-soft px-3 py-2 text-sm">
       {state && <p className="font-medium">{state}</p>}
-      {words && decision.answer?.kind !== 'later' && (
+      {words && (
         <p className="break-words">
           {decision.answer?.kind === 'question' ? 'You asked' : 'Your answer'}: {words}
-        </p>
-      )}
-      {report && (
-        <p className="break-words whitespace-pre-wrap">
-          {senderName(decision)} wrote: {report}
         </p>
       )}
     </div>
   );
 }
 
-/** The question with everything that belongs to it. The keys that answer it sit below. */
-export function Card({
-  ports,
+/** Who asks and what: the head of the card. */
+export function Head({
   decision,
   series,
   now,
+  heading,
+}: {
+  decision: Decision;
+  series: Series;
+  now: number;
+  heading: Ref<HTMLHeadingElement>;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Facts decision={decision} series={series} now={now} />
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="text-lg font-semibold break-words outline-none md:text-2xl"
+      >
+        {decision.content.question}
+      </h2>
+    </div>
+  );
+}
+
+/** Why the sender asks and what they would do. */
+export function Reason({ decision, now }: { decision: Decision; now: number }) {
+  const { recommendation } = decision.content;
+  return (
+    <>
+      {recommendation && (
+        <p className="text-base break-words text-muted">
+          <span className="font-semibold">Recommended:</span> {recommendation}
+        </p>
+      )}
+      <Standing decision={decision} now={now} />
+    </>
+  );
+}
+
+/** Whether the sender gave anything to look at beside the question. */
+export function hasBasis({ content, report }: Decision): boolean {
+  const { context, approval } = content;
+  return !!(report || context || approval || referenced(content).length);
+}
+
+/** What the sender wants the user to look at before answering. OVH adds nothing to it. */
+export function Basis({
+  ports,
+  decision,
   inCall,
   drawn,
-  heading,
   open,
 }: {
   ports: Ports;
   decision: Decision;
-  series: Series;
-  now: number;
   inCall: boolean;
   drawn: (id: string) => void;
-  heading: Ref<HTMLHeadingElement>;
   open: (id: string) => (() => void) | undefined;
 }) {
-  const { question, context, recommendation, approval } = decision.content;
+  const { report } = decision;
+  const { context, approval } = decision.content;
   return (
-    <div className="flex flex-col gap-3">
-      <Facts decision={decision} series={series} now={now} />
-      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold break-words outline-none">
-        {question}
-      </h2>
-      <Standing decision={decision} now={now} />
-      {context && <Markdown text={context} />}
-      {approval && <Approval approval={approval} />}
-      <Refs refs={referenced(decision.content)} {...{ ports, inCall, drawn, open }} />
-      {recommendation && (
-        <p className="text-base break-words">
-          <span className="font-semibold">Recommended:</span> {recommendation}
+    <div className="flex min-w-0 flex-col gap-4">
+      {report && (
+        <p className="rounded-2xl bg-soft px-3 py-2 text-base break-words whitespace-pre-wrap">
+          {senderName(decision)} wrote: {report}
         </p>
       )}
+      {context && <Markdown text={context} />}
+      {approval && <Approval approval={approval} />}
+      {/* What the options point to stands side by side. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-start gap-3 empty:hidden">
+        <Refs refs={referenced(decision.content)} {...{ ports, inCall, drawn, open }} />
+      </div>
     </div>
   );
 }

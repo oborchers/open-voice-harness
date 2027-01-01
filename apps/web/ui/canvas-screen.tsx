@@ -94,7 +94,7 @@ function CanvasStatus({
 
 /** The canvas with everything it shares with the conversation underneath. */
 export function CanvasScreen(props: CanvasScreenProps) {
-  const { ports, ws, panels, answers, signedIn, callView, leave } = props;
+  const { ports, ws, panels, answers, signedIn, leave } = props;
   const { stopError, stopMessage } = useStopMessage(ports, ws);
   const bar = useBar(props, stopMessage);
   return (
@@ -107,7 +107,6 @@ export function CanvasScreen(props: CanvasScreenProps) {
       leave={leave}
       status={<CanvasStatus {...props} stopError={stopError} />}
       bar={bar}
-      callBar={callView.sheet.callBar}
     />
   );
 }

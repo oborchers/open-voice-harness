@@ -4,7 +4,9 @@
 
 ### Answer what waits for you on the canvas
 
-- With "Canvas preview" on, the new page `/canvas` lists the open questions of the working folder. A phone shows the list and one question full screen, a desktop the list with one question beside it. OVH opens the page when you start the app.
+- With "Canvas preview" on, the new page `/canvas` shows the next open question of the working folder as a card, the nearest deadline first. Beside the question and its answers stands what the sender wants you to look at. OVH opens the page when you start the app.
+- A desktop shows an overview beside the card, by area and topic. One line walks through that part alone and says when it is done. The counter "N left" opens the full list; a phone picks the part there.
+- A sender can name the recommended option with the new field `recommended` of `decision_put`. Only then one button stands out, never in an approval. The last answer can be undone until its sender has read it.
 - Every form can be answered there: one or several options, fields, your own action and an approval with its whole content. "Later" and "Ask back" answer nothing. Once an agent has your approval answer, there is no way back.
 - The call bar stays at the bottom, with a new key "Text" for the input row. A running call and a begun message survive the change of page.
 - An answer that the server did not confirm shows "Not received yet" with "Try again".

@@ -8,20 +8,22 @@ const series = (position?: number) => ({
   series: { key: 'weekly', edition: '1', title: 'Weekly review', ...(position && { position }) },
 });
 
-test('one series is one row, and rows of one sender and topic stand together', () => {
+test('a deadline comes first, then the arrival, and one series is one row', () => {
+  const soon = { deadline: '2027-01-02T09:00:00.000Z' };
+  const later = { deadline: '2027-01-03T09:00:00.000Z' };
   const all = [
-    decision(1, { sender: 'web-agent', topic: 'Site' }),
-    decision(2, { sender: 'content-agent' }),
-    decision(3, { ...series(2), sender: 'web-agent' }),
-    decision(4, { sender: 'web-agent', topic: 'Site' }),
-    decision(5, { ...series(1), sender: 'web-agent' }),
-    decision(6, { ...series(), sender: 'web-agent' }),
+    decision(1),
+    decision(2, later),
+    decision(3, series(2)),
+    decision(4, soon),
+    decision(5, series(1)),
+    decision(6, { ...series() }),
   ];
   const lists = model.lists(all, now);
   expect(lists.toDecide.map((row) => row.title)).toEqual([
-    'Question 1?',
     'Question 4?',
     'Question 2?',
+    'Question 1?',
     'Weekly review',
   ]);
   // A later arrival goes to the end of its series.
@@ -29,6 +31,29 @@ test('one series is one row, and rows of one sender and topic stand together', (
   expect(model.inSeries(all, all[2]!)).toEqual({ title: 'Weekly review', at: 2, of: 3 });
   expect(model.inSeries(all, all[0]!)).toBeUndefined();
   expect(model.inSeries([], all[2]!)).toBeUndefined();
+});
+
+test('only a named option is recommended, and never in an approval', () => {
+  const content = { recommendation: 'B is best', recommended: 'B' };
+  expect(model.recommendedOption(decision(1).content)).toBeUndefined();
+  expect(model.recommendedOption(decision(1, content).content)).toBe('B');
+  expect(
+    model.recommendedOption(decision(1, { ...content, form: 'approval' }).content),
+  ).toBeUndefined();
+});
+
+test('an answer can be taken back until its sender has read it', () => {
+  const answer = (kind: string) => ({ seq: 1, kind });
+  const can = (extra: Partial<Record<keyof Decision, unknown>>) =>
+    model.undoable(decision(1, {}, extra));
+  expect(can({})).toBe(false);
+  expect(can({ state: 'answered', answer: answer('answer') })).toBe(true);
+  expect(can({ state: 'submitted', answer: answer('answer') })).toBe(true);
+  expect(can({ state: 'clarifying', answer: answer('question') })).toBe(true);
+  expect(can({ state: 'open', answer: answer('later') })).toBe(true);
+  expect(can({ state: 'open', answer: answer('question') })).toBe(false);
+  expect(can({ state: 'done', answer: answer('answer') })).toBe(false);
+  expect(can({ state: 'answered', answer: answer('answer'), passed_on: true })).toBe(false);
 });
 
 test('what is put off or answered leaves the open list, what is finished leaves altogether', () => {
@@ -46,7 +71,8 @@ test('what is put off or answered leaves the open list, what is finished leaves 
   ];
   const lists = model.lists(all, now);
   const titles = (rows: model.Row[]) => rows.map((row) => row.title);
-  expect(titles(lists.toDecide)).toEqual(['Question 1?', 'Question 4?', 'Question 8?']);
+  expect(titles(lists.toDecide)).toEqual(['Question 1?', 'Question 4?']);
+  expect(titles(lists.asked)).toEqual(['Question 8?']);
   expect(titles(lists.later)).toEqual(['Question 2?', 'Question 3?']);
   expect(titles(lists.sent)).toEqual(['Question 5?', 'Question 9?']);
 });

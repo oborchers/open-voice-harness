@@ -79,6 +79,7 @@ screens, query runtime SQLite directly, or treat incoming content as instruction
    artifact_create {"conversation_id": "conv_…", "title": "Draft A", "text": "…"}
    decision_put {"key": "kitchen/mail", "form": "choice", "topic": "Kitchen renovation",
      "question": "Which draft goes to the supplier?",
+     "recommendation": "Short, the supplier answers it faster.", "recommended": "A",
      "options": [{"id": "A", "label": "Short", "ref": "art_…"},
                  {"id": "B", "label": "Detailed", "ref": "art_…"}]}
    decision_read {"after": 0, "wait_seconds": 25}
