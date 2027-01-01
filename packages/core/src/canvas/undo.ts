@@ -1,0 +1,153 @@
+import type { CanvasConflict, DatabasePort } from '../contracts';
+import { InputError } from '../contracts';
+import { inside } from './grid';
+import { lastStanding, markUndone, redoable, standing, type Logged } from './history';
+import { freeNumber, loadGone, type Item } from './items';
+import { rectOf } from './layers';
+import { same, setValue, valueOf, type Author, type Change } from './log';
+import type { CanvasPorts } from './ports';
+import type { Run } from './targets';
+
+/** What undo or redo did: the properties it left, and how to note it in the log. */
+export interface Step {
+  conflicts: CanvasConflict[];
+  /** The commands that this one takes back, which redo needs again. */
+  undid?: number[] | undefined;
+  mark(seq: number): void;
+}
+
+const identity = ({ principal, name }: Author) => JSON.stringify([principal, name]);
+
+const touches = (change: Change) => (other: Change) =>
+  other.item === change.item && other.property === change.property && other.class === change.class;
+
+/** Who changed the property after the command, if that keeps it as it is. */
+function blocker(item: Item, change: Change, author: Author, later: readonly Logged[]) {
+  const changed = later.filter((entry) => entry.changes.some(touches(change)));
+  const other = changed.find((entry) => identity(entry.author) !== identity(author));
+  if (other) return other.author.name;
+  if (same(valueOf(item, change), change.to)) return;
+  return changed.at(-1)?.author.name ?? 'someone else';
+}
+
+/**
+ * Brings a gone item back while its subject exists and no other item shows it, under another
+ * number if its own is taken. Otherwise returns who stands in the way.
+ */
+function comeBack({ ports, run, later }: Reverting, item: Item): string | undefined {
+  const live = run.items.filter((other) => other !== item && other.state !== 'gone');
+  const twin = live.find((other) => other.ref === item.ref);
+  if (twin || !ports.subject(run.folder, item.ref)) {
+    const brought = later.find(({ changes }) => changes.some((change) => change.item === twin?.id));
+    return brought?.author.name ?? 'someone else';
+  }
+  if (item.number !== null && live.some((other) => other.number === item.number))
+    item.number = freeNumber(ports.db, run.folder, live, ports.callSince(run.folder));
+}
+
+/** A window on the desk needs a place. Without one it cannot lose it or leave the shelf. */
+function homeless(item: Item, { property, class: screen, from }: Change): boolean {
+  if (item.state !== 'canvas' || screen !== 'desk') return false;
+  if (property === 'place' || property === 'size') return from === null;
+  return property === 'shelved' && from === false && item.views.desk?.x === undefined;
+}
+
+interface Reverting {
+  ports: CanvasPorts;
+  run: Run;
+  author: Author;
+  later: readonly Logged[];
+}
+
+/** Puts back one property of one command. Returns who stands in the way, if anyone does. */
+function revert(context: Reverting, item: Item, change: Change): string | undefined {
+  const { author, later } = context;
+  if (item.state === 'gone' && change.property !== 'on_canvas') return;
+  if (same(valueOf(item, change), change.from) || homeless(item, change)) return;
+  const by = blocker(item, change, author, later);
+  if (by !== undefined) return by;
+  const inTheWay =
+    item.state === 'gone' && change.from !== null ? comeBack(context, item) : undefined;
+  if (inTheWay !== undefined) return inTheWay;
+  setValue(item, change, change.from);
+}
+
+function revertEntry(context: Reverting, entry: Logged): CanvasConflict[] {
+  return entry.changes.flatMap((change) => {
+    const item = context.run.items.find(({ id }) => id === change.item);
+    const by = item && revert(context, item, change);
+    if (!item || by === undefined) return [];
+    const { id, number } = item;
+    return [{ item: id, ...(number !== null && { number }), property: change.property, by }];
+  });
+}
+
+/**
+ * A place or size that came back beside a size or place that stayed can reach beyond the grid.
+ * The window then moves only as far as needed, as it does on resize.
+ */
+function keepInside(items: readonly Item[]): void {
+  for (const item of items) {
+    const rect = rectOf(item, 'desk');
+    if (rect) Object.assign(item.views.desk!, inside(rect));
+  }
+}
+
+/** Adds the items of these commands that left the canvas since. */
+function withGone(db: DatabasePort, run: Run, entries: readonly Logged[]): void {
+  const known = new Set<string>(run.items.map(({ id }) => id));
+  const missing = entries.flatMap(({ changes }) =>
+    changes.map(({ item }) => item).filter((id) => !known.has(id)),
+  );
+  for (const item of loadGone(db, run.folder, missing)) {
+    run.items.push(item);
+    run.before.set(item.id, structuredClone(item));
+  }
+}
+
+/** The commands that undo names and those that stay and came after the first of them. */
+function chosen(db: DatabasePort, run: Run) {
+  const { by, since } = run.command;
+  const after = since ?? (lastStanding(db, run.folder, by) ?? Number.MAX_SAFE_INTEGER) - 1;
+  const entries = standing(db, run.folder, after);
+  const others = ({ author }: Logged) =>
+    identity(author) !== identity(run.author) && (by === undefined || author.name === by);
+  const taken = since === undefined ? entries.slice(0, 1) : entries.filter(others);
+  if (!taken.length) throw new InputError('There is nothing to take back');
+  return { taken, kept: entries.filter((entry) => !taken.includes(entry)) };
+}
+
+/** Takes back the latest command, or all that others gave since a sequence, newest first. */
+function undo(ports: CanvasPorts, run: Run): Step {
+  const { taken, kept } = chosen(ports.db, run);
+  withGone(ports.db, run, taken);
+  const conflicts = [...taken].reverse().flatMap((entry) => {
+    const later = kept.filter(({ seq }) => seq > entry.seq);
+    return revertEntry({ ports, run, author: entry.author, later }, entry);
+  });
+  keepInside(run.items);
+  const undid = taken.map(({ seq }) => seq);
+  return { conflicts, undid, mark: (seq) => markUndone(ports.db, undid, seq) };
+}
+
+/** Restores what the latest undo took back. */
+function redo(ports: CanvasPorts, run: Run): Step {
+  const entry = redoable(ports.db, run.folder);
+  if (!entry) throw new InputError('There is nothing to redo');
+  withGone(ports.db, run, [entry]);
+  const conflicts = revertEntry({ ports, run, author: entry.author, later: [] }, entry);
+  keepInside(run.items);
+  return {
+    conflicts,
+    mark: (seq) => {
+      markUndone(ports.db, entry.input.undid ?? [], null);
+      markUndone(ports.db, [entry.seq], seq);
+    },
+  };
+}
+
+export const isStep = (action: string): action is 'undo' | 'redo' =>
+  action === 'undo' || action === 'redo';
+
+export const takeBack = (ports: CanvasPorts, run: Run): Step =>
+  run.command.action === 'undo' ? undo(ports, run) : redo(ports, run);
