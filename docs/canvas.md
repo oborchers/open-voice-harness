@@ -40,6 +40,10 @@ curl -sS http://127.0.0.1:4766/v1/decisions \
 
 Over MCP, `decision_put` takes the same object as its arguments.
 
+`topic` names the subject and `area`, at most 40 characters, the part of life or work, such as
+Business or Private. You sort both yourself and reuse the names in the reply. A change of either asks
+for no new answer.
+
 `key` is your stable name. The same key changes the same decision. A change of the question, its
 context, options, fields, recommendation, references, approval or `needs_confirmation` raises
 `revision`, opens the decision and asks for a new answer. A change of anything else, such as the
@@ -54,7 +58,8 @@ decision was closed: then the same key asks again.
 | `approval` | `approval` and at least two `options` | one `option_ids`, the `fingerprint` and what was shown |
 | `action`   | nothing                               | nothing more: the user did it                          |
 
-The reply holds the `decision`, the `topics` in use (at most ten, the closest name first) and, for a
+The reply holds the `decision`, the `topics` in use (at most ten, the closest name first, each with
+the `area` last used with it) and, for a
 new decision, up to three `similar` ones: open, or answered in the last seven days, with their
 wording. The comparison counts shared words inside OVH and calls no model. Nothing is merged or
 refused. You can change your own question under its key, put both into one `series`, close yours as

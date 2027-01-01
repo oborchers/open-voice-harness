@@ -35,6 +35,13 @@ export const decisionTools = [
           pattern: '^[^\\r\\n]*\\S[^\\r\\n]*$',
           description: 'A short, stable name of the subject. Omit without one.',
         },
+        area: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 40,
+          description:
+            "The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.",
+        },
         context: {
           type: 'string',
           description: 'What the user needs to know to answer. Omit without more to say.',

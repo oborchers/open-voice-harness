@@ -419,6 +419,7 @@ export function DecisionPut(data: unknown): data is import('../contracts/generat
 export function Decision(data: unknown): data is import('../contracts/generated').Decision;
 export function DecisionList(data: unknown): data is import('../contracts/generated').DecisionList;
 export function DecisionSimilar(data: unknown): data is import('../contracts/generated').DecisionSimilar;
+export function DecisionTopic(data: unknown): data is import('../contracts/generated').DecisionTopic;
 export function DecisionPutResult(data: unknown): data is import('../contracts/generated').DecisionPutResult;
 export function DecisionAnswer(data: unknown): data is import('../contracts/generated').DecisionAnswer;
 export function DecisionReport(data: unknown): data is import('../contracts/generated').DecisionReport;

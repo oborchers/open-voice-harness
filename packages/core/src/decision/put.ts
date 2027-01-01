@@ -1,8 +1,10 @@
 import {
   parseId,
+  topicKey,
   type DecisionPut,
   type DecisionPutResult,
   type DecisionSimilar,
+  type DecisionTopic,
 } from '../contracts';
 import { DecisionRefused, type Author, type DecisionStorage } from './base';
 import { without, type DecisionRow } from './records';
@@ -63,6 +65,18 @@ function similar(
   });
 }
 
+/** The topics in use, closest name first, each with the area that it was last used with. */
+function inUse(storage: DecisionStorage, folder: string, name: string): DecisionTopic[] {
+  const used = storage.records.topics(folder);
+  const areas = new Map<string, string>();
+  for (const { topic, area } of used) if (area) areas.set(topicKey(topic), area);
+  const names = [...used.map(({ topic }) => topic), ...storage.ports.topics(folder)];
+  return orderedTopics(name, names).map((topic) => {
+    const area = areas.get(topicKey(topic));
+    return { topic, ...(area ? { area } : {}) };
+  });
+}
+
 function create(
   storage: DecisionStorage,
   folder: string,
@@ -115,10 +129,7 @@ function store(
   if (storage.records.sender(folder, author.principal, content, storage.now()))
     storage.ports.announce(folder, 'senders.changed', []);
   const prior = storage.records.byKey(folder, content.key);
-  const topics = orderedTopics(content.topic ?? content.question, [
-    ...storage.records.topics(folder),
-    ...storage.ports.topics(folder),
-  ]);
+  const topics = inUse(storage, folder, content.topic ?? content.question);
   const near = prior ? [] : similar(storage, folder, content);
   const row = prior
     ? revise(storage, prior, content, author.principal)

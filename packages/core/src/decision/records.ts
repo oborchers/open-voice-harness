@@ -161,14 +161,15 @@ export class DecisionRecords {
       .all(folder, since) as RawRow[];
     return rows.map(row);
   }
-  topics(folder: string): string[] {
-    const rows = this.db
+  /** The topics of decisions with their areas, the last used one last. */
+  topics(folder: string): { topic: string; area: string | null }[] {
+    return this.db
       .query(
-        `SELECT DISTINCT json_extract(value,'$.content.topic') AS topic FROM decisions
-        WHERE folder=? AND json_type(value,'$.content.topic')='text'`,
+        `SELECT json_extract(value,'$.content.topic') AS topic,
+          json_extract(value,'$.content.area') AS area FROM decisions
+        WHERE folder=? AND json_type(value,'$.content.topic')='text' ORDER BY updated_at,rowid`,
       )
-      .all(folder) as { topic: string }[];
-    return rows.map(({ topic }) => topic);
+      .all(folder) as { topic: string; area: string | null }[];
   }
 
   append(decision: DecisionRow, time: string, value: NewEntry): number {

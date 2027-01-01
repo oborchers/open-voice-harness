@@ -404,8 +404,24 @@ test('a new decision shows similar ones and the topics in use, the closest name 
   });
   expect(result.similar?.find(({ key }) => key === 'open')?.id).toBe(open.id);
   expect(result.hint).toContain('superseded');
-  expect(result.topics[0]).toBe('Kitchen renovation');
-  expect([...result.topics].sort()).toEqual(['Garden', 'Holiday', 'Kitchen renovation']);
+  expect(result.topics[0]).toEqual({ topic: 'Kitchen renovation' });
+  expect(result.topics.map(({ topic }) => topic).sort()).toEqual([
+    'Garden',
+    'Holiday',
+    'Kitchen renovation',
+  ]);
+  // The area travels with the topic, the last used one first, and asks for no new answer.
+  put({ ...choice, key: 'open', area: 'Private' });
+  later(1);
+  const sorted = put({ ...choice, key: 'answered', area: 'Home' });
+  expect(sorted.decision).toMatchObject({ revision: 1, state: 'answered' });
+  // The reply lists what was in use before this call.
+  expect(sorted.topics[0]).toEqual({ topic: 'Kitchen renovation', area: 'Private' });
+  later(1);
+  expect(put({ ...choice, key: 'open' }).topics[0]).toEqual({
+    topic: 'Kitchen renovation',
+    area: 'Home',
+  });
   // A change of an existing decision lists none, and an old answer is no longer near.
   expect(put({ ...choice, key: 'open' }).similar).toBeUndefined();
   later(8);

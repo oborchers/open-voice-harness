@@ -13218,6 +13218,12 @@
           "$ref": "#/$defs/Topic",
           "description": "A short, stable name of the subject. Omit without one."
         },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one."
+        },
         "context": {
           "type": "string",
           "description": "What the user needs to know to answer. Omit without more to say."
@@ -13433,6 +13439,15 @@
       },
       "required": ["id", "key", "sender", "question", "state"]
     },
+    "DecisionTopic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topic": { "type": "string" },
+        "area": { "type": "string", "description": "The area last used with this topic." }
+      },
+      "required": ["topic"]
+    },
     "DecisionPutResult": {
       "type": "object",
       "additionalProperties": false,
@@ -13446,7 +13461,7 @@
         "hint": { "type": "string", "description": "What you can do about the similar ones." },
         "topics": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": { "$ref": "#/$defs/DecisionTopic" },
           "description": "At most ten topics in use in the working folder, the closest name first."
         }
       },

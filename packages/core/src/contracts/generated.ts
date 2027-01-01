@@ -8514,6 +8514,10 @@ export interface DecisionPut {
    */
   topic?: Topic;
   /**
+   * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
+   */
+  area?: string;
+  /**
    * What the user needs to know to answer. Omit without more to say.
    */
   context?: string;
@@ -8935,6 +8939,10 @@ export interface DecisionPut1 {
    */
   topic?: Topic;
   /**
+   * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
+   */
+  area?: string;
+  /**
    * What the user needs to know to answer. Omit without more to say.
    */
   context?: string;
@@ -9303,6 +9311,17 @@ export interface DecisionSimilar {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionTopic".
+ */
+export interface DecisionTopic {
+  topic: string;
+  /**
+   * The area last used with this topic.
+   */
+  area?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "DecisionPutResult".
  */
 export interface DecisionPutResult {
@@ -9318,7 +9337,7 @@ export interface DecisionPutResult {
   /**
    * At most ten topics in use in the working folder, the closest name first.
    */
-  topics: string[];
+  topics: DecisionTopic[];
 }
 /**
  * Only the user answers.
