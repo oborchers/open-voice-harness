@@ -28579,18 +28579,27 @@
           },
           "w": {
             "type": "integer",
-            "description": "With resize: width in columns, at least 12. Omit with scale.",
+            "description": "With resize: width in columns, at least 12. Omit with scale or fit.",
             "minimum": 1
           },
           "h": {
             "type": "integer",
-            "description": "With resize: height in rows, at least 8. Omit with scale.",
+            "description": "With resize: height in rows, at least 8. Omit with scale or fit.",
             "minimum": 1
           },
           "scale": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "description": "With resize: factor for width and height, such as 1.25. Omit with w and h."
+            "description": "With resize: factor for width and height, such as 1.25. Omit with w, h and fit."
+          },
+          "fit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "With resize: measured height of the content in rows; the window takes it at its width. Omit with w, h and scale."
+          },
+          "others": {
+            "const": true,
+            "description": "With shelve: put everything into the shelf except the named items or set. Omit to shelve the named ones."
           },
           "restore": {
             "const": true,
@@ -28774,6 +28783,32 @@
           "set": {
             "type": "string",
             "description": "Name of the set that the item belongs to. Absent without one."
+          },
+          "sender": {
+            "type": "string",
+            "description": "Who brought what the item shows. Absent if unknown."
+          },
+          "where": {
+            "type": "string",
+            "description": "Place of the window in words, such as top left. Absent unless it shows as a window."
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "description": "Size of the window in words. Absent unless it shows as a window."
+          },
+          "covered_by": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of the window in front that covers part of this one. Absent if none does."
+          },
+          "selected": {
+            "const": true,
+            "description": "The item that the user last clicked, opened or changed. Absent for others."
           },
           "views": {
             "type": "array",

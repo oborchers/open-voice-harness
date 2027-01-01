@@ -95,7 +95,7 @@ export class Store {
   ) {
     this.removeFile = options.removeFile;
     this.kernel = new Kernel(db, clock, options);
-    this.workspace = new Workspace(this.kernel);
+    this.workspace = new Workspace(this.kernel, db, clock, ids);
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);

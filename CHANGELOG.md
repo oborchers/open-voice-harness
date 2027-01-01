@@ -8,6 +8,12 @@
 - The index stays in memory and is built again after a restart. Nothing new is stored, and no database step is needed.
 - An installation with its own `profile.tools.enabled` list needs `recall` in it. Adding an agent in Settings adds it with the other tools.
 
+### Windows of the canvas
+
+- The core can number items, find a free place for them and list, open, close, move, resize, raise, lower and shelve them, with a log of who did what and request keys that never act twice. No route, tool or screen uses it yet.
+- What a sender brings without being asked waits in the inbox. Only `open` lays it into a gap, and no automatic placement covers another window.
+- The canvas wire types gain `fit` for `resize` (the measured height of the content), `others` for `shelve`, and `sender`, `where`, `size`, `covered_by` and `selected` for an item of `list`.
+
 ### A switch for the canvas preview
 
 - Settings → Advanced has a new switch, "Canvas preview". It is off after a fresh installation and survives a restart. The canvas is not built yet, so switching it on shows nothing.
