@@ -22,8 +22,7 @@ const queries = {
   },
   doc_: {
     kind: 'document',
-    sql: `SELECT coalesce(json_extract(value,'$.title'),series) AS title,
-        json_extract(value,'$.sender') AS sender
+    sql: `SELECT json_extract(value,'$.title') AS title, json_extract(value,'$.sender') AS sender
       FROM documents WHERE folder=?1 AND id=?2`,
   },
 } as const;

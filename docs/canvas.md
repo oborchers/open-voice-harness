@@ -269,6 +269,11 @@ the user with a decision; a document asks nothing.
 | `document_read`   | `GET /v1/documents`, `…/{id}`    | Sender, user |
 | `document_finish` | `POST /v1/documents/{id}/finish` | Sender, user |
 
+Only `text` is required. `series` names sheets that replace each other, `edition` the issue. A sheet
+without a `series` stands on its own. Without an `edition` the issue is new and gets one; the reply
+names `series`, `edition` and `id`. Without a `title` the series name or the first line of the text
+shows. Send `request_id` when you may retry, so that a repeat makes no second sheet.
+
 A series belongs to the sender that started it. Only that sender publishes, reads and finishes it;
 the user reads and finishes every document.
 
@@ -288,7 +293,7 @@ stands when they read, so the text does not copy questions.
 - **The same edition** with new content changes the current document and raises `revision`.
 - **A finished or superseded edition** cannot be published again. Sending it unchanged returns it and
   opens nothing; sending other content answers 409.
-- **Finish** names `series` and `edition` and ends exactly that one, so a late call never takes a newer
+- **Finish** names the `id`, or `series` and `edition`, and ends exactly that one, so a late call never takes a newer
   edition away. The document leaves the canvas, and no undo brings it back.
 
 `GET /v1/documents` lists every current document, newest first, 100 per page (`cursor` takes

@@ -1,7 +1,11 @@
 import type { DatabasePort, DocumentId, DocumentPut, DocumentState } from '../contracts';
 
 /** What a document keeps beside its indexed columns. */
-export type DocumentValue = Omit<DocumentPut, 'series' | 'edition' | 'request_id' | 'sender'> & {
+export type DocumentValue = Omit<
+  DocumentPut,
+  'series' | 'edition' | 'title' | 'request_id' | 'sender'
+> & {
+  title: string;
   sender: string;
   principal: string;
 };

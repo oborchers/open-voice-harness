@@ -9629,15 +9629,15 @@ export interface Decision1 {
  */
 export interface DocumentPut {
   /**
-   * Stable name of the series, such as morning-brief.
+   * Stable name of the series, such as morning-brief, whose issues replace each other. Omit for a sheet of its own.
    */
-  series: string;
+  series?: string;
   /**
-   * This issue of the series, such as a date. A newer issue replaces the older one.
+   * This issue of the series, such as a date. Omit for a new issue: the reply names it.
    */
-  edition: string;
+  edition?: string;
   /**
-   * Short heading. Omit to show the name of the series.
+   * Short heading. Omit to show the name of the series, else the first line.
    */
   title?: string;
   /**
@@ -9677,17 +9677,17 @@ export interface DocumentPut {
  */
 export interface DocumentFinish {
   /**
-   * The document. Omit over REST, where the path names it.
+   * The document. Over REST the path names it. Omit with series and edition.
    */
   id?: DocumentId;
   /**
-   * Series of the document.
+   * Series of the document. Omit with id.
    */
-  series: string;
+  series?: string;
   /**
-   * Issue that is done. A newer issue stays.
+   * Issue that is done. A newer issue stays. Omit with id.
    */
-  edition: string;
+  edition?: string;
   /**
    * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
    */

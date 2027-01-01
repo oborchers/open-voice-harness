@@ -31290,19 +31290,19 @@
         "properties": {
           "series": {
             "type": "string",
-            "description": "Stable name of the series, such as morning-brief.",
+            "description": "Stable name of the series, such as morning-brief, whose issues replace each other. Omit for a sheet of its own.",
             "minLength": 1,
             "maxLength": 200
           },
           "edition": {
             "type": "string",
-            "description": "This issue of the series, such as a date. A newer issue replaces the older one.",
+            "description": "This issue of the series, such as a date. Omit for a new issue: the reply names it.",
             "minLength": 1,
             "maxLength": 200
           },
           "title": {
             "type": "string",
-            "description": "Short heading. Omit to show the name of the series.",
+            "description": "Short heading. Omit to show the name of the series, else the first line.",
             "minLength": 1,
             "maxLength": 1000
           },
@@ -31349,8 +31349,6 @@
           }
         },
         "required": [
-          "series",
-          "edition",
           "text"
         ]
       },
@@ -31360,17 +31358,17 @@
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DocumentId",
-            "description": "The document. Omit over REST, where the path names it."
+            "description": "The document. Over REST the path names it. Omit with series and edition."
           },
           "series": {
             "type": "string",
-            "description": "Series of the document.",
+            "description": "Series of the document. Omit with id.",
             "minLength": 1,
             "maxLength": 200
           },
           "edition": {
             "type": "string",
-            "description": "Issue that is done. A newer issue stays.",
+            "description": "Issue that is done. A newer issue stays. Omit with id.",
             "minLength": 1,
             "maxLength": 200
           },
@@ -31378,11 +31376,7 @@
             "$ref": "#/components/schemas/ClientRequestKey",
             "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
           }
-        },
-        "required": [
-          "series",
-          "edition"
-        ]
+        }
       },
       "Document": {
         "type": "object",

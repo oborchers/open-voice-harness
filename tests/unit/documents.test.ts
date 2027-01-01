@@ -7,13 +7,13 @@ import { canvas, desk, rect, user } from './canvas-helper';
 const folder = '/project';
 const chief = { principal: 'agent-a', name: 'chief' };
 const other = { principal: 'agent-b', name: 'shop' };
-const brief: DocumentPut = {
+const brief: DocumentPut & { series: string; edition: string } = {
   series: 'morning-brief',
   edition: '2027-01-02',
   title: 'Morning briefing',
   text: '## Today\n\nThe tiler starts at nine.',
 };
-const next: DocumentPut = { ...brief, edition: '2027-01-03', text: 'Nothing is due.' };
+const next: typeof brief = { ...brief, edition: '2027-01-03', text: 'Nothing is due.' };
 
 function setup() {
   const base = canvas();
@@ -112,6 +112,31 @@ test('without a title a sheet goes by the name of its series', () => {
   const sheet = put({ series, edition, text });
   expect(sheet.title).toBe(brief.series);
   expect(place(sheet.id).title).toBe(brief.series);
+});
+
+test('a sheet needs no series and is finished by its ID', () => {
+  const { documents, put, current } = setup();
+  const first = put({ text: '## Door code\n\nIt is 4711.' });
+  expect(first).toMatchObject({ title: 'Door code', series: first.id, edition: first.id });
+  const second = put({ text: 'Another note' });
+  expect(current()).toHaveLength(2);
+  expect(documents.finish(folder, { id: first.id }, chief).state).toBe('finished');
+  expect(documents.get(folder, second.id).state).toBe('current');
+  expect(put({ text: '###' }).title).toBe('Sheet');
+});
+
+test('without an edition a series gets a new one that the reply names', () => {
+  const { put, current, finish, documents } = setup();
+  const { series, text } = brief;
+  const first = put({ series, text, request_id: 'one' });
+  expect(first.edition).toBe(first.id);
+  expect(put({ series, text, request_id: 'one' })).toEqual(first);
+  const second = put({ series, text });
+  expect(current()).toEqual([second.edition]);
+  expect(finish(first.edition).state).toBe('superseded');
+  expect(() => documents.finish(folder, { series }, chief)).toThrow(
+    'Name the id, or series and edition',
+  );
 });
 
 test('refs follow the state of the decision and only the user sees them resolved', () => {

@@ -47,6 +47,14 @@ export interface PublishedSheet {
   sender: string;
 }
 
+/** The heading of a sheet that names none. */
+const firstLine = (text: string): string =>
+  text
+    .trim()
+    .split('\n')[0]!
+    .replace(/^[#>*\-\s]+/, '')
+    .slice(0, 200) || 'Sheet';
+
 export class DocumentMissing extends Error {
   constructor() {
     super('Document not found');
@@ -60,7 +68,10 @@ export class Documents {
     this.records = new DocumentRecords(ports.db);
   }
 
-  /** Publishes an issue. A new edition replaces the current one of its series. */
+  /**
+   * Publishes an issue. A new edition replaces the current one of its series. A sheet without a
+   * series is a series of its own.
+   */
   put(folder: string, input: DocumentPut, author: Author): DocumentPutResult {
     const work = () => this.ports.transaction(() => this.store(folder, input, author));
     if (!input.request_id) return work();
@@ -70,13 +81,20 @@ export class Documents {
 
   /** Finishes exactly this issue, so a late call never takes a newer one away. */
   finish(folder: string, input: DocumentFinish, reader: Reader = {}): Document {
+    const { id, series, edition } = input;
+    // A series alone would let a late call end an issue that the caller has not seen.
+    if (!id && (series === undefined || edition === undefined))
+      throw new InputError('Name the id, or series and edition');
     const work = () =>
       this.ports.transaction(() => {
-        const row = input.id
-          ? this.records.find(folder, input.id)
-          : this.records.issue(folder, input.series, input.edition);
+        const row = id
+          ? this.records.find(folder, id)
+          : this.records.issue(folder, series!, edition!);
         const found = this.own(row, reader);
-        if (found.series !== input.series || found.edition !== input.edition)
+        if (
+          (series ?? found.series) !== found.series ||
+          (edition ?? found.edition) !== found.edition
+        )
           throw new Conflict('The ID belongs to another issue');
         if (found.state !== 'current') return this.view(found, reader);
         const finished = this.save({ ...found, state: 'finished' });
@@ -123,18 +141,24 @@ export class Documents {
   }
 
   private store(folder: string, input: DocumentPut, author: Author): DocumentPutResult {
-    const { series, edition, sender, ...content } = input;
+    const id = parseId('doc', this.ports.ids.next('doc'));
+    const { series = id, edition = id, sender, ...content } = input;
     // The key of a retry is no part of the document.
     delete content.request_id;
-    const value = { ...content, sender: sender ?? author.name, principal: author.principal };
+    const value = {
+      ...content,
+      title: content.title ?? input.series ?? firstLine(content.text),
+      sender: sender ?? author.name,
+      principal: author.principal,
+    };
     const newest = this.records.newest(folder, series);
     if (newest && newest.value.principal !== author.principal)
       throw new Conflict('Another sender uses this series');
-    const topics = this.ports.topics(folder, content.topic ?? content.title ?? series);
+    const topics = this.ports.topics(folder, content.topic ?? value.title);
     const prior = this.records.issue(folder, series, edition);
     const row = prior
       ? this.revise(prior, value)
-      : this.publish(folder, { series, edition }, value, newest);
+      : this.publish(folder, { id, series, edition }, value, newest);
     return { document: this.view(row, author), topics };
   }
 
@@ -149,7 +173,7 @@ export class Documents {
   /** Only the newest issue of a series can be current. */
   private publish(
     folder: string,
-    issue: { series: string; edition: string },
+    issue: Pick<DocumentRow, 'id' | 'series' | 'edition'>,
     value: DocumentValue,
     before: DocumentRow | undefined,
   ): DocumentRow {
@@ -157,7 +181,6 @@ export class Documents {
     if (replaced) this.save({ ...replaced, state: 'superseded' });
     const now = this.ports.clock.now();
     const row = this.save({
-      id: parseId('doc', this.ports.ids.next('doc')),
       folder,
       ...issue,
       state: 'current',
@@ -180,7 +203,7 @@ export class Documents {
 
   /** The user also gets what refs name, as it stands now. */
   private view(row: DocumentRow, { principal }: Reader): Document {
-    const { title = row.series, text, refs = [], topic, area, sender } = row.value;
+    const { title, text, refs = [], topic, area, sender } = row.value;
     const number = this.ports.number(row.folder, row.id);
     const decisions = refs.map((ref) => ({ ref, ...this.ports.decision(row.folder, ref) }));
     return {

@@ -3,7 +3,7 @@ export const documentTools = [
   {
     name: 'document_put',
     description:
-      'Publish a sheet for the user to read, such as a morning briefing: one issue of a series, in Markdown, that belongs to no conversation. It shows on the canvas and stays until you or the user finish it. A new edition of the series replaces the current one. The same edition with new content changes it; a finished or replaced edition cannot be published again. Name decisions in refs instead of copying their questions: the user sees their state. To ask something, use decision_put.',
+      'Publish a sheet for the user to read, such as a morning briefing, in Markdown, that belongs to no conversation. Only text is required. Give it a series when later issues should replace it; without edition you get a new one. It shows on the canvas and stays until you or the user finish it. A new edition of the series replaces the current one. The same edition with new content changes it; a finished or replaced edition cannot be published again. Name decisions in refs instead of copying their questions: the user sees their state. To ask something, use decision_put.',
     inputSchema: {
       description: 'A sheet of a series that belongs to the working folder, not to a conversation.',
       type: 'object',
@@ -11,20 +11,21 @@ export const documentTools = [
       properties: {
         series: {
           type: 'string',
-          description: 'Stable name of the series, such as morning-brief.',
+          description:
+            'Stable name of the series, such as morning-brief, whose issues replace each other. Omit for a sheet of its own.',
           minLength: 1,
           maxLength: 200,
         },
         edition: {
           type: 'string',
           description:
-            'This issue of the series, such as a date. A newer issue replaces the older one.',
+            'This issue of the series, such as a date. Omit for a new issue: the reply names it.',
           minLength: 1,
           maxLength: 200,
         },
         title: {
           type: 'string',
-          description: 'Short heading. Omit to show the name of the series.',
+          description: 'Short heading. Omit to show the name of the series, else the first line.',
           minLength: 1,
           maxLength: 1000,
         },
@@ -74,7 +75,7 @@ export const documentTools = [
           maxLength: 200,
         },
       },
-      required: ['series', 'edition', 'text'],
+      required: ['text'],
     },
   },
   {
@@ -114,7 +115,7 @@ export const documentTools = [
   {
     name: 'document_finish',
     description:
-      'Take a document that you published away everywhere, once it is done with. Name its series and edition: a newer issue stays.',
+      'Take a document that you published away everywhere, once it is done with. Name its id, or its series and edition: a newer issue stays.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -122,17 +123,17 @@ export const documentTools = [
         id: {
           type: 'string',
           pattern: '^doc_[0-9A-HJKMNP-TV-Z]{26}$',
-          description: 'The document. Omit over REST, where the path names it.',
+          description: 'The document. Over REST the path names it. Omit with series and edition.',
         },
         series: {
           type: 'string',
-          description: 'Series of the document.',
+          description: 'Series of the document. Omit with id.',
           minLength: 1,
           maxLength: 200,
         },
         edition: {
           type: 'string',
-          description: 'Issue that is done. A newer issue stays.',
+          description: 'Issue that is done. A newer issue stays. Omit with id.',
           minLength: 1,
           maxLength: 200,
         },
@@ -144,7 +145,6 @@ export const documentTools = [
           maxLength: 200,
         },
       },
-      required: ['series', 'edition'],
     },
   },
 ];
