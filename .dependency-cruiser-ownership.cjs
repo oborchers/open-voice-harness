@@ -84,6 +84,20 @@ const coreOwnership = [
     files: [],
   },
   {
+    name: 'decision',
+    tables: ['senders', 'decisions', 'decision_entries'],
+    rank: 4,
+    folders: ['decision'],
+    files: [],
+  },
+  {
+    name: 'canvas',
+    tables: ['documents', 'canvas_items', 'canvas_views', 'canvas_commands'],
+    rank: 5,
+    folders: ['canvas'],
+    files: [],
+  },
+  {
     name: 'agent-task',
     tables: ['acp_output', 'acp_output_text', 'acp_result_files'],
     rank: 5,

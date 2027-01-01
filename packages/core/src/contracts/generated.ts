@@ -967,6 +967,76 @@ export type RuleFiles = {
   kind: "global-rule" | "project-rule" | "skill";
   loaded: boolean;
 }[];
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionId".
+ */
+export type DecisionId = string & {readonly __brand: "DecisionId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentId".
+ */
+export type DocumentId = string & {readonly __brand: "DocumentId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasItemId".
+ */
+export type CanvasItemId = string & {readonly __brand: "CanvasItemId"};
+/**
+ * A value that names one request. The same value never runs a request twice.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ClientRequestKey".
+ */
+export type ClientRequestKey = string;
+/**
+ * One entry of the event stream: of a conversation, or of the working folder itself.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "StreamEvent".
+ */
+export type StreamEvent = Event | FolderEvent;
+/**
+ * An item on the canvas: its number, its itm_ ID or the name of a fixed window (inbox, sessions).
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasItemRef".
+ */
+export type CanvasItemRef = number | string;
+/**
+ * The kind of screen that a place and size belong to.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasClass".
+ */
+export type CanvasClass = "desk" | "phone";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionForm".
+ */
+export type DecisionForm = "choice" | "multiple" | "fields" | "approval" | "action";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionState".
+ */
+export type DecisionState = "open" | "clarifying" | "submitted" | "answered" | "done" | "failed" | "closed";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionCloseReason".
+ */
+export type DecisionCloseReason = "withdrawn" | "superseded" | "answered_elsewhere";
+/**
+ * A refused call, or a reused request key.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionConflict".
+ */
+export type DecisionConflict = Error | DecisionRefusal;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentState".
+ */
+export type DocumentState = "current" | "superseded" | "finished";
 
 export interface RuntimeContracts {
   [k: string]: unknown;
@@ -7976,4 +8046,1636 @@ export interface AcpOutputEntry {
   settings?: JsonValue;
   update?: JsonValue;
   result?: JsonValue;
+}
+/**
+ * A change of the working folder itself. It belongs to no conversation and shares the event cursor of Event.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "FolderEvent".
+ */
+export interface FolderEvent {
+  schemaVersion: 1;
+  seq: number;
+  time: string;
+  type: "decision.changed" | "canvas.changed" | "canvas.present" | "senders.changed";
+  folder: string;
+  source: string;
+  refs: string[];
+  data: JsonValue;
+}
+/**
+ * One command for the canvas. Hand, MCP, REST and voice send the same shape.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasCommand".
+ */
+export interface CanvasCommand {
+  /**
+   * What to do. No action answers, approves, sends or deletes anything.
+   */
+  action:
+    | "list"
+    | "open"
+    | "close"
+    | "move"
+    | "resize"
+    | "tile"
+    | "swap"
+    | "raise"
+    | "lower"
+    | "fold"
+    | "unfold"
+    | "pin"
+    | "unpin"
+    | "group"
+    | "ungroup"
+    | "shelve"
+    | "zoom"
+    | "enlarge"
+    | "restore"
+    | "focus"
+    | "overview"
+    | "tidy"
+    | "undo"
+    | "redo";
+  /**
+   * The one item the action is about. Omit for list, overview, tidy, undo, redo, for actions that take items, and with focus to clear the focus.
+   */
+  item?: CanvasItemRef;
+  /**
+   * The items for close, shelve, fold, unfold, pin, unpin, group and ungroup, and the two items for swap. Omit for other actions.
+   *
+   * @minItems 1
+   */
+  items?: [CanvasItemRef, ...CanvasItemRef[]];
+  /**
+   * A named group of items to act on, instead of item or items. Omit otherwise.
+   */
+  set?: string;
+  /**
+   * With group: name of the set that the items form. With ungroup: the set to dissolve. Omit otherwise.
+   */
+  name?: string;
+  /**
+   * With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.
+   */
+  ref?: string;
+  /**
+   * With open and move: place the item next to this one. Omit without a neighbor.
+   */
+  beside?: CanvasItemRef;
+  /**
+   * With move: column of the left edge, from 0 to 95. Omit with edge or beside.
+   */
+  x?: number;
+  /**
+   * With move: row of the top edge, from 0 to 53. Omit with edge or beside.
+   */
+  y?: number;
+  /**
+   * With move: the edge to move to. Omit otherwise.
+   */
+  edge?: "left" | "right" | "top" | "bottom";
+  /**
+   * With tile: the part of the canvas to fill. Omit with restore.
+   */
+  zone?:
+    | "left"
+    | "right"
+    | "top"
+    | "bottom"
+    | "top_left"
+    | "top_right"
+    | "bottom_left"
+    | "bottom_right"
+    | "left_third"
+    | "center_third"
+    | "right_third"
+    | "left_two_thirds"
+    | "center_two_thirds"
+    | "right_two_thirds"
+    | "all"
+    | "center";
+  /**
+   * With resize: width in columns, at least 12. Omit with scale.
+   */
+  w?: number;
+  /**
+   * With resize: height in rows, at least 8. Omit with scale.
+   */
+  h?: number;
+  /**
+   * With resize: factor for width and height, such as 1.25. Omit with w and h.
+   */
+  scale?: number;
+  /**
+   * With tile: return to the size before tiling. Omit with zone.
+   */
+  restore?: true;
+  /**
+   * With raise: lay the item in front of this one and keep its head free. Omit to raise above all.
+   */
+  over?: CanvasItemRef;
+  /**
+   * With lower: lay the item behind this one. Omit to lower below all.
+   */
+  under?: CanvasItemRef;
+  /**
+   * With zoom: size of the content in percent. Omit with step.
+   */
+  percent?: number;
+  /**
+   * With zoom: make the content this many percent larger than it is now, or smaller with a negative number. Omit with percent and step.
+   */
+  by_percent?: number;
+  /**
+   * With zoom: one step smaller (-1) or larger (1). Omit with percent.
+   */
+  step?: -1 | 1;
+  /**
+   * With enlarge, restore, focus and overview: desk, phone, call or the ID of one browser. Omit for the desk.
+   */
+  screen?: string;
+  /**
+   * With overview: true shows all windows side by side, false goes back. Omit for other actions.
+   */
+  show?: boolean;
+  /**
+   * With tidy: keep the window sizes or use the default arrangement. Omit to keep them.
+   */
+  sizes?: "keep" | "default";
+  /**
+   * With undo: take back only what this author did. Omit for the last change of anyone.
+   */
+  by?: string;
+  /**
+   * With list: only changes by others after this seq. With undo: take back everything by others since this seq. Omit otherwise.
+   */
+  since?: number;
+  /**
+   * With list: next of the last result, to read the rest. Omit for the first part.
+   */
+  after?: string;
+  /**
+   * The screen kind that places and sizes are meant for. Omit for desk.
+   */
+  class?: CanvasClass;
+  /**
+   * Your name, shown with what you send. Omit to use the name of your credential.
+   */
+  sender?: string;
+  /**
+   * Name of the machine you run on. Omit if it does not matter.
+   */
+  host?: string;
+  /**
+   * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
+   */
+  request_id?: ClientRequestKey;
+}
+/**
+ * Where an item stands on one kind of screen. Without x, y, w and h it has no place yet.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasView".
+ */
+export interface CanvasView {
+  class: CanvasClass;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  z: number;
+  /**
+   * Minimized into the shelf.
+   */
+  shelved: boolean;
+  /**
+   * Only the head is shown.
+   */
+  folded: boolean;
+  /**
+   * Size of the content in percent.
+   */
+  zoom: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasItem".
+ */
+export interface CanvasItem {
+  id: CanvasItemId;
+  /**
+   * The short number to name the item by. Absent for a fixed window.
+   */
+  number?: number;
+  /**
+   * Name of a fixed window. Absent for other items.
+   */
+  name?: string;
+  /**
+   * dec_, doc_ or art_ ID, series key or fixed name of what the item shows.
+   */
+  ref: string;
+  kind: "decision" | "series" | "document" | "artifact" | "window";
+  title: string;
+  /**
+   * False while the item waits in the inbox.
+   */
+  on_canvas: boolean;
+  /**
+   * Keeps its place when the canvas is tidied.
+   */
+  pinned: boolean;
+  /**
+   * Name of the set that the item belongs to. Absent without one.
+   */
+  set?: string;
+  views: CanvasView[];
+}
+/**
+ * A property that undo or redo left as it is.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasConflict".
+ */
+export interface CanvasConflict {
+  item: CanvasItemId;
+  number?: number;
+  property: "on_canvas" | "place" | "size" | "layer" | "shelved" | "folded" | "pinned" | "zoom" | "set";
+  /**
+   * Who changed the property later.
+   */
+  by: string;
+}
+/**
+ * One entry of the command log.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasChange".
+ */
+export interface CanvasChange {
+  seq: number;
+  time: string;
+  author: string;
+  action: string;
+  items: CanvasItemId[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasCounts".
+ */
+export interface CanvasCounts {
+  canvas: number;
+  inbox: number;
+  shelf: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasResult".
+ */
+export interface CanvasResult {
+  /**
+   * Sequence of the latest entry of the command log.
+   */
+  seq: number;
+  /**
+   * For list all items, otherwise the items that the command changed.
+   */
+  items: CanvasItem[];
+  conflicts?: CanvasConflict[];
+  /**
+   * With since: what others changed.
+   */
+  changes?: CanvasChange[];
+  counts?: CanvasCounts;
+  /**
+   * Pass as after to read the rest. Absent when nothing follows.
+   */
+  next?: string;
+}
+/**
+ * Data of the canvas.present event: a view change that is not stored.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasPresent".
+ */
+export interface CanvasPresent {
+  action: "focus" | "enlarge" | "restore" | "overview";
+  screen: string;
+  /**
+   * Absent to clear a focus and for the overview.
+   */
+  item?: CanvasItemId;
+  /**
+   * For the overview.
+   */
+  show?: boolean;
+}
+/**
+ * The canvas preview is switched off.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasOffError".
+ */
+export interface CanvasOffError {
+  error: string;
+  code: "canvas_off";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionOption".
+ */
+export interface DecisionOption {
+  /**
+   * Letter that the user answers with, A to T.
+   */
+  id: string;
+  /**
+   * Short name of the option.
+   */
+  label: string;
+  /**
+   * What the option means or causes. Omit without more to say.
+   */
+  detail?: string;
+  /**
+   * dec_, doc_ or art_ ID that shows the option. Omit without one.
+   */
+  ref?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionField".
+ */
+export interface DecisionField {
+  /**
+   * Name under which the value comes back.
+   */
+  id: string;
+  /**
+   * What the user reads beside the field.
+   */
+  label: string;
+  /**
+   * What to fill in. Omit without more to say.
+   */
+  detail?: string;
+  /**
+   * Value that the field starts with. Omit for an empty field.
+   */
+  value?: string;
+}
+/**
+ * Decisions with the same key and edition are one item with one number.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionSeries".
+ */
+export interface DecisionSeries {
+  /**
+   * Stable name of the series.
+   */
+  key: string;
+  /**
+   * This run of the series, such as a date.
+   */
+  edition: string;
+  /**
+   * Heading of the series.
+   */
+  title: string;
+  /**
+   * Place in the series, counted from 1. Omit to append.
+   */
+  position?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "IntentRef".
+ */
+export interface IntentRef {
+  /**
+   * Where the order that you work on is written down.
+   */
+  ref: string;
+  /**
+   * Version of the order that you work on.
+   */
+  revision: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ApprovalAttachment".
+ */
+export interface ApprovalAttachment {
+  /**
+   * File name.
+   */
+  name: string;
+  /**
+   * SHA-256 of the file, in hex.
+   */
+  sha256: string;
+}
+/**
+ * Everything that an approval covers. Any change asks for a new approval.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionApproval".
+ */
+export interface DecisionApproval {
+  /**
+   * What is done after approval, such as send this mail.
+   */
+  action: string;
+  /**
+   * Account that it is done with. Omit if there is none.
+   */
+  account?: string;
+  /**
+   * Everyone who receives it. Omit if there is none.
+   *
+   * Items: One recipient.
+   */
+  recipients?: string[];
+  /**
+   * Subject line. Omit if there is none.
+   */
+  subject?: string;
+  /**
+   * The whole content that is approved.
+   */
+  text: string;
+  /**
+   * Every attached file. Omit if there is none.
+   */
+  attachments?: ApprovalAttachment[];
+}
+/**
+ * A question for the user that stays until it is answered or closed. Send content to look at as an artifact, never answer buttons inside a page.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionPut".
+ */
+export interface DecisionPut {
+  /**
+   * Your stable name of this decision. Sending it again changes the same decision.
+   */
+  key: string;
+  /**
+   * choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do.
+   */
+  form: DecisionForm;
+  /**
+   * The question in one or two sentences.
+   */
+  question: string;
+  /**
+   * A short, stable name of the subject. Omit without one.
+   */
+  topic?: Topic;
+  /**
+   * What the user needs to know to answer. Omit without more to say.
+   */
+  context?: string;
+  /**
+   * The options to choose from, for choice, multiple, approval and action. Omit otherwise.
+   *
+   * @minItems 1
+   * @maxItems 20
+   */
+  options?:
+    | [DecisionOption]
+    | [DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ];
+  /**
+   * The fields to fill in, for the form fields. Omit otherwise.
+   *
+   * @minItems 1
+   */
+  fields?: [DecisionField, ...DecisionField[]];
+  /**
+   * What you recommend and why. Omit without one.
+   */
+  recommendation?: string;
+  /**
+   * What the user should look at. Show content as an artifact and name it here. Omit without one.
+   *
+   * Items: dec_, doc_ or art_ ID.
+   */
+  refs?: string[];
+  /**
+   * When the answer is needed. It closes nothing. Omit without one.
+   */
+  deadline?: string;
+  /**
+   * True when the question cannot be answered by voice alone. Omit for false.
+   */
+  needs_screen?: boolean;
+  series?: DecisionSeries1;
+  approval?: DecisionApproval1;
+  /**
+   * True when you store the answer elsewhere: it counts only once you report confirmed. Omit for false.
+   */
+  needs_confirmation?: boolean;
+  /**
+   * Your version of the question. It comes back with the answer. Omit without one.
+   */
+  source_revision?: string;
+  /**
+   * Kind of question, for counting alike questions. Omit without one.
+   */
+  class?: string;
+  intent?: IntentRef1;
+  /**
+   * Tells several runs of the same job apart. Omit without one.
+   */
+  run?: string;
+  /**
+   * Your name, shown with what you send. Omit to use the name of your credential.
+   */
+  sender?: string;
+  /**
+   * Name of the machine you run on. Omit if it does not matter.
+   */
+  host?: string;
+  /**
+   * Name under which the answers are read. Omit to use sender.
+   */
+  reply_to?: string;
+  /**
+   * Name of the sender that started you. Omit without one.
+   */
+  parent?: string;
+  /**
+   * Name of the group of senders that you belong to. Omit without one.
+   */
+  group?: string;
+  /**
+   * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
+   */
+  request_id?: ClientRequestKey;
+}
+/**
+ * Omit for a single decision.
+ */
+export interface DecisionSeries1 {
+  /**
+   * Stable name of the series.
+   */
+  key: string;
+  /**
+   * This run of the series, such as a date.
+   */
+  edition: string;
+  /**
+   * Heading of the series.
+   */
+  title: string;
+  /**
+   * Place in the series, counted from 1. Omit to append.
+   */
+  position?: number;
+}
+/**
+ * Required with the form approval. Omit otherwise.
+ */
+export interface DecisionApproval1 {
+  /**
+   * What is done after approval, such as send this mail.
+   */
+  action: string;
+  /**
+   * Account that it is done with. Omit if there is none.
+   */
+  account?: string;
+  /**
+   * Everyone who receives it. Omit if there is none.
+   *
+   * Items: One recipient.
+   */
+  recipients?: string[];
+  /**
+   * Subject line. Omit if there is none.
+   */
+  subject?: string;
+  /**
+   * The whole content that is approved.
+   */
+  text: string;
+  /**
+   * Every attached file. Omit if there is none.
+   */
+  attachments?: ApprovalAttachment[];
+}
+/**
+ * Omit without one.
+ */
+export interface IntentRef1 {
+  /**
+   * Where the order that you work on is written down.
+   */
+  ref: string;
+  /**
+   * Version of the order that you work on.
+   */
+  revision: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Decision".
+ */
+export interface Decision {
+  id: DecisionId;
+  state: DecisionState;
+  /**
+   * Counts the versions of the question. An answer names it.
+   */
+  revision: number;
+  content: DecisionPut1;
+  /**
+   * The authenticated sender.
+   */
+  principal: string;
+  /**
+   * Of everything that an approval covers. An approving answer names it.
+   */
+  fingerprint?: string;
+  /**
+   * The user put it off until then.
+   */
+  snoozed_until?: string;
+  answer?: DecisionEntry;
+  closed_reason?: DecisionCloseReason;
+  superseded_by?: DecisionId;
+  /**
+   * What the sender last reported: a reply, a rejection, a failure or the wording of an answer given elsewhere.
+   */
+  report?: string;
+  /**
+   * Its number on the canvas.
+   */
+  number?: number;
+  created_at: string;
+  updated_at: string;
+}
+/**
+ * The question as the sender last put it.
+ */
+export interface DecisionPut1 {
+  /**
+   * Your stable name of this decision. Sending it again changes the same decision.
+   */
+  key: string;
+  /**
+   * choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do.
+   */
+  form: DecisionForm;
+  /**
+   * The question in one or two sentences.
+   */
+  question: string;
+  /**
+   * A short, stable name of the subject. Omit without one.
+   */
+  topic?: Topic;
+  /**
+   * What the user needs to know to answer. Omit without more to say.
+   */
+  context?: string;
+  /**
+   * The options to choose from, for choice, multiple, approval and action. Omit otherwise.
+   *
+   * @minItems 1
+   * @maxItems 20
+   */
+  options?:
+    | [DecisionOption]
+    | [DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ]
+    | [
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption,
+        DecisionOption
+      ];
+  /**
+   * The fields to fill in, for the form fields. Omit otherwise.
+   *
+   * @minItems 1
+   */
+  fields?: [DecisionField, ...DecisionField[]];
+  /**
+   * What you recommend and why. Omit without one.
+   */
+  recommendation?: string;
+  /**
+   * What the user should look at. Show content as an artifact and name it here. Omit without one.
+   *
+   * Items: dec_, doc_ or art_ ID.
+   */
+  refs?: string[];
+  /**
+   * When the answer is needed. It closes nothing. Omit without one.
+   */
+  deadline?: string;
+  /**
+   * True when the question cannot be answered by voice alone. Omit for false.
+   */
+  needs_screen?: boolean;
+  series?: DecisionSeries1;
+  approval?: DecisionApproval1;
+  /**
+   * True when you store the answer elsewhere: it counts only once you report confirmed. Omit for false.
+   */
+  needs_confirmation?: boolean;
+  /**
+   * Your version of the question. It comes back with the answer. Omit without one.
+   */
+  source_revision?: string;
+  /**
+   * Kind of question, for counting alike questions. Omit without one.
+   */
+  class?: string;
+  intent?: IntentRef1;
+  /**
+   * Tells several runs of the same job apart. Omit without one.
+   */
+  run?: string;
+  /**
+   * Your name, shown with what you send. Omit to use the name of your credential.
+   */
+  sender?: string;
+  /**
+   * Name of the machine you run on. Omit if it does not matter.
+   */
+  host?: string;
+  /**
+   * Name under which the answers are read. Omit to use sender.
+   */
+  reply_to?: string;
+  /**
+   * Name of the sender that started you. Omit without one.
+   */
+  parent?: string;
+  /**
+   * Name of the group of senders that you belong to. Omit without one.
+   */
+  group?: string;
+  /**
+   * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
+   */
+  request_id?: ClientRequestKey;
+}
+/**
+ * The current submission of the user.
+ */
+export interface DecisionEntry {
+  /**
+   * Place in the log of all decisions. Keep it to read on.
+   */
+  seq: number;
+  decision_id: DecisionId;
+  key: string;
+  time: string;
+  kind: "answer" | "question" | "later" | "revoke" | "reply" | "confirmed" | "rejected" | "done" | "failed" | "closed";
+  revision: number;
+  source_revision?: string;
+  option_ids?: string[];
+  values?: {
+    [k: string]: string;
+  };
+  text?: string;
+  until?: string;
+  /**
+   * How the user answered.
+   */
+  channel?: "hand" | "voice";
+  /**
+   * Set on entries of the user.
+   */
+  answered_at?: string;
+  fingerprint?: string;
+  /**
+   * On a report: seq of the answer it is about.
+   */
+  entry?: number;
+  reason?: DecisionCloseReason;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionList".
+ */
+export interface DecisionList {
+  decisions: Decision[];
+  /**
+   * Pass as cursor to read the rest. Absent when nothing follows.
+   */
+  next?: string;
+}
+/**
+ * Only the user answers.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionAnswer".
+ */
+export interface DecisionAnswer {
+  /**
+   * The version of the question that the user saw.
+   */
+  revision: number;
+  /**
+   * question asks back, later puts it off, revoke takes an answer back.
+   */
+  kind: "answer" | "question" | "later" | "revoke";
+  /**
+   * The chosen options. Omit without a choice.
+   */
+  option_ids?: string[];
+  /**
+   * The filled fields by their ID. Omit for other forms.
+   */
+  values?: {
+    [k: string]: string;
+  };
+  /**
+   * The words of the user. Omit without words.
+   */
+  text?: string;
+  /**
+   * With later: when to show it again. Omit to put it off without a time.
+   */
+  until?: string;
+  /**
+   * Required to approve: the fingerprint of the content that was shown.
+   */
+  fingerprint?: string;
+  /**
+   * Unique value of this answer. Repeat it only to retry the same answer.
+   */
+  request_id: ClientRequestKey;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionReport".
+ */
+export interface DecisionReport {
+  /**
+   * The decision. Omit over REST, where the path names it.
+   */
+  id?: DecisionId;
+  /**
+   * reply answers a question of the user, confirmed and rejected say whether the answer counts, done and failed how the work ended, closed that no answer is needed.
+   */
+  kind: "reply" | "confirmed" | "rejected" | "done" | "failed" | "closed";
+  /**
+   * seq of the answer that you report on. Required except with closed.
+   */
+  entry?: number;
+  /**
+   * Revision of the question that the answer names. Required except with closed.
+   */
+  revision?: number;
+  /**
+   * Your reply, the reason of a rejection or failure, or the wording of an answer given elsewhere. Omit without words.
+   */
+  text?: string;
+  /**
+   * Required with closed. Omit otherwise.
+   */
+  reason?: DecisionCloseReason;
+  /**
+   * With the reason superseded: the decision that replaces this one. Omit otherwise.
+   */
+  superseded_by?: DecisionId;
+  /**
+   * Your name, shown with what you send. Omit to use the name of your credential.
+   */
+  sender?: string;
+  /**
+   * Name of the machine you run on. Omit if it does not matter.
+   */
+  host?: string;
+  /**
+   * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
+   */
+  request_id?: ClientRequestKey;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionRead".
+ */
+export interface DecisionRead {
+  /**
+   * Read this one decision. Omit to read entries.
+   */
+  id?: DecisionId;
+  /**
+   * Read entries after this seq. Omit to start at the first.
+   */
+  after?: number;
+  /**
+   * Only entries of decisions that answer to this name. Omit for all.
+   */
+  reply_to?: string;
+  /**
+   * How long to wait for a new entry. Omit to return at once.
+   */
+  wait_seconds?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionEntry".
+ */
+export interface DecisionEntry1 {
+  /**
+   * Place in the log of all decisions. Keep it to read on.
+   */
+  seq: number;
+  decision_id: DecisionId;
+  key: string;
+  time: string;
+  kind: "answer" | "question" | "later" | "revoke" | "reply" | "confirmed" | "rejected" | "done" | "failed" | "closed";
+  revision: number;
+  source_revision?: string;
+  option_ids?: string[];
+  values?: {
+    [k: string]: string;
+  };
+  text?: string;
+  until?: string;
+  /**
+   * How the user answered.
+   */
+  channel?: "hand" | "voice";
+  /**
+   * Set on entries of the user.
+   */
+  answered_at?: string;
+  fingerprint?: string;
+  /**
+   * On a report: seq of the answer it is about.
+   */
+  entry?: number;
+  reason?: DecisionCloseReason;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionEntries".
+ */
+export interface DecisionEntries {
+  entries: DecisionEntry1[];
+  /**
+   * Pass as after to read on.
+   */
+  after: number;
+  /**
+   * More entries already exist.
+   */
+  more: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionRefusal".
+ */
+export interface DecisionRefusal {
+  error: string;
+  decision: Decision1;
+}
+/**
+ * The decision as it is now.
+ */
+export interface Decision1 {
+  id: DecisionId;
+  state: DecisionState;
+  /**
+   * Counts the versions of the question. An answer names it.
+   */
+  revision: number;
+  content: DecisionPut1;
+  /**
+   * The authenticated sender.
+   */
+  principal: string;
+  /**
+   * Of everything that an approval covers. An approving answer names it.
+   */
+  fingerprint?: string;
+  /**
+   * The user put it off until then.
+   */
+  snoozed_until?: string;
+  answer?: DecisionEntry;
+  closed_reason?: DecisionCloseReason;
+  superseded_by?: DecisionId;
+  /**
+   * What the sender last reported: a reply, a rejection, a failure or the wording of an answer given elsewhere.
+   */
+  report?: string;
+  /**
+   * Its number on the canvas.
+   */
+  number?: number;
+  created_at: string;
+  updated_at: string;
+}
+/**
+ * A sheet of a series that belongs to the working folder, not to a conversation.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentPut".
+ */
+export interface DocumentPut {
+  /**
+   * Stable name of the series, such as morning-brief.
+   */
+  series: string;
+  /**
+   * This issue of the series, such as a date. A newer issue replaces the older one.
+   */
+  edition: string;
+  /**
+   * Short heading.
+   */
+  title: string;
+  /**
+   * Markdown text.
+   */
+  text: string;
+  /**
+   * Decisions that the text is about. They show with their state, so do not copy their questions. Omit without one.
+   *
+   * Items: A decision key or a dec_ ID.
+   */
+  refs?: string[];
+  /**
+   * A short, stable name of the subject. Omit without one.
+   */
+  topic?: Topic;
+  /**
+   * Your name, shown with what you send. Omit to use the name of your credential.
+   */
+  sender?: string;
+  /**
+   * Name of the machine you run on. Omit if it does not matter.
+   */
+  host?: string;
+  /**
+   * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
+   */
+  request_id?: ClientRequestKey;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DocumentFinish".
+ */
+export interface DocumentFinish {
+  /**
+   * The document. Omit over REST, where the path names it.
+   */
+  id?: DocumentId;
+  /**
+   * Series of the document.
+   */
+  series: string;
+  /**
+   * Issue that is done. A newer issue stays.
+   */
+  edition: string;
+  /**
+   * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
+   */
+  request_id?: ClientRequestKey;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Document".
+ */
+export interface Document {
+  id: DocumentId;
+  series: string;
+  edition: string;
+  state: DocumentState;
+  revision: number;
+  title: string;
+  text: string;
+  refs: string[];
+  topic?: Topic;
+  sender: string;
+  /**
+   * Its number on the canvas.
+   */
+  number?: number;
+  created_at: string;
+  updated_at: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SessionReport".
+ */
+export interface SessionReport {
+  /**
+   * Your name.
+   */
+  sender: string;
+  /**
+   * Name of the machine you run on. Omit if it does not matter.
+   */
+  host?: string;
+  /**
+   * Name under which the answers are read. Omit to use sender.
+   */
+  reply_to?: string;
+  /**
+   * Name of the sender that started you. Omit without one.
+   */
+  parent?: string;
+  /**
+   * Name of the group of senders that you belong to. Omit without one.
+   */
+  group?: string;
+  /**
+   * Tells several runs of the same job apart. Omit without one.
+   */
+  run?: string;
+  intent?: IntentRef2;
+  /**
+   * One sentence about what you are doing.
+   */
+  status: string;
+  /**
+   * Seconds after which the sentence no longer counts. Omit to keep it until the next report.
+   */
+  expires_in?: number;
+  /**
+   * Unique value of this call. Repeat it only to retry the same call. Omit without retries.
+   */
+  request_id?: ClientRequestKey;
+}
+/**
+ * Omit without one.
+ */
+export interface IntentRef2 {
+  /**
+   * Where the order that you work on is written down.
+   */
+  ref: string;
+  /**
+   * Version of the order that you work on.
+   */
+  revision: number;
+}
+/**
+ * A sender and the last state it reported.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SenderState".
+ */
+export interface SenderState {
+  name: string;
+  host?: string;
+  /**
+   * The authenticated sender.
+   */
+  principal: string;
+  reply_to?: string;
+  parent?: string;
+  group?: string;
+  run?: string;
+  intent?: IntentRef;
+  status?: string;
+  status_at?: string;
+  status_expires_at?: string;
+  first_seen: string;
+  last_seen: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SenderList".
+ */
+export interface SenderList {
+  sessions: SenderState[];
+  /**
+   * Pass as cursor to read the rest. Absent when nothing follows.
+   */
+  next?: string;
 }

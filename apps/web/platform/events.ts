@@ -1,9 +1,9 @@
-import type { Event, Snapshot } from '@ovh/core/contracts';
+import type { Event, FolderEvent, Snapshot } from '@ovh/core/contracts';
 
 export interface EventConsumer {
   /** `recovered` is true when the previous event position expired and this snapshot replaces it. */
   snapshot(value: Snapshot, recovered?: boolean): void;
-  event(value: Event): void;
+  event(value: Event | FolderEvent): void;
   reload(): void;
   signIn?(): void;
   reconnected?(): void;
@@ -19,6 +19,10 @@ const folderWide = new Set([
   'config.changed',
   'inbox.changed',
   'artifact.deleted',
+  'decision.changed',
+  'canvas.changed',
+  'canvas.present',
+  'senders.changed',
 ]);
 
 /** Stops the connection. `retry` opens it again at once instead of waiting for the next attempt. */
@@ -170,10 +174,11 @@ class Channel {
     );
   }
 
-  private apply(event: Event): void {
+  private apply(event: Event | FolderEvent): void {
     if (!Number.isSafeInteger(event.seq) || event.seq <= this.cursor!) return;
-    // A selection made elsewhere is announced under the newly selected session.
-    if (event.sessionId !== this.session && !folderWide.has(event.type)) return;
+    // A selection made elsewhere is announced under the newly selected session. A folder event has
+    // no session at all.
+    if (!folderWide.has(event.type) && (event as Event).sessionId !== this.session) return;
     this.consumer.event(event);
     this.cursor = event.seq;
     this.retryMs = 1000;
@@ -192,7 +197,7 @@ async function consume(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
   heard: () => void,
-  apply: (event: Event) => void,
+  apply: (event: Event | FolderEvent) => void,
 ) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -211,7 +216,7 @@ async function consume(
         buffer = buffer.slice(boundary + 2);
         const data = frame.split('\n').find((line) => line.startsWith('data: '));
         if (!data) continue;
-        apply(JSON.parse(data.slice(6)) as Event);
+        apply(JSON.parse(data.slice(6)) as Event | FolderEvent);
       }
     }
   } finally {

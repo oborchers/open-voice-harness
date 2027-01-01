@@ -5,6 +5,7 @@ import { ConversationTextModels, ConversationTextEfforts } from './conversation'
 import { TypedInputs, ConversationMemory } from './conversation';
 import type { EventScope } from './event-scope';
 import { Kernel } from './kernel';
+import { Workspace } from './composition/workspace';
 export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage';
 import { parseId, type RuntimeFailure } from './contracts';
@@ -78,6 +79,7 @@ export class Store {
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
   readonly artifacts: Artifacts;
+  readonly workspace: Workspace;
   private readonly removeFile: StoreOptions['removeFile'];
   private readonly messageQueries: MessageQueries;
   private readonly connections: CallConnections;
@@ -93,6 +95,7 @@ export class Store {
   ) {
     this.removeFile = options.removeFile;
     this.kernel = new Kernel(db, clock, options);
+    this.workspace = new Workspace(this.kernel);
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);

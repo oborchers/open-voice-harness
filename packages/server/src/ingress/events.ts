@@ -3,7 +3,8 @@ import type { EffectiveConfig, Scheduler } from '@ovh/core/contracts';
 import { principal, type RequestIdentity } from './credentials';
 import { CursorExpired, ownsResource } from '@ovh/core';
 import type { EventScope, Store } from '@ovh/core';
-import { textPage, type Event, type JsonValue, type SessionId } from '@ovh/core/contracts';
+import { textPage, type Event, type FolderEvent } from '@ovh/core/contracts';
+import type { JsonValue, SessionId } from '@ovh/core/contracts';
 
 interface StreamOptions {
   limit?: number;
@@ -59,7 +60,7 @@ function project(event: Event, own: NonNullable<EventScope['own']>): Event | und
     };
 }
 
-function eventFrame(event: Event): string {
+function eventFrame(event: Event | FolderEvent): string {
   return `id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
@@ -143,12 +144,14 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
   let closed = false;
   const waiter = wakeable();
   const unsubscribe = store.subscribe(waiter.wake);
+  const unsubscribeFolder = store.workspace.subscribe(waiter.wake);
   let unwatch: (() => void) | undefined;
   let abort: (() => void) | undefined;
   const cleanup = () => {
     if (closed) return;
     closed = true;
     unsubscribe();
+    unsubscribeFolder();
     unwatch?.();
     if (abort) signal.removeEventListener('abort', abort);
     waiter.wake();
@@ -157,14 +160,15 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
     closed: () => closed,
     read() {
       for (;;) {
-        const event = store.events(cursor, 1, session(), options.scope)[0];
+        const event = store.workspace.feed(cursor, 1, session(), options.scope)[0];
         if (!event) {
           cursor = store.watermark();
           return;
         }
         cursor = event.seq;
         const own = options.scope?.own;
-        const visible = own ? project(event, own) : event;
+        // A scope of the sender's own records takes no folder events, so each one is projected.
+        const visible = own && 'sessionId' in event ? project(event, own) : event;
         if (visible) return eventFrame(visible);
       }
     },
@@ -225,10 +229,13 @@ export function readEvents(
     config: EffectiveConfig;
     conversations?: object;
     eventScheduler?: Scheduler | undefined;
+    canvas?: { enabled(): boolean } | undefined;
   },
   identity: RequestIdentity,
   current: () => SessionId,
 ): Response {
+  // The user of the browser, signed in or on an open loopback server. Agents get no folder events.
+  const user = identity.kind === 'operator' || identity.kind === 'local';
   const store = options.store;
   const folder = store.session(options.sessionId).folder;
   const own =
@@ -244,6 +251,10 @@ export function readEvents(
         ? { conversations: true, inbox: true }
         : {}),
       ...(own ? { own } : {}),
+      // All folder events are the canvas's. Switching the preview off also stops open streams.
+      get folderEvents() {
+        return user && options.canvas?.enabled() === true;
+      },
     },
     ...(identity.kind === 'operator'
       ? { currentSession: options.conversations ? current : () => options.sessionId }

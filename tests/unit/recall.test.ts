@@ -244,3 +244,50 @@ test('refuses a search without words and a day that does not exist', () => {
     store.close();
   }
 });
+
+test('a later day or a long pause starts a new section, and a word without spaces is cut', () => {
+  const { store, search, talk, say, shown, at } = setup();
+  try {
+    const id = talk('2026-11-02T09:00:00.000Z', 'Die Pumpe tropft.');
+    at('2026-11-02T11:00:00.000Z');
+    say(id, 'user', 'Die Pumpe läuft wieder.');
+    at('2026-11-09T11:00:00.000Z');
+    say(id, 'user', 'Die Pumpe ist ersetzt.');
+    expect(search({ words: ['Pumpe'] }).total).toBe(3);
+    const chain = `Kennwort${'x'.repeat(2000)}Ende`;
+    say(id, 'assistant', chain);
+    const parts = search({ words: ['Kennwort'] }).sections;
+    expect(parts.length).toBeGreaterThan(0);
+    const all = search({ words: ['Pumpe', 'Kennwort', `${'x'.repeat(5)}`] }).sections;
+    expect(all.map(({ text }) => text).join('')).toContain('Kennwort');
+    // A word of two letters is matched as a whole, not as the start of others.
+    expect(search({ words: ['Pu'] }).total).toBe(0);
+    // A text that holds only its title is still found by it.
+    shown(id, 'Werkzeugliste', '');
+    expect(search({ words: ['Werkzeugliste'] }).sections).toMatchObject([{ text: '' }]);
+  } finally {
+    store.close();
+  }
+});
+
+test('a shown file is not searched', () => {
+  const { store, search, talk } = setup();
+  try {
+    const id = talk('2026-11-02T09:00:00.000Z', 'Hier ist der Plan.');
+    store.artifacts.create(id, {
+      id: parseId('art', 'art_00000000000000000000000099'),
+      title: 'Grundriss',
+      text: 'Ein Grundriss mit Treppenhaus.',
+      file: {
+        id: parseId('upl', 'upl_00000000000000000000000099'),
+        name: 'plan.pdf',
+        mediaType: 'application/pdf',
+        size: 10,
+      },
+      changedBy: { kind: 'user' },
+    });
+    expect(search({ words: ['Grundriss', 'Treppenhaus'] }).total).toBe(0);
+  } finally {
+    store.close();
+  }
+});

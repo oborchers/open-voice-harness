@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { conversationId, runtimeSchemaVersion } from '@ovh/core';
+import { conversationId, oldestSchemaVersion, runtimeSchemaVersion } from '@ovh/core';
 import { openState } from '../../packages/server/src/bootstrap/tokens';
 import { createReleasedDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { describeSchema } from '../fixtures/schema-description';
@@ -38,7 +38,7 @@ function contents(path: string) {
   };
 }
 
-test('a database that v0.14.0 created opens as it is, with its conversation', () => {
+test('a database that v0.14.0 created is upgraded with a backup and keeps its content', () => {
   const path = join(folder(), 'runtime.sqlite');
   const released = createReleasedDatabase(path);
   released.exec('PRAGMA journal_mode=WAL');
@@ -59,9 +59,25 @@ test('a database that v0.14.0 created opens as it is, with its conversation', ()
     store.close();
   }
 
-  expect(contents(path)).toEqual(before);
-  expect(before.schema.version).toEqual([{ user_version: runtimeSchemaVersion }]);
-  expect(existsSync(path + '.backups')).toBe(false);
+  const after = contents(path);
+  expect(after.schema.version).toEqual([{ user_version: runtimeSchemaVersion }]);
+  const added = new Map(after.rows as [string, object[]][]);
+  for (const [name, rows] of before.rows as [string, object[]][]) {
+    // The event log gains the folder column. Its counter is checked with the others.
+    const now =
+      name === 'events'
+        ? added.get(name)!.map((row) => {
+            const { folder, ...old } = row as { folder: unknown };
+            expect(folder).toBeNull();
+            return old;
+          })
+        : added.get(name);
+    if (name === 'sqlite_sequence') for (const row of rows) expect(now).toContainEqual(row);
+    else expect(now).toEqual(rows);
+  }
+  const [backup, ...others] = migrationBackups(path);
+  expect(others).toEqual([]);
+  expect(contents(backup!)).toEqual(before);
 });
 
 // The files a database consists of. The -shm file is the shared memory index that SQLite rebuilds.
@@ -102,7 +118,7 @@ const states = {
 test.each(Object.entries(states))(
   'an older database %s is rejected and left untouched',
   (_, create) => {
-    for (const version of [1, runtimeSchemaVersion - 1]) {
+    for (const version of [1, oldestSchemaVersion - 1]) {
       const path = create(version);
       const before = files(path);
       expect(() => openState(path)).toThrow(

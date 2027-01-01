@@ -12505,6 +12505,1494 @@
         }
       },
       "required": ["phase"]
+    },
+    "DecisionId": {
+      "type": "string",
+      "pattern": "^dec_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: 'DecisionId' }"
+    },
+    "DocumentId": {
+      "type": "string",
+      "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: 'DocumentId' }"
+    },
+    "CanvasItemId": {
+      "type": "string",
+      "pattern": "^itm_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: 'CanvasItemId' }"
+    },
+    "ClientRequestKey": {
+      "type": "string",
+      "description": "A value that names one request. The same value never runs a request twice.",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "FolderEvent": {
+      "description": "A change of the working folder itself. It belongs to no conversation and shares the event cursor of Event.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["decision.changed", "canvas.changed", "canvas.present", "senders.changed"]
+        },
+        "folder": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["schemaVersion", "seq", "time", "type", "folder", "source", "refs", "data"]
+    },
+    "StreamEvent": {
+      "description": "One entry of the event stream: of a conversation, or of the working folder itself.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Event"
+        },
+        {
+          "$ref": "#/$defs/FolderEvent"
+        }
+      ]
+    },
+    "CanvasItemRef": {
+      "description": "An item on the canvas: its number, its itm_ ID or the name of a fixed window (inbox, sessions).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
+    },
+    "CanvasClass": {
+      "type": "string",
+      "enum": ["desk", "phone"],
+      "description": "The kind of screen that a place and size belong to."
+    },
+    "CanvasCommand": {
+      "description": "One command for the canvas. Hand, MCP, REST and voice send the same shape.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "open",
+            "close",
+            "move",
+            "resize",
+            "tile",
+            "swap",
+            "raise",
+            "lower",
+            "fold",
+            "unfold",
+            "pin",
+            "unpin",
+            "group",
+            "ungroup",
+            "shelve",
+            "zoom",
+            "enlarge",
+            "restore",
+            "focus",
+            "overview",
+            "tidy",
+            "undo",
+            "redo"
+          ],
+          "description": "What to do. No action answers, approves, sends or deletes anything."
+        },
+        "item": {
+          "$ref": "#/$defs/CanvasItemRef",
+          "description": "The one item the action is about. Omit for list, overview, tidy, undo, redo, for actions that take items, and with focus to clear the focus."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanvasItemRef"
+          },
+          "description": "The items for close, shelve, fold, unfold, pin, unpin, group and ungroup, and the two items for swap. Omit for other actions.",
+          "minItems": 1
+        },
+        "set": {
+          "type": "string",
+          "description": "A named group of items to act on, instead of item or items. Omit otherwise.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "description": "With group: name of the set that the items form. With ungroup: the set to dissolve. Omit otherwise.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ref": {
+          "type": "string",
+          "description": "With open: dec_, doc_ or art_ ID, series key or fixed name of what to put on the canvas. Omit when item names it.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "beside": {
+          "$ref": "#/$defs/CanvasItemRef",
+          "description": "With open and move: place the item next to this one. Omit without a neighbor."
+        },
+        "x": {
+          "type": "integer",
+          "description": "With move: column of the left edge, from 0 to 95. Omit with edge or beside.",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "description": "With move: row of the top edge, from 0 to 53. Omit with edge or beside.",
+          "minimum": 0
+        },
+        "edge": {
+          "type": "string",
+          "enum": ["left", "right", "top", "bottom"],
+          "description": "With move: the edge to move to. Omit otherwise."
+        },
+        "zone": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom",
+            "top_left",
+            "top_right",
+            "bottom_left",
+            "bottom_right",
+            "left_third",
+            "center_third",
+            "right_third",
+            "left_two_thirds",
+            "center_two_thirds",
+            "right_two_thirds",
+            "all",
+            "center"
+          ],
+          "description": "With tile: the part of the canvas to fill. Omit with restore."
+        },
+        "w": {
+          "type": "integer",
+          "description": "With resize: width in columns, at least 12. Omit with scale.",
+          "minimum": 1
+        },
+        "h": {
+          "type": "integer",
+          "description": "With resize: height in rows, at least 8. Omit with scale.",
+          "minimum": 1
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "With resize: factor for width and height, such as 1.25. Omit with w and h."
+        },
+        "restore": {
+          "const": true,
+          "description": "With tile: return to the size before tiling. Omit with zone."
+        },
+        "over": {
+          "$ref": "#/$defs/CanvasItemRef",
+          "description": "With raise: lay the item in front of this one and keep its head free. Omit to raise above all."
+        },
+        "under": {
+          "$ref": "#/$defs/CanvasItemRef",
+          "description": "With lower: lay the item behind this one. Omit to lower below all."
+        },
+        "percent": {
+          "type": "integer",
+          "description": "With zoom: size of the content in percent. Omit with step.",
+          "minimum": 75,
+          "maximum": 300
+        },
+        "by_percent": {
+          "type": "integer",
+          "description": "With zoom: make the content this many percent larger than it is now, or smaller with a negative number. Omit with percent and step."
+        },
+        "step": {
+          "type": "integer",
+          "enum": [-1, 1],
+          "description": "With zoom: one step smaller (-1) or larger (1). Omit with percent."
+        },
+        "screen": {
+          "type": "string",
+          "description": "With enlarge, restore, focus and overview: desk, phone, call or the ID of one browser. Omit for the desk.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "show": {
+          "type": "boolean",
+          "description": "With overview: true shows all windows side by side, false goes back. Omit for other actions."
+        },
+        "sizes": {
+          "type": "string",
+          "enum": ["keep", "default"],
+          "description": "With tidy: keep the window sizes or use the default arrangement. Omit to keep them."
+        },
+        "by": {
+          "type": "string",
+          "description": "With undo: take back only what this author did. Omit for the last change of anyone.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "since": {
+          "type": "integer",
+          "description": "With list: only changes by others after this seq. With undo: take back everything by others since this seq. Omit otherwise.",
+          "minimum": 0
+        },
+        "after": {
+          "type": "string",
+          "description": "With list: next of the last result, to read the rest. Omit for the first part."
+        },
+        "class": {
+          "$ref": "#/$defs/CanvasClass",
+          "description": "The screen kind that places and sizes are meant for. Omit for desk."
+        },
+        "sender": {
+          "type": "string",
+          "description": "Your name, shown with what you send. Omit to use the name of your credential.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "host": {
+          "type": "string",
+          "description": "Name of the machine you run on. Omit if it does not matter.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "request_id": {
+          "$ref": "#/$defs/ClientRequestKey",
+          "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
+        }
+      },
+      "required": ["action"]
+    },
+    "CanvasView": {
+      "description": "Where an item stands on one kind of screen. Without x, y, w and h it has no place yet.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "$ref": "#/$defs/CanvasClass"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "z": {
+          "type": "integer"
+        },
+        "shelved": {
+          "type": "boolean",
+          "description": "Minimized into the shelf."
+        },
+        "folded": {
+          "type": "boolean",
+          "description": "Only the head is shown."
+        },
+        "zoom": {
+          "type": "integer",
+          "description": "Size of the content in percent.",
+          "minimum": 75,
+          "maximum": 300
+        }
+      },
+      "required": ["class", "z", "shelved", "folded", "zoom"]
+    },
+    "CanvasItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CanvasItemId"
+        },
+        "number": {
+          "type": "integer",
+          "description": "The short number to name the item by. Absent for a fixed window.",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of a fixed window. Absent for other items."
+        },
+        "ref": {
+          "type": "string",
+          "description": "dec_, doc_ or art_ ID, series key or fixed name of what the item shows."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["decision", "series", "document", "artifact", "window"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "on_canvas": {
+          "type": "boolean",
+          "description": "False while the item waits in the inbox."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Keeps its place when the canvas is tidied."
+        },
+        "set": {
+          "type": "string",
+          "description": "Name of the set that the item belongs to. Absent without one."
+        },
+        "views": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanvasView"
+          }
+        }
+      },
+      "required": ["id", "ref", "kind", "title", "on_canvas", "pinned", "views"]
+    },
+    "CanvasConflict": {
+      "description": "A property that undo or redo left as it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/CanvasItemId"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "property": {
+          "type": "string",
+          "enum": [
+            "on_canvas",
+            "place",
+            "size",
+            "layer",
+            "shelved",
+            "folded",
+            "pinned",
+            "zoom",
+            "set"
+          ]
+        },
+        "by": {
+          "type": "string",
+          "description": "Who changed the property later."
+        }
+      },
+      "required": ["item", "property", "by"]
+    },
+    "CanvasChange": {
+      "description": "One entry of the command log.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "author": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanvasItemId"
+          }
+        }
+      },
+      "required": ["seq", "time", "author", "action", "items"]
+    },
+    "CanvasCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canvas": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inbox": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shelf": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["canvas", "inbox", "shelf"]
+    },
+    "CanvasResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "description": "Sequence of the latest entry of the command log.",
+          "minimum": 0
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanvasItem"
+          },
+          "description": "For list all items, otherwise the items that the command changed."
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanvasConflict"
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanvasChange"
+          },
+          "description": "With since: what others changed."
+        },
+        "counts": {
+          "$ref": "#/$defs/CanvasCounts"
+        },
+        "next": {
+          "type": "string",
+          "description": "Pass as after to read the rest. Absent when nothing follows."
+        }
+      },
+      "required": ["seq", "items"]
+    },
+    "CanvasPresent": {
+      "description": "Data of the canvas.present event: a view change that is not stored.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["focus", "enlarge", "restore", "overview"]
+        },
+        "screen": {
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/CanvasItemId",
+          "description": "Absent to clear a focus and for the overview."
+        },
+        "show": {
+          "type": "boolean",
+          "description": "For the overview."
+        }
+      },
+      "required": ["action", "screen"]
+    },
+    "CanvasOffError": {
+      "description": "The canvas preview is switched off.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "const": "canvas_off"
+        }
+      },
+      "required": ["error", "code"]
+    },
+    "DecisionForm": {
+      "type": "string",
+      "enum": ["choice", "multiple", "fields", "approval", "action"]
+    },
+    "DecisionState": {
+      "type": "string",
+      "enum": ["open", "clarifying", "submitted", "answered", "done", "failed", "closed"]
+    },
+    "DecisionCloseReason": {
+      "type": "string",
+      "enum": ["withdrawn", "superseded", "answered_elsewhere"]
+    },
+    "DecisionOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Letter that the user answers with, A to T.",
+          "pattern": "^[A-T]$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Short name of the option.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "detail": {
+          "type": "string",
+          "description": "What the option means or causes. Omit without more to say."
+        },
+        "ref": {
+          "type": "string",
+          "description": "dec_, doc_ or art_ ID that shows the option. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": ["id", "label"]
+    },
+    "DecisionField": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Name under which the value comes back.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "label": {
+          "type": "string",
+          "description": "What the user reads beside the field.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "detail": {
+          "type": "string",
+          "description": "What to fill in. Omit without more to say."
+        },
+        "value": {
+          "type": "string",
+          "description": "Value that the field starts with. Omit for an empty field."
+        }
+      },
+      "required": ["id", "label"]
+    },
+    "DecisionSeries": {
+      "description": "Decisions with the same key and edition are one item with one number.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Stable name of the series.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "edition": {
+          "type": "string",
+          "description": "This run of the series, such as a date.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "title": {
+          "type": "string",
+          "description": "Heading of the series.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "position": {
+          "type": "integer",
+          "description": "Place in the series, counted from 1. Omit to append.",
+          "minimum": 1
+        }
+      },
+      "required": ["key", "edition", "title"]
+    },
+    "IntentRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "description": "Where the order that you work on is written down.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Version of the order that you work on.",
+          "minimum": 1
+        }
+      },
+      "required": ["ref", "revision"]
+    },
+    "ApprovalAttachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "File name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "sha256": {
+          "type": "string",
+          "description": "SHA-256 of the file, in hex.",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": ["name", "sha256"]
+    },
+    "DecisionApproval": {
+      "description": "Everything that an approval covers. Any change asks for a new approval.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "What is done after approval, such as send this mail.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "account": {
+          "type": "string",
+          "description": "Account that it is done with. Omit if there is none.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "recipients": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "One recipient.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "Everyone who receives it. Omit if there is none."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject line. Omit if there is none."
+        },
+        "text": {
+          "type": "string",
+          "description": "The whole content that is approved.",
+          "minLength": 1
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ApprovalAttachment"
+          },
+          "description": "Every attached file. Omit if there is none."
+        }
+      },
+      "required": ["action", "text"]
+    },
+    "DecisionPut": {
+      "description": "A question for the user that stays until it is answered or closed. Send content to look at as an artifact, never answer buttons inside a page.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Your stable name of this decision. Sending it again changes the same decision.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "form": {
+          "$ref": "#/$defs/DecisionForm",
+          "description": "choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do."
+        },
+        "question": {
+          "type": "string",
+          "description": "The question in one or two sentences.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject. Omit without one."
+        },
+        "context": {
+          "type": "string",
+          "description": "What the user needs to know to answer. Omit without more to say."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionOption"
+          },
+          "description": "The options to choose from, for choice, multiple, approval and action. Omit otherwise.",
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionField"
+          },
+          "description": "The fields to fill in, for the form fields. Omit otherwise.",
+          "minItems": 1
+        },
+        "recommendation": {
+          "type": "string",
+          "description": "What you recommend and why. Omit without one."
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "dec_, doc_ or art_ ID.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "What the user should look at. Show content as an artifact and name it here. Omit without one."
+        },
+        "deadline": {
+          "type": "string",
+          "description": "When the answer is needed. It closes nothing. Omit without one.",
+          "format": "date-time"
+        },
+        "needs_screen": {
+          "type": "boolean",
+          "description": "True when the question cannot be answered by voice alone. Omit for false."
+        },
+        "series": {
+          "$ref": "#/$defs/DecisionSeries",
+          "description": "Omit for a single decision."
+        },
+        "approval": {
+          "$ref": "#/$defs/DecisionApproval",
+          "description": "Required with the form approval. Omit otherwise."
+        },
+        "needs_confirmation": {
+          "type": "boolean",
+          "description": "True when you store the answer elsewhere: it counts only once you report confirmed. Omit for false."
+        },
+        "source_revision": {
+          "type": "string",
+          "description": "Your version of the question. It comes back with the answer. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "class": {
+          "type": "string",
+          "description": "Kind of question, for counting alike questions. Omit without one.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "intent": {
+          "$ref": "#/$defs/IntentRef",
+          "description": "Omit without one."
+        },
+        "run": {
+          "type": "string",
+          "description": "Tells several runs of the same job apart. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "sender": {
+          "type": "string",
+          "description": "Your name, shown with what you send. Omit to use the name of your credential.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "host": {
+          "type": "string",
+          "description": "Name of the machine you run on. Omit if it does not matter.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reply_to": {
+          "type": "string",
+          "description": "Name under which the answers are read. Omit to use sender.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "parent": {
+          "type": "string",
+          "description": "Name of the sender that started you. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "group": {
+          "type": "string",
+          "description": "Name of the group of senders that you belong to. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "request_id": {
+          "$ref": "#/$defs/ClientRequestKey",
+          "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
+        }
+      },
+      "required": ["key", "form", "question"]
+    },
+    "Decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DecisionId"
+        },
+        "state": {
+          "$ref": "#/$defs/DecisionState"
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Counts the versions of the question. An answer names it.",
+          "minimum": 1
+        },
+        "content": {
+          "$ref": "#/$defs/DecisionPut",
+          "description": "The question as the sender last put it."
+        },
+        "principal": {
+          "type": "string",
+          "description": "The authenticated sender."
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "Of everything that an approval covers. An approving answer names it."
+        },
+        "snoozed_until": {
+          "type": "string",
+          "description": "The user put it off until then.",
+          "format": "date-time"
+        },
+        "answer": {
+          "$ref": "#/$defs/DecisionEntry",
+          "description": "The current submission of the user."
+        },
+        "closed_reason": {
+          "$ref": "#/$defs/DecisionCloseReason"
+        },
+        "superseded_by": {
+          "$ref": "#/$defs/DecisionId"
+        },
+        "report": {
+          "type": "string",
+          "description": "What the sender last reported: a reply, a rejection, a failure or the wording of an answer given elsewhere."
+        },
+        "number": {
+          "type": "integer",
+          "description": "Its number on the canvas.",
+          "minimum": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "state", "revision", "content", "principal", "created_at", "updated_at"]
+    },
+    "DecisionList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Decision"
+          }
+        },
+        "next": {
+          "type": "string",
+          "description": "Pass as cursor to read the rest. Absent when nothing follows."
+        }
+      },
+      "required": ["decisions"]
+    },
+    "DecisionAnswer": {
+      "description": "Only the user answers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "description": "The version of the question that the user saw.",
+          "minimum": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["answer", "question", "later", "revoke"],
+          "description": "question asks back, later puts it off, revoke takes an answer back."
+        },
+        "option_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-T]$"
+          },
+          "description": "The chosen options. Omit without a choice.",
+          "uniqueItems": true
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The filled fields by their ID. Omit for other forms."
+        },
+        "text": {
+          "type": "string",
+          "description": "The words of the user. Omit without words."
+        },
+        "until": {
+          "type": "string",
+          "description": "With later: when to show it again. Omit to put it off without a time.",
+          "format": "date-time"
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "Required to approve: the fingerprint of the content that was shown."
+        },
+        "request_id": {
+          "$ref": "#/$defs/ClientRequestKey",
+          "description": "Unique value of this answer. Repeat it only to retry the same answer."
+        }
+      },
+      "required": ["revision", "kind", "request_id"]
+    },
+    "DecisionReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DecisionId",
+          "description": "The decision. Omit over REST, where the path names it."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["reply", "confirmed", "rejected", "done", "failed", "closed"],
+          "description": "reply answers a question of the user, confirmed and rejected say whether the answer counts, done and failed how the work ended, closed that no answer is needed."
+        },
+        "entry": {
+          "type": "integer",
+          "description": "seq of the answer that you report on. Required except with closed.",
+          "minimum": 1
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Revision of the question that the answer names. Required except with closed.",
+          "minimum": 1
+        },
+        "text": {
+          "type": "string",
+          "description": "Your reply, the reason of a rejection or failure, or the wording of an answer given elsewhere. Omit without words."
+        },
+        "reason": {
+          "$ref": "#/$defs/DecisionCloseReason",
+          "description": "Required with closed. Omit otherwise."
+        },
+        "superseded_by": {
+          "$ref": "#/$defs/DecisionId",
+          "description": "With the reason superseded: the decision that replaces this one. Omit otherwise."
+        },
+        "sender": {
+          "type": "string",
+          "description": "Your name, shown with what you send. Omit to use the name of your credential.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "host": {
+          "type": "string",
+          "description": "Name of the machine you run on. Omit if it does not matter.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "request_id": {
+          "$ref": "#/$defs/ClientRequestKey",
+          "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
+        }
+      },
+      "required": ["kind"]
+    },
+    "DecisionRead": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DecisionId",
+          "description": "Read this one decision. Omit to read entries."
+        },
+        "after": {
+          "type": "integer",
+          "description": "Read entries after this seq. Omit to start at the first.",
+          "minimum": 0
+        },
+        "reply_to": {
+          "type": "string",
+          "description": "Only entries of decisions that answer to this name. Omit for all.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "description": "How long to wait for a new entry. Omit to return at once.",
+          "minimum": 0,
+          "maximum": 25
+        }
+      }
+    },
+    "DecisionEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "description": "Place in the log of all decisions. Keep it to read on.",
+          "minimum": 1
+        },
+        "decision_id": {
+          "$ref": "#/$defs/DecisionId"
+        },
+        "key": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "answer",
+            "question",
+            "later",
+            "revoke",
+            "reply",
+            "confirmed",
+            "rejected",
+            "done",
+            "failed",
+            "closed"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source_revision": {
+          "type": "string"
+        },
+        "option_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "text": {
+          "type": "string"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["hand", "voice"],
+          "description": "How the user answered."
+        },
+        "answered_at": {
+          "type": "string",
+          "description": "Set on entries of the user.",
+          "format": "date-time"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "integer",
+          "description": "On a report: seq of the answer it is about.",
+          "minimum": 1
+        },
+        "reason": {
+          "$ref": "#/$defs/DecisionCloseReason"
+        }
+      },
+      "required": ["seq", "decision_id", "key", "time", "kind", "revision"]
+    },
+    "DecisionEntries": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionEntry"
+          }
+        },
+        "after": {
+          "type": "integer",
+          "description": "Pass as after to read on.",
+          "minimum": 0
+        },
+        "more": {
+          "type": "boolean",
+          "description": "More entries already exist."
+        }
+      },
+      "required": ["entries", "after", "more"]
+    },
+    "DecisionRefusal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision",
+          "description": "The decision as it is now."
+        }
+      },
+      "required": ["error", "decision"]
+    },
+    "DecisionConflict": {
+      "description": "A refused call, or a reused request key.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Error"
+        },
+        {
+          "$ref": "#/$defs/DecisionRefusal"
+        }
+      ]
+    },
+    "DocumentState": {
+      "type": "string",
+      "enum": ["current", "superseded", "finished"]
+    },
+    "DocumentPut": {
+      "description": "A sheet of a series that belongs to the working folder, not to a conversation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "type": "string",
+          "description": "Stable name of the series, such as morning-brief.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "edition": {
+          "type": "string",
+          "description": "This issue of the series, such as a date. A newer issue replaces the older one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "title": {
+          "type": "string",
+          "description": "Short heading.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "text": {
+          "type": "string",
+          "description": "Markdown text.",
+          "minLength": 1
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A decision key or a dec_ ID.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "Decisions that the text is about. They show with their state, so do not copy their questions. Omit without one."
+        },
+        "topic": {
+          "$ref": "#/$defs/Topic",
+          "description": "A short, stable name of the subject. Omit without one."
+        },
+        "sender": {
+          "type": "string",
+          "description": "Your name, shown with what you send. Omit to use the name of your credential.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "host": {
+          "type": "string",
+          "description": "Name of the machine you run on. Omit if it does not matter.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "request_id": {
+          "$ref": "#/$defs/ClientRequestKey",
+          "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
+        }
+      },
+      "required": ["series", "edition", "title", "text"]
+    },
+    "DocumentFinish": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DocumentId",
+          "description": "The document. Omit over REST, where the path names it."
+        },
+        "series": {
+          "type": "string",
+          "description": "Series of the document.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "edition": {
+          "type": "string",
+          "description": "Issue that is done. A newer issue stays.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "request_id": {
+          "$ref": "#/$defs/ClientRequestKey",
+          "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
+        }
+      },
+      "required": ["series", "edition"]
+    },
+    "Document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "series": {
+          "type": "string"
+        },
+        "edition": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/DocumentState"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "topic": {
+          "$ref": "#/$defs/Topic"
+        },
+        "sender": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "description": "Its number on the canvas.",
+          "minimum": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "series",
+        "edition",
+        "state",
+        "revision",
+        "title",
+        "text",
+        "refs",
+        "sender",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "SessionReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sender": {
+          "type": "string",
+          "description": "Your name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "host": {
+          "type": "string",
+          "description": "Name of the machine you run on. Omit if it does not matter.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reply_to": {
+          "type": "string",
+          "description": "Name under which the answers are read. Omit to use sender.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "parent": {
+          "type": "string",
+          "description": "Name of the sender that started you. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "group": {
+          "type": "string",
+          "description": "Name of the group of senders that you belong to. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "run": {
+          "type": "string",
+          "description": "Tells several runs of the same job apart. Omit without one.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "intent": {
+          "$ref": "#/$defs/IntentRef",
+          "description": "Omit without one."
+        },
+        "status": {
+          "type": "string",
+          "description": "One sentence about what you are doing.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "expires_in": {
+          "type": "integer",
+          "description": "Seconds after which the sentence no longer counts. Omit to keep it until the next report.",
+          "minimum": 1
+        },
+        "request_id": {
+          "$ref": "#/$defs/ClientRequestKey",
+          "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
+        }
+      },
+      "required": ["sender", "status"]
+    },
+    "SenderState": {
+      "description": "A sender and the last state it reported.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "principal": {
+          "type": "string",
+          "description": "The authenticated sender."
+        },
+        "reply_to": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string"
+        },
+        "intent": {
+          "$ref": "#/$defs/IntentRef"
+        },
+        "status": {
+          "type": "string"
+        },
+        "status_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status_expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "first_seen": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_seen": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "principal", "first_seen", "last_seen"]
+    },
+    "SenderList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SenderState"
+          }
+        },
+        "next": {
+          "type": "string",
+          "description": "Pass as cursor to read the rest. Absent when nothing follows."
+        }
+      },
+      "required": ["sessions"]
     }
   },
   "x-routes": {
@@ -12657,7 +14145,7 @@
     },
     "/v1/events": {
       "get": {
-        "response": "Event",
+        "response": "StreamEvent",
         "stream": true
       }
     },
