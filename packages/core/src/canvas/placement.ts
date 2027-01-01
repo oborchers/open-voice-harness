@@ -14,7 +14,7 @@ export function sides(next: Rect, { w, h }: Size): Rect[] {
 }
 
 /** The first free place from the top left. */
-function gap({ w, h }: Size, taken: readonly Rect[]): Rect | undefined {
+export function gap({ w, h }: Size, taken: readonly Rect[]): Rect | undefined {
   for (let y = 0; y + h <= rows; y++)
     for (let x = 0; x + w <= columns; x++) {
       const rect = { x, y, w, h };
