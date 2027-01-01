@@ -17,12 +17,20 @@ import type {
   UpdateNotice,
   UpdateSettings,
 } from '@ovh/core/contracts';
-import type { CanvasGate } from '../platform/canvas-preview';
 import { readJson } from './request-json';
 
 interface Preference<Input, Settings> {
   get(): Settings | Promise<Settings>;
   set(value: Input): Settings | Promise<Settings>;
+}
+
+/** The switch of the canvas preview: the server's one gate for every canvas surface. */
+export interface CanvasGate extends Preference<CanvasPreview, CanvasPreview> {
+  enabled(): boolean;
+  /** The answer to a canvas route while the preview is off. */
+  rejection(request: Request): Response | undefined;
+  /** The result of a canvas tool while the preview is off. */
+  refusal(tool: string): { code: string; error: string } | undefined;
 }
 
 export interface BrowserPreferences {

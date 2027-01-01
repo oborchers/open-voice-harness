@@ -41,6 +41,12 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     throw error;
   }
 }
+/** What one server keeps for its whole life, whatever configuration is active. */
+function serverParts(loaded: ReturnType<typeof configuration>) {
+  const preferredAgent: NonNullable<RuntimePorts['preferredAgent']> = { name: null };
+  const mcpConnections = workspaceMcpConnections(loaded);
+  return { preferredAgent, mcpConnections, canvas: canvasPreview(loaded.home) };
+}
 function startLocked(
   options: LaunchOptions,
   ports: RuntimePorts,
@@ -61,14 +67,7 @@ function startLocked(
   });
   const resources = [telemetry, retention, browserAuth, registry, store];
   const hearingCapture = optionalHearingCapture(loaded.home, seconds);
-  const preferredAgent: NonNullable<RuntimePorts['preferredAgent']> = { name: null };
-  const voicePorts = {
-    ...ports,
-    hearingCapture,
-    preferredAgent,
-    mcpConnections: workspaceMcpConnections(loaded),
-    canvas: canvasPreview(loaded.home),
-  };
+  const voicePorts = { ...ports, hearingCapture, ...serverParts(loaded) };
   const prepare = activation({
     loaded,
     ports,

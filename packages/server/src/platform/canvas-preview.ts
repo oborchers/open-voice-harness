@@ -18,7 +18,7 @@ const tools: ReadonlySet<string> = new Set([
 ]);
 
 /** What a caller of a canvas route or tool gets while the preview is off. */
-export const canvasOff = { code: 'canvas_off', error: 'Canvas preview is off' } as const;
+const off = { code: 'canvas_off', error: 'Canvas preview is off' };
 
 function saved(path: string): boolean {
   try {
@@ -44,12 +44,10 @@ export function canvasPreview(home: string) {
       }
       return { enabled };
     },
-    offers: (tool: string) => enabled || !tools.has(tool),
+    refusal: (tool: string) => (enabled || !tools.has(tool) ? undefined : off),
     rejection(request: Request): Response | undefined {
       if (!enabled && routes.test(new URL(request.url).pathname))
-        return Response.json(canvasOff, { status: 404 });
+        return Response.json(off, { status: 404 });
     },
   };
 }
-
-export type CanvasGate = ReturnType<typeof canvasPreview>;

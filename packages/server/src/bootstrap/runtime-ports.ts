@@ -49,7 +49,7 @@ export interface RuntimePorts {
   secrets?: Omit<SecretOptions, 'home'>;
   mcpConnections?: McpConnections;
   /** The switch of the canvas preview, one per server. */
-  canvas?: import('../platform/canvas-preview').CanvasGate;
+  canvas?: import('../ingress/browser-preferences').CanvasGate;
 }
 
 export type VoiceRuntimePorts = RuntimePorts & {

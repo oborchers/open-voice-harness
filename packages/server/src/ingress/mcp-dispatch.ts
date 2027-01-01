@@ -1,5 +1,5 @@
 import { version as buildVersion } from '../version';
-import { canvasOff, type CanvasGate } from '../platform/canvas-preview';
+import type { CanvasGate } from './browser-preferences';
 import { allowedMcpTool } from './access';
 import { agentJobTools } from './generated/agent-job-tools';
 import { mailboxTools } from './generated/mailbox-tools';
@@ -112,10 +112,10 @@ export class McpDispatch {
             inputSchema: tool.parameters,
           })) ?? [])
         : []),
-    ].filter((tool) => allowedMcpTool(tool.name, access) && this.offered(tool.name));
+    ].filter((tool) => allowedMcpTool(tool.name, access) && !this.canvasOff(tool.name));
   }
-  private offered(name: unknown): boolean {
-    return typeof name !== 'string' || this.shared.canvas?.offers(name) !== false;
+  private canvasOff(name: unknown) {
+    return typeof name === 'string' ? this.shared.canvas?.refusal(name) : undefined;
   }
   private async taskCall(
     method: string,
@@ -144,10 +144,11 @@ export class McpDispatch {
     params: Record<string, unknown>,
     context: ToolContext,
   ): Promise<Record<string, unknown>> {
-    if (!this.offered(params['name']))
+    const off = this.canvasOff(params['name']);
+    if (off)
       return complete({
-        content: [{ type: 'text', text: JSON.stringify(canvasOff) }],
-        structuredContent: canvasOff,
+        content: [{ type: 'text', text: JSON.stringify(off) }],
+        structuredContent: off,
         isError: true,
       });
     if (!allowedMcpTool(params['name'], context.access)) {

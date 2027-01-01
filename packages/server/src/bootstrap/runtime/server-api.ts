@@ -14,7 +14,7 @@ import { agentKeys } from '../agent-keys';
 import { agentModelStore } from '../agent-model-store';
 import { workspaceSecrets } from '../secrets';
 import { settingsEvents, type Announced } from '../config-audit';
-import type { CanvasGate } from '../../platform/canvas-preview';
+import type { CanvasGate } from '../../ingress/browser-preferences';
 import { runtimeCapabilities } from '../capabilities';
 import { openSessionWork } from '../addable-agents';
 import { setupControl } from '../setup';
@@ -29,13 +29,15 @@ type Holder = ReturnType<
   typeof activeRuntime<ReturnType<typeof configuration>, ReturnType<typeof activateRuntime>>
 >;
 
+type ServerPorts = RuntimePorts & {
+  preferredAgent: NonNullable<RuntimePorts['preferredAgent']>;
+  mcpConnections: McpConnections;
+  canvas: CanvasGate;
+};
+
 export function serverApi(
   options: LaunchOptions,
-  ports: RuntimePorts & {
-    preferredAgent: NonNullable<RuntimePorts['preferredAgent']>;
-    mcpConnections: McpConnections;
-    canvas: CanvasGate;
-  },
+  ports: ServerPorts,
   parts: {
     loaded: ReturnType<typeof configuration>;
     state: ReturnType<typeof runtimeState>;
@@ -136,7 +138,7 @@ function attachSettings(
     usage,
   }: {
     loaded: ReturnType<typeof configuration>;
-    ports: RuntimePorts & { mcpConnections: McpConnections; canvas: CanvasGate };
+    ports: ServerPorts;
     holder: Holder;
     browserAuth: BrowserResources['browserAuth'];
     capabilities: ReturnType<typeof runtimeCapabilities>;

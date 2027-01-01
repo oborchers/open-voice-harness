@@ -9,7 +9,7 @@ afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
 });
 
-// A change that adds a canvas surface adds its entry to one of these three lists.
+// A change that adds a canvas surface adds its entry to one of these lists.
 const routes = [
   ['GET', '/canvas'],
   ['GET', '/v1/canvas'],
@@ -19,15 +19,18 @@ const routes = [
   ['POST', '/v1/documents'],
   ['POST', '/v1/sessions/report'],
 ] as const;
-const tools = [
-  'canvas',
-  'decision_put',
-  'decision_read',
-  'decision_report',
-  'document_put',
-  'document_finish',
-  'session_report',
+/** Each tool with arguments it would accept with the preview on, filled in when it is built. */
+const tools: [string, Record<string, string>][] = [
+  ['canvas', { action: 'list' }],
+  ['decision_put', {}],
+  ['decision_read', {}],
+  ['decision_report', {}],
+  ['document_put', {}],
+  ['document_finish', {}],
+  ['session_report', {}],
 ];
+/** Stored and streamed events of the canvas. */
+const canvasEvent = /^(?:canvas|decision|document|session_report)\./;
 /** What only the canvas would put into a call: its tool names, instructions and context. */
 const context = /canvas|decision_|\bdec_|document_put|document_finish|session_report/i;
 
@@ -120,15 +123,15 @@ function serve(options: ReturnType<typeof workspace>, adapter: 'gpt' | 'gemini' 
       const response = await request('PUT', '/v1/settings/canvas', { enabled });
       expect([response.status, await response.json()]).toEqual([200, { enabled }]);
     },
-    async setting() {
+    async setting(): Promise<unknown> {
       return (await request('GET', '/v1/settings/canvas')).json();
     },
     async routeAnswers() {
       return Promise.all(
         routes.map(async ([method, path]) => {
           const response = await request(method, path, method === 'POST' ? {} : undefined);
-          const { code } = (await response.json()) as { code?: string };
-          return [method, path, response.status, code];
+          // A built route may answer with a page, so the body is read as text.
+          return [method, path, response.status, await response.text()];
         }),
       );
     },
@@ -136,25 +139,22 @@ function serve(options: ReturnType<typeof workspace>, adapter: 'gpt' | 'gemini' 
       const { result } = await rpc(app.url, 'tools/list');
       return (result['tools'] as { name: string }[]).map(({ name }) => name);
     },
-    async stale(name: string) {
-      const { result } = await rpc(app.url, 'tools/call', { name, arguments: {} });
+    async stale(name: string, input: Record<string, string>) {
+      const { result } = await rpc(app.url, 'tools/call', { name, arguments: input });
       return [name, result['isError'], result['structuredContent']];
     },
   };
 }
 
-const allOff = routes.map(([method, path]) => [method, path, 404, 'canvas_off']);
+const off = { code: 'canvas_off', error: 'Canvas preview is off' };
+const allOff = routes.map(([method, path]) => [method, path, 404, JSON.stringify(off)]);
 
 async function expectOff(server: ReturnType<typeof serve>) {
   expect(await server.setting()).toEqual({ enabled: false });
   expect(await server.routeAnswers()).toEqual(allOff);
   expect(await server.listed()).toEqual(mcpTools);
-  for (const name of tools)
-    expect(await server.stale(name)).toEqual([
-      name,
-      true,
-      { code: 'canvas_off', error: 'Canvas preview is off' },
-    ]);
+  for (const [name, input] of tools)
+    expect(await server.stale(name, input)).toEqual([name, true, off]);
 }
 
 test('a fresh installation has the canvas preview off', async () => {
@@ -165,10 +165,7 @@ test('the switch survives a restart in both positions', async () => {
   const options = workspace();
   const first = serve(options);
   await first.preview(true);
-  // Nothing of the canvas is built yet: on, its routes are unknown rather than off.
-  expect(await first.routeAnswers()).toEqual(
-    routes.map(([method, path]) => [method, path, 404, undefined]),
-  );
+  expect(JSON.stringify(await first.routeAnswers())).not.toContain('canvas_off');
   first.close();
   const second = serve(options);
   expect(await second.setting()).toEqual({ enabled: true });
@@ -209,17 +206,60 @@ function offered(server: ReturnType<typeof serve>, adapter: 'gpt' | 'gemini'): s
   return started.session.delegation.responses.tools.map(({ name }) => name);
 }
 
+/** A call of the model in a running call, with the tool's answer to it. */
+async function voiceCall(
+  server: ReturnType<typeof serve>,
+  adapter: 'gpt' | 'gemini',
+  name: string,
+  input: Record<string, string>,
+): Promise<string> {
+  const id = `stale_${name}`;
+  if (adapter === 'gemini') {
+    const answer = server.google.result(id);
+    server.google.call({ id, name, args: input });
+    return JSON.stringify((await answer).response);
+  }
+  const answer = server.openai.result(id);
+  server.openai.call(id, name, input);
+  return (await answer).item.output;
+}
+const sent = (server: ReturnType<typeof serve>, adapter: 'gpt' | 'gemini'): object[] =>
+  adapter === 'gpt' ? server.openai.requests : server.google.frames;
+
+async function running(adapter: 'gpt' | 'gemini', enabled: boolean) {
+  const server = serve(workspace(adapter === 'gpt' ? gpt : gemini), adapter);
+  await server.preview(enabled);
+  const { ws } = await client(server.app.url, cleanup);
+  return { server, ws };
+}
+
 test.each(['gpt', 'gemini'] as const)(
-  '%s: switching off during a call leaves the call and takes everything of the canvas',
+  '%s: a call with the preview off gets nothing of the canvas',
   async (adapter) => {
-    const server = serve(workspace(adapter === 'gpt' ? gpt : gemini), adapter);
-    await server.preview(true);
-    const { ws } = await client(server.app.url, cleanup);
+    const { server } = await running(adapter, false);
+    expect(offered(server, adapter)).toEqual(voiceTools);
+    expect(JSON.stringify(sent(server, adapter))).not.toMatch(context);
+  },
+);
+
+test.each(['gpt', 'gemini'] as const)(
+  '%s: switching off during a call keeps the call and ends everything of the canvas',
+  async (adapter) => {
+    const { server, ws } = await running(adapter, true);
     await server.preview(false);
+    const frames = sent(server, adapter).length;
+    const events = server.app.store.watermark();
+    // From here on nothing of the canvas reaches the model or the event stream.
+    for (const [name, input] of tools)
+      expect(await voiceCall(server, adapter, name, input)).not.toContain('succeeded');
     await expectOff(server);
     expect(ws.readyState).toBe(WebSocket.OPEN);
-    expect(offered(server, adapter)).toEqual(voiceTools);
-    const sent = adapter === 'gpt' ? server.openai.requests : server.google.frames;
-    expect(JSON.stringify(sent)).not.toMatch(context);
+    const later = sent(server, adapter).slice(frames);
+    // The refused calls above name their tools, so only their own answers may.
+    expect(
+      JSON.stringify(later.filter((frame) => !JSON.stringify(frame).includes('stale_'))),
+    ).not.toMatch(context);
+    const types = server.app.store.events(events).map(({ type }) => type);
+    expect(types.filter((type) => canvasEvent.test(type))).toEqual([]);
   },
 );
