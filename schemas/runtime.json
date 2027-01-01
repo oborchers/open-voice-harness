@@ -13279,6 +13279,12 @@
           "$ref": "#/$defs/Topic",
           "description": "A short, stable name of the subject. Omit without one."
         },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one."
+        },
         "context": {
           "type": "string",
           "description": "What the user needs to know to answer. Omit without more to say."
@@ -13288,7 +13294,7 @@
           "items": {
             "$ref": "#/$defs/DecisionOption"
           },
-          "description": "The options to choose from, for choice, multiple, approval and action. Omit otherwise.",
+          "description": "The options to choose from. Required for choice, multiple and approval, where approval needs at least two, such as send and do not send. Optional for action. Omit for fields.",
           "minItems": 1,
           "maxItems": 20
         },
@@ -13297,7 +13303,7 @@
           "items": {
             "$ref": "#/$defs/DecisionField"
           },
-          "description": "The fields to fill in, for the form fields. Omit otherwise.",
+          "description": "The fields to fill in. Required for the form fields. Omit otherwise.",
           "minItems": 1
         },
         "recommendation": {
@@ -13421,6 +13427,10 @@
           "type": "string",
           "description": "Of everything that an approval covers. An approving answer names it."
         },
+        "passed_on": {
+          "type": "boolean",
+          "description": "An agent has read an answer to this version, so it can no longer be taken back, only changed."
+        },
         "snoozed_until": {
           "type": "string",
           "description": "The user put it off until then.",
@@ -13473,6 +13483,51 @@
       },
       "required": ["decisions"]
     },
+    "DecisionSimilar": {
+      "description": "A decision whose wording is close to the new one.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/DecisionId" },
+        "key": { "type": "string" },
+        "sender": { "type": "string" },
+        "question": { "type": "string" },
+        "state": { "$ref": "#/$defs/DecisionState" },
+        "answer": {
+          "type": "string",
+          "description": "The words or chosen options of the answer, if it has one."
+        }
+      },
+      "required": ["id", "key", "sender", "question", "state"]
+    },
+    "DecisionTopic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topic": { "type": "string" },
+        "area": { "type": "string", "description": "The area last used with this topic." }
+      },
+      "required": ["topic"]
+    },
+    "DecisionPutResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decision": { "$ref": "#/$defs/Decision" },
+        "similar": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DecisionSimilar" },
+          "description": "At most three, only on a new decision: close ones that are open or were answered in the last seven days. Nothing is merged or refused."
+        },
+        "hint": { "type": "string", "description": "What you can do about the similar ones." },
+        "topics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DecisionTopic" },
+          "description": "At most ten topics in use in the working folder, the closest name first."
+        }
+      },
+      "required": ["decision", "topics"]
+    },
     "DecisionAnswer": {
       "description": "Only the user answers.",
       "type": "object",
@@ -13486,7 +13541,7 @@
         "kind": {
           "type": "string",
           "enum": ["answer", "question", "later", "revoke"],
-          "description": "question asks back, later puts it off, revoke takes an answer back."
+          "description": "question asks back, later puts it off, revoke takes back the current one: an answer only while no sender has read it, a question or a later also after."
         },
         "option_ids": {
           "type": "array",
@@ -13517,6 +13572,21 @@
           "type": "string",
           "description": "Required to approve: the fingerprint of the content that was shown."
         },
+        "shown_by": {
+          "type": "string",
+          "enum": ["screen", "read_aloud"],
+          "description": "Required on an approval: how the user knew the content. screen only when this version was open on a visible page."
+        },
+        "shown_revision": {
+          "type": "integer",
+          "description": "Required on an approval: the version that was shown.",
+          "minimum": 1
+        },
+        "shown_at": {
+          "type": "string",
+          "description": "Required on an approval: when it was shown.",
+          "format": "date-time"
+        },
         "request_id": {
           "$ref": "#/$defs/ClientRequestKey",
           "description": "Unique value of this answer. Repeat it only to retry the same answer."
@@ -13530,7 +13600,7 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/DecisionId",
-          "description": "The decision. Omit over REST, where the path names it."
+          "description": "The decision. Required over MCP. Omit over REST, where the path names it."
         },
         "kind": {
           "type": "string",
@@ -13677,6 +13747,18 @@
         },
         "fingerprint": {
           "type": "string"
+        },
+        "shown_by": {
+          "type": "string",
+          "enum": ["screen", "read_aloud"],
+          "description": "On an approval: how the user knew the content."
+        },
+        "shown_revision": { "type": "integer", "minimum": 1 },
+        "shown_at": { "type": "string", "format": "date-time" },
+        "replaces": {
+          "type": "integer",
+          "description": "On a changed answer: seq of the earlier answer that the sender read. Nothing that was done is undone by it.",
+          "minimum": 1
         },
         "entry": {
           "type": "integer",
@@ -14196,6 +14278,88 @@
       "post": {
         "request": "UserRequestAnswer",
         "response": "RequestAnswer"
+      }
+    },
+    "/v1/decisions": {
+      "get": {
+        "response": "DecisionList",
+        "description": "Every decision of the working folder, newest first. Only the user.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "description": "List only these states. Repeat it for several. Omit it to list all.",
+            "schema": { "type": "array", "items": { "$ref": "#/$defs/DecisionState" } }
+          },
+          { "in": "query", "name": "cursor", "schema": { "type": "string", "maxLength": 80 } }
+        ]
+      },
+      "post": {
+        "request": "DecisionPut",
+        "response": "DecisionPutResult",
+        "description": "Put a decision, or change the one with the same key. choice and multiple need options, fields needs fields, approval needs approval and at least two options.",
+        "errors": { "404": "Error", "409": "DecisionConflict" }
+      }
+    },
+    "/v1/decisions/entries": {
+      "get": {
+        "response": "DecisionEntries",
+        "description": "The log of answers and reports after a seq. A sender reads its own decisions.",
+        "parameters": [
+          { "in": "query", "name": "after", "schema": { "type": "integer", "minimum": 0 } },
+          { "in": "query", "name": "reply_to", "schema": { "type": "string", "maxLength": 200 } },
+          {
+            "in": "query",
+            "name": "wait_seconds",
+            "schema": { "type": "integer", "minimum": 0, "maximum": 25 }
+          }
+        ]
+      }
+    },
+    "/v1/decisions/{id}": {
+      "get": {
+        "response": "Decision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/DecisionId" }
+          }
+        ],
+        "errors": { "404": "Error" }
+      }
+    },
+    "/v1/decisions/{id}/answer": {
+      "post": {
+        "request": "DecisionAnswer",
+        "response": "Decision",
+        "description": "The answer of the user. A refusal changes nothing and returns the current decision.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/DecisionId" }
+          }
+        ],
+        "errors": { "404": "Error", "409": "DecisionConflict" }
+      }
+    },
+    "/v1/decisions/{id}/report": {
+      "post": {
+        "request": "DecisionReport",
+        "response": "Decision",
+        "description": "What the sender did with a decision it put.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/DecisionId" }
+          }
+        ],
+        "errors": { "404": "Error", "409": "DecisionConflict" }
       }
     },
     "/v1/webhooks/notify": {
@@ -15402,7 +15566,7 @@
   "x-canvas-tools": {
     "canvas": {
       "input": "CanvasCommand",
-      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored."
+      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored."
     }
   },
   "x-message-tools": {
@@ -15457,6 +15621,20 @@
     "artifact_delete": {
       "input": "McpArtifactLookup",
       "description": "Delete a shown text or file for good, only when the user asked for it. Images that a text shows stay. Deleting a file artifact deletes the file everywhere."
+    }
+  },
+  "x-decision-tools": {
+    "decision_put": {
+      "input": "DecisionPut",
+      "description": "Ask the user something that stays until it is answered or closed: a choice, several choices, fields to fill in, an approval of exact content, or an action only they can do. They answer on the canvas, also hours later, and this call returns at once. To show content, such as two drafts to pick from, create it with artifact_create first and name its art_ ID in refs or in an option's ref. Never put answer buttons or a form into a page: clicks there do not reach you. choice and multiple need options, fields needs fields, approval needs approval and at least two options of which one approves and one does not. Sending the same key again changes the same decision. The reply lists similar decisions that exist and the topics in use: reuse a topic, and change or close your own question instead of asking twice. Read the answer with decision_read and then report with decision_report."
+    },
+    "decision_read": {
+      "input": "DecisionRead",
+      "description": "Read what happened to the decisions you put. With id: that decision and its current answer. Without id: the entries after a seq, which are the answers of the user (answer, question, later, revoke) and your own reports. Keep the returned after and pass it next time, and pass wait_seconds to wait for news. An answer that you read is sent on: the user cannot take it back any more. Except for an approval they can still change it: an answer with replaces changes an earlier one that you read. It undoes nothing; if it comes too late, report failed with one sentence. An approval covers only the revision and fingerprint that the entry names; if the decision has changed since, nothing is approved."
+    },
+    "decision_report": {
+      "input": "DecisionReport",
+      "description": "Say what happened with a decision that you put; pass its id. reply answers a question the user asked back. confirmed or rejected says whether you took the answer; with needs_confirmation it counts only after confirmed, and rejected opens the question again. done or failed says how the work ended. These kinds name entry (the seq of the answer) and revision. closed takes your question back with a reason: withdrawn, superseded with superseded_by, or answered_elsewhere with the words in text, which is never an approval."
     }
   },
   "x-agent-job-tools": {

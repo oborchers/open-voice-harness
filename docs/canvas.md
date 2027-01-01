@@ -1,8 +1,9 @@
 # Canvas
 
-Everything here needs the setting **Canvas preview** (Settings, Advanced). While it is off, every
-route below answers 404 with `code: canvas_off`, the tool does not exist and nothing enters the
-inbox. Stored items stay.
+Status: this page describes what other programs can already use of the canvas: its items and the
+decisions. Everything here needs the setting **Canvas preview** (Settings, Advanced). While it is
+off, every route below answers 404 with `code: canvas_off`, the tools do not exist and nothing
+enters the inbox. Stored items and decisions stay.
 
 ## Canvas
 
@@ -10,9 +11,13 @@ The **canvas** holds the things that the user keeps in view in one working folde
 conversations and restarts. Each item has a short number. The user and other programs name it by that
 number. No screen shows the canvas yet.
 
-A new artifact waits in the **inbox** with a number, whoever created it. It stays there until someone
-opens it. Open an item only when the user wanted to see it. Nothing on the canvas answers, approves,
+A new artifact or decision waits in the **inbox** with a number, whoever created it. It stays there
+until someone opens it. The decisions of one series are one item. Open an item only when the user wanted to see it. Nothing on the canvas answers, approves,
 sends or deletes anything: `close` takes an item off and leaves a question open.
+
+A decision leaves the canvas by itself once it is `done`, `failed` or `closed`, a series once all of
+its decisions are. A decision that asks again comes back to the inbox: a new question, a report that
+opens it, or another answer after `done`.
 
 | MCP tool `canvas`           | REST                       |
 | --------------------------- | -------------------------- |
@@ -64,3 +69,189 @@ A `list` result holds `seq`. Pass it as `since` to read only what other authors 
 
 The event `canvas.changed` says to read again. It also comes when the text of an artifact on the
 canvas changes.
+
+## Decisions
+
+A **decision** is a question for the user that belongs to the working folder. It stays until it is
+answered or closed, across calls, conversations and restarts. Only the user answers it.
+
+Show content as an artifact and answer it with a decision. To let the user pick one of two drafts,
+create the drafts with `artifact_create` and put a decision whose options name the `art_` IDs in
+`ref`. Buttons or forms inside a page reach nobody.
+
+### Calls
+
+| MCP                          | REST                             | Who          |
+| ---------------------------- | -------------------------------- | ------------ |
+| `decision_put`               | `POST /v1/decisions`             | Sender       |
+| `decision_read` with `id`    | `GET /v1/decisions/{id}`         | Sender, user |
+| `decision_read` without `id` | `GET /v1/decisions/entries`      | Sender, user |
+| `decision_report`            | `POST /v1/decisions/{id}/report` | Sender       |
+| none                         | `GET /v1/decisions`              | User         |
+| none                         | `POST /v1/decisions/{id}/answer` | User         |
+
+A sender uses its agent token, as for a notice. It reads, changes and reports only the decisions
+that it put itself, which holds across a rotation of the token but not for a newly created one. An MCP
+client without a token on this computer counts as one sender.
+
+### Put a decision
+
+```sh
+curl -sS http://127.0.0.1:4766/v1/decisions \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"key":"kitchen/tiles","form":"choice","question":"Which floor tiles do we order?",
+       "topic":"Kitchen renovation","sender":"website",
+       "options":[{"id":"A","label":"Grey"},{"id":"B","label":"White","detail":"Two weeks longer"}],
+       "recommendation":"A, because it is in stock."}'
+```
+
+Over MCP, `decision_put` takes the same object as its arguments.
+
+`topic` names the subject and `area`, at most 40 characters, the part of life or work, such as
+Business or Private. You sort both yourself and reuse the names in the reply. A change of either asks
+for no new answer.
+
+`key` is your stable name. The same key changes the same decision. A change of the question, its
+context, options, fields, recommendation, references, approval or `needs_confirmation` raises
+`revision`, opens the decision and asks for a new answer. A change of anything else, such as the
+topic or `source_revision`, is stored without that. Identical content changes nothing, unless the
+decision was closed: then the same key asks again.
+
+| `form`     | Needs                                 | The user's answer holds                                |
+| ---------- | ------------------------------------- | ------------------------------------------------------ |
+| `choice`   | `options`                             | one `option_ids`, or `text`                            |
+| `multiple` | `options`                             | `option_ids`, `text` or both                           |
+| `fields`   | `fields`                              | `values` by field ID                                   |
+| `approval` | `approval` and at least two `options` | one `option_ids`, the `fingerprint` and what was shown |
+| `action`   | nothing                               | nothing more: the user did it                          |
+
+The reply holds the `decision`, the `topics` in use (at most ten, the closest name first, each with
+the `area` last used with it) and, for a
+new decision, up to three `similar` ones: open, or answered in the last seven days, with their
+wording. The comparison counts shared words inside OVH and calls no model. Nothing is merged or
+refused. You can change your own question under its key, put both into one `series`, close yours as
+`superseded`, or leave it.
+
+Decisions with the same `series.key` and `series.edition` are one series. Without `position` a new one
+goes to the end.
+
+### Read the answers
+
+Read the log in a loop and keep `after`. `wait_seconds` (at most 25) waits for the first new entry.
+
+```sh
+curl -sS "http://127.0.0.1:4766/v1/decisions/entries?after=$AFTER&wait_seconds=25" \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN"
+```
+
+```json
+{
+  "entries": [
+    {
+      "seq": 7,
+      "decision_id": "dec_…",
+      "key": "kitchen/tiles",
+      "time": "2027-01-02T08:00:00.000Z",
+      "kind": "answer",
+      "revision": 1,
+      "option_ids": ["A"],
+      "channel": "hand",
+      "answered_at": "2027-01-02T08:00:00.000Z"
+    }
+  ],
+  "after": 7,
+  "more": false
+}
+```
+
+Over MCP: `decision_read {"after": 7, "wait_seconds": 25}`. `reply_to` narrows the log to decisions
+that answer to that name (`reply_to`, else `sender`). A packet holds at most 100 entries; `more` says
+that more wait.
+
+| `kind` of the user | Meaning                                                      |
+| ------------------ | ------------------------------------------------------------ |
+| `answer`           | The answer. A later one for the same decision replaces it    |
+| `question`         | The user asks back in `text`. Answer with the report `reply` |
+| `later`            | Put off, until `until` if set                                |
+| `revoke`           | Takes back a `later` or a `question` that you read           |
+
+The log also holds your reports.
+
+**Sent on.** Once a sender reads an answer, the decision shows `passed_on: true` until its question
+changes, and no answer to that version can be cancelled any more. Until the first read the user can
+cancel or choose again, and a cancelled or replaced answer that you had not read never reaches you.
+The user reading their own decisions sends nothing on.
+
+**Changing an answer.** Except for an approval, the user can still answer anew after that, also when
+the decision is `done`, but not once it is `failed` or `closed`. The new `answer` has a higher `seq`
+and `replaces`, the `seq` of the answer you read. The decision is `submitted` or `answered` again,
+and a report on the old `seq` gets a 409. A changed answer undoes nothing that is done: when it is
+too late, report `failed` and say so in one sentence.
+
+A sender gets an answer only by reading it: the replies to `decision_put` and `decision_report` leave
+out an answer that it has not read, and `similar` shows the wording of an answer only once it was
+read. The seven days of `similar` count from the answer.
+
+### Report
+
+Every report except `closed` names `entry` (the `seq` of the current answer) and `revision`. If either
+is no longer current, OVH answers 409 with the decision as it is now and changes nothing.
+
+```sh
+curl -sS http://127.0.0.1:4766/v1/decisions/$ID/report \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"kind":"confirmed","entry":7,"revision":1}'
+```
+
+| `kind`           | Effect                                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reply`          | Answers a `question` in `text`; the decision is `open` again                                                                                              |
+| `confirmed`      | With `needs_confirmation`, `submitted` becomes `answered`                                                                                                 |
+| `rejected`       | Opens the decision again, with the reason in `text`                                                                                                       |
+| `done`, `failed` | How the work ended                                                                                                                                        |
+| `closed`         | No answer is needed: `reason` `withdrawn`, `superseded` with `superseded_by`, or `answered_elsewhere` with the wording in `text`. It is never an approval |
+
+`request_id` on put, answer and report makes a retry safe: the same value never runs a call twice.
+
+### States
+
+`open`, `clarifying` (the user asked back), `submitted` (answered, waiting for `confirmed`),
+`answered`, `done`, `failed`, `closed`. `later` keeps a decision `open` and sets `snoozed_until` if it
+names a time. A `deadline` closes nothing.
+
+### Approvals
+
+An approval covers everything in `approval`: `action`, `account`, `recipients`, `subject`, `text` and
+`attachments`. OVH builds a `fingerprint` over them and over the versions of the artifacts that
+`approval.text` or `refs` name. Every `answer` names the fingerprint that was shown, also a no, and
+the entry returns it with the `revision`. Act only when both still match the decision: any change
+needs a new approval. When a named artifact changed after an approval, put the same decision again:
+it opens with a new `revision`.
+
+Every `answer` on an approval also says how the user knew the content, and the entry returns it:
+`shown_by` (`screen` or `read_aloud`), `shown_revision` (equal to `revision`) and `shown_at`. The
+user interface sends `screen` only when that version was open on a visible page.
+
+A submitted approval cannot be changed. Until a sender has read it, the user can cancel it. After
+that there is no way back.
+
+### For the user interface
+
+Without sign-in (`auth.mode = "none"`) OVH tells the user from a program by what a browser sends with a
+request. A local program that imitates those headers counts as the user, as for the approval of a
+request. Use sign-in where that matters.
+
+`GET /v1/decisions` lists every decision, newest first, 100 per page (`cursor` takes `next`), and
+`state` narrows it; repeat it for several. `POST /v1/decisions/{id}/answer` takes `revision`, `kind`
+(`answer`, `question`, `later`, `revoke`), `request_id` and what the form needs. Only the user may
+call it: with an agent token or from outside the browser it answers 403. A refused answer is a 409
+with `{error, decision}`. The event `decision.changed` says to read again.
+
+### Numbers
+
+Answers of the user per day, from a copy of the database:
+
+```sql
+SELECT date(time) AS day, json_extract(value,'$.channel') AS channel, count(*) AS answers
+FROM decision_entries WHERE kind='answer' GROUP BY day, channel ORDER BY day;
+```

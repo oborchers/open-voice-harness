@@ -127,8 +127,12 @@ function scene() {
   const caller = { principal: sender.principal, user: false };
   for (let opened = 0; opened < 3; opened++) made.open(caller, { sender: sender.name });
   made.store.workspace.canvas.receive(folder, { principal: 'planner' }, made.text());
+  const asker = { principal: 'planner', name: 'planner' };
+  made.store.workspace.decisions.put(folder, question, asker);
   return { ...made, ref: made.text() };
 }
+const question = { key: 'tiles', form: 'action', question: 'Order the tiles?' } as const;
+const decided = ({ store }: Scene) => store.workspace.decisions.list(folder);
 type Scene = ReturnType<typeof scene>;
 type Way = (at: Scene, command: CanvasCommand) => Promise<unknown>;
 
@@ -183,9 +187,12 @@ async function outcome(way: Way, command: CanvasCommand, variant?: Variant) {
     ...(variant?.asUser && { sender: 'someone' }),
   };
   const before = state(at);
+  const decisions = decided(at);
   const told: unknown[] = [];
   at.store.workspace.subscribe(({ type, refs, data }) => told.push({ type, refs, data }));
   const result = await way(at, given).catch((error: Error) => ({ refused: error.message }));
+  // No command of the canvas answers, closes or changes a decision.
+  expect(decided(at)).toEqual(decisions);
   return { result, before, after: state(at), told };
 }
 

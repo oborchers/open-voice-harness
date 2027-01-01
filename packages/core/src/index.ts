@@ -1,5 +1,12 @@
 export { Store, Conflict, CursorExpired } from './store';
-export { decisionEvents } from './decision';
+export {
+  decisionEvents,
+  DecisionMissing,
+  DecisionRefused,
+  type Decisions,
+  type Author,
+  type Reader,
+} from './decision';
 export { canvasEvents } from './canvas';
 export type { EventScope } from './store';
 export type { FileKind, PlaceProblem, Spot } from './artifact';
@@ -34,6 +41,10 @@ export {
   parseConversationFolderName,
   parseConversationFolderMove,
   parseEvent,
+  parseDecisionPut,
+  parseDecisionAnswer,
+  parseDecisionReport,
+  parseDecisionRead,
   parseSession,
   parseRecord,
   parseExternal,

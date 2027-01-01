@@ -2,30 +2,43 @@ import type {
   Artifact,
   Clock,
   DatabasePort,
+  Digest,
   FolderEvent,
   Identity,
   JsonValue,
   SessionId,
 } from '../contracts';
 import { Canvas } from '../canvas';
+import { Decisions, type DecisionRow } from '../decision';
 import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
-import { artifactStored } from './canvas-inbox';
+import { artifactStored, decisionStored } from './canvas-inbox';
 import { canvasSubject } from './canvas-subjects';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
 const staleCallMs = 60 * 60 * 1000;
 
+interface WorkspacePorts {
+  db: DatabasePort;
+  clock: Clock;
+  ids: Identity;
+  digest: Digest;
+}
+
 /** What belongs to a working folder rather than to one conversation. */
 export class Workspace {
   readonly canvas: Canvas;
+  readonly decisions: Decisions;
   private canvasOn = () => false;
+  private readonly db: DatabasePort;
+  private readonly clock: Clock;
   constructor(
     private readonly kernel: Kernel,
-    private readonly db: DatabasePort,
-    private readonly clock: Clock,
-    ids: Identity,
+    ports: WorkspacePorts,
   ) {
+    const { db, clock, ids } = ports;
+    this.db = db;
+    this.clock = clock;
     this.canvas = new Canvas({
       db,
       clock,
@@ -35,6 +48,15 @@ export class Workspace {
       announce: (folder, type, refs, data) => void this.announce(folder, type, refs, data),
       subject: (folder, ref) => canvasSubject(db, folder, ref),
       callSince: (folder) => this.callSince(folder),
+    });
+    this.decisions = new Decisions({
+      ...ports,
+      transaction: (work) => kernel.transaction(work),
+      once: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
+      announce: (folder, type, refs) => void this.announce(folder, type, refs, {}),
+      record: (id) => kernel.record(id),
+      topics: (folder) => recordTopics(db, folder),
+      saved: (prior, next) => this.decisionSaved(prior, next),
     });
   }
   /** The server says whether the canvas preview is on. While it is off, nothing enters an inbox. */
@@ -47,14 +69,19 @@ export class Workspace {
       const prior = this.kernel.record(record.id) as Artifact | undefined;
       put();
       if (!this.canvasOn()) return;
-      const inbox = {
-        db: this.db,
-        canvas: this.canvas,
-        announce: (folder: string, refs: string[]) =>
-          void this.announce(folder, 'canvas.changed', refs, {}),
-      };
-      artifactStored(inbox, this.kernel.session(record.sessionId).folder, prior, record);
+      artifactStored(this.inbox(), this.kernel.session(record.sessionId).folder, prior, record);
     });
+  }
+  private decisionSaved(prior: DecisionRow | undefined, next: DecisionRow): void {
+    decisionStored(this.inbox(), prior, next, this.canvasOn());
+  }
+  private inbox() {
+    return {
+      db: this.db,
+      canvas: this.canvas,
+      announce: (folder: string, refs: string[]) =>
+        void this.announce(folder, 'canvas.changed', refs, {}),
+    };
   }
   private callSince(folder: string): string | undefined {
     const { started } = this.db
@@ -100,4 +127,16 @@ export class Workspace {
   subscribe(listener: (event: FolderEvent) => void): () => void {
     return this.kernel.subscribeFolder(listener);
   }
+}
+
+/** The topics of tasks, messages and artifacts in the conversations of a working folder. */
+function recordTopics(db: DatabasePort, folder: string): string[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT json_extract(records.value,'$.data.topic') AS topic FROM records
+      JOIN sessions ON sessions.id=records.session_id
+      WHERE sessions.folder=? AND json_type(records.value,'$.data.topic')='text'`,
+    )
+    .all(folder) as { topic: string }[];
+  return rows.map(({ topic }) => topic);
 }

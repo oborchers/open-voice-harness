@@ -80,6 +80,20 @@ test('a new artifact waits in the inbox, and a sender opens it over REST and clo
   expect((await read('/v1/canvas')).items).toEqual([]);
 });
 
+test('a decision waits in the inbox and leaves it when its sender withdraws it', async () => {
+  const { request, tool } = await serve();
+  const put = await tool('decision_put', {
+    key: 'tiles',
+    form: 'action',
+    question: 'Order the tiles?',
+  });
+  const { id } = put.structuredContent['decision'] as { id: string };
+  const items = async () => ((await (await request('/v1/canvas')).json()) as CanvasResult).items;
+  expect(await items()).toMatchObject([{ ref: id, kind: 'decision', on_canvas: false }]);
+  await tool('decision_report', { id, kind: 'closed', reason: 'withdrawn' });
+  expect(await items()).toEqual([]);
+});
+
 test('a canvas command needs a credential from outside the browser', async () => {
   const { request } = await serve();
   const wrong = await request('/v1/canvas', undefined, bearer('wrong'));
