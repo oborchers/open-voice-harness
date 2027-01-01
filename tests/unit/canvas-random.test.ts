@@ -15,7 +15,7 @@ const zones = [
 const onMany = ['close', 'shelve', 'pin', 'unpin', 'fold', 'unfold'] as const;
 
 interface Step {
-  kind: CanvasCommand['action'] | 'others' | 'moveSet' | 'openSet';
+  kind: CanvasCommand['action'] | 'others' | 'moveSet' | 'openSet' | 'undoBy' | 'undoSince';
   pick: number;
   second: number;
   x: number;
@@ -29,6 +29,7 @@ const pick = fc.nat(7);
 const kinds: fc.Arbitrary<Step['kind']> = fc.oneof(
   { weight: 6, arbitrary: fc.constant('open' as const) },
   { weight: 3, arbitrary: fc.constant('undo' as const) },
+  fc.constantFrom('undoBy', 'undoSince'),
   fc.constantFrom('redo', 'tidy', 'tile', 'swap', 'group', 'ungroup', 'moveSet', 'openSet'),
   fc.constantFrom('move', 'resize', 'raise', 'lower', 'zoom', 'others', ...onMany),
 );
@@ -93,6 +94,8 @@ const makers: Record<Exclude<Step['kind'], 'open' | (typeof onMany)[number]>, Ma
   overview: () => undefined,
   undo: () => ({ action: 'undo' }),
   redo: () => ({ action: 'redo' }),
+  undoBy: (step) => ({ action: 'undo', by: step.pick % 2 ? 'agent' : 'operator' }),
+  undoSince: (step) => ({ action: 'undo', since: step.x % 12 }),
   tidy: (step) => ({ action: 'tidy', sizes: step.pick % 2 ? 'keep' : 'default' }),
   move: onWindow((step, item) => ({ action: 'move', item, x: step.x, y: step.y })),
   resize: onWindow((step, item) => ({ action: 'resize', item, w: step.w, h: step.h })),
@@ -169,6 +172,8 @@ test('1000 random sequences: no automatic command covers a window, no key acts t
       const run = workspace(name);
       const refs = Array.from({ length: 8 }, () => text('Text', name));
       const list = () => run({ action: 'list' }).items;
+      // A selective undo that met a conflict may leave something that no later undo reaches.
+      let selective = false;
       steps.forEach((next, index) => {
         const items = list();
         const made = command(next, refs, items);
@@ -176,6 +181,7 @@ test('1000 random sequences: no automatic command covers a window, no key acts t
         const keyed = { ...made, request_id: `r${index}` };
         const result = attempt(() => run(keyed, next.by));
         if (!result) return;
+        selective ||= made.by !== undefined || made.since !== undefined;
         const after = list();
         expect(run(keyed, next.by)).toEqual(result);
         expect(list()).toEqual(after);
@@ -190,7 +196,8 @@ test('1000 random sequences: no automatic command covers a window, no key acts t
       });
       // Every command taken back, newest first, leaves an empty canvas.
       while (attempt(() => run({ action: 'undo' })));
-      expect(list()).toEqual([]);
+      checkGrid(list());
+      if (!selective) expect(list()).toEqual([]);
     }),
     { numRuns: 1000 },
   );

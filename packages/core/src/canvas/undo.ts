@@ -1,7 +1,9 @@
 import type { CanvasConflict, DatabasePort } from '../contracts';
 import { InputError } from '../contracts';
+import { inside } from './grid';
 import { lastStanding, markUndone, redoable, standing, type Logged } from './history';
 import { freeNumber, loadGone, type Item } from './items';
+import { rectOf } from './layers';
 import { same, setValue, valueOf, type Author, type Change } from './log';
 import type { CanvasPorts } from './ports';
 import type { Run } from './targets';
@@ -80,6 +82,17 @@ function revertEntry(context: Reverting, entry: Logged): CanvasConflict[] {
   });
 }
 
+/**
+ * A place or size that came back beside a size or place that stayed can reach beyond the grid.
+ * The window then moves only as far as needed, as it does on resize.
+ */
+function keepInside(items: readonly Item[]): void {
+  for (const item of items) {
+    const rect = rectOf(item, 'desk');
+    if (rect) Object.assign(item.views.desk!, inside(rect));
+  }
+}
+
 /** Adds the items of these commands that left the canvas since. */
 function withGone(db: DatabasePort, run: Run, entries: readonly Logged[]): void {
   const known = new Set<string>(run.items.map(({ id }) => id));
@@ -112,6 +125,7 @@ function undo(ports: CanvasPorts, run: Run): Step {
     const later = kept.filter(({ seq }) => seq > entry.seq);
     return revertEntry({ ports, run, author: entry.author, later }, entry);
   });
+  keepInside(run.items);
   const undid = taken.map(({ seq }) => seq);
   return { conflicts, undid, mark: (seq) => markUndone(ports.db, undid, seq) };
 }
@@ -122,6 +136,7 @@ function redo(ports: CanvasPorts, run: Run): Step {
   if (!entry) throw new InputError('There is nothing to redo');
   withGone(ports.db, run, [entry]);
   const conflicts = revertEntry({ ports, run, author: entry.author, later: [] }, entry);
+  keepInside(run.items);
   return {
     conflicts,
     mark: (seq) => {

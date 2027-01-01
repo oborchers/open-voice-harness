@@ -16,6 +16,30 @@ test('undo of an agent takes back only its place after the user changed the size
   expect(result.conflicts).toBeUndefined();
 });
 
+test('a place that comes back beside a larger size stays inside the grid', () => {
+  const { run, open, item } = canvas();
+  open();
+  run({ action: 'move', item: 1, x: 60, y: 24 });
+  run({ action: 'move', item: 1, x: 0, y: 0 });
+  run({ action: 'resize', item: 1, w: 80, h: 40 }, user);
+  run({ action: 'undo', by: 'agent' }, user);
+  expect(rect(item(1))).toEqual({ x: 16, y: 14, w: 80, h: 40 });
+});
+
+test('a look at the phone asks the phone, not the desk', () => {
+  const { run, store, open } = canvas();
+  const opened = open(user, { class: 'phone' });
+  const heard: unknown[] = [];
+  store.workspace.subscribe((event) => heard.push(event.data));
+  run({ action: 'enlarge', item: opened.number!, screen: 'phone' });
+  run({ action: 'focus', item: opened.number!, class: 'phone' });
+  expect(heard).toEqual([
+    { action: 'enlarge', screen: 'phone', item: opened.id },
+    { action: 'focus', screen: 'phone', item: opened.id },
+  ]);
+  expect(() => run({ action: 'focus', item: opened.number!, screen: 'call' })).toThrow('shelf');
+});
+
 test('a property that somebody else changed later stays and is named', () => {
   const { run, open, item } = canvas();
   open();
