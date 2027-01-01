@@ -25,21 +25,28 @@ const facts = ({ sender, topic, updated_at }: Sheet) =>
 
 /** The sheets that wait to be read, above the questions. Nothing when there are none. */
 export function DocumentRows({
-  documents,
+  query,
   selected,
   choose,
 }: {
-  documents: Sheet[];
+  query: ReturnType<typeof useDocuments>;
   selected: string | undefined;
   choose: (id: string) => void;
 }) {
-  if (!documents.length) return null;
+  const documents = query.data ?? [];
+  if (!documents.length && !query.isError) return null;
   return (
     <nav
       aria-label="To read"
       className="max-h-[40%] shrink-0 overflow-y-auto overscroll-contain border-b border-line"
     >
       <h2 className="px-4 py-2 text-sm font-semibold text-muted">To read</h2>
+      {query.isError && (
+        <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
+          The sheets could not be loaded.
+          <Button onClick={() => void query.refetch()}>Try again</Button>
+        </p>
+      )}
       <ul>
         {documents.map((sheet) => (
           <li key={sheet.id} className="border-t border-line">

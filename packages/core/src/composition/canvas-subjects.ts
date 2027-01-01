@@ -23,7 +23,7 @@ const queries = {
   doc_: {
     kind: 'document',
     sql: `SELECT json_extract(value,'$.title') AS title, json_extract(value,'$.sender') AS sender
-      FROM documents WHERE folder=?1 AND id=?2`,
+      FROM documents WHERE folder=?1 AND id=?2 AND state='current'`,
   },
 } as const;
 

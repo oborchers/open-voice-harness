@@ -150,6 +150,18 @@ test('the sheets follow the server, also when a named question changes', async (
   expect(text()).not.toContain('To read');
 });
 
+test('sheets that cannot be loaded say so and can be asked for again', async () => {
+  const value = app([brief()]);
+  value.fail.add('documents');
+  await render(value);
+  await act(() => Bun.sleep(1500));
+  await settle();
+  expect(text()).toContain('The sheets could not be loaded.');
+  value.fail.clear();
+  await click('Try again');
+  expect(text()).toContain('Morning briefing');
+});
+
 test('every page of the sheets is read and one issue is finished', async () => {
   const asked: { path: string; body?: unknown }[] = [];
   const answers = [

@@ -104,6 +104,10 @@ test('a new issue waits in the inbox and a finished or replaced one leaves it', 
   expect(listed()).toMatchObject([{ ref: third.id }]);
   finish('2027-01-04');
   expect(listed()).toEqual([]);
+  // Neither a finished nor a replaced issue can be laid out again.
+  for (const { id } of [first, second, third])
+    expect(() => run({ action: 'open', ref: id }, user)).toThrow();
+  expect(listed()).toEqual([]);
 });
 
 test('without a title a sheet goes by the name of its series', () => {

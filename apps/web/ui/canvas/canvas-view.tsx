@@ -45,10 +45,10 @@ function useCanvasState({ ports, narrow, signedIn }: CanvasViewProps) {
   // Beside the list one question is always open. It then stays until the user moves on.
   if (!narrow && !chosen && order[0]) setChosen({ id: order[0], asked: false });
   const decision = useSelectedDecision(ports, query.data, chosen?.id);
-  const documents = useDocuments(ports, signedIn).data ?? [];
+  const documents = useDocuments(ports, signedIn);
   // A sheet that is read covers the chosen question until it is finished or left.
   const [reading, setReading] = useState<string>();
-  const sheet = documents.find(({ id }) => id === reading);
+  const sheet = documents.data?.find(({ id }) => id === reading);
   const choose = (id: string | undefined) => {
     setReading(undefined);
     setChosen(id ? { id, asked: true } : undefined);
@@ -125,7 +125,7 @@ export function CanvasView(props: CanvasViewProps) {
       <div className="flex min-h-0 flex-1">
         {!covering && (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col md:w-[24rem] md:flex-none md:border-r md:border-line">
-            <DocumentRows documents={documents} selected={sheet?.id} choose={read} />
+            <DocumentRows query={documents} selected={sheet?.id} choose={read} />
             <DecisionList
               lists={value}
               failed={query.isError}
