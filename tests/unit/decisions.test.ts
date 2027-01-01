@@ -538,3 +538,18 @@ test('a named artifact that changes after the approval lets the sender ask again
   expect(again).toMatchObject({ revision: 2, state: 'open' });
   expect(answer(id, yes(2, again.fingerprint!)).state).toBe('answered');
 });
+
+test('a similar fields decision shows what was filled in', () => {
+  const { put, answer, read } = setup();
+  const input: DecisionPut = {
+    key: 'size',
+    form: 'fields',
+    question: 'Which size do the floor tiles have?',
+    fields: [{ id: 'size', label: 'Size' }],
+  };
+  const { id } = put(input).decision;
+  answer(id, { revision: 1, kind: 'answer', values: { size: '60 cm' } });
+  read();
+  const again = put({ ...input, key: 'size-again' });
+  expect(again.similar).toMatchObject([{ id, answer: 'size: 60 cm' }]);
+});
