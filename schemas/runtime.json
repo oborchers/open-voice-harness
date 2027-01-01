@@ -11113,6 +11113,15 @@
       },
       "required": ["preferences", "preferencesAvailable", "coverageSince", "periods"]
     },
+    "CanvasPreview": {
+      "description": "Whether the canvas preview is on. While it is off, the server offers no canvas route, tool or context.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["enabled"]
+    },
     "UpdateCheckPreference": {
       "description": "Whether this server checks for a newer release, once a day and when the Updates page is open.",
       "type": "object",
@@ -13652,6 +13661,15 @@
     "/v1/settings/updates/notice": {
       "get": {
         "response": "UpdateNotice"
+      }
+    },
+    "/v1/settings/canvas": {
+      "get": {
+        "response": "CanvasPreview"
+      },
+      "put": {
+        "request": "CanvasPreview",
+        "response": "CanvasPreview"
       }
     },
     "/v1/settings/call-limits": {

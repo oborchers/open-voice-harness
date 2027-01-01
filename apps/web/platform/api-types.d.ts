@@ -26,6 +26,7 @@ import type {
   CallLimitsInput,
   CostWarningPreferences,
   CostWarnings,
+  CanvasPreview,
   UpdateCheckPreference,
   UpdateNotice,
   UpdateSettings,
@@ -101,6 +102,8 @@ export interface Api {
   saveCallLimits(value: CallLimitsInput): Promise<CallLimits>;
   costWarnings(includeDisabled: boolean, signal?: AbortSignal): Promise<CostWarnings>;
   saveCostWarnings(value: CostWarningPreferences): Promise<CostWarnings>;
+  canvasPreview(): Promise<CanvasPreview>;
+  saveCanvasPreview(value: CanvasPreview): Promise<CanvasPreview>;
   updateSettings(): Promise<UpdateSettings>;
   updateNotice(): Promise<UpdateNotice>;
   saveUpdateSettings(value: UpdateCheckPreference): Promise<UpdateSettings>;

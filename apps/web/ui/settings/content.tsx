@@ -22,6 +22,7 @@ import { settingsQueries } from '../settings-queries';
 import { pathOf, type PageId } from './pages';
 import { ReadOnlyCapabilities } from './read-only-capabilities';
 import { Updates } from './updates';
+import { CanvasPreviewSetting } from './canvas-preview';
 import { AgentsPage } from './agents-page';
 import type { Theme } from '../setup';
 import { ThemeSetting } from './theme-setting';
@@ -77,6 +78,7 @@ function AdvancedContent({
   return (
     <div className="space-y-5">
       <WorkingFolder folder={folder} env={env} />
+      <CanvasPreviewSetting api={api} env={env} signIn={signIn} />
       <Loaded query={settingsQueries.effective(api)} signIn={signIn}>
         {(configuration) => <Advanced configuration={configuration} navigate={env.route.replace} />}
       </Loaded>

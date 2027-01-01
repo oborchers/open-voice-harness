@@ -324,6 +324,7 @@ export function LiveSettings(data: unknown): data is import('../contracts/genera
 export function CostWarningPreferences(data: unknown): data is import('../contracts/generated').CostWarningPreferences;
 export function CostWarningPeriod(data: unknown): data is import('../contracts/generated').CostWarningPeriod;
 export function CostWarnings(data: unknown): data is import('../contracts/generated').CostWarnings;
+export function CanvasPreview(data: unknown): data is import('../contracts/generated').CanvasPreview;
 export function UpdateCheckPreference(data: unknown): data is import('../contracts/generated').UpdateCheckPreference;
 export function UpdateSettings(data: unknown): data is import('../contracts/generated').UpdateSettings;
 export function UpdateNotice(data: unknown): data is import('../contracts/generated').UpdateNotice;

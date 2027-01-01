@@ -108,6 +108,9 @@ export async function liveRejection(options: ApiOptions): Promise<Response | und
 }
 
 export function boundaryRejection(request: Request, options: ApiOptions): Response | undefined {
+  // A switched-off route answers before anything else, as if the server had never had it.
+  const off = options.canvas?.rejection(request);
+  if (off) return off;
   const hidden = listenerRejection(request, options.access, Boolean(options.remoteOAuth));
   if (hidden) return hidden;
   if (!checkWebBoundary(request, options.origins))

@@ -8,6 +8,11 @@
 - The index stays in memory and is built again after a restart. Nothing new is stored, and no database step is needed.
 - A `profile.tools.enabled` list that names `status` or `recall` offers the tool.
 
+### A switch for the canvas preview
+
+- Settings → Advanced has a new switch, "Canvas preview". It is off after a fresh installation and survives a restart. The canvas is not built yet, so switching it on shows nothing.
+- While it is off, the routes under `/canvas`, `/v1/canvas`, `/v1/decisions`, `/v1/documents` and `/v1/sessions` answer 404 with `code: canvas_off`, and no canvas tool exists. The switch itself is `GET` and `PUT /v1/settings/canvas`.
+
 ### A typed question in a call uses no needless tool
 
 - GPT-Live answered a simple typed question, such as a sum, sometimes only after an unneeded tool call. The rule that already held for spoken words now holds for typed ones too.
