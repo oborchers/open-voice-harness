@@ -53,19 +53,13 @@ const subjects = {
   ],
   printer: ['Der Drucker zieht kein Papier ein.', 'Prüfe die Walze und den Papierschacht.'],
   bike: ['Mein Fahrrad hat einen platten Reifen.', 'Du brauchst Flickzeug und eine Pumpe.'],
-  party: [
-    'Zur Geburtstagsfeier kommen zwölf Gäste.',
-    'Dann plane zwei Kuchen und genug Getränke.',
-  ],
+  party: ['Zur Geburtstagsfeier kommen zwölf Gäste.', 'Dann plane zwei Kuchen und genug Getränke.'],
   tax: ['Wo liegen die Steuerunterlagen?', 'Im blauen Ordner mit den Rechnungen.'],
   backup: [
     'Die Sicherung des Servers ist fehlgeschlagen.',
     'Die Festplatte ist voll, lösche alte Stände.',
   ],
-  letter: [
-    'Der Newsletter soll am Freitag raus.',
-    'Dann brauchst du den Betreff bis Donnerstag.',
-  ],
+  letter: ['Der Newsletter soll am Freitag raus.', 'Dann brauchst du den Betreff bis Donnerstag.'],
   holiday: [
     'Wir wollen im Sommer an die Küste fahren.',
     'Die Fähre nach Norden solltest du früh buchen.',
@@ -107,7 +101,11 @@ const questions: (RecallInput & { about: string; expected?: Subject })[] = [
   { about: 'umlaut left out', words: ['Kuche', 'Gaste', 'Feier'], expected: 'party' },
   { about: 'sharp s written as ss', words: ['Lindenstrasse', 'Ausweis'], expected: 'parking' },
   { about: 'first part of a word', words: ['Klavier', 'Unterricht'], expected: 'piano' },
-  { about: 'English plural', words: ['meeting rooms', 'photos', 'relaunches'], expected: 'website' },
+  {
+    about: 'English plural',
+    words: ['meeting rooms', 'photos', 'relaunches'],
+    expected: 'website',
+  },
   { about: 'English synonym', words: ['tooth', 'dentist', 'appointments'], expected: 'dentist' },
   { about: 'what the assistant said', words: ['Zitronensäure', 'Entkalker'], expected: 'coffee' },
   { about: 'conversation language', words: ['Küste', 'Urlaub', 'Fähre'], expected: 'holiday' },
@@ -216,7 +214,7 @@ test('keeps long text reachable in sections and pages, and marks text of other s
     expect(first.sections).toHaveLength(10);
     expect(first.total).toBeGreaterThan(10);
     const all = [...first.sections];
-    for (let offset = first.nextOffset; offset !== undefined; ) {
+    for (let offset = first.nextOffset; offset !== undefined;) {
       const page = search({ words: ['Posten'], offset });
       all.push(...page.sections);
       offset = page.nextOffset;

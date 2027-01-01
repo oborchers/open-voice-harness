@@ -35,7 +35,7 @@ function stem(word: string): string {
   return ending ? word.slice(0, -ending.length) : word;
 }
 
-export function recallWords(words: readonly string[]): string[] {
+function recallWords(words: readonly string[]): string[] {
   const found = words.flatMap((word) => fold(word).match(/[\p{L}\p{M}\p{N}]{2,}/gu) ?? []);
   return [...new Set(found.map(stem))];
 }
@@ -43,7 +43,7 @@ export function recallWords(words: readonly string[]): string[] {
 /** The start of a day of this computer's calendar, as stored times are written. */
 function dayStart(day: string, later = 0): string {
   const [year, month, date] = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(day)?.slice(1).map(Number) ?? [];
-  const start = new Date(year!, month! - 1, date!);
+  const start = new Date(year!, month! - 1, date);
   if (start.getMonth() !== month! - 1) throw new InputError(`Not a date as YYYY-MM-DD: ${day}`);
   start.setDate(start.getDate() + later);
   return start.toISOString();

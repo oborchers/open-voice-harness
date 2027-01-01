@@ -128,14 +128,8 @@ function newGate(
     toolSkill,
   });
 }
-/** Tools that come with another tool of an explicit list: a preview, and the past beside status. */
-function withCompanions(enabled: string[] | undefined): string[] | undefined {
-  if (!enabled) return;
-  return [
-    ...enabled,
-    ...(enabled.includes('agent_submit') ? ['agent_working_folder'] : []),
-    ...(enabled.includes('status') ? ['recall'] : []),
-  ];
+function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
+  return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
 }
 
 function contextEnvelope(boundary: ToolBoundary, text: string) {
@@ -184,7 +178,7 @@ export function toolServices(
   const runtime = new ToolRuntime(cwd, profile);
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
-  const tools = new Tools(boundary, withCompanions(profile.tools?.enabled));
+  const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
   const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId, ports);
   let gate: EffectGate;
   const stopWatching = installMcpTools(mcp, tools, () => gate, { sources, loaded, connections });

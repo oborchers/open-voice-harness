@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import type { RecallIndex, RecallQuery, RecallSection } from '@ovh/core/contracts';
+import type { RecallIndex, RecallMatch, RecallQuery, RecallSection } from '@ovh/core/contracts';
 
 const matching = `FROM sections WHERE sections MATCH ?1
   AND source IN (SELECT value FROM json_each(?2))
@@ -49,6 +49,9 @@ function find(db: Database, { words, sources, from, before, limit, offset }: Rec
     .all(...filter, limit, offset) as { source: string; payload: string }[];
   return {
     total,
-    matches: rows.map(({ source, payload }) => ({ source, section: JSON.parse(payload) })),
+    matches: rows.map(({ source, payload }) => ({
+      source,
+      section: JSON.parse(payload) as RecallMatch['section'],
+    })),
   };
 }

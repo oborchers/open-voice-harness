@@ -46,6 +46,12 @@ function said(entries: readonly TranscriptEntry[]): Said[] {
   return found;
 }
 
+/** A later day or a long pause: one section could not say when both were said. */
+function apart(previous: Said, next: Said): boolean {
+  const [from, to] = [new Date(previous.time), new Date(next.time)];
+  return from.toDateString() !== to.toDateString() || to.getTime() - from.getTime() > pauseMs;
+}
+
 function section(parts: readonly Said[], title: string): RecallSection {
   return {
     search: fold([title, ...parts.map(({ text }) => text)].join('\n')),
@@ -77,8 +83,8 @@ export function conversationSections(
   for (const contribution of all)
     for (const text of pieces(contribution.text)) {
       const previous = parts.at(-1);
-      const pause = previous && Date.parse(contribution.time) - Date.parse(previous.time);
-      if (length + text.length > sectionLength || (pause ?? 0) > pauseMs) close();
+      if (previous && (length + text.length > sectionLength || apart(previous, contribution)))
+        close();
       parts.push({ ...contribution, text });
       length += text.length;
     }

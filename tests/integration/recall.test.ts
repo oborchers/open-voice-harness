@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 for (const [enabled, offered] of [
-  [['status'], true],
+  [['status'], false],
   [['recall'], true],
   [['skill_load'], false],
 ] as const)

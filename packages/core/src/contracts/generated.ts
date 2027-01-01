@@ -4084,21 +4084,10 @@ export interface AnswerInput {
 export interface RecallInput {
   /**
    * Three to five search words for the subject, in the language it was talked about. Add synonyms and compound words, such as Messestand, Messe, Stand, Ausstellung. Single words, not a sentence.
-   *
-   * @minItems 1
-   * @maxItems 8
    */
-  words:
-    | [string]
-    | [string, string]
-    | [string, string, string]
-    | [string, string, string, string]
-    | [string, string, string, string, string]
-    | [string, string, string, string, string, string]
-    | [string, string, string, string, string, string, string]
-    | [string, string, string, string, string, string, string, string];
+  words: string[];
   /**
-   * First day to search, as YYYY-MM-DD in the local time of the caller. Omit when the caller named no time.
+   * First day to search, as YYYY-MM-DD. Omit when the caller named no time.
    */
   from?: string;
   /**

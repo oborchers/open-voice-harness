@@ -387,10 +387,12 @@ to say that it found nothing when none answers the question.
 The index is SQLite FTS5 in memory. The first search after a start builds it. Each search first
 brings it up to the stored state, so new words are found and deleted conversations and texts are
 gone. A search from a conversation leaves out its newest words of the user and what followed, which
-are the question itself. A `recall` result is a stored tool result like any other: deleting a text
-later does not remove a copy of its words from an earlier result.
+are the question itself.
 
-An explicit `profile.tools.enabled` list offers `recall` when it names `recall` or `status`.
+A `recall` result is handed to the model and not stored, like one of `status`, so deleting a
+conversation or a text leaves no copy behind.
+
+An explicit `profile.tools.enabled` list offers `recall` only when it names it.
 
 ## Optional topic titles
 

@@ -11,7 +11,7 @@ import { VoiceState } from './call';
 export function storeViews(
   db: DatabasePort,
   clock: Clock,
-  digest: Digest,
+  { digest, recallIndex }: { digest: Digest; recallIndex?: (() => RecallIndex) | undefined },
   records: Pick<
     Kernel,
     | 'matchRecords'
@@ -21,7 +21,6 @@ export function storeViews(
     | 'removeSession'
   >,
   store: ReadStateStorePort & Parameters<typeof acceptRetrievedMessages>[0],
-  recallIndex?: () => RecallIndex,
 ) {
   const inbox = new InboxRows(db, store, (ids, time) => acceptRetrievedMessages(store, ids, time));
   const modelHistory = new ModelHistory(db, digest, clock);

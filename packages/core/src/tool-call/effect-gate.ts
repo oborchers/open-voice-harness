@@ -241,12 +241,12 @@ export class EffectGate {
       return externalEnvelope(this.options.store, this.options.sessionId, data.result);
     if (call.state === 'unknown' || call.state === 'cancelled')
       return this.failure(call.id, input.name, call.state, 'Interrupted call will not be repeated');
-    if (data.name === 'status')
+    if (data.name === 'status' || data.name === 'recall')
       return this.failure(
         call.id,
         input.name,
         'failed',
-        'Read the status again with a new tool call',
+        `Read the ${data.name === 'status' ? 'status' : 'past'} again with a new tool call`,
       );
     if (data.result)
       return externalEnvelope(this.options.store, this.options.sessionId, data.result);

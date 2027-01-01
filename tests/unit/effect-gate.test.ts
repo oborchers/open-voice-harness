@@ -247,3 +247,24 @@ test('a call carries the conversation of its own session, not the selected one',
   expect(seen[0]).not.toBe(conversationId(h.sessionId));
   h.store.close();
 });
+
+test('a result of recall is never stored, so deleted words keep no copy', async () => {
+  const h = setup();
+  h.registry.register(definition('recall', 'Search the past', {}), () =>
+    Promise.resolve('Words of an earlier conversation'),
+  );
+  const request = { ...h.request, name: 'recall' };
+  const result = await h.gate.run(request);
+  expect(result?.text).toContain('Words of an earlier conversation');
+  const stored = JSON.stringify([
+    h.store.calls(h.sessionId),
+    h.store.conversations.history(h.sessionId),
+    h.store.snapshot(h.sessionId),
+  ]);
+  expect(stored).not.toContain('Words of an earlier');
+  expect(JSON.parse((await h.gate.run(request))!.text)).toEqual({
+    status: 'failed',
+    error: 'Read the past again with a new tool call',
+  });
+  h.store.close();
+});

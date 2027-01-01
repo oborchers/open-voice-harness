@@ -96,7 +96,7 @@ export class Store {
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
-    const views = storeViews(db, clock, options.digest, this.kernel, this, options.recallIndex);
+    const views = storeViews(db, clock, options, this.kernel, this);
     this.conversations = views.conversations;
     this.inbox = views.inbox;
     this.modelHistory = views.modelHistory;

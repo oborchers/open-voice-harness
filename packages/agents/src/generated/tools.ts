@@ -235,15 +235,12 @@ export const agentDefinitions: LiveTool[] = [
         words: {
           type: 'array',
           items: { type: 'string', minLength: 1, maxLength: 80 },
-          minItems: 1,
-          maxItems: 8,
           description:
             'Three to five search words for the subject, in the language it was talked about. Add synonyms and compound words, such as Messestand, Messe, Stand, Ausstellung. Single words, not a sentence.',
         },
         from: {
           type: 'string',
-          description:
-            'First day to search, as YYYY-MM-DD in the local time of the caller. Omit when the caller named no time.',
+          description: 'First day to search, as YYYY-MM-DD. Omit when the caller named no time.',
         },
         to: {
           type: 'string',
