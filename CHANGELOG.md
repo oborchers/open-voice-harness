@@ -4,7 +4,7 @@
 
 ### Briefings that belong to no conversation
 
-- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).
+- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it is a card after the questions with the key "Seen", and the full list shows it under "To read". See [canvas](docs/canvas.md#documents).
 
 ### The canvas over MCP and REST
 

@@ -331,5 +331,6 @@ stands when they read, so the text does not copy questions.
 one: a sender sees there whether the user has finished it. `document_read` takes the same, or an
 `id`. The event `document.changed` says to read again.
 
-On `/canvas` every current document stands under "To read". The user opens one and presses "Seen",
+On `/canvas` every current document is a card of the same stack as the decisions, after them, and
+the full list shows it under "To read". The user presses "Seen",
 which finishes it.
