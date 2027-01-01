@@ -50,12 +50,7 @@ function FullList({ stack, narrow }: Pick<StageProps, 'stack' | 'narrow'>) {
       <div className="mx-auto max-w-2xl">
         {narrow && <OverviewLines value={overview} total={total} scope={scope} choose={narrowTo} />}
         {/* The list opens from the counter, which is there once the questions are. */}
-        <DecisionList
-          lists={value!}
-          selected={undefined}
-          choose={(decision) => open(decision.id)}
-          now={now}
-        />
+        <DecisionList lists={value!} choose={(decision) => open(decision.id)} now={now} />
       </div>
     </div>
   );

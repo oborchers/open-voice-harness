@@ -752,6 +752,24 @@ test('the head of the card has a menu for what is rarely wanted', async () => {
   expect(value.answered.at(-1)!.answer).toMatchObject({ kind: 'later' });
 });
 
+test('a row of the list says what is pressing, and Back closes the list', async () => {
+  const value = app([
+    decision(1, { deadline: '2020-01-01T09:00:00.000Z', topic: 'Fair' }),
+    decision(2, { deadline: '2030-01-01T09:00:00.000Z' }),
+  ]);
+  await render(value);
+  await openList();
+  expect(text()).toContain('Overdue · web-agent · Fair');
+  expect(text()).toContain('Due ');
+  await act(async () => {
+    (value.env.route as unknown as { dismiss: () => void }).dismiss();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(text()).not.toContain('To decide');
+  expect(title()).toBe('Question 1?');
+});
+
 test('a series takes late arrivals without moving the shown question', async () => {
   const series = { key: 'weekly', edition: '1', title: 'Weekly review' };
   const value = app([decision(1, { series }), decision(2, { series })]);
