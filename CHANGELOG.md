@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Neutral colours
+
+- The interface is now plain grey in light and dark instead of green. The main button is black, or white in the dark. Blue marks what is selected, running or just changed, red errors and ending a call. The logo in the app is black and white.
+
 ### Ask what you talked about before
 
 - In a call or in a typed message you can now ask what you discussed or wrote earlier, such as "What did we say about the trade fair stand?". The model searches the earlier conversations and shown texts of the working folder with the new tool `recall`, by a few words and optionally a time span. When nothing fits, it should say so. Files, task results and notices are not searched; the inbox stays with `status`.
