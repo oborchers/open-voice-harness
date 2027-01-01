@@ -19,6 +19,15 @@ Rules for the web interface (`apps/web`). Load this file before changing UI text
 - A loading or error state keeps the current value visible. It never replaces a valid choice with nothing.
 - Say what a choice applies to in one short label ("Call", "Text"), not in a paragraph.
 
+### Colour
+
+- The interface is grey without a tint, in light and in dark. Content brings its own colour, so the frame around it stays neutral. All values are roles in `apps/web/client.css`; a component never holds a colour of its own.
+- The main action is filled with ink: black in light, white in dark. At most one action per view is filled.
+- The accent is one blue and means "look here": focus, links, what runs now and what just changed. It never fills a button.
+- Red is for errors and for what ends or deletes, amber for warnings. A state always has a word or an icon beside its colour.
+- Window controls are grey. Colour for close, minimise and full screen would only repeat what the icon says.
+- Text keeps 4.5:1 on every surface it sits on, in both themes. There are no further themes.
+
 ### Model choice
 
 One settings icon (sliders) sits in the same place on every screen: the start page, a conversation and a call. A small mark on it shows what the next input uses: waves for the call, "T" for text. One tap opens one panel.
@@ -108,7 +117,7 @@ A reply of another session and a notice sent from outside read as messages of so
 - **Folded:** one line with an icon, "Message from" and the sender, the start of the text on one line and the time. It is folded the same way whether or not the model has passed it on. A tap opens the full text and, for a reply, the server, "View … call" and "Result details". Keyboard and screen reader work as for a tool call, and the line is at least 44 px high.
 - **Topic:** the sender's short name for the subject is a small line under the sender and above the message, folded or open. The same line stands above the title of a task (transcript row and Tasks) and of a text or file (its card and its head). A result shows the topic of its task, as does a file that the task returned. The sender's context sentence comes before the text, muted, only in the open message. An inbox row shows the topic above its text, the details show the sentence before the message. A message without them looks as before. OVH never writes either.
 - **Open question:** a question that still waits for the user is shown in full and cannot be folded. Once it is answered or gone, it folds like the others. In a conversation that is not selected, a question stays in full, because its state is not known there.
-- **Colour:** the accent colour of the brand, as a tint with a stripe on the left edge and on the sender. No further colour. Text keeps a contrast of at least 4.5:1 in both themes, and the icon, the words "Message from" and the stripe tell it apart without colour.
+- **Colour:** the accent colour, as a tint with a stripe on the left edge and on the sender. No further colour. Text keeps a contrast of at least 4.5:1 in both themes, and the icon, the words "Message from" and the stripe tell it apart without colour.
 - **Outside the fold:** pictures, files and cards of texts stay visible.
 - **Sender:** a reply names what the server reports as `sender`, else the server. The name is only a claim, so the opened message always says which server it came from. Nothing is read from free text.
 - **Jumps:** a jump from the inbox, "Tasks" or "View … call" opens the target line.
