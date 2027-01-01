@@ -116,15 +116,16 @@ const stamp = (iso: string) =>
   });
 export { stamp };
 
-const chosen = (decision: Decision) => {
-  const { option_ids = [] } = decision.answer ?? {};
-  return option_ids
-    .map((id) => {
-      const option = decision.content.options?.find((candidate) => candidate.id === id);
-      return option ? `${id} ${option.label}` : id;
-    })
-    .join(', ');
-};
+/** The letter that stands before an option on screen. The sender's own ID is not for reading. */
+export const letter = (at: number): string =>
+  at < 26 ? String.fromCharCode(65 + at) : String(at + 1);
+
+/** An option as the card names it, such as "B White". */
+function named(content: Decision['content'], id: string): string {
+  const options: readonly DecisionOption[] = content.options ?? [];
+  const at = options.findIndex((option) => option.id === id);
+  return at < 0 ? id : `${letter(at)} ${options[at]!.label}`;
+}
 
 /** What the user answered, in one line. */
 export function answerWords(decision: Decision): string | undefined {
@@ -134,7 +135,8 @@ export function answerWords(decision: Decision): string | undefined {
     const field = decision.content.fields?.find((candidate) => candidate.id === id);
     return `${field?.label ?? id}: ${value}`;
   });
-  return [chosen(decision), ...values, answer.text].filter(Boolean).join(', ') || 'Done';
+  const chosen = (answer.option_ids ?? []).map((id) => named(decision.content, id)).join(', ');
+  return [chosen, ...values, answer.text].filter(Boolean).join(', ') || 'Done';
 }
 
 const closed = (decision: Decision) => {
@@ -185,8 +187,7 @@ export function referenced({ refs = [], approval, ...content }: Decision['conten
   const ids = [...options.flatMap(({ ref }) => (ref ? [ref] : [])), ...refs, ...named];
   return [...new Set(ids)].map((id) => {
     const option = options
-      .filter(({ ref }) => ref === id)
-      .map((one) => `${one.id} ${one.label}`)
+      .flatMap(({ ref, label }, at) => (ref === id ? [`${letter(at)} ${label}`] : []))
       .join(', ');
     return { id, ...(option ? { option } : {}) };
   });

@@ -134,7 +134,8 @@ test('an answer reads as the chosen options, the filled fields and the words', (
   };
   const answered = (answer: Record<string, unknown>) =>
     model.answerWords(decision(1, content, { answer: { seq: 1, kind: 'answer', ...answer } }));
-  expect(answered({ option_ids: ['A', 'B'], text: 'today' })).toBe('A Ship it, B, today');
+  expect(answered({ option_ids: ['A', 'gone'], text: 'today' })).toBe('A Ship it, gone, today');
+  expect([0, 1, 25, 26].map(model.letter)).toEqual(['A', 'B', 'Z', '27']);
   expect(answered({ values: { name: 'Pat', other: 'x' } })).toBe('Name: Pat, other: x');
   expect(answered({})).toBe('Done');
   expect(model.answerWords(decision(1))).toBeUndefined();

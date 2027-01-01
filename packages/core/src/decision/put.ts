@@ -9,7 +9,7 @@ import {
 import { Conflict } from '../kernel-errors';
 import type { Author, DecisionStorage } from './base';
 import { without, type DecisionRow } from './records';
-import { asked, checkPut, stable } from './rules';
+import { asked, checkPut, formOf, stable } from './rules';
 import { closest, orderedTopics } from './similar';
 
 const week = 7 * 24 * 60 * 60 * 1000;
@@ -138,7 +138,11 @@ function store(
   input: DecisionPut,
   author: Author,
 ): DecisionPutResult {
-  const content = { ...without(input, 'request_id'), sender: input.sender ?? author.name };
+  const content = {
+    ...without(input, 'request_id'),
+    form: formOf(input),
+    sender: input.sender ?? author.name,
+  };
   if (storage.records.sender(folder, author.principal, content, storage.now()))
     storage.ports.announce(folder, 'senders.changed', []);
   const prior = storage.records.byKey(folder, content.key);
@@ -161,7 +165,7 @@ export function putDecision(
   input: DecisionPut,
   author: Author,
 ): DecisionPutResult {
-  checkPut(input);
+  checkPut({ ...input, form: formOf(input) });
   const work = () => storage.ports.transaction(() => store(storage, folder, input, author));
   if (!input.request_id) return work();
   const scope = `decision:put:${author.principal}:${folder}`;

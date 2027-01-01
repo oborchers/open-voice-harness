@@ -13098,14 +13098,15 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Letter that the user answers with, A to T.",
-          "pattern": "^[A-T]$"
+          "description": "Your name of the option, which the answer returns, such as A or keep-it. Screens and voice may number the options themselves.",
+          "minLength": 1,
+          "maxLength": 100
         },
         "label": {
           "type": "string",
-          "description": "Short name of the option.",
+          "description": "What the user reads as this option.",
           "minLength": 1,
-          "maxLength": 200
+          "maxLength": 1000
         },
         "detail": {
           "type": "string",
@@ -13116,6 +13117,10 @@
           "description": "dec_, doc_ or art_ ID that shows the option. Omit without one.",
           "minLength": 1,
           "maxLength": 200
+        },
+        "approves": {
+          "type": "boolean",
+          "description": "In an approval: true on the option that gives the approval, such as Send it. Once one option is marked, no other option approves anything. Omit otherwise."
         }
       },
       "required": ["id", "label"]
@@ -13134,7 +13139,7 @@
           "type": "string",
           "description": "What the user reads beside the field.",
           "minLength": 1,
-          "maxLength": 200
+          "maxLength": 1000
         },
         "detail": {
           "type": "string",
@@ -13295,43 +13300,51 @@
         },
         "form": {
           "$ref": "#/$defs/DecisionForm",
-          "description": "choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do."
+          "description": "choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do. A choice without options is an open question. Omit it for approval with an approval, for fields with fields and no options, and for choice otherwise."
         },
         "question": {
           "type": "string",
-          "description": "The question in one or two sentences.",
+          "description": "The question. Keep it short where you can and put the background into context.",
           "minLength": 1,
-          "maxLength": 300
+          "maxLength": 4000
         },
         "topic": {
-          "$ref": "#/$defs/Topic",
-          "description": "A short, stable name of the subject. Omit without one."
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "description": "A short, stable name of the subject, on one line. Omit without one."
         },
         "area": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 40,
+          "maxLength": 200,
           "description": "The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one."
         },
         "context": {
           "type": "string",
           "description": "What the user needs to know to answer. Omit without more to say."
         },
+        "details": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionDetail"
+          },
+          "description": "Facts that the user needs, such as an amount or a date, in the order to read them. An approval covers only what is in approval. Omit if there is none."
+        },
         "options": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/DecisionOption"
           },
-          "description": "The options to choose from. Required for choice, multiple and approval, where approval needs at least two, such as send and do not send. Optional for action. Omit for fields.",
-          "minItems": 1,
-          "maxItems": 20
+          "description": "The options to choose from. The user may always answer in words instead, except for an approval, which needs at least two options, such as send and do not send. Omit for an open question.",
+          "minItems": 1
         },
         "fields": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/DecisionField"
           },
-          "description": "The fields to fill in. Required for the form fields. Omit otherwise.",
+          "description": "Fields to fill in, also beside options. Required for the form fields. Omit without fields.",
           "minItems": 1
         },
         "recommendation": {
@@ -13430,7 +13443,7 @@
           "description": "Unique value of this call. Repeat it only to retry the same call. Omit without retries."
         }
       },
-      "required": ["key", "form", "question"]
+      "required": ["key", "question"]
     },
     "Decision": {
       "type": "object",
@@ -13579,7 +13592,8 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^[A-T]$"
+            "minLength": 1,
+            "maxLength": 100
           },
           "description": "The chosen options. Omit without a choice.",
           "uniqueItems": true
@@ -13589,7 +13603,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "The filled fields by their ID. Omit for other forms."
+          "description": "The filled fields by their ID. Omit without fields."
         },
         "text": {
           "type": "string",
@@ -14470,7 +14484,7 @@
       "post": {
         "request": "DecisionPut",
         "response": "DecisionPutResult",
-        "description": "Put a decision, or change the one with the same key. choice and multiple need options, fields needs fields, approval needs approval and at least two options.",
+        "description": "Put a decision, or change the one with the same key. Only approval needs options: without them it is an open question, and form may be left out. The form fields needs fields, approval needs approval and at least two options.",
         "errors": { "404": "Error", "409": "DecisionConflict" }
       }
     },
@@ -15813,7 +15827,7 @@
   "x-decision-tools": {
     "decision_put": {
       "input": "DecisionPut",
-      "description": "Ask the user something that stays until it is answered or closed: a choice, several choices, fields to fill in, an approval of exact content, or an action only they can do. They answer on the canvas, also hours later, and this call returns at once. To show content, such as two drafts to pick from, create it with artifact_create first and name its art_ ID in refs or in an option's ref. Never put answer buttons or a form into a page: clicks there do not reach you. choice and multiple need options, fields needs fields, approval needs approval and at least two options of which one approves and one does not. Sending the same key again changes the same decision. The reply lists similar decisions that exist and the topics in use: reuse a topic, and change or close your own question instead of asking twice. Read the answer with decision_read and then report with decision_report."
+      "description": "Ask the user something that stays until it is answered or closed: a choice, several choices, fields to fill in, an approval of exact content, or an action only they can do. They answer on the canvas, also hours later, and this call returns at once. To show content, such as two drafts to pick from, create it with artifact_create first and name its art_ ID in refs or in an option's ref. Never put answer buttons or a form into a page: clicks there do not reach you. Only approval needs options: without them it is an open question that the user answers in words, and form may be left out. Options, fields and words can be combined, and details holds facts such as an amount. The form fields needs fields, approval needs approval and at least two options of which one does not approve; mark the one that approves with approves. Sending the same key again changes the same decision. The reply lists similar decisions that exist and the topics in use: reuse a topic, and change or close your own question instead of asking twice. Read the answer with decision_read and then report with decision_report."
     },
     "decision_read": {
       "input": "DecisionRead",

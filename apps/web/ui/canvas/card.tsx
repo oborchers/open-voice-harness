@@ -3,6 +3,7 @@ import type { Ref } from 'react';
 import type { Ports } from '../hooks';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
+import { Details } from './facts';
 import { Refs } from './refs';
 import {
   answerWords,
@@ -101,8 +102,8 @@ export function Reason({ decision, now }: { decision: Decision; now: number }) {
 
 /** Whether the sender gave anything to look at beside the question. */
 export function hasBasis({ content, report }: Decision): boolean {
-  const { context, approval } = content;
-  return !!(report || context || approval || referenced(content).length);
+  const { context, details, approval } = content;
+  return !!(report || details?.length || context || approval || referenced(content).length);
 }
 
 /** What the sender wants the user to look at before answering. OVH adds nothing to it. */
@@ -118,13 +119,18 @@ export function Basis({
   open: (id: string) => (() => void) | undefined;
 }) {
   const { report } = decision;
-  const { context, approval } = decision.content;
+  const { context, details = [], approval } = decision.content;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {report && (
         <p className="rounded-2xl bg-soft px-3 py-2 text-base break-words whitespace-pre-wrap">
           {senderName(decision)} wrote: {report}
         </p>
+      )}
+      {details.length > 0 && (
+        <dl aria-label="Facts" className="space-y-1.5 text-base">
+          <Details details={details} />
+        </dl>
       )}
       {context && <Markdown text={context} />}
       {approval && <Approval approval={approval} />}

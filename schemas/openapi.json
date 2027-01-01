@@ -30434,14 +30434,15 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Letter that the user answers with, A to T.",
-            "pattern": "^[A-T]$"
+            "description": "Your name of the option, which the answer returns, such as A or keep-it. Screens and voice may number the options themselves.",
+            "minLength": 1,
+            "maxLength": 100
           },
           "label": {
             "type": "string",
-            "description": "Short name of the option.",
+            "description": "What the user reads as this option.",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 1000
           },
           "detail": {
             "type": "string",
@@ -30452,6 +30453,10 @@
             "description": "dec_, doc_ or art_ ID that shows the option. Omit without one.",
             "minLength": 1,
             "maxLength": 200
+          },
+          "approves": {
+            "type": "boolean",
+            "description": "In an approval: true on the option that gives the approval, such as Send it. Once one option is marked, no other option approves anything. Omit otherwise."
           }
         },
         "required": [
@@ -30473,7 +30478,7 @@
             "type": "string",
             "description": "What the user reads beside the field.",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 1000
           },
           "detail": {
             "type": "string",
@@ -30653,43 +30658,51 @@
           },
           "form": {
             "$ref": "#/components/schemas/DecisionForm",
-            "description": "choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do."
+            "description": "choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do. A choice without options is an open question. Omit it for approval with an approval, for fields with fields and no options, and for choice otherwise."
           },
           "question": {
             "type": "string",
-            "description": "The question in one or two sentences.",
+            "description": "The question. Keep it short where you can and put the background into context.",
             "minLength": 1,
-            "maxLength": 300
+            "maxLength": 4000
           },
           "topic": {
-            "$ref": "#/components/schemas/Topic",
-            "description": "A short, stable name of the subject. Omit without one."
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "description": "A short, stable name of the subject, on one line. Omit without one."
           },
           "area": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40,
+            "maxLength": 200,
             "description": "The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one."
           },
           "context": {
             "type": "string",
             "description": "What the user needs to know to answer. Omit without more to say."
           },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionDetail"
+            },
+            "description": "Facts that the user needs, such as an amount or a date, in the order to read them. An approval covers only what is in approval. Omit if there is none."
+          },
           "options": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DecisionOption"
             },
-            "description": "The options to choose from. Required for choice, multiple and approval, where approval needs at least two, such as send and do not send. Optional for action. Omit for fields.",
-            "minItems": 1,
-            "maxItems": 20
+            "description": "The options to choose from. The user may always answer in words instead, except for an approval, which needs at least two options, such as send and do not send. Omit for an open question.",
+            "minItems": 1
           },
           "fields": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DecisionField"
             },
-            "description": "The fields to fill in. Required for the form fields. Omit otherwise.",
+            "description": "Fields to fill in, also beside options. Required for the form fields. Omit without fields.",
             "minItems": 1
           },
           "recommendation": {
@@ -30790,7 +30803,6 @@
         },
         "required": [
           "key",
-          "form",
           "question"
         ]
       },
@@ -30991,7 +31003,8 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[A-T]$"
+              "minLength": 1,
+              "maxLength": 100
             },
             "description": "The chosen options. Omit without a choice.",
             "uniqueItems": true
@@ -31001,7 +31014,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "The filled fields by their ID. Omit for other forms."
+            "description": "The filled fields by their ID. Omit without fields."
           },
           "text": {
             "type": "string",

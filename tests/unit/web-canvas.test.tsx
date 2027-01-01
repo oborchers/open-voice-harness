@@ -163,10 +163,10 @@ test('previous and next move without answering, and a note stays with its questi
 test('a choice can also be answered in own words, without an option', async () => {
   const value = app();
   await render(value);
-  expect(has('Send the note without an option')).toBe(false);
+  expect(has('Send without an option')).toBe(false);
   expect(field('Your words')).not.toBeNull();
   await write(field('Your words')!, 'Neither, ask again in May');
-  await click('Send the note without an option');
+  await click('Send without an option');
   expect(value.answered[0]!.answer).toMatchObject({ text: 'Neither, ask again in May' });
   expect(value.answered[0]!.answer.option_ids).toBeUndefined();
 });
@@ -366,6 +366,36 @@ test('a long question is never cut off', async () => {
   expect(text()).toContain(rest);
 });
 
+test('a decision shows its facts, and fields alone can be sent beside options', async () => {
+  const value = app([
+    decision(1, {
+      details: [
+        { label: 'Amount', value: '120.00 EUR' },
+        { label: 'Date', value: 'Friday' },
+      ],
+      options: [{ id: 'white-matt', label: 'White' }],
+      fields: [{ id: 'room', label: 'Room' }],
+    }),
+    decision(2, { form: 'multiple', options: undefined, fields: [{ id: 'room', label: 'Room' }] }),
+    decision(3, { options: undefined }),
+  ]);
+  await render(value);
+  expect(text()).toContain('Amount120.00 EURDateFriday');
+  expect(text()).not.toContain('white-matt');
+  const room = () => document.querySelector('label textarea') as HTMLTextAreaElement;
+  await write(room(), 'Attic');
+  await click('Send without an option');
+  await write(room(), 'Cellar');
+  await click('Send answer');
+  await write(field('Your words')!, 'Green');
+  await click('Send answer');
+  expect(value.answered.map(({ answer }) => answer)).toMatchObject([
+    { values: { room: 'Attic' } },
+    { values: { room: 'Cellar' }, option_ids: [] },
+    { text: 'Green' },
+  ]);
+});
+
 test('options have names of any length and may stand beside fields', async () => {
   const value = app([
     decision(1, {
@@ -381,7 +411,7 @@ test('options have names of any length and may stand beside fields', async () =>
   await render(value);
   const room = () => document.querySelector('label textarea') as HTMLTextAreaElement;
   await write(room(), 'Attic');
-  await click('next_month');
+  await click('BNext month');
   await write(room(), 'Cellar');
   await click(document.querySelector<HTMLInputElement>('input[type=checkbox]')!);
   await click('Send answer');

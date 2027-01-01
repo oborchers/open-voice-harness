@@ -8416,11 +8416,11 @@ export interface CanvasOffError {
  */
 export interface DecisionOption {
   /**
-   * Letter that the user answers with, A to T.
+   * Your name of the option, which the answer returns, such as A or keep-it. Screens and voice may number the options themselves.
    */
   id: string;
   /**
-   * Short name of the option.
+   * What the user reads as this option.
    */
   label: string;
   /**
@@ -8431,6 +8431,10 @@ export interface DecisionOption {
    * dec_, doc_ or art_ ID that shows the option. Omit without one.
    */
   ref?: string;
+  /**
+   * In an approval: true on the option that gives the approval, such as Send it. Once one option is marked, no other option approves anything. Omit otherwise.
+   */
+  approves?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -8570,17 +8574,17 @@ export interface DecisionPut {
    */
   key: string;
   /**
-   * choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do.
+   * choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do. A choice without options is an open question. Omit it for approval with an approval, for fields with fields and no options, and for choice otherwise.
    */
-  form: DecisionForm;
+  form?: DecisionForm;
   /**
-   * The question in one or two sentences.
+   * The question. Keep it short where you can and put the background into context.
    */
   question: string;
   /**
-   * A short, stable name of the subject. Omit without one.
+   * A short, stable name of the subject, on one line. Omit without one.
    */
-  topic?: Topic;
+  topic?: string;
   /**
    * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
    */
@@ -8590,229 +8594,17 @@ export interface DecisionPut {
    */
   context?: string;
   /**
-   * The options to choose from. Required for choice, multiple and approval, where approval needs at least two, such as send and do not send. Optional for action. Omit for fields.
+   * Facts that the user needs, such as an amount or a date, in the order to read them. An approval covers only what is in approval. Omit if there is none.
+   */
+  details?: DecisionDetail[];
+  /**
+   * The options to choose from. The user may always answer in words instead, except for an approval, which needs at least two options, such as send and do not send. Omit for an open question.
    *
    * @minItems 1
-   * @maxItems 20
    */
-  options?:
-    | [DecisionOption]
-    | [DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ];
+  options?: [DecisionOption, ...DecisionOption[]];
   /**
-   * The fields to fill in. Required for the form fields. Omit otherwise.
+   * Fields to fill in, also beside options. Required for the form fields. Omit without fields.
    *
    * @minItems 1
    */
@@ -9003,17 +8795,17 @@ export interface DecisionPut1 {
    */
   key: string;
   /**
-   * choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do.
+   * choice takes one option, multiple several, fields filled values, approval a yes to the content in approval, action a thing that only the user can do. A choice without options is an open question. Omit it for approval with an approval, for fields with fields and no options, and for choice otherwise.
    */
-  form: DecisionForm;
+  form?: DecisionForm;
   /**
-   * The question in one or two sentences.
+   * The question. Keep it short where you can and put the background into context.
    */
   question: string;
   /**
-   * A short, stable name of the subject. Omit without one.
+   * A short, stable name of the subject, on one line. Omit without one.
    */
-  topic?: Topic;
+  topic?: string;
   /**
    * The part of the user's life or work that this belongs to, such as Business or Private. You sort it yourself: use a name that the reply lists beside a topic. Omit without one.
    */
@@ -9023,229 +8815,17 @@ export interface DecisionPut1 {
    */
   context?: string;
   /**
-   * The options to choose from. Required for choice, multiple and approval, where approval needs at least two, such as send and do not send. Optional for action. Omit for fields.
+   * Facts that the user needs, such as an amount or a date, in the order to read them. An approval covers only what is in approval. Omit if there is none.
+   */
+  details?: DecisionDetail[];
+  /**
+   * The options to choose from. The user may always answer in words instead, except for an approval, which needs at least two options, such as send and do not send. Omit for an open question.
    *
    * @minItems 1
-   * @maxItems 20
    */
-  options?:
-    | [DecisionOption]
-    | [DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption, DecisionOption]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ]
-    | [
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption,
-        DecisionOption
-      ];
+  options?: [DecisionOption, ...DecisionOption[]];
   /**
-   * The fields to fill in. Required for the form fields. Omit otherwise.
+   * Fields to fill in, also beside options. Required for the form fields. Omit without fields.
    *
    * @minItems 1
    */
@@ -9439,7 +9019,7 @@ export interface DecisionAnswer {
    */
   option_ids?: string[];
   /**
-   * The filled fields by their ID. Omit for other forms.
+   * The filled fields by their ID. Omit without fields.
    */
   values?: {
     [k: string]: string;

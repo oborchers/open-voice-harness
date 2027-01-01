@@ -1,7 +1,7 @@
 import type { Decision, DecisionField, DecisionOption } from '@ovh/core/contracts';
 import { Button } from '../button';
 import { cn } from '../cn';
-import { recommendedOption } from './model';
+import { letter, recommendedOption } from './model';
 import type { Answering, Draft } from './use-decisions';
 
 export interface FormProps {
@@ -16,13 +16,11 @@ export interface FormProps {
 export const inputStyle =
   'w-full rounded-xl border border-line bg-raise px-3 py-2.5 text-base text-ink placeholder:text-muted';
 
-/** One option of the sender: its name for the answer, its label and what it means. */
-function OptionText({ option, main }: { option: DecisionOption; main?: boolean }) {
+/** One option of the sender: its letter on this screen, its label and what it means. */
+function OptionText({ option, at, main }: { option: DecisionOption; at: number; main?: boolean }) {
   return (
     <>
-      <span className="max-w-[35%] min-w-5 shrink-0 font-semibold break-words whitespace-normal">
-        {option.id}
-      </span>
+      <span className="w-5 shrink-0 font-semibold">{letter(at)}</span>
       <span className="min-w-0 flex-1 text-left break-words whitespace-normal">
         {option.label}
         {main && <span className="sr-only"> (recommended)</span>}
@@ -50,6 +48,10 @@ function entered({ content }: Decision, draft: Draft) {
   return { values, filled: Object.values(values).some((text) => text.trim()) };
 }
 
+/** Whether the user put anything beside an option: words or a filled field. */
+const said = (decision: Decision, draft: Draft) =>
+  !!draft.note.trim() || entered(decision, draft).filled;
+
 /** What an answer takes along besides what was chosen: the words and the filled fields. */
 function gathered(decision: Decision, draft: Draft): Answering {
   const { values, filled } = entered(decision, draft);
@@ -65,7 +67,7 @@ function Options({ decision, draft, send, busy }: FormProps) {
     ...(form === 'approval' && decision.fingerprint ? { fingerprint: decision.fingerprint } : {}),
   });
   const main = recommendedOption(decision.content);
-  return options.map((option) => (
+  return options.map((option, at) => (
     <Button
       key={option.id}
       variant={option.id === main ? 'primary' : 'outline'}
@@ -73,7 +75,7 @@ function Options({ decision, draft, send, busy }: FormProps) {
       disabled={busy}
       onClick={() => send(answer(option.id))}
     >
-      <OptionText option={option} main={option.id === main} />
+      <OptionText option={option} at={at} main={option.id === main} />
     </Button>
   ));
 }
@@ -106,7 +108,7 @@ function Several({ decision, draft, write, send, busy }: FormProps) {
   const picked = options.map(({ id }) => id).filter((id) => draft.picked.includes(id));
   return (
     <>
-      {options.map((option) => (
+      {options.map((option, at) => (
         <label
           key={option.id}
           className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-line bg-raise px-4 py-2 text-base"
@@ -117,12 +119,12 @@ function Several({ decision, draft, write, send, busy }: FormProps) {
             checked={draft.picked.includes(option.id)}
             onChange={(event) => toggle(option.id, event.currentTarget.checked)}
           />
-          <OptionText option={option} />
+          <OptionText option={option} at={at} />
         </label>
       ))}
       <Words decision={decision} draft={draft} write={write} send={send} busy={busy} />
       <SendKey
-        disabled={busy || (!picked.length && !draft.note.trim())}
+        disabled={busy || (!picked.length && !said(decision, draft))}
         onClick={() => send({ ...gathered(decision, draft), option_ids: picked })}
       />
     </>
@@ -174,21 +176,21 @@ function Sending(props: FormProps) {
       <>
         <Options {...props} />
         <Words {...props} />
-        {/* Only an approval needs one of its options; else the words may stand alone. */}
-        {form !== 'approval' && draft.note.trim() && (
+        {/* Only an approval needs one of its options; else words or fields may stand alone. */}
+        {form !== 'approval' && said(decision, draft) && (
           <SendKey
             variant={recommendedOption(decision.content) ? 'outline' : 'primary'}
             disabled={busy}
             onClick={() => send(gathered(decision, draft))}
           >
-            Send the note without an option
+            Send without an option
           </SendKey>
         )}
       </>
     );
   const done = form === 'action';
   // Words alone answer a question with fields as well.
-  const empty = !done && !draft.note.trim() && !entered(decision, draft).filled;
+  const empty = !done && !said(decision, draft);
   return (
     <>
       <Words {...props} />
