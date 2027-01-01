@@ -203,6 +203,26 @@ test('an open question without form or options is put over MCP and answered in w
   expect((await server.entries(0)).entries).toMatchObject([{ text: 'A warm white' }]);
 });
 
+test('many options with long names pass MCP and REST, and unfit names are refused', async () => {
+  const server = await ready();
+  const long = 'n'.repeat(100);
+  const options = Array.from({ length: 100 }, (_, index) => ({
+    id: index ? `sample-${index}` : long,
+    label: `Sample ${index}`,
+  }));
+  const question = { key: 'samples', form: 'multiple', question: 'Which samples do we keep?' };
+  const made = await server.tool('decision_put', { ...question, options });
+  const { id } = (made.content as DecisionPutResult).decision;
+  expect((await server.answer(id, { option_ids: [long, 'sample-99'] })).body.answer).toMatchObject({
+    option_ids: [long, 'sample-99'],
+  });
+  for (const name of ['', `${long}n`]) {
+    const refused = { ...question, options: [{ id: name, label: 'Sample' }] };
+    expect((await server.agent('/v1/decisions', refused)).status).toBe(400);
+    expect((await server.answer(id, { option_ids: [name] })).status).toBe(400);
+  }
+});
+
 test('only the user answers, and a sender reads only its own decisions', async () => {
   const server = await ready();
   const { id } = (await put(server, release)).body.decision;
