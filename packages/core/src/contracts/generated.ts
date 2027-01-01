@@ -7429,6 +7429,15 @@ export interface CostWarnings {
   periods: CostWarningPeriod[];
 }
 /**
+ * Whether the canvas preview is on. While it is off, the server offers no canvas route, tool or context.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CanvasPreview".
+ */
+export interface CanvasPreview {
+  enabled: boolean;
+}
+/**
  * Whether this server checks for a newer release, once a day and when the Updates page is open.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

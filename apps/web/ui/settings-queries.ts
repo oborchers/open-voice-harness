@@ -37,6 +37,7 @@ export const settingsQueries = {
   mcp: (api: Api) => setting(['folder', 'mcp'], () => api.mcpSettings()),
   clientAccess: (api: Api) => setting(['server', 'client-access'], () => api.clientAccess()),
   secrets: (api: Api) => setting(['server', 'secrets'], () => api.secrets()),
+  canvasPreview: (api: Api) => setting(['server', 'canvas-preview'], () => api.canvasPreview()),
   updates: (api: Api) => setting(['server', 'updates'], () => api.updateSettings()),
   updateNotice: (api: Api) => setting(['server', 'update-notice'], () => api.updateNotice()),
   agentModels: (api: Api) => setting(['folder', 'agent-models'], () => api.agentModels()),

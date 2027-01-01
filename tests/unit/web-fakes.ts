@@ -599,6 +599,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         periods: [],
       }),
     saveCostWarnings: () => Promise.reject(new Error('Unexpected cost warnings save')),
+    canvasPreview: () => Promise.resolve({ enabled: false }),
+    saveCanvasPreview: () => Promise.reject(new Error('Unexpected canvas preview save')),
     updateSettings: () =>
       Promise.resolve({ enabled: true, runningVersion: '0.9.0', status: 'current' }),
     saveUpdateSettings: () => Promise.reject(new Error('Unexpected update settings save')),

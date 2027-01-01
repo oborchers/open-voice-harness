@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### A switch for the canvas preview
+
+- Settings → Advanced has a new switch, "Canvas preview". It is off after a fresh installation and survives a restart. The canvas is not built yet, so switching it on shows nothing.
+- While it is off, the routes under `/canvas`, `/v1/canvas`, `/v1/decisions`, `/v1/documents` and `/v1/sessions` answer 404 with `code: canvas_off`, and no canvas tool exists. The switch itself is `GET` and `PUT /v1/settings/canvas`.
+
 ### Storage for decisions and the canvas
 
 - The database gains the tables and events for the coming canvas. Nothing of it shows yet, and no route or tool uses it.

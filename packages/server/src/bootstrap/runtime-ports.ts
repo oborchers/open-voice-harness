@@ -48,6 +48,8 @@ export interface RuntimePorts {
   agents?: AgentPorts;
   secrets?: Omit<SecretOptions, 'home'>;
   mcpConnections?: McpConnections;
+  /** The switch of the canvas preview, one per server. */
+  canvas?: import('../ingress/browser-preferences').CanvasGate;
 }
 
 export type VoiceRuntimePorts = RuntimePorts & {

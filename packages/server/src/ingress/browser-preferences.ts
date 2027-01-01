@@ -1,5 +1,6 @@
 import {
   parseCallLimitsInput,
+  parseCanvasPreview,
   parseCostWarningPreferences,
   parseEarconSettingsInput,
   parseUpdateCheckPreference,
@@ -7,6 +8,7 @@ import {
 import type {
   CallLimits,
   CallLimitsInput,
+  CanvasPreview,
   CostWarningPreferences,
   CostWarnings,
   EarconSettings,
@@ -22,7 +24,17 @@ interface Preference<Input, Settings> {
   set(value: Input): Settings | Promise<Settings>;
 }
 
+/** The switch of the canvas preview: the server's one gate for every canvas surface. */
+export interface CanvasGate extends Preference<CanvasPreview, CanvasPreview> {
+  enabled(): boolean;
+  /** The answer to a canvas route while the preview is off. */
+  rejection(request: Request): Response | undefined;
+  /** The result of a canvas tool while the preview is off. */
+  refusal(tool: string): { code: string; error: string } | undefined;
+}
+
 export interface BrowserPreferences {
+  canvas?: CanvasGate;
   callLimits?: Preference<CallLimitsInput, CallLimits>;
   earconSettings?: Preference<EarconSettingsInput, EarconSettings>;
   updateSettings?: Preference<UpdateCheckPreference, UpdateSettings> & { notice(): UpdateNotice };
@@ -94,6 +106,13 @@ export function browserPreferencesRoute(
         },
       );
     }
+    case '/v1/settings/canvas':
+      return servePreference<CanvasPreview, CanvasPreview>(request, settings.canvas, access, {
+        parse: parseCanvasPreview,
+        label: 'canvas preview',
+        unavailable: 'Unavailable: canvas preview',
+        response: { headers: { 'Cache-Control': 'no-store' } },
+      });
     case '/v1/settings/call-limits':
       return servePreference(request, settings.callLimits, access, {
         parse: parseCallLimitsInput,
