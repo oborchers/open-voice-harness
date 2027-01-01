@@ -990,6 +990,13 @@ export type CanvasItemId = string & {readonly __brand: "CanvasItemId"};
  */
 export type ClientRequestKey = string;
 /**
+ * One entry of the event stream: of a conversation, or of the working folder itself.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "StreamEvent".
+ */
+export type StreamEvent = Event | FolderEvent;
+/**
  * An item on the canvas: its number, its itm_ ID or the name of a fixed window (inbox, sessions).
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -8140,6 +8147,10 @@ export interface CanvasCommand {
    * With list: only changes by others after this seq. With undo: take back everything by others since this seq. Omit otherwise.
    */
   since?: number;
+  /**
+   * With list: next of the last result, to read the rest. Omit for the first part.
+   */
+  after?: string;
   /**
    * The screen kind that places and sizes are meant for. Omit for desk.
    */

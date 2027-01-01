@@ -6,6 +6,7 @@ import type {
   Event,
   FolderEvent,
   JsonValue,
+  StreamEvent,
   Record as StateRecord,
   Session,
   SessionId,
@@ -16,8 +17,7 @@ import { eventCount } from '../event-versions';
 import { Conflict, CursorExpired } from '../kernel-errors';
 
 type Row = { value: string };
-/** One entry of the shared event log: of a conversation, or of the working folder itself. */
-export type LoggedEvent = Event | FolderEvent;
+export type LoggedEvent = StreamEvent;
 interface KernelOptions {
   scrub?: { text(value: string): string; data(value: unknown): unknown };
 }

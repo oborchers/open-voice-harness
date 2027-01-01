@@ -247,9 +247,11 @@ export function readEvents(
     scope: {
       folder,
       ...(options.conversations && identity.kind === 'operator'
-        ? { conversations: true, inbox: true, folderEvents: true }
+        ? { conversations: true, inbox: true }
         : {}),
       ...(own ? { own } : {}),
+      // The user of the browser, signed in or on an open loopback server. Agents get none.
+      ...(identity.kind === 'operator' || identity.kind === 'local' ? { folderEvents: true } : {}),
     },
     ...(identity.kind === 'operator'
       ? { currentSession: options.conversations ? current : () => options.sessionId }

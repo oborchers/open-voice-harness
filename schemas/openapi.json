@@ -2844,7 +2844,7 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "$ref": "#/components/schemas/StreamEvent"
                 }
               }
             }
@@ -28187,6 +28187,17 @@
           "data"
         ]
       },
+      "StreamEvent": {
+        "description": "One entry of the event stream: of a conversation, or of the working folder itself.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Event"
+          },
+          {
+            "$ref": "#/components/schemas/FolderEvent"
+          }
+        ]
+      },
       "CanvasItemRef": {
         "description": "An item on the canvas: its number, its itm_ ID or the name of a fixed window (inbox, sessions).",
         "anyOf": [
@@ -28352,6 +28363,10 @@
             "type": "integer",
             "description": "With list: only changes by others after this seq. With undo: take back everything by others since this seq. Omit otherwise.",
             "minimum": 0
+          },
+          "after": {
+            "type": "string",
+            "description": "With list: next of the last result, to read the rest. Omit for the first part."
           },
           "class": {
             "$ref": "#/components/schemas/CanvasClass",

@@ -12526,6 +12526,17 @@
       },
       "required": ["schemaVersion", "seq", "time", "type", "folder", "source", "refs", "data"]
     },
+    "StreamEvent": {
+      "description": "One entry of the event stream: of a conversation, or of the working folder itself.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Event"
+        },
+        {
+          "$ref": "#/$defs/FolderEvent"
+        }
+      ]
+    },
     "CanvasItemRef": {
       "description": "An item on the canvas: its number, its itm_ ID or the name of a fixed window (inbox, sessions).",
       "anyOf": [
@@ -12677,6 +12688,10 @@
           "type": "integer",
           "description": "With list: only changes by others after this seq. With undo: take back everything by others since this seq. Omit otherwise.",
           "minimum": 0
+        },
+        "after": {
+          "type": "string",
+          "description": "With list: next of the last result, to read the rest. Omit for the first part."
         },
         "class": {
           "$ref": "#/$defs/CanvasClass",
@@ -14037,7 +14052,7 @@
     },
     "/v1/events": {
       "get": {
-        "response": "Event",
+        "response": "StreamEvent",
         "stream": true
       }
     },

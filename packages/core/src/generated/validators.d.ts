@@ -393,6 +393,7 @@ export function DocumentId(data: unknown): data is import('../contracts/generate
 export function CanvasItemId(data: unknown): data is import('../contracts/generated').CanvasItemId;
 export function ClientRequestKey(data: unknown): data is import('../contracts/generated').ClientRequestKey;
 export function FolderEvent(data: unknown): data is import('../contracts/generated').FolderEvent;
+export function StreamEvent(data: unknown): data is import('../contracts/generated').StreamEvent;
 export function CanvasItemRef(data: unknown): data is import('../contracts/generated').CanvasItemRef;
 export function CanvasClass(data: unknown): data is import('../contracts/generated').CanvasClass;
 export function CanvasCommand(data: unknown): data is import('../contracts/generated').CanvasCommand;

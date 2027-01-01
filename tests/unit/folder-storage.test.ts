@@ -46,6 +46,17 @@ test.each([
   db.close();
 });
 
+test('a cursor from before the upgrade reads on, also when every event is gone', () => {
+  const db = before();
+  db.exec('DELETE FROM events');
+  const { store } = harness(db);
+  expect(() => store.validateCursor(3)).not.toThrow();
+  expect(store.workspace.feed(3)).toEqual([]);
+  store.workspace.announce('/project', 'canvas.changed', [], {});
+  expect(store.workspace.feed(3).map(({ seq }) => seq)).toEqual([4]);
+  store.close();
+});
+
 test('a database that never logged an event starts its counter at one', () => {
   const db = database();
   initializeSchema(db);
@@ -160,27 +171,36 @@ async function frames(response: Response, count: number) {
 
 const config = { values: { profile: {} } } as unknown as Parameters<typeof readEvents>[2]['config'];
 
-test('the stream of the signed-in user mixes both kinds and wakes for a folder event', async () => {
-  const { store } = harness();
-  const session = store.create('/project');
-  const start = store.watermark();
-  const request = new Request(`http://local/v1/events?after=${start}`);
-  const response = readEvents(
-    request,
-    new URL(request.url),
-    { store, sessionId: session.id, config, conversations: {} },
+test.each([
+  [
+    'signed-in user',
     { kind: 'operator', sender: 'user', valid: () => true, watch: () => () => {} },
-    () => session.id,
-  );
-  const read = frames(response, 3);
-  await Bun.sleep(5);
-  store.workspace.announce('/project', 'decision.changed', [], {});
-  store.recordEvent(session.id, 'server.started', {});
-  store.workspace.announce('/other', 'senders.changed', [], {});
-  store.workspace.announce('/project', 'canvas.present', [], {});
-  expect(await read).toEqual(['decision.changed', 'server.started', 'canvas.present']);
-  store.close();
-});
+  ],
+  ['user of an open loopback server', { kind: 'local', sender: 'local' }],
+] as const)(
+  'the stream of the %s mixes both kinds and wakes for a folder event',
+  async (_, who) => {
+    const { store } = harness();
+    const session = store.create('/project');
+    const start = store.watermark();
+    const request = new Request(`http://local/v1/events?after=${start}`);
+    const response = readEvents(
+      request,
+      new URL(request.url),
+      { store, sessionId: session.id, config, conversations: {} },
+      who,
+      () => session.id,
+    );
+    const read = frames(response, 3);
+    await Bun.sleep(5);
+    store.workspace.announce('/project', 'decision.changed', [], {});
+    store.recordEvent(session.id, 'server.started', {});
+    store.workspace.announce('/other', 'senders.changed', [], {});
+    store.workspace.announce('/project', 'canvas.present', [], {});
+    expect(await read).toEqual(['decision.changed', 'server.started', 'canvas.present']);
+    store.close();
+  },
+);
 
 test('a stream without the folder scope skips folder events', async () => {
   const { store } = harness();
