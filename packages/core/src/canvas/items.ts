@@ -23,7 +23,7 @@ export interface Item {
   views: Partial<Record<CanvasClass, View>>;
 }
 
-export const newView = (): View => ({ z: 0, shelved: false, folded: false, zoom: 100 });
+const newView = (): View => ({ z: 0, shelved: false, folded: false, zoom: 100 });
 export const viewOf = (item: Item, screen: CanvasClass): View => (item.views[screen] ??= newView());
 
 interface ItemRow {

@@ -133,6 +133,35 @@ test('raise over keeps the head of the window behind free, lower goes behind', (
   expect(() => run({ action: 'raise', item: 1, over: 1 })).toThrow('two different');
 });
 
+test('laying one window next to another in the order moves the ones in between', () => {
+  const { run, open } = canvas();
+  for (let index = 0; index < 3; index++) open();
+  const order = () =>
+    run({ action: 'list' })
+      .items.sort((a, b) => desk(a).z - desk(b).z)
+      .map(({ number }) => number);
+  run({ action: 'raise', item: 1, over: 2 });
+  expect(order()).toEqual([2, 1, 3]);
+  run({ action: 'lower', item: 3, under: 1 });
+  expect(order()).toEqual([2, 3, 1]);
+  run({ action: 'raise', item: 1 });
+  expect(order()).toEqual([2, 3, 1]);
+  run({ action: 'lower', item: 2 });
+  expect(order()).toEqual([2, 3, 1]);
+});
+
+test('raise over leaves a window where it is when the head cannot stay free', () => {
+  const { run, open, item } = canvas();
+  open();
+  open();
+  run({ action: 'move', item: 1, x: 0, y: 24 });
+  run({ action: 'move', item: 2, x: 0, y: 24 });
+  run({ action: 'resize', item: 1, h: 8 });
+  run({ action: 'move', item: 1, edge: 'bottom' });
+  run({ action: 'raise', item: 2, over: 1 });
+  expect(rect(item(2))).toMatchObject({ y: 24, h: 30 });
+});
+
 test('shelve minimizes, others keeps only the named ones, open brings back', () => {
   const { run, open, item } = canvas();
   open();
@@ -208,8 +237,8 @@ test('a closed item leaves for good and its number stays taken during the call',
 test('what a sender brings waits in the inbox until someone opens it', () => {
   const { run, store, text } = canvas();
   const ref = text('Plan');
-  expect(store.workspace.canvas.receive('/project', ref)).toBe(1);
-  expect(store.workspace.canvas.receive('/project', ref)).toBe(1);
+  expect(store.workspace.canvas.receive('/project', agent, ref)).toBe(1);
+  expect(store.workspace.canvas.receive('/project', agent, ref)).toBe(1);
   expect(run({ action: 'list' }).items).toMatchObject([{ number: 1, on_canvas: false }]);
   expect(run({ action: 'open', item: 1 }).items).toMatchObject([{ on_canvas: true }]);
 });
@@ -288,14 +317,17 @@ test('with since, list holds only what others changed', () => {
 
 test('a long list and a long history come in parts', () => {
   const { run, store, text } = canvas();
-  for (let index = 0; index < 120; index++) store.workspace.canvas.receive('/project', text());
+  for (let index = 0; index < 120; index++)
+    store.workspace.canvas.receive('/project', agent, text());
   const first = run({ action: 'list' });
   expect([first.items.length, first.next]).toEqual([100, '100']);
+  run({ action: 'close', item: 1 });
+  // Paging goes on after the last number, also when an earlier item left.
   const rest = run({ action: 'list', after: first.next! });
   expect([rest.items.length, rest.next]).toEqual([20, undefined]);
-  run({ action: 'open', item: 1 });
+  run({ action: 'open', item: 2 });
   for (let index = 0; index < 110; index++)
-    run({ action: 'move', item: 1, x: (index + 1) % 2, sender: 'planner' });
+    run({ action: 'move', item: 2, x: (index + 1) % 2, sender: 'planner' });
   const changes = run({ action: 'list', since: 0 });
   expect(changes.changes).toHaveLength(100);
   const more = run({ action: 'list', since: 0, after: changes.next! });
@@ -316,7 +348,9 @@ test('a phone only lists, opens and closes, and leaves the desk as it is', () =>
     inbox: 0,
     shelf: 0,
   });
-  expect(desk(item(ref)).shelved).toBe(false);
+  // The desk gets no window from the phone: the item waits in its shelf.
+  expect(desk(item(ref))).toMatchObject({ shelved: true });
+  expect(desk(item(ref)).x).toBeUndefined();
   expect(() => run({ action: 'move', item: 1, x: 1, class: 'phone' })).toThrow('phone');
   run({ action: 'close', item: 1, class: 'phone' });
   expect(numbers(run({ action: 'list' }))).toEqual([2]);
@@ -328,13 +362,47 @@ test('a phone opens an item also when the desk is full', () => {
   const ref = text();
   run({ action: 'open', ref, class: 'phone' });
   expect(item(ref).on_canvas).toBe(true);
-  expect(desk(item(ref)).shelved).toBe(true);
+});
+
+test('what the user could not open does not become the selected window', () => {
+  const { run, open, item, text } = canvas();
+  run({ action: 'resize', item: open().number!, w: 96, h: 54 }, user);
+  const ref = text();
+  for (let attempt = 0; attempt < 2; attempt++) run({ action: 'open', ref }, user);
+  expect(item(1).selected).toBe(true);
+  expect(desk(item(1)).shelved).toBe(false);
+  expect(item(ref).on_canvas).toBe(false);
+});
+
+test('a list with since shows what newly waits in the inbox', () => {
+  const { run, store, text, open } = canvas();
+  open(user);
+  const { seq } = run({ action: 'list' });
+  store.workspace.canvas.receive('/project', { principal: 'agent', name: 'planner' }, text('Plan'));
+  run({ action: 'resize', item: 1, w: 96, h: 54 }, user);
+  run({ action: 'open', ref: text('Report') });
+  const news = run({ action: 'list', since: seq }, user);
+  expect(news.changes?.map(({ author, action }) => [author, action])).toEqual([
+    ['planner', 'receive'],
+    ['agent', 'open'],
+  ]);
+  expect(news.items.map(({ title }) => title)).toEqual(['Plan', 'Report']);
+});
+
+test('a retry after the conversation of a text was deleted does not act again', () => {
+  const { run, store, open, session, item } = canvas();
+  open();
+  const command = { action: 'resize', item: 1, scale: 0.5, request_id: 'r1' } as const;
+  run(command);
+  store.conversations.remove(session().id);
+  expect(() => run(command)).toThrow('deleted content');
+  expect(item(1).views[0]).toMatchObject({ w: 18 });
 });
 
 test('a command that names nothing usable changes nothing', () => {
   const { run, open, store, text, workspace } = canvas();
   open();
-  store.workspace.canvas.receive('/project', text());
+  store.workspace.canvas.receive('/project', agent, text());
   const before = run({ action: 'list' });
   const refused = [
     [{ action: 'open' }, 'needs item or ref'],

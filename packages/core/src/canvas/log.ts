@@ -29,25 +29,19 @@ const viewProperties: Record<string, (view: View | undefined) => unknown> = {
 
 const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 
-/** What differs between an item before and after a command. A new item starts in the inbox. */
+/** What differs between an item before and after a command. A new item was nowhere before. */
 export function changesOf(before: Item | undefined, after: Item): Change[] {
-  const old: Pick<Item, 'state' | 'pinned' | 'set' | 'views'> = before ?? {
-    state: 'inbox',
-    pinned: false,
-    set: null,
-    views: {},
-  };
   const values = [
-    { property: 'on_canvas', from: old.state, to: after.state },
-    { property: 'pinned', from: old.pinned, to: after.pinned },
-    { property: 'set', from: old.set, to: after.set },
+    { property: 'on_canvas', from: before?.state ?? null, to: after.state },
+    { property: 'pinned', from: before?.pinned ?? false, to: after.pinned },
+    { property: 'set', from: before?.set ?? null, to: after.set },
   ] as const;
   const changes: Change[] = values
     .filter(({ from, to }) => from !== to)
     .map((change) => ({ item: after.id, ...change }));
   for (const screen of ['desk', 'phone'] as const)
     for (const [property, read] of Object.entries(viewProperties)) {
-      const from = read(old.views[screen]);
+      const from = read(before?.views[screen]);
       const to = read(after.views[screen]);
       if (differs(from, to))
         changes.push({

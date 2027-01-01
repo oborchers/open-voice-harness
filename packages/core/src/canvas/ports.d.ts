@@ -27,6 +27,12 @@ export interface CanvasPorts {
   callSince(folder: string): string | undefined;
 }
 
+/** Who brings something: the authenticated sender and the name it reports. */
+export interface CanvasSender {
+  principal: string;
+  name?: string | undefined;
+}
+
 /** Who gives a command: the authenticated sender, and whether it is the user at a screen or voice. */
 export interface CanvasCaller {
   principal: string;

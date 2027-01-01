@@ -14,18 +14,19 @@ export function rectOf(item: Item, screen: CanvasClass): Rect | undefined {
   return { x: view.x, y: view.y!, w: view.w!, h: view.h! };
 }
 
-/** The window that lies in front of the item and covers part of it, the frontmost one. */
+/** The window that lies in front of a shown one and covers part of it, the frontmost one. */
 export function coveredBy(
   items: readonly Item[],
   item: Item,
   screen: CanvasClass,
 ): Item | undefined {
-  const rect = rectOf(item, screen);
-  if (!rect) return;
+  // Every window that shows has a place.
+  const rect = rectOf(item, screen)!;
   const z = item.views[screen]!.z;
   const above = shownOn(items, screen).filter((other) => {
-    const place = rectOf(other, screen);
-    return other.id !== item.id && other.views[screen]!.z > z && place && overlaps(rect, place);
+    return (
+      other.id !== item.id && other.views[screen]!.z > z && overlaps(rect, rectOf(other, screen)!)
+    );
   });
   return above.sort((a, b) => b.views[screen]!.z - a.views[screen]!.z)[0];
 }

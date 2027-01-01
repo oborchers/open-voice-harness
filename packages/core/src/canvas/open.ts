@@ -64,11 +64,9 @@ function placeOnDesk(opening: Opening, mayMakeRoom: boolean): boolean {
   return true;
 }
 
-/** Opening on a phone shows the item there and leaves a window that the desk already holds. */
-function openOnPhone(opening: Opening): void {
-  const { target } = opening;
-  if (target.state === 'inbox' && !placeOnDesk(opening, false))
-    viewOf(target, 'desk').shelved = true;
+/** Opening on a phone leaves the desk as it is. A new item waits in the shelf there. */
+function openOnPhone({ target }: Opening): void {
+  if (target.state === 'inbox') viewOf(target, 'desk').shelved = true;
   viewOf(target, 'phone').shelved = false;
   target.state = 'canvas';
 }

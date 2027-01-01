@@ -4,15 +4,18 @@ import { label, move, requireShown, resize } from './arrange';
 import { freeNumber, loadItems, saveItem, type Item } from './items';
 import { lower, raise, shownOn } from './layers';
 import { appendCommand, changesByOthers, changesOf, latestSeq, selectedItem } from './log';
-import type { Author } from './log';
+import type { Author, Entry } from './log';
 import { openItem } from './open';
-import type { CanvasCaller, CanvasPorts } from './ports';
+import type { CanvasCaller, CanvasPorts, CanvasSender } from './ports';
 import { counts, present } from './present';
 
 const pageSize = 100;
 const actions = ['list', 'open', 'close', 'move', 'resize', 'raise', 'lower', 'shelve'] as const;
 type Action = (typeof actions)[number];
 const onPhone: readonly Action[] = ['list', 'open', 'close'];
+
+const shownOnScreen = (item: Item, screen: CanvasClass) =>
+  item.state === 'canvas' && !item.views[screen]?.shelved;
 
 /** One command while it runs on the loaded items. */
 interface Run {
@@ -42,16 +45,33 @@ export class Canvas {
   }
 
   /** What a sender brings without being asked waits in the inbox, with a number. */
-  receive(folder: string, ref: string): number | undefined {
+  receive(folder: string, sender: CanvasSender, ref: string): number | undefined {
     return this.ports.transaction(() => {
       const items = loadItems(this.ports.db, folder);
       const known = items.find((item) => item.ref === ref);
       if (known) return known.number ?? undefined;
       const item = this.create(folder, items, ref);
-      saveItem(this.ports.db, folder, item, this.ports.clock.now());
-      this.ports.announce(folder, 'canvas.changed', [item.id], {});
+      const now = this.ports.clock.now();
+      saveItem(this.ports.db, folder, item, now);
+      const { principal, name = principal } = sender;
+      // Logged so that a list with since shows it. It is no arrangement for undo.
+      this.record(folder, [item.id], {
+        time: now,
+        author: { principal, name, user: false },
+        action: 'receive',
+        input: { ref },
+        changes: changesOf(undefined, item),
+      });
       return item.number ?? undefined;
     });
+  }
+
+  private record(folder: string, refs: string[], entry: Entry): void {
+    appendCommand(this.ports.db, folder, entry);
+    if (entry.changes.length)
+      this.ports.announce(folder, 'canvas.changed', refs, {
+        seq: latestSeq(this.ports.db, folder),
+      });
   }
 
   private supported({ action, class: screen }: CanvasCommand): Action {
@@ -197,21 +217,17 @@ export class Canvas {
     for (const item of run.items)
       if (changed.has(item.id) || item === target || !run.before.has(item.id))
         saveItem(this.ports.db, folder, item, run.now);
-    // A click that changes nothing is still logged: it says what the user works with.
-    if (changes.length || (caller.user && target))
-      appendCommand(this.ports.db, folder, {
+    // A click that changes nothing is still logged: it says what the user works with. An item
+    // that got no place is not what the user works with.
+    const used = target && shownOnScreen(target, run.screen) ? target.id : undefined;
+    if (changes.length || (caller.user && used))
+      this.record(folder, [...changed], {
         time: run.now,
         author: run.author,
         action: command.action,
-        input: { ...command, ...(target && { target: target.id }) },
+        input: { ...command, ...(used && { target: used }) },
         changes,
       });
-    if (changes.length) {
-      const refs = [...changed];
-      this.ports.announce(folder, 'canvas.changed', refs, {
-        seq: latestSeq(this.ports.db, folder),
-      });
-    }
     const context = this.presentation(run);
     return {
       seq: latestSeq(this.ports.db, folder),
@@ -238,12 +254,15 @@ export class Canvas {
     const ordered = [...run.items].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     const result = { seq: latestSeq(this.ports.db, folder), counts: counts(context) };
     if (command.since === undefined) {
-      const start = Number(command.after ?? 0);
-      const page = ordered.slice(start, start + pageSize);
+      // The number of the last item goes on, also when earlier ones left in between.
+      const rest = command.after
+        ? ordered.filter(({ number }) => (number ?? 0) > Number(command.after))
+        : ordered;
+      const page = rest.slice(0, pageSize);
       return {
         ...result,
         items: page.map((item) => present(context, item)),
-        ...(start + pageSize < ordered.length && { next: String(start + pageSize) }),
+        ...(rest.length > pageSize && { next: String(page.at(-1)!.number) }),
       };
     }
     const after = Math.max(command.since, Number(command.after ?? 0));
