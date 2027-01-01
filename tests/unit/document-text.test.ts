@@ -79,7 +79,6 @@ test('the text is kept beside the upload, and a file without text is read only o
   const upload = (name: string, mediaType: string, data: Uint8Array) =>
     files.upload(session, { name, mediaType, data: Buffer.from(data).toString('base64') }).id;
   try {
-    expect(policy.mediaTypes).toContain('text/html');
     expect(mediaTypeOf('report.htm', '')).toBe('text/html');
     const report = upload('report.html', 'text/html', bytes('<h1>Total</h1>'));
     const scan = upload('scan.pdf', 'application/pdf', scannedPdf());

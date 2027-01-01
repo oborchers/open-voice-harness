@@ -1,5 +1,5 @@
 import type { Store } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { allowsMediaType, InputError, parseId } from '@ovh/core/contracts';
 import type {
   AttachmentId,
   EffectiveConfig,
@@ -73,8 +73,8 @@ export function clientFiles(
     store.conversations.get(folder, conversation).sessionId;
 
   async function upload(credential: ArtifactSender, input: FileUpload, host: string) {
-    const { mediaTypes, maxBytes } = attachments.policy;
-    if (!mediaTypes!.includes(input.media_type))
+    const { maxBytes } = attachments.policy;
+    if (!allowsMediaType(attachments.policy, input.media_type))
       throw new InputError(`File media type ${input.media_type} is not allowed`);
     if (input.size > maxBytes!) throw new InputError(`File exceeds the ${maxBytes} byte limit`);
     const sender = input.sender ?? credential.name;

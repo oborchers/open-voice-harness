@@ -41,6 +41,7 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - Failure is one component, `CatalogStatus`: "Couldn’t load the model list. Your current choice stays in effect." with the single button "Try again". The current model and thinking level stay visible. Only a failure changes the height.
 - The right end of the input row has one action in one place: a stop square while a text reply runs ("Stop message"), the send arrow when there is content, the call icon ("Start call") when there is none and no call runs.
 - Attaching a file switches the mark to "T". There is no sentence that explains it.
+- Every file type can be attached. A file that the text model cannot read says "Model can’t read it" under its size, in the input row.
 - The call bar keeps its own buttons and does not hold model choices.
 
 ### Agent page

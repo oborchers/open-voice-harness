@@ -442,6 +442,18 @@ test('a running typed answer catches up from its stored state and then follows s
   await publish('Stored preview and more');
   expect(page()).toContain('Stored preview and more');
 });
+test('without a type list any file is attached, and one the model cannot read says so', async () => {
+  const app = fakes();
+  delete app.policy.mediaTypes;
+  app.ports.api.conversationTextModel = () =>
+    Promise.resolve({ selectable: true, nativeMediaTypes: ['image/png'] });
+  await render(app);
+  // The start page says it too, from the selected conversation.
+  await choose('Choose files', [file('a.zip', ''), file('b.txt', 'text/plain')]);
+  expect(labelled('Attachments').textContent).toContain('Model can’t read it');
+  await click('Remove a.zip');
+  expect(labelled('Attachments').textContent).not.toContain('Model can’t read it');
+});
 test('the limits of the server are applied before anything is sent', async () => {
   const app = fakes();
   await render(app);

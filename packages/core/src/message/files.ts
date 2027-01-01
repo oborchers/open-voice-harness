@@ -1,5 +1,5 @@
 import { conversationId } from '../backend-contracts';
-import { InputError } from '../contracts';
+import { attachmentKind, InputError } from '../contracts';
 import type { AttachmentId, SessionId, TranscriptAttachment, UploadedFile } from '../contracts';
 
 /** A complete file of one conversation, without its content. */
@@ -25,7 +25,7 @@ export function noticeFiles(
 export function fileAttachments(session: SessionId, files: UploadedFile[]): TranscriptAttachment[] {
   const conversation = conversationId(session);
   return files.map(({ file_id, name, media_type: mediaType }) => ({
-    kind: mediaType.startsWith('image/') ? 'image' : 'file',
+    kind: attachmentKind(mediaType),
     reference: `/v1/conversations/${conversation}/attachments/${file_id}`,
     name,
     mediaType,

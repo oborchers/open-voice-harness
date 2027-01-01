@@ -398,7 +398,12 @@ function MessageEntry({
   const { draft, asked, inCall, livePreferences } = composer;
   return (
     <>
-      <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
+      <DraftFiles
+        files={draft.files}
+        disabled={draft.sending}
+        remove={draft.remove}
+        native={livePreferences?.textChoice.nativeMediaTypes}
+      />
       <UncertainNote draft={draft} />
       <LostFiles draft={draft} />
       <InputRow
