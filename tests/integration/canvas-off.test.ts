@@ -1,5 +1,6 @@
 /** With the canvas preview off, OVH is what it was before the canvas: no route, tool or context. */
 import { afterEach, expect, test } from 'bun:test';
+import type { Snapshot } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { rpc } from './mcp-helper';
@@ -190,6 +191,31 @@ test('changing the switch needs a confirmation from the browser', async () => {
   });
   expect(response.status).toBe(403);
   expect(await server.setting()).toEqual({ enabled: false });
+});
+
+/** The stream of the browser after a cursor, up to the marker that the test logged last. */
+async function streamed(server: ReturnType<typeof serve>, after: number): Promise<string> {
+  const response = await server.request('GET', `/v1/events?after=${after}`);
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  while (!text.includes('event: test.marker'))
+    text += decoder.decode((await reader.read()).value, { stream: true });
+  await reader.cancel();
+  return text;
+}
+
+test('the event stream holds events of the working folder only while the preview is on', async () => {
+  const server = serve(workspace());
+  await server.preview(true);
+  const { session, watermark } = (await (
+    await server.request('GET', '/v1/session')
+  ).json()) as Snapshot;
+  server.app.store.workspace.announce(session.folder, 'canvas.changed', [], {});
+  server.app.store.recordEvent(session.id, 'test.marker', {});
+  expect(await streamed(server, watermark)).toContain('event: canvas.changed');
+  await server.preview(false);
+  expect(await streamed(server, watermark)).not.toContain('canvas.changed');
 });
 
 interface Declared {
