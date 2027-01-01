@@ -5,7 +5,9 @@ import {
   parseDecisionPut,
   parseDecisionRead,
   parseDecisionReport,
+  parseDecisionShown,
   type Decisions,
+  type Desk,
   type Reader,
   type Store,
 } from '@ovh/core';
@@ -24,6 +26,8 @@ import { author, body, deskRequest, json, ownPage, reader, type DeskCall } from 
 export interface DecisionDesk {
   decisions: Decisions;
   folder: string;
+  /** What a screen shows, which a yes by voice counts on. */
+  shown: Desk['shown'];
   /** Calls back after each change of a decision in the folder. */
   watch(changed: () => void): () => void;
   /** Times a waiting read. Without one a read returns at once. */
@@ -34,6 +38,7 @@ export function decisionDesk(store: Store, folder: string, scheduler?: Scheduler
   return {
     decisions: store.workspace.decisions,
     folder,
+    shown: (...report) => store.workspace.desk.shown(...report),
     scheduler,
     watch: (changed) =>
       store.workspace.subscribe((event) => {
@@ -133,6 +138,13 @@ async function answer(call: Call, id: string): Promise<Response> {
   return json(call.desk.decisions.answer(call.desk.folder, id, input));
 }
 
+async function shown(call: Call, id: string): Promise<Response> {
+  if (!call.isUser()) return json({ error: 'Only the user reports what a screen shows' }, 403);
+  const input = parseDecisionShown(await body(call));
+  call.desk.shown(call.desk.folder, id, input);
+  return json(input);
+}
+
 async function report(call: Call, id: string): Promise<Response> {
   const input = parseDecisionReport(await body(call));
   if (input.id && input.id !== id) throw new InputError('The decision IDs differ');
@@ -147,17 +159,18 @@ function dispatch(call: Call): Response | Promise<Response> | undefined {
     return method === 'POST' ? put(call) : undefined;
   }
   if (method === 'GET' && path === '/v1/decisions/entries') return entries(call);
-  const match = /^\/v1\/decisions\/([^/]+)(\/answer|\/report)?$/.exec(path);
+  const match = /^\/v1\/decisions\/([^/]+)(\/answer|\/report|\/shown)?$/.exec(path);
   if (!match) return;
   const [, named, action] = match;
   const id = parseId('dec', named!);
   if (method === 'GET' && !action)
     return json(call.desk.decisions.get(call.desk.folder, id, reader(call)));
   if (method !== 'POST' || !action) return;
+  if (action === '/shown') return shown(call, id);
   return action === '/answer' ? answer(call, id) : report(call, id);
 }
 
-/** Senders put, read and report decisions; only the user lists all of them and answers. */
+/** Senders put, read and report decisions; only the user lists, sees and answers them. */
 export function decisionApi(desk: DecisionDesk, isUser: (request: Request) => boolean) {
   return (request: Request, identity: RequestIdentity, valid: () => boolean) => {
     const url = new URL(request.url);

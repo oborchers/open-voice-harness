@@ -39,6 +39,7 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
   'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
   'x-typed-tools': Record<string, { input: string; description: string }>;
+  'x-preview-tools': Record<string, { input: string; description: string }>;
   'x-routes': Record<string, Record<string, Route>>;
 };
 const check = process.argv.includes('--check');
@@ -103,6 +104,16 @@ const typedDefinitions = Object.fromEntries(
     { description: entry.description, parameters: schema.$defs[entry.input] },
   ]),
 );
+/** What the canvas preview adds to a tool: its text follows the tool's own, the fields replace them. */
+const previewDefinitions = Object.fromEntries(
+  Object.entries(schema['x-preview-tools']).map(([name, entry]) => [
+    name,
+    {
+      description: `${schema['x-agent-tools'][name]!.description} ${entry.description}`,
+      parameters: schema.$defs[entry.input],
+    },
+  ]),
+);
 await output(
   'packages/agents/src/generated/tools.ts',
   await format(
@@ -110,6 +121,8 @@ await output(
       JSON.stringify(agentDefinitions) +
       ";\nexport const typedDefinitions: Record<string, Pick<LiveTool, 'description' | 'parameters'>> = " +
       JSON.stringify(typedDefinitions) +
+      ";\nexport const previewDefinitions: Record<string, Pick<LiveTool, 'description' | 'parameters'>> = " +
+      JSON.stringify(previewDefinitions) +
       ';\n',
     {
       ...(await resolveConfig('packages/agents/src/generated/tools.ts')),

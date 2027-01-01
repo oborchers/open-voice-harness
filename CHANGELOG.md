@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Decide by voice
+
+- With the canvas preview on, a call knows what waits for you. Ask "what is up", hear the most urgent decision with a recommendation, say yes, and the next one comes. "Only private" stays with one area or topic.
+- The voice answers with an option, your own words, fields, a question back or "later", and marks a sheet as seen. It uses the existing `status` and `answer` tools.
+- An approval whose text is open on a visible screen needs no reading aloud. Otherwise the voice reads it first. A sent answer cannot be taken back.
+- API: new `POST /v1/decisions/{id}/shown` for a screen, `ref` and `reason` on `canvas.present`, and `number` on a decision.
+
 ### Briefings that belong to no conversation
 
 - With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).

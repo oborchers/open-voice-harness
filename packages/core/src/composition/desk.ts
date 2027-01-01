@@ -1,0 +1,298 @@
+import {
+  InputError,
+  type CanvasPresent,
+  type DatabasePort,
+  type Decision,
+  type DecisionAnswer,
+  type DecisionShown,
+  type Document,
+} from '../contracts';
+import type { Clock } from '../contracts';
+import { DocumentMissing, type Documents } from '../canvas';
+import { DecisionMissing, DecisionRefused, type Decisions } from '../decision';
+import { DeskCalls, type DeskCallState } from './desk-call';
+import { decisionLineOf, decisionOf, sheetLineOf, sheetOf } from './desk-view';
+
+export interface DeskPorts {
+  db: DatabasePort;
+  clock: Clock;
+  decisions: Decisions;
+  documents: Documents;
+  /** Whether the canvas preview is on. */
+  on(): boolean;
+  callSince(folder: string): string | undefined;
+  /** Shows something on the screen of the call. */
+  present(folder: string, refs: string[], data: CanvasPresent): void;
+}
+
+/** What the voice says in answer to a decision or a sheet. */
+export interface DeskAnswer {
+  option_ids?: string[] | undefined;
+  values?: Record<string, string> | undefined;
+  text?: string | undefined;
+  kind?: 'question' | 'later' | undefined;
+  until?: string | undefined;
+  /** One value per tool call, so a repeated call answers once. */
+  request_id: string;
+}
+
+/** How many decisions and sheets the state names; the rest comes with a list. */
+const briefDecisions = 5;
+const briefSheets = 3;
+const listed = 20;
+const dayMs = 24 * 60 * 60 * 1000;
+
+const matches = (scope: string | undefined, { content }: Decision): boolean =>
+  !scope ||
+  [content.area, content.topic].some((name) => name?.toLowerCase() === scope.toLowerCase());
+
+/** Deadline first, then the order of arrival. No model sorts. */
+const byUrgency = (a: Decision, b: Decision): number =>
+  (a.content.deadline ? Date.parse(a.content.deadline) : Number.MAX_SAFE_INTEGER) -
+    (b.content.deadline ? Date.parse(b.content.deadline) : Number.MAX_SAFE_INTEGER) ||
+  a.created_at.localeCompare(b.created_at) ||
+  (a.number ?? 0) - (b.number ?? 0);
+
+/** Decisions and sheets of a working folder as a call reaches them. */
+export class Desk {
+  private readonly calls: DeskCalls;
+  constructor(private readonly ports: DeskPorts) {
+    this.calls = new DeskCalls((folder) => ports.callSince(folder));
+  }
+
+  enabled(): boolean {
+    return this.ports.on();
+  }
+
+  /** What waits, for the state of a call. Nothing while the preview is off or nothing waits. */
+  brief(folder: string): object {
+    if (!this.enabled()) return {};
+    const call = this.calls.of(folder);
+    const waiting = this.waiting(folder, call.scope);
+    const sheets = this.sheets(folder);
+    const next = waiting.slice(0, briefDecisions);
+    for (const decision of next) this.note(call, decision, false);
+    const scope = call.scope ? { only: call.scope } : {};
+    return {
+      ...((waiting.length || call.scope) && {
+        decisions: { open: waiting.length, ...scope, next: next.map(decisionLineOf) },
+      }),
+      ...(sheets.length && {
+        sheets: { open: sheets.length, next: sheets.slice(0, briefSheets).map(sheetLineOf) },
+      }),
+    };
+  }
+
+  /**
+   * What waits for the user, the most urgent first, and that one on screen. A name narrows it to
+   * one area or topic until the call ends; all lifts that.
+   */
+  list(folder: string, name?: string): object {
+    const call = this.calls.of(folder);
+    if (name !== undefined) {
+      const scope = name.toLowerCase() === 'all' ? undefined : name;
+      if (scope && !this.waiting(folder, scope).length)
+        return { only: scope, open: 0, waiting_elsewhere: this.names(folder) };
+      call.scope = scope;
+    }
+    const waiting = this.waiting(folder, call.scope);
+    const sheets = this.sheets(folder);
+    const first = waiting[0];
+    return {
+      ...(call.scope && { only: call.scope }),
+      open: waiting.length,
+      ...(first && { first: this.show(folder, call, first) }),
+      then: waiting.slice(1, listed).map(decisionLineOf),
+      ...(waiting.length > listed && { more: waiting.length - listed }),
+      sheets: sheets.slice(0, listed).map(sheetLineOf),
+    };
+  }
+
+  /** One decision or sheet by ID or number, shown on screen. */
+  read(folder: string, id: string, offset = 0): object {
+    const found = this.find(folder, id);
+    if ('question' in found) return this.show(folder, this.calls.of(folder), found.question);
+    this.ports.present(folder, [found.sheet.id], this.focus(folder, found.sheet.id));
+    return sheetOf(found.sheet, offset);
+  }
+
+  /** The answer of the user, spoken or typed in a call. A sheet is only seen. */
+  answer(folder: string, id: string, input: DeskAnswer): object {
+    const found = this.find(folder, id);
+    if ('sheet' in found) {
+      const { number, id: sheet } = found.sheet;
+      this.ports.documents.finish(folder, { id: sheet });
+      return { seen: number ?? sheet };
+    }
+    return this.decide(folder, found.question, input);
+  }
+
+  /** The browser tells which version of a decision is open on a visible page. */
+  shown(folder: string, id: string, { revision, visible }: DecisionShown): void {
+    const decision = this.ports.decisions.get(folder, id);
+    const call = this.calls.of(folder);
+    if (visible && decision.revision === revision) call.visible.set(id, revision);
+    else if (call.visible.get(id) === revision) call.visible.delete(id);
+  }
+
+  private decide(folder: string, decision: Decision, input: DeskAnswer): object {
+    const call = this.calls.of(folder);
+    const known = call.given.get(decision.id);
+    // The user can only have answered what the model had when it heard them.
+    const unread =
+      !known || (decision.content.approval && !known.whole)
+        ? 'You had not read this decision.'
+        : known.revision !== decision.revision
+          ? 'The question has changed.'
+          : undefined;
+    if (unread) return this.unsent(folder, call, decision, unread);
+    let answered: Decision;
+    try {
+      answered = this.ports.decisions.answer(
+        folder,
+        decision.id,
+        this.entry(call, decision, input),
+        'voice',
+      );
+    } catch (error) {
+      if (!(error instanceof DecisionRefused)) throw error;
+      return this.unsent(folder, call, error.decision, error.message);
+    }
+    return {
+      sent: { number: answered.number, id: answered.id, state: answered.state },
+      ...this.following(folder, call, answered.id),
+    };
+  }
+
+  private unsent(folder: string, call: DeskCallState, decision: Decision, reason: string): object {
+    return {
+      not_sent: `${reason} Nothing was answered.`,
+      decision: this.show(folder, call, decision),
+    };
+  }
+
+  /** The next one, already on screen, or what is left elsewhere. */
+  private following(folder: string, call: DeskCallState, done: string): object {
+    const waiting = this.waiting(folder, call.scope).filter(({ id }) => id !== done);
+    const next = waiting[0];
+    if (next) return { open: waiting.length, next: this.show(folder, call, next) };
+    const soon = Date.parse(this.ports.clock.now()) + dayMs;
+    const due = call.scope
+      ? this.waiting(folder).filter(
+          ({ id, content }) =>
+            id !== done && content.deadline && Date.parse(content.deadline) <= soon,
+        )
+      : [];
+    return {
+      open: 0,
+      next: null,
+      ...(call.scope && { finished: call.scope }),
+      ...(due.length && { due_elsewhere: due.map(decisionLineOf) }),
+    };
+  }
+
+  private entry(call: DeskCallState, decision: Decision, input: DeskAnswer): DecisionAnswer {
+    const { option_ids, values, text, until, request_id } = input;
+    const kind = input.kind ?? 'answer';
+    if (until && Number.isNaN(Date.parse(until))) throw new InputError('until is not a time');
+    const approving = kind === 'answer' && decision.content.form === 'approval';
+    return {
+      revision: decision.revision,
+      kind,
+      request_id,
+      ...(option_ids?.length ? { option_ids } : {}),
+      ...(values ? { values } : {}),
+      ...(text ? { text } : {}),
+      ...(until ? { until: new Date(until).toISOString() } : {}),
+      ...(approving && {
+        fingerprint: decision.fingerprint!,
+        shown_by: call.visible.get(decision.id) === decision.revision ? 'screen' : 'read_aloud',
+        shown_revision: decision.revision,
+        shown_at: this.ports.clock.now(),
+      }),
+    };
+  }
+
+  private note(call: DeskCallState, { id, revision }: Decision, whole: boolean): void {
+    const known = call.given.get(id);
+    if (!whole && known?.revision === revision && known.whole) return;
+    call.given.set(id, { revision, whole });
+  }
+
+  /** Gives the model the whole decision and puts it on the screen of the call. */
+  private show(folder: string, call: DeskCallState, decision: Decision) {
+    this.note(call, decision, true);
+    this.ports.present(folder, [decision.id], this.focus(folder, decision.id));
+    return decisionOf(decision, call.visible.get(decision.id) === decision.revision);
+  }
+
+  private focus(folder: string, ref: string): CanvasPresent {
+    const item = this.itemOf(folder, ref);
+    return {
+      action: 'focus',
+      screen: 'call',
+      ref,
+      reason: 'discussed',
+      ...(item && { item }),
+    };
+  }
+
+  private itemOf(folder: string, ref: string): CanvasPresent['item'] {
+    const row = this.ports.db
+      .query(
+        `SELECT i.id FROM canvas_items i WHERE i.folder=?1 AND i.released_at IS NULL AND i.ref IN
+        (?2, (SELECT series_key || coalesce('#' || series_edition,'') FROM decisions WHERE id=?2))`,
+      )
+      .get(folder, ref) as { id: CanvasPresent['item'] } | null;
+    return row?.id;
+  }
+
+  private waiting(folder: string, scope?: string): Decision[] {
+    const now = Date.parse(this.ports.clock.now());
+    return this.ports.decisions
+      .list(folder, ['open'])
+      .decisions.filter(
+        (decision) =>
+          !(decision.snoozed_until && Date.parse(decision.snoozed_until) > now) &&
+          matches(scope, decision),
+      )
+      .sort(byUrgency);
+  }
+
+  private names(folder: string): string[] {
+    const names = this.waiting(folder).flatMap(({ content }) => [content.area, content.topic]);
+    return [...new Set(names.filter((name) => name !== undefined))];
+  }
+
+  private sheets(folder: string): Document[] {
+    return this.ports.documents.list(folder, {}).documents;
+  }
+
+  /** A number names what it names on the canvas; of a series the first that waits. */
+  private find(folder: string, id: string): { question: Decision } | { sheet: Document } {
+    const ref = /^\d+$/.test(id) ? this.referenced(folder, Number(id)) : id;
+    try {
+      if (ref.startsWith('dec_')) return { question: this.ports.decisions.get(folder, ref) };
+      if (ref.startsWith('doc_')) return { sheet: this.ports.documents.get(folder, ref) };
+    } catch (error) {
+      if (!(error instanceof DecisionMissing || error instanceof DocumentMissing)) throw error;
+    }
+    throw new InputError(`No decision or sheet ${id}. Use status with view decisions.`);
+  }
+
+  private referenced(folder: string, number: number): string {
+    const item = this.ports.db
+      .query('SELECT ref FROM canvas_items WHERE folder=? AND number=? AND released_at IS NULL')
+      .get(folder, number) as { ref: string } | null;
+    if (!item) return String(number);
+    if (/^(dec|doc)_/.test(item.ref)) return item.ref;
+    const series = this.ports.db
+      .query(
+        `SELECT id FROM decisions
+        WHERE folder=? AND series_key || coalesce('#' || series_edition,'')=?
+        ORDER BY state<>'open', position, created_at LIMIT 1`,
+      )
+      .get(folder, item.ref) as { id: string } | null;
+    return series?.id ?? item.ref;
+  }
+}

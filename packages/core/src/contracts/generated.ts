@@ -8048,6 +8048,108 @@ export interface AcpOutputEntry {
   result?: JsonValue;
 }
 /**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PreviewAnswerInput".
+ */
+export interface PreviewAnswerInput {
+  /**
+   * req_ for an agent question, permission or confirmation. msg_ for a back-channel or inbox question. task_ for a follow-up to a running task. dec_ for a decision, doc_ for a sheet, or the number of either.
+   */
+  id: string;
+  /**
+   * The caller's actual words for msg_, req_ or a decision, or the follow-up for task_. Omit when option_id, option_ids, content_json or decline alone answer.
+   */
+  text?: string;
+  /**
+   * req_ or decision: the exact option ID the caller chose. Omit without offered options.
+   */
+  option_id?: string;
+  /**
+   * req_ approval only: the scope the caller chose after hearing the concrete action and target. Omit to mean once.
+   */
+  scope?: "once" | "task" | "session";
+  /**
+   * req_ only: true declines the request with its genuine single-use rejection. Omit unless declining.
+   */
+  decline?: boolean;
+  /**
+   * req_ form or decision fields: JSON object by field ID matching the asked fields, written as text, such as {"name":"Ada"}. Omit without fields.
+   */
+  content_json?: string;
+  /**
+   * Decision with several options: the exact option IDs the caller chose. Omit for one.
+   */
+  option_ids?: string[];
+  /**
+   * Decision only: question sends what the caller asks back, in text, to the sender; later puts the decision off. Omit to answer it.
+   */
+  kind?: "question" | "later";
+  /**
+   * With later: when to show it again, as ISO 8601 with offset. Omit without a time.
+   */
+  until?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PreviewStatusInput".
+ */
+export interface PreviewStatusInput {
+  /**
+   * task_, call_, msg_, dec_, doc_ or a resultId, or the number of a decision or sheet. Omit to list what is open.
+   */
+  id?: string;
+  /**
+   * decisions lists what waits for the caller and shows the first on screen. Without id: omit to list everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream as newline-delimited JSON. Omit otherwise.
+   */
+  view?: "decisions" | "unread" | "history" | "notices" | "notice_history" | "acp";
+  /**
+   * Start of the page: list position without id, character position of the text with id. Omit to start at zero.
+   */
+  offset?: number;
+  /**
+   * With view decisions: the area or topic to stay with, such as Private; all lifts that. Otherwise: Notice topic to filter by, such as location. Omit to discover all notices and for every other view.
+   */
+  topic?: string;
+  /**
+   * Pass nextCursor of the previous unread page unchanged for the next page. Omit for the first page.
+   */
+  cursor?: {
+    /**
+     * resultsBefore of nextCursor, unchanged.
+     */
+    resultsBefore: number | null;
+    /**
+     * questionsBefore of nextCursor, unchanged.
+     */
+    questionsBefore: {
+      /**
+       * time from that questionsBefore.
+       */
+      time: string;
+      /**
+       * id from that questionsBefore.
+       */
+      id: string;
+    } | null;
+  };
+}
+/**
+ * The browser tells that a version of a decision is open on a visible page, or no longer.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DecisionShown".
+ */
+export interface DecisionShown {
+  /**
+   * The version that the page shows.
+   */
+  revision: number;
+  /**
+   * False when it was closed or the page is hidden.
+   */
+  visible: boolean;
+}
+/**
  * A change of the working folder itself. It belongs to no conversation and shares the event cursor of Event.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -8399,6 +8501,14 @@ export interface CanvasPresent {
    * For the overview.
    */
   show?: boolean;
+  /**
+   * What to show, such as a dec_ or doc_ ID, also while it has no window. Absent for a command on a window.
+   */
+  ref?: string;
+  /**
+   * Why a screen changes by itself: discussed when the call talks about it. Absent for a command.
+   */
+  reason?: "discussed";
 }
 /**
  * The canvas preview is switched off.

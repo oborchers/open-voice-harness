@@ -10,7 +10,7 @@ import type {
   Record as StateRecord,
 } from '../contracts';
 import { Conflict } from '../kernel-errors';
-import { DecisionRecords, type DecisionRow, type StoredEntry } from './records';
+import { DecisionRecords, refOf, type DecisionRow, type StoredEntry } from './records';
 import { stable } from './rules';
 
 export interface DecisionPorts {
@@ -23,6 +23,8 @@ export interface DecisionPorts {
   once<T>(scope: string, key: string, fingerprint: string, work: () => T): T;
   announce(folder: string, type: FolderEvent['type'], refs: string[]): void;
   record(id: string): StateRecord | undefined;
+  /** The number of what a reference names on the canvas. */
+  number(folder: string, ref: string): number | undefined;
   /** Topics that other things of the working folder carry, with the area where they say one. */
   topics(folder: string): { topic: string; area?: string | null }[];
   /** Tells of a stored change, with the decision as it was before. */
@@ -92,8 +94,10 @@ export class DecisionStorage {
     const current = answer === undefined ? undefined : this.records.entry(answer);
     const entry = forSender && !current?.read ? undefined : current;
     const fingerprint = this.fingerprint(content);
+    const number = this.ports.number(row.folder, refOf(row));
     return {
       id: row.id,
+      ...(number ? { number } : {}),
       state: row.state,
       revision: row.revision,
       content,

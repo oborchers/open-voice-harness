@@ -293,6 +293,28 @@ SELECT date(time) AS day, json_extract(value,'$.channel') AS channel, count(*) A
 FROM decision_entries WHERE kind='answer' GROUP BY day, channel ORDER BY day;
 ```
 
+## In a call
+
+With the preview on, the voice model handles decisions and sheets with its two existing tools. While
+it is off, their texts and fields are the ones without the preview.
+
+- **State.** A call gets the number of open decisions and the next five with number, question, area,
+  deadline and recommendation, and the sheets to read. The most urgent deadline comes first, then the
+  order of arrival.
+- **`status`.** `view: "decisions"` lists what waits and shows the first on the screen of the call.
+  `topic` keeps the call to one area or topic, and `all` lifts that. An ID or a number gives one
+  decision or sheet in full and shows it.
+- **`answer`.** A decision ID or number takes `option_id`, `option_ids`, the field values in
+  `content_json` and the user's words in `text`. `kind: "question"` asks the sender back, `later`
+  puts it off. The result shows the next one. A sheet is marked as seen. Nothing takes a sent answer
+  back by voice.
+- **What counts.** OVH refuses an answer to a decision that the model was not given in this call, to
+  one that changed since, and to an approval that the model never had in full.
+- **Screen.** A screen follows `canvas.present` with `action: "focus"`, `screen: "call"`, `ref` and
+  `reason: "discussed"`. It reports what it shows with `POST /v1/decisions/{id}/shown`
+  (`{"revision": 1, "visible": true}`, only the user). An answer by voice to an approval that is open
+  on a visible page is stored as `shown_by: screen`, any other as `read_aloud`.
+
 ## Documents
 
 A **document** is a sheet to read, such as a morning briefing. It belongs to the working folder, not

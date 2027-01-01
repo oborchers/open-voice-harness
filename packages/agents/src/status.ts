@@ -10,10 +10,12 @@ import type {
   JsonValue,
   PendingInput,
   StatusInput,
+  PreviewStatusInput,
   TaskId,
   ToolExecutionContext,
 } from '@ovh/core/contracts';
 import { object } from './rpc';
+import type { DeskPort } from './desk';
 
 export type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
 /** A model and effort as the request named them. Blank means not named. */
@@ -49,6 +51,7 @@ export interface StatusPorts {
   pending?: () => PendingInput[];
   updates?: (input: ConversationUpdatesInput, fetched?: Fetched) => JsonValue;
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
+  desk?: Pick<DeskPort, 'enabled' | 'brief'>;
   mcp?: {
     open(offset: number): JsonValue;
     read(id: string, offset: number, fetched?: Fetched): JsonValue;
@@ -125,8 +128,11 @@ async function overview(
   offset: number,
   context?: ToolExecutionContext,
 ): Promise<JsonValue> {
-  const view = input.view ?? 'open';
+  // The switch can turn off during a call whose offer still names the preview's view.
+  const view = (input as PreviewStatusInput).view ?? 'open';
   if (view === 'acp') throw new InputError('view acp needs the ID of a task');
+  // The list of decisions belongs to the canvas preview, which is off.
+  if (view === 'decisions') throw new InputError('view decisions is unavailable');
   if (view !== 'open' && !ports.inbox) throw new InputError('The project inbox is unavailable');
   const read = (name: keyof typeof inboxViews, from: number): JsonValue =>
     ports.inbox!.read(
@@ -147,6 +153,7 @@ async function overview(
       ? { questions: ports.updates({ view: 'questions', offset: 0 }, context?.fetched) }
       : {}),
     ...(ports.inbox ? { inbox: read('open', 0) } : {}),
+    ...(ports.desk?.enabled() ? (ports.desk.brief() as Record<string, JsonValue>) : {}),
   };
 }
 

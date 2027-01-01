@@ -174,6 +174,7 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/v1\/decisions\/[^/]+$/, 'artifact'],
   [/^POST \/v1\/decisions\/[^/]+\/answer$/, 'operator'],
   [/^POST \/v1\/decisions\/[^/]+\/report$/, 'agent'],
+  [/^POST \/v1\/decisions\/[^/]+\/shown$/, 'operator'],
   // The user and the sender of a document both read and finish it.
   [/^GET \/v1\/documents\/[^/]+$/, 'artifact'],
   [/^POST \/v1\/documents\/[^/]+\/finish$/, 'artifact'],

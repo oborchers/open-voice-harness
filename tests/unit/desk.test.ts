@@ -1,0 +1,237 @@
+/** Decisions and sheets as a call reaches them: what waits, what shows and what counts as an answer. */
+import { expect, test } from 'bun:test';
+import type { CanvasPresent, DecisionPut, FolderEvent } from '@ovh/core/contracts';
+import { canvas, user } from './canvas-helper';
+
+const author = { principal: 'planner', name: 'planner' };
+const folder = '/project';
+const choice: DecisionPut = {
+  key: 'stand',
+  question: 'Do we book the stand?',
+  area: 'Business',
+  topic: 'Trade fair',
+  recommendation: 'Yes, book it: it costs less than last year.',
+  options: [
+    { id: 'book', label: 'Book it' },
+    { id: 'skip', label: 'Skip it' },
+  ],
+};
+const approval: DecisionPut = {
+  key: 'mail',
+  question: 'Send the invitation?',
+  options: [
+    { id: 'send', label: 'Send it', approves: true },
+    { id: 'no', label: 'Do not send' },
+  ],
+  approval: { action: 'send this mail', recipients: ['list@example.org'], text: 'Come by.' },
+};
+
+interface Spoken {
+  number?: number;
+  id?: string;
+  question?: string;
+  how_to_approve?: string;
+}
+interface Reply {
+  open?: number;
+  only?: string;
+  first?: Spoken;
+  next?: Spoken | null;
+  then?: Spoken[];
+  sent?: { state: string };
+  not_sent?: string;
+  decision?: Spoken;
+  decisions?: { open: number; next: Spoken[] };
+  sheets?: Spoken[] | { open: number };
+  waiting_elsewhere?: string[];
+  due_elsewhere?: Spoken[];
+  finished?: string;
+  text?: string;
+  seen?: number;
+}
+
+function call() {
+  const made = canvas();
+  let on = true;
+  made.store.workspace.followPreview(() => on);
+  const { desk, decisions, documents } = made.store.workspace;
+  const presented: CanvasPresent[] = [];
+  made.store.workspace.subscribe((event: FolderEvent) => {
+    if (event.type === 'canvas.present') presented.push(event.data as unknown as CanvasPresent);
+  });
+  let requests = 0;
+  const put = (content: Partial<DecisionPut> = {}) =>
+    decisions.put(folder, { ...choice, ...content }, author).decision;
+  return {
+    ...made,
+    desk,
+    decisions,
+    documents,
+    presented,
+    put,
+    off: () => void (on = false),
+    brief: () => desk.brief(folder) as Reply,
+    list: (name?: string) => desk.list(folder, name) as Reply,
+    read: (id: string) => desk.read(folder, id) as Reply & Spoken,
+    answer: (id: string, input: object = {}) =>
+      desk.answer(folder, id, { request_id: `voice-${++requests}`, ...input }) as Reply,
+  };
+}
+
+test('the state names what waits by urgency, each with its number', () => {
+  const { put, brief } = call();
+  put({ key: 'later', question: 'Later one?' });
+  put({ key: 'due', question: 'Due one?', deadline: '2027-03-01T00:00:00.000Z' });
+  expect(brief().decisions).toMatchObject({
+    open: 2,
+    next: [
+      { question: 'Due one?', number: 2 },
+      { question: 'Later one?', number: 1 },
+    ],
+  });
+});
+
+test('with the preview off or nothing waiting the state says nothing', () => {
+  const { put, brief, off } = call();
+  expect(brief()).toEqual({});
+  put();
+  off();
+  expect(brief()).toEqual({});
+});
+
+test('listing shows the first on screen, and an answer shows the next', () => {
+  const { put, list, answer, presented, decisions } = call();
+  const first = put();
+  const second = put({ key: 'hotel', question: 'Which hotel?' });
+  expect(list().first).toMatchObject({ number: 1, question: choice.question });
+  expect(presented.at(-1)).toMatchObject({
+    action: 'focus',
+    screen: 'call',
+    ref: first.id,
+    reason: 'discussed',
+  });
+  const reply = answer('1', { option_ids: ['book'], text: 'yes, but only two nights' });
+  expect(reply).toMatchObject({ sent: { state: 'answered' }, open: 1, next: { number: 2 } });
+  expect(presented.at(-1)).toMatchObject({ ref: second.id });
+  expect(decisions.get(folder, first.id).answer).toMatchObject({
+    channel: 'voice',
+    option_ids: ['book'],
+    text: 'yes, but only two nights',
+  });
+  expect(answer(second.id, { option_ids: ['skip'] })).toMatchObject({ open: 0, next: null });
+});
+
+test('nothing is answered that the model never had or that changed since', () => {
+  const { put, brief, answer, decisions } = call();
+  const { id } = put();
+  expect(answer(id, { option_ids: ['book'] }).not_sent).toContain('had not read');
+  // Refused, it was given in full, so the next try stands.
+  put({ question: 'Do we book the larger stand?' });
+  expect(answer(id, { option_ids: ['book'] }).not_sent).toContain('has changed');
+  expect(decisions.get(folder, id).state).toBe('open');
+  brief();
+  expect(answer(id, { option_ids: ['book'] }).sent).toMatchObject({ state: 'answered' });
+});
+
+test('the state alone is enough to answer a choice and not enough for an approval', () => {
+  const { put, brief, answer, read, decisions } = call();
+  const plain = put();
+  const mail = put(approval);
+  brief();
+  expect(answer(plain.id, { option_ids: ['book'] }).sent).toBeDefined();
+  // The first answer already gave the next one in full.
+  expect(answer(mail.id, { option_ids: ['send'] }).sent).toMatchObject({ state: 'answered' });
+  expect(decisions.get(folder, mail.id).answer).toMatchObject({
+    shown_by: 'read_aloud',
+    shown_revision: 1,
+  });
+  const other = put({ ...approval, key: 'second' });
+  brief();
+  expect(answer(other.id, { option_ids: ['send'] }).not_sent).toContain('had not read');
+  expect(read(other.id).how_to_approve).toContain('Read the whole approval aloud');
+});
+
+test('a version that is open on a visible page needs no reading aloud', () => {
+  const { put, read, answer, desk, decisions } = call();
+  const { id } = put(approval);
+  desk.shown(folder, id, { revision: 1, visible: true });
+  expect(read(id).how_to_approve).toContain('open on the user');
+  desk.shown(folder, id, { revision: 1, visible: false });
+  expect(read(id).how_to_approve).toContain('Read the whole approval aloud');
+  desk.shown(folder, id, { revision: 1, visible: true });
+  answer(id, { option_ids: ['send'] });
+  expect(decisions.get(folder, id).answer).toMatchObject({ shown_by: 'screen' });
+  // A submitted approval is final: nothing takes it back by voice.
+  expect(answer(id, { option_ids: ['no'] }).not_sent).toContain('cannot be changed');
+});
+
+test('a name narrows what comes until all lifts it', () => {
+  const { put, list, brief, answer, now } = call();
+  const business = put({ deadline: new Date(now()).toISOString() });
+  put({ key: 'roof', question: 'Which roofer?', area: 'Private', topic: 'House' });
+  expect(list('Private')).toMatchObject({ only: 'Private', open: 1 });
+  expect(brief().decisions).toMatchObject({ open: 1 });
+  expect(list('Garden')).toMatchObject({
+    open: 0,
+    waiting_elsewhere: ['Business', 'Trade fair', 'Private', 'House'],
+  });
+  const done = answer(list().first!.id!, { option_ids: ['book'] });
+  expect(done).toMatchObject({
+    open: 0,
+    finished: 'Private',
+    due_elsewhere: [{ id: business.id }],
+  });
+  expect(list('all')).toMatchObject({ open: 1 });
+});
+
+test('a question back, later and words go to the sender', () => {
+  const { put, brief, answer, decisions } = call();
+  const asked = put();
+  const parked = put({ key: 'parked' });
+  brief();
+  answer(asked.id, { kind: 'question', text: 'Is power included?' });
+  expect(decisions.get(folder, asked.id).state).toBe('clarifying');
+  answer(parked.id, { kind: 'later', until: '2099-01-01T09:00:00+01:00' });
+  expect(decisions.get(folder, parked.id)).toMatchObject({
+    state: 'open',
+    snoozed_until: '2099-01-01T08:00:00.000Z',
+  });
+  expect(brief().decisions).toBeUndefined();
+});
+
+test('a repeated call answers once', () => {
+  const { put, brief, desk, decisions } = call();
+  const { id } = put();
+  brief();
+  const reply = { request_id: 'same', option_ids: ['book'] };
+  desk.answer(folder, id, reply);
+  desk.answer(folder, id, reply);
+  expect(decisions.entries(folder, {}, {}).entries).toHaveLength(1);
+});
+
+test('the decisions of a series share a number, which names the one that waits', () => {
+  const { put, read, brief, answer } = call();
+  const series = { key: 'plan', edition: '1', title: 'Plan' };
+  const first = put({ key: 'one', series });
+  const second = put({ key: 'two', question: 'And the second?', series });
+  brief();
+  answer(first.id, { option_ids: ['book'] });
+  expect(read('1')).toMatchObject({ id: second.id, number: 1 });
+});
+
+test('a sheet is read by number and marked seen', () => {
+  const { documents, read, answer, brief, presented } = call();
+  const { document } = documents.put(folder, { text: '# Morning\n\nQuiet day.' }, author);
+  expect(brief().sheets).toMatchObject({ open: 1 });
+  expect(read(String(document.number)).text).toContain('Quiet day.');
+  expect(presented.at(-1)).toMatchObject({ ref: document.id });
+  expect(answer(document.id)).toEqual({ seen: document.number! });
+  expect(brief()).toEqual({});
+});
+
+test('a number that names no decision is refused', () => {
+  const { run, text, read } = call();
+  run({ action: 'open', ref: text() }, user);
+  expect(() => read('1')).toThrow('No decision or sheet 1');
+  expect(() => read('dec_00000000000000000000000001')).toThrow('No decision or sheet');
+});

@@ -37,8 +37,14 @@ export class Decisions {
   topics(folder: string, name: string): DecisionTopic[] {
     return inUse(this.storage, folder, name);
   }
-  answer(folder: string, id: string, input: DecisionAnswer): Decision {
-    return answerDecision(this.storage, folder, id, input);
+  /** How the user answered: by hand on a screen or by voice. */
+  answer(
+    folder: string,
+    id: string,
+    input: DecisionAnswer,
+    channel: 'hand' | 'voice' = 'hand',
+  ): Decision {
+    return answerDecision(this.storage, folder, id, input, channel);
   }
   report(folder: string, id: string, input: DecisionReport, author: Author): Decision {
     return reportDecision(this.storage, folder, id, input, author);
