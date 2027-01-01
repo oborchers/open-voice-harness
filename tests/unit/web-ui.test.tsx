@@ -5948,7 +5948,7 @@ test('Advanced shows the canvas preview as off and saves the switch', async () =
       : Promise.resolve({ enabled });
   await settings(app);
   await click('Advanced');
-  expect(page()).toContain('there is nothing to see');
+  expect(page()).toContain('A page with what waits for your answer.');
   const checkbox = activePanel().querySelector<HTMLInputElement>('input[type=checkbox]')!;
   expect(checkbox.checked).toBe(false);
   await push(() => checkbox.click());

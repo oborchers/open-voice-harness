@@ -179,6 +179,14 @@ test('with the preview off a new artifact leaves the canvas empty, also after sw
   expect(await (await server.request('GET', '/v1/canvas')).json()).toMatchObject({ items: [] });
 });
 
+test('the canvas address is a page of the app only with the preview on', async () => {
+  const server = serve(workspace());
+  expect((await server.request('GET', '/canvas')).status).toBe(404);
+  await server.preview(true);
+  // Without a web build the app page answers 503, with one 200.
+  expect([200, 503]).toContain((await server.request('GET', '/canvas')).status);
+});
+
 test('the switch survives a restart in both positions', async () => {
   const options = workspace();
   const first = serve(options);

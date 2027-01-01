@@ -8,6 +8,7 @@ import type {
 import { ApiError, base, base64, failure, jsonResponse } from './api-http';
 import { capabilityApi, mcpSettingsApi, secretApi, voiceSettingsApi } from './api-settings';
 import { callControlApi, conversationReads, conversationSelectionApi } from './api-conversations';
+import { canvasApi } from './api-canvas';
 import type { Api } from './api-types';
 
 export { ApiError } from './api-http';
@@ -45,6 +46,7 @@ export function httpApi(
   }
   return {
     ...capabilityApi(fetch, json),
+    ...canvasApi(fetch, json),
     ...secretApi(fetch, json),
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),

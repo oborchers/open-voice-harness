@@ -1,5 +1,5 @@
 import { Mic, MicOff, PhoneOff, Play, Square, Volume2, VolumeX } from 'lucide-react';
-import type { ComponentProps, ElementType } from 'react';
+import type { ComponentProps, ElementType, ReactNode } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { CallElapsed, clockDuration, useElapsedSeconds } from './active-call';
 import type { DisplayedCall, useActiveCall } from './active-call';
@@ -38,7 +38,7 @@ type KeyProps = Omit<ComponentProps<'button'>, 'children'> & {
 };
 
 /** A large round key with a word under it. The word is hidden where there is no room. */
-function DockKey({ label, text, icon: Icon, tone, className, ...props }: KeyProps) {
+export function DockKey({ label, text, icon: Icon, tone, className, ...props }: KeyProps) {
   return (
     <button
       type="button"
@@ -183,7 +183,17 @@ function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
   );
 }
 
-function Controls({ model, ws, end }: { model: DockModel; ws: Workspace; end: () => void }) {
+function Controls({
+  model,
+  ws,
+  end,
+  extra,
+}: {
+  model: DockModel;
+  ws: Workspace;
+  end: () => void;
+  extra: ReactNode;
+}) {
   const { ending } = model;
   return (
     <div role="group" aria-label="Call controls" className="call-dock-keys">
@@ -197,6 +207,7 @@ function Controls({ model, ws, end }: { model: DockModel; ws: Workspace; end: ()
           disabled={!model.speaking}
           onClick={() => ws.call.stopPlayback()}
         />
+        {extra}
       </div>
       <DockKey
         label="End call"
@@ -220,11 +231,14 @@ export function CallDock({
   ws,
   env,
   requests,
+  extra,
 }: {
   model: DockModel;
   status: Reading;
   ws: Workspace;
   env: BrowserEnv;
+  /** A further key before End, for a view that needs one. */
+  extra?: ReactNode;
   /** Opens the requests that wait in the call's conversation, from a view that does not show them. */
   requests: { label: string; open: () => void } | undefined;
 }) {
@@ -248,7 +262,12 @@ export function CallDock({
             {requests && <Button onClick={requests.open}>{requests.label}</Button>}
           </p>
         )}
-        <Controls model={model} ws={ws} end={() => finishCall(call, status, ws, model.local)} />
+        <Controls
+          model={model}
+          ws={ws}
+          extra={extra}
+          end={() => finishCall(call, status, ws, model.local)}
+        />
       </div>
       {failed && (
         <p role="alert" className="call-dock-alert">

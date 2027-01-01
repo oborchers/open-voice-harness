@@ -11,8 +11,8 @@ export interface Waiting {
   open: () => void;
 }
 
-/** A question or approval of the conversation in view, which the sheet covers. */
-function requestInView(ws: Workspace, panels: Panels): Waiting | undefined {
+/** A question or approval of the conversation in view, which a covering view hides. */
+export function requestInView(ws: Workspace, panels: Panels): Waiting | undefined {
   const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
   if (!first) return undefined;
   return {

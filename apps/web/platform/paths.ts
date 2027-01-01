@@ -1,8 +1,20 @@
 import { parseId } from '@ovh/core/contracts';
 
 /** Settings pages cover the working view; they have their own addresses. */
-export function isSettingsPath(path: string): boolean {
+function isSettingsPath(path: string): boolean {
   return path === '/settings' || path.startsWith('/settings/');
+}
+
+export const canvasPath = '/canvas';
+
+/** The canvas lists what waits for the user. Like settings it has its own address. */
+export function isCanvasPath(path: string): boolean {
+  return path === canvasPath;
+}
+
+/** Views that lie over the working view, which stays as it was underneath. */
+export function coversWorkingView(path: string): boolean {
+  return isSettingsPath(path) || isCanvasPath(path);
 }
 
 /** The address of one conversation. It carries only its public ID. */
@@ -30,8 +42,8 @@ export function isConversationId(id: string): boolean {
   }
 }
 
-/** Sign-in may return to settings or to one well-formed conversation. */
+/** Sign-in may return to settings, to the canvas or to one well-formed conversation. */
 export function returnsAfterSignIn(path: string): boolean {
   const id = conversationAt(path);
-  return isSettingsPath(path) || (id !== undefined && isConversationId(id));
+  return coversWorkingView(path) || (id !== undefined && isConversationId(id));
 }

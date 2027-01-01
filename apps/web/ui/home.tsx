@@ -14,13 +14,15 @@ interface HomeProps {
   /** A call already runs, possibly behind this view. */
   busy: boolean;
   start: () => void;
+  /** The canvas lies over the page and holds the one input row. */
+  covered: boolean;
   input: Pick<
     ComposerProps,
     'draft' | 'sendGuard' | 'asked' | 'touch' | 'later' | 'livePreferences' | 'actions'
   >;
 }
 
-export function Home({ auth, notice, connecting, busy, start, input }: HomeProps) {
+export function Home({ auth, notice, connecting, busy, start, input, covered }: HomeProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-5">
       <div className="my-auto flex w-full max-w-xl flex-col items-center py-8 text-center sm:py-12">
@@ -43,9 +45,11 @@ export function Home({ auth, notice, connecting, busy, start, input }: HomeProps
             </Button>
           )}
         </div>
-        <div className="sticky bottom-0 z-10 mt-6 w-full bg-bg">
-          <Composer {...input} bare start={start} busy={busy || connecting} inCall={false} />
-        </div>
+        {!covered && (
+          <div className="sticky bottom-0 z-10 mt-6 w-full bg-bg">
+            <Composer {...input} bare start={start} busy={busy || connecting} inCall={false} />
+          </div>
+        )}
         {auth === 'signed-out' && (
           <a
             href="/auth/login"

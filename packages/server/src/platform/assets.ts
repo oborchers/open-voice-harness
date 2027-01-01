@@ -24,6 +24,7 @@ async function compressedAsset(request: Request, name: string, directory: URL) {
 async function requestedAsset(path: string, directory: URL) {
   const view =
     path === '/' ||
+    path === '/canvas' ||
     /^\/settings(\/[a-z-]+)?$/.test(path) ||
     /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
   const versioned = /^\/assets\/([a-f0-9]{64})\/(.+)$/.exec(path);

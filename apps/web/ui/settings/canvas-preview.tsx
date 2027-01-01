@@ -39,8 +39,8 @@ export function CanvasPreviewSetting({
             Canvas preview
           </label>
           <p id="canvas-preview-detail" className="text-sm text-muted">
-            The canvas is not built yet, so there is nothing to see. This setting applies to
-            everyone using this server.
+            A page with what waits for your answer. OVH opens it when you start the app. This
+            setting applies to everyone using this server.
           </p>
           {save.notice && (
             <p

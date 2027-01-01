@@ -241,6 +241,19 @@ test('a request_id of another command is refused alike by every way', async () =
   }
 });
 
+test('a fault that is no refusal stays a fault over MCP', () => {
+  const broken = {
+    folder,
+    canvas: {
+      run: () => {
+        throw new Error('disk full');
+      },
+    } as unknown as ReturnType<typeof canvasDesk>['canvas'],
+  };
+  const params = { name: 'canvas', arguments: { action: 'list' } };
+  expect(() => callCanvasTool(broken, params, { author: sender, key: '' })).toThrow('disk full');
+});
+
 test('REST and MCP take the command schema that the core takes', () => {
   const [tool] = canvasTools;
   const { properties } = schema.$defs.CanvasCommand;

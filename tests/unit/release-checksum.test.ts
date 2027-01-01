@@ -30,6 +30,7 @@ const leftOut = {
     'packages/server/src/ingress/hearing-capture.ts',
   ],
   'the HTTP client of the app, of which a call uses the error type': [
+    'apps/web/platform/api-canvas.ts',
     'apps/web/platform/api-conversations.ts',
     'apps/web/platform/api-http.ts',
     'apps/web/platform/api-settings.ts',
