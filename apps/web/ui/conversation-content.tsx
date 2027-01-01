@@ -161,6 +161,21 @@ export function Content(props: ContentProps & MessageInput) {
   return <ConversationContent {...props} />;
 }
 
+/** Stops the typed reply that runs in the conversation in view, if one does. */
+export function useStopMessage({ api }: Ports, { viewed, currentTyped }: Workspace) {
+  const [stopError, setStopError] = useState<string>();
+  const stopMessage =
+    viewed && currentTyped
+      ? () => {
+          setStopError(undefined);
+          void api.cancelMessage(viewed, currentTyped.id).catch(() => {
+            setStopError('The message could not be stopped. Try again.');
+          });
+        }
+      : undefined;
+  return { stopError, stopMessage };
+}
+
 function ConversationContent({
   ws,
   panels,
@@ -174,16 +189,9 @@ function ConversationContent({
   textCovered,
   covered,
 }: ContentProps & MessageInput) {
-  const { state, call, viewed, currentTyped } = ws;
+  const { state, call, viewed } = ws;
   const { here, writable } = callInView(ws, activeConversation);
-  const [stopError, setStopError] = useState<string>();
-  const stopMessage = () => {
-    if (!viewed || !currentTyped) return;
-    setStopError(undefined);
-    void ports.api.cancelMessage(viewed, currentTyped.id).catch(() => {
-      setStopError('The message could not be stopped. Try again.');
-    });
-  };
+  const { stopError, stopMessage } = useStopMessage(ports, ws);
   if (setupPanel) return setupPanel;
   const warning = <CallWarning state={state} keepCall={call.keepCall} />;
   if (!viewed)
@@ -229,7 +237,7 @@ function ConversationContent({
           <Composer
             {...input}
             inCall={here}
-            {...(currentTyped ? { stopMessage } : {})}
+            {...(stopMessage ? { stopMessage } : {})}
             {...(!activeConversation ? { start: () => ws.resume(viewed) } : {})}
           />
         )}

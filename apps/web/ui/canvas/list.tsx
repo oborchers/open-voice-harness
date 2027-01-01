@@ -78,9 +78,7 @@ export function DecisionList({ lists, failed, retry, ...pick }: ListProps): Reac
       {failed && (
         <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
           The questions could not be loaded.
-          <Button size="sm" onClick={retry}>
-            Try again
-          </Button>
+          <Button onClick={retry}>Try again</Button>
         </p>
       )}
       {!lists && !failed && <Skeleton className="m-4 h-12 w-2/3" />}

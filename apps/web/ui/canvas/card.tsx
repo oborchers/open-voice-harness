@@ -60,6 +60,7 @@ export function Card({
   series,
   now,
   inCall,
+  drawn,
   heading,
   open,
 }: {
@@ -68,6 +69,7 @@ export function Card({
   series: Series;
   now: number;
   inCall: boolean;
+  drawn: (id: string) => void;
   heading: Ref<HTMLHeadingElement>;
   open: (id: string) => (() => void) | undefined;
 }) {
@@ -81,7 +83,7 @@ export function Card({
       <Standing decision={decision} now={now} />
       {context && <Markdown text={context} />}
       {approval && <Approval approval={approval} />}
-      <Refs ports={ports} refs={referenced(decision.content)} inCall={inCall} open={open} />
+      <Refs refs={referenced(decision.content)} {...{ ports, inCall, drawn, open }} />
       {recommendation && (
         <p className="text-base break-words">
           <span className="font-semibold">Recommended:</span> {recommendation}

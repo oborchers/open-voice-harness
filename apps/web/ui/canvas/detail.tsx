@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Controls } from './answers';
@@ -39,7 +39,12 @@ function useShownVersion(ports: Ports, decision: Shown) {
   const [held, setHeld] = useState(decision);
   // When this version was first on a visible page with all it points to. An approval names it.
   const [seen, setSeen] = useState<{ revision: number; at: string }>();
-  const ready = useReferencesReady(ports, referenced(held.content));
+  const [drawn, setDrawn] = useState<ReadonlySet<string>>(new Set<string>());
+  const draw = useCallback(
+    (id: string) => setDrawn((all) => (all.has(id) ? all : new Set([...all, id]))),
+    [],
+  );
+  const ready = useReferencesReady(ports, referenced(held.content), drawn);
   useEffect(() => {
     const see = () => {
       if (!ready || !env.pageVisible()) return;
@@ -57,6 +62,7 @@ function useShownVersion(ports: Ports, decision: Shown) {
   const { revision, content, fingerprint } = held;
   return {
     newer,
+    draw,
     seenAt: seen?.revision === revision ? seen.at : undefined,
     shown: newer
       ? { ...decision, revision, content, ...(fingerprint ? { fingerprint } : {}) }
@@ -86,9 +92,7 @@ function Delivery({ answers, id, taken }: { answers: Answers; id: string; taken:
         {outgoing?.lost && (
           <p className="flex flex-wrap items-center gap-2 font-medium text-warn">
             Not received yet
-            <Button size="sm" onClick={retry}>
-              Try again
-            </Button>
+            <Button onClick={retry}>Try again</Button>
           </p>
         )}
       </div>
@@ -144,9 +148,7 @@ function Keys(props: DetailProps & ReturnType<typeof useShownVersion>) {
             className="flex flex-wrap items-center gap-2 text-sm font-medium text-warn"
           >
             The question changed.
-            <Button size="sm" onClick={showNew}>
-              Show the new version
-            </Button>
+            <Button onClick={showNew}>Show the new version</Button>
           </p>
         )}
         <Delivery answers={answers} id={id} taken={() => answered(id, order)} />
@@ -202,6 +204,7 @@ export function Detail(props: DetailProps) {
             series={inSeries(all, decision)}
             now={now}
             inCall={inCall}
+            drawn={version.draw}
             heading={heading}
             open={open}
           />

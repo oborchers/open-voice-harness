@@ -2,7 +2,7 @@ import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import type { Artifact, FolderEvent } from '@ovh/core/contracts';
 import { decision, decisionId } from './web-canvas-fixtures';
-import { fakes, permission, record, task } from './web-fakes';
+import { conversationId, fakes, permission, record, session, task } from './web-fakes';
 import type { Fakes } from './web-fakes';
 
 afterAll(unregisterDom);
@@ -239,7 +239,36 @@ test('an approval names its account and subject, and a referenced page is shown'
   expect(text()).toContain('SubjectSpring sale');
   expect(text()).toContain('RecipientsNot stated');
   expect(text()).toContain('AttachmentsNot stated');
-  expect(document.querySelector('section[aria-label="Poster"] iframe')).not.toBeNull();
+  const page = document.querySelector('section[aria-label="Poster"] iframe')!;
+  // The approval waits until the page itself is on screen.
+  await act(async () => {
+    page.dispatchEvent(new Event('load'));
+    await Promise.resolve();
+  });
+  await settle();
+  expect(button('AFirst').disabled).toBe(false);
+});
+
+test('a typed reply can be stopped from the canvas', async () => {
+  const value = app();
+  await render(value);
+  await click('Conversations');
+  await click('Show conversations');
+  await click('Import test');
+  await click('Show conversations');
+  await click('Canvas');
+  await click('Write a message');
+  await act(async () => {
+    const data = { id: 'msg_1', state: 'running', conversationId: conversationId(1) };
+    const event = { type: 'conversation.message', sessionId: session(1), data };
+    value.events().event(event as never);
+    await Promise.resolve();
+  });
+  await settle();
+  expect(has('Stop message')).toBe(true);
+  value.fail.add('cancel message 1 msg_1');
+  await click('Stop message');
+  expect(text()).toContain('The message could not be stopped. Try again.');
 });
 
 test('a waiting approval of the conversation stays in sight and leads back to it', async () => {

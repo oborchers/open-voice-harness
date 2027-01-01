@@ -6,7 +6,7 @@ import { CanvasView } from './canvas/canvas-view';
 import type { Answers } from './canvas/use-decisions';
 import { Composer } from './composer';
 import { ConnectionLine } from './connection-line';
-import { CallWarning, callInView, type MessageInput } from './conversation-content';
+import { CallWarning, callInView, useStopMessage, type MessageInput } from './conversation-content';
 import type { Ports } from './hooks';
 import type { useCallDock } from './use-call-dock';
 import type { Workspace } from './workspace';
@@ -24,7 +24,10 @@ export interface CanvasScreenProps {
 }
 
 /** The input row of the conversation in view, and the way to start a call with it. */
-function useBar({ ws, message, callView, leave }: CanvasScreenProps) {
+function useBar(
+  { ws, message, callView, leave }: CanvasScreenProps,
+  stopMessage: (() => void) | undefined,
+) {
   const { here, writable } = callInView(ws, callView.activeConversation);
   const { viewed, currentTyped } = ws;
   const idle = !callView.activeConversation && !ws.calling;
@@ -38,7 +41,13 @@ function useBar({ ws, message, callView, leave }: CanvasScreenProps) {
     },
   }));
   const composer = writable ? (
-    <Composer {...message.input} actions={actions} inCall={here} {...(start ? { start } : {})} />
+    <Composer
+      {...message.input}
+      actions={actions}
+      inCall={here}
+      {...(stopMessage ? { stopMessage } : {})}
+      {...(start ? { start } : {})}
+    />
   ) : null;
   return {
     dock: callView.dockWith,
@@ -48,10 +57,21 @@ function useBar({ ws, message, callView, leave }: CanvasScreenProps) {
 }
 
 /** What must not wait stays in sight: the connection, the call and an open request. */
-function CanvasStatus({ ws, panels, callView, leave }: CanvasScreenProps) {
+function CanvasStatus({
+  ws,
+  panels,
+  callView,
+  leave,
+  stopError,
+}: CanvasScreenProps & { stopError: string | undefined }) {
   const request = requestInView(ws, panels);
   return (
     <>
+      {stopError && (
+        <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
+          {stopError}
+        </p>
+      )}
       <ConnectionLine ws={ws} />
       {callView.notice}
       <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
@@ -75,7 +95,8 @@ function CanvasStatus({ ws, panels, callView, leave }: CanvasScreenProps) {
 /** The canvas with everything it shares with the conversation underneath. */
 export function CanvasScreen(props: CanvasScreenProps) {
   const { ports, ws, panels, answers, signedIn, callView, leave } = props;
-  const bar = useBar(props);
+  const { stopError, stopMessage } = useStopMessage(ports, ws);
+  const bar = useBar(props, stopMessage);
   return (
     <CanvasView
       ports={ports}
@@ -84,7 +105,7 @@ export function CanvasScreen(props: CanvasScreenProps) {
       signedIn={signedIn}
       inCall={ws.calling}
       leave={leave}
-      status={<CanvasStatus {...props} />}
+      status={<CanvasStatus {...props} stopError={stopError} />}
       bar={bar}
       callBar={callView.sheet.callBar}
     />
