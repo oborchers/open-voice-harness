@@ -74,7 +74,7 @@ export function Card({
   return (
     <div className="flex flex-col gap-3">
       <Facts decision={decision} series={series} now={now} />
-      <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold break-words outline-none">
+      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold break-words outline-none">
         {question}
       </h2>
       <Standing decision={decision} now={now} />

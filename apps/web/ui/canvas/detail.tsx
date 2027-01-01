@@ -170,7 +170,10 @@ export function Detail(props: DetailProps) {
   const open = (id: string) =>
     all.some((other) => other.id === id) ? () => choose(id) : undefined;
   return (
-    <section aria-label="Question" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section
+      aria-label="Question"
+      className={`flex min-h-0 min-w-0 flex-1 flex-col ${back ? 'pb-[env(safe-area-inset-bottom)]' : ''}`}
+    >
       {back && (
         <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 px-2">
           <Button variant="ghost" size="sm" className="h-11 px-2" onClick={back}>
