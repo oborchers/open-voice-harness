@@ -30924,6 +30924,13 @@
               "$ref": "#/components/schemas/ApprovalAttachment"
             },
             "description": "Every attached file. Omit if there is none."
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionDetail"
+            },
+            "description": "Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none."
           }
         },
         "required": [
@@ -30994,6 +31001,10 @@
           "recommendation": {
             "type": "string",
             "description": "What you recommend and why. Omit without one."
+          },
+          "recommended": {
+            "type": "string",
+            "description": "The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option."
           },
           "refs": {
             "type": "array",

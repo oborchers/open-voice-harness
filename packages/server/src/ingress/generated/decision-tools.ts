@@ -139,6 +139,11 @@ export const decisionTools = [
           type: 'string',
           description: 'What you recommend and why. Omit without one.',
         },
+        recommended: {
+          type: 'string',
+          description:
+            'The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option.',
+        },
         refs: {
           type: 'array',
           items: {
@@ -239,6 +244,23 @@ export const decisionTools = [
                 required: ['name', 'sha256'],
               },
               description: 'Every attached file. Omit if there is none.',
+            },
+            details: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  label: {
+                    type: 'string',
+                    description: 'What the value is, such as Amount, IBAN or Time.',
+                  },
+                  value: { type: 'string', description: 'The value as it is used.' },
+                },
+                required: ['label', 'value'],
+              },
+              description:
+                'Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none.',
             },
           },
           required: ['action', 'text'],

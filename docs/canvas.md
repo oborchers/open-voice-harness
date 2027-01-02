@@ -103,7 +103,7 @@ curl -sS http://127.0.0.1:4766/v1/decisions \
   -d '{"key":"kitchen/tiles","form":"choice","question":"Which floor tiles do we order?",
        "topic":"Kitchen renovation","sender":"website",
        "options":[{"id":"A","label":"Grey"},{"id":"B","label":"White","detail":"Two weeks longer"}],
-       "recommendation":"A, because it is in stock."}'
+       "recommendation":"A, because it is in stock.","recommended":"A"}'
 ```
 
 Over MCP, `decision_put` takes the same object as its arguments.
@@ -112,8 +112,12 @@ Over MCP, `decision_put` takes the same object as its arguments.
 Business or Private. You sort both yourself and reuse the names in the reply. A change of either asks
 for no new answer.
 
+`recommendation` says in words what you would do and why. `recommended` names that one option by its
+ID. The screen fills only this button, and never one of an approval. It reads nothing from the words.
+
 `key` is your stable name. The same key changes the same decision. A change of the question, its
-context, details, options, fields, recommendation, references, approval or `needs_confirmation` raises
+context, details, options, fields, recommendation, `recommended`, references, approval or
+`needs_confirmation` raises
 `revision`, opens the decision and asks for a new answer. A change of anything else, such as the
 topic or `source_revision`, is stored without that. Identical content changes nothing, unless the
 decision was closed: then the same key asks again.
@@ -241,8 +245,35 @@ names a time. A `deadline` closes nothing.
 
 ### Approvals
 
-An approval covers everything in `approval`: `action`, `account`, `recipients`, `subject`, `text` and
-`attachments`. OVH builds a `fingerprint` over them and over the versions of the artifacts that
+An approval covers everything in `approval`: `action`, `account`, `recipients`, `subject`, `text`,
+`attachments` and `details`. `details` holds further facts as `label` and `value`, shown
+in your order. A payment, for example:
+
+```json
+{
+  "key": "invoices/4711",
+  "form": "approval",
+  "question": "Pay the invoice of the tile supplier?",
+  "options": [
+    { "id": "A", "label": "Pay it" },
+    { "id": "B", "label": "Do not pay" }
+  ],
+  "approval": {
+    "action": "Send this transfer",
+    "account": "Household account",
+    "recipients": ["Example Tiles GmbH"],
+    "details": [
+      { "label": "Amount", "value": "120.00 EUR" },
+      { "label": "IBAN", "value": "DE00 0000 0000 0000 0000 00" },
+      { "label": "Date", "value": "Friday, 8 January 2027" }
+    ],
+    "text": "Invoice 4711, floor tiles"
+  }
+}
+```
+
+The card shows only what you state and names a missing `account`, `recipients` or `attachments` in
+one line. OVH builds a `fingerprint` over them and over the versions of the artifacts that
 `approval.text` or `refs` name. Every `answer` names the fingerprint that was shown, also a no, and
 the entry returns it with the `revision`. Act only when both still match the decision: any change
 needs a new approval. When a named artifact changed after an approval, put the same decision again:
@@ -262,8 +293,8 @@ with words:
 ```
 
 The answer `{"option_ids": ["change"], "text": "change: shorter"}` asks for a shorter text: change
-`approval` and put it again. The `fingerprint` does not cover `details`, so put into `approval` what
-the user approves. Without a mark, you decide which of your options means yes, as before.
+`approval` and put it again. The `fingerprint` does not cover the question's own `details`, only `approval` with its
+`approval.details`, so put into `approval` what the user approves. Without a mark, you decide which of your options means yes, as before.
 
 Every `answer` on an approval also says how the user knew the content, and the entry returns it:
 `shown_by` (`screen` or `read_aloud`), `shown_revision` (equal to `revision`) and `shown_at`. The
@@ -359,5 +390,6 @@ stands when they read, so the text does not copy questions.
 one: a sender sees there whether the user has finished it. `document_read` takes the same, or an
 `id`. The event `document.changed` says to read again.
 
-On `/canvas` every current document stands under "To read". The user opens one and presses "Seen",
+On `/canvas` every current document is a card of the same stack as the decisions, after them, and
+the full list shows it under "To read". The user presses "Seen",
 which finishes it.

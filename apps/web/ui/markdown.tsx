@@ -40,11 +40,25 @@ function ScrollTable({ node: _node, ...props }: ComponentProps<'table'> & ExtraP
     </div>
   );
 }
+/** The words of a node, as far as a cell needs to know how long it is. */
+const words = (node: ExtraProps['node'] | { type: string; value?: string }): number => {
+  if (!node) return 0;
+  if ('children' in node)
+    return node.children.reduce((sum, child) => sum + words(child as never), 0);
+  return 'value' in node ? String(node.value).length : 0;
+};
+/** A short cell is marked, so that a place can keep "1.900 €" in one line. */
+const cell = (Tag: 'td' | 'th') =>
+  function Cell({ node, ...props }: ComponentProps<'td'> & ExtraProps) {
+    return <Tag {...props} className={words(node) <= 12 ? 'cell-short' : undefined} />;
+  };
 export const markdownComponents = {
   a: SafeLink,
   img: NoImage,
   pre: DiagramOrCode,
   table: ScrollTable,
+  td: cell('td'),
+  th: cell('th'),
 };
 
 /** Shows an image of this conversation by its file ID. Any other address stays its description. */

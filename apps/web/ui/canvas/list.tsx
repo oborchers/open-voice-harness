@@ -1,8 +1,6 @@
 import type { Decision } from '@ovh/core/contracts';
 import type { ReactNode } from 'react';
-import { Button } from '../button';
 import { cn } from '../cn';
-import { Skeleton } from '../skeleton';
 import { needsAnswer, overdue, senderName, stamp, standing } from './model';
 import type { Lists, Row } from './model';
 
@@ -20,26 +18,20 @@ function meta({ members }: Row, now: number): { text: string; late: boolean } {
 }
 
 interface Picking {
-  selected: string | undefined;
   choose: (decision: Decision) => void;
   now: number;
 }
 
-function Rows({ rows, selected, choose, now }: Picking & { rows: Row[] }) {
+function Rows({ rows, choose, now }: Picking & { rows: Row[] }) {
   return (
     <ul>
       {rows.map((row) => {
-        const current = row.members.some(({ id }) => id === selected);
         const line = meta(row, now);
         return (
           <li key={row.key} className="border-b border-line">
             <button
               type="button"
-              aria-current={current || undefined}
-              className={cn(
-                'flex min-h-[60px] w-full cursor-pointer flex-col justify-center px-4 py-2 text-left hover:bg-soft',
-                current && 'bg-soft',
-              )}
+              className="flex min-h-[60px] w-full cursor-pointer flex-col justify-center px-4 py-2 text-left hover:bg-soft"
               onClick={() => choose(row.members[0]!)}
             >
               <span className="line-clamp-2 text-base break-words">{row.title}</span>
@@ -58,7 +50,7 @@ function Rows({ rows, selected, choose, now }: Picking & { rows: Row[] }) {
 function Folded({ title, rows, ...pick }: Picking & { title: string; rows: Row[] }) {
   if (!rows.length) return null;
   return (
-    <details open={rows.some((row) => row.members.some(({ id }) => id === pick.selected))}>
+    <details>
       <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-semibold text-muted">
         {title} ({rows.length})
       </summary>
@@ -68,33 +60,21 @@ function Folded({ title, rows, ...pick }: Picking & { title: string; rows: Row[]
 }
 
 export interface ListProps extends Picking {
-  lists: Lists | undefined;
-  failed: boolean;
-  retry: () => void;
+  lists: Lists;
 }
 
-export function DecisionList({ lists, failed, retry, ...pick }: ListProps): ReactNode {
+export function DecisionList({ lists, ...pick }: ListProps): ReactNode {
   return (
-    <nav aria-label="Questions" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {failed && (
-        <p role="alert" className="flex items-center gap-2 px-4 py-2 text-sm text-warn">
-          The questions could not be loaded.
-          <Button onClick={retry}>Try again</Button>
-        </p>
+    <nav aria-label="Questions">
+      <h2 className="px-4 py-2 text-sm font-semibold text-muted">To decide</h2>
+      {lists.toDecide.length ? (
+        <Rows rows={lists.toDecide} {...pick} />
+      ) : (
+        <p className="px-4 py-2 text-base">Nothing to decide.</p>
       )}
-      {!lists && !failed && <Skeleton className="m-4 h-12 w-2/3" />}
-      {lists && (
-        <>
-          <h2 className="px-4 py-2 text-sm font-semibold text-muted">To decide</h2>
-          {lists.toDecide.length ? (
-            <Rows rows={lists.toDecide} {...pick} />
-          ) : (
-            <p className="px-4 py-2 text-base">Nothing to decide.</p>
-          )}
-          <Folded title="Later" rows={lists.later} {...pick} />
-          <Folded title="Sent" rows={lists.sent} {...pick} />
-        </>
-      )}
+      <Folded title="Asked back" rows={lists.asked} {...pick} />
+      <Folded title="Later" rows={lists.later} {...pick} />
+      <Folded title="Sent" rows={lists.sent} {...pick} />
     </nav>
   );
 }
