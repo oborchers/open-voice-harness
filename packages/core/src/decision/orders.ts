@@ -21,7 +21,7 @@ export interface Orderer {
   user: boolean;
 }
 /** A thing of an order as the canvas names it. */
-export type OrderedThing = Pick<OrderItem, 'ref' | 'kind' | 'title' | 'number'>;
+type OrderedThing = Pick<OrderItem, 'ref' | 'kind' | 'title' | 'number'>;
 export interface OrderRequest {
   to: string;
   text: string;
@@ -39,10 +39,14 @@ const reports: Partial<Record<DecisionReport['kind'], { to: OrderState; from: Or
 };
 
 const view = ({ id, state, createdAt, updatedAt, value }: OrderRow, hint?: string): Order => {
-  const { principal: _, ...content } = value;
+  const { by, to, text, items, note } = value;
   return {
     id,
-    ...content,
+    by,
+    to,
+    text,
+    items,
+    ...(note && { note }),
     state,
     created_at: createdAt,
     updated_at: updatedAt,

@@ -4,7 +4,7 @@ import type { DecisionEntry } from '@ovh/core/contracts';
 import { canvas, user } from './canvas-helper';
 
 const folder = '/project';
-const agentOs = 'agent-os';
+const bridge = 'bridge';
 const other = 'other';
 
 /** A canvas with one text, and the reader and recipient lists of two credentials. */
@@ -47,13 +47,13 @@ function home() {
 
 test('an order reaches the credential that lists the name, with the exact words', () => {
   const { send, log, lists, sent } = home();
-  lists(agentOs, 'website-main');
+  lists(bridge, 'website-main');
   const { order } = send('website-main');
   expect(order).toMatchObject({ to: 'website-main', by: 'user', state: 'sent' });
   expect(order).not.toHaveProperty('hint');
   expect(sent()).toMatchObject({ order: order!.id, to: 'website-main', state: 'sent' });
   expect(log(other).entries).toEqual([]);
-  const { entries, after } = log(agentOs);
+  const { entries, after } = log(bridge);
   expect(entries).toMatchObject([
     {
       kind: 'order',
@@ -69,32 +69,32 @@ test('an order reaches the credential that lists the name, with the exact words'
   expect(entries[0]).not.toHaveProperty('principals');
   expect(entries[0]).not.toHaveProperty('decision_id');
   expect(sent()!.state).toBe('picked_up');
-  expect(log(agentOs, after).entries).toEqual([]);
+  expect(log(bridge, after).entries).toEqual([]);
 });
 
 test('only a confirmation means that it arrived, and a result may follow', () => {
   const { send, log, report, lists, sent } = home();
-  lists(agentOs, 'website-main');
+  lists(bridge, 'website-main');
   send('website-main');
-  const entry = log(agentOs).entries[0]!;
-  expect(report(agentOs, entry, 'confirmed').state).toBe('arrived');
-  expect(report(agentOs, entry, 'confirmed').state).toBe('arrived');
-  expect(report(agentOs, entry, 'done', { text: 'Done in the new draft' })).toMatchObject({
+  const entry = log(bridge).entries[0]!;
+  expect(report(bridge, entry, 'confirmed').state).toBe('arrived');
+  expect(report(bridge, entry, 'confirmed').state).toBe('arrived');
+  expect(report(bridge, entry, 'done', { text: 'Done in the new draft' })).toMatchObject({
     state: 'done',
     note: 'Done in the new draft',
   });
   expect(sent()).toMatchObject({ state: 'done', note: 'Done in the new draft' });
-  expect(() => report(agentOs, entry, 'failed')).toThrow('does not fit');
-  expect(log(agentOs, entry.seq).entries.map(({ kind }) => kind)).toEqual(['confirmed', 'done']);
+  expect(() => report(bridge, entry, 'failed')).toThrow('does not fit');
+  expect(log(bridge, entry.seq).entries.map(({ kind }) => kind)).toEqual(['confirmed', 'done']);
 });
 
 test('a report needs the recipient, the seq of the order and a kind that fits an order', () => {
   const { send, log, report, lists, decisions } = home();
-  lists(agentOs, 'website-main');
+  lists(bridge, 'website-main');
   send('website-main');
-  const entry = log(agentOs).entries[0]!;
+  const entry = log(bridge).entries[0]!;
   expect(() => report(other, entry, 'confirmed')).toThrow('Order not found');
-  expect(() => report(agentOs, { ...entry, seq: entry.seq + 1 }, 'confirmed')).toThrow(
+  expect(() => report(bridge, { ...entry, seq: entry.seq + 1 }, 'confirmed')).toThrow(
     'Name the seq of the order',
   );
   expect(() =>
@@ -102,19 +102,19 @@ test('a report needs the recipient, the seq of the order and a kind that fits an
       folder,
       entry.id!,
       { kind: 'reply', entry: entry.seq, revision: 1 },
-      agentOs,
+      bridge,
     ),
   ).toThrow('An order takes confirmed, done or failed');
   const retried = { request_id: 'once' };
-  expect(report(agentOs, entry, 'failed', retried).state).toBe('failed');
-  expect(report(agentOs, entry, 'failed', retried).state).toBe('failed');
+  expect(report(bridge, entry, 'failed', retried).state).toBe('failed');
+  expect(report(bridge, entry, 'failed', retried).state).toBe('failed');
 });
 
 test('an unknown name gets a hint and the order waits until someone reports it', () => {
   const { send, log, lists, sent } = home();
   const first = send('website-main');
   expect(first.order!.hint).toContain('website-main');
-  expect(log(agentOs).entries).toEqual([]);
+  expect(log(bridge).entries).toEqual([]);
   // The recipient has read past other entries, and still gets it once it reports the name.
   lists(other, 'notes-main');
   send('notes-main');
@@ -132,17 +132,17 @@ test('without a list the sender that answers to the name gets it, also when it a
     decisions.put(
       folder,
       { key: reply_to, question: 'Which one?', sender: 'Website', reply_to },
-      { principal: agentOs, name: agentOs },
+      { principal: bridge, name: bridge },
     );
   send('shop-main');
   ask('website-main');
   send('website-main');
   send('Website');
-  expect(log(agentOs).entries.map(({ to }) => to)).toEqual(['website-main', 'Website']);
-  expect(log(agentOs, 0, 'website-main').entries.map(({ to }) => to)).toEqual(['website-main']);
-  const cursor = log(agentOs).after;
+  expect(log(bridge).entries.map(({ to }) => to)).toEqual(['website-main', 'Website']);
+  expect(log(bridge, 0, 'website-main').entries.map(({ to }) => to)).toEqual(['website-main']);
+  const cursor = log(bridge).after;
   ask('shop-main');
-  expect(log(agentOs, cursor).entries.map(({ to }) => to)).toEqual(['shop-main']);
+  expect(log(bridge, cursor).entries.map(({ to }) => to)).toEqual(['shop-main']);
 });
 
 test('a listed name goes before a sender that answers to it', () => {
@@ -152,36 +152,36 @@ test('a listed name goes before a sender that answers to it', () => {
     { key: 'a', question: 'Which one?', sender: 'website-main' },
     { principal: other, name: other },
   );
-  lists(agentOs, 'website-main');
+  lists(bridge, 'website-main');
   send('website-main');
   expect(log(other).entries.filter(({ kind }) => kind === 'order')).toEqual([]);
-  expect(log(agentOs).entries).toHaveLength(1);
+  expect(log(bridge).entries).toHaveLength(1);
 });
 
 test('an order can be taken back until the recipient has fetched it', () => {
   const { send, log, lists, board, sent } = home();
-  lists(agentOs, 'website-main');
+  lists(bridge, 'website-main');
   const withdraw = (order: string, by = user) =>
     board.run(folder, by, { action: 'withdraw', order: order as never });
   const first = send('website-main').order!;
   expect(() => withdraw(first.id, { principal: other, user: false })).toThrow('Order not found');
   expect(withdraw(first.id).order!.state).toBe('withdrawn');
   expect(withdraw(first.id).order!.state).toBe('withdrawn');
-  expect(log(agentOs).entries).toEqual([]);
+  expect(log(bridge).entries).toEqual([]);
   expect(sent()).toBeUndefined();
   const second = send('website-main').order!;
-  log(agentOs);
+  log(bridge);
   expect(() => withdraw(second.id)).toThrow('already has the order');
 });
 
 test('an order of a sender is marked as its own, and the sender reads what became of it', () => {
   const { send, log, report, lists, board } = home();
-  lists(agentOs, 'website-main');
+  lists(bridge, 'website-main');
   const giver = { principal: other, user: false };
   const { order } = send('website-main', giver);
   expect(order!.by).toBe(other);
-  const entry = log(agentOs).entries[0]!;
-  report(agentOs, entry, 'done');
+  const entry = log(bridge).entries[0]!;
+  report(bridge, entry, 'done');
   expect(log(other).entries.map(({ kind, id }) => [kind, id])).toEqual([['done', order!.id]]);
   const again = send('website-main', giver).order!;
   expect(board.run(folder, giver, { action: 'withdraw', order: again.id }).order!.state).toBe(
@@ -208,7 +208,7 @@ test('the list names every recipient once, listed ones by area, then other sende
     { key: 'a', question: 'Which one?', sender: 'Desk', reply_to: 'desk-main' },
     { principal: other, name: other },
   );
-  decisions.orders.setRecipients(folder, agentOs, [
+  decisions.orders.setRecipients(folder, bridge, [
     { name: 'website-main', area: 'Business', label: 'Website' },
     { name: 'home', area: 'Private' },
     { name: 'loose' },
@@ -219,5 +219,5 @@ test('the list names every recipient once, listed ones by area, then other sende
     { name: 'loose' },
     { name: 'desk-main' },
   ]);
-  expect(decisions.orders.recipients(folder, agentOs)).toHaveLength(3);
+  expect(decisions.orders.recipients(folder, bridge)).toHaveLength(3);
 });

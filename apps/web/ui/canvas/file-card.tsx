@@ -5,7 +5,7 @@ import type { Ports } from '../hooks';
 import { CardLayout } from './card-layout';
 import { BasisFile, fileQuery } from './refs';
 import { SendKeys } from './send-menu';
-import { sentLine, type Handing } from './use-handing';
+import { called, sentLine, type Handing } from './use-handing';
 
 /** A dropped or pasted file as a card: to look at and to send on, with nothing to answer. */
 export function FileCard({
@@ -33,7 +33,7 @@ export function FileCard({
       </h2>
       {thing?.sent && (
         <p role="status" className="text-sm text-muted">
-          {sentLine(thing.sent)}
+          {sentLine(thing.sent, called(handing.recipients, thing.sent.to))}
         </p>
       )}
     </div>

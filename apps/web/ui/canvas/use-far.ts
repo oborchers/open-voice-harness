@@ -61,13 +61,18 @@ const rest: Camera = { x: 0, y: 0, k: 1 };
  * The layout of a look. It is made once and kept: while the user looks at it nothing moves, and
  * it is made anew only before a ride to it, when something has no place in it yet.
  */
-function useLayouts(tiles: readonly Tile[], look: Look | undefined, size: Size) {
+function useLayouts(
+  tiles: readonly Tile[],
+  { look, size, added }: { look: Look | undefined; size: Size; added: ReadonlySet<string> },
+) {
   const [kept, setKept] = useState<Kept>({ layouts: {}, look: everything, ride: '' });
   const taken = look ?? kept.look;
   const name = nameOf(taken);
   const ride = look ? JSON.stringify([name, size]) : '';
-  const watched = !!look && ride === kept.ride;
   const held = kept.layouts[name];
+  // What the user has just put there gets its window at once, as their own act moves things.
+  const missing = tiles.some((tile) => added.has(tile.id) && !held?.windows.has(tile.id));
+  const watched = !!look && ride === kept.ride && !missing;
   const fresh = keep(held, showable(tiles, taken), size, taken, watched);
   // The whole world, which says where the other windows are while one part fills the stage.
   const whole = showable(tiles, everything);
@@ -126,7 +131,9 @@ const home = (rect: Rect | undefined, { w, h }: Size): Rect =>
 export function useFar(tiles: readonly Tile[], shown: string | undefined) {
   const [look, setLook] = useState<Look>();
   const { element, stage, size } = useStage();
-  const made = useLayouts(tiles, look, size);
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const made = useLayouts(tiles, { look, size, added });
+  const arrived = (refs: readonly string[]) => setAdded((held) => new Set([...held, ...refs]));
   const { layout, world } = made;
   /* Windows are filled once the user has looked from afar, and load nothing before that. */
   const [seen, setSeen] = useState(false);
@@ -134,7 +141,7 @@ export function useFar(tiles: readonly Tile[], shown: string | undefined) {
   useMeasured(element, tiles, made, !!look && seen);
   const at = size.w ? close(home(shown ? layout.windows.get(shown) : undefined, size), size) : rest;
   const areas = new Set(tiles.map((tile) => areaKey(tile.area))).size;
-  return { look, ride: setLook, layout, world, seen, at, areas, element, stage, size };
+  return { look, ride: setLook, arrived, layout, world, seen, at, areas, element, stage, size };
 }
 
 export type Far = ReturnType<typeof useFar>;

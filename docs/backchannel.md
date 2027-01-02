@@ -1024,6 +1024,16 @@ model. Its reply is the hook reply. OVH answers a task only with a reply of the
 turn it was handed to. Claude Code ends a turn after eight continuations without
 a tool call; a task taken then stays open until your next input.
 
+## Orders from the canvas
+
+The user or a sender can give things of the canvas to a name with one instruction. The recipient
+fetches such an order with `decision_read`, reports with `decision_report` and lists the names it
+reaches with `recipients_put`; see [orders](canvas.md#orders).
+
+A pull agent's task is the other way to hand a running session work: it comes from a conversation,
+goes to one configured agent and the session that asks first takes it. An order names its recipient,
+needs no conversation or configured agent and carries files of the working folder.
+
 ## Agent jobs
 
 Work submission uses the same durable tasks as voice submission. It is separate

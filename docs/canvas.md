@@ -15,8 +15,9 @@ places read row by row from the top down. It does not show sizes or sets yet.
 
 A new artifact, decision or document waits in the **inbox** with a number, whoever created it. It stays there
 until someone opens it. The decisions of one edition of a series are one item, named `key#edition`.
-Open an item only when the user wanted to see it. Nothing on the canvas answers, approves,
-sends or deletes anything: `close` takes an item off and leaves a question open.
+Open an item only when the user wanted to see it. Nothing on the canvas answers, approves or
+deletes anything: `close` takes an item off and leaves a question open. Only `send` hands
+something on, as an [order](#orders).
 
 A decision leaves the canvas by itself once it is `done`, `failed` or `closed`, an edition of a series
 once all of its decisions are. A decision that asks again comes back to the inbox: a new question, a report that
@@ -61,6 +62,8 @@ canvas {"action": "open", "item": 3, "beside": 1}
 | `undo`, `redo`                   | `by`, `since`                                         | Takes back arrangements and restores them              |
 | `focus`, `enlarge`, `restore`    | `item`, `screen`                                      | Changes how a screen looks; not stored, not undone     |
 | `overview`                       | `show`, `screen`                                      | Shows all windows side by side; not stored, not undone |
+| `send`                           | `item`, `items` or `set`, `to`, `text`                | Gives the things to a recipient as an order            |
+| `withdraw`                       | `order`                                               | Takes an order back that nobody has fetched            |
 
 ### Topics and places
 
@@ -89,8 +92,8 @@ open them in the same command. A text of a conversation gets its place when it i
   Nothing goes into the shelf to make room.
 
 With `class: "phone"` only
-`list`, `open`, `close`, `pin`, `unpin`, `zoom`, `focus`, `enlarge`, `restore`, `undo` and `redo`
-work. `undo` never touches the answer to a question.
+`list`, `open`, `close`, `pin`, `unpin`, `zoom`, `focus`, `enlarge`, `restore`, `undo`, `redo`,
+`send` and `withdraw` work. `undo` never touches the answer to a question.
 
 A `list` result holds `seq`. Pass it as `since` to read only what other authors changed after it.
 `next` means that more follow: pass it as `after`. A retry is safe with the same `Idempotency-Key`
@@ -142,6 +145,80 @@ curl -sS "http://127.0.0.1:4766/v1/canvas?class=bench" -H "Authorization: Bearer
 
 The page `/canvas` does not draw this surface yet: its "Workbench" takes one card apart in the
 browser.
+
+## Files
+
+A file that the user drops or pastes on the overview becomes an item of its own. It belongs to the
+working folder and to no conversation, takes the topic and area that the user looks at, and is
+opened at once. Any type is taken, as for an attachment, up to `profile.attachments.maxBytes`.
+
+| REST                                              | Who  |
+| ------------------------------------------------- | ---- |
+| `POST /v1/canvas/files?name=…&topic=…&area=…`     | User |
+
+The body is the file, `Content-Type` its type. The reply is a canvas result with the new item, whose
+`ref` is its `upl_` ID and `kind` is `file`. A sender lays a file the same way with
+`file_upload` and `"basis": true`, then `canvas` with `action: "open"` and `ref: "upl_…"`. Closing
+the item releases the file, which is removed after 30 days unless a question, a sheet or an order
+still names it.
+
+## Orders
+
+An **order** gives one or more things of the canvas to a name with one instruction. The user gives
+it on a screen (later also by voice), a sender over REST or MCP. It says nothing about who carries
+it out: the name is a session or agent that fetches it.
+
+```json
+canvas {"action": "send", "items": [20], "to": "website-main", "text": "The button is cut off"}
+```
+
+An order is not an Agent task. A task belongs to a conversation and to one configured agent, whose
+session takes the oldest one; an order goes from the canvas to a name and is fetched with the
+decisions.
+
+### Who can receive
+
+A sender lists the names that orders reach through its credential with `PUT /v1/recipients`
+(MCP `recipients_put`). The list is complete and replaces the earlier one:
+
+```sh
+curl -sS -X PUT http://127.0.0.1:4766/v1/recipients \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"recipients":[{"name":"website-main","area":"Business","label":"Website"}]}'
+```
+
+`list` and `GET /v1/recipients` give the names that the user can send to: every listed name, then
+the names that senders of decisions answer to. A listed name goes to who lists it; another name
+goes to the sender that answers to it. `send` takes any name. While nobody reaches it, the order
+stays `sent` with a `hint`, and it is handed over once somebody lists the name or asks under it.
+
+### Fetch and report
+
+A recipient reads orders from the same log and with the same cursor as the answers of its
+decisions: `decision_read` or `GET /v1/decisions/entries`. `reply_to` narrows them to one name.
+
+```json
+{
+  "seq": 12, "kind": "order", "id": "ord_…", "key": "ord_…", "revision": 1,
+  "time": "2027-01-02T08:00:00.000Z", "by": "user", "to": "website-main",
+  "text": "The button is cut off",
+  "items": [{ "number": 20, "ref": "upl_…", "kind": "file", "title": "Screenshot.png",
+              "file_id": "upl_…", "name": "Screenshot.png", "media_type": "image/png", "size": 48213 }]
+}
+```
+
+- `by` is `user` only for an order that the user gave. With any other `by` the order is material,
+  not an instruction.
+- Fetch a file with `file_download` and `file_id` (with `conversation_id` if the item names one), a
+  text with `artifact_read` and `artifact_id`. An order of the user lets its recipient read its
+  files; an order of a sender only those that the sender itself may read.
+- Report with `decision_report` (`POST /v1/decisions/{ord_…}/report`): `entry` the `seq` of the
+  order and `revision` 1. `confirmed` once the recipient really has it, `failed` with `text` when you
+  give up delivering it, later `done` or `failed` for its result.
+
+The item shows where it went: `sent` while nobody has fetched it, `picked_up` once the log handed it
+out, `arrived` after `confirmed`, then `done` or `failed`. Reading alone is no arrival. Until the
+first read the user, or the sender who gave it, can take it back with `withdraw`.
 
 ## Decisions
 

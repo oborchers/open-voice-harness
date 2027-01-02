@@ -130,6 +130,9 @@ enforced checks and the remaining limits of record-kind ownership checks.
   Notice conveys information, a text artifact is a text to work on together.
 - **Decision** means a question for the user that belongs to the working folder and stays
   until it is answered or closed. Only the user answers it.
+- **Order** means things of the canvas given to a name with one instruction. Only an order of
+  the user is an instruction. It is fetched from the decision log and reported like a decision.
+  It is no Agent task.
 - **Canvas** means the items the user keeps in view. Arranging or closing one answers nothing.
 - **Delivery attempt** means one attempt to convey a stored message. It has
   three stages: handed off, accepted by the model and interrupted. A mark

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Drop a file on the canvas and send it to an agent
+
+- Drag a file or a screenshot onto the overview, or paste it with Cmd or Ctrl and V. It gets a number and shows at once, without a conversation. A right click has "Send to", which takes your instruction in your own words and gives both to a session or agent.
+- The thing says where it went: sent, picked up, arrived, done or failed. Until the recipient fetched it, you can take it back.
+- Agents fetch these orders from the same log as the answers to their questions (`decision_read`) and report with `decision_report`. They list the names that reach them with `PUT /v1/recipients` or `recipients_put`. See [canvas](docs/canvas.md#orders).
+- API: canvas actions `send` and `withdraw`, item kind `file`, entry kind `order`, `POST /v1/canvas/files`, `GET` and `PUT /v1/recipients`. `decision_id` of a log entry is now optional, because an order has none: skip entries without it, or read `id`.
+- The database moves to schema 24 at the first start and keeps every entry of the log and its numbers. OVH saves a backup beside it first. An older release does not open the upgraded database.
+
 ### A workbench that the server keeps
 
 - The canvas has a second surface, the workbench: one free area of the working folder for a question with its parts and for anything from any topic beside it. Agents reach it with `class: "bench"` over MCP and REST. See [canvas](docs/canvas.md#workbench).

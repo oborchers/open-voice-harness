@@ -21,7 +21,7 @@ const text = 'The heading is too small';
 
 async function serve() {
   const options = workspace();
-  const token = createToken(options, 'agent-os');
+  const token = createToken(options, 'bridge');
   const app = start(options);
   cleanup.push(() => app.close());
   const origin = new URL(app.url).origin;
@@ -72,12 +72,7 @@ test('a dropped file goes with the exact words to the recipient, which fetches a
   );
   expect(entries).toMatchObject([{ kind: 'order', text, to: 'website-main', by: 'user' }]);
   const { file_id } = entries[0]!.items![0]!;
-  const ticket = await json<FileDownloadTicket>(
-    'GET',
-    `/v1/files/${file_id}`,
-    undefined,
-    sender,
-  );
+  const ticket = await json<FileDownloadTicket>('GET', `/v1/files/${file_id}`, undefined, sender);
   const fetched = await fetch(ticket.download_url);
   expect(new Uint8Array(await fetched.arrayBuffer())).toEqual(png);
   const report = { kind: 'confirmed', entry: entries[0]!.seq, revision: 1 };

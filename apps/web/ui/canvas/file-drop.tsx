@@ -17,14 +17,15 @@ const inField = (target: EventTarget | null) =>
   !!(target as Element | null)?.closest?.('input, textarea, [contenteditable]');
 
 /** Puts files on the canvas one after another, and says when one did not get there. */
-function useAdding({ api }: Ports, place: () => DropPlace) {
+function useAdding({ api }: Ports, { place, added }: Pick<FileDropProps, 'place' | 'added'>) {
   const client = useQueryClient();
   const [failed, setFailed] = useState<{ file: File; place: DropPlace }[]>([]);
   async function add(files: { file: File; place: DropPlace }[]) {
     setFailed([]);
     for (const one of files) {
       try {
-        await api.dropFile(one.file, named(one.file, new Date()), one.place);
+        const { items } = await api.dropFile(one.file, named(one.file, new Date()), one.place);
+        added(items.map(({ ref }) => ref));
       } catch {
         setFailed((now) => [...now, one]);
       }
@@ -62,24 +63,23 @@ function usePaste(root: () => Document | undefined, take: ((files: File[]) => vo
 
 const page = () => globalThis.document;
 
-/**
- * Takes dropped and pasted files. Where nothing takes them the drop is still held back, so that the
- * browser never opens a file in place of the app.
- */
-export function FileDrop({
-  ports,
-  enabled,
-  place,
-  children,
-}: {
+interface FileDropProps {
   ports: Ports;
   enabled: boolean;
   /** The topic and area that a file takes that arrives now. */
   place: () => DropPlace;
+  /** Says which references have just become things. */
+  added: (refs: string[]) => void;
   children: ReactNode;
-}) {
+}
+
+/**
+ * Takes dropped and pasted files. Where nothing takes them the drop is still held back, so that the
+ * browser never opens a file in place of the app.
+ */
+export function FileDrop({ ports, enabled, place, added, children }: FileDropProps) {
   const [over, setOver] = useState(false);
-  const { take, failed, retry } = useAdding(ports, place);
+  const { take, failed, retry } = useAdding(ports, { place, added });
   usePaste(page, enabled ? take : undefined);
   const enter = (event: DragEvent) => {
     if (!carriesFiles(event)) return;

@@ -5,7 +5,7 @@ import type { Rect } from './fields';
 import { questionParts } from './model';
 import { Still, TextStill } from './preview';
 import { SendMenu } from './send-menu';
-import { sentLine, type Handing } from './use-handing';
+import { called, sentLine, type Handing } from './use-handing';
 import type { Tile } from './tiles';
 import { useDrag } from './use-drag';
 
@@ -25,8 +25,8 @@ export interface WindowViewProps {
   handing: Handing;
 }
 
-const label = ({ number, title, topic, waiting, sent }: Tile) =>
-  [number && `No. ${number}`, topic, title, waiting > 0 && 'waits for you', sent && sentLine(sent)]
+const label = ({ number, title, topic, waiting }: Tile, sent: string | undefined) =>
+  [number && `No. ${number}`, topic, title, waiting > 0 && 'waits for you', sent]
     .filter(Boolean)
     .join(', ');
 
@@ -163,6 +163,7 @@ export function WindowView(props: WindowViewProps) {
   const { ports, tile, rect, signed, zoom, gone, drop, open, handing } = props;
   const { moved, onPointerDown, clicked } = useWindowDrag(drop);
   const { x, y, w: width, h: height } = rect;
+  const sent = tile.sent && sentLine(tile.sent, called(handing.recipients, tile.sent.to));
   const window = (
     <div
       className={cn('win', moved && 'win-held')}
@@ -178,13 +179,13 @@ export function WindowView(props: WindowViewProps) {
           {tile.kind === 'question' && <Words tile={tile} />}
           <Basis ports={ports} tile={tile} />
         </div>
-        {tile.sent && <p className="win-sent">{sentLine(tile.sent)}</p>}
+        {sent && <p className="win-sent">{sent}</p>}
       </div>
       <button
         type="button"
         className="win-press"
         data-tile={tile.id}
-        aria-label={label(tile)}
+        aria-label={label(tile, sent)}
         onPointerDown={onPointerDown}
         onClick={(event) => clicked(event) && open()}
       />

@@ -12,4 +12,9 @@ export interface Migration {
 
 // The first step creates the whole schema at its version. Published steps are immutable.
 // Append the next numbered module here, one version above the last.
-export const migrations: readonly Migration[] = [migration21, migration22, migration23, migration24];
+export const migrations: readonly Migration[] = [
+  migration21,
+  migration22,
+  migration23,
+  migration24,
+];

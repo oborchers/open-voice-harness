@@ -12535,7 +12535,10 @@
       "description": "One thing of an order, as it was when the order was given.",
       "properties": {
         "number": { "type": "integer", "minimum": 1, "description": "Its number on the canvas." },
-        "ref": { "type": "string", "description": "dec_, doc_, art_ or upl_ ID or series as key#edition." },
+        "ref": {
+          "type": "string",
+          "description": "dec_, doc_, art_ or upl_ ID or series as key#edition."
+        },
         "kind": { "type": "string", "description": "What the thing is, as on the canvas." },
         "title": { "type": "string" },
         "file_id": {
@@ -12543,7 +12546,10 @@
           "description": "A file to fetch with file_download, with conversation_id if one is named."
         },
         "conversation_id": { "$ref": "#/$defs/ConversationId" },
-        "artifact_id": { "$ref": "#/$defs/ArtifactId", "description": "A text or file to read with artifact_read." },
+        "artifact_id": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "A text or file to read with artifact_read."
+        },
         "name": { "type": "string" },
         "media_type": { "type": "string" },
         "size": { "type": "integer", "minimum": 1 },
@@ -12558,12 +12564,18 @@
       "properties": {
         "id": { "$ref": "#/$defs/OrderId" },
         "to": { "type": "string" },
-        "by": { "type": "string", "description": "user when the user gave it, else the name of the sender." },
+        "by": {
+          "type": "string",
+          "description": "user when the user gave it, else the name of the sender."
+        },
         "text": { "type": "string" },
         "items": { "type": "array", "items": { "$ref": "#/$defs/OrderItem" } },
         "state": { "$ref": "#/$defs/OrderState" },
         "note": { "type": "string", "description": "What the recipient said with done or failed." },
-        "hint": { "type": "string", "description": "Why nothing may happen, such as an unknown recipient." },
+        "hint": {
+          "type": "string",
+          "description": "Why nothing may happen, such as an unknown recipient."
+        },
         "created_at": { "type": "string", "format": "date-time" },
         "updated_at": { "type": "string", "format": "date-time" }
       },
@@ -12573,9 +12585,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The name that an order is given to." },
-        "area": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The part of life or work that it belongs to. Omit without one." },
-        "label": { "type": "string", "minLength": 1, "maxLength": 200, "description": "What to show instead of the name. Omit to show the name." }
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The name that an order is given to."
+        },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The part of life or work that it belongs to. Omit without one."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What to show instead of the name. Omit to show the name."
+        }
       },
       "required": ["name"]
     },
@@ -14961,7 +14988,12 @@
         "binaryRequest": true,
         "description": "The user drops or pastes a file: it becomes an item of the canvas that belongs to no conversation. The body is the raw bytes, Content-Type its type. Only the user.",
         "parameters": [
-          { "in": "query", "name": "name", "required": true, "schema": { "type": "string", "maxLength": 255 } },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": { "type": "string", "maxLength": 255 }
+          },
           { "in": "query", "name": "topic", "schema": { "type": "string", "maxLength": 200 } },
           { "in": "query", "name": "area", "schema": { "type": "string", "maxLength": 200 } }
         ],

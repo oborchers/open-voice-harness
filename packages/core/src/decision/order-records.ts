@@ -1,7 +1,7 @@
 import type { DatabasePort, Order, OrderId, OrderState, Recipient } from '../contracts';
 
 /** What an order keeps beside its indexed columns. */
-export type OrderValue = Pick<Order, 'by' | 'to' | 'text' | 'items' | 'note'> & {
+type OrderValue = Pick<Order, 'by' | 'to' | 'text' | 'items' | 'note'> & {
   /** Who gave it: `user` for the user, else the credential of the sender. */
   principal: string;
 };
@@ -71,9 +71,10 @@ export class OrderRecords {
   }
   /** The credentials that an order was handed to, with the seq of its entry for each. */
   routed(id: string): Map<string, number[]> {
-    const rows = this.db
-      .query(`SELECT seq,value FROM ${handed}`)
-      .all(id) as { seq: number; value: string }[];
+    const rows = this.db.query(`SELECT seq,value FROM ${handed}`).all(id) as {
+      seq: number;
+      value: string;
+    }[];
     const found = new Map<string, number[]>();
     for (const { seq, value } of rows)
       for (const principal of (JSON.parse(value) as { principals: string[] }).principals)

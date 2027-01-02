@@ -1,7 +1,7 @@
 import type { Artifact, AttachmentId, DatabasePort, OrderItem } from '../contracts';
 
 /** A file of the working folder that belongs to no conversation, as far as the core knows it. */
-export interface FolderFile {
+interface FolderFile {
   name: string;
   mediaType: string;
   size: number;
@@ -24,18 +24,16 @@ function ofArtifact(artifact: Artifact | undefined, ref: string): Partial<OrderI
   const content = { artifact_id: ref as Artifact['id'] };
   if (!artifact || !file) return content;
   const { id, name, mediaType, size } = file;
-  const conversation_id = artifact.sessionId.replace(/^ses_/, 'conv_') as OrderItem['conversation_id'] &
-    string;
+  const conversation_id = artifact.sessionId.replace(
+    /^ses_/,
+    'conv_',
+  ) as OrderItem['conversation_id'] & string;
   return { ...content, file_id: id, conversation_id, name, media_type: mediaType, size };
 }
 
 /** What a recipient needs to fetch the content of a thing. */
 export function orderThing(
-  {
-    db,
-    record,
-    file,
-  }: { db: DatabasePort; record: (id: string) => unknown; file: FolderFiles },
+  { db, record, file }: { db: DatabasePort; record: (id: string) => unknown; file: FolderFiles },
   folder: string,
   ref: string,
 ): Partial<OrderItem> {

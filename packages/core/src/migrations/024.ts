@@ -38,9 +38,13 @@ export const migration24 = {
     time TEXT NOT NULL, kind TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL,
     CHECK((decision_id IS NULL) <> (order_id IS NULL)));
   INSERT INTO decision_entries(${kept}) SELECT ${kept} FROM decision_entries_023;
-  DELETE FROM sqlite_sequence WHERE name='decision_entries';
-  INSERT INTO sqlite_sequence(name,seq)
-    SELECT 'decision_entries',seq FROM sqlite_sequence WHERE name='decision_entries_023';
+  -- A row at the old counter, written and removed again, carries the counter over.
+  INSERT INTO orders(id,folder,state,value,created_at,updated_at) VALUES('','','','{}','','');
+  INSERT INTO decision_entries(seq,order_id,time,kind,revision,value)
+    SELECT seq,'','','',0,'{}' FROM sqlite_sequence WHERE name='decision_entries_023'
+      AND seq>(SELECT coalesce(max(seq),0) FROM decision_entries);
+  DELETE FROM decision_entries WHERE order_id='';
+  DELETE FROM orders WHERE id='';
 `,
   data: (db: DatabasePort): void => {
     compare(db);

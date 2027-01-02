@@ -159,10 +159,7 @@ function drop(files: Files, file: DroppedFile, bytes: Uint8Array): AttachmentId 
   checkUpload(files, { name, media_type: mediaType, size: bytes.length, sha256: '', basis: true });
   const id = parseId('upl', identity.next('upl'));
   const placed = { ...(topic && { topic }), ...(area && { area }) };
-  files.basis.keep(
-    { id, name, mediaType, principal: 'user', sender: 'user', ...placed },
-    bytes,
-  );
+  files.basis.keep({ id, name, mediaType, principal: 'user', sender: 'user', ...placed }, bytes);
   return id;
 }
 

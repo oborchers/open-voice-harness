@@ -2,7 +2,7 @@ import { ContextMenu, Dialog, DropdownMenu } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 import { Button } from '../button';
 import { useLayer, useMenuLayer } from '../layers';
-import { byArea, type CanvasThing, type Handing } from './use-handing';
+import { byArea, called, type CanvasThing, type Handing } from './use-handing';
 
 const panel = 'z-50 min-w-52 rounded-xl border border-line bg-menu p-1.5 text-ink shadow-lg';
 const entry =
@@ -74,7 +74,7 @@ function SendDialog({
           className="fixed top-1/2 left-1/2 z-50 w-[min(30rem,92vw)] -translate-1/2 rounded-2xl bg-raise p-6 text-ink shadow-xl"
         >
           <Dialog.Title className="text-lg font-semibold break-words">
-            Send No. {thing.number} to {to}
+            Send No. {thing.number} to {called(handing.recipients, to)}
           </Dialog.Title>
           <form
             className="mt-4"
@@ -149,8 +149,11 @@ export function SendMenu({
               </ContextMenu.Portal>
             </ContextMenu.Sub>
             {back && (
-              <ContextMenu.Item className={entry} onSelect={() => void handing.withdraw(back.order)}>
-                Take back from {back.to}
+              <ContextMenu.Item
+                className={entry}
+                onSelect={() => void handing.withdraw(back.order)}
+              >
+                Take back from {called(handing.recipients, back.to)}
               </ContextMenu.Item>
             )}
           </ContextMenu.Content>
@@ -179,7 +182,9 @@ export function SendKeys({ thing, handing }: { thing: CanvasThing; handing: Hand
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {back && (
-        <Button onClick={() => void handing.withdraw(back.order)}>Take back from {back.to}</Button>
+        <Button onClick={() => void handing.withdraw(back.order)}>
+          Take back from {called(handing.recipients, back.to)}
+        </Button>
       )}
       {to && <SendDialog {...{ thing, to, handing }} close={() => setTo(undefined)} />}
     </>

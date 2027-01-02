@@ -5,8 +5,12 @@ import type { usePlaces } from './use-places';
 type Places = ReturnType<typeof usePlaces>;
 export type CanvasThing = CanvasResult['items'][number];
 
+/** What the menu calls a recipient: its label, else the name that it goes by. */
+export const called = (recipients: readonly Recipient[], name: string): string =>
+  recipients.find((one) => one.name === name)?.label ?? name;
+
 /** What became of the last order that names a thing, in one quiet line. */
-export function sentLine({ to, state, note }: CanvasSent): string {
+export function sentLine({ state, note }: CanvasSent, to: string): string {
   const line = {
     sent: `Sent to ${to}`,
     picked_up: `${to} picked it up`,

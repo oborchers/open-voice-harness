@@ -167,6 +167,7 @@ export function CanvasView(props: CanvasViewProps) {
           // The workbench takes files too once it is a surface of its own.
           enabled={!!far.look}
           place={() => placeOfDrop(stack.scope)}
+          added={far.arrived}
         >
           <Stage
             {...{ ports, answers, stack, narrow, inCall, counter, far, handing }}

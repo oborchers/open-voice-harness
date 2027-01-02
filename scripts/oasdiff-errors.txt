@@ -112,3 +112,34 @@ DR-2265 GET /v1/files/{file} the response property `conversation_id` became opti
 # workbench, so a listed place may name class `bench`. A caller that reads only `desk` is unaffected.
 DR-2274 GET /v1/canvas added the new `bench` enum value to the `items/items/views/items/class` response property for the response status `200`
 DR-2274 POST /v1/canvas/commands added the new `bench` enum value to the `items/items/views/items/class` response property for the response status `200`
+# https://github.com/oborchers/open-voice-harness/pull/480: the log of decisions also carries orders,
+# which belong to no decision, so `decision_id` of an entry is optional and `kind` may be `order`. A
+# report can be about an order and then answers it, and an item of the canvas can be a file. A reader
+# skips entries without `decision_id`; answers and reports on decisions are as before.
+DR-2244 GET /v1/canvas added the new `file` enum value to the `items/items/kind` response property for the response status `200`
+DR-2244 POST /v1/canvas/commands added the new `file` enum value to the `items/items/kind` response property for the response status `200`
+DR-2244 GET /v1/decisions the response property `decisions/items/answer/decision_id` became optional for the status `200`
+DR-2244 GET /v1/decisions added the new `order` enum value to the `decisions/items/answer/kind` response property for the response status `200`
+DR-2244 POST /v1/decisions the response property `decision/answer/decision_id` became optional for the status `200`
+DR-2244 POST /v1/decisions the response property `oneOf[#/components/schemas/DecisionRefusal]/decision/answer/decision_id` became optional for the status `409`
+DR-2244 POST /v1/decisions added the new `order` enum value to the `decision/answer/kind` response property for the response status `200`
+DR-2244 POST /v1/decisions added the new `order` enum value to the `oneOf[#/components/schemas/DecisionRefusal]/decision/answer/kind` response property for the response status `409`
+DR-2244 GET /v1/decisions/entries the response property `entries/items/decision_id` became optional for the status `200`
+DR-2244 GET /v1/decisions/entries added the new `order` enum value to the `entries/items/kind` response property for the response status `200`
+DR-2244 GET /v1/decisions/{id} the response property `answer/decision_id` became optional for the status `200`
+DR-2244 GET /v1/decisions/{id} added the new `order` enum value to the `answer/kind` response property for the response status `200`
+DR-2244 POST /v1/decisions/{id}/answer the response property `answer/decision_id` became optional for the status `200`
+DR-2244 POST /v1/decisions/{id}/answer the response property `oneOf[#/components/schemas/DecisionRefusal]/decision/answer/decision_id` became optional for the status `409`
+DR-2244 POST /v1/decisions/{id}/answer added the new `order` enum value to the `answer/kind` response property for the response status `200`
+DR-2244 POST /v1/decisions/{id}/answer added the new `order` enum value to the `oneOf[#/components/schemas/DecisionRefusal]/decision/answer/kind` response property for the response status `409`
+DR-2244 POST /v1/decisions/{id}/report added `#/components/schemas/Decision, #/components/schemas/Order` to the response body `anyOf` list for the response status `200`
+DR-2244 POST /v1/decisions/{id}/report the response's body `type` changed from `object` to `any` for status `200`
+DR-2244 POST /v1/decisions/{id}/report the response property `oneOf[#/components/schemas/DecisionRefusal]/decision/answer/decision_id` became optional for the status `409`
+DR-2244 POST /v1/decisions/{id}/report added the new `order` enum value to the `oneOf[#/components/schemas/DecisionRefusal]/decision/answer/kind` response property for the response status `409`
+DR-2244 POST /v1/decisions/{id}/report removed the required property `content` from the response with the `200` status
+DR-2244 POST /v1/decisions/{id}/report removed the required property `created_at` from the response with the `200` status
+DR-2244 POST /v1/decisions/{id}/report removed the required property `id` from the response with the `200` status
+DR-2244 POST /v1/decisions/{id}/report removed the required property `principal` from the response with the `200` status
+DR-2244 POST /v1/decisions/{id}/report removed the required property `revision` from the response with the `200` status
+DR-2244 POST /v1/decisions/{id}/report removed the required property `state` from the response with the `200` status
+DR-2244 POST /v1/decisions/{id}/report removed the required property `updated_at` from the response with the `200` status

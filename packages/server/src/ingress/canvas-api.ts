@@ -74,7 +74,11 @@ function listCommand({ searchParams }: URL): Record<string, unknown> {
 async function dropped(
   desk: CanvasDesk,
   files: ClientFiles | undefined,
-  { request, source: caller, valid }: { request: Request; source: CanvasSource; valid: () => boolean },
+  {
+    request,
+    source: caller,
+    valid,
+  }: { request: Request; source: CanvasSource; valid: () => boolean },
 ): Promise<Response> {
   if (!caller.user) return Response.json({ error: 'Only the user drops files' }, { status: 403 });
   if (!files) throw new ServiceUnavailable('Files unavailable');
