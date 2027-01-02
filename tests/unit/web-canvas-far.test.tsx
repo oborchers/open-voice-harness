@@ -174,8 +174,19 @@ test('a window dragged onto another of its topic trades with it, by one command'
   const value = await render();
   await click(distance('Overview'));
   const before = places();
+  const held = places();
+  // The fake keeps what it is asked, and here also does it.
+  const asked = value.ports.api.canvasCommand.bind(value.ports.api);
+  value.ports.api.canvasCommand = (command) => {
+    const [first, second] = value.canvasItems.filter((one) => command.items!.includes(one.number!));
+    [first!.views, second!.views] = [second!.views, first!.views];
+    return asked(command);
+  };
   await drag(2, 3);
   expect(value.commands).toMatchObject([{ action: 'swap', items: [2, 3] }]);
+  // The two windows are seen to have traded their places.
+  expect(places()[decisionId(2)]).toBe(held[decisionId(3)]);
+  expect(places()[decisionId(3)]).toBe(held[decisionId(2)]);
   // The click that ends a drag opens nothing.
   await click(tile(2));
   expect(far().dataset['field']).toBeUndefined();

@@ -57,6 +57,8 @@ export interface Layout {
   areas: AreaBox[];
   /** How often its heights were taken from the drawn windows. */
   passes: number;
+  /** Where each thing stood in its topic when it was made. */
+  order: Map<string, number>;
   /** Where each thing lies. */
   windows: Map<string, Rect>;
 }
@@ -73,6 +75,13 @@ const column = {
 
 /** The order of the things of one topic: as their places in the core read, row by row. */
 const order = ({ place }: Lying) => (place ? place.y * 1000 + place.x : Number.MAX_SAFE_INTEGER);
+
+/** Whether the user, or whoever arranges, gave a thing of the layout another place since. */
+const moved = (held: Layout, things: readonly Lying[]) =>
+  things.some((thing) => {
+    const was = held.order.get(thing.id);
+    return was !== undefined && was !== Number.MAX_SAFE_INTEGER && was !== order(thing);
+  });
 
 /** The things that a look is about. */
 function inFocus<T extends Lying>(things: readonly T[], { level, spot }: Focus): T[] {
@@ -257,7 +266,15 @@ function plans(areas: readonly Area[], stage: Size, { level }: Focus): Plan[] {
 
 /** Fills the stage with what a look is about. A zoom that is given holds the words as they are. */
 export function layOut(things: readonly Lying[], stage: Size, focus: Focus, zoom?: number): Layout {
-  const layout: Layout = { focus, stage, zoom: 1, areas: [], passes: 0, windows: new Map() };
+  const layout: Layout = {
+    focus,
+    stage,
+    zoom: 1,
+    areas: [],
+    passes: 0,
+    order: new Map(things.map((thing) => [thing.id, order(thing)])),
+    windows: new Map(),
+  };
   const areas = byArea(inFocus(things, focus));
   if (!areas.length) return layout;
   const planned = plans(areas, stage, focus);
@@ -285,7 +302,8 @@ export function aside(rect: Rect, part: Rect, stage: Size): Rect {
 
 /**
  * The kept layout of a look, or a new one. It is kept while the user looks at it, and afterwards as
- * long as it was made for this stage and has a place for everything.
+ * long as it was made for this stage and has a place for everything. Things that were given other
+ * places are laid out anew at once, without what arrived in the meantime while it is looked at.
  */
 export function keep(
   held: Layout | undefined,
@@ -294,12 +312,13 @@ export function keep(
   focus: Focus,
   watched: boolean,
 ): Layout {
-  const holds =
-    held &&
-    held.stage.w === stage.w &&
-    held.stage.h === stage.h &&
-    // One without a window was made before anything was there, which it does not hold to.
-    ((watched && held.windows.size > 0) ||
-      inFocus(things, focus).every((thing) => held.windows.has(thing.id)));
-  return holds ? held : layOut(things, stage, focus);
+  // One without a window was made before anything was there, which it does not hold to.
+  if (!held || held.stage.w !== stage.w || held.stage.h !== stage.h || !held.windows.size)
+    return held && !held.windows.size && !inFocus(things, focus).length
+      ? held
+      : layOut(things, stage, focus);
+  const known = things.filter((thing) => held.windows.has(thing.id));
+  if (moved(held, known)) return layOut(watched ? known : things, stage, focus);
+  const all = watched || inFocus(things, focus).every((thing) => held.windows.has(thing.id));
+  return all ? held : layOut(things, stage, focus);
 }

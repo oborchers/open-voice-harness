@@ -496,12 +496,13 @@
     --text-2xl: 2.125rem;
   }
   /* A question with nothing beside it stands alone on the screen and is said larger. */
-  .decision-card:not([data-wide]) {
+  /* The workbench keeps its own measures. */
+  .decision-card:not([data-wide], [data-bench]) {
     --text-sm: 1.0625rem;
     --text-base: 1.25rem;
     padding: 2.5rem;
   }
-  .decision-card:not([data-wide]) :is(.min-h-14, textarea) {
+  .decision-card:not([data-wide], [data-bench]) :is(.min-h-14, textarea) {
     min-height: 4.5rem;
   }
 }

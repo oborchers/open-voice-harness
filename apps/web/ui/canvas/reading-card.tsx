@@ -22,8 +22,24 @@ export function ReadingCard({
   /** Returns to what waits. */
   back: () => void;
 }) {
-  const { data } = useQuery<Artifact>(artifactQuery(ports, id));
-  if (!data) return <Skeleton className="m-4 h-12 w-2/3" />;
+  const { data, isError, refetch } = useQuery<Artifact>(artifactQuery(ports, id));
+  const keys = <Button onClick={back}>Back to what waits</Button>;
+  if (!data)
+    return (
+      <div className="flex flex-col items-start gap-3 p-4">
+        {isError ? (
+          <div role="alert" className="flex flex-col items-start gap-2 text-sm">
+            Couldn’t load the text.
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <Skeleton className="h-12 w-2/3" />
+        )}
+        {keys}
+      </div>
+    );
   const { title, topic, updatedAt } = data.data;
   const head = (
     <div className="flex flex-col gap-2">
@@ -38,6 +54,5 @@ export function ReadingCard({
       <ReferencedArtifact {...{ ports, inCall, id }} />
     </div>
   );
-  const keys = <Button onClick={back}>Back to what waits</Button>;
   return <CardLayout label="Text" {...{ narrow, head, basis, keys }} />;
 }

@@ -280,11 +280,19 @@ for (const engine of [chromium, webkit])
 
         await until(async () => same((await places(url)).get(2), before.get(6)));
         expect((await places(url)).get(6)).toEqual(before.get(2));
+        // The window is seen to stand where the other stood, and back again after the undo.
+        await still(page);
+        const swapped = (await tileOf(page, 2).boundingBox())!;
+        expect(Math.abs(swapped.x - to.x) + Math.abs(swapped.y - from.y)).toBeGreaterThan(1);
         // The click that ends a drag opens no card.
         expect(await distance(page, 'Overview').getAttribute('aria-pressed')).toBe('true');
 
         await page.keyboard.press('ControlOrMeta+z');
         await until(async () => same([...(await places(url))], [...before]));
+        await until(async () => {
+          const back = (await tileOf(page, 2).boundingBox())!;
+          return Math.abs(back.x - from.x) + Math.abs(back.y - from.y) < 1;
+        });
       } finally {
         await browser.close();
       }

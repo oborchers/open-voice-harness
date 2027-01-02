@@ -185,6 +185,19 @@ test('a text that is still on its way shows as a card that waits for it', async 
   expect(document.querySelector('[data-stage] > .ride')!.textContent).not.toContain('Fair ·');
 });
 
+test('a text that cannot be read says so, offers another try and the way back', async () => {
+  await render((value) => {
+    value.ports.api.referencedArtifact = () => Promise.reject(new Error('offline'));
+  });
+  await click(all());
+  await click(named('art_note'));
+  const card = () => document.querySelector('[data-stage] > .ride')!.textContent;
+  expect(card()).toContain('Couldn’t load the text.');
+  await click(named('Try again'));
+  await click(named('Back to what waits'));
+  expect(card()).not.toContain('Couldn’t load the text.');
+});
+
 test('a text of a conversation opens to be read and leads back to what waits', async () => {
   await render();
   await click(all());

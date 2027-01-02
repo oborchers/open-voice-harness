@@ -11,6 +11,7 @@ import { OverviewLines } from './overview';
 import { Progress } from './progress';
 import { scopeName } from './scope';
 import { Stage } from './stage';
+import { withTexts } from './scope';
 import { tileId, tilesOf, type Tile } from './tiles';
 import { travel, useUndoKey, type Travel } from './travel';
 import type { Answers } from './use-decisions';
@@ -141,7 +142,10 @@ export function CanvasView(props: CanvasViewProps) {
         {!narrow && (
           <div className="w-60 shrink-0 overflow-y-auto overscroll-contain border-r border-line">
             <OverviewLines
-              value={stack.overview}
+              value={withTexts(
+                stack.overview,
+                tiles.filter((tile) => tile.kind === 'text'),
+              )}
               total={stack.total}
               scope={stack.scope}
               choose={travelling.choose}

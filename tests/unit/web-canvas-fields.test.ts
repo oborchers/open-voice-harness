@@ -134,6 +134,20 @@ test('while a layout is looked at it stays as it is, and the next ride makes roo
   expect(keep(empty, one, stage, all, true).windows.size).toBe(1);
 });
 
+test('things that were given other places move at once, and what arrived waits', () => {
+  const at = (y: number) => ({ x: 0, y });
+  const one = [thing('a', 'Business', 'Fair', 1, at(0)), thing('b', 'Business', 'Fair', 1, at(18))];
+  const first = keep(undefined, one, stage, all, false);
+  const swapped = [
+    thing('a', 'Business', 'Fair', 1, at(18)),
+    thing('b', 'Business', 'Fair', 1, at(0)),
+    thing('new', 'Business', 'Fair'),
+  ];
+  const next = keep(first, swapped, stage, all, true);
+  expect(next).not.toBe(first);
+  expect([...next.windows.keys()]).toEqual(['b', 'a']);
+});
+
 test('what does not belong to the part in view leaves the stage the way a camera would', () => {
   const part = { x: 20, y: 20, w: 1000, h: 860 };
   const beside = { x: 1200, y: 100, w: 400, h: 200 };
