@@ -90,6 +90,20 @@ function closePeers() {
   for (const peer of (window as ProbeWindow).peers) peer.close();
 }
 
+/**
+ * With the canvas preview on, a fresh start opens the card, which lies over the start page. Its
+ * key has another name, and the one underneath cannot be pressed.
+ */
+async function startCall(page: Page): Promise<void> {
+  const preview = await page.evaluate(async () => {
+    const response = await fetch('/v1/settings/canvas');
+    return ((await response.json()) as { enabled?: boolean }).enabled === true;
+  });
+  if (preview) await page.waitForURL('**/canvas');
+  const name = preview ? 'Start call' : 'Start conversation';
+  await page.getByRole('button', { name, exact: true }).click();
+}
+
 /** With a `url` the page opens the web app there and starts a conversation. */
 export async function browserVoice(
   samples: Int16Array,
@@ -110,7 +124,7 @@ export async function browserVoice(
       await page.addInitScript(installMicrophone);
       await prepare?.(page);
       await page.goto(url);
-      await page.getByRole('button', { name: 'Start conversation' }).click();
+      await startCall(page);
     } else await page.evaluate(installMicrophone);
     return page;
   };

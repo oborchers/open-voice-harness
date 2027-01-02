@@ -38,6 +38,12 @@ export type StoredEntry = DecisionEntry & {
 type Columns = Pick<StoredEntry, 'seq' | 'decision_id' | 'key' | 'time' | 'kind' | 'revision'>;
 export type NewEntry = Omit<StoredEntry, 'seq' | 'decision_id' | 'key' | 'time'>;
 
+/** What the canvas names a decision by: the decisions of one edition of a series are one item. */
+export const refOf = ({ id, value }: DecisionRow): string => {
+  const { series } = value.content;
+  return series ? `${series.key}#${series.edition}` : id;
+};
+
 /** A copy without these fields, which then take no part in the stored JSON. */
 export function without<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> {
   const copy = { ...value };

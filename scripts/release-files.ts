@@ -159,6 +159,7 @@ const everyFlow = [
     'catalog',
     'client',
     'clock',
+    'decide-cases',
     'flows',
     'mcp-server',
     'new-setup',
@@ -173,7 +174,7 @@ const everyFlow = [
   'tests/live/pcm-wave.ts',
   'tests/live/transport.ts',
 ];
-const scored = [...everyFlow, ...probe('evaluate', 'past', 'run')];
+const scored = [...everyFlow, ...probe('decide', 'evaluate', 'past', 'run')];
 /** Heard and judged by sound. */
 const disturbed = [
   ...everyFlow,

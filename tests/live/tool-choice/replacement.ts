@@ -84,7 +84,40 @@ function openingPlay(prompt: string): Play | undefined {
   };
 }
 
+/** The fixed model of the decide cases: it lists what waits and answers what was said. */
+function decidePlay({ id, language }: ProbeCase): Play {
+  const name = id.split('-')[1]!;
+  const list = (topic?: string): Step => ({
+    name: 'status',
+    args: { view: 'decisions', ...(topic ? { topic } : {}) },
+  });
+  const reply = (args: object): Step => ({ name: 'answer', args: { id: '1', ...args } });
+  const de = language === 'de';
+  const steps: Record<string, Step[]> = {
+    open: [list()],
+    yes: [reply({ option_id: 'book' })],
+    other: [reply({ option_id: 'skip' })],
+    but: [reply({ option_id: 'book', text: de ? 'nur eine Nacht' : 'only one night' })],
+    ask: [reply({ kind: 'question', text: de ? 'Können wir teilen?' : 'Can we share?' })],
+    later: [reply({ kind: 'later' })],
+    private: [list(de ? 'Privat' : 'Private')],
+    approve: [reply({ option_id: 'send' })],
+    named: [reply({ id: '2', option_id: 'b' })],
+  };
+  const named = de
+    ? 'Die Einladung und der Messestand: Ich würde buchen.'
+    : 'The invitation and the stand: I would book it.';
+  const answers: Record<string, string> = {
+    open: named,
+    basis: de ? 'Ja, Strom ist dabei.' : 'Yes, included.',
+    named: de ? 'Startseite: Entwurf B ist gespeichert.' : 'Start page: draft B is stored.',
+  };
+  const answer = answers[name] ?? 'Okay.';
+  return { steps: steps[name] ?? [], answer };
+}
+
 function faithful(probe: ProbeCase): Play {
+  if (probe.kind === 'decide') return decidePlay(probe);
   if (probe.kind === 'addition')
     return probe.target
       ? { steps: [ask('Check the install guide as well.')], answer: 'Passed on.' }

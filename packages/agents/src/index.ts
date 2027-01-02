@@ -73,6 +73,7 @@ export { ExternalAgent } from './external';
 export { PullAgent } from './pull';
 export { registerAgentTools, agentToolCatalog } from './tools';
 export { agentDefinitions, typedDefinitions } from './generated/tools';
+export type { DeskPort } from './desk';
 export type { AgentToolService } from './tools';
 export type { ArtifactToolPorts } from './artifact';
 

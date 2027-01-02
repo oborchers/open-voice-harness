@@ -15,6 +15,7 @@ import type { Kernel, LoggedEvent } from '../kernel';
 import { basisUse, namedByDecision } from './basis';
 import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
 import { canvasSubject, decisionLine, folderTopics } from './canvas-subjects';
+import { Desk } from './desk';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
 const staleCallMs = 60 * 60 * 1000;
@@ -31,6 +32,7 @@ export class Workspace {
   readonly canvas: Canvas;
   readonly decisions: Decisions;
   readonly documents: Documents;
+  readonly desk: Desk;
   private canvasOn = () => false;
   private readonly db: DatabasePort;
   private readonly clock: Clock;
@@ -59,6 +61,7 @@ export class Workspace {
       once: (scope, key, fingerprint, work) => kernel.mutate(scope, key, fingerprint, work),
       announce: (folder, type, refs) => void this.announce(folder, type, refs, {}),
       record: (id) => kernel.record(id),
+      number: (folder, ref) => this.canvas.number(folder, ref),
       topics: (folder) => [
         ...recordTopics(db, folder).map((topic) => ({ topic })),
         ...documentRecords.topics(folder),
@@ -80,6 +83,16 @@ export class Workspace {
       named: (folder, principal, id) => namedByDecision(db, folder, principal, id),
       decision: (folder, ref) => decisionLine(db, folder, ref),
       topics: (folder, name) => this.decisions.topics(folder, name),
+    });
+    this.desk = new Desk({
+      db,
+      clock,
+      decisions: this.decisions,
+      documents: this.documents,
+      on: () => this.canvasOn(),
+      callSince: (folder) => this.callSince(folder),
+      present: (folder, refs, data) =>
+        void this.announce(folder, 'canvas.present', refs, data as unknown as JsonValue),
     });
   }
   /** The server says whether the canvas preview is on. While it is off, nothing enters an inbox. */

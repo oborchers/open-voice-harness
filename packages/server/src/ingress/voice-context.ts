@@ -101,6 +101,7 @@ export function voiceSnapshot(store: Store, id: SessionId) {
     ],
     calls: openCalls(store, id),
     ...shownArtifact(store, id),
+    ...store.workspace.desk.brief(store.session(id).folder),
   };
 }
 export function voiceContext(store: Store, id: SessionId): ExternalEnvelope {

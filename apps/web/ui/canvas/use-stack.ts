@@ -1,9 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Decision } from '@ovh/core/contracts';
 import type { Ports } from '../hooks';
 import { useDocuments } from './documents';
 import { following, lists, undoable, walk } from './model';
-import { gathered, inScope, overview, placing, things, type Placed, type Scope } from './scope';
+import {
+  gathered,
+  inScope,
+  overview,
+  partNamed,
+  placing,
+  things,
+  type Placed,
+  type Scope,
+} from './scope';
 import { useDecisions, useSelectedDecision, type Answers } from './use-decisions';
 
 /** Deadlines and "Later" move on their own, so the view reads the time again now and then. */
@@ -69,7 +78,7 @@ function partsOf(place: Placed | undefined, together: boolean): Scope[] {
  */
 export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
   const waiting = useWaiting(ports, signedIn);
-  const { query, documents, all, sheets, total, within, placeOf } = waiting;
+  const { query, documents, all, sheets, total, within, placeOf, now } = waiting;
   // The part and the card change together, so a late confirmation sees both as they are then.
   const [{ scope, chosen }, setView] = useState<View>({});
   const setChosen = (card: View['chosen']) => setView((view) => ({ ...view, chosen: card }));
@@ -85,6 +94,15 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
   const decision = useSelectedDecision(ports, query.data, asDecision);
   const choose = (id: string | undefined) => setChosen(id ? { id, asked: true } : undefined);
 
+  /** Shows what the call talks about, within the area or topic that it stays with. */
+  const follow = useCallback(
+    (ref: string, only: string | undefined) => {
+      setListed(false);
+      const part = only === undefined ? undefined : partNamed(things(all, sheets, now), only);
+      setView({ scope: part, chosen: { id: ref, asked: false } });
+    },
+    [all, sheets, now],
+  );
   /** Opens a card from the list, also one outside the part that is walked through. */
   const open = (id: string) => {
     if (!within(id, scope)) setView({});
@@ -132,6 +150,7 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
     asked: !!chosen?.asked,
     parts,
     scope,
+    follow,
     listed,
     given: given.length,
     choose,

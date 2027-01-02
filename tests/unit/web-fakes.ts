@@ -783,6 +783,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     },
     referencedArtifact: (id) => run(`reference ${id}`, () => value.artifacts[id]!),
     documents: () => run('documents', () => structuredClone(value.documents)),
+    shownDecision: (id, shown) => run(`shown ${id} ${shown.revision} ${shown.visible}`, () => {}),
     document: (id) => run(`document ${id}`, () => value.documents.find((one) => one.id === id)!),
     basisFile: (id) => run(`file ${id}`, () => value.basisFiles[id]!),
     basisBytes: (id) => run(`bytes ${id}`, () => new Blob([id])),

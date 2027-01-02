@@ -21,6 +21,7 @@ const routes = [
   ['GET', '/v1/decisions/dec_00000000000000000000000001'],
   ['POST', '/v1/decisions/dec_00000000000000000000000001/answer'],
   ['POST', '/v1/decisions/dec_00000000000000000000000001/report'],
+  ['POST', '/v1/decisions/dec_00000000000000000000000001/shown'],
   ['GET', '/v1/documents'],
   ['POST', '/v1/documents'],
   ['GET', '/v1/documents/doc_00000000000000000000000001'],

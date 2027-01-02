@@ -264,6 +264,8 @@ export const parseDecisionPut = (value: unknown) =>
   assertValid(validators.DecisionPut, value, 'decision');
 export const parseDecisionAnswer = (value: unknown) =>
   assertValid(validators.DecisionAnswer, value, 'decision answer');
+export const parseDecisionShown = (value: unknown) =>
+  assertValid(validators.DecisionShown, value, 'decision on screen');
 export const parseDecisionReport = (value: unknown) =>
   assertValid(validators.DecisionReport, value, 'decision report');
 export const parseDocumentPut = (value: unknown) =>

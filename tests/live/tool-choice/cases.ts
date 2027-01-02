@@ -1,6 +1,7 @@
 /** What a caller asks and what counts as done. */
 import { clockZone, saysTime } from './clock';
 import { reminderTime } from './catalog';
+import { decideCases, type Decide } from './decide-cases';
 
 type Input = Record<string, unknown>;
 
@@ -35,7 +36,10 @@ export interface ProbeCase extends Utterance {
     | 'inbox'
     | 'recall'
     | 'addition'
-    | 'thought';
+    | 'thought'
+    | 'decide';
+  /** What a decide case expects of the stored answers and of the screen. */
+  decide?: Decide;
   /** A first request of the same call, passed to a session whose task then keeps running. */
   opening?: Utterance;
   /** What a request in several parts names. Each part has to arrive once. */
@@ -516,6 +520,7 @@ export const allCases: ProbeCase[] = [
   ...recallCases,
   ...additionCases,
   ...thoughtCases,
+  ...decideCases,
 ];
 
 export function selectCases(filter: string | undefined): ProbeCase[] {

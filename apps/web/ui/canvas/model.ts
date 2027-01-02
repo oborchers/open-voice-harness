@@ -1,4 +1,15 @@
-import type { Decision, DecisionOption, DecisionState } from '@ovh/core/contracts';
+import {
+  byPlace,
+  needsAnswer,
+  putOff,
+  seriesKey,
+  stackRows,
+  type Decision,
+  type DecisionOption,
+  type DecisionState,
+} from '@ovh/core/contracts';
+
+export { needsAnswer };
 
 /** One row of the list: a single decision, or all decisions of one series and edition. */
 export interface Row {
@@ -20,53 +31,19 @@ export interface Lists {
 const unanswered: ReadonlySet<DecisionState> = new Set(['open', 'clarifying']);
 const sent: ReadonlySet<DecisionState> = new Set(['submitted', 'answered', 'failed']);
 
-function putOff(decision: Decision, now: number): boolean {
-  if (decision.state !== 'open' || decision.answer?.kind !== 'later') return false;
-  const until = decision.snoozed_until;
-  return until === undefined || Date.parse(until) > now;
-}
-
-/** Whether it is the user's turn. A question that they asked back waits for its sender. */
-export function needsAnswer(decision: Decision, now: number): boolean {
-  return decision.state === 'open' && !putOff(decision, now);
-}
-
 export function overdue(decision: Decision, now: number): boolean {
   const { deadline } = decision.content;
   return !!deadline && unanswered.has(decision.state) && Date.parse(deadline) < now;
 }
 
-const seriesKey = ({ content }: Decision) =>
-  content.series ? `series:${content.series.key}/${content.series.edition}` : undefined;
-
 const senderName = ({ content, principal }: Decision) => content.sender ?? principal;
 export { senderName };
 
-const age = (a: Decision, b: Decision) =>
-  a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
-const place = (a: Decision, b: Decision) =>
-  (a.content.series?.position ?? Infinity) - (b.content.series?.position ?? Infinity) || age(a, b);
-
-const due = ({ content }: Decision) =>
-  content.deadline ? Date.parse(content.deadline) : Number.MAX_SAFE_INTEGER;
-
 function rows(decisions: Decision[]): Row[] {
-  const byKey = new Map<string, Decision[]>();
-  for (const decision of [...decisions].sort(age)) {
-    const key = seriesKey(decision) ?? decision.id;
-    byKey.set(key, [...(byKey.get(key) ?? []), decision]);
-  }
-  // Fixed order: the nearest deadline first, then what came first. A series is one row.
-  const list = [...byKey].map(([key, members]) => {
-    const deadline = Math.min(...members.map(due));
-    const arrival = members[0]!;
-    members.sort(place);
+  return stackRows(decisions).map(({ key, members }) => {
     const first = members[0]!;
-    const title = first.content.series?.title ?? first.content.question;
-    return { key, title, members, deadline, arrival };
+    return { key, title: first.content.series?.title ?? first.content.question, members };
   });
-  list.sort((a, b) => a.deadline - b.deadline || age(a.arrival, b.arrival));
-  return list.map(({ key, title, members }) => ({ key, title, members }));
 }
 
 export function lists(decisions: Decision[], now: number): Lists {
@@ -99,7 +76,7 @@ export function neighbours(order: string[], id: string) {
 export function inSeries(decisions: Decision[], decision: Decision) {
   const key = seriesKey(decision);
   if (!key) return undefined;
-  const members = decisions.filter((other) => seriesKey(other) === key).sort(place);
+  const members = decisions.filter((other) => seriesKey(other) === key).sort(byPlace);
   const at = members.findIndex(({ id }) => id === decision.id);
   if (at < 0) return undefined;
   return { title: decision.content.series!.title, at: at + 1, of: members.length };
