@@ -5,7 +5,7 @@ import {
   parseArtifactOpen,
   type Store,
 } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InvalidInput, parseId } from '@ovh/core/contracts';
 import type { Artifact, ArtifactAction } from '@ovh/core/contracts';
 import { revoked, ServiceUnavailable } from './api-errors';
 import { artifactMissing, type ArtifactSender, type ClientArtifacts } from './artifact-client';
@@ -30,10 +30,10 @@ function apply(store: Store, found: Artifact, input: ArtifactAction): Response |
   }
   if (action === 'close') return store.artifacts.close(found);
   if (action === 'seen') {
-    if (revision === undefined) throw new InputError('Seen needs the revision that was in sight');
+    if (revision === undefined) throw new InvalidInput('Seen needs the revision that was in sight');
     return store.artifacts.seen(found, revision);
   }
-  if (revision === undefined) throw new InputError('Undo needs the revision it takes back');
+  if (revision === undefined) throw new InvalidInput('Undo needs the revision it takes back');
   const { artifact, problem } = store.artifacts.undo(found, revision, { kind: 'user' });
   if (!problem) return artifact;
   const reason = refused[problem.code as keyof typeof refused];

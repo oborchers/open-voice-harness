@@ -1,5 +1,5 @@
 import { announceText, type Messages, type Store } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InputError, InvalidInput, parseId } from '@ovh/core/contracts';
 import type {
   Artifact,
   ArtifactCreate,
@@ -65,7 +65,7 @@ function newText(
   sender: ArtifactSender,
 ): Made {
   const { store } = options;
-  if (content.text === undefined) throw new InputError('Give text or file_id');
+  if (content.text === undefined) throw new InvalidInput('Give text or file_id');
   // It never covers an open text, and only opens where the user is.
   const inFront = options.current() === session || inCall(store, session);
   const artifact = store.artifacts.create(session, {

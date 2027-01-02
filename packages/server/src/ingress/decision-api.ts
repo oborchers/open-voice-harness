@@ -10,7 +10,6 @@ import {
   type Store,
 } from '@ovh/core';
 import {
-  InputError,
   InvalidInput,
   parseId,
   type DecisionEntries,
@@ -137,7 +136,7 @@ async function answer(call: Call, id: string): Promise<Response> {
 
 async function report(call: Call, id: string): Promise<Response> {
   const input = parseDecisionReport(await body(call));
-  if (input.id && input.id !== id) throw new InputError('The decision IDs differ');
+  if (input.id && input.id !== id) throw new InvalidInput('The decision IDs differ');
   return json(call.desk.decisions.report(call.desk.folder, id, input, author(call)));
 }
 

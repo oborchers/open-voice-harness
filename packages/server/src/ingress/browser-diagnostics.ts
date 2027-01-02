@@ -4,7 +4,7 @@ import {
   BrowserDiagnosticRateLimit,
   type Store,
 } from '@ovh/core';
-import { InputError } from '@ovh/core/contracts';
+import { InvalidInput } from '@ovh/core/contracts';
 import { validIdentity, principal, type RequestIdentity } from './credentials';
 
 /** Also accepts late hangup and offline reports for the original conversation. */
@@ -20,7 +20,7 @@ export async function browserDiagnostics(
   try {
     value = JSON.parse(text);
   } catch {
-    throw new InputError('Invalid JSON body');
+    throw new InvalidInput('Invalid JSON body');
   }
   const batch = parseBrowserDiagnosticBatch(value);
   if (!validIdentity(identity)) return new Response('Credential revoked', { status: 401 });

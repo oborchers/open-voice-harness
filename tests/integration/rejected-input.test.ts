@@ -85,6 +85,25 @@ test('a refusal that comes back as a tool result is in the diagnostics too', asy
   expect(JSON.stringify(s.rejected())).not.toContain(secret);
 });
 
+test('a rule that no schema states names its field and is kept too', async () => {
+  const s = app();
+  const cost = { timeZone: secret };
+  const zone = await fetch(new URL('v1/settings/cost-warnings', s.runtime.url), {
+    method: 'PUT',
+    headers: { origin: new URL(s.runtime.url).origin, 'content-type': 'application/json' },
+    body: JSON.stringify(cost),
+  });
+  expect(zone.status).toBe(400);
+  const empty = await s.rest('v1/artifacts', { title: secret });
+  expect(empty.status).toBe(400);
+  expect(await empty.json()).toEqual({ error: 'Give text or file_id' });
+  expect(s.rejected().map(({ data }) => data)).toContainEqual({
+    route: 'POST /v1/artifacts',
+    error: 'Give text or file_id',
+  });
+  expect(JSON.stringify(s.rejected())).not.toContain(secret);
+});
+
 test('a refused query parameter names its rule', async () => {
   const s = app();
   const response = await fetch(new URL('v1/inbox?kind=' + secret, s.runtime.url));

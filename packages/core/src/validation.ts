@@ -215,7 +215,9 @@ export function parseCostWarningPreferences(value: unknown) {
   try {
     new Intl.DateTimeFormat('en', { timeZone: preferences.timeZone });
   } catch {
-    throw new InvalidInput('Choose a named time zone such as UTC or Europe/Berlin');
+    throw new InvalidInput(
+      'Choose a named time zone such as UTC or Europe/Berlin in field timeZone',
+    );
   }
   return preferences;
 }

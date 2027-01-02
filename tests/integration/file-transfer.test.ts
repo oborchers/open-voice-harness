@@ -189,10 +189,10 @@ test('refused declarations, expired and unknown addresses and foreign conversati
   const conversation = s.conversation();
   const valid = declare(conversation, png, 'image/png');
   expect((await s.tool('file_upload', { ...valid, size: 4097 }))['rpc']).toBe(
-    'File exceeds the 4096 byte limit',
+    'File exceeds the 4096 byte limit in field size',
   );
   expect((await s.tool('file_upload', { ...valid, media_type: 'text/x-script' }))['rpc']).toBe(
-    'File media type text/x-script is not allowed',
+    'File media type is not allowed in field media_type',
   );
   const elsewhere = s.runtime.store.create(join(s.options.root, 'elsewhere'));
   const foreign = s.runtime.store.session(elsewhere.id).conversationId;
@@ -270,6 +270,36 @@ test('a repeat with the same key names one file, after a lost answer and after a
     conversation_id: conversation,
   });
   expect(restarted.stored(conversation)).toEqual([first.file_id, `${first.file_id}.json`]);
+});
+
+test('without a conversation a retry keeps its destination and never moves to another', async () => {
+  const s = app();
+  const first = await s.another();
+  const unnamed: Record<string, JsonValue> = declare(first, png, 'image/png');
+  delete unnamed['conversation_id'];
+  const upload = { ...unnamed, idempotency_key: 'unnamed-file' };
+  const text = { title: 'Draft', text: 'Wording', idempotency_key: 'unnamed-text' };
+  const made = await s.tool('artifact_create', text);
+  expect(made['conversation_id']).toBe(first);
+  expect((await s.tool('file_upload', upload))['conversation_id']).toBe(first);
+  const second = await s.another();
+  s.close();
+
+  const restarted = app(s.options, s.token);
+  expect(await restarted.tool('artifact_create', text)).toMatchObject({
+    artifact_id: made['artifact_id'],
+    conversation_id: first,
+  });
+  expect((await restarted.tool('file_upload', upload))['conversation_id']).toBe(first);
+
+  await restarted.user(`v1/conversations/${first}`, 'DELETE');
+  const gone = 'Idempotency key belongs to deleted content';
+  expect((await restarted.tool('artifact_create', text))['rpc']).toBe(gone);
+  expect((await restarted.tool('file_upload', upload))['rpc']).toBe(gone);
+  expect(restarted.stored(second)).toEqual([]);
+  // A named conversation that is gone is still reported as missing.
+  const named = { ...text, conversation_id: first };
+  expect((await restarted.tool('artifact_create', named))['rpc']).toBe('Conversation not found');
 });
 
 function contents(folder: string): string[] {

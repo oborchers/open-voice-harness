@@ -1,5 +1,5 @@
 import { parseCanvasCommand, type Store } from '@ovh/core';
-import { InputError, type CanvasResult } from '@ovh/core/contracts';
+import { InvalidInput, type CanvasResult } from '@ovh/core/contracts';
 import { revoked } from './api-errors';
 import { principal, senderName, type RequestIdentity } from './credentials';
 import { readJson } from './request-json';
@@ -33,7 +33,9 @@ export function runCanvas(
 ): CanvasResult {
   const given = parseCanvasCommand(input);
   if (key && given.request_id !== undefined && given.request_id !== key)
-    throw new InputError('Idempotency keys differ');
+    throw new InvalidInput(
+      'Idempotency keys differ: field idempotency_key and the Idempotency-Key header',
+    );
   const command = parseCanvasCommand({
     ...(name && { sender: name }),
     ...given,

@@ -1,5 +1,5 @@
 import { findSpot } from '@ovh/core';
-import { InputError, parseId, textPage } from '@ovh/core/contracts';
+import { InvalidInput, parseId, textPage } from '@ovh/core/contracts';
 import type {
   Artifact,
   ArtifactCreate,
@@ -27,7 +27,7 @@ function show(
   wanted: ArtifactOpen,
 ): ArtifactOpened | undefined {
   const { at, step } = wanted;
-  if (at !== undefined && step !== undefined) throw new InputError('Give at or step, not both');
+  if (at !== undefined && step !== undefined) throw new InvalidInput('Give at or step, not both');
   if (!found) return undefined;
   const jumps = at !== undefined || step !== undefined;
   const sought = jumps ? findSpot(found.data, wanted) : undefined;
@@ -64,13 +64,14 @@ export function clientArtifacts(options: ClientArtifactOptions): ClientArtifacts
   function create(credential: ArtifactSender, input: ArtifactCreate) {
     const sender = reported(credential, input.sender);
     const { idempotency_key: key, ...content } = input;
+    const named = content.conversation_id
+      ? store.conversations.get(folder, content.conversation_id).sessionId
+      : undefined;
     let announce: (() => void) | undefined;
     const fallbackKey = identity.next('art');
     const request = JSON.stringify(content);
     const made = store.mutate(scope('create', sender), key ?? fallbackKey, request, () => {
-      const session = content.conversation_id
-        ? store.conversations.get(folder, content.conversation_id).sessionId
-        : senderConversation(options, sender, 'conversation_id');
+      const session = named ?? senderConversation(options, sender, 'conversation_id');
       const created = createClientArtifact(options, session, content, sender);
       announce = created.announce;
       return created.artifact.id;
@@ -89,7 +90,7 @@ export function clientArtifacts(options: ClientArtifactOptions): ClientArtifacts
     if (!found) return;
     const { idempotency_key: key, revision, edits, text } = input;
     if ((edits === undefined) === (text === undefined))
-      throw new InputError('Give exactly one of edits and text');
+      throw new InvalidInput('Give exactly one of edits and text');
     const wanted = edits ? { revision, edits } : { revision, text: text! };
     const fingerprint = JSON.stringify([id, wanted]);
     try {
