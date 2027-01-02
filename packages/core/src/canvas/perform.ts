@@ -72,10 +72,15 @@ function open(ports: CanvasPorts, run: Run): Item | undefined {
   return target;
 }
 
-/** What lies on the workbench stays there, so it only leaves the canvas and keeps its number. */
+/**
+ * What lies on the workbench stays there, and so does a question that was arranged there: it only
+ * leaves the canvas and keeps its number.
+ */
 function close(_: CanvasPorts, run: Run): void {
-  for (const item of several(run))
-    item.state = item.views.bench?.shelved === false ? 'inbox' : 'gone';
+  for (const item of several(run)) {
+    const held = item.views.bench?.shelved === false || Object.keys(item.parts).length > 0;
+    item.state = held ? 'inbox' : 'gone';
+  }
 }
 
 function shelve(_: CanvasPorts, run: Run): void {

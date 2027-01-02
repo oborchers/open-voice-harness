@@ -237,3 +237,89 @@ test('only what arranges the surface works there', () => {
   expect(() => bench({ action: 'raise', item: number(ref) })).toThrow('not on the workbench');
   expect(bench({ action: 'list', since: 0 }, agent).items.map((one) => one.ref)).toEqual([ref]);
 });
+
+test('a question comes back as it lay, also when nobody arranged it', () => {
+  const { page, put, bench, of, text } = home();
+  const first = page();
+  const second = put('stand');
+  bench({ action: 'open', ref: first });
+  const laid = windows([of(first)]);
+  bench({ action: 'open', ref: second });
+  bench({ action: 'open', ref: text('Note') });
+  bench({ action: 'open', ref: first });
+  expect(windows([of(first)])).toEqual(laid);
+});
+
+test('what was laid there by hand stays when a question refers to it, and shows once', () => {
+  const { page, put, bench, lying, of, drafts, number } = home();
+  bench({ action: 'open', ref: drafts[0]!, x: 1234, y: 567 });
+  const first = page();
+  bench({ action: 'open', ref: first });
+  expect(at(of(drafts[0]!))).toMatchObject({ x: 1234, y: 567 });
+  expect(of(first).parts!.map(({ title }) => title)).toEqual(['Draft B']);
+  bench({ action: 'open', ref: put('stand') });
+  expect(at(of(drafts[0]!))).toMatchObject({ x: 1234, y: 567 });
+  // Closed, it does not come back as the part that it stood for.
+  bench({ action: 'open', item: number(first) });
+  bench({ action: 'close', item: number(drafts[0]!) });
+  expect(lying().map(({ ref }) => ref)).toEqual([first]);
+  expect(
+    of(first)
+      .parts!.filter((part) => !part.away)
+      .map(({ title }) => title),
+  ).toEqual(['Draft B']);
+});
+
+test('a window placed by hand comes back there, also when something lies there now', () => {
+  const { bench, of, text, number } = home();
+  const [first, second] = [text('A'), text('B')];
+  bench({ action: 'open', ref: first, x: 0, y: 0 });
+  bench({ action: 'close', item: number(first) });
+  bench({ action: 'open', ref: second, x: 0, y: 0 });
+  bench({ action: 'open', ref: first });
+  expect(at(of(first))).toMatchObject({ x: 0, y: 0 });
+});
+
+test('a question keeps its arrangement when the canvas closes it', () => {
+  const { page, put, bench, of, run, number, drafts } = home();
+  const first = page();
+  run({ action: 'open', ref: first }, user);
+  bench({ action: 'open', ref: first });
+  const held = number(first);
+  bench({ action: 'move', item: held, part: drafts[0]!, x: 100, y: 300 });
+  const arranged = windows([of(first)]);
+  bench({ action: 'open', ref: put('stand') });
+  run({ action: 'close', item: held }, user);
+  bench({ action: 'open', item: held });
+  expect(windows([of(first)])).toEqual(arranged);
+});
+
+test('a part moves next to another window, and its step is taken back alone', () => {
+  const { page, bench, of, text, number, drafts } = home();
+  const id = page();
+  bench({ action: 'open', ref: id });
+  const note = text('Note');
+  bench({ action: 'open', ref: note });
+  const held = number(id);
+  bench({ action: 'resize', item: held, part: drafts[0]!, w: 2000, h: 1500 });
+  const before = of(id).parts!.map(spot);
+  bench({ action: 'move', item: held, part: drafts[0]!, beside: number(note) }, website);
+  const moved = of(id).parts![0]!;
+  expect(moved.by).toBe('website-main');
+  expect(spot(moved)).not.toEqual(before[0]);
+  bench({ action: 'raise', item: held, part: drafts[0]!, over: number(note) });
+  bench({ action: 'undo', by: 'website-main' });
+  expect(of(id).parts!.map(spot)).toEqual(before);
+  bench({ action: 'redo' });
+  expect(of(id).parts![0]).toMatchObject({ ...spot(moved), by: 'website-main' });
+  expect(of(id).parts![1]).not.toHaveProperty('by');
+});
+
+test('a file that a question rests on is named by its file name', () => {
+  const { store, put, bench, of } = home();
+  const file = `upl_${'1'.padStart(26, '0')}`;
+  store.workspace.followBasisNames((id) => (id === file ? 'Budget.pdf' : undefined));
+  const id = put('offer', { refs: [file] });
+  bench({ action: 'open', ref: id });
+  expect(of(id).parts).toMatchObject([{ part: file, title: 'Budget.pdf' }]);
+});

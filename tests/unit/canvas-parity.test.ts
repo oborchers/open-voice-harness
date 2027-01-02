@@ -14,6 +14,7 @@ const sender = { principal: 'local', name: 'local' } as const;
 const watcher = { principal: 'user', user: true };
 const actions = schema.$defs.CanvasCommand.properties.action.enum as CanvasCommand['action'][];
 const fresh = 'the new text';
+const asks = 'the question';
 
 interface Variant {
   command: object;
@@ -35,6 +36,9 @@ const onBench = (command: object, ...given: CanvasCommand[]): Variant => ({
     ...given,
   ],
 });
+/** A command on a part of the question that the scene asks, which lies there too. */
+const asked = (command: object): Variant =>
+  onBench(command, { action: 'open', ref: asks, class: 'bench' });
 const shifted: CanvasCommand = { action: 'move', item: 1, x: 100, y: 50, class: 'bench' };
 const plan: CanvasCommand = { action: 'group', items: [1, 2], name: 'plan' };
 const moved: CanvasCommand = { action: 'move', item: 1, x: 10, y: 5 };
@@ -73,6 +77,8 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
     after({ set: 'plan', x: 20, y: 10 }, plan),
     onBench({ item: 1, x: 100, y: 50 }),
     onBench({ item: 1, beside: 2 }),
+    asked({ item: 5, part: 'context', x: 300, y: 300 }),
+    asked({ item: 5, part: 'context', beside: 1 }),
   ],
   resize: [
     ...[
@@ -169,7 +175,12 @@ function scene() {
   made.store.workspace.decisions.put(folder, question, asker);
   return { ...made, ref: made.text() };
 }
-const question = { key: 'tiles', form: 'action', question: 'Order the tiles?' } as const;
+const question = {
+  key: 'tiles',
+  form: 'action',
+  question: 'Order the tiles?',
+  context: 'Delivery takes two weeks. '.repeat(12),
+} as const;
 const decided = ({ store }: Scene) => store.workspace.decisions.list(folder);
 type Scene = ReturnType<typeof scene>;
 type Way = (at: Scene, command: CanvasCommand) => Promise<unknown>;
@@ -216,7 +227,11 @@ async function outcome(way: Way, command: CanvasCommand, variant?: Variant) {
     at.store.workspace.canvas.run(
       folder,
       { principal: sender.principal, user: false },
-      { sender: sender.name, ...step },
+      {
+        sender: sender.name,
+        ...step,
+        ...(step.ref === asks && { ref: decided(at).decisions[0]!.id }),
+      },
     );
   // Undo since a point takes back what others did, so the one who undoes is someone else.
   const given = {

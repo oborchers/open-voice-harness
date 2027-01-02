@@ -77,10 +77,28 @@ export class Workbench {
       .filter((item) => this.waits(item) && lies({ item, part: '' }))
       .filter((item) => item === question || !this.isQuestion(item))
       .map((item) => ({ item, part: '' }));
-    const parts = question
-      ? this.of.parts(question.ref).map(({ part }) => ({ item: question, part }))
-      : [];
-    return [...things, ...parts.filter(lies)];
+    const parts = question ? this.partsOf(question).filter(lies) : [];
+    return [...things, ...parts.filter((one) => !this.standsAlone(one))];
+  }
+
+  private partsOf(item: Item) {
+    return this.of.parts(item.ref).map(({ part }) => ({ item, part }));
+  }
+
+  /** What a part shows can lie there as an item of its own. Then it shows only once, as that. */
+  private standsAlone({ part }: BenchWindow): boolean {
+    return this.of.items.some(
+      (item) => item.ref === part && this.waits(item) && lies({ item, part: '' }),
+    );
+  }
+
+  /** Takes a window off. A part does not take the place of the item that stood for it. */
+  close(window: BenchWindow): void {
+    viewAt(window)!.shelved = true;
+    const question = this.question();
+    if (window.part || !question || question === window.item) return;
+    const doubled = this.partsOf(question).find(({ part }) => part === window.item.ref);
+    if (doubled) ensure(doubled).shelved = true;
   }
 
   shows(window: BenchWindow): boolean {
@@ -185,26 +203,25 @@ export class Workbench {
   placeNew(): void {
     const question = this.question();
     if (!question) return;
-    for (const { part } of this.of.parts(question.ref))
-      if (!rectAt({ item: question, part })) this.place([{ item: question, part }]);
+    for (const one of this.partsOf(question))
+      if (!rectAt(one) && !viewAt(one)?.shelved && !this.standsAlone(one)) this.place([one]);
   }
 
-  /** Lays a question there. It replaces the one before, and comes back as it was arranged. */
+  /** Lays a question there. It replaces the one before, and comes back as it lay. */
   openQuestion(item: Item): void {
     const window = { item, part: '' };
     if (this.shows(window)) return;
-    const parts = this.of.parts(item.ref).map(({ part }) => ({ item, part }));
-    const named = new Set(parts.map(({ part }) => part));
-    // The one before leaves, and what is a part of this one lies there only once.
     for (const other of this.of.items)
-      if (other !== item && other.views.bench && (this.isQuestion(other) || named.has(other.ref)))
+      if (other !== item && other.views.bench && this.isQuestion(other))
         other.views.bench.shelved = true;
-    const arranged = [window, ...parts].some((one) => viewAt(one)?.hand);
-    if (rectAt(window) && arranged) {
+    if (rectAt(window)) {
       item.views.bench!.shelved = false;
       return this.placeNew();
     }
-    this.place([window, ...parts.filter((one) => !viewAt(one)?.shelved)]);
+    const parts = this.partsOf(item).filter(
+      (one) => !viewAt(one)?.shelved && !this.standsAlone(one),
+    );
+    this.place([window, ...parts]);
   }
 
   /** Lays anything else there: where it was before while that is free, else into a gap. */
@@ -213,7 +230,9 @@ export class Workbench {
     if (this.shows(window) && !neighbor) return;
     const before = rectAt(window);
     const taken = this.windows().filter((other) => !same(other, window));
-    if (before && !neighbor && !taken.some((other) => overlaps(rectAt(other)!, before))) {
+    // What somebody placed comes back there, also in front of what lies there now.
+    const free = () => !taken.some((other) => overlaps(rectAt(other)!, before!));
+    if (before && !neighbor && (item.views.bench!.hand || free())) {
       item.views.bench!.shelved = false;
       return;
     }

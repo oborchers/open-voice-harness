@@ -34,19 +34,24 @@ function filesOf(db: DatabasePort, folder: string, ref: string): string[] {
   return rows.map((row) => row.ref);
 }
 
+interface Read {
+  decision: (folder: string, id: string) => Decision;
+  /** The name of an uploaded file of the working folder, where the server knows it. */
+  file: (id: string) => string | undefined;
+}
+
 /** The parts of the question that a reference names, with what a model calls each of them. */
-export function canvasParts(
-  db: DatabasePort,
-  read: (folder: string, id: string) => Decision,
-): CanvasPorts['parts'] {
+export function canvasParts(db: DatabasePort, { decision, file }: Read): CanvasPorts['parts'] {
   return (folder, ref) => {
     const id = current(db, folder, ref);
     if (!id) return [];
     const title = (part: string) =>
-      own[part] ?? (canvasSubject(db, folder, part)?.title || 'Attachment');
-    return basisParts(read(folder, id)).flatMap(({ part, letter }) => [
+      own[part] ?? (file(part) || canvasSubject(db, folder, part)?.title || 'Attachment');
+    const parts = basisParts(decision(folder, id)).flatMap(({ part, letter }) => [
       { part, title: title(part), ...(letter && { letter }) },
-      ...filesOf(db, folder, part).map((file) => ({ part: file, title: 'Attachment' })),
+      ...filesOf(db, folder, part).map((one) => ({ part: one, title: title(one) })),
     ]);
+    // Two sheets can show the same file, which is one window.
+    return [...new Map(parts.map((one) => [one.part, one])).values()];
   };
 }

@@ -33,7 +33,7 @@ const partsOf = ({ ports, run }: Acting, item: Item) => ports.parts(run.folder, 
  * The window that an item and a part name. What is a part of the question on the workbench is
  * that part, also when it is named by its own number.
  */
-function windowOf(acting: Acting, item: Item, part = acting.run.command.part): BenchWindow {
+function windowOf(acting: Acting, item: Item, part: string | undefined): BenchWindow {
   if (part !== undefined) {
     if (!partsOf(acting, item).some((one) => one.part === part))
       throw new InputError(`${label(item)} has no part ${part}. list with class bench names them`);
@@ -54,7 +54,8 @@ function lying(acting: Acting, window: BenchWindow): BenchWindow {
   );
 }
 
-const target = (acting: Acting): BenchWindow => lying(acting, windowOf(acting, one(acting.run)));
+const target = (acting: Acting): BenchWindow =>
+  lying(acting, windowOf(acting, one(acting.run), acting.run.command.part));
 
 const neighbor = (acting: Acting, named: CanvasItemRef | undefined): BenchWindow | undefined => {
   if (named === undefined) return;
@@ -115,13 +116,13 @@ function named(acting: Acting): BenchWindow[] {
   const found = (items ?? (item === undefined ? [] : [item])).map((name) => find(acting.run, name));
   if (set !== undefined) found.push(...membersOf(acting.run, set));
   if (!found.length) throw new InputError('close needs item, items or set');
-  return [...new Set(found)].map((entry) => lying(acting, windowOf(acting, entry)));
+  return [...new Set(found)].map((entry) => lying(acting, windowOf(acting, entry, undefined)));
 }
 
 /** Takes windows off the workbench. The items stay where they are everywhere else. */
 function close(acting: Acting): Item | undefined {
   const windows = named(acting);
-  for (const window of windows) viewAt(window)!.shelved = true;
+  for (const window of windows) acting.bench.close(window);
   return windows.length === 1 ? windows[0]!.item : undefined;
 }
 
