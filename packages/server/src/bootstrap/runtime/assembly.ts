@@ -82,7 +82,7 @@ function assembleRuntime(
   const { store, session } = state;
   const { browserAuth, earcons, settings, registry, admission, cleanup } = context;
   const voicePorts = bindVoicePorts(ports, registry, admission, loaded);
-  const { attachments, files } = fileServices(loaded, store, cleanup);
+  const { attachments, files } = fileServices(loaded, store, cleanup, () => runtimes.id());
   const artifacts: ReturnType<typeof clientArtifacts> = clientArtifacts({
     store,
     files: attachments,

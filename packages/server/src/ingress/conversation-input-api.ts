@@ -5,7 +5,7 @@ import {
   parseConversationTextModelInput,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InputError, InvalidInput, parseId } from '@ovh/core/contracts';
 import type {
   SessionId,
   TypedMessageInput,
@@ -33,7 +33,7 @@ async function boundedJson(request: Request, limit: number): Promise<unknown> {
   try {
     return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch (error) {
-    if (error instanceof SyntaxError) throw new InputError('Invalid JSON body');
+    if (error instanceof SyntaxError) throw new InvalidInput('Invalid JSON body');
     throw error;
   }
 }
@@ -159,9 +159,10 @@ async function postMessage(
 ) {
   const limit = Math.max(150_000, control.attachments.policy.maxBytes!);
   const input = parseTypedMessageInput(await boundedJson(request, limit));
-  if (!input.text.trim() && !input.attachments?.length) throw new InputError('Message is empty');
+  if (!input.text.trim() && !input.attachments?.length)
+    throw new InvalidInput('Message is empty: give text or attachments');
   if ((input.attachments?.length ?? 0) > control.attachments.policy.maxPerMessage!)
-    throw new InputError('Too many attachments');
+    throw new InvalidInput('Too many attachments');
   for (const attachment of input.attachments ?? [])
     control.attachments.metadata(target.id, attachment);
   if (!target.identity.valid()) return revoked();

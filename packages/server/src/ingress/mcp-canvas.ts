@@ -8,12 +8,17 @@ import { object } from './mcp-task';
 export function callCanvasTool(
   desk: CanvasDesk,
   params: Record<string, unknown>,
-  { author, key }: { author: { principal: string; name: string }; key: string },
+  context: {
+    author: { principal: string; name: string };
+    key: string;
+    rejected?(error: unknown): void;
+  },
 ): Record<string, unknown> {
   try {
-    const source = { ...author, user: false };
-    return reply(runCanvas(desk, source, object(params['arguments']), key));
+    const source = { ...context.author, user: false };
+    return reply(runCanvas(desk, source, object(params['arguments']), context.key));
   } catch (error) {
+    context.rejected?.(error);
     // A used retry key reads like any other refusal, not like a fault of the protocol.
     if (error instanceof InputError || error instanceof Conflict)
       return reply({ error: error.message }, true);

@@ -195,6 +195,8 @@ await output(
 const ajv = new Ajv({
   code: { source: true, esm: true },
   strict: false,
+  // A rejection of an unknown field also names the allowed ones.
+  verbose: true,
 });
 addFormats(ajv);
 ajv.addSchema(schema as AnySchema);

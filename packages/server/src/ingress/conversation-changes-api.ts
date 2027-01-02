@@ -1,4 +1,4 @@
-import { InputError } from '@ovh/core/contracts';
+import { InvalidInput } from '@ovh/core/contracts';
 import type { ConversationId, SessionId } from '@ovh/core/contracts';
 import {
   parseConversationFolderMove,
@@ -55,7 +55,9 @@ export function integer(url: URL, name: string, fallback: number, max: number): 
 export function boundedInteger(value: string, name: string, max: number, min: number): number {
   const result = Number(value);
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(result) || result > max || result < min)
-    throw new InputError(`Invalid ${name}`);
+    throw new InvalidInput(
+      `Invalid ${name}: field ${name} must be a whole number from ${min} to ${max}`,
+    );
   return result;
 }
 

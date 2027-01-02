@@ -1,5 +1,5 @@
 import { announceText, type Messages, type Store } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InputError, InvalidInput, parseId } from '@ovh/core/contracts';
 import type {
   Artifact,
   ArtifactCreate,
@@ -65,7 +65,7 @@ function newText(
   sender: ArtifactSender,
 ): Made {
   const { store } = options;
-  if (content.text === undefined) throw new InputError('Give text or file_id');
+  if (content.text === undefined) throw new InvalidInput('Give text or file_id');
   // It never covers an open text, and only opens where the user is.
   const inFront = options.current() === session || inCall(store, session);
   const artifact = store.artifacts.create(session, {
@@ -92,7 +92,7 @@ function fileArtifact(
   const found = sheetFile(files, session, named);
   if (!found)
     throw new InputError(
-      `This conversation has no PDF, HTML, audio or video file ${named}. Store it there with file_upload first.`,
+      `This conversation has no PDF, HTML, audio or video file ${named}. Store it there with file_upload first, or name the conversation_id that file_upload returned.`,
     );
   const { title, text, topic } = content;
   const artifact = createFileArtifact({ store, files, session }, found, {

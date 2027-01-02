@@ -83,6 +83,15 @@ export function senderName(identity: RequestIdentity): string {
     : identity.sender;
 }
 
+/** Who sends content: the owner of its retries, its name and the agent it is. */
+export function clientSender(identity: RequestIdentity) {
+  return {
+    principal: principal(identity),
+    name: senderName(identity),
+    backend: backendSender(identity),
+  };
+}
+
 export function validIdentity(identity: RequestIdentity): boolean {
   return identity.kind === 'local' || identity.valid();
 }

@@ -7,6 +7,7 @@ import {
 } from '../../packages/server/src/ingress/mcp-artifacts';
 
 const artifactId = 'art_00000000000000000000000001' as Artifact['id'];
+const sessionId = 'ses_00000000000000000000000001' as Artifact['sessionId'];
 const sender = { principal: 'token:1', name: 'content-agent' };
 const create = {
   conversation_id: 'conv_00000000000000000000000001',
@@ -21,7 +22,7 @@ function setup() {
       created.push(input);
       return { id: artifactId, revision: 1 };
     },
-    read: () => ({ id: artifactId, state: 'open' }) as Artifact,
+    read: () => ({ id: artifactId, state: 'open', sessionId }) as Artifact,
     change: () => undefined,
     document: () => ({ text: '', nextOffset: null }),
     remove: (id) => id === artifactId,
@@ -34,7 +35,9 @@ function setup() {
 
 test('the Idempotency-Key header names the key of a call that has none', () => {
   const { created, call } = setup();
-  call('artifact_create', create, 'header');
+  expect(call('artifact_create', create, 'header')).toMatchObject({
+    structuredContent: { conversation_id: create.conversation_id },
+  });
   call('artifact_create', { ...create, idempotency_key: 'body' });
   call('artifact_create', { ...create, idempotency_key: 'same' }, 'same');
   call('artifact_create', create);
@@ -63,6 +66,6 @@ test('only the four artifact tools exist, and arguments are checked', () => {
   const { call } = setup();
   expect([artifactToolName('artifact_create'), artifactToolName(undefined)]).toEqual([true, false]);
   expect(() => call('artifact_remove', {})).toThrow('Unknown tool');
-  expect(() => call('artifact_create', { title: 'x' })).toThrow();
+  expect(() => call('artifact_create', {})).toThrow('missing required field "title"');
   expect(() => call('artifact_read', undefined)).toThrow();
 });
