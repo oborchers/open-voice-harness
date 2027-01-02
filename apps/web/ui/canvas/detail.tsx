@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Controls, type Panel } from './answers';
+import { untouched } from './bench-layout';
 import { Basis, hasBasis, Head, Reason } from './card';
 import { CardLayout } from './card-layout';
 import { CardMenu, type MenuEntry } from './card-menu';
 import { inSeries, laterTimes, neighbours, questionSize, referenced } from './model';
+import { BenchContext, useBench, type Bench } from './parts';
 import { useUnshown } from './refs';
 import { useShownReport } from './use-presented';
 import { sameScope, scopeName, type Scope } from './scope';
@@ -199,8 +201,13 @@ export function partEntries({
   ];
 }
 
+/** Puts every part back where the card has it. Offered once something was changed by hand. */
+function layoutEntries({ on, layout, change }: Bench): MenuEntry[] {
+  return on && layout.pinned ? [{ label: 'Reset layout', run: () => change(() => untouched) }] : [];
+}
+
 /** What is rarely wanted: the other ways to not answer, and what to look at. */
-function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
+function menu(props: DetailProps & Version & Acting, bench: Bench): MenuEntry[][] {
   const { shown, busy, send, setPanel } = props;
   const open = shown.state === 'open' || shown.state === 'clarifying';
   const later = [...laterTimes(Date.now()), { label: 'Without a time', until: undefined }];
@@ -214,6 +221,7 @@ function menu(props: DetailProps & Version & Acting): MenuEntry[][] {
           run: () => send({ kind: 'later', ...(until ? { until } : {}) }),
         }))
       : [],
+    layoutEntries(bench),
     partEntries(props),
   ];
 }
@@ -226,6 +234,7 @@ export function Detail(props: DetailProps) {
   // What is reported is what stands on the card, not a newer version that waits for its key.
   useShownReport(ports, shown);
   const [panel, setPanel] = useState<Panel>();
+  const bench = useBench();
   const send = useSend({ ...props, ...version });
   const busy = version.newer || !!props.answers.state(decision.id).outgoing;
   const unshown = useUnshown(ports, referenced(shown.content));
@@ -239,7 +248,7 @@ export function Detail(props: DetailProps) {
     all.some((other) => other.id === id) ? () => choose(id) : undefined;
   const acting = { ...props, ...version, send, busy, panel, setPanel, unshown };
   const head = (
-    <CardMenu groups={menu(acting)}>
+    <CardMenu groups={menu(acting, bench)}>
       <Head decision={shown} series={inSeries(all, decision)} now={now} heading={heading} />
     </CardMenu>
   );
@@ -249,5 +258,15 @@ export function Detail(props: DetailProps) {
   ) : null;
   const keys = <Keys {...acting} />;
   const long = questionSize(shown.content.question) === 'long';
-  return <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />;
+  // The workbench follows the version on the card: an approval stays whole.
+  const onCard = {
+    ...bench,
+    removable: shown.content.form !== 'approval',
+    rests: referenced(shown.content).map(({ id }) => id),
+  };
+  return (
+    <BenchContext.Provider value={onCard}>
+      <CardLayout label="Question" {...{ narrow, head, reason, basis, keys, long }} />
+    </BenchContext.Provider>
+  );
 }

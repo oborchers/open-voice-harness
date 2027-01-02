@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { Skeleton } from '../skeleton';
+import { BenchKeys, LaidBeside } from './bench-extras';
 import { Detail, partEntries, Steps } from './detail';
 import { Frame } from './frame';
 import { referenced } from './model';
@@ -9,9 +10,11 @@ import { useSettled } from './refs';
 import { DocumentRows, SheetCard } from './documents';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
+import { BenchContext, card, type Bench } from './parts';
 import { scopeName } from './scope';
 import type { Answers } from './use-decisions';
 import type { Stack } from './use-stack';
+import { World } from './world';
 
 interface StageProps {
   ports: Ports;
@@ -124,15 +127,39 @@ function Middle({ ports, answers, stack, narrow, inCall }: StageProps) {
   return <Done stack={stack} />;
 }
 
+/** The workbench of the shown question. It is there also while the question is a card. */
+function useShownBench({ ports, answers, stack }: StageProps): Bench {
+  const { decision, sheet, listed } = stack;
+  if (!decision || sheet || listed) return card;
+  const { id } = decision;
+  return {
+    on: answers.bench.on(id),
+    // The card says these two for the version that it shows.
+    removable: false,
+    rests: [],
+    layout: answers.bench.layout(id),
+    change: (next) => answers.bench.change(id, next),
+    extras: <LaidBeside ports={ports} />,
+  };
+}
+
 /** The middle of the canvas. A large screen places it and keeps the counter with it. */
 export function Stage({ counter, ...props }: StageProps & Placing) {
   const { decision, sheet, listed } = props.stack;
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
+  const bench = useShownBench(props);
   if (props.narrow) return <Middle {...props} />;
   return (
-    <Frame counter={counter} place={listed ? '' : `${shown?.id ?? 'none'} ${settled}`}>
-      <Middle {...props} />
-    </Frame>
+    <BenchContext.Provider value={bench}>
+      <div data-stage="" className="relative flex min-h-0 flex-1 flex-col">
+        <Frame counter={counter} place={listed ? '' : `${shown?.id ?? 'none'} ${settled}`}>
+          <World distance={bench.on ? 'bench' : 'card'}>
+            <Middle {...props} />
+          </World>
+        </Frame>
+        {bench.on && decision && <BenchKeys ports={props.ports} decision={decision} />}
+      </div>
+    </BenchContext.Provider>
   );
 }

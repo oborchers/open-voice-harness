@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Take a card apart on the workbench
+
+- On a large screen the canvas has a switch "Card" and "Workbench" at the top right. On the workbench the question with its answers, the facts, texts, pictures, PDFs and pages are parts of their own. Take a part by its head to move it, drag its corner to resize it, and put it away and bring it back.
+- A sheet of the same topic can be laid beside the question. "Reset layout" in the card menu puts every part back.
+- Switching loads no page anew and keeps what you typed. The layout lasts until you answer the question and is kept in this browser tab only.
+- An approval keeps all that it covers on the workbench. A phone has the card as before.
+
 ### Decide by voice
 
 - With the canvas preview on, a call knows what waits for you. Ask "what is up", hear the most urgent decision with a recommendation, say yes, and the next one comes. "Only private" stays with one area or topic.

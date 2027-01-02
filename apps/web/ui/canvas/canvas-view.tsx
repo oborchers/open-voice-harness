@@ -5,6 +5,7 @@ import { Button } from '../button';
 import type { Ports } from '../hooks';
 import { useLayer } from '../layers';
 import { CanvasBar, type BarProps } from './bar';
+import { DistanceSwitch } from './distance';
 import { OverviewLines } from './overview';
 import { Progress } from './progress';
 import { scopeName } from './scope';
@@ -73,6 +74,7 @@ export function CanvasView(props: CanvasViewProps) {
         </Button>
         <h1 className="sr-only">Canvas</h1>
         {narrow && counter}
+        {!narrow && <DistanceSwitch bench={answers.bench} stack={stack} />}
       </header>
       {status}
       <div className="flex min-h-0 flex-1">

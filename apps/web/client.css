@@ -479,6 +479,114 @@
   }
 }
 
+/* The camera of the canvas. Only the distance moves it, never what arrives. */
+.world {
+  transform-origin: 50% 0;
+  transition: transform 0.42s cubic-bezier(0.3, 0.7, 0.1, 1);
+}
+.world[data-distance='bench'] {
+  transform: scale(0.9);
+  /* Room to scroll what lies at the foot out from under the keys there. */
+  padding-bottom: 4rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .world {
+    transition: none;
+  }
+}
+
+/* The parts of a question on the workbench. The order of the elements never changes; a part on
+   top is only drawn there. */
+.bench-piece {
+  position: relative;
+  /* Each part is as high as what it holds, not as high as its neighbour. */
+  height: fit-content;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--raise);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 6%),
+    0 12px 32px rgb(0 0 0 / 9%);
+}
+.bench-piece[data-pinned] {
+  position: absolute;
+  overflow: hidden;
+}
+.bench-piece > .bench-body {
+  min-height: 0;
+  flex: 1;
+}
+/* What arrives late scrolls in its own part and moves nothing else. */
+.bench-piece[data-pinned] > .bench-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.bench-padded {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 1rem 1rem;
+}
+.bench-padded:first-child {
+  padding-top: 0.75rem;
+}
+/* A referenced thing has a frame of its own on the card; here the part is that frame. */
+.bench-body > section {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.bench-piece[data-pinned] > .bench-body > section {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+.bench-piece[data-pinned] .bench-fill {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+[data-handle] {
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.bench-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.bench-grip::after {
+  position: absolute;
+  right: 0.375rem;
+  bottom: 0.375rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  border-bottom-right-radius: 3px;
+  content: '';
+}
+:root[data-dragging] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root[data-dragging] * {
+  cursor: grabbing;
+}
+/* A page in a frame would keep the pointer to itself, which WebKit does not give back. */
+:root[data-dragging] iframe {
+  pointer-events: none;
+}
+
 /* Arriving speech: each new word fades in once. */
 @media (prefers-reduced-motion: no-preference) {
   .word {
