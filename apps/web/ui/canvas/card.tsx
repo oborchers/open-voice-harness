@@ -25,6 +25,8 @@ type Series = { title: string; at: number; of: number } | undefined;
 function Facts({ decision, series, now }: { decision: Decision; series: Series; now: number }) {
   const { topic, deadline } = decision.content;
   const late = overdue(decision, now);
+  // On the workbench the head of the window names the number and the topic.
+  const headed = !!useLay();
   return (
     <p className="flex flex-wrap gap-x-2 text-sm text-muted">
       {series && (
@@ -32,9 +34,9 @@ function Facts({ decision, series, now }: { decision: Decision; series: Series; 
           {series.title} · {series.at} of {series.of}
         </span>
       )}
-      {decision.number && <span>No. {decision.number}</span>}
+      {!headed && decision.number && <span>No. {decision.number}</span>}
       <span>{senderName(decision)}</span>
-      {topic && <span>{topic}</span>}
+      {!headed && topic && <span>{topic}</span>}
       {deadline && (
         <span className={late ? 'font-semibold text-bad' : undefined}>
           {late ? 'Overdue since' : 'Due'} {stamp(deadline)}

@@ -54,7 +54,7 @@ interface Carrying {
 }
 
 export function useCarry(carrying: Carrying) {
-  const { env, bench, shown, root, stage } = carrying;
+  const { env, shown, stage } = carrying;
   const [held, setHeld] = useState<Held>();
   const opened = useRef(false);
   const latest = useRef(carrying);
@@ -70,11 +70,13 @@ export function useCarry(carrying: Carrying) {
     return stop;
   }, [waiting, env]);
 
+  // A drag keeps the handlers of the press that started it, so these read what holds now.
   const overAt = (at: Point): Over => {
-    const key = root()?.querySelector('[data-bench-switch]');
+    const now = latest.current;
+    const key = now.root()?.querySelector('[data-bench-switch]');
     if (key && inside(key.getBoundingClientRect(), at)) return 'switch';
-    const box = stage()?.getBoundingClientRect();
-    return shown && box && inside(box, at) ? 'surface' : undefined;
+    const box = now.stage()?.getBoundingClientRect();
+    return now.shown && box && inside(box, at) ? 'surface' : undefined;
   };
   const end = () => {
     opened.current = false;
@@ -84,20 +86,21 @@ export function useCarry(carrying: Carrying) {
     move(tile, at) {
       const over = overAt(at);
       // Above the stage the window would be cut off, so it is carried from there on.
-      const box = stage()?.getBoundingClientRect();
-      const away = !!over || shown || (!!box && at.y < box.top);
+      const box = latest.current.stage()?.getBoundingClientRect();
+      const away = !!over || latest.current.shown || (!!box && at.y < box.top);
       setHeld(away ? { tile, at, over } : undefined);
       return away;
     },
     drop(tile, at) {
       const over = overAt(at);
+      const { bench, shown: there, stage: on } = latest.current;
       end();
       if (over === 'switch') void bench.lay(tile.id);
       else if (over === 'surface') {
-        const box = stage()!.getBoundingClientRect();
+        const box = on()!.getBoundingClientRect();
         void bench.lay(tile.id, asOne(tile) ? undefined : onSurface(box, at));
       }
-      return !!over || shown;
+      return !!over || there;
     },
     cancel() {
       if (opened.current) latest.current.leave();

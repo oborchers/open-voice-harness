@@ -56,8 +56,10 @@ const question = (shown: Travelling['shown']) =>
 function close({ stack, far, bench, shown }: Travelling, to: 'card' | 'bench') {
   const onCard = !far.look && !bench?.shown;
   const asked = stack.listed ? undefined : question(shown);
-  // From its card the question comes along, from afar the workbench is as it was left.
-  if (to === 'bench' && onCard && asked) bench?.lay(tileId(asked));
+  // A card that the user went to takes its question along. The card that just stood there, as
+  // after a reload, leaves the workbench as it was.
+  if (to === 'bench' && onCard && asked && (stack.asked || !bench?.question))
+    bench?.lay(tileId(asked));
   // And back: the card is of the question that was worked on.
   if (to === 'card' && bench?.shown && !far.look && bench.question) stack.open(bench.question);
   if (to === 'bench') stack.list(false);

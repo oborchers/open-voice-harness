@@ -140,8 +140,8 @@ curl -sS http://127.0.0.1:4766/v1/canvas/commands \
 curl -sS "http://127.0.0.1:4766/v1/canvas?class=bench" -H "Authorization: Bearer $OVH_SENDER_TOKEN"
 ```
 
-The page `/canvas` does not draw this surface yet: its "Workbench" takes one card apart in the
-browser.
+The page `/canvas` shows this surface under "Workbench". See the [design rules](../DESIGN.md#canvas)
+for what the user does there.
 
 ## Decisions
 
