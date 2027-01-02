@@ -1,6 +1,7 @@
 import type { Artifact, DatabasePort, DecisionState } from '../contracts';
 import type { Canvas, PublishedSheet } from '../canvas';
 import type { DecisionRow } from '../decision';
+import { waits } from './canvas-subjects';
 
 interface Inbox {
   db: DatabasePort;
@@ -55,6 +56,7 @@ export function documentPublished(
   }
   if (replaced) canvas.replace(folder, from, replaced, id);
   if (receiving) canvas.receive(folder, from, id);
+  canvas.follow(folder, from, id);
 }
 
 /** A decision in one of these states asks for nothing any more. */
@@ -76,6 +78,23 @@ const asksAgain = (prior: DecisionRow | undefined, next: DecisionRow): boolean =
   prior.revision !== next.revision ||
   finished.includes(prior.state) ||
   (next.state === 'open' && prior.state !== 'open');
+
+/** Whether anything under a reference waited for the user before this change. */
+function waited(
+  db: DatabasePort,
+  prior: DecisionRow | undefined,
+  { folder, id }: DecisionRow,
+  ref: string,
+): boolean {
+  if (prior && waits(prior.state)) return true;
+  return !!db
+    .query(
+      `SELECT 1 FROM decisions
+      WHERE folder=? AND coalesce(series_key || coalesce('#' || series_edition,''),id)=?
+      AND id<>? AND state IN ('open','clarifying')`,
+    )
+    .get(folder, ref, id);
+}
 
 /** Takes a reference off the canvas once every decision under it is finished or gone. */
 function settle({ db, canvas }: Inbox, folder: string, ref: string): void {
@@ -113,10 +132,14 @@ export function decisionStored(
   const { folder, value } = next;
   const ref = refOf(next);
   takeSheets(inbox, next);
-  if (prior && refOf(prior) !== ref) settle(inbox, folder, refOf(prior));
-  if (finished.includes(next.state)) settle(inbox, folder, ref);
-  else if (receiving && asksAgain(prior, next)) {
-    const { principal, content } = value;
-    inbox.canvas.receive(folder, { principal, name: content.sender }, ref);
+  const from = { principal: value.principal, name: value.content.sender };
+  if (prior && refOf(prior) !== ref) {
+    settle(inbox, folder, refOf(prior));
+    // A series that lost a decision may stand in another topic now.
+    inbox.canvas.follow(folder, from, refOf(prior));
   }
+  if (finished.includes(next.state)) settle(inbox, folder, ref);
+  else if (receiving && asksAgain(prior, next)) inbox.canvas.receive(folder, from, ref);
+  const back = waits(next.state) && !waited(inbox.db, prior, next, ref);
+  inbox.canvas.follow(folder, from, ref, back);
 }

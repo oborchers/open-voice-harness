@@ -1,22 +1,25 @@
+import { topicKey, topicsInUse } from '../contracts';
 import type { CanvasClass, CanvasItem, CanvasItemId, CanvasResult, CanvasView } from '../contracts';
+import type { Fields } from './fields';
 import { sizeOf, whereOf } from './grid';
-import type { Item } from './items';
-import { coveredBy, rectOf } from './layers';
-import type { CanvasSubject } from './ports';
+import { rectOf, type Item } from './items';
+import { coveredBy } from './layers';
 
 export interface Presentation {
   items: readonly Item[];
   screen: CanvasClass;
   selected: CanvasItemId | undefined;
-  subject(ref: string): CanvasSubject | undefined;
+  fields: Fields;
+  /** The topics of decisions and sheets by their key, in the order of their first use. */
+  topics: ReturnType<typeof topicsInUse>;
 }
 
 /** What a model needs of the place of a window. The phone has no windows and so no place. */
-function placed({ items, screen }: Presentation, item: Item) {
+function placed({ items, screen, fields }: Presentation, item: Item) {
   const view = item.views[screen];
   const rect = rectOf(item, screen);
-  if (item.state !== 'canvas' || !view || view.shelved || !rect) return {};
-  const front = coveredBy(items, item, screen);
+  if (item.state !== 'canvas' || !view || view.shelved || !rect || fields.settled(item)) return {};
+  const front = coveredBy(items, item, screen, fields);
   return {
     where: whereOf(rect),
     size: sizeOf(rect),
@@ -27,8 +30,15 @@ function placed({ items, screen }: Presentation, item: Item) {
 const views = (item: Item): CanvasView[] =>
   Object.entries(item.views).map(([screen, view]) => ({ class: screen as CanvasClass, ...view }));
 
+/** The topic of an item, and its area: its own, else the one its topic was last used with. */
+function subjectOf({ fields, topics }: Presentation, { ref }: Item) {
+  const { topic, area } = fields.subject(ref) ?? {};
+  const shared = area ?? (topic ? topics.get(topicKey(topic))?.area : undefined);
+  return { ...(topic && { topic }), ...(shared && { area: shared }) };
+}
+
 export function present(context: Presentation, item: Item): CanvasItem {
-  const subject = context.subject(item.ref);
+  const subject = context.fields.subject(item.ref);
   const kind = subject?.kind ?? 'artifact';
   return {
     id: item.id,
@@ -38,6 +48,8 @@ export function present(context: Presentation, item: Item): CanvasItem {
     // A subject that no longer exists keeps its reference as the only name.
     title: subject?.title ?? item.ref,
     ...(subject?.sender && { sender: subject.sender }),
+    ...subjectOf(context, item),
+    ...(subject?.settled && { settled: true as const }),
     on_canvas: item.state === 'canvas',
     pinned: item.pinned,
     ...(item.set !== null && { set: item.set }),
@@ -47,12 +59,23 @@ export function present(context: Presentation, item: Item): CanvasItem {
   };
 }
 
-export function counts({ items, screen }: Presentation): NonNullable<CanvasResult['counts']> {
-  const onCanvas = items.filter((item) => item.state === 'canvas');
+/** What is settled is out of sight and counts nowhere. */
+export function counts({ items, screen, fields }: Presentation) {
+  const waiting = items.filter((item) => !fields.settled(item));
+  const onCanvas = waiting.filter((item) => item.state === 'canvas');
   const shelf = onCanvas.filter((item) => item.views[screen]?.shelved).length;
   return {
     canvas: onCanvas.length - shelf,
-    inbox: items.filter((item) => item.state === 'inbox').length,
+    inbox: waiting.filter((item) => item.state === 'inbox').length,
     shelf,
-  };
+  } satisfies NonNullable<CanvasResult['counts']>;
+}
+
+/** The topics of these items in the order of their first use. */
+export function topicList({ fields, topics }: Presentation, items: readonly Item[]) {
+  const named = items.flatMap(({ ref }) => fields.subject(ref)?.topic ?? []);
+  const used = new Set(named.map(topicKey));
+  // A topic that only a text names follows those of decisions and sheets.
+  const all = topicsInUse([...topics.values(), ...named.map((topic) => ({ topic }))]);
+  return [...all].filter(([key]) => used.has(key)).map(([, value]) => value);
 }

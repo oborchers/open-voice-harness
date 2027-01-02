@@ -150,7 +150,8 @@ function checkGrid(items: CanvasItem[]) {
   expect(new Set(numbers).size).toBe(numbers.length);
   for (const item of shown({ seq: 0, items })) {
     const { x, y, w, h } = desk(item);
-    expect(x! >= 0 && y! >= 0 && x! + w! <= 96 && y! + h! <= 54).toBe(true);
+    // A field holds at the sides and grows downward.
+    expect(x! >= 0 && y! >= 0 && x! + w! <= 96 && h! <= 54).toBe(true);
   }
 }
 

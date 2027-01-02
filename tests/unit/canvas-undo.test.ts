@@ -16,14 +16,15 @@ test('undo of an agent takes back only its place after the user changed the size
   expect(result.conflicts).toBeUndefined();
 });
 
-test('a place that comes back beside a larger size stays inside the grid', () => {
+test('a place that comes back beside a larger size stays inside the field', () => {
   const { run, open, item } = canvas();
   open();
   run({ action: 'move', item: 1, x: 60, y: 24 });
   run({ action: 'move', item: 1, x: 0, y: 0 });
   run({ action: 'resize', item: 1, w: 80, h: 40 }, user);
   run({ action: 'undo', by: 'agent' }, user);
-  expect(rect(item(1))).toEqual({ x: 16, y: 14, w: 80, h: 40 });
+  // The sides hold it; downward the field grows.
+  expect(rect(item(1))).toEqual({ x: 16, y: 24, w: 80, h: 40 });
 });
 
 test('a look at the phone asks the phone, not the desk', () => {
@@ -347,57 +348,18 @@ test('tidy lays unpinned windows side by side and leaves pinned ones', () => {
   expect(overlapping(shown(run({ action: 'list' })))).toEqual([]);
 });
 
-test('tidy shrinks windows and then shelves the longest unused one but never the selected', () => {
-  const { run, open, item, wait } = canvas();
-  open();
-  open();
-  run({ action: 'tile', item: 1, zone: 'all' });
-  wait(1000);
-  run({ action: 'move', item: 2, x: 0, y: 0 }, user);
-  run({ action: 'tidy' });
-  expect(shown(run({ action: 'list' }))).toHaveLength(2);
-  expect(overlapping(shown(run({ action: 'list' })))).toEqual([]);
-  run({ action: 'tile', item: 1, zone: 'all' });
-  run({ action: 'pin', items: [1] });
-  wait(1000);
-  run({ action: 'raise', item: 2 }, user);
-  run({ action: 'tidy' });
-  expect(desk(item(2)).shelved).toBe(false);
-  const third = open();
-  run({ action: 'tidy' });
-  expect(item(third.number!).on_canvas).toBe(false);
-});
-
-test('a pinned window that covers everything sends the others into the shelf', () => {
-  const { run, open, item } = canvas();
-  open();
-  open();
-  open();
-  run({ action: 'open', ref: 'inbox' });
-  run({ action: 'pin', items: [1] });
-  run({ action: 'tile', item: 1, zone: 'all' });
-  run({ action: 'tidy' });
-  expect([desk(item(2)).shelved, desk(item(3)).shelved, desk(item('inbox')).shelved]).toEqual([
-    true,
-    true,
-    true,
-  ]);
-});
-
-test('tidy counts a fixed window and makes room without moving pinned ones', () => {
+test('tidy arranges at the sizes that are there and shelves nothing', () => {
   const { run, open, item } = canvas();
   run({ action: 'open', ref: 'inbox' });
-  run({ action: 'open', ref: 'sessions' });
-  while (open().on_canvas);
+  open();
+  open();
+  run({ action: 'tile', item: 1, zone: 'all' });
   run({ action: 'pin', items: ['inbox'] });
   const kept = rect(item('inbox'));
-  const wanted = open(user);
-  expect(wanted.on_canvas).toBe(true);
   run({ action: 'tidy' });
   expect(rect(item('inbox'))).toEqual(kept);
-  expect(overlapping(shown(run({ action: 'list' })))).toEqual([]);
-  run({ action: 'unpin', items: ['inbox'] });
-  run({ action: 'tidy', sizes: 'default' });
+  expect(rect(item(1))).toMatchObject({ w: 96, h: 54 });
+  expect(shown(run({ action: 'list' }))).toHaveLength(3);
   expect(overlapping(shown(run({ action: 'list' })))).toEqual([]);
 });
 

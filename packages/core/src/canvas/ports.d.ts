@@ -12,6 +12,12 @@ export interface CanvasSubject {
   kind: CanvasItem['kind'];
   title: string;
   sender?: string | undefined;
+  /** The subject that it belongs to, which decides the field that it stands in. */
+  topic?: string | undefined;
+  /** The part of life or work, where it names one itself. */
+  area?: string | undefined;
+  /** Answered or finished: it holds no place until it waits for the user again. */
+  settled?: boolean | undefined;
 }
 
 export interface CanvasPorts {
@@ -23,6 +29,8 @@ export interface CanvasPorts {
   announce(folder: string, type: FolderEvent['type'], refs: string[], data: JsonValue): void;
   /** Nothing for a reference that names nothing in this folder. */
   subject(folder: string, ref: string): CanvasSubject | undefined;
+  /** The topics of decisions and sheets with their areas, in the order in which they were made. */
+  topics(folder: string): { topic: string; area?: string | null }[];
   /** When the running call of the folder began. A number freed since then is not given again. */
   callSince(folder: string): string | undefined;
 }

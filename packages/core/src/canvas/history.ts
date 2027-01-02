@@ -11,8 +11,11 @@ export interface Logged {
   changes: Change[];
 }
 
-/** Commands that arranged something themselves: no arrival and no step through the history. */
-const arranging = "action NOT IN ('receive','undo','redo') AND changes<>'[]'";
+/**
+ * Commands that arranged something themselves: no arrival, no change of topic and no step through
+ * the history.
+ */
+const arranging = "action NOT IN ('receive','topic','undo','redo') AND changes<>'[]'";
 const columns = 'seq,author,action,input,changes';
 
 type Row = Record<'author' | 'action' | 'input' | 'changes', string> & { seq: number };
@@ -94,22 +97,108 @@ function shape({ changes }: Logged, id: CanvasItemId) {
   });
 }
 
-/** Place and size of a window from before the tiles that it took one after the other. */
-export function beforeTiling(
-  db: DatabasePort,
-  folder: string,
-  id: CanvasItemId,
-): Partial<Rect> | undefined {
+/** What changed a window, by command or by itself, newest first. */
+function changesTo(db: DatabasePort, folder: string, id: CanvasItemId): Logged[] {
+  const rows = db
+    .query(
+      `SELECT ${columns} FROM canvas_commands WHERE folder=? AND undone_by IS NULL
+        AND action NOT IN ('undo','redo') AND instr(changes,?)>0 ORDER BY seq DESC`,
+    )
+    .all(folder, id) as Row[];
+  return rows.map(logged);
+}
+
+/** Place and size from before the tiles that a window took one after the other. */
+function fromBeforeTiles(entries: readonly Logged[], id: CanvasItemId) {
   let found: Partial<Rect> | undefined;
-  for (const entry of standing(db, folder, 0).reverse()) {
+  for (const entry of entries) {
     const changed = shape(entry, id);
     if (!changed.length) continue;
     const tiled = entry.action === 'tile' && !entry.input.restore;
-    // Given back already, or arranged by hand before the first tile.
+    // Given back already, or arranged otherwise before the first tile.
     if (!tiled && (found || entry.input.restore)) break;
     if (!tiled) continue;
     found ??= {};
     for (const { keys, from } of changed) [found[keys[0]], found[keys[1]]] = from;
   }
   return found;
+}
+
+/** The changes since the window came into the topic that it is in now, and those from before. */
+function byTopic(db: DatabasePort, folder: string, id: CanvasItemId) {
+  const all = changesTo(db, folder, id);
+  const switched = all.findIndex((entry) => entry.action === 'topic');
+  const here = switched < 0 ? all : all.slice(0, switched);
+  return { here, earlier: all.slice(here.length) };
+}
+
+/**
+ * Place and size of a window from before its tiles. `foreign` says that they are from another
+ * stay in a topic than the one now.
+ */
+export function beforeTiling(db: DatabasePort, folder: string, id: CanvasItemId) {
+  const { here, earlier } = byTopic(db, folder, id);
+  const own = fromBeforeTiles(here, id);
+  const place = own ?? fromBeforeTiles(earlier, id);
+  return place && { place, foreign: !own };
+}
+
+/** The row that a window stood in before its tiles, if the last change of its place was one. */
+export function tiledRow(db: DatabasePort, folder: string, id: CanvasItemId) {
+  const { here } = byTopic(db, folder, id);
+  const latest = here.find((entry) => shape(entry, id).length);
+  if (latest?.action !== 'tile' || latest.input.restore) return;
+  return fromBeforeTiles(here, id)?.y;
+}
+
+/** The topic that the log last saw an item in, or with a property that of its last change. */
+export function loggedTopic(
+  db: DatabasePort,
+  folder: string,
+  id: CanvasItemId,
+  property: Change['property'] | null = null,
+): string | undefined {
+  const row = db
+    .query(
+      `SELECT json_extract(c.value,'$.topic') AS topic
+      FROM canvas_commands m, json_each(m.changes) c
+      WHERE m.folder=?1 AND instr(m.changes,?2)>0 AND json_extract(c.value,'$.item')=?2
+        AND json_type(c.value,'$.topic')='text'
+        AND (?3 IS NULL OR json_extract(c.value,'$.property')=?3)
+      ORDER BY m.seq DESC LIMIT 1`,
+    )
+    .get(folder, id, property) as { topic: string } | null;
+  return row?.topic;
+}
+
+/** Who moved an item to another topic last. */
+export function topicMover(db: DatabasePort, folder: string, id: CanvasItemId): string {
+  const row = db
+    .query(
+      `SELECT json_extract(author,'$.name') AS name FROM canvas_commands
+      WHERE folder=? AND action='topic' AND instr(changes,?)>0 ORDER BY seq DESC LIMIT 1`,
+    )
+    .get(folder, id) as { name: string } | null;
+  return row?.name ?? 'someone else';
+}
+
+/** Notes a topic in every change that has none. Without anything to note, nothing is written. */
+export function noteTopics(
+  db: DatabasePort,
+  folder: string,
+  topicOf: (id: CanvasItemId) => string,
+): void {
+  const rows = db
+    .query(
+      `SELECT seq,changes FROM canvas_commands WHERE folder=? AND EXISTS
+        (SELECT 1 FROM json_each(changes) WHERE json_type(value,'$.topic') IS NULL)`,
+    )
+    .all(folder) as { seq: number; changes: string }[];
+  for (const { seq, changes } of rows) {
+    const noted = (JSON.parse(changes) as Change[]).map((change) => ({
+      ...change,
+      topic: change.topic ?? topicOf(change.item),
+    }));
+    db.query('UPDATE canvas_commands SET changes=? WHERE seq=?').run(JSON.stringify(noted), seq);
+  }
 }
