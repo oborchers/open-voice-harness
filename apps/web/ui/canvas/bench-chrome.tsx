@@ -15,6 +15,7 @@ import {
   type Zone,
 } from './bench-geometry';
 import { CardMenu, type MenuEntry } from './card-menu';
+import { subjectOf } from './desk';
 import type { Bench, BenchWindow } from './use-bench';
 import { useDrag, type Drag } from './use-drag';
 
@@ -96,9 +97,49 @@ const fill = ({ bench, window }: Acting, zone: Zone) =>
 const fillOrRestore = (acting: Acting) =>
   fillsAll(acting.window.rect) ? acting.bench.restore(acting.window) : fill(acting, 'all');
 
+/** What is offered for a text that lies there as a window of its own. */
+function textEntries({ bench: { desk }, window }: Acting): MenuEntry[] {
+  const { ref, part } = window;
+  const text = part ? undefined : desk.texts.get(ref);
+  if (!text) return [];
+  const { previous, about } = text.data;
+  return [
+    ...(desk.writing === ref ? [] : [{ label: 'Write here', run: () => desk.write(ref) }]),
+    ...(previous === undefined
+      ? []
+      : [{ label: 'Undo text change', run: () => desk.undoText(ref) }]),
+    ...(about && !desk.feedback
+      ? [{ label: 'Show what it is about', run: () => desk.showAbout(ref) }]
+      : []),
+  ];
+}
+
+function feedbackEntry({ bench, window }: Acting): MenuEntry {
+  const ref = subjectOf(window, bench.question);
+  const { title, topic } = window;
+  return { label: 'Give feedback', run: () => bench.desk.giveFeedback(ref, title, topic) };
+}
+
+/** While feedback takes the surface, what is out of sight can be put beside it. */
+function feedbackEntries(bench: Bench): MenuEntry[][] {
+  const { desk, windows } = bench;
+  const others = windows.filter(
+    (window) => window.hidden && !window.part && window.ref !== desk.feedback!.text,
+  );
+  return [
+    others.map((window) => ({
+      label: `Add ${window.title} to the feedback`,
+      run: () => desk.addToFeedback(window),
+    })),
+    [{ label: 'Done with the feedback', run: desk.done }],
+  ];
+}
+
 /** What is offered for the workbench as a whole. */
 export function benchEntries(bench: Bench): MenuEntry[][] {
+  if (bench.desk.feedback) return feedbackEntries(bench);
   return [
+    [{ label: 'New text', run: bench.desk.newText }],
     bench.away.map((part) => ({
       label: `Bring back ${part.title}`,
       run: () => bench.bringBack(part),
@@ -112,7 +153,9 @@ export function benchEntries(bench: Bench): MenuEntry[][] {
 
 function entries(acting: Acting): MenuEntry[][] {
   const { bench, window } = acting;
+  if (bench.desk.feedback) return [textEntries(acting), ...feedbackEntries(bench)];
   return [
+    [...textEntries(acting), feedbackEntry(acting)],
     [
       { label: 'Left half', run: () => fill(acting, 'left') },
       { label: 'Right half', run: () => fill(acting, 'right') },
@@ -140,7 +183,10 @@ export function WindowHead({
   className,
   children,
 }: Acting & { name: string; className: string; children: ReactNode }) {
-  const onPointerDown = useHandDrag({ bench, window }, movedBy, true);
+  const press = useHandDrag({ bench, window }, movedBy, true);
+  // Beside feedback a window stands where the divider puts it.
+  const fixed = !!bench.desk.feedback;
+  const onKeyDown = byArrows({ bench, window });
   return (
     <CardMenu groups={entries({ bench, window })} bare>
       <div
@@ -148,20 +194,22 @@ export function WindowHead({
         data-handle=""
         // A Tab stop, so that the keyboard moves the window and reaches its menu.
         tabIndex={0}
-        onPointerDown={onPointerDown}
-        onKeyDown={byArrows({ bench, window })}
-        onDoubleClick={(event) => control(event) || fillOrRestore({ bench, window })}
+        onPointerDown={fixed ? undefined : press}
+        onKeyDown={fixed ? undefined : onKeyDown}
+        onDoubleClick={(event) => fixed || control(event) || fillOrRestore({ bench, window })}
       >
         {children}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 shrink-0 text-muted"
-          aria-label={`Take ${name} off the workbench`}
-          onClick={() => bench.close(window)}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </Button>
+        {!fixed && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-9 shrink-0 text-muted"
+            aria-label={`Take ${name} off the workbench`}
+            onClick={() => bench.close(window)}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+        )}
       </div>
     </CardMenu>
   );

@@ -7,13 +7,17 @@ interface Inbox {
   db: DatabasePort;
   canvas: Canvas;
   announce: (folder: string, refs: string[]) => void;
+  /** Takes the screen of the running call to a text. */
+  present: (folder: string, ref: string) => void;
 }
 
-/** The item of the canvas, not of the inbox, that shows a reference. */
+/** The item of the canvas or the workbench, not of the inbox, that shows a reference. */
 function shownItem(db: DatabasePort, folder: string, ref: string): string | undefined {
   const row = db
     .query(
-      `SELECT id FROM canvas_items WHERE folder=? AND ref=? AND on_canvas=1 AND released_at IS NULL`,
+      `SELECT id FROM canvas_items i WHERE folder=? AND ref=? AND released_at IS NULL
+        AND (on_canvas=1 OR EXISTS (SELECT 1 FROM canvas_views v
+          WHERE v.item_id=i.id AND v.class='bench' AND v.shelved=0))`,
     )
     .get(folder, ref) as { id: string } | null;
   return row?.id;
@@ -21,20 +25,28 @@ function shownItem(db: DatabasePort, folder: string, ref: string): string | unde
 
 /**
  * A new artifact waits in the inbox. A change of one on the canvas is announced for the folder,
- * because a screen ignores the events of conversations that it does not show.
+ * because a screen ignores the events of conversations that it does not show. A text that the
+ * user starts, and one that the model writes while its call runs, lies on the workbench as well.
+ * A new one of the model is shown there.
  */
 export function artifactStored(
-  { db, canvas, announce }: Inbox,
-  folder: string,
+  { db, canvas, announce, present }: Inbox,
+  { folder, called }: { folder: string; called: boolean },
   prior: Artifact | undefined,
   next: Artifact,
 ): void {
   const { kind, name } = next.data.changedBy;
-  if (!prior) {
-    canvas.receive(folder, { principal: name ?? kind }, next.id);
-    return;
+  const written = prior?.data.revision !== next.data.revision;
+  if (!prior) canvas.receive(folder, { principal: name ?? kind }, next.id);
+  if (!written) return;
+  const dictated = called && kind === 'model';
+  if (!next.data.file && (dictated || (!prior && kind === 'user'))) {
+    // A text from before the preview gets its number now.
+    canvas.receive(folder, { principal: kind }, next.id);
+    canvas.lay(folder, next.id);
+    if (!prior && dictated) present(folder, next.id);
   }
-  if (prior.data.revision === next.data.revision) return;
+  if (!prior) return;
   const item = shownItem(db, folder, next.id);
   if (item) announce(folder, [item]);
 }

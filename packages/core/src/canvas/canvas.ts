@@ -1,6 +1,7 @@
 import type { CanvasClass, CanvasCommand, CanvasItem, CanvasResult } from '../contracts';
 import { InputError, topicsInUse } from '../contracts';
 import { benchOf, performOnBench } from './bench-commands';
+import { writing } from './bench-lay';
 import { presentBench } from './bench-present';
 import { Fields } from './fields';
 import { forgetItem, loggedTopic } from './history';
@@ -76,6 +77,38 @@ export class Canvas {
         })),
       });
       return item.number ?? undefined;
+    });
+  }
+
+  /**
+   * Lays a text that is being written onto the workbench, where it stays. It takes a gap
+   * and moves nothing that somebody placed. It is no command of anyone, so no window names a
+   * sender and no undo takes it back.
+   */
+  lay(folder: string, ref: string): void {
+    this.ports.transaction(() => {
+      const author = { principal: 'ovh', name: 'OVH', user: false };
+      const run = this.load(folder, author, { action: 'open', class: 'bench' });
+      const item = run.items.find((one) => one.ref === ref);
+      if (!item) return;
+      const bench = benchOf(this.ports, run);
+      // Also a text that shows as a part of the question there is on the workbench already.
+      if (bench.windows().some((one) => one.item === item || one.part === ref)) return;
+      bench.openThing(item, undefined, writing);
+      bench.raise({ item, part: '' });
+      const changes = run.items.flatMap((one) => changesOf(run.before.get(one.id), one));
+      const changed = new Set(changes.map((change) => change.item));
+      this.save(
+        run,
+        run.items.filter((one) => changed.has(one.id)),
+      );
+      this.record(folder, [...changed], {
+        time: run.now,
+        author,
+        action: 'receive',
+        input: { ref },
+        changes,
+      });
     });
   }
 

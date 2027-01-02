@@ -191,7 +191,9 @@ function layOf(bench: Bench, { decision }: Stack, card: (id: string) => void): L
   if (!decision) return;
   const ref = tileId(decision);
   const window = (part: string) =>
-    bench.windows.find(({ key }) => key === windowKey(ref, part === 'question' ? '' : part));
+    bench.windows.find(
+      ({ key, hidden }) => !hidden && key === windowKey(ref, part === 'question' ? '' : part),
+    );
   return { bench, window, card: () => card(decision.id) };
 }
 
@@ -244,6 +246,7 @@ export function Stage({ counter, far, field, bench, ...props }: Large) {
       <div
         ref={far.stage}
         data-stage=""
+        data-feedback={(laid && !!bench.desk.feedback) || undefined}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <CardLayer far={far}>

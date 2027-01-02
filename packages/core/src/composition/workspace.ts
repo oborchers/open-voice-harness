@@ -15,7 +15,7 @@ import type { Kernel, LoggedEvent } from '../kernel';
 import { basisUse, namedByDecision } from './basis';
 import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
 import { canvasParts } from './canvas-parts';
-import { canvasSubject, decisionLine, folderTopics } from './canvas-subjects';
+import { canvasSubject, decisionLine, folderTopics, subjects } from './canvas-subjects';
 import { Desk } from './desk';
 
 /** A call that was last seen longer ago cannot still run, also when its end was never stored. */
@@ -119,8 +119,18 @@ export class Workspace {
       const prior = this.kernel.record(record.id) as Artifact | undefined;
       put();
       if (!this.canvasOn()) return;
-      artifactStored(this.inbox(), this.kernel.session(record.sessionId).folder, prior, record);
+      const { folder } = this.kernel.session(record.sessionId);
+      const called = this.callSession(folder) === record.sessionId;
+      artifactStored(this.inbox(), { folder, called }, prior, record);
     });
+  }
+  /** Things of a working folder with the versions that they have now. */
+  subjects(folder: string, refs: string[]) {
+    return subjects(this.db, folder, refs);
+  }
+  /** The conversation of the call that runs in a working folder, the latest one. */
+  callSession(folder: string): SessionId | undefined {
+    return this.runningCall(folder)?.session;
   }
   private decisionSaved(prior: DecisionRow | undefined, next: DecisionRow): void {
     decisionStored(this.inbox(), prior, next, this.canvasOn());
@@ -131,18 +141,32 @@ export class Workspace {
       canvas: this.canvas,
       announce: (folder: string, refs: string[]) =>
         void this.announce(folder, 'canvas.changed', refs, {}),
+      present: (folder: string, ref: string) => {
+        const data = { action: 'focus', screen: 'call', ref, reason: 'discussed' };
+        void this.announce(folder, 'canvas.present', [ref], data);
+      },
     };
   }
-  private callSince(folder: string): string | undefined {
-    const { started } = this.db
+  private runningCall(folder: string): { started: number; session: SessionId } | undefined {
+    const found = this.db
       .query(
-        `SELECT min(c.started_ms) AS started FROM conversation_calls c
+        `SELECT min(c.started_ms) AS started, c.session_id AS session FROM conversation_calls c
         JOIN sessions s ON s.id=c.session_id
         WHERE s.folder=? AND EXISTS (SELECT 1 FROM conversation_calls o
-          WHERE o.session_id=c.session_id AND o.call_id=c.call_id AND o.ended=0 AND o.seen_ms>=?)`,
+          WHERE o.session_id=c.session_id AND o.call_id=c.call_id AND o.ended=0 AND o.seen_ms>=?)
+        GROUP BY c.session_id ORDER BY max(c.seen_ms) DESC`,
       )
-      .get(folder, Date.parse(this.clock.now()) - staleCallMs) as { started: number | null };
-    return started === null ? undefined : new Date(started).toISOString();
+      .all(folder, Date.parse(this.clock.now()) - staleCallMs) as {
+      started: number;
+      session: SessionId;
+    }[];
+    const [latest] = found;
+    if (!latest) return;
+    return { session: latest.session, started: Math.min(...found.map(({ started }) => started)) };
+  }
+  private callSince(folder: string): string | undefined {
+    const call = this.runningCall(folder);
+    return call && new Date(call.started).toISOString();
   }
   /** Takes the texts and files of a conversation, or one of them, off the canvas for good. */
   releaseArtifacts(sessionId: SessionId, id?: string): void {

@@ -2,6 +2,7 @@ import type {
   Artifact,
   ArtifactChange,
   ArtifactCreate,
+  ArtifactNew,
   ArtifactId,
   ArtifactOpen,
   ArtifactOpened,
@@ -23,6 +24,8 @@ export interface ClientArtifacts {
   read(id: string): Artifact | undefined;
   /** One page of the text read from a file artifact, empty when there is none. */
   document(artifact: Artifact, offset: number): { text: string; nextOffset: number | null };
+  /** A text of the user's own, in the conversation of the running call, else the selected one. */
+  start(input: ArtifactNew): Artifact;
   /** Shows the text at a heading, passage or step. Undefined as for `read`. */
   open(id: string, at: ArtifactOpen): ArtifactOpened | undefined;
   /** Removes the text for good. False for an unknown ID and for another working folder alike. */

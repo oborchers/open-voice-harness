@@ -1017,6 +1017,90 @@
   font-weight: 600;
   text-decoration: underline;
 }
+/* The text that is being written stands out from what is only read. */
+.bench-piece[data-writing] {
+  border: 2px solid var(--ink);
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / var(--shade)),
+    0 24px 56px -12px rgb(0 0 0 / var(--shade));
+}
+.writer {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.5rem clamp(1rem, 4%, 2.5rem);
+}
+/* The field and what lies under it fill one cell, so the field is as tall as its words. */
+.writer-page {
+  display: grid;
+  width: 100%;
+  max-width: 34rem;
+  min-height: 100%;
+  margin: 0 auto;
+  font-size: 1.1875rem;
+  line-height: 1.7;
+}
+.writer-page > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: normal;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.writer-page > textarea {
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  resize: none;
+}
+.writer-marks {
+  color: transparent;
+  pointer-events: none;
+}
+.writer-marks mark {
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+  color: transparent;
+}
+.writer-failed {
+  max-width: 34rem;
+  margin: 0.5rem auto 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.bench-split {
+  position: absolute;
+  z-index: 10000;
+  top: 0;
+  bottom: 0;
+  width: 0.75rem;
+  translate: -50% 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+.bench-split::after {
+  position: absolute;
+  top: 35%;
+  bottom: 35%;
+  left: calc(50% - 1.5px);
+  width: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  content: '';
+}
+.bench-split:is(:hover, :focus-visible)::after {
+  background: var(--accent);
+}
+/* Beside feedback the divider sets the sizes. */
+[data-feedback] .bench-grip {
+  display: none;
+}
 .bench-ground {
   position: absolute;
   inset: 0;

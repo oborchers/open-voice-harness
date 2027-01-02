@@ -2,6 +2,7 @@ import {
   parseArtifactAction,
   parseArtifactChange,
   parseArtifactCreate,
+  parseArtifactNew,
   parseArtifactOpen,
   type Store,
 } from '@ovh/core';
@@ -22,8 +23,30 @@ const unknown = () => Response.json({ error: artifactMissing }, { status: 404 })
 const current = (artifact: Artifact) =>
   Response.json(artifact, { headers: { 'Cache-Control': 'no-store' } });
 
-function apply(store: Store, found: Artifact, input: ArtifactAction): Response | Artifact {
+/** What the user typed, or more things that the text is about. */
+function write(
+  store: Store,
+  { folder, found }: { folder: string; found: Artifact },
+  { action, text, base, about }: ArtifactAction,
+): Response | Artifact {
+  if (action === 'about') {
+    if (!about) throw new InvalidInput('About needs what the text is about');
+    return store.artifacts.about(found, store.workspace.subjects(folder, about));
+  }
+  if (text === undefined || base === undefined)
+    throw new InvalidInput('Write needs text and the base that it started from');
+  const { artifact, problem } = store.artifacts.write(found, { base, text });
+  if (!problem) return artifact;
+  return Response.json({ error: problem.error }, { status: 409 });
+}
+
+function apply(
+  store: Store,
+  { folder, found }: { folder: string; found: Artifact },
+  input: ArtifactAction,
+): Response | Artifact {
   const { action, revision, step } = input;
+  if (action === 'write' || action === 'about') return write(store, { folder, found }, input);
   if (action === 'open') {
     // The user's own tap moves the step and asks no screen to jump.
     return store.artifacts.open(found, step === undefined ? undefined : { step }, 'user');
@@ -67,12 +90,14 @@ function change({ clients, sender, body }: Write, id: string): Response {
 function ownArtifact(store: Store, folder: string, id: string, input?: ArtifactAction): Response {
   const record = store.record(parseId('art', id));
   if (!record || store.session(record.sessionId).folder !== folder) return unknown();
-  const artifact = input ? apply(store, record as Artifact, input) : (record as Artifact);
+  const found = record as Artifact;
+  const artifact = input ? apply(store, { folder, found }, input) : found;
   return artifact instanceof Response ? artifact : current(artifact);
 }
 
 function methods(id: string | undefined, opening: boolean): string[] {
-  if (!id || opening) return ['POST'];
+  // "new" starts a text of the user's own.
+  if (!id || opening || id === 'new') return ['POST'];
   return ['GET', 'POST', 'PATCH', 'DELETE'];
 }
 
@@ -88,6 +113,10 @@ function show(clients: ClientArtifacts, id: string, body: unknown): Response {
   return opened ? Response.json(opened) : unknown();
 }
 
+/** Reading an artifact and what the user does with it, which needs no sender. */
+const ofUser = (request: Request, { id, opening }: { id?: string | undefined; opening: boolean }) =>
+  !!id && id !== 'new' && !opening && ['GET', 'POST'].includes(request.method);
+
 /**
  * The user's routes on one artifact, and the two by which another sender creates and changes
  * one with its own credential.
@@ -99,9 +128,10 @@ export function artifactApi(store: Store, folder: string, clients?: ClientArtifa
     const { id, opening } = found;
     const body = ['GET', 'DELETE'].includes(request.method) ? undefined : await readJson(request);
     if (!valid()) return revoked();
-    if (id && !opening && ['GET', 'POST'].includes(request.method))
-      return ownArtifact(store, folder, id, body ? parseArtifactAction(body) : undefined);
+    if (ofUser(request, found))
+      return ownArtifact(store, folder, id!, body ? parseArtifactAction(body) : undefined);
     if (!clients) throw new ServiceUnavailable('Artifacts unavailable');
+    if (id === 'new') return current(clients.start(parseArtifactNew(body)));
     if (id && opening) return show(clients, id, body);
     if (id && request.method === 'DELETE') return remove(clients, id, identity);
     const write = {

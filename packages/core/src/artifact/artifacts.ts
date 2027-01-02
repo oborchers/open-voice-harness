@@ -3,11 +3,12 @@ import type {
   ArtifactData,
   ArtifactFile,
   ArtifactId,
+  ArtifactSubject,
   Clock,
   Record as StateRecord,
   SessionId,
 } from '../contracts';
-import { InputError, normalizeTopic } from '../contracts';
+import { InputError, mergeTexts, normalizeTopic } from '../contracts';
 import { changedRange, replacePassages, type EditProblem, type TextEdit } from './edits';
 import { imageFiles } from './images';
 import { checkDiagram, type Spot } from './places';
@@ -138,14 +139,16 @@ export class Artifacts {
       text: string;
       file?: ArtifactFile;
       topic?: string;
+      about?: ArtifactSubject[];
       changedBy: Author;
       closed?: boolean;
       quiet?: boolean;
     },
   ): Artifact {
-    const { id, title, text, file, topic, changedBy, closed, quiet } = input;
+    const { id, title, text, file, topic, about, changedBy, closed, quiet } = input;
     const data = {
       ...{ title: heading(title), text, revision: 1, changedBy },
+      ...(about?.length && { about }),
       ...(file && { file }),
       ...(topic && { topic: normalizeTopic(topic) }),
     };
@@ -195,6 +198,33 @@ export class Artifacts {
       // Undo restores what was stored, so only a change is checked.
       checkDiagram(made.text, text);
       return { text: made.text, lastEdits: made.ranges, previous: text };
+    });
+  }
+  /**
+   * What the user typed. It starts from the text that they had and keeps what others changed
+   * meanwhile, so it needs no revision and no word of theirs is refused.
+   */
+  write(found: Artifact, { base, text }: { base: string; text: string }): ArtifactResult {
+    return this.store.transaction(() => {
+      const { revision } = this.get(found.sessionId, found.id)!.data;
+      return this.revise(found, revision, { kind: 'user' }, (data) => {
+        const merged = mergeTexts(base, text, data.text);
+        const lastEdits = [changedRange(data.text, merged)];
+        return { text: merged, lastEdits, previous: data.text };
+      });
+    });
+  }
+  /** Adds things that a text is about. One that it names already keeps its version. */
+  about(found: Artifact, subjects: ArtifactSubject[]): Artifact {
+    return this.store.transaction(() => {
+      const artifact = this.get(found.sessionId, found.id)!;
+      const about = artifact.data.about ?? [];
+      const added = subjects.filter(({ ref }) => !about.some((known) => known.ref === ref));
+      if (!added.length) return artifact;
+      return this.put({
+        ...artifact,
+        data: { ...artifact.data, about: [...about, ...added] },
+      });
     });
   }
   /** Restores the version before the last change. It reaches back one step only. */

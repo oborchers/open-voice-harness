@@ -1,4 +1,6 @@
+import { mergeTexts } from '@ovh/core/contracts';
 import type {
+  CanvasItem,
   AudioContext,
   CapabilitySettings,
   AgentModelEntry,
@@ -829,6 +831,21 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           return held
             ? { ...held, data: { ...held.data, seenRevision: input.revision! } }
             : ({ id: '' } as Artifact);
+        if (input.action === 'write') {
+          const text = mergeTexts(input.base!, input.text!, held.data.text);
+          const data = { ...held.data, text, previous: held.data.text };
+          const changedBy = { kind: 'user' as const };
+          value.artifacts[id] = {
+            ...held,
+            data: { ...data, revision: held.data.revision + 1, changedBy },
+          };
+          return value.artifacts[id];
+        }
+        if (input.action === 'about') {
+          const about = [...(held.data.about ?? []), ...input.about!.map((ref) => ({ ref }))];
+          value.artifacts[id] = { ...held, data: { ...held.data, about } };
+          return value.artifacts[id];
+        }
         if (input.action !== 'undo') {
           const stepped = input.step && {
             data: { ...held.data, place: { ...held.data.place, step: input.step } },
@@ -841,6 +858,35 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         }
         const { previous, ...data } = held.data;
         return { ...held, data: { ...data, text: previous!, revision: input.revision! + 1 } };
+      }),
+    newArtifact: (input) =>
+      run(`new text ${input.title}`, () => {
+        const id = 'art_00000000000000000000000090' as Artifact['id'];
+        const data = { title: input.title, text: input.text, revision: 1 };
+        const made: Artifact = {
+          id,
+          sessionId: 'ses_00000000000000000000000001' as Artifact['sessionId'],
+          state: 'open',
+          data: { ...data, changedBy: { kind: 'user' }, updatedAt: '2027-01-02T08:00:00.000Z' },
+        };
+        value.artifacts[id] = made;
+        value.benchItems.push({
+          id: 'itm_00000000000000000000000090' as CanvasItem['id'],
+          number: 90,
+          ref: id,
+          kind: 'artifact',
+          title: input.title,
+          on_canvas: false,
+          pinned: false,
+          views: [
+            {
+              class: 'bench',
+              ...{ x: 5000, y: 0, w: 3800, h: 4600, z: 1 },
+              ...{ shelved: false, folded: false, zoom: 100 },
+            },
+          ],
+        });
+        return made;
       }),
     deleteArtifact: (id) =>
       run('artifact delete', () => {

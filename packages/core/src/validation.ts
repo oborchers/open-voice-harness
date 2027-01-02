@@ -252,6 +252,8 @@ export const parseConversationFolderMove = (value: unknown) =>
 export const parseArtifactAction = (value: unknown) =>
   assertValid(validators.ArtifactAction, value, 'artifact action');
 
+export const parseArtifactNew = (value: unknown) =>
+  assertValid(validators.ArtifactNew, value, 'new text');
 export const parseArtifactCreate = (value: unknown) =>
   assertValid(validators.ArtifactCreate, value, 'artifact');
 export const parseArtifactOpen = (value: unknown) =>

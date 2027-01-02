@@ -159,11 +159,11 @@ export class Workbench {
   }
 
   /** One more window: into a gap, without one into the widest row that nobody arranged. */
-  private one(window: BenchWindow, others: BenchWindow[]): void {
+  private one(window: BenchWindow, others: BenchWindow[], wants?: Size): void {
     const taken = others.map((other) => rectAt(other)!);
     // The first window of an empty workbench takes the middle, wide enough to read a document.
     if (!taken.length) return put(window, { x: 2200, y: 0, w: 5200, h: surface.h });
-    const size: Size = wanted[this.role(window)];
+    const size = wants ?? wanted[this.role(window)];
     const free = largestFree(taken, single);
     if (free)
       return put(window, { ...free, w: Math.min(free.w, size.w), h: Math.min(free.h, size.h) });
@@ -196,12 +196,12 @@ export class Workbench {
   }
 
   /** Gives windows that are to show a place. No other window moves, unless there is no room. */
-  place(windows: BenchWindow[], neighbor?: BenchWindow): void {
+  place(windows: BenchWindow[], neighbor?: BenchWindow, size?: Size): void {
     const others = this.windows().filter((other) => !windows.some((one) => same(one, other)));
     const [first, ...more] = windows;
     if (!first) return;
     if (neighbor && !more.length) return this.beside(first, neighbor, others);
-    if (!more.length && this.role(first) !== 'question') return this.one(first, others);
+    if (!more.length && this.role(first) !== 'question') return this.one(first, others, size);
     this.group(windows, others);
   }
 
@@ -231,7 +231,7 @@ export class Workbench {
   }
 
   /** Lays anything else there: where it was before while that is free, else into a gap. */
-  openThing(item: Item, neighbor?: BenchWindow): void {
+  openThing(item: Item, neighbor?: BenchWindow, size?: Size): void {
     const window = { item, part: '' };
     if (this.shows(window) && !neighbor) return;
     const before = rectAt(window);
@@ -242,7 +242,7 @@ export class Workbench {
       item.views.bench!.shelved = false;
       return;
     }
-    this.place([window], neighbor);
+    this.place([window], neighbor, size);
   }
 
   /** Lays everything out anew, also what somebody placed. */

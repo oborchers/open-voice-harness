@@ -26,6 +26,7 @@ function setup() {
     change: () => undefined,
     document: () => ({ text: '', nextOffset: null }),
     remove: (id) => id === artifactId,
+    start: () => ({ id: artifactId, sessionId }) as Artifact,
     open: () => undefined,
   };
   const call = (name: string, args: unknown, key = '') =>

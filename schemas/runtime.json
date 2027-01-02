@@ -10088,6 +10088,11 @@
           },
           "description": "Where the text stands. Without it, at its top and the first step."
         },
+        "about": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ArtifactSubject" },
+          "description": "The things that this text is about, such as for feedback. Absent for any other text."
+        },
         "received": {
           "type": "object",
           "additionalProperties": false,
@@ -10101,6 +10106,41 @@
         }
       },
       "required": ["title", "text", "revision", "changedBy", "updatedAt"]
+    },
+    "ArtifactSubject": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing that a text is about.",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "What it is, as the canvas names it: a dec_, doc_, art_ or upl_ ID, or a series as key#edition."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its version when the text was started. Absent for what has no versions, such as a file."
+        }
+      },
+      "required": ["ref"]
+    },
+    "ArtifactNew": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A text that the user starts to write.",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "text": { "type": "string", "maxLength": 20000 },
+        "topic": { "$ref": "#/$defs/Topic" },
+        "about": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "description": "What the text is about, named as the canvas names it."
+        }
+      },
+      "required": ["title", "text"]
     },
     "ArtifactRange": {
       "type": "object",
@@ -10343,7 +10383,20 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "action": { "enum": ["open", "close", "undo", "seen"] },
+        "action": { "enum": ["open", "close", "undo", "seen", "write", "about"] },
+        "text": {
+          "type": "string",
+          "description": "For write: the whole text as the user has it now."
+        },
+        "base": {
+          "type": "string",
+          "description": "For write: the text that the user started from. What others changed since then stays, and where both changed the same line the user's words count."
+        },
+        "about": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "description": "For about: what the text is about from now on, beside what it already names."
+        },
         "revision": {
           "type": "integer",
           "minimum": 1,
@@ -14991,7 +15044,7 @@
       "post": {
         "request": "ArtifactAction",
         "response": "Artifact",
-        "description": "Open or close an artifact, or take back its last change. Opening one closes the other open artifact of its conversation. Undo never opens a closed one.",
+        "description": "Open or close an artifact, write its text or take back its last change. Opening one closes the other open artifact of its conversation. Writing and undo never open a closed one.",
         "parameters": [
           {
             "in": "path",
@@ -15000,6 +15053,14 @@
             "schema": { "$ref": "#/$defs/ArtifactId" }
           }
         ],
+        "errors": { "404": "Error", "409": "Error" }
+      }
+    },
+    "/v1/artifacts/new": {
+      "post": {
+        "request": "ArtifactNew",
+        "response": "Artifact",
+        "description": "Start a text of the user's own, in the conversation of the running call, else the selected one. It is shown there at once.",
         "errors": { "404": "Error", "409": "Error" }
       }
     },

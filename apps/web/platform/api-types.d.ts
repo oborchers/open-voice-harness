@@ -45,6 +45,7 @@ import type {
   TypedMessageInput,
   Artifact,
   ArtifactAction,
+  ArtifactNew,
   ConversationPage,
   ConversationSearchPage,
   ConversationSelection,
@@ -185,6 +186,8 @@ export interface Api extends CanvasApi {
   endRemoteTask(conversation: string, call: string): Promise<RemoteTaskEnd>;
   /** Opens or closes a shown text on every device. */
   artifact(id: string, input: ArtifactAction): Promise<Artifact>;
+  /** Starts a text of the user's own, which the server shows at once. */
+  newArtifact(input: ArtifactNew): Promise<Artifact>;
   /** Removes a shown text for good, on every device. */
   deleteArtifact(id: string): Promise<void>;
   /** Accepted at once; progress arrives on the event stream. */

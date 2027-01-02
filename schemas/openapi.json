@@ -6280,6 +6280,113 @@
         }
       }
     },
+    "/v1/artifacts/new": {
+      "post": {
+        "operationId": "post__v1_artifacts_new",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactNew"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Artifact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/artifacts/{id}/open": {
       "post": {
         "operationId": "post__v1_artifacts_{id}_open",
@@ -26232,6 +26339,13 @@
             },
             "description": "Where the text stands. Without it, at its top and the first step."
           },
+          "about": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactSubject"
+            },
+            "description": "The things that this text is about, such as for feedback. Absent for any other text."
+          },
           "received": {
             "type": "object",
             "additionalProperties": false,
@@ -26262,6 +26376,59 @@
           "revision",
           "changedBy",
           "updatedAt"
+        ]
+      },
+      "ArtifactSubject": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One thing that a text is about.",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What it is, as the canvas names it: a dec_, doc_, art_ or upl_ ID, or a series as key#edition."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its version when the text was started. Absent for what has no versions, such as a file."
+          }
+        },
+        "required": [
+          "ref"
+        ]
+      },
+      "ArtifactNew": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A text that the user starts to write.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "about": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "description": "What the text is about, named as the canvas names it."
+          }
+        },
+        "required": [
+          "title",
+          "text"
         ]
       },
       "ArtifactRange": {
@@ -26608,8 +26775,27 @@
               "open",
               "close",
               "undo",
-              "seen"
+              "seen",
+              "write",
+              "about"
             ]
+          },
+          "text": {
+            "type": "string",
+            "description": "For write: the whole text as the user has it now."
+          },
+          "base": {
+            "type": "string",
+            "description": "For write: the text that the user started from. What others changed since then stays, and where both changed the same line the user's words count."
+          },
+          "about": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "description": "For about: what the text is about from now on, beside what it already names."
           },
           "revision": {
             "type": "integer",

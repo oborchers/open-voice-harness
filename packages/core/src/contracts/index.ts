@@ -21,6 +21,7 @@ export type * from './recall';
 export type * from './http';
 
 export { textPage } from './text';
+export { mergeTexts } from './merge';
 export { basisParts, letter, referenced } from './question-parts';
 export type { QuestionPart, Reference } from './question-parts';
 export { firstStepsBlock, parseSteps, stepsLanguage } from './steps';
