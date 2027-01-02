@@ -1,0 +1,305 @@
+/** The canvas seen from afar: tiles that never lie on one another, rides and drags. */
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Page } from 'playwright';
+import { chromium, webkit } from './engines';
+import { startTestRuntime } from '../fixtures/runtime';
+import { answersRead, askDrafts, askMany, askWeek } from './canvas-fixture';
+
+const screenshots = process.env['OVH_SCREENSHOT_DIR'];
+
+async function withCanvas(
+  ask: (url: string) => Promise<void>,
+  run: (url: string) => Promise<void>,
+) {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-fields-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  const runtime = startTestRuntime({ home, cwd, port: 0 });
+  try {
+    const response = await fetch(new URL('/v1/settings/canvas', runtime.url), {
+      method: 'PUT',
+      headers: { origin: new URL(runtime.url).origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(response.status).toBe(200);
+    await ask(runtime.url);
+    await run(runtime.url);
+  } finally {
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}
+
+/** Counts how often each frame of the app loaded its page. */
+function countLoads() {
+  if (window.top !== window) return;
+  const loads: Record<string, number> = {};
+  Object.assign(window, { loads });
+  document.addEventListener(
+    'load',
+    ({ target }) => {
+      if (target instanceof HTMLIFrameElement) loads[target.title] = (loads[target.title] ?? 0) + 1;
+    },
+    true,
+  );
+}
+
+interface Screen {
+  width?: number;
+  height?: number;
+  scheme?: 'light' | 'dark';
+}
+
+async function open(url: string, engine: typeof chromium, screen: Screen = {}) {
+  const { width = 1440, height = 900, scheme = 'light' } = screen;
+  const browser = await engine.launch();
+  const page = await browser.newPage({
+    baseURL: url,
+    viewport: { width, height },
+    colorScheme: scheme,
+  });
+  page.setDefaultTimeout(7500);
+  await page.addInitScript(countLoads);
+  await page.goto('/');
+  await page.waitForURL('**/canvas');
+  await distance(page, 'All').and(page.locator(':enabled')).waitFor();
+  return { browser, page };
+}
+
+const distance = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true });
+const key = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const tiles = (page: Page) => page.getByRole('region', { name: 'Fields' }).locator('[data-tile]');
+
+/** Waits until the camera has arrived. */
+const still = (page: Page) =>
+  page.waitForFunction(() => document.getAnimations().every((run) => run.playState !== 'running'));
+
+async function ride(page: Page, name: string) {
+  await distance(page, name).click();
+  await still(page);
+}
+
+/** The tiles as they are drawn: their box and the size of their text on the screen. */
+const drawn = (page: Page) =>
+  tiles(page).evaluateAll((all) =>
+    all.map((tile) => {
+      const element = tile as HTMLElement;
+      const box = element.getBoundingClientRect();
+      const scale = box.width / element.offsetWidth;
+      return {
+        id: element.dataset['tile']!,
+        x: box.x,
+        y: box.y,
+        right: box.right,
+        bottom: box.bottom,
+        text: parseFloat(getComputedStyle(element).fontSize) * scale,
+      };
+    }),
+  );
+
+async function assertReadable(page: Page, count: number) {
+  const all = await drawn(page);
+  expect(all).toHaveLength(count);
+  const stage = (await page.locator('[data-stage]').boundingBox())!;
+  for (const [at, one] of all.entries()) {
+    expect(one.text).toBeGreaterThanOrEqual(11.9);
+    expect(one.x).toBeGreaterThanOrEqual(stage.x);
+    expect(one.right).toBeLessThanOrEqual(stage.x + stage.width + 1);
+    expect(one.bottom).toBeLessThanOrEqual(stage.y + stage.height + 1);
+    for (const other of all.slice(at + 1))
+      expect(
+        one.x < other.right - 0.5 &&
+          other.x < one.right - 0.5 &&
+          one.y < other.bottom - 0.5 &&
+          other.y < one.bottom - 0.5,
+      ).toBe(false);
+  }
+}
+
+/** The longest time between two frames while the camera rides, in milliseconds. */
+const longestFrame = (page: Page, name: string) =>
+  page.evaluate(
+    (label) =>
+      new Promise<number>((resolve) => {
+        const buttons = document.querySelectorAll('[role="group"][aria-label="View"] button');
+        const target = [...buttons].find((one) => one.textContent === label) as HTMLElement;
+        let longest = 0;
+        let last = 0;
+        let end = 0;
+        const tick = (now: number) => {
+          if (last) longest = Math.max(longest, now - last);
+          else end = now + 600;
+          if (!last) target.click();
+          last = now;
+          if (now < end) requestAnimationFrame(tick);
+          else resolve(longest);
+        };
+        requestAnimationFrame(tick);
+      }),
+    name,
+  );
+
+for (const engine of [chromium, webkit])
+  test(`forty things lie readable and apart, and rides turn back cleanly, in ${engine.name()}`, async () => {
+    await withCanvas(askMany, async (url) => {
+      const { browser, page } = await open(url, engine);
+      try {
+        await ride(page, 'All');
+        await assertReadable(page, 40);
+        const before = await drawn(page);
+
+        // Turned back before it arrived, the ride ends where it was asked to end.
+        await distance(page, 'Card').click();
+        await distance(page, 'All').click();
+        await distance(page, 'Topic').click();
+        await distance(page, 'All').click();
+        await still(page);
+        expect(await drawn(page)).toEqual(before);
+
+        const frames: number[] = [];
+        for (const name of ['Card', 'All', 'Area', 'Card', 'Topic', 'All']) {
+          frames.push(await longestFrame(page, name));
+          await still(page);
+        }
+        const longest = Math.max(...frames);
+        console.log(`Longest frame of a ride in ${engine.name()}: ${longest.toFixed(1)} ms`);
+        expect(longest).toBeLessThan(500);
+      } finally {
+        await browser.close();
+      }
+    });
+  }, 90_000);
+
+for (const engine of [chromium, webkit])
+  test(`twenty rides load no page anew, in ${engine.name()}`, async () => {
+    await withCanvas(askDrafts, async (url) => {
+      const { browser, page } = await open(url, engine);
+      try {
+        for (const title of ['draft-a.html', 'draft-b.html'])
+          await page.frameLocator(`iframe[title="${title}"]`).locator('h1').waitFor();
+        await page.getByLabel('Your words').fill('Take B');
+        for (const name of ['Workbench', 'Topic', 'All', 'Card', 'All'].flatMap((one) =>
+          Array<string>(4).fill(one),
+        ))
+          await distance(page, name).click();
+        await ride(page, 'Card');
+        const loads = await page.evaluate(() => (window as unknown as { loads: object }).loads);
+        expect(loads).toEqual({ 'draft-a.html': 1, 'draft-b.html': 1 });
+        expect(await page.getByLabel('Your words').inputValue()).toBe('Take B');
+      } finally {
+        await browser.close();
+      }
+    });
+  }, 90_000);
+
+/** Where the canvas has each item, as a sender reads it. */
+async function places(url: string) {
+  const { items } = (await (await fetch(new URL('/v1/canvas', url))).json()) as {
+    items: { number: number; views: { x: number; y: number }[] }[];
+  };
+  return new Map(items.map(({ number, views }) => [number, [views[0]!.x, views[0]!.y]]));
+}
+
+/** Waits for what the server is still taking in. */
+async function until(done: () => Promise<boolean>) {
+  for (let tries = 0; tries < 100; tries++) {
+    if (await done()) return;
+    await Bun.sleep(50);
+  }
+  throw new Error('The places of the canvas did not get there');
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const tileOf = (page: Page, number: number) =>
+  page.getByRole('region', { name: 'Fields' }).getByRole('button', {
+    name: new RegExp(`^No\\. ${number},`),
+  });
+
+for (const engine of [chromium, webkit])
+  test(`a dragged tile trades its place within its topic, and Cmd Z takes it back, in ${engine.name()}`, async () => {
+    await withCanvas(askMany, async (url) => {
+      const { browser, page } = await open(url, engine);
+      try {
+        // Numbers 2 and 6 share a topic; 6 lies below 2.
+        await ride(page, 'All');
+        const before = await places(url);
+        const from = (await tileOf(page, 2).boundingBox())!;
+        const to = (await tileOf(page, 6).boundingBox())!;
+        const x = from.x + from.width / 2;
+        await page.mouse.move(x, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(x, to.y + to.height / 2, { steps: 12 });
+        await page.mouse.up();
+
+        await until(async () => same((await places(url)).get(2), before.get(6)));
+        expect((await places(url)).get(6)).toEqual(before.get(2)!);
+        expect(await page.getByRole('region', { name: 'Fields' }).isVisible()).toBe(true);
+
+        await page.keyboard.press('ControlOrMeta+z');
+        await until(async () => same([...(await places(url))], [...before]));
+      } finally {
+        await browser.close();
+      }
+    });
+  }, 90_000);
+
+test('one area is walked through from afar and everything else stays where it lay', async () => {
+  await withCanvas(askWeek, async (url) => {
+    const { browser, page } = await open(url, chromium);
+    try {
+      await ride(page, 'All');
+      await assertReadable(page, 18);
+      const before = await drawn(page);
+      await page.getByRole('button', { name: /^Family · / }).click();
+      await key(page, 'Work through Family, 5').click();
+      await still(page);
+      for (let left = 5; left > 0; left--) {
+        await page.getByRole('button', { name: `${left} left in Family` }).waitFor();
+        await page.getByRole('button', { name: /^A Yes/ }).click();
+      }
+      await page.getByText('Family is done.').waitFor();
+      expect(await answersRead(url)).toHaveLength(5);
+
+      await ride(page, 'All');
+      const after = await drawn(page);
+      expect(after).toHaveLength(13);
+      for (const one of after) {
+        const was = before.find(({ id }) => id === one.id)!;
+        expect(Math.abs(one.x - was.x) + Math.abs(one.y - was.y)).toBeLessThan(1);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+}, 90_000);
+
+/** Every distance on both large screens, light and dark. Only for a person to look at. */
+test.skipIf(!screenshots)(
+  'pictures of every distance',
+  async () => {
+    await withCanvas(askWeek, async (url) => {
+      for (const engine of [chromium, webkit])
+        for (const [width, height] of [
+          [1440, 900],
+          [2560, 1067],
+        ] as const)
+          for (const scheme of ['light', 'dark'] as const) {
+            const { browser, page } = await open(url, engine, { width, height, scheme });
+            const name = `${engine.name()}-${scheme}-${width}`;
+            for (const level of ['Card', 'Workbench', 'Topic', 'Area', 'All']) {
+              await ride(page, level);
+              await page.screenshot({
+                path: join(screenshots!, `${name}-${level.toLowerCase()}.png`),
+              });
+            }
+            await browser.close();
+          }
+    });
+  },
+  180_000,
+);

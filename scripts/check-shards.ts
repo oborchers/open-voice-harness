@@ -8,6 +8,7 @@ export const browserShards = 4;
  */
 export const testSeconds: Readonly<Record<string, number>> = {
   'tests/browser/disturbed.test.ts': 120,
+  'tests/browser/canvas-fields.test.ts': 30,
   'tests/browser/call-control.test.ts': 81,
   'tests/browser/history-scroll.test.ts': 54,
   'tests/browser/jump-to-end.test.ts': 64,

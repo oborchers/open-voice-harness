@@ -135,6 +135,40 @@ export async function askMany(url: string, count = 40): Promise<void> {
   }
 }
 
+/** Seventeen invented topics in three areas, as a working week leaves them. */
+const week = {
+  Business: ['Trade fair', 'Newsletter', 'Quotes', 'Accounts', 'Website', 'Hiring'],
+  Private: ['Roof', 'Garden', 'Heating', 'Kitchen', 'Shed', 'Windows'],
+  Family: ['Holiday', 'School', 'Party', 'Car', 'Insurance'],
+};
+
+const sentences = [
+  'The stand in hall four costs 1,900 euros and has to be booked by Friday. Do we take it, or do we wait for the corner stand that may become free in February?',
+  'Which colour should the hall get, warm white or light grey?',
+  'The roofer sent the final invoice of 4,380 euros. Two positions differ from the offer: the gutter is listed twice and the scaffold has one week more than agreed. Should I pay the part that matches the offer now and ask about the rest, or hold the whole invoice until both positions are explained? The discount of two percent ends on Thursday.',
+  'Hotel by the lake or the holiday house? The house is 300 euros cheaper, but it is twelve minutes from the water and has no breakfast.',
+  'The newsletter is ready and goes to all 1,200 readers. Should it go out on Monday morning as planned, or later in the week when the new price list is online?',
+];
+
+/** Eighteen long questions in seventeen topics: nearly every topic holds one. */
+export async function askWeek(url: string): Promise<void> {
+  const places = Object.entries(week).flatMap(([area, names]) =>
+    names.map((topic) => ({ area, topic })),
+  );
+  for (const [n, place] of [...places, places[0]!].entries()) {
+    await call(url, '/v1/decisions', 'POST', {
+      key: `week-${n}`,
+      question: sentences[n % sentences.length],
+      sender: 'planning-agent',
+      options: options('Yes', 'No'),
+      recommendation: 'The first, as planned.',
+      recommended: 'A',
+      ...place,
+    });
+    await Bun.sleep(2);
+  }
+}
+
 /** A question that is more urgent than everything else and arrives later. */
 export async function askUrgent(url: string): Promise<void> {
   await call(url, '/v1/decisions', 'POST', {
