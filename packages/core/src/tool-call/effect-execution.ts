@@ -87,6 +87,10 @@ const journalState: Record<ExecutionStatus, FinishedState> = {
 };
 const internalToolError = 'Open Voice Harness could not execute the tool. Check the runtime log.';
 
+function invalidArguments(entry: ToolEffect, input: JsonValue): InputError {
+  return new InputError(entry.explain?.(input) ?? 'Invalid tool arguments');
+}
+
 function failureMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Tool failed';
 }
@@ -194,7 +198,7 @@ export class EffectExecution {
     this.boundary.event('tool.requested', { id, name, input });
     try {
       if (!entry) throw new InputError('Tool is unavailable');
-      if (!entry.validate(input)) throw new InputError('Invalid tool arguments');
+      if (!entry.validate(input)) throw invalidArguments(entry, input);
       if (context.rejection) throw new InputError(context.rejection);
       source = effectSource(entry, input);
       const target = entry.target?.(input) ?? { name, input };

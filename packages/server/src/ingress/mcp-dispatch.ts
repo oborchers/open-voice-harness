@@ -66,6 +66,8 @@ export interface SharedTools {
   canvasDesk?: CanvasDesk | undefined;
   decisions?: DecisionDesk | undefined;
   documents?: DocumentDesk | undefined;
+  /** A refused tool call, for the diagnostics. */
+  rejected?(tool: string, error: unknown): void;
 }
 
 export class McpDispatch {
@@ -102,7 +104,10 @@ export class McpDispatch {
       case 'tools/list':
         return complete({ ...cacheHints, tools: this.tools(context.access) });
       case 'tools/call':
-        return this.callTool(params, context);
+        return this.callTool(params, context).catch((error: unknown) => {
+          this.noted(params, error);
+          throw error;
+        });
       case 'tasks/get':
       case 'tasks/cancel':
       case 'tasks/update': {
@@ -111,6 +116,9 @@ export class McpDispatch {
       default:
         throw new McpError(-32601, 'Method not found');
     }
+  }
+  private noted(params: Record<string, unknown>, error: unknown): void {
+    this.shared.rejected?.(String(params['name']), error);
   }
   private tools(access: McpAccess) {
     return [
@@ -218,19 +226,21 @@ export class McpDispatch {
   }
   private callDocument(params: Record<string, unknown>, context: ToolContext) {
     if (!this.shared.documents) throw new McpError(-32602, 'Unknown tool');
-    return callDocumentTool(this.shared.documents, params, this.author(context));
+    return callDocumentTool(this.shared.documents, params, this.author(context), (error) =>
+      this.noted(params, error),
+    );
   }
   private callArtifact(params: Record<string, unknown>, context: ToolContext) {
     if (!this.shared.artifacts) throw new McpError(-32602, 'Unknown tool');
     return callArtifactTool(this.shared.artifacts, params, {
-      sender: this.author(context),
+      sender: { ...this.author(context), backend: context.backend },
       key: context.key,
     });
   }
   private callFile(params: Record<string, unknown>, context: ToolContext) {
     if (!this.shared.files) throw new McpError(-32602, 'Unknown tool');
     return callFileTool(this.shared.files, params, {
-      sender: this.author(context),
+      sender: { ...this.author(context), backend: context.backend },
       key: context.key,
       host: context.host ?? '',
     });
@@ -241,6 +251,7 @@ export class McpDispatch {
       author: this.author(context),
       signal: context.signal,
       valid: () => context.access.valid?.() !== false,
+      rejected: (error) => this.noted(params, error),
     });
   }
   private callCanvas(params: Record<string, unknown>, context: ToolContext) {
@@ -248,6 +259,7 @@ export class McpDispatch {
     return callCanvasTool(this.shared.canvasDesk, params, {
       author: this.author(context),
       key: context.key,
+      rejected: (error) => this.noted(params, error),
     });
   }
   private author(context: ToolContext) {

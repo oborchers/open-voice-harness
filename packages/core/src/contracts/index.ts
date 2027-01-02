@@ -33,7 +33,9 @@ export {
   voiceOverlapOpen,
 } from './transcript';
 
-export { InputError } from './input-error';
+export { InputError, InvalidInput } from './input-error';
+export { describeInvalidInput } from './invalid-input';
+export type { SchemaIssue } from './invalid-input';
 export { AgentKeyMissing } from './agent-key';
 
 export {

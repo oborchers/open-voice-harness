@@ -5,7 +5,7 @@ import {
   parseDocumentRead,
   type Documents,
 } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InputError, InvalidInput, parseId } from '@ovh/core/contracts';
 import type { RequestIdentity } from './credentials';
 import { author, body, deskRequest, json, reader, type DeskCall } from './desk-call';
 
@@ -32,7 +32,7 @@ async function put(call: Call): Promise<Response> {
 
 async function finish(call: Call, id: ReturnType<typeof parseId<'doc'>>): Promise<Response> {
   const input = parseDocumentFinish(await body(call));
-  if (input.id && input.id !== id) throw new InputError('The document IDs differ');
+  if (input.id && input.id !== id) throw new InvalidInput('The document IDs differ');
   const { documents, folder } = call.desk;
   return json(documents.finish(folder, { ...input, id }, reader(call)));
 }

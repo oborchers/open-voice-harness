@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Refusals that name the field
+
+- A rejected request over REST, MCP or a voice tool says which field breaks which rule, never the value. Status and error codes are as before.
+- `ovh report` lists refused requests with route or tool and field, without content. Refused setup requests and key forms are not kept.
+- `artifact_create` and `file_upload` no longer need `conversation_id`. Without it they go where a notice of the same sender goes: the conversation of its open tasks, else the selected one. With open tasks in several conversations they ask for it.
+- API: `FileUploadTicket` and the MCP answer of `artifact_create` now name the `conversation_id`.
+
 ### Attach any file
 
 - You can attach every file, such as Word, Excel, PowerPoint, ZIP and HEIC, hand it to an agent and download it unchanged. By default no file type is refused. A `profile.attachments.mediaTypes` list of your own still applies.

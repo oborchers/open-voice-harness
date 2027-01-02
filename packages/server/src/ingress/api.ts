@@ -201,7 +201,7 @@ function apiHandler(
         return await authorizedSetup(request, options, identity, operation, peer);
       return await protectedRoute(request, options, identity, operation, { route, peer });
     } catch (error) {
-      return apiError(error, options);
+      return apiError(error, options, request);
     }
   };
 }

@@ -1,5 +1,5 @@
 import { parseInboxReadChange, parseInboxSeenReport, type OperatorInbox } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InvalidInput, parseId } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 
 const path = '/v1/inbox';
@@ -10,21 +10,25 @@ function kindOf(url: URL) {
   const kind = url.searchParams.get('kind');
   if (kind === 'notice' || kind === 'question' || kind === 'result' || kind === 'artifact')
     return kind;
-  throw new InputError('Invalid inbox kind');
+  throw new InvalidInput(
+    'Invalid inbox kind: field kind must be one of: notice, question, result, artifact',
+  );
 }
 function readStateOf(url: URL) {
   const values = url.searchParams.getAll('readState');
   if (!values.length) return;
   const [value] = values;
   if (values.length === 1 && (value === 'unread' || value === 'read')) return value;
-  throw new InputError('Invalid inbox read state');
+  throw new InvalidInput(
+    'Invalid inbox read state: field readState must be given once, as unread or read',
+  );
 }
 function detailOffset(url: URL) {
   const value = url.searchParams.get('offset');
   if (value === null) return 0;
   const offset = Number(value);
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(offset))
-    throw new InputError('Invalid inbox offset');
+    throw new InvalidInput('Invalid inbox offset: field offset must be a whole number from 0');
   return offset;
 }
 const headers = { 'Cache-Control': 'no-store' };

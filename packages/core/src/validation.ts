@@ -1,4 +1,4 @@
-import { InputError } from './contracts';
+import { describeInvalidInput, InvalidInput, type SchemaIssue } from './contracts';
 import * as validators from './generated/validators.js';
 import type {
   ConfigLayer,
@@ -24,8 +24,15 @@ function assertValid<T>(
   value: unknown,
   name: string,
 ): T {
-  if (!validator(value)) throw new InputError(`Invalid ${name}`);
+  if (!validator(value)) throw rejection(validator, name);
   return value;
+}
+/** Reads what the validator found and drops it, because it refers to the rejected input. */
+function rejection(validator: object, name: string): InvalidInput {
+  const checked = validator as { errors?: SchemaIssue[] | null };
+  const found = new InvalidInput(describeInvalidInput(`Invalid ${name}`, checked.errors));
+  checked.errors = null;
+  return found;
 }
 /** Rules that the schema cannot state. */
 function validateAgents<T extends ConfigLayer | RuntimeConfig>(config: T): T {
@@ -43,21 +50,17 @@ function validateAgents<T extends ConfigLayer | RuntimeConfig>(config: T): T {
   }
   return config;
 }
-type SchemaError = {
-  keyword: string;
-  instancePath: string;
-  params: { additionalProperty?: string };
-};
-/** Names an unknown field, never its value. */
+/** Names an unknown field by its dotted path, as the setting is written. */
 function assertConfig(value: unknown): ConfigLayer {
   if (validators.ConfigLayer(value)) return value;
-  const { errors } = validators.ConfigLayer as { errors?: SchemaError[] };
+  const { errors } = validators.ConfigLayer as { errors?: SchemaIssue[] };
   // Several errors come from a union, where an unknown field in one branch can mislead.
   const [error, another] = errors ?? [];
   if (error?.keyword !== 'additionalProperties' || another)
-    throw new InputError('Invalid configuration');
-  const path = [...error.instancePath.split('/').slice(1), error.params.additionalProperty];
-  throw new InputError(`Invalid configuration: unknown field ${path.join('.')}`);
+    throw rejection(validators.ConfigLayer, 'configuration');
+  const { additionalProperty } = error.params as { additionalProperty?: string };
+  const path = [...error.instancePath.split('/').slice(1), additionalProperty];
+  throw new InvalidInput(`Invalid configuration: unknown field ${path.join('.')}`);
 }
 export function parseConfig(value: unknown): ConfigLayer {
   return validateAgents(assertConfig(value));
@@ -212,7 +215,9 @@ export function parseCostWarningPreferences(value: unknown) {
   try {
     new Intl.DateTimeFormat('en', { timeZone: preferences.timeZone });
   } catch {
-    throw new InputError('Choose a named time zone such as UTC or Europe/Berlin');
+    throw new InvalidInput(
+      'Choose a named time zone such as UTC or Europe/Berlin in field timeZone',
+    );
   }
   return preferences;
 }

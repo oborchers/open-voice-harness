@@ -10,7 +10,7 @@ import {
   type Store,
 } from '@ovh/core';
 import {
-  InputError,
+  InvalidInput,
   parseId,
   type DecisionEntries,
   type DecisionRead,
@@ -101,7 +101,8 @@ function list(call: Call): Response {
   if (!ownPage(call)) return json({ error: 'Only the user lists all decisions' }, 403);
   const { desk, url } = call;
   const wanted = url.searchParams.getAll('state');
-  if (!wanted.every((state) => states.has(state))) throw new InputError('Invalid state');
+  if (!wanted.every((state) => states.has(state)))
+    throw new InvalidInput(`Invalid state: field state must be one of: ${[...states].join(', ')}`);
   const cursor = url.searchParams.get('cursor') ?? undefined;
   return json(desk.decisions.list(desk.folder, wanted as DecisionState[], cursor));
 }
@@ -135,7 +136,7 @@ async function answer(call: Call, id: string): Promise<Response> {
 
 async function report(call: Call, id: string): Promise<Response> {
   const input = parseDecisionReport(await body(call));
-  if (input.id && input.id !== id) throw new InputError('The decision IDs differ');
+  if (input.id && input.id !== id) throw new InvalidInput('The decision IDs differ');
   return json(call.desk.decisions.report(call.desk.folder, id, input, author(call)));
 }
 

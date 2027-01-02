@@ -1,4 +1,4 @@
-import { InputError } from '@ovh/core/contracts';
+import { InvalidInput } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 import { parseAsk, parseMessageLookup } from '@ovh/core';
 import type { Messages } from '@ovh/core';
@@ -59,6 +59,8 @@ function expiredResponse(): Response {
 export function withKey(value: unknown, key: string): unknown {
   if (!key || !value || typeof value !== 'object' || Array.isArray(value)) return value;
   if ('idempotency_key' in value && value.idempotency_key !== key)
-    throw new InputError('Idempotency keys differ');
+    throw new InvalidInput(
+      'Idempotency keys differ: field idempotency_key and the Idempotency-Key header',
+    );
   return { ...value, idempotency_key: key };
 }
