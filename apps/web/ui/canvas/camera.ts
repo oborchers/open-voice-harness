@@ -39,4 +39,11 @@ export function cardLayer(far: Camera, at: Camera): Camera {
   return { k, x: far.x - k * at.x, y: far.y - k * at.y };
 }
 
+/** The far camera that draws the card the way its layer is drawn: the reverse of `cardLayer`. */
+export const worldLayer = (card: Camera, at: Camera): Camera => ({
+  k: card.k * at.k,
+  x: card.x + card.k * at.x,
+  y: card.y + card.k * at.y,
+});
+
 export const transform = ({ x, y, k }: Camera): string => `translate(${x}px, ${y}px) scale(${k})`;

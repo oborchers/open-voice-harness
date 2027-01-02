@@ -12,7 +12,7 @@ import { DocumentRows, SheetCard } from './documents';
 import { DecisionList } from './list';
 import { OverviewLines } from './overview';
 import { BenchContext, card, type Bench } from './parts';
-import { Ride } from './ride';
+import { Ride, useRegistered } from './ride';
 import { scopeName } from './scope';
 import type { Answers } from './use-decisions';
 import type { Far } from './use-far';
@@ -150,14 +150,13 @@ function useShownBench({ ports, answers, stack }: StageProps): Bench {
 }
 
 /** The card with all that lies on it, drawn into its tile while the user looks from afar. */
-function CardLayer({ far, what, children }: { far: Far; what: string; children: ReactNode }) {
-  const { look, camera, at, size } = far;
+function CardLayer({ far, children }: { far: Far; children: ReactNode }) {
+  const { look, camera, at } = far;
   return (
     <Ride
       className="flex min-h-0 flex-1 flex-col"
       away={!!look}
       camera={look ? cardLayer(camera, at) : undefined}
-      what={`${what} ${size.w} ${size.h}`}
     >
       {children}
     </Ride>
@@ -176,6 +175,7 @@ export function Stage({ counter, far, field, ...props }: Large) {
   const shown = sheet ?? decision;
   const settled = useSettled(props.ports, decision ? referenced(decision.content) : []);
   const bench = useShownBench(props);
+  useRegistered(far.element, far.at, !!far.look);
   if (props.narrow) return <Middle {...props} />;
   return (
     <BenchContext.Provider value={bench}>
@@ -184,7 +184,7 @@ export function Stage({ counter, far, field, ...props }: Large) {
         data-stage=""
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
-        <CardLayer far={far} what={shown?.id ?? ''}>
+        <CardLayer far={far}>
           <Frame counter={counter} place={listed ? '' : `${shown?.id ?? 'none'} ${settled}`}>
             <World distance={bench.on ? 'bench' : 'card'}>
               <Middle {...props} away={!!far.look} />

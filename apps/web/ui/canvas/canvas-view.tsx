@@ -125,7 +125,7 @@ export function CanvasView(props: CanvasViewProps) {
   useUndoKey(canvas, far.look ? places.undo : undefined);
   usePinch(far.element, (closer, over) => travelling.step(closer, spotUnder(far, over)));
   const counter = <Counter stack={stack} above={!narrow} />;
-  const work = <WorkThrough {...{ far, stack, tiles }} travel={travelling} />;
+  const work = <WorkThrough {...{ far, stack }} travel={travelling} />;
   return (
     <div
       ref={canvas}

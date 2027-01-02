@@ -1,7 +1,7 @@
 /** Where things lie when they are looked at from afar: nothing moves for what arrives. */
 import { expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { cardLayer, close, frameOn } from '../../apps/web/ui/canvas/camera';
+import { cardLayer, close, frameOn, worldLayer } from '../../apps/web/ui/canvas/camera';
 import {
   arrange,
   empty,
@@ -169,6 +169,9 @@ test('the card lies in its tile from every far camera, also half way through a r
     const world = { x: (point.x - at.x) / at.k, y: (point.y - at.y) / at.k };
     expect(layer.x + layer.k * point.x).toBeCloseTo(camera.x + camera.k * world.x);
     expect(layer.y + layer.k * point.y).toBeCloseTo(camera.y + camera.k * world.y);
+    // And back: the world that draws the card this way.
+    const again = worldLayer(layer, at);
+    for (const side of ['x', 'y', 'k'] as const) expect(again[side]).toBeCloseTo(camera[side]);
   }
 });
 
@@ -238,4 +241,18 @@ test('a tile says until when, what is recommended or why it only lies there', ()
   expect([of(decisionId(5)).note, of(decisionId(5)).waiting]).toEqual(['You asked back', 0]);
   expect([of(decisionId(6)).note, of(decisionId(6)).waiting]).toEqual(['Later', 0]);
   expect(of('doc_1')).toMatchObject({ note: 'To read', waiting: 1, title: 'Briefing' });
+});
+
+test('a series stays in the lane where the canvas has it, whatever its next question names', () => {
+  const series = { key: 'site', edition: '1' };
+  const now = Date.parse('2027-01-02T08:00:00.000Z');
+  const item = { ref: 'site#1', number: 1, area: 'Business', topic: 'Start page', views: [] };
+  const [tile] = tilesOf({
+    lists: lists([decision(2, { series })], now),
+    sheets: [],
+    canvas: { seq: 1, items: [item as never] },
+    placeOf: () => ({ area: undefined, topic: '' }),
+    now,
+  });
+  expect([tile!.area, tile!.topic]).toEqual(['Business', 'Start page']);
 });

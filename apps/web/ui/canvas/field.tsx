@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { transform, type Camera } from './camera';
+import type { Camera } from './camera';
 import { Ride } from './ride';
 import {
   alone,
@@ -162,7 +162,6 @@ export function Field(props: FieldProps) {
       data-field={far.look?.level}
       away={!far.look}
       camera={far.look ? far.camera : far.at}
-      what={transform(far.at)}
       style={style}
     >
       {far.layout.areas.map((area) => (

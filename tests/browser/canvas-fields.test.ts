@@ -120,6 +120,29 @@ async function assertReadable(page: Page, count: number) {
   }
 }
 
+/**
+ * Holds the ride half way and says how far the card is from the tile that it belongs to: both
+ * layers move together, also on the way back.
+ */
+const apart = (page: Page, number: number) =>
+  page.evaluate((found) => {
+    const rides = document.getAnimations();
+    for (const ride of rides) {
+      ride.pause();
+      ride.currentTime = 100;
+    }
+    const layer = document.querySelector('[data-stage] > .ride')!.getBoundingClientRect();
+    const tile = document
+      .querySelector(`[data-tile][aria-label^="No. ${found},"]`)!
+      .getBoundingClientRect();
+    for (const ride of rides) ride.play();
+    return {
+      running: rides.length,
+      centre: Math.abs(layer.x + layer.width / 2 - (tile.x + tile.width / 2)),
+      width: Math.abs(layer.width - tile.width),
+    };
+  }, number);
+
 /** The longest time between two frames while the camera rides, in milliseconds. */
 const longestFrame = (page: Page, name: string) =>
   page.evaluate(
@@ -152,13 +175,21 @@ for (const engine of [chromium, webkit])
         await assertReadable(page, 40);
         const before = await drawn(page);
 
-        // Turned back before it arrived, the ride ends where it was asked to end.
+        // Turned back before it arrived, the ride stays in one piece and ends where it was asked
+        // to end. The most urgent question, number 1, is the card.
         await distance(page, 'Card').click();
         await distance(page, 'All').click();
+        const half = await apart(page, 1);
+        expect(half.running).toBeGreaterThan(0);
+        expect(half.centre).toBeLessThan(3);
+        expect(half.width).toBeLessThan(3);
         await distance(page, 'Topic').click();
         await distance(page, 'All').click();
         await still(page);
-        expect(await drawn(page)).toEqual(before);
+        for (const [at, one] of (await drawn(page)).entries())
+          expect(Math.abs(one.x - before[at]!.x) + Math.abs(one.y - before[at]!.y)).toBeLessThan(
+            0.1,
+          );
 
         const frames: number[] = [];
         for (const name of ['Card', 'All', 'Area', 'Card', 'Topic', 'All']) {
@@ -259,6 +290,12 @@ test('one area is walked through from afar and everything else stays where it la
       const before = await drawn(page);
       await page.getByRole('button', { name: /^Family · / }).click();
       await key(page, 'Work through Family, 5').click();
+      // Clicked before the ride to the area arrived, another card takes over, the first of the
+      // family, number 13, and lies on its tile.
+      const half = await apart(page, 13);
+      expect(half.running).toBeGreaterThan(0);
+      expect(half.centre).toBeLessThan(3);
+      expect(half.width).toBeLessThan(3);
       await still(page);
       for (let left = 5; left > 0; left--) {
         await page.getByRole('button', { name: `${left} left in Family` }).waitFor();

@@ -1,6 +1,5 @@
 import type { Decision, Document as Sheet } from '@ovh/core/contracts';
 import { useEffect, type RefObject } from 'react';
-import { flushSync } from 'react-dom';
 import { areaKey, type Layout } from './fields';
 import type { Scope } from './scope';
 import type { BenchStore } from './use-bench';
@@ -76,9 +75,9 @@ export function travel({ stack, far, bench, shown }: Travelling) {
     stack.narrowTo(part);
     far.ride(undefined);
   };
-  /** Opens the card of a tile, which is in place before the ride to it starts. */
+  /** Opens the card of a tile. */
   const card = (chosen: string) => {
-    flushSync(() => stack.open(chosen));
+    stack.open(chosen);
     far.ride(undefined);
   };
   return { at, open, to, step, choose, work, card };

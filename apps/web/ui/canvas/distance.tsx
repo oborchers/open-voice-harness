@@ -1,6 +1,5 @@
 import { Button } from '../button';
-import { inScope, scopeName } from './scope';
-import type { Tile } from './tiles';
+import { scopeName } from './scope';
 import { distances, partOf, type Distance, type Travel } from './travel';
 import type { Far } from './use-far';
 import type { Stack } from './use-stack';
@@ -34,22 +33,11 @@ export function DistanceSwitch({ travel }: { travel: Travel }) {
 }
 
 /** What waits in the part that is looked at from afar, and the way to walk through it. */
-export function WorkThrough({
-  far,
-  stack,
-  tiles,
-  travel,
-}: {
-  far: Far;
-  stack: Stack;
-  tiles: Tile[];
-  travel: Travel;
-}) {
+export function WorkThrough({ far, stack, travel }: { far: Far; stack: Stack; travel: Travel }) {
   if (!far.look) return null;
   const part = partOf(far.look, far.layout);
   const name = part ? scopeName(part) : undefined;
-  const inside = tiles.filter((tile) => !part || inScope(tile, part));
-  const count = part ? inside.reduce((sum, tile) => sum + tile.waiting, 0) : stack.total;
+  const count = stack.countIn(part);
   if (!count)
     return (
       <p className="truncate px-2 text-sm text-muted">

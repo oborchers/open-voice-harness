@@ -145,6 +145,8 @@ export function useStack(ports: Ports, answers: Answers, signedIn: boolean) {
     ...waiting,
     order,
     total: total.length,
+    /** How many cards a walk through this part holds. */
+    countIn: (part: Scope | undefined) => total.filter((id) => within(id, part)).length,
     decision,
     sheet,
     asked: !!chosen?.asked,

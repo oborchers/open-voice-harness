@@ -85,12 +85,18 @@ function questionTile(members: Decision[], item: ItemOf, { placeOf, now }: Sourc
   const first = members.find((one) => needsAnswer(one, now)) ?? members[0]!;
   const ref = tileId(first);
   const found = item(ref);
+  // The canvas keeps an edition of a series in the topic that it was first named with, also after
+  // that question is answered, so its tile never changes the lane.
+  const stands =
+    first.content.series && found
+      ? { area: found.area, topic: found.topic ?? '' }
+      : placeOf(first.id);
   return {
     id: ref,
     open: first.id,
     area: undefined,
     topic: '',
-    ...placeOf(first.id),
+    ...stands,
     ...placed(found),
     number: found?.number ?? first.number,
     title: titleOf(first, members.length),
