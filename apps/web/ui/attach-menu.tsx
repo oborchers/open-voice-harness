@@ -62,7 +62,8 @@ export function AttachMenu({
   const files = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
-  const off = disabled || !accept;
+  // An empty list of types means every file; none at all means the limits are not there yet.
+  const off = disabled || accept === undefined;
   const menu = useMenuLayer();
   return (
     <>

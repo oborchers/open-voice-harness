@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { approvalView } from '../../apps/web/state/approvals';
-import { fileSize, mediaTypeOf, pickerTypes } from '../../apps/web/state/attachments';
+import {
+  fileSize,
+  mediaTypeOf,
+  pickerTypes,
+  unreadByModel,
+} from '../../apps/web/state/attachments';
 import { callLabel, endNotice, inCall } from '../../apps/web/state/call';
 import { conversationFiles } from '../../apps/web/state/conversation-files';
 import { fields, list, text } from '../../apps/web/state/json';
@@ -454,6 +459,14 @@ test('file types fall back to the extension and sizes read in plain units', () =
   expect(pickerTypes({ mediaTypes: ['audio/mp4'] })).toBe('audio/mp4,audio/x-m4a');
   expect(pickerTypes({ mediaTypes: ['audio/wav'] })).toBe('audio/wav');
   expect(mediaTypeOf('a', '')).toBe('application/octet-stream');
+  expect(mediaTypeOf('shot.HEIC', '')).toBe('image/heic');
+  expect(mediaTypeOf('a.zip', 'application/x-zip-compressed')).toBe('application/zip');
+  expect(mediaTypeOf('a.x', 'Text/Plain;charset=utf-8')).toBe('text/plain');
+  expect(mediaTypeOf('a.x', 'nonsense')).toBe('application/octet-stream');
+  expect(pickerTypes({})).toBe('');
+  expect(unreadByModel('application/zip', ['image/png'])).toBe(true);
+  expect(unreadByModel('text/yaml', ['image/png'])).toBe(false);
+  expect(unreadByModel('application/zip', undefined)).toBe(false);
   expect([fileSize(3), fileSize(2048), fileSize(1024 * 1024 * 20), fileSize(1572864)]).toEqual([
     '3 B',
     '2 KB',

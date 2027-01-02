@@ -12,7 +12,13 @@ import {
   statSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { InputError, InvalidInput, parseId } from '@ovh/core/contracts';
+import {
+  allowsMediaType,
+  attachmentKind,
+  InputError,
+  InvalidInput,
+  parseId,
+} from '@ovh/core/contracts';
 import type {
   AttachmentId,
   AttachmentAvailability,
@@ -80,7 +86,7 @@ export class AttachmentFiles implements ConversationAttachments {
     return existsSync(folder) && readdirSync(folder).length > 0;
   }
   upload(session: SessionId, input: AttachmentUpload): ConversationAttachment {
-    if (!this.policy.mediaTypes!.includes(input.mediaType))
+    if (!allowsMediaType(this.policy, input.mediaType))
       throw new InvalidInput('Attachment media type is not allowed');
     if (input.data.length > Math.ceil(this.policy.maxBytes! / 3) * 4)
       throw new InvalidInput('Attachment exceeds profile byte limit');
@@ -110,7 +116,7 @@ export class AttachmentFiles implements ConversationAttachments {
       name: input.name,
       mediaType: input.mediaType,
       size: bytes.length,
-      kind: input.mediaType.startsWith('image/') ? 'image' : 'file',
+      kind: attachmentKind(input.mediaType),
       reference: `/v1/conversations/${conversationId}/attachments/${id}`,
       ...(input.sender ? { sender: input.sender } : {}),
     };
@@ -197,7 +203,7 @@ export class AttachmentFiles implements ConversationAttachments {
     const mediaType = bytes && imageType(bytes);
     if (!bytes || !mediaType) return unshown(invalidImage);
     if (bytes.length > max) return unshown(oversizedImage(max));
-    if (!this.policy.mediaTypes!.includes(mediaType))
+    if (!allowsMediaType(this.policy, mediaType))
       return unshown(`Image not shown: this profile does not accept ${mediaType} files.`);
     try {
       const name = `image.${mediaType.slice('image/'.length)}`;

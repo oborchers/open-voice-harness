@@ -276,6 +276,29 @@ test('an approval names the content that was shown and cannot be changed after i
   );
 });
 
+test('a detail of an approval is part of what is approved', () => {
+  const { put, answer } = setup();
+  const paying = (amount: string): DecisionPut => ({
+    ...approval,
+    approval: { ...approval.approval!, details: [{ label: 'Amount', value: amount }] },
+  });
+  const first = put(paying('120.00 EUR')).decision;
+  expect(first.content.approval!.details).toEqual([{ label: 'Amount', value: '120.00 EUR' }]);
+  const changed = put(paying('210.00 EUR')).decision;
+  expect(changed.revision).toBe(2);
+  expect(changed.fingerprint).not.toBe(first.fingerprint);
+  const old = {
+    revision: 2,
+    kind: 'answer' as const,
+    option_ids: ['A'],
+    fingerprint: first.fingerprint!,
+    shown_by: 'screen' as const,
+    shown_revision: 2,
+    shown_at: clock.now(),
+  };
+  expect(refusal(() => answer(first.id, old))).toContain('content to approve');
+});
+
 test('the fingerprint of an approval covers the version of an artifact that it names', () => {
   const { store, put, decisions } = setup();
   const session = store.create(folder);

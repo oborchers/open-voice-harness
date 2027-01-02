@@ -6974,6 +6974,13 @@
         },
         "problem": {
           "type": "string"
+        },
+        "nativeMediaTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "File types the typed text model receives as they are. Text files and JSON also reach it, as quoted text. It gets every other file as name and type."
         }
       },
       "required": ["selectable"]
@@ -10422,7 +10429,8 @@
           "items": {
             "type": "string",
             "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
-          }
+          },
+          "description": "The only file types that are accepted. Omit it to accept every file."
         }
       },
       "required": []
@@ -13280,6 +13288,13 @@
             "$ref": "#/$defs/ApprovalAttachment"
           },
           "description": "Every attached file. Omit if there is none."
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionDetail"
+          },
+          "description": "Further facts that the approval covers, in the order the user should read them, such as the amount, IBAN and time of a payment. Omit if there is none."
         }
       },
       "required": ["action", "text"]
@@ -13347,6 +13362,10 @@
         "recommendation": {
           "type": "string",
           "description": "What you recommend and why. Omit without one."
+        },
+        "recommended": {
+          "type": "string",
+          "description": "The ID of the one option that you recommend. The screen shows it as the main button, except for an approval. An ID that no option has marks nothing. Omit unless you recommend exactly one option."
         },
         "refs": {
           "type": "array",

@@ -1,10 +1,21 @@
 import type { Decision } from '@ovh/core/contracts';
 import type { Ref } from 'react';
 import type { Ports } from '../hooks';
+import { cn } from '../cn';
 import { Markdown } from '../markdown';
 import { Approval } from './approval';
+import { Details, facts } from './facts';
 import { Refs } from './refs';
-import { answerWords, overdue, referenced, senderName, stamp, standing } from './model';
+import {
+  answerWords,
+  overdue,
+  questionParts,
+  recommendedOption,
+  referenced,
+  senderName,
+  stamp,
+  standing,
+} from './model';
 
 type Series = { title: string; at: number; of: number } | undefined;
 
@@ -30,65 +41,114 @@ function Facts({ decision, series, now }: { decision: Decision; series: Series; 
   );
 }
 
-/** Where the question stands and what came back from its sender. */
+/** Where the question stands and what the user answered. */
 function Standing({ decision, now }: { decision: Decision; now: number }) {
   const state = standing(decision, now);
-  const words = answerWords(decision);
-  const { report } = decision;
-  if (!state && !report) return null;
+  const words = decision.answer?.kind === 'later' ? undefined : answerWords(decision);
+  if (!state && !words) return null;
   return (
     <div role="status" className="rounded-2xl bg-soft px-3 py-2 text-sm">
       {state && <p className="font-medium">{state}</p>}
-      {words && decision.answer?.kind !== 'later' && (
+      {words && (
         <p className="break-words">
           {decision.answer?.kind === 'question' ? 'You asked' : 'Your answer'}: {words}
-        </p>
-      )}
-      {report && (
-        <p className="break-words whitespace-pre-wrap">
-          {senderName(decision)} wrote: {report}
         </p>
       )}
     </div>
   );
 }
 
-/** The question with everything that belongs to it. The keys that answer it sit below. */
-export function Card({
-  ports,
+/** Who asks and what: the head of the card. */
+export function Head({
   decision,
   series,
   now,
-  inCall,
-  drawn,
   heading,
+}: {
+  decision: Decision;
+  series: Series;
+  now: number;
+  heading: Ref<HTMLHeadingElement>;
+}) {
+  const { lead, rest } = questionParts(decision.content.question);
+  return (
+    <div className="flex flex-col gap-2">
+      <Facts decision={decision} series={series} now={now} />
+      <h2
+        ref={heading}
+        // A Tab stop, so the keyboard reaches the menu of the card.
+        tabIndex={0}
+        className="rounded-md text-lg font-semibold break-words md:text-2xl"
+      >
+        {lead}
+      </h2>
+      {rest && <p className="text-base break-words whitespace-pre-wrap">{rest}</p>}
+    </div>
+  );
+}
+
+/** Up to this length a context alone stands under the question instead of beside it. */
+const short = 300;
+
+/** Whether the sender gave anything to look at beside the question. */
+export function hasBasis({ content, report }: Decision): boolean {
+  const { context = '', details, approval } = content;
+  const beside = report || details?.length || approval || referenced(content).length;
+  return !!beside || context.length > short;
+}
+
+/** Why the sender asks and what they would do. */
+export function Reason({ decision, now }: { decision: Decision; now: number }) {
+  const { recommendation, context, options = [] } = decision.content;
+  const main = recommendedOption(decision.content);
+  // A filled button already says which one is recommended.
+  const marked = options.some(({ id }) => id === main);
+  return (
+    <>
+      {recommendation && (
+        <p className="text-base break-words text-muted">
+          {!marked && <span className="font-semibold">Recommended: </span>}
+          {recommendation}
+        </p>
+      )}
+      {context && !hasBasis(decision) && <Markdown text={context} />}
+      <Standing decision={decision} now={now} />
+    </>
+  );
+}
+
+/** What the sender wants the user to look at before answering. OVH adds nothing to it. */
+export function Basis({
+  ports,
+  decision,
+  inCall,
   open,
 }: {
   ports: Ports;
   decision: Decision;
-  series: Series;
-  now: number;
   inCall: boolean;
-  drawn: (id: string) => void;
-  heading: Ref<HTMLHeadingElement>;
   open: (id: string) => (() => void) | undefined;
 }) {
-  const { question, context, recommendation, approval } = decision.content;
+  const { report } = decision;
+  const { context, details = [], approval } = decision.content;
   return (
-    <div className="flex flex-col gap-3">
-      <Facts decision={decision} series={series} now={now} />
-      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold break-words outline-none">
-        {question}
-      </h2>
-      <Standing decision={decision} now={now} />
-      {context && <Markdown text={context} />}
-      {approval && <Approval approval={approval} />}
-      <Refs refs={referenced(decision.content)} {...{ ports, inCall, drawn, open }} />
-      {recommendation && (
-        <p className="text-base break-words">
-          <span className="font-semibold">Recommended:</span> {recommendation}
+    <div className="flex min-w-0 flex-col gap-4">
+      {report && (
+        <p className="rounded-2xl bg-soft px-3 py-2 text-base break-words whitespace-pre-wrap">
+          {senderName(decision)} wrote: {report}
         </p>
       )}
+      {details.length > 0 && (
+        <dl aria-label="Facts" className={cn(facts, 'text-base')}>
+          <Details details={details} />
+        </dl>
+      )}
+      {context && <Markdown text={context} />}
+      {approval && <Approval approval={approval} />}
+      {/* Side by side; a part that needs more room than its share has a row of its own. */}
+      <div className="flex flex-wrap items-start gap-3 empty:hidden [&>*]:max-w-full [&>*]:flex-[1_1_18rem]">
+        <Refs refs={referenced(decision.content)} {...{ ports, inCall, open }} />
+      </div>
     </div>
   );
 }

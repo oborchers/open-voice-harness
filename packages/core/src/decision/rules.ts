@@ -111,7 +111,7 @@ export function stable(value: unknown): string {
  */
 export function asked(content: DecisionPut): string {
   const { form, question, context, details, options, fields } = content;
-  const { recommendation, refs, approval } = content;
+  const { recommendation, recommended, refs, approval } = content;
   const confirmation = content.needs_confirmation ?? false;
   return stable({
     form,
@@ -121,6 +121,7 @@ export function asked(content: DecisionPut): string {
     options,
     fields,
     recommendation,
+    recommended,
     refs,
     approval,
     confirmation,

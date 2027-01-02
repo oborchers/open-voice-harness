@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { attachmentKind } from '@ovh/core/contracts';
 import { draftStore } from '../platform/draft-store';
 import { admit, mediaTypeOf, pickerTypes } from '../state/attachments';
 import type { DraftFile } from '../state/attachments';
@@ -114,7 +115,7 @@ export function useDraft(
       const { accepted, problem } = admit(files, policy, present.length);
       const added = accepted.map((file) => {
         const mediaType = mediaTypeOf(file.name, file.type);
-        const shown = mediaType.startsWith('image/') ? { preview: env.preview(file) } : {};
+        const shown = attachmentKind(mediaType) === 'image' ? { preview: env.preview(file) } : {};
         return { key: env.uuid(), file, name: file.name, mediaType, ...shown };
       });
       edit({ files: [...present, ...added] });

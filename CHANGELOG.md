@@ -9,9 +9,16 @@
 - `artifact_create` and `file_upload` no longer need `conversation_id`. Without it they go where a notice of the same sender goes: the conversation of its open tasks, else the selected one. With open tasks in several conversations they ask for it.
 - API: `FileUploadTicket` and the MCP answer of `artifact_create` now name the `conversation_id`.
 
+### Attach any file
+
+- You can attach every file, such as Word, Excel, PowerPoint, ZIP and HEIC, hand it to an agent and download it unchanged. By default no file type is refused. A `profile.attachments.mediaTypes` list of your own still applies.
+- A file that the text model cannot read goes to it as name and type, and the input row says "Model can’t read it". Gemini reads HEIC photos, and OpenAI reads Word, Excel and PowerPoint files.
+- A text file that is not UTF-8, such as some CSV exports, no longer fails the message. It is read as UTF-16 or Windows-1252.
+- A model without image input gets an image as name and type instead of refusing the message.
+
 ### Briefings that belong to no conversation
 
-- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it stands under "To read" with a key "Seen". See [canvas](docs/canvas.md#documents).
+- With the canvas preview on, agents can publish a sheet of a series to read, such as a morning briefing, with `document_put`, `document_read` and `document_finish`, or `/v1/documents`. A new edition replaces the one before, and you or its sender finish it. A late finish never takes a newer edition away. On `/canvas` it is a card after the questions with the key "Seen", and the full list shows it under "To read". See [canvas](docs/canvas.md#documents).
 
 ### Open questions as decisions
 
@@ -27,7 +34,10 @@
 
 ### Answer what waits for you on the canvas
 
-- With "Canvas preview" on, the new page `/canvas` lists the open questions of the working folder. A phone shows the list and one question full screen, a desktop the list with one question beside it. OVH opens the page when you start the app.
+- With "Canvas preview" on, the new page `/canvas` shows the next open question of the working folder as a card, the nearest deadline first. Beside the question and its answers stands what the sender wants you to look at. OVH opens the page when you start the app.
+- A desktop shows an overview beside the card, by area and topic. One line walks through that part alone and says when it is done. The counter "N left" opens the full list; a phone picks the part there.
+- An approval can carry further facts, such as the amount, IBAN and time of a payment, in the new field `details`. The card shows only what is stated and names a missing account, recipients or attachments in one line.
+- A sender can name the recommended option with the new field `recommended` of `decision_put`. Only then one button stands out, never in an approval. The last answer can be undone until its sender has read it.
 - Every form can be answered there: one or several options, fields, your own action and an approval with its whole content. "Later" and "Ask back" answer nothing. Once an agent has your approval answer, there is no way back.
 - The call bar stays at the bottom, with a new key "Text" for the input row. A running call and a begun message survive the change of page.
 - An answer that the server did not confirm shows "Not received yet" with "Try again".

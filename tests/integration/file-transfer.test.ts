@@ -191,7 +191,7 @@ test('refused declarations, expired and unknown addresses and foreign conversati
   expect((await s.tool('file_upload', { ...valid, size: 4097 }))['rpc']).toBe(
     'File exceeds the 4096 byte limit in field size',
   );
-  expect((await s.tool('file_upload', { ...valid, media_type: 'text/x-script' }))['rpc']).toBe(
+  expect((await s.tool('file_upload', { ...valid, media_type: 'text' }))['rpc']).toBe(
     'File media type is not allowed in field media_type',
   );
   const elsewhere = s.runtime.store.create(join(s.options.root, 'elsewhere'));

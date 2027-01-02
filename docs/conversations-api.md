@@ -770,8 +770,10 @@ internal thoughts and paths in text do not contribute result files.
 `GET /v1/conversations` reports these limits as `attachments`, so that the
 browser can refuse a file before uploading it.
 `profile.attachments.maxBytes` defaults to 20 MiB per file.
-`profile.attachments.maxPerMessage` defaults to 10. `mediaTypes` defaults to
-PNG, JPEG, WebP, GIF, MP3, M4A (`audio/mp4`), WAV, MP4, WebM, PDF, plain text, Markdown, CSV, HTML, JSON and generic binary.
+`profile.attachments.maxPerMessage` defaults to 10. Every file type is accepted.
+`profile.attachments.mediaTypes` limits uploads to the types it names, and omitting it
+turns the limit off. Only PNG, JPEG, GIF and WebP show as pictures; any other image,
+HEIC for example, is a file to download.
 Encoded request bytes and decoded file bytes are bounded. The server stores
 files below its local state directory, under generated conversation and upload
 IDs. Supplied filenames are metadata. Conversation deletion removes the files.
@@ -789,10 +791,12 @@ An `agent_submit` tool call can include `attachments` with upload IDs.
 OVH resolves them only within that conversation. ACP receives image content
 parts or embedded file resources. Builtin agents receive the same model
 attachment parts. No attachment becomes a trusted profile instruction.
-Text documents, including JSON, enter the model as quoted external text. PDF
-and images use native content parts. For HTML the model reads the extracted
+Text documents, including JSON, enter the model as quoted external text. Files
+whose type the text endpoint takes go out as native content parts, as the
+[file matrix](live-capabilities.md#attached-files) lists them. For HTML the model reads the extracted
 text described below instead of the markup. Other binary formats enter as external
 resource metadata with an `agentAttachmentId`, allowing the backend to delegate
 the actual bytes through `agent_submit`. The model is told that it cannot hear,
-see or open such a file, and the message still goes out. Inspecting such files requires a
+see or open such a file, and the message still goes out. The input row marks such a
+file with "Model can’t read it". Inspecting such files requires a
 suitable configured agent. Provider limits and file-format support still apply.
