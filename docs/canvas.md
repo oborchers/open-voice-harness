@@ -99,6 +99,50 @@ A `list` result holds `seq`. Pass it as `since` to read only what other authors 
 The event `canvas.changed` says to read again. It also comes when the text of an artifact on the
 canvas changes.
 
+### Workbench
+
+The **workbench** is one free surface of the working folder beside the topics. It takes any item
+from any topic, also a text or a file without one. The same commands act on it with
+`class: "bench"`, over REST, MCP and the core alike. What lies there and where is stored, so it is
+the same after a reload.
+
+- **Places.** The surface is 9600 units wide and 5400 high, one screen. A unit is a hundredth of a
+  canvas cell, so a window stays where it is let go.
+- **One question.** At most one decision or series lies there. `open` lays it with a window for each
+  of its parts. The next one replaces it; what was laid beside stays. Opened again, the question
+  lies as it was arranged, with what was put away still away.
+- **Parts.** `list` names them under the question as `part`, `title` and, for what an option shows,
+  `letter`: `reply`, `facts`, `context`, `approval` and the IDs that the question refers to, with
+  the files of a sheet. A part has no number: name it by `item` and `part`. The number of a text
+  that is a part of the shown question names that part too. What already lies there on its own shows
+  once, as its own window, and stays when the question is replaced. `list` names it among the parts with
+  that `number`.
+- **Answered.** An answered question and its parts show nowhere. When it waits again before another
+  question was laid there, it is back as before.
+- **Nothing moves by itself** that somebody placed with `move`, `resize`, `tile` or `open` with `x`
+  and `y`. Something new takes a gap. Without one, windows that nobody placed make room: with
+  `beside` only the row of the neighbor. Only `tidy` arranges everything.
+- **Close** takes a window off the workbench alone: the item stays on the canvas and in its topic.
+  Closing the question takes its parts with it. `close` on the canvas does not remove what lies on
+  the workbench.
+- **Who.** A window that a sender last placed or brought names it in `by`. The user takes that back
+  with `undo`.
+
+`open`, `close`, `move`, `resize`, `tile`, `raise`, `lower`, `zoom`, `tidy`, `undo`, `redo` and
+`list` work there. `undo` and `redo` keep to the surface that `class` names: the workbench and the
+canvas each take back their own steps.
+
+```sh
+curl -sS http://127.0.0.1:4766/v1/canvas/commands \
+  -H "Authorization: Bearer $OVH_SENDER_TOKEN" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: bench-plan-1' \
+  -d '{"action":"open","class":"bench","item":3,"x":4800,"y":0}'
+curl -sS "http://127.0.0.1:4766/v1/canvas?class=bench" -H "Authorization: Bearer $OVH_SENDER_TOKEN"
+```
+
+The page `/canvas` does not draw this surface yet: its "Workbench" takes one card apart in the
+browser.
+
 ## Decisions
 
 A **decision** is a question for the user that belongs to the working folder. It stays until it is

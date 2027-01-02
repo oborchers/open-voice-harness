@@ -102,7 +102,20 @@ function settle({ db, canvas }: Inbox, folder: string, ref: string): void {
   if (!waiting) canvas.release(folder, ref);
 }
 
-/** A sheet that a decision names shows beside its question and not as an item of its own. */
+function onBench(db: DatabasePort, folder: string, ref: string): boolean {
+  return !!db
+    .query(
+      `SELECT 1 FROM canvas_items i JOIN canvas_views v ON v.item_id=i.id
+      WHERE i.folder=? AND i.ref=? AND i.released_at IS NULL
+        AND v.class='bench' AND v.part='' AND v.shelved=0`,
+    )
+    .get(folder, ref);
+}
+
+/**
+ * A sheet that a decision names shows beside its question and not as an item of its own. One that
+ * was laid on the workbench stays there.
+ */
 function takeSheets({ db, canvas }: Inbox, { folder, value }: DecisionRow): void {
   const { refs = [], options = [] } = value.content;
   const named = [...refs, ...options.map(({ ref }) => ref ?? '')];
@@ -112,7 +125,7 @@ function takeSheets({ db, canvas }: Inbox, { folder, value }: DecisionRow): void
         `SELECT 1 FROM documents WHERE folder=? AND id=? AND json_extract(value,'$.principal')=?`,
       )
       .get(folder, ref, value.principal);
-    if (own) canvas.release(folder, ref);
+    if (own && !onBench(db, folder, ref)) canvas.release(folder, ref);
   }
 }
 

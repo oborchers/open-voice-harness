@@ -116,6 +116,18 @@ test('a file for the folder is read by its sender and the user alone', async () 
   expect((await server.send(`/v1/files/${id}/content`, { origin })).status).toBe(200);
 });
 
+test('a file that a question rests on lies on the workbench under its name', async () => {
+  const server = await serve();
+  const id = await server.upload();
+  const { decision } = await server.mine<{ decision: Decision }>('/v1/decisions', ask([id]));
+  const { items } = await server.mine<CanvasResult>('/v1/canvas/commands', {
+    action: 'open',
+    class: 'bench',
+    ref: decision.id,
+  });
+  expect(items[0]!.parts).toMatchObject([{ part: id, title: 'offer.pdf' }]);
+});
+
 test('basis and a conversation exclude each other', async () => {
   const server = await serve();
   const conversation_id = `conv_${'0'.repeat(26)}`;

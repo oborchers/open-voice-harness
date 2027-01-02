@@ -1,5 +1,6 @@
 import type { CanvasConflict, DatabasePort } from '../contracts';
 import { InputError } from '../contracts';
+import { keepOnBench } from './bench-grid';
 import { inside } from './grid';
 import {
   lastStanding,
@@ -26,7 +27,10 @@ export interface Step {
 const identity = ({ principal, name }: Author) => JSON.stringify([principal, name]);
 
 const touches = (change: Change) => (other: Change) =>
-  other.item === change.item && other.property === change.property && other.class === change.class;
+  other.item === change.item &&
+  other.property === change.property &&
+  other.class === change.class &&
+  other.part === change.part;
 
 /** Who changed the property after the command, if that keeps it as it is. */
 function blocker(item: Item, change: Change, author: Author, later: readonly Logged[]) {
@@ -67,8 +71,10 @@ interface Reverting {
 }
 
 /** Whether a place or size to put back is one from another topic than the item is in now. */
-function elsewhere({ run }: Reverting, item: Item, { property, from, topic }: Change): boolean {
-  if ((property !== 'place' && property !== 'size') || from === null) return false;
+function elsewhere({ run }: Reverting, item: Item, change: Change): boolean {
+  const { property, from, topic, class: screen } = change;
+  if ((property !== 'place' && property !== 'size') || from === null || screen === 'bench')
+    return false;
   return topic !== undefined && topic !== run.fields.topic(item);
 }
 
@@ -93,7 +99,8 @@ function revertEntry(context: Reverting, entry: Logged): CanvasConflict[] {
     const by = item && revert(context, item, change);
     if (!item || by === undefined) return [];
     const { id, number } = item;
-    return [{ item: id, ...(number !== null && { number }), property: change.property, by }];
+    const { property, part } = change;
+    return [{ item: id, ...(number !== null && { number }), ...(part && { part }), property, by }];
   });
 }
 
@@ -105,7 +112,18 @@ function keepInside(items: readonly Item[]): void {
   for (const item of items) {
     const rect = rectOf(item, 'desk');
     if (rect) Object.assign(item.views.desk!, inside(rect));
+    for (const view of [item.views.bench, ...Object.values(item.parts)])
+      if (view?.x !== undefined && view.w !== undefined) keepOnBench(view);
   }
+}
+
+/**
+ * An item that lies on the workbench stays, also when the step of the canvas that brought it is
+ * taken back.
+ */
+function keepOnWorkbench(run: Run): void {
+  for (const item of run.items)
+    if (item.state === 'gone' && item.views.bench?.shelved === false) item.state = 'inbox';
 }
 
 /**
@@ -140,14 +158,17 @@ function withGone(db: DatabasePort, run: Run, entries: readonly Logged[]): void 
 /** The commands that undo names and those that stay and came after the first of them. */
 function chosen(db: DatabasePort, run: Run) {
   const { by, since } = run.command;
-  const after = since ?? (lastStanding(db, run.folder, by) ?? Number.MAX_SAFE_INTEGER) - 1;
-  const entries = standing(db, run.folder, after);
+  const history = historyOf(run);
+  const after = since ?? (lastStanding(db, history, by) ?? Number.MAX_SAFE_INTEGER) - 1;
+  const entries = standing(db, history, after);
   const others = ({ author }: Logged) =>
     identity(author) !== identity(run.author) && (by === undefined || author.name === by);
   const taken = since === undefined ? entries.slice(0, 1) : entries.filter(others);
   if (!taken.length) throw new InputError('There is nothing to take back');
   return { taken, kept: entries.filter((entry) => !taken.includes(entry)) };
 }
+
+const historyOf = ({ folder, command }: Run) => ({ folder, bench: command.class === 'bench' });
 
 /** Takes back the latest command, or all that others gave since a sequence, newest first. */
 function undo(ports: CanvasPorts, run: Run): Step {
@@ -158,6 +179,7 @@ function undo(ports: CanvasPorts, run: Run): Step {
     return revertEntry({ ports, run, author: entry.author, later }, entry);
   });
   keepInside(run.items);
+  keepOnWorkbench(run);
   conflicts.push(...followTopics(ports, run));
   const undid = taken.map(({ seq }) => seq);
   return { conflicts, undid, mark: (seq) => markUndone(ports.db, undid, seq) };
@@ -165,11 +187,12 @@ function undo(ports: CanvasPorts, run: Run): Step {
 
 /** Restores what the latest undo took back. */
 function redo(ports: CanvasPorts, run: Run): Step {
-  const entry = redoable(ports.db, run.folder);
+  const entry = redoable(ports.db, historyOf(run));
   if (!entry) throw new InputError('There is nothing to redo');
   withGone(ports.db, run, [entry]);
   const conflicts = revertEntry({ ports, run, author: entry.author, later: [] }, entry);
   keepInside(run.items);
+  keepOnWorkbench(run);
   conflicts.push(...followTopics(ports, run));
   return {
     conflicts,

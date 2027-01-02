@@ -1,5 +1,6 @@
 import {
   byPlace,
+  letter,
   needsAnswer,
   putOff,
   seriesKey,
@@ -9,7 +10,9 @@ import {
   type DecisionState,
 } from '@ovh/core/contracts';
 
-export { needsAnswer };
+export { letter, needsAnswer };
+export { referenced } from '@ovh/core/contracts';
+export type { Reference } from '@ovh/core/contracts';
 
 /** One row of the list: a single decision, or all decisions of one series and edition. */
 export interface Row {
@@ -93,10 +96,6 @@ const stamp = (iso: string) =>
   });
 export { stamp };
 
-/** The letter that stands before an option on screen. The sender's own ID is not for reading. */
-export const letter = (at: number): string =>
-  at < 26 ? String.fromCharCode(65 + at) : String(at + 1);
-
 /** An option as the card names it, such as "B White". */
 function named(content: Decision['content'], id: string): string {
   const options: readonly DecisionOption[] = content.options ?? [];
@@ -147,27 +146,6 @@ export function laterTimes(now: number) {
     { label: 'Tomorrow 9:00', until: atNine(1) },
     { label: 'Monday 9:00', until: atNine(untilMonday) },
   ];
-}
-
-export interface Reference {
-  id: string;
-  /** The options that point to it, such as "A Grey". */
-  option?: string;
-}
-
-const artifactIds = /\bart_[0-9A-HJKMNP-TV-Z]{26}\b/g;
-
-/** Everything a question points to: its references, its options and what an approved text names. */
-export function referenced({ refs = [], approval, ...content }: Decision['content']): Reference[] {
-  const options: readonly DecisionOption[] = content.options ?? [];
-  const named: readonly string[] = approval?.text.match(artifactIds) ?? [];
-  const ids = [...options.flatMap(({ ref }) => (ref ? [ref] : [])), ...refs, ...named];
-  return [...new Set(ids)].map((id) => {
-    const option = options
-      .flatMap(({ ref, label }, at) => (ref === id ? [`${letter(at)} ${label}`] : []))
-      .join(', ');
-    return { id, ...(option ? { option } : {}) };
-  });
 }
 
 /**

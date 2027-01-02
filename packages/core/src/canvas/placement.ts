@@ -4,14 +4,15 @@ const inField = ({ x, y, w }: Rect) => x >= 0 && y >= 0 && x + w <= columns;
 const free = (rect: Rect, taken: readonly Rect[]) => !taken.some((other) => overlaps(rect, other));
 
 /** The four places next to a window: right, left, below and above. */
-export function sides(next: Rect, { w, h }: Size): Rect[] {
-  return [
-    { x: next.x + next.w, y: next.y, w, h },
-    { x: next.x - w, y: next.y, w, h },
-    { x: next.x, y: next.y + next.h, w, h },
-    { x: next.x, y: next.y - h, w, h },
-  ].filter(inField);
-}
+export const around = (next: Rect, { w, h }: Size): Rect[] => [
+  { x: next.x + next.w, y: next.y, w, h },
+  { x: next.x - w, y: next.y, w, h },
+  { x: next.x, y: next.y + next.h, w, h },
+  { x: next.x, y: next.y - h, w, h },
+];
+
+/** Those of them that stand inside a field of the canvas. */
+export const sides = (next: Rect, size: Size): Rect[] => around(next, size).filter(inField);
 
 /** The first free place from the top left. A field grows downward, so there is always one. */
 export function gap({ w, h }: Size, taken: readonly Rect[]): Rect {

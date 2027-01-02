@@ -21,6 +21,8 @@ export type * from './recall';
 export type * from './http';
 
 export { textPage } from './text';
+export { basisParts, letter, referenced } from './question-parts';
+export type { QuestionPart, Reference } from './question-parts';
 export { firstStepsBlock, parseSteps, stepsLanguage } from './steps';
 export type { MarkdownTree, Step, StepFlow, Steps } from './steps';
 export { normalizeTopic, topicKey, topicsInUse } from './topic';

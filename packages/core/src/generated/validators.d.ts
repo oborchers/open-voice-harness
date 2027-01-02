@@ -403,6 +403,7 @@ export function CanvasItemRef(data: unknown): data is import('../contracts/gener
 export function CanvasClass(data: unknown): data is import('../contracts/generated').CanvasClass;
 export function CanvasCommand(data: unknown): data is import('../contracts/generated').CanvasCommand;
 export function CanvasView(data: unknown): data is import('../contracts/generated').CanvasView;
+export function CanvasPart(data: unknown): data is import('../contracts/generated').CanvasPart;
 export function CanvasItem(data: unknown): data is import('../contracts/generated').CanvasItem;
 export function CanvasConflict(data: unknown): data is import('../contracts/generated').CanvasConflict;
 export function CanvasChange(data: unknown): data is import('../contracts/generated').CanvasChange;

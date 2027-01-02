@@ -108,3 +108,7 @@ DR-2251 POST /v1/decisions/{id}/report the `oneOf[#/components/schemas/DecisionR
 # https://github.com/oborchers/open-voice-harness/pull/475: a file of the working folder belongs to no
 # conversation. A caller that looks one up by conversation_id still gets it back.
 DR-2265 GET /v1/files/{file} the response property `conversation_id` became optional for the status `200`
+# https://github.com/oborchers/open-voice-harness/pull/479: the canvas has a second surface, the
+# workbench, so a listed place may name class `bench`. A caller that reads only `desk` is unaffected.
+DR-2274 GET /v1/canvas added the new `bench` enum value to the `items/items/views/items/class` response property for the response status `200`
+DR-2274 POST /v1/canvas/commands added the new `bench` enum value to the `items/items/views/items/class` response property for the response status `200`

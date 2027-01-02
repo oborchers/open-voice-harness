@@ -14,6 +14,7 @@ const sender = { principal: 'local', name: 'local' } as const;
 const watcher = { principal: 'user', user: true };
 const actions = schema.$defs.CanvasCommand.properties.action.enum as CanvasCommand['action'][];
 const fresh = 'the new text';
+const asks = 'the question';
 
 interface Variant {
   command: object;
@@ -26,12 +27,29 @@ const after = (command: object, ...given: CanvasCommand[]): Variant => ({
   command,
   given,
 });
+/** A command on the workbench, where items 1 and 2 already lie. */
+const onBench = (command: object, ...given: CanvasCommand[]): Variant => ({
+  command: { ...command, class: 'bench' },
+  given: [
+    { action: 'open', item: 1, class: 'bench' },
+    { action: 'open', item: 2, class: 'bench' },
+    ...given,
+  ],
+});
+/** A command on a part of the question that the scene asks, which lies there too. */
+const asked = (command: object): Variant =>
+  onBench(command, { action: 'open', ref: asks, class: 'bench' });
+const shifted: CanvasCommand = { action: 'move', item: 1, x: 100, y: 50, class: 'bench' };
 const plan: CanvasCommand = { action: 'group', items: [1, 2], name: 'plan' };
 const moved: CanvasCommand = { action: 'move', item: 1, x: 10, y: 5 };
 
 /** Every variant of every action, on the scene below. */
 const variants: Record<CanvasCommand['action'], Variant[]> = {
-  list: [{}, { since: 0 }, { class: 'phone' as const }].map(plain),
+  list: [
+    ...[{}, { since: 0 }, { class: 'phone' as const }].map(plain),
+    onBench({}),
+    onBench({ since: 0 }),
+  ],
   open: [
     ...[
       { ref: fresh },
@@ -39,10 +57,17 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
       { item: 4 },
       { item: 4, beside: 1 },
       { item: 4, class: 'phone' as const },
+      { item: 4, class: 'bench' as const },
+      { ref: fresh, class: 'bench' as const, x: 100, y: 200 },
     ].map(plain),
+    onBench({ item: 3, beside: 1 }),
     after({ set: 'plan' }, plan, { action: 'shelve', set: 'plan' }),
   ],
-  close: [...[{ item: 1 }, { items: [1, 2] }].map(plain), after({ set: 'plan' }, plan)],
+  close: [
+    ...[{ item: 1 }, { items: [1, 2] }].map(plain),
+    after({ set: 'plan' }, plan),
+    onBench({ item: 1 }),
+  ],
   move: [
     ...[
       { item: 1, x: 10, y: 5 },
@@ -50,22 +75,30 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
       { item: 3, beside: 2 },
     ].map(plain),
     after({ set: 'plan', x: 20, y: 10 }, plan),
+    onBench({ item: 1, x: 100, y: 50 }),
+    onBench({ item: 1, beside: 2 }),
+    asked({ item: 5, part: 'context', x: 300, y: 300 }),
+    asked({ item: 5, part: 'context', beside: 1 }),
   ],
   resize: [
-    { item: 1, w: 30, h: 20 },
-    { item: 1, scale: 0.5 },
-    { item: 1, fit: 40 },
-  ].map(plain),
+    ...[
+      { item: 1, w: 30, h: 20 },
+      { item: 1, scale: 0.5 },
+      { item: 1, fit: 40 },
+    ].map(plain),
+    onBench({ item: 1, w: 2000, h: 1500 }),
+  ],
   tile: [
     ...[
       { item: 1, zone: 'right' as const },
       { item: 1, zone: 'center' as const },
     ].map(plain),
     after({ item: 1, restore: true }, { action: 'tile', item: 1, zone: 'left' }),
+    onBench({ item: 1, zone: 'left' }),
   ],
   swap: [{ items: [1, 2] }].map(plain),
-  raise: [{ item: 1 }, { item: 1, over: 2 }].map(plain),
-  lower: [{ item: 2 }, { item: 2, under: 1 }].map(plain),
+  raise: [...[{ item: 1 }, { item: 1, over: 2 }].map(plain), onBench({ item: 1 })],
+  lower: [...[{ item: 2 }, { item: 2, under: 1 }].map(plain), onBench({ item: 2 })],
   fold: [...[{ items: [1] }].map(plain), after({ set: 'plan' }, plan)],
   unfold: [after({ items: [1] }, { action: 'fold', items: [1] })],
   pin: [{ items: [1, 2] }].map(plain),
@@ -80,18 +113,29 @@ const variants: Record<CanvasCommand['action'], Variant[]> = {
     { item: 1, percent: 150 },
     { item: 1, step: 1 as const },
     { item: 1, by_percent: 20 },
-  ].map(plain),
+  ]
+    .map(plain)
+    .concat(onBench({ item: 1, percent: 150 })),
   enlarge: [{ item: 1 }, { item: 1, screen: 'call' }].map(plain),
   restore: [{}, { item: 1 }].map(plain),
   focus: [{ item: 1 }, {}].map(plain),
   overview: [{}, { show: false }].map(plain),
-  tidy: [after({}, moved), after({ sizes: 'default' as const }, moved), after({ item: 1 }, moved)],
+  tidy: [
+    after({}, moved),
+    after({ sizes: 'default' as const }, moved),
+    after({ item: 1 }, moved),
+    onBench({}, shifted),
+  ],
   undo: [
     after({}, moved),
     after({ by: 'local' }, moved),
     { command: { since: 0 }, given: [moved], asUser: true },
+    onBench({}, shifted),
   ],
-  redo: [after({}, moved, { action: 'undo' })],
+  redo: [
+    after({}, moved, { action: 'undo' }),
+    onBench({}, shifted, { action: 'undo', class: 'bench' }),
+  ],
 };
 /** Actions that the hand and the voice cannot reach yet. This list only gets shorter. */
 const unreached = [
@@ -131,7 +175,12 @@ function scene() {
   made.store.workspace.decisions.put(folder, question, asker);
   return { ...made, ref: made.text() };
 }
-const question = { key: 'tiles', form: 'action', question: 'Order the tiles?' } as const;
+const question = {
+  key: 'tiles',
+  form: 'action',
+  question: 'Order the tiles?',
+  context: 'Delivery takes two weeks. '.repeat(12),
+} as const;
 const decided = ({ store }: Scene) => store.workspace.decisions.list(folder);
 type Scene = ReturnType<typeof scene>;
 type Way = (at: Scene, command: CanvasCommand) => Promise<unknown>;
@@ -178,7 +227,11 @@ async function outcome(way: Way, command: CanvasCommand, variant?: Variant) {
     at.store.workspace.canvas.run(
       folder,
       { principal: sender.principal, user: false },
-      { sender: sender.name, ...step },
+      {
+        sender: sender.name,
+        ...step,
+        ...(step.ref === asks && { ref: decided(at).decisions[0]!.id }),
+      },
     );
   // Undo since a point takes back what others did, so the one who undoes is someone else.
   const given = {

@@ -14,6 +14,7 @@ import type { EventScope } from '../event-scope';
 import type { Kernel, LoggedEvent } from '../kernel';
 import { basisUse, namedByDecision } from './basis';
 import { artifactStored, decisionStored, documentPublished } from './canvas-inbox';
+import { canvasParts } from './canvas-parts';
 import { canvasSubject, decisionLine, folderTopics } from './canvas-subjects';
 import { Desk } from './desk';
 
@@ -34,6 +35,7 @@ export class Workspace {
   readonly documents: Documents;
   readonly desk: Desk;
   private canvasOn = () => false;
+  private fileName: (id: string) => string | undefined = () => undefined;
   private readonly db: DatabasePort;
   private readonly clock: Clock;
   constructor(
@@ -53,6 +55,10 @@ export class Workspace {
       announce: (folder, type, refs, data) => void this.announce(folder, type, refs, data),
       subject: (folder, ref) => canvasSubject(db, folder, ref),
       topics: (folder) => folderTopics(db, folder),
+      parts: canvasParts(db, {
+        decision: (folder, id) => this.decisions.get(folder, id),
+        file: (id) => this.fileName(id),
+      }),
       callSince: (folder) => this.callSince(folder),
     });
     this.decisions = new Decisions({
@@ -98,6 +104,10 @@ export class Workspace {
   /** The server says whether the canvas preview is on. While it is off, nothing enters an inbox. */
   followPreview(on: () => boolean): void {
     this.canvasOn = on;
+  }
+  /** The server says what an uploaded file of the working folder is called. */
+  followBasisNames(name: (id: string) => string | undefined): void {
+    this.fileName = name;
   }
   /** What decisions and sheets still say, which keeps a file or a sheet that is only a basis. */
   basisUse(folder: string) {

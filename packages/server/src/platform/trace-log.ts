@@ -3,7 +3,7 @@ import { calls } from './trace-calls';
 import type { Event, Record as StateRecord, SessionId, TypedMessage } from '@ovh/core/contracts';
 
 /** The only schema this command reads. It never migrates: a server start does. */
-const schemaVersion = 22;
+const schemaVersion = 23;
 
 type Value = { value: string };
 const parsed = <T>(rows: unknown[]) => (rows as Value[]).map(({ value }) => JSON.parse(value) as T);

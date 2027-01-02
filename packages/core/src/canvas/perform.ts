@@ -27,6 +27,7 @@ export function createItem(ports: CanvasPorts, folder: string, items: Item[], re
     set: null,
     usedAt: ports.clock.now(),
     views: {},
+    parts: {},
   };
   items.push(item);
   return item;
@@ -71,8 +72,17 @@ function open(ports: CanvasPorts, run: Run): Item | undefined {
   return target;
 }
 
-function close(_: CanvasPorts, run: Run): void {
-  for (const item of several(run)) item.state = 'gone';
+/**
+ * What lies on the workbench stays there, and so does a question that was arranged there: it only
+ * leaves the canvas and keeps its number.
+ */
+function close(ports: CanvasPorts, run: Run): void {
+  const kind = kindOf(ports, run.folder);
+  for (const item of several(run)) {
+    const view = item.views.bench;
+    const held = view && (!view.shelved || ['decision', 'series'].includes(kind(item.ref)));
+    item.state = held ? 'inbox' : 'gone';
+  }
 }
 
 function shelve(_: CanvasPorts, run: Run): void {
@@ -124,7 +134,7 @@ function tiled(ports: CanvasPorts, run: Run): Item {
   const target = one(run);
   const { id, number } = target;
   const done = tile(run.items, target, run.command, {
-    before: beforeTiling(ports.db, run.folder, id),
+    before: beforeTiling(ports.db, run.folder, { id }),
     row: tiledRow(ports.db, run.folder, id),
   });
   if (done) lift(run, [target]);

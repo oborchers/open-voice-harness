@@ -10,6 +10,8 @@ export interface View {
   shelved: boolean;
   folded: boolean;
   zoom: number;
+  /** On the workbench: somebody placed or sized the window, so it never moves by itself. */
+  hand?: boolean | undefined;
 }
 
 /** An item in the inbox waits for a place. A gone one left the canvas for good. */
@@ -22,6 +24,8 @@ export interface Item {
   set: string | null;
   usedAt: string;
   views: Partial<Record<CanvasClass, View>>;
+  /** The windows on the workbench of what a question rests on, by part. */
+  parts: Record<string, View>;
 }
 
 /** The place and size of an item on a screen, if it has one. */
@@ -31,7 +35,7 @@ export function rectOf(item: Item, screen: CanvasClass): Rect | undefined {
   return { x: view.x, y: view.y!, w: view.w!, h: view.h! };
 }
 
-const newView = (): View => ({ z: 0, shelved: false, folded: false, zoom: 100 });
+export const newView = (): View => ({ z: 0, shelved: false, folded: false, zoom: 100 });
 export const viewOf = (item: Item, screen: CanvasClass): View => (item.views[screen] ??= newView());
 
 interface ItemRow {
@@ -47,6 +51,8 @@ interface ItemRow {
 interface ViewRow {
   item_id: CanvasItemId;
   class: CanvasClass;
+  part: string;
+  hand: number;
   x: number | null;
   y: number | null;
   w: number | null;
@@ -57,12 +63,13 @@ interface ViewRow {
   zoom: number;
 }
 
-function viewFrom({ x, y, w, h, z, shelved, folded, zoom }: ViewRow): View {
+function viewFrom({ x, y, w, h, z, shelved, folded, zoom, hand }: ViewRow): View {
   const place = x === null ? {} : { x, y: y!, w: w!, h: h! };
-  return { ...place, z, shelved: !!shelved, folded: !!folded, zoom };
+  return { ...place, z, shelved: !!shelved, folded: !!folded, zoom, ...(hand && { hand: true }) };
 }
 
-function itemFrom(row: ItemRow, views: readonly ViewRow[]): Item {
+function itemFrom(row: ItemRow, rows: readonly ViewRow[]): Item {
+  const views = rows.filter((view) => view.item_id === row.id);
   return {
     id: row.id,
     ref: row.ref,
@@ -72,7 +79,10 @@ function itemFrom(row: ItemRow, views: readonly ViewRow[]): Item {
     set: row.set_name,
     usedAt: row.used_at,
     views: Object.fromEntries(
-      views.filter((view) => view.item_id === row.id).map((view) => [view.class, viewFrom(view)]),
+      views.filter(({ part }) => !part).map((view) => [view.class, viewFrom(view)]),
+    ),
+    parts: Object.fromEntries(
+      views.filter(({ part }) => part).map((view) => [view.part, viewFrom(view)]),
     ),
   };
 }
@@ -154,18 +164,34 @@ export function saveItem(db: DatabasePort, folder: string, item: Item, now: stri
     released,
   );
   for (const [screen, view] of Object.entries(item.views))
-    db.query('INSERT OR REPLACE INTO canvas_views VALUES(?,?,?,?,?,?,?,?,?,?)').run(
-      item.id,
-      screen,
-      view.x ?? null,
-      view.y ?? null,
-      view.w ?? null,
-      view.h ?? null,
-      view.z,
-      view.shelved ? 1 : 0,
-      view.folded ? 1 : 0,
-      view.zoom,
-    );
+    saveView(db, item.id, { screen, part: '' }, view);
+  for (const [part, view] of Object.entries(item.parts))
+    saveView(db, item.id, { screen: 'bench', part }, view);
+}
+
+function saveView(
+  db: DatabasePort,
+  id: CanvasItemId,
+  { screen, part }: { screen: string; part: string },
+  view: View,
+): void {
+  db.query(
+    `INSERT OR REPLACE INTO canvas_views(item_id,class,part,x,y,w,h,z,shelved,folded,zoom,hand)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id,
+    screen,
+    part,
+    view.x ?? null,
+    view.y ?? null,
+    view.w ?? null,
+    view.h ?? null,
+    view.z,
+    view.shelved ? 1 : 0,
+    view.folded ? 1 : 0,
+    view.zoom,
+    view.hand ? 1 : 0,
+  );
 }
 
 /** The smallest number that no item holds and that did not become free during the running call. */

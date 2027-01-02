@@ -12731,8 +12731,8 @@
     },
     "CanvasClass": {
       "type": "string",
-      "enum": ["desk", "phone"],
-      "description": "The kind of screen that a place and size belong to."
+      "enum": ["desk", "phone", "bench"],
+      "description": "Where a place and size belong: a kind of screen, or the workbench."
     },
     "CanvasCommand": {
       "description": "One command for the canvas. Hand, MCP, REST and voice send the same shape.",
@@ -12799,18 +12799,24 @@
           "minLength": 1,
           "maxLength": 401
         },
+        "part": {
+          "type": "string",
+          "description": "With class bench: the part of a question to act on, as list names it, such as facts or an art_ ID. Omit for the window of the item itself.",
+          "minLength": 1,
+          "maxLength": 80
+        },
         "beside": {
           "$ref": "#/$defs/CanvasItemRef",
-          "description": "With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. Omit without a neighbor."
+          "description": "With open and move: place the item next to this one. A neighbor in another topic is passed over: the item takes a free place in its own. On the workbench there are no topics. Omit without a neighbor."
         },
         "x": {
           "type": "integer",
-          "description": "With move: column of the left edge in the topic, from 0 to 95. Omit with edge or beside.",
+          "description": "With move: column of the left edge in the topic, from 0 to 95. On the workbench from 0 to 9599, also with open. Omit with edge or beside.",
           "minimum": 0
         },
         "y": {
           "type": "integer",
-          "description": "With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. Omit with edge or beside.",
+          "description": "With move: row of the top edge in the topic, 0 is the first. A topic grows downward past the 54 rows of one screen page. On the workbench from 0 to 5399, also with open. Omit with edge or beside.",
           "minimum": 0
         },
         "edge": {
@@ -12838,16 +12844,16 @@
             "all",
             "center"
           ],
-          "description": "With tile: the part of one screen page of the topic to fill, counted from the row of the item. Omit with restore."
+          "description": "With tile: the part of one screen page to fill, on the canvas counted from the row of the item in its topic. Omit with restore."
         },
         "w": {
           "type": "integer",
-          "description": "With resize: width in columns, at least 12. Omit with scale or fit.",
+          "description": "With resize: width in columns, at least 12, on the workbench from 1200 to 9600. Omit with scale or fit.",
           "minimum": 1
         },
         "h": {
           "type": "integer",
-          "description": "With resize: height in rows, at least 8. Omit with scale or fit.",
+          "description": "With resize: height in rows, at least 8, on the workbench from 800 to 5400. Omit with scale or fit.",
           "minimum": 1
         },
         "scale": {
@@ -12858,7 +12864,7 @@
         "fit": {
           "type": "integer",
           "minimum": 1,
-          "description": "With resize: measured height of the content in rows; the window takes it at its width. Omit with w, h and scale."
+          "description": "With resize: measured height of the content in rows, on the workbench in its units; the window takes it at its width. Omit with w, h and scale."
         },
         "others": {
           "const": true,
@@ -12923,7 +12929,7 @@
         },
         "class": {
           "$ref": "#/$defs/CanvasClass",
-          "description": "The screen kind that places and sizes are meant for. Omit for desk."
+          "description": "Where the command acts: desk, phone or bench, the workbench. Omit for desk."
         },
         "sender": {
           "type": "string",
@@ -12979,6 +12985,10 @@
           "type": "boolean",
           "description": "Only the head is shown."
         },
+        "by": {
+          "type": "string",
+          "description": "On the workbench: the sender that last placed or changed the window. Absent when the user or OVH did."
+        },
         "zoom": {
           "type": "integer",
           "description": "Size of the content in percent.",
@@ -12987,6 +12997,52 @@
         }
       },
       "required": ["class", "z", "shelved", "folded", "zoom"]
+    },
+    "CanvasPart": {
+      "description": "A window of the workbench that belongs to the question beside it. It has no number: name it by item and part.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "part": {
+          "type": "string",
+          "description": "reply, facts, context, approval or the ID of what the question refers to."
+        },
+        "title": { "type": "string" },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number of the item that lies there for this part, as its own window. Absent otherwise."
+        },
+        "letter": {
+          "type": "string",
+          "description": "The letter of the option that shows this, such as A. Absent for other parts."
+        },
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 },
+        "z": { "type": "integer" },
+        "away": {
+          "type": "boolean",
+          "description": "The user or a sender took it off the workbench; open brings it back."
+        },
+        "folded": { "type": "boolean", "description": "Only the head is shown." },
+        "zoom": { "type": "integer", "minimum": 75, "maximum": 300 },
+        "where": {
+          "type": "string",
+          "description": "Place in words, such as top left. Absent while it is away."
+        },
+        "size": {
+          "type": "string",
+          "enum": ["small", "medium", "large"],
+          "description": "Size in words. Absent while it is away."
+        },
+        "by": {
+          "type": "string",
+          "description": "The sender that last placed or changed it. Absent when the user or OVH did."
+        }
+      },
+      "required": ["part", "title", "x", "y", "w", "h", "z", "away", "folded", "zoom"]
     },
     "CanvasItem": {
       "type": "object",
@@ -13061,6 +13117,11 @@
           "const": true,
           "description": "The item that the user last clicked, opened or changed. Absent for others."
         },
+        "parts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CanvasPart" },
+          "description": "With class bench: what the question on the workbench rests on, each a window of its own. Absent for other items."
+        },
         "views": {
           "type": "array",
           "items": {
@@ -13081,6 +13142,10 @@
         "number": {
           "type": "integer",
           "minimum": 1
+        },
+        "part": {
+          "type": "string",
+          "description": "The part of a question on the workbench. Absent for the item itself."
         },
         "property": {
           "type": "string",
@@ -15971,7 +16036,7 @@
   "x-canvas-tools": {
     "canvas": {
       "input": "CanvasCommand",
-      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored."
+      "description": "Read and arrange the user's canvas: the things that stay in view in this working folder, across conversations. Each item has a short number; name items by it. Start with action list: it returns every item with its number, title, kind, sender and place, and the counts. A new artifact or decision of yours waits in the inbox with a number; leave it there. Use open only when the user wanted to see it. Nothing here answers, approves, sends or deletes anything: close only takes an item off the canvas, and a decision that you close stays open. Give list the seq of an earlier result as since to read only what others changed. move, resize, tile, swap, raise, lower, fold, pin, zoom, shelve, group and tidy arrange windows that are on the canvas. undo takes back the latest change, of one author with by. focus, enlarge, restore and overview only change how a screen looks and are not stored. With class bench the command acts on the workbench, one free surface of the working folder beside the topics: open lays any item there, and for a question also its parts, which list names with part and, for options, their letter; close only clears it from there. At most one question lies on it. There open, close, move, resize, tile, raise, lower, zoom, tidy, undo and redo work, and places are 9600 wide and 5400 high."
     }
   },
   "x-message-tools": {

@@ -17,7 +17,12 @@ export function pin(run: Run): void {
 /** The steps of the text size, as browsers have them. */
 const levels = [75, 90, 100, 110, 125, 150, 175, 200, 250, 300];
 
-function wantedZoom({ percent, step, by_percent }: CanvasCommand, now: number): number {
+export function wantedZoom(command: CanvasCommand, now: number): number {
+  const level = asked(command, now);
+  return clamp(level, levels[0]!, levels.at(-1)!);
+}
+
+function asked({ percent, step, by_percent }: CanvasCommand, now: number): number {
   const forms = [percent, step, by_percent].filter((form) => form !== undefined);
   if (forms.length !== 1) throw new InputError('zoom needs one of percent, step and by_percent');
   if (percent !== undefined) return percent;
@@ -30,7 +35,7 @@ function wantedZoom({ percent, step, by_percent }: CanvasCommand, now: number): 
 export function zoom(run: Run): Item {
   const target = requireOnCanvas(one(run));
   const view = viewOf(target, run.screen);
-  view.zoom = clamp(wantedZoom(run.command, view.zoom), levels[0]!, levels.at(-1)!);
+  view.zoom = wantedZoom(run.command, view.zoom);
   return target;
 }
 
