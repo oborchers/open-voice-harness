@@ -45,3 +45,21 @@ test('the overview has one line for each area and topic, in the order of their f
   expect(scope.sameScope(areas[0]!.scope, { area: 'private' })).toBe(true);
   expect(scope.sameScope(areas[0]!.scope, topics[0]!.scope)).toBe(false);
 });
+
+test('only many topics are put away, and a chosen part lists seven with what waits first', () => {
+  const few = Array.from({ length: 5 }, (_, n) => decision(n, { topic: `Topic ${n}` }));
+  const value = (all: typeof few) => scope.overview(scope.things(all, [], now));
+  expect(scope.crowded(value(few))).toBe(false);
+  expect(scope.gathered(value([...few, decision(6, { topic: 'Sixth' })]))).toBe(false);
+
+  const many = Array.from({ length: 10 }, (_, n) =>
+    decision(n, { area: 'Private', topic: `Topic ${n}` }, n < 2 ? { state: 'answered' } : {}),
+  );
+  const found = value(many);
+  expect([scope.crowded(found), scope.gathered(found)]).toEqual([true, true]);
+  const { topics } = found.areas[0]!;
+  const names = (chosen?: scope.Scope) => scope.capped(topics, chosen).map(({ name }) => name);
+  expect(names()).toEqual([2, 3, 4, 5, 6, 7, 8].map((n) => `Topic ${n}`));
+  expect(names(topics[0]!.scope)).toEqual([0, 2, 3, 4, 5, 6, 7].map((n) => `Topic ${n}`));
+  expect(scope.scopeName({})).toBe('Other');
+});

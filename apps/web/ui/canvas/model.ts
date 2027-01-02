@@ -204,6 +204,11 @@ export function recommendedOption({ form, recommended }: Decision['content']): s
 /** A question of this length is read in two parts: what is asked first, then the rest. */
 const long = 160;
 
+export function questionSize({ length }: string): 'short' | 'medium' | 'long' {
+  if (length <= 90) return 'short';
+  return length <= 180 ? 'medium' : 'long';
+}
+
 /** The first sentence of a long question and what follows it. Nothing is left out. */
 export function questionParts(question: string): { lead: string; rest: string } {
   const end =

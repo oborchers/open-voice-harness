@@ -682,6 +682,64 @@ test('a line of the overview makes its part the stack and never moves to another
   expect(title()).toBe('Question 1?');
 });
 
+const overviewLines = () =>
+  [...document.querySelectorAll('nav[aria-label="Overview"] button')].map((one) => one.textContent);
+
+test('many topics show only under the chosen part, the rest behind "more"', async () => {
+  const value = app(
+    [
+      ...Array.from({ length: 9 }, (_, n) =>
+        decision(n + 1, { area: 'Private', topic: `Topic ${n + 1}` }),
+      ),
+      decision(10, { topic: 'Garden' }),
+      decision(11),
+    ],
+    false,
+  );
+  await render(value);
+  expect(overviewLines()).toEqual(['Everything11', 'Private9', 'Other2']);
+
+  await click('Private');
+  const listed = [1, 2, 3, 4, 5, 6, 7].map((n) => `Topic ${n}1`);
+  expect(overviewLines()).toEqual(['Everything11', 'Private9', ...listed, '2 more', 'Other2']);
+  await click('2 more');
+  expect(overviewLines()).toEqual([
+    'Everything11',
+    'Private9',
+    ...listed,
+    'Topic 81',
+    'Topic 91',
+    'Other2',
+  ]);
+
+  await click('Other');
+  expect(counter()).toBe('2 left in Other');
+  expect(pressed('Other')).toBe('true');
+  expect(overviewLines()).toEqual(['Everything11', 'Private9', 'Other2', 'Garden1']);
+});
+
+test('a short context and few short facts stand under the question, dates as written here', async () => {
+  const details = [
+    { label: 'Due', value: '2027-03-05' },
+    { label: 'Code', value: '2027-02-30' },
+  ];
+  await render(app([decision(1, { context: 'A short reason.', details })], false));
+  const card = () => document.querySelector('section[aria-label="Question"]')!;
+  expect(card().hasAttribute('data-wide')).toBe(false);
+  expect(text()).toContain('A short reason.');
+  const written = new Date(2027, 2, 5).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  expect([...card().querySelectorAll('dd')].map((one) => one.textContent)).toEqual([
+    written,
+    '2027-02-30',
+  ]);
+
+  const four = [...details, ...details];
+  await render(app([decision(1, { details: four })], false));
+  expect(card().hasAttribute('data-wide')).toBe(true);
+  await render(app([decision(1, { question: `${'word '.repeat(60)}?` })], false));
+  expect(card().hasAttribute('data-long')).toBe(true);
+});
+
 test('a late confirmation leaves the part that was chosen meanwhile', async () => {
   const sent = { state: 'answered', answer: { seq: 1, kind: 'answer', option_ids: ['A'] } };
   const value = app(
